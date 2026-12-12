@@ -31,7 +31,7 @@ test("external links get rel and an icon; only newTab opens a new tab and says s
       <Link href="https://example.com" external>
         Example
       </Link>
-      <Link href="https://example.org" external newTab newTabLabel="(new tab)">
+      <Link href="https://example.org" external newTab labels={{ newTab: "(new tab)" }}>
         Elsewhere
       </Link>
     </>,

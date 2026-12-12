@@ -4,7 +4,7 @@
   "title": "Stat",
   "description": "Summary figures: Stat, StatLabel, StatValue (a number, a Quantity or a node), StatHint, StatDelta (a change with its direction in words) and StatMedia (an icon in a tone chip at the end), in a responsive StatGroup list.",
   "dependencies": [
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/react@0.1.0-beta.25",
     "class-variance-authority@0.7.1",
     "lucide-react"
   ],

@@ -4,8 +4,8 @@
   "title": "Model Scan",
   "description": "A photo becoming a 3D character, driven by an engine's events through props: landmark groups light up over the photo as meshes while the background dims around the person (from the engine's mask, or a hull around the pose landmarks), the person's pixels fly as a point cloud onto the base model while the camera turns, a shimmer reveals it and a pulse runs across the floor, streamed weights reshape it, and it hands over to orbit. Floating glass controls follow the stage: a style picker and Make 3D, a progress ring with Cancel, a toolbar of views, the clip, Download and Start over, and the error with Try again. Reduced motion crossfades instead. Announces each stage; agents get start, cancel, retry, restart and download.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "lucide-react",
     "three@0.185.1",
     "@react-three/fiber@9.8.0"

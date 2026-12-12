@@ -22,14 +22,8 @@ import { Label } from "@/components/ui/label"
 import { NumberInput, NumberInputControl, NumberInputGroup } from "@/components/ui/number-input"
 import { Radio, RadioGroup, RadioIndicator } from "@/components/ui/radio-group"
 import { ResourceCombobox } from "@/components/ui/resource-combobox"
-import {
-  choosesNumbers,
-  dateLabels,
-  kindControl,
-  numberChoice,
-  timeControl,
-} from "@/components/ui/resource-field-controls"
-import { useCanRead } from "@/components/ui/resource-kit"
+import { choosesNumbers, kindControl, numberChoice, timeControl } from "@/components/ui/resource-field-controls"
+import { dateLabels, embeddedTitles, useCanRead } from "@/components/ui/resource-kit"
 import { ResourceLines } from "@/components/ui/resource-lines"
 import { RecurrenceControl } from "@/components/ui/resource-recurrence"
 import { Select } from "@/components/ui/select"
@@ -45,8 +39,6 @@ type Values = Readonly<Record<string, unknown>>
 type FieldContext<T> = {
   /** The record the form edits; `undefined` in a create. */
   row: T | undefined
-  /** @deprecated Fields read the form's values as they change. */
-  values?: Partial<T>
   disabled?: boolean
   /** Where a nested field's values start: the key of the object field it's in. */
   path?: string
@@ -82,10 +74,10 @@ function useFieldRules<T>(field: ResolvedField<T>, context: FieldContext<T>) {
 
 function useBlurCheck<T>(field: ResolvedField<T>, context: FieldContext<T>) {
   const form = useFormInstance()
-  const { i18n, session } = useDataLayer()
+  const { locale, session } = useDataLayer()
   if (!field.validate) return undefined
   return () => {
-    const message = checkField(field, form.getValues(), i18n, { row: context.row, session })
+    const message = checkField(field, form.getValues(), locale, { row: context.row, session })
     if (message !== undefined) form.setError(field.key, { type: checkType, message })
     else if (form.getFieldState(field.key).error?.type === checkType) form.clearErrors(field.key)
   }
@@ -107,6 +99,7 @@ function controlFor<T>(
   readOnly: boolean,
   labels: DataLabels,
   options: readonly Option[],
+  row?: T,
 ): ReactElement<BlurProps> {
   const placeholder = field.placeholder
   switch (field.kind) {
@@ -173,6 +166,7 @@ function controlFor<T>(
           resource={target}
           create={field.create}
           multiple={field.multiple || undefined}
+          valueLabels={embeddedTitles(field, row)}
           placeholder={placeholder}
           disabled={readOnly}
         />
@@ -259,7 +253,7 @@ function ResourceField<T>({ field, context }: { field: ResolvedField<T>; context
       className={span}
       {...(choosesNumbers(field) ? { bind: numberChoice } : {})}
     >
-      {withBlur(controlFor(field, readOnly, labels, options), onBlur)}
+      {withBlur(controlFor(field, readOnly, labels, options, context.row), onBlur)}
     </FormField>
   )
 }

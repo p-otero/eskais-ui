@@ -5,7 +5,6 @@ import { describe, expect, test } from "vitest"
 
 import {
   createSession,
-  dataLabelsEs,
   defineResource,
   holdNewRows,
   memoryService,
@@ -24,6 +23,7 @@ import {
 } from "../../src/react/index.ts"
 import { isFunction } from "../../src/core/guards.ts"
 import { backoffice } from "../fixtures.ts"
+import { spanish } from "../fixtures/locales.ts"
 import { z } from "zod"
 
 type Row = { id: number; name: string }
@@ -159,7 +159,7 @@ describe("useResourceList", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const session = createSession({ user: null })
     const wrapper = ({ children }: { children: ReactNode }) => (
-      <DataLayer client={client} session={session} labels={dataLabelsEs}>
+      <DataLayer locale={spanish} client={client} session={session}>
         {children}
       </DataLayer>
     )

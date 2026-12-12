@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react"
 
-import { isBoolean } from "../../core/guards.ts"
 import type { Allowed } from "../../core/refusal.ts"
 import { defineNav, type Nav, type NavItem, type NavSnapshot, type TrailEntry } from "../../navigation/nav.ts"
 import type { RouterAdapter, RouterLocation } from "../../navigation/router.ts"
@@ -15,20 +14,18 @@ export type NavState = NavSnapshot & {
   current: NavItem | undefined
   trail: readonly TrailEntry[]
   items: readonly NavItem[]
-  /** @deprecated Read the fields beside it. */
-  snapshot: NavSnapshot
   /** Goes to the page when `checkNavigate` allows it; otherwise stays and returns the refusal. */
   navigate(id: string): Allowed
 }
 
 /**
- * Attaches the nav while mounted, with the `DataLayer`'s router and session when its options have none: a manifest
+ * Attaches the nav while mounted, with the `DataLayer`'s session, and its router when its options have none: a manifest
  * shared with server code needs no `useRoutedNav`.
  */
 export function useNav<Route>(nav: Nav<Route>): NavState {
   const layer = useOptionalDataLayer()
   const router = nav.options.router ?? layer?.router ?? nav.router
-  const session = nav.options.session ?? layer?.session
+  const session = layer?.session
   const location = useSyncExternalStore(router.subscribe, router.location, router.location)
   const snapshot = useSyncExternalStore(nav.subscribe, nav.getSnapshot, nav.getSnapshot)
   useEffect(() => nav.attach({ router, session }), [nav, router, session])
@@ -40,32 +37,27 @@ export function useNav<Route>(nav: Nav<Route>): NavState {
     current: nav.current(location.pathname),
     trail: nav.trail(location.pathname),
     items: nav.visibleItems({ session }),
-    snapshot,
     navigate,
   }
 }
 
-export type DocumentTitleOptions = {
+export type UseDocumentTitleOptions = {
   /** Default true. */
   enabled?: boolean
 }
 
 /** Sets `document.title` to the page's title in the `DataLayer`'s language. */
-export function useDocumentTitle<Route>(nav: Nav<Route>, pathname: string, options?: DocumentTitleOptions): void
-/** @deprecated Pass `{ enabled }`. */
-export function useDocumentTitle<Route>(nav: Nav<Route>, pathname: string, enabled: boolean): void
 export function useDocumentTitle<Route>(
   nav: Nav<Route>,
   pathname: string,
-  options: DocumentTitleOptions | boolean = {},
+  { enabled = true }: UseDocumentTitleOptions = {},
 ): void {
-  const { i18n } = useDataLayer()
-  const enabled = isBoolean(options) ? options : (options.enabled ?? true)
+  const { locale } = useDataLayer()
   useEffect(() => {
     if (!enabled) return
-    const title = nav.documentTitle(pathname, i18n)
+    const title = nav.documentTitle(pathname, locale)
     if (title !== undefined) document.title = title
-  }, [nav, pathname, enabled, i18n])
+  }, [nav, pathname, enabled, locale])
 }
 
 /** For a `defineNav` without a `router`, as one shared with server code: binds it to the `DataLayer`'s router. */

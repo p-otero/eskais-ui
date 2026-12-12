@@ -82,7 +82,7 @@ test("no axe violations in a frame", async () => {
   expect(await axeViolations(container)).toEqual([])
 })
 
-// Workaround: UI SDK 0.1.0-beta.5 puts the resize handles inside the selection's role="slider": nested-interactive.
+// Workaround: UI SDK (0.1.0-beta.5 to beta.25) puts the resize handles inside the selection's role="slider": nested-interactive.
 test.fails("no axe violations with handles", async () => {
   const { container } = render(
     <main>
@@ -98,7 +98,9 @@ test("an agent finds the cropper by its label", async () => {
   render(<ImageCropper aria-label="Cover photo" src={src} alt="Mountains" />)
   load()
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const entry = components.find((component) => component.label === "Cover photo")
   expect(entry?.actions.length).toBeGreaterThan(0)

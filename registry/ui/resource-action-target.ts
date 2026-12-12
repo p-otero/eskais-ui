@@ -1,6 +1,8 @@
 import {
   ActionScope,
   ActionTargetKind,
+  RefusalSubject,
+  refuseUnknown,
   ServiceErrorKind,
   sessionScope,
   unavailableError,
@@ -18,7 +20,7 @@ type ActionTargetContext = {
   resource: AnyResource | undefined
   selection: (() => ActionTarget<unknown>) | undefined
   client: QueryClient
-  layer: Pick<DataLayerValue, "session" | "errors">
+  layer: Pick<DataLayerValue, "session" | "errors" | "labels" | "locale">
 }
 
 const targetShapes = 'run({ target: { id } }), run({ target: { ids: [...] } }) or run({ target: "selection" })'
@@ -30,10 +32,9 @@ function isId(value: unknown): value is string | number {
 const needsRow = (action: AnyAction) => !action.scopes.includes(ActionScope.global)
 
 /** Why an agent's `target` can't name the rows the action runs on, or nothing; it doesn't read the rows. */
-function actionTargetProblem(raw: unknown, { action, selection }: ActionTargetContext): string | undefined {
+function actionTargetProblem(raw: unknown, { action, selection, layer }: ActionTargetContext): string | undefined {
   if (raw === undefined || raw === null) return needsRow(action) ? `it needs a row; pass ${targetShapes}` : undefined
-  if (raw === "selection")
-    return selection ? undefined : "there is no selection here; pass run({ target: { id } }) instead"
+  if (raw === "selection") return selection ? undefined : layer.labels.refusals.noSelection
   if (isRecord(raw) && isId(raw.id)) return undefined
   if (isRecord(raw) && Array.isArray(raw.ids) && raw.ids.length > 0 && raw.ids.every(isId)) return undefined
   return `its target is { id }, { ids: [...] } or "selection"; pass ${targetShapes}`
@@ -53,7 +54,11 @@ async function resolveActionTarget(raw: unknown, context: ActionTargetContext): 
       })
     } catch (error) {
       if (layer.errors.classify(error).kind === ServiceErrorKind.notFound)
-        throw unavailableError(action.id, `there is no row with the id ${String(given)}`)
+        throw unavailableError(
+          action.id,
+          refuseUnknown(RefusalSubject.record, String(given), layer.locale).reason,
+          layer.labels.refusal,
+        )
       throw error
     }
   }
@@ -62,7 +67,8 @@ async function resolveActionTarget(raw: unknown, context: ActionTargetContext): 
   else if (isRecord(raw) && raw.id !== undefined) target = { kind: ActionTargetKind.row, row: await rowOf(raw.id) }
   else if (isRecord(raw) && Array.isArray(raw.ids))
     target = { kind: ActionTargetKind.rows, rows: await Promise.all(raw.ids.map(rowOf)) }
-  if (needsRow(action) && action.countOf(target) === 0) throw unavailableError(action.id, "nothing is selected")
+  if (needsRow(action) && action.countOf(target) === 0)
+    throw unavailableError(action.id, layer.labels.refusals.nothingSelected, layer.labels.refusal)
   return target
 }
 

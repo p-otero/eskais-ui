@@ -1,15 +1,15 @@
 import { definePrimitive } from "@ui-sdk/core"
 
-import { unavailable } from "@/lib/action-refusal"
+import { unavailable, unavailableBecause, type UnavailableWording } from "@/lib/action-refusal"
 
 type NavAppearanceHandle = {
+  /** `labels.refusal`: the refusal's sentence in the reader's language. */
+  refusal?: UnavailableWording
   /** The look in effect, each level's stored choice and every value each field takes. */
   values(): Record<string, unknown>
   /** Starts the write and returns why it can't happen, synchronously: the level, the permission or a value. */
   set(values: Record<string, unknown>, level: unknown): string | undefined
 }
-
-const sentence = (why: string) => why.trim().replace(/[.!?…]\s*$/u, "")
 
 const isValues = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
@@ -26,7 +26,7 @@ const navAppearanceAgent = definePrimitive({
       if (!handle) return unavailable("set", "isn't available: the appearance isn't ready")
       if (!isValues(values)) return unavailable("set", "isn't available: give it a record of values")
       const why = handle.set(values, level)
-      return why === undefined ? true : unavailable("set", `isn't available: ${sentence(why)}`)
+      return why === undefined ? true : unavailableBecause("set", why, handle.refusal)
     },
   }),
   slots: (slot) => ({ root: slot({ role: "group" }) }),

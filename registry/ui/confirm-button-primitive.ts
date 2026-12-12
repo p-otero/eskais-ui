@@ -1,6 +1,7 @@
 import { announce, createChange, definePrimitive, type ChangeDetails } from "@ui-sdk/core"
 
 import { unavailable } from "@/lib/action-refusal"
+import { isThenable } from "@/lib/narrow"
 
 type ConfirmButtonArmedChangeReason =
   | "trigger-press"
@@ -29,10 +30,6 @@ type ConfirmButtonOptions = {
 }
 
 const defaultTimeout = 4000
-
-function isThenable(value: unknown): value is PromiseLike<unknown> {
-  return typeof value === "object" && value !== null && "then" in value && typeof value.then === "function"
-}
 
 const confirmButton = definePrimitive({
   name: "confirm-button",

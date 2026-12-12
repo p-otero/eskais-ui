@@ -24,7 +24,9 @@ import {
   FormActions,
   FormRootError,
   toFormErrors,
+  type FormActionsLabels,
   type FormActionsProps,
+  type FormLabels,
   type FormProps,
 } from "@/components/ui/form"
 import { assumeType, isRecord } from "@/lib/narrow"
@@ -43,14 +45,18 @@ type ReviewState<Values> = {
   values: Values
   /** What the last confirm threw, until the review opens again. */
   error: unknown
-  pending: boolean
+  isPending: boolean
 }
 
 type ReviewStep<Values, Input extends FieldValues = FieldValues> = {
   /** What the person checks before confirming, from the parsed (or prepared) values, sensitive ones masked. */
   render: (values: Values) => ReactNode
-  editLabel: ReactNode
-  confirmLabel: ReactNode
+  labels: {
+    /** Goes back from the review to the fields. */
+    edit: ReactNode
+    /** Submits what was reviewed. */
+    confirm: ReactNode
+  }
   /**
    * Runs after validation, before the review, with the submit pending. Returned `{ values }` are reviewed, submitted
    * and written into the form for Edit; they win over fields set through `form`, whose values are otherwise parsed
@@ -123,9 +129,18 @@ function toReason(open: boolean, reason: DialogOpenChangeReason): FormDialogOpen
   return "dismiss"
 }
 
+type FormDialogLabels = FormLabels &
+  FormActionsLabels & {
+    cancel: ReactNode
+    /** With `confirmDiscard`: closes and loses the changes. "Discard" by default. */
+    discard?: ReactNode
+    /** With `confirmDiscard`: goes back to the form. "Keep editing" by default. */
+    keepEditing?: ReactNode
+  }
+
 type FormDialogProps<Schema extends StandardSchemaV1> = Omit<
   FormProps<Schema>,
-  "onPendingChange" | "onDirtyChange" | "className" | "children"
+  "onPendingChange" | "onDirtyChange" | "className" | "children" | "labels"
 > &
   Pick<FormActionsProps, "tone" | "confirm" | "secondaryAction" | "submitDisabled" | "submitDisabledReason"> &
   DialogFrameProps & {
@@ -141,16 +156,11 @@ type FormDialogProps<Schema extends StandardSchemaV1> = Omit<
     title: ReactNode
     description?: ReactNode
     size?: DialogSize
-    submitLabel: ReactNode
-    cancelLabel: ReactNode
-    /** What screen readers hear once the submit has been pending for a second. */
-    pendingLabel?: string
+    labels: FormDialogLabels
     /** Where focus goes once the dialog closes; the trigger by default. */
     returnFocus?: ComponentProps<typeof DialogContent>["finalFocus"]
     /** With unsaved changes, closing asks this question first. */
     confirmDiscard?: string
-    discardLabel?: string
-    keepEditingLabel?: string
     /** Submit validates and shows a review; confirming it runs `onSubmit`. */
     reviewStep?: ReviewStep<StandardSchemaV1.InferOutput<Schema>, StandardSchemaV1.InferInput<Schema> & FieldValues>
     rootErrorTitle?: ReactNode
@@ -168,14 +178,10 @@ function FormDialog<Schema extends StandardSchemaV1>({
   title,
   description,
   size = "md",
-  submitLabel,
-  cancelLabel,
-  pendingLabel,
+  labels,
   secondaryAction,
   returnFocus,
   confirmDiscard,
-  discardLabel = "Discard",
-  keepEditingLabel = "Keep editing",
   reviewStep,
   rootErrorTitle,
   tone,
@@ -293,7 +299,7 @@ function FormDialog<Schema extends StandardSchemaV1>({
   const reviewing = Boolean(review && reviewStep)
   const editable =
     review && typeof reviewStep?.editable === "function"
-      ? reviewStep.editable({ values: review.values, error: review.error, pending })
+      ? reviewStep.editable({ values: review.values, error: review.error, isPending: pending })
       : reviewStep?.editable !== false
   const stepTitle = reviewStep?.title
   const shownTitle =
@@ -306,11 +312,10 @@ function FormDialog<Schema extends StandardSchemaV1>({
   const actions = (
     <FormActions
       {...(tone === "destructive" ? { tone, confirm: confirm! } : { confirm })}
-      submitLabel={reviewing ? reviewStep!.confirmLabel : submitLabel}
-      pendingLabel={pendingLabel}
+      labels={{ submit: reviewing ? reviewStep!.labels.confirm : labels.submit, pending: labels.pending }}
       submitDisabled={submitDisabled}
       submitDisabledReason={submitDisabledReason}
-      cancel={cancelLabel}
+      cancel={labels.cancel}
       onCancel={() => {
         requestClose({ reason: "cancel" })
       }}
@@ -325,7 +330,7 @@ function FormDialog<Schema extends StandardSchemaV1>({
                 setReview(null)
               }}
             >
-              {reviewStep!.editLabel}
+              {reviewStep!.labels.edit}
             </Button>
           ) : null
         ) : (
@@ -373,6 +378,7 @@ function FormDialog<Schema extends StandardSchemaV1>({
         </DialogHeader>
         <Form
           {...form}
+          labels={labels}
           onSubmit={submit}
           onPendingChange={setPending}
           onDirtyChange={setDirty}
@@ -406,8 +412,7 @@ function FormDialog<Schema extends StandardSchemaV1>({
             open={asking}
             onOpenChange={setAsking}
             title={confirmDiscard}
-            confirmLabel={discardLabel}
-            labels={{ cancel: keepEditingLabel }}
+            labels={{ confirm: labels.discard ?? "Discard", cancel: labels.keepEditing ?? "Keep editing" }}
             onConfirm={() => {
               setOpen(false, askedBy.current)
             }}
@@ -420,6 +425,7 @@ function FormDialog<Schema extends StandardSchemaV1>({
 
 export { FormDialog }
 export type {
+  FormDialogLabels,
   FormDialogOpenChangeDetails,
   FormDialogOpenChangeReason,
   FormDialogProps,

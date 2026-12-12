@@ -143,7 +143,7 @@ export default function ImageScanDemo() {
           maxSize={10_000_000}
           title="Drop a photo here"
           description="Or crop the sample below"
-          browseLabel="Choose a photo"
+          labels={{ browse: "Choose a photo" }}
           onValueChange={choose}
         />
       </Field>

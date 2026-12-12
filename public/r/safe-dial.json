@@ -4,8 +4,8 @@
   "title": "Safe Dial",
   "description": "A combination dial for a numeric code: turn it and let go, and the number goes into the next place of the code. The dial is UI SDK's slider over its numbers and the code is UI SDK's OTP input, so arrows, Enter, Backspace and typed digits all work, with enter(code) for agents.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12"
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25"
   ],
   "registryDependencies": [
     "@eskais/utils",

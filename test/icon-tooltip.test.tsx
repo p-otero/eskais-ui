@@ -124,7 +124,9 @@ test("agents see the button once, under its own name, and press it", async () =>
   const onDelete = vi.fn()
   render(<Toolbar onDelete={onDelete} />)
   await settle()
-  const entries = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const entries = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   expect(entries.filter((entry) => entry.component === "tooltip")).toEqual([])
   expect(entries.map((entry) => entry.label)).toEqual(expect.arrayContaining(["Bold", "Italic", "Copy", "Delete"]))
   const result = await act(() => agent.act({ steps: [{ ref: "Delete", action: "press" }] }))

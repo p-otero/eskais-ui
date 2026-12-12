@@ -342,10 +342,6 @@ function abortError(signal: AbortSignal): unknown {
   return signal.reason ?? new DOMException("The operation was aborted.", "AbortError")
 }
 
-function isAbortError(error: unknown) {
-  return error instanceof DOMException && error.name === "AbortError"
-}
-
 export {
   abortError,
   adapterSource,
@@ -355,7 +351,6 @@ export {
   cursorPositionOf,
   formatCount,
   HttpError,
-  isAbortError,
   isPagePosition,
   pageCountOf,
   pageNumberOf,

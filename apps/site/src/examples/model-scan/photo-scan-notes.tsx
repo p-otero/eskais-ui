@@ -12,7 +12,13 @@ function ChosenPhoto({ photo, title, onRemove }: { photo: Photo; title: string; 
           {photo.width} × {photo.height}
         </span>
       </span>
-      <Button variant="outline" size="sm" aria-label={`Remove: ${title}`} onClick={onRemove}>
+      <Button
+        variant="outline"
+        size="sm"
+        aria-label={`Remove: ${title}`}
+        data-agent-confirm={`Removes ${title} from the scan`}
+        onClick={onRemove}
+      >
         Remove
       </Button>
     </div>

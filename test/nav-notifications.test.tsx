@@ -243,7 +243,9 @@ describe("NavNotifications", () => {
       </Layer>,
     )
     await screen.findByRole("button", { name: "Notificaciones, 2 nuevas" })
-    const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+    const components = agent
+      .snapshot()
+      .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
     for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
     const inbox = components.find((entry) => entry.component === "nav-notifications")
     expect(inbox?.label).toBe("Notificaciones")
@@ -318,7 +320,7 @@ describe("NavNotifications", () => {
     const ref = refOf("nav-notifications")
     const archived = await agent.act({ steps: [{ ref, action: "archive", args: ["n2"] }] })
     expect(parseActionRefusal(archived.error)).toMatchObject({ action: "archive", kind: "unavailable" })
-    expect(archived.error?.message).toContain("archive isn't available: el servidor no lo admite.")
+    expect(archived.error?.message).toContain("archive no está disponible: el servidor no lo admite.")
     const snoozed = await agent.act({ steps: [{ ref, action: "snooze", args: ["n2", "tomorrow"] }] })
     expect(parseActionRefusal(snoozed.error)).toMatchObject({ action: "snooze", kind: "unavailable" })
     const row = office.backend.rows().find((entry) => entry.id === "n2")

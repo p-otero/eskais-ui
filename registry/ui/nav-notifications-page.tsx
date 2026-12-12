@@ -6,7 +6,13 @@ import { useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
-import { NotificationList, pressed, RemoveAllButton, RemoveConfirm } from "@/components/ui/nav-notifications-parts"
+import {
+  isBox,
+  NotificationList,
+  pressed,
+  RemoveAllButton,
+  RemoveConfirm,
+} from "@/components/ui/nav-notifications-parts"
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { Select } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
@@ -18,9 +24,6 @@ type NotificationsPageProps<Kind extends string> = {
   size?: number
   className?: string
 }
-
-const isBox = (value: unknown): value is NotificationBox =>
-  value === NotificationBox.inbox || value === NotificationBox.archived
 
 /**
  * Every notification on a page of its own: Inbox and Archived, only unread ones, one kind, and a selection to mark
@@ -106,7 +109,7 @@ function NotificationsPage<Kind extends string>({ notifications, size, className
         <Select
           aria-label={words.kinds}
           size="sm"
-          clearable={words.all}
+          emptyOption={words.all}
           placeholder={words.all}
           options={definition.kinds.map((value) => ({ value, label: definition.kindLabel(value) }))}
           value={kind}

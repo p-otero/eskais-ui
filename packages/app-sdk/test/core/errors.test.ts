@@ -1,7 +1,14 @@
 import { describe, expect, test } from "vitest"
 
+import es from "../../locales/es.json"
 import {
+  appLocale,
+  dataLabelsEn,
   defineErrors,
+  defineLocale,
+  RefusalKind,
+  refusedError,
+  unavailableError,
   Feedback,
   httpServiceError,
   Operation,
@@ -82,5 +89,33 @@ describe("toServiceError", () => {
     expect(failure.error.current).toEqual({ id: 1 })
     const read = await problemDetailError(new Response(JSON.stringify({ title: "Not found" }), { status: 404 }))
     expect(read.error).toMatchObject({ kind: ServiceErrorKind.notFound, message: "Not found", status: 404 })
+  })
+})
+
+describe("refusals", () => {
+  test("are worded in the app's language, keep their parts in fields and take a layer's own wording", () => {
+    const stop = appLocale.resolveWith(() => defineLocale("es", { messages: es }))
+    try {
+      const refused = unavailableError("orders.markPaid", "Tu rol solo puede consultar.")
+      expect(refused.message).toBe(
+        "orders.markPaid no está disponible: Tu rol solo puede consultar. [unavailable:orders.markPaid]",
+      )
+      expect(refused.text).toBe("orders.markPaid no está disponible: Tu rol solo puede consultar.")
+      expect(refused.refusal).toEqual({
+        action: "orders.markPaid",
+        code: RefusalKind.unavailable,
+        reason: "Tu rol solo puede consultar",
+      })
+      expect(JSON.parse(JSON.stringify(refused))).toEqual({ ...refused.refusal, message: refused.message })
+      expect(refusedError("start").message).toBe("Se ha rechazado start. [refused:start]")
+      expect(refusedError("update", "el registro ha cambiado").refusal.reason).toBe("el registro ha cambiado")
+    } finally {
+      stop()
+    }
+    expect(unavailableError("archive", "read only").message).toBe(
+      "archive isn't available: read only. [unavailable:archive]",
+    )
+    const own = { ...dataLabelsEn.refusal, unavailable: (action: string, reason: string) => `${action}: ${reason}` }
+    expect(unavailableError("archive", "read only.", own).text).toBe("archive: read only")
   })
 })

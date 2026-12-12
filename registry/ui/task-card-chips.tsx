@@ -159,7 +159,7 @@ function TaskCardChips({
       )}
       {(task.attempts.length > 0 || task.usage) && (
         <Chip>
-          <span className="sr-only">{text.cost} </span>
+          <span className="sr-only">{`${text.cost} `}</span>
           <QuantityValue
             value={taskCost(task)}
             format={usageFormatter("cost", { locale, formatCurrency })}

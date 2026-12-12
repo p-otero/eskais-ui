@@ -9,7 +9,7 @@ type RefetchInterval<State> = number | false | ((state: State) => number | false
 type PollOptions<State> = {
   /**
    * Reloads the query every so many ms, counted from when its last read settled, so requests never stack. A poll is a
-   * background refresh: the data stays, `fetching` and `polling` are true and `status` stays `success`. Hooks that read
+   * background refresh: the data stays, `isFetching` and `isPolling` are true and `status` stays `success`. Hooks that read
    * the same key share one timer, at the shortest interval any of them asks for. Default false.
    */
   refetchInterval?: RefetchInterval<State>

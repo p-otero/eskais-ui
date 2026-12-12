@@ -202,7 +202,9 @@ test("groups are row groups named by their label", async () => {
 test("agents run each action by its label with the row's id; destructive ones need a person", async () => {
   const log: Log[] = []
   render(<Envs log={log} />)
-  const snapshot = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const snapshot = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of snapshot) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const labels = snapshot.map((entry) => entry.label)
   for (const label of ["Copy URL", "Stop", "Start"]) expect(labels).toContain(label)
@@ -221,6 +223,35 @@ test("agents run each action by its label with the row's id; destructive ones ne
   expect(stopped.ok, stopped.error?.message).toBe(true)
   expect(log.at(-1)).toEqual({ action: "stop", id: "web" })
   approve = false
+})
+
+const selectRow = (id: string) => agent.act({ steps: [{ ref: "Environments", action: "select", args: [id] }] })
+
+test("an agent selects a row by id, and hears why when the row isn't there or the app refuses", async () => {
+  const onValueChange = vi.fn<(id: string | null, details: { cancel: () => void }) => void>()
+  render(
+    <List
+      aria-label="Environments"
+      defaultValue="web"
+      onValueChange={onValueChange}
+      rowActions={() => [{ id: "copy", label: "Copy URL", icon: CopyIcon, onAction: () => {} }]}
+    >
+      <ListItem id="web" title="Web preview" />
+      <ListItem id="api" title="API staging" />
+    </List>,
+  )
+  expect((await selectRow("api")).ok).toBe(true)
+  expect(rowOf("API staging").getAttribute("aria-selected")).toBe("true")
+
+  const missing = await selectRow("docs")
+  expect(missing.error?.message).toContain('No row "docs". Rows: web, api.')
+
+  onValueChange.mockImplementation((_id, details) => {
+    details.cancel()
+  })
+  const refused = await selectRow("web")
+  expect(refused.error?.message).toContain("select was refused by the app.")
+  expect(rowOf("API staging").getAttribute("aria-selected")).toBe("true")
 })
 
 test("an agent's action on a row that can't take it fails with why, and nothing runs", async () => {
@@ -249,7 +280,7 @@ test("in a MasterDetail, an action on another row doesn't change the detail", as
       <MasterDetail
         label="Environments"
         followFocus
-        defaultSelectedId="web"
+        defaultSelected="web"
         items={envs.map((env) => ({ id: env.id, label: env.name }))}
         renderList={(state) => (
           <List

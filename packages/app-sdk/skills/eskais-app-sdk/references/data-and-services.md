@@ -2,6 +2,139 @@
 
 A resource is one kind of record: its schema, its service, and how it lists, reads and writes. Every block, hook, route and agent tool reads it. The samples below build the definitions the other references import from `@/admin/…`.
 
+## Moving fetch + useState onto a resource
+
+An app whose first screens load data by hand still gets resources: define them in the step you're in and move each old screen as you touch it. Never add a screen on the old pattern. The move is small: one resource, one `DataLayer` in the layout you already have, and a block or a hook in the screen. The existing shell, session, routes and other screens stay as they are; no `NavShell` is needed. A typical hand-written list:
+
+```tsx
+// admin/tasks-before.tsx
+"use client"
+
+import { useEffect, useState } from "react"
+
+type Task = { id: number; title: string }
+
+export function TasksBefore({ status, page }: { status: string; page: number }) {
+  const [tasks, setTasks] = useState<Task[]>([])
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    fetch(`/api/tasks?status=${status}&page=${String(page)}`)
+      .then((response) => response.json())
+      .then((body: { items: Task[] }) => setTasks(body.items))
+      .catch(() => setFailed(true))
+  }, [status, page])
+  return failed ? null : (
+    <ul>
+      {tasks.map((task) => (
+        <li key={task.id}>{task.title}</li>
+      ))}
+    </ul>
+  )
+}
+```
+
+1. **Declare the resource once**, with the schema the screen already trusts and a service for the backend's shapes. The URL, page and error parsing the `useEffect` did by hand become options:
+
+   ```ts
+   // admin/resources.ts
+   import { defineQueryCodec, defineResource, ErrorFormat, QueryPreset, restService } from "@eskais/app-sdk"
+
+   import { task, type Task } from "./schemas"
+
+   export const tasks = defineResource<Task>()({
+     key: "tasks",
+     schema: task,
+     service: restService<Task, number>("/api/tasks", {
+       errorFormat: ErrorFormat.rest,
+       query: defineQueryCodec({ preset: QueryPreset.rest }),
+     }),
+   })
+   ```
+
+2. **Mount the `DataLayer` once** if the app has none yet: one client component around `children` in the layout you already have (`<DataProviders>{children}</DataProviders>` in `app/layout.tsx`), with `createDataClient()`, the router and the locale, and the session once there is one. Nothing else in the layout changes:
+
+   ```tsx
+   // admin/data-providers.tsx
+   "use client"
+
+   import { useNextRouter } from "@eskais/app-sdk/next"
+   import { DataLayer } from "@eskais/app-sdk/react"
+   import { useState, type ReactNode } from "react"
+
+   import { createDataClient } from "@/components/ui/server-data"
+
+   import { locale } from "./locale"
+
+   export function DataProviders({ children }: { children: ReactNode }) {
+     const router = useNextRouter()
+     const [client] = useState(() => createDataClient())
+     return (
+       <DataLayer client={client} router={router} locale={locale}>
+         {children}
+       </DataLayer>
+     )
+   }
+   ```
+
+3. **Replace the screen.** The whole list, with its filter in the URL, is `ResourcePage resource={tasks}` or `ResourceTable resource={tasks}`. A list of your own keeps its markup and swaps the state for the hook:
+
+   ```tsx
+   // after: admin/tasks-screen.tsx
+   const { view } = useView(tasks)
+   const list = useResourceList(tasks, { view })
+   // list.rows, list.isLoading, list.error; view.setFilter("status", status) writes the URL
+   ```
+
+4. **Move the writes** to `useResourceMutations(tasks)` or a `defineAction`, so a save refreshes every list that shows the record.
+5. **Delete what the resource now does**: the `useEffect`, the loading and error state, the query string, the error-body parsing. Keep the screen's markup and words.
+
+Do one screen at a time; the rest of the app keeps working, since a resource and a bare `fetch` don't share state. Once two screens show the same records, both should be on the resource.
+
+**A server component that fetches by hand** moves the same way. This is the server version of the list above:
+
+```tsx
+// app/(signed-in)/projects/page.tsx, before
+import { cookies } from "next/headers"
+
+export default async function ProjectsPage() {
+  const cookie = (await cookies()).toString()
+  const response = await fetch(`${process.env.BACKEND_URL}/api/projects?page=1`, { headers: { cookie } })
+  const { items } = (await response.json()) as {
+    items: { id: number; name: string }[]
+  }
+  return (
+    <ul>
+      {items.map((project) => (
+        <li key={project.id}>{project.name}</li>
+      ))}
+    </ul>
+  )
+}
+```
+
+It becomes the resource above, a service that forwards the request's cookie, and `resourcePage` in the same file. The list is still in the HTML the server sends, now with paging, sorting, filters in the URL, forms and refreshes (`references/nextjs.md`, "Where each piece goes", has each file; `app-next-backend` writes them):
+
+```tsx
+// app/(signed-in)/projects/[[...path]]/page.tsx
+import { resourcePage } from "@eskais/app-sdk/next/server"
+
+import { getSession } from "@/admin/backend-session"
+import { projects } from "@/admin/projects"
+import { ProjectsScreen } from "@/admin/projects-screen"
+import { serverServices } from "@/admin/server-services"
+
+const page = resourcePage(projects, {
+  render: () => <ProjectsScreen />,
+  session: getSession,
+  signIn: "/sign-in",
+  services: serverServices,
+})
+
+export default page.Page
+```
+
+`eskais/data-through-resource` (the `lint-rules` item) reports each of these shapes as an error in a project with App SDK, and `eskais-mockup inspect` warns about them.
+
 ## Schemas and enums
 
 Enums are `as const` objects, never bare string unions, so code compares with `OrderStatus.paid`.
@@ -11,9 +144,18 @@ Enums are `as const` objects, never bare string unions, so code compares with `O
 import { z } from "zod"
 
 export const CustomerStatus = { active: "active", blocked: "blocked" } as const
-export const OrderStatus = { pending: "pending", paid: "paid", shipped: "shipped", cancelled: "cancelled" } as const
+export const OrderStatus = {
+  pending: "pending",
+  paid: "paid",
+  shipped: "shipped",
+  cancelled: "cancelled",
+} as const
 
-export const country = z.object({ id: z.number(), code: z.string().length(2), name: z.string() })
+export const country = z.object({
+  id: z.number(),
+  code: z.string().length(2),
+  name: z.string(),
+})
 export type Country = z.infer<typeof country>
 
 export const customer = z.object({
@@ -118,7 +260,10 @@ export const countries = defineResource<Country>()({
   title: (row) => row.name,
   can: (action) =>
     action === ResourceAction.list ||
-    action === ResourceAction.get || { allowed: false, reason: msg("countries.readOnly") },
+    action === ResourceAction.get || {
+      allowed: false,
+      reason: msg("countries.readOnly"),
+    },
   staleTime: 60 * 60_000,
 })
 
@@ -140,7 +285,10 @@ export const customers = defineResource<Customer>()({
     {
       key: "status",
       as: ColumnKind.status,
-      tones: { [CustomerStatus.active]: Tone.success, [CustomerStatus.blocked]: Tone.destructive },
+      tones: {
+        [CustomerStatus.active]: Tone.success,
+        [CustomerStatus.blocked]: Tone.destructive,
+      },
     },
     { key: "createdAt", as: ColumnKind.relativeTime, sortable: true },
   ],
@@ -169,12 +317,21 @@ export const orders = defineResource<Order>()({
   title: (row) => row.number,
   relations: {
     customer: belongsTo(() => customers, { key: "customerId" }),
-    lines: hasMany(() => orderLines, { foreignKey: "orderId", mode: RowsMode.inline }),
+    lines: hasMany(() => orderLines, {
+      foreignKey: "orderId",
+      mode: RowsMode.inline,
+    }),
   },
   columns: [
     { key: "number", sortable: true, mobile: MobileSlot.title },
     { key: "customer", mobile: MobileSlot.description },
-    { key: "total", as: ColumnKind.currency, align: Align.end, sortable: true, mobile: MobileSlot.meta },
+    {
+      key: "total",
+      as: ColumnKind.currency,
+      align: Align.end,
+      sortable: true,
+      mobile: MobileSlot.meta,
+    },
     { key: "status", values: orderStatus },
     { key: "placedAt", as: ColumnKind.relativeTime, sortable: true },
   ],
@@ -207,7 +364,11 @@ import { z } from "zod"
 
 import { Tone } from "@/lib/tone"
 
-export const TicketStatus = { open: "open", pending: "pending", closed: "closed" } as const
+export const TicketStatus = {
+  open: "open",
+  pending: "pending",
+  closed: "closed",
+} as const
 
 export const ticket = z.object({
   id: z.number(),
@@ -226,7 +387,11 @@ const agentName = (id: number | null) => agents.find((agent) => agent.value === 
 
 export const ticketStatus = defineValues(TicketStatus, {
   messages: "resources.tickets.values.status",
-  tones: { [TicketStatus.open]: Tone.info, [TicketStatus.pending]: Tone.warning, [TicketStatus.closed]: Tone.neutral },
+  tones: {
+    [TicketStatus.open]: Tone.info,
+    [TicketStatus.pending]: Tone.warning,
+    [TicketStatus.closed]: Tone.neutral,
+  },
 })
 
 export const ticketAssignee = defineAssignee<Ticket>()({
@@ -292,9 +457,19 @@ export const customerApi = restService<Customer, number>("/api/v2/customers", {
   updateMethod: "PUT",
 })
 
-export const demoCustomers = memoryService(customer, { seed: 7, count: 200, latency: [80, 400], versioned: true })
+export const demoCustomers = memoryService(customer, {
+  seed: 7,
+  count: 200,
+  latency: [80, 400],
+  versioned: true,
+})
 
-const auditEntry = z.object({ id: z.string(), actor: z.string(), message: z.string(), at: z.iso.datetime() })
+const auditEntry = z.object({
+  id: z.string(),
+  actor: z.string(),
+  message: z.string(),
+  at: z.iso.datetime(),
+})
 export type AuditEntry = z.infer<typeof auditEntry>
 
 async function getJson(url: string, { signal, session }: CallContext): Promise<unknown> {
@@ -313,7 +488,11 @@ export const auditLog = readOnlyService<AuditEntry, string>({
     const body = z
       .object({ items: z.array(auditEntry), total: z.number() })
       .parse(await getJson(`/api/audit?page=${String(page)}&size=${String(query.size)}`, context))
-    return { items: body.items, total: body.total, hasMore: page * query.size < body.total }
+    return {
+      items: body.items,
+      total: body.total,
+      hasMore: page * query.size < body.total,
+    }
   },
   async get(id, context) {
     return auditEntry.parse(await getJson(`/api/audit/${encodeURIComponent(id)}`, context))
@@ -324,6 +503,8 @@ export const auditLog = readOnlyService<AuditEntry, string>({
 Swap a resource's service for `memoryService` while the API doesn't exist yet; the screens don't change.
 
 ### A real backend
+
+No backend yet, or one you specify: `npx app-sdk openapi` writes its contract from the resources (`references/backend-contract.md`).
 
 Don't write an `api.ts` that maps errors, versions or paths by hand: the service options cover them. Read the backend's contract (its error bodies, how it checks versions, where the list lives), then pick a row:
 
@@ -459,8 +640,17 @@ import { OrderStatus } from "./schemas"
 
 export const orderViews = defineView(orders, {
   scopes: [
-    { id: "pending", label: msg("orders.scopes.pending"), filter: { status: [OrderStatus.pending] }, count: true },
-    { id: "paid", label: msg("orders.scopes.paid"), filter: { status: [OrderStatus.paid] } },
+    {
+      id: "pending",
+      label: msg("orders.scopes.pending"),
+      filter: { status: [OrderStatus.pending] },
+      count: true,
+    },
+    {
+      id: "paid",
+      label: msg("orders.scopes.paid"),
+      filter: { status: [OrderStatus.paid] },
+    },
   ],
   presets: [
     {
@@ -474,7 +664,36 @@ export const orderViews = defineView(orders, {
 })
 ```
 
-Pass it as `ResourcePage view={orderViews}`. Saved views stay in this browser with `localViews()`. A `ViewStore` over your server shares them with the team.
+Pass it as `ResourcePage view={orderViews}`. Saved views stay in this browser with `localViews()`.
+
+To share views with the team, keep them on the backend: `defineView(orders, { store: restViews("/api/views", { tenant }), sharing: viewSharing })`. `viewSharing = defineViewSharing({ roles, teams, audiences, canShare, canManage })` holds the rules: only a view's owner changes, shares or deletes it (or whoever `canManage` allows), a share needs `ViewUse.share` (map it in `definePermissions`' `uses`) and reaches only groups `audiences` offers. The table's views menu gets a Share submenu, says "Shared with …", and agents call `shareView(id, ["sales"])` on the list; a refusal fails with why. The backend keeps the views and applies the same rules again, as the OpenAPI contract describes (`GET /api/views?resource=`, `PUT` and `DELETE /api/views/:id`).
+
+### Links to a view
+
+`view.url(state, options)` is the exact address of a list in a given state: the list's path and the query the view writes to the address bar, with its own `codec` and `urlPrefix`, so the link opens on that filter, search, sort, page and scope. `state` applies over the list's first state, not the one on screen; pass `view.getState()` for what the person sees.
+
+```ts
+// admin/order-links.ts
+import { hashRouter, SortDirection } from "@eskais/app-sdk"
+
+import { OrderStatus } from "./schemas"
+import { orderViews } from "./views"
+
+orderViews.url({
+  filter: { status: [OrderStatus.pending] },
+  sort: [{ field: "total", direction: SortDirection.desc }],
+  page: 2,
+})
+// "/orders?sort=total.desc&page=2&status=pending"
+
+orderViews.url({ scope: "paid" }, { router: hashRouter() }) // "#/orders?scope=paid"
+orderViews.url({ search: "acme" }, { path: "/admin/orders", search: "?tab=open" }) // keeps tab=open
+```
+
+- An unknown filter or scope, or a page below 1, throws the tagged refusal (`url isn't available: no filter named "x".`), so a link never points at a state the list can't open.
+- Never build a list's query by hand (`?status=${…}`): the codec decides names, sort syntax and the first page's number, and a hand-written link drifts from it.
+- For a link outside the app (an email, a notification), make it absolute: `new URL(orderViews.url(state), origin).href`.
+- Agents get it from the list itself: `ResourcePage` and `ResourceTable` expose `link` on the "Orders list" group, which answers the absolute URL of the view now, or of `{ filter, search, sort, page, scope }` over the first state, and refuses an unknown filter with why. An action of your own that answers with a link returns `view.url(...)` from its `run`.
 
 ## Matching a backend's URL grammar
 
@@ -515,7 +734,10 @@ export const ticketsUrl = defineQueryCodec<TicketFilter>({
 })
 
 export const ticketService = restService<Ticket, number, TicketFilter>("/api/tickets", {
-  query: defineQueryCodec<TicketFilter>({ preset: QueryPreset.rest, params: { assignee: { name: "assigneeId" } } }),
+  query: defineQueryCodec<TicketFilter>({
+    preset: QueryPreset.rest,
+    params: { assignee: { name: "assigneeId" } },
+  }),
 })
 
 type Product = { id: number; sku: string; unitPrice: number }
@@ -593,7 +815,7 @@ export function PendingOrders() {
 }
 ```
 
-Write through `useResourceMutations`, never a bare `fetch`: it goes through the error policy, sends the version, and refreshes every list that shows the record.
+Write through `useResourceMutations`, never a bare `fetch`: it fails with the reason when the resource's `can` or the session refuses, goes through the error policy, sends the version, and refreshes every list that shows the record.
 
 ```tsx
 // admin/ship-switch.tsx
@@ -625,85 +847,21 @@ export function ShipSwitch({ order }: { order: Order }) {
 }
 ```
 
-| Hook                                                            | Gives                                                                                       |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `useResourceList(resource, { view, filter, refresh })`          | `rows`, `total`, `isLoading`, `isFetching`, `error`, `refetch`, `newRows`, `showNewRows`    |
-| `useResource(resource, id, { paths })`                          | `row`, `version`, `isLoading`, `error`, `refetch`; `paths` reads relations with it          |
-| `useResourceCount(resource, filter, { refresh: { interval } })` | a count, for tabs, badges and a polled "3 new tickets"; a 429 keeps the last count          |
-| `useResourceOptions(resource, { filter, label, value })`        | every row of a small resource as `{ value, label }` options, cached; `truncated` past `max` |
-| `useResourceFeed(resource, { filter, sort, size })`             | an endless list: `rows`, `hasMore`, `loadMore()`                                            |
-| `useResourceMutations(resource)`                                | `create`, `update(id, patch, { version, optimistic })`, `remove`, `restore`                 |
-| `useView(resource, view?, options)`                             | the snapshot (`state`, `selection`, `views`) and `view`, attached to the router             |
+| Hook                                                            | Gives                                                                                         |
+| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `useResourceList(resource, { view, filter, refresh })`          | `rows`, `total`, `isLoading`, `isFetching`, `error`, `refetch`, `newRows`, `showNewRows`      |
+| `useResource(resource, id, { paths })`                          | `row`, `version`, `isLoading`, `error`, `refetch`; `paths` reads relations with it            |
+| `useResourceCount(resource, filter, { refresh: { interval } })` | a count, for tabs, badges and a polled "3 new tickets"; a 429 keeps the last count            |
+| `useResourceOptions(resource, { filter, label, value })`        | every row of a small resource as `{ value, label }` options, cached; `truncated` past `limit` |
+| `useResourceFeed(resource, { filter, sort, size })`             | an endless list: `rows`, `hasMore`, `loadMore()`                                              |
+| `useResourceMutations(resource)`                                | `create`, `update(id, patch, { version, optimistic })`, `remove`, `restore`                   |
+| `useView(resource, view?, options)`                             | the snapshot (`state`, `selection`, `views`) and `view`, attached to the router               |
 
 Word what a widget shows through `useLocalized(resource)` (`label`, `title`, `fieldLabel`), `useLabels` and `useFormat`, never from raw values.
 
-## Moving fetch + useState onto a resource
-
-An app whose first screens load data by hand still gets resources: define them in the step you're in and move each old screen as you touch it. Never add a screen on the old pattern. A typical hand-written list:
-
-```tsx
-// admin/tasks-before.tsx
-"use client"
-
-import { useEffect, useState } from "react"
-
-type Task = { id: number; title: string }
-
-export function TasksBefore({ status, page }: { status: string; page: number }) {
-  const [tasks, setTasks] = useState<Task[]>([])
-  const [failed, setFailed] = useState(false)
-  useEffect(() => {
-    fetch(`/api/tasks?status=${status}&page=${String(page)}`)
-      .then((response) => response.json())
-      .then((body: { items: Task[] }) => setTasks(body.items))
-      .catch(() => setFailed(true))
-  }, [status, page])
-  return failed ? null : (
-    <ul>
-      {tasks.map((task) => (
-        <li key={task.id}>{task.title}</li>
-      ))}
-    </ul>
-  )
-}
-```
-
-1. **Declare the resource once**, with the schema the screen already trusts and a service for the backend's shapes. The URL, page and error parsing the `useEffect` did by hand become options:
-
-   ```ts
-   // admin/resources.ts
-   import { defineQueryCodec, defineResource, ErrorFormat, QueryPreset, restService } from "@eskais/app-sdk"
-
-   import { task, type Task } from "./schemas"
-
-   export const tasks = defineResource<Task>()({
-     key: "tasks",
-     schema: task,
-     service: restService<Task, number>("/api/tasks", {
-       errorFormat: ErrorFormat.rest,
-       query: defineQueryCodec({ preset: QueryPreset.rest }),
-     }),
-   })
-   ```
-
-2. **Mount the `DataLayer` once** in the providers (with `createDataClient()`, the session and the locale) if the app has none yet.
-3. **Replace the screen.** The whole list, with its filter in the URL, is `ResourcePage resource={tasks}` or `ResourceTable resource={tasks}`. A list of your own keeps its markup and swaps the state for the hook:
-
-   ```tsx
-   // after: admin/tasks-screen.tsx
-   const { view } = useView(tasks)
-   const list = useResourceList(tasks, { view })
-   // list.rows, list.isLoading, list.error; view.setFilter("status", status) writes the URL
-   ```
-
-4. **Move the writes** to `useResourceMutations(tasks)` or a `defineAction`, so a save refreshes every list that shows the record.
-5. **Delete what the resource now does**: the `useEffect`, the loading and error state, the query string, the error-body parsing. Keep the screen's markup and words.
-
-Do one screen at a time; the rest of the app keeps working, since a resource and a bare `fetch` don't share state. Once two screens show the same records, both should be on the resource.
-
 ## Lists: options, nested resources, links and filters
 
-Don't write a loop that reads every page for a select's options. `useResourceOptions` reads all of them (at the service's `maxPageSize`, up to `max`, 1000 by default, with a development warning past it) and caches them per filter and session:
+Don't write a loop that reads every page for a select's options. `useResourceOptions` reads all of them (at the service's `maxPageSize`, up to `limit`, 1000 by default, with a development warning past it) and caches them per filter and session:
 
 ```tsx
 import { defineResource, restService } from "@eskais/app-sdk"
@@ -712,7 +870,11 @@ import { z } from "zod"
 
 import { NativeSelect } from "@/components/ui/native-select"
 
-const supplier = z.object({ id: z.number(), name: z.string(), active: z.boolean() })
+const supplier = z.object({
+  id: z.number(),
+  name: z.string(),
+  active: z.boolean(),
+})
 type Supplier = z.infer<typeof supplier>
 
 const suppliers = defineResource<Supplier>()({
@@ -722,7 +884,10 @@ const suppliers = defineResource<Supplier>()({
 })
 
 export function SupplierSelect(props: { value: string; onChange: (value: string) => void }) {
-  const { options } = useResourceOptions(suppliers, { filter: { active: true }, label: (row) => row.name })
+  const { options } = useResourceOptions(suppliers, {
+    filter: { active: true },
+    label: (row) => row.name,
+  })
   return <NativeSelect options={options} value={props.value} onValueChange={(value) => props.onChange(value ?? "")} />
 }
 ```
@@ -794,7 +959,11 @@ import { defineResource, restService } from "@eskais/app-sdk"
 import { z } from "zod"
 
 const project = z.object({ id: z.number(), name: z.string() })
-const task = z.object({ id: z.number(), projectId: z.number(), title: z.string() })
+const task = z.object({
+  id: z.number(),
+  projectId: z.number(),
+  title: z.string(),
+})
 type Project = z.infer<typeof project>
 type Task = z.infer<typeof task>
 type TaskFilter = { projectId?: number; status?: string }
@@ -825,6 +994,8 @@ export const launchTasks = tasks.at(7).paths.list() // "/projects/7/tasks"
 - `NavScreen` and `navPage` serve those nested paths once `projects` is in the manifest; the scoped resource needs no nav item. Link to a task from elsewhere with `tasks.paths.record(row)`, which nests it under its own project.
 - Without a nested collection, a `hasMany` tab on the parent's page still works: its table is fixed to the parent and its form starts with the parent's id.
 
+A column with `editable: true` edits in the table, with the editor of the form's field of the same key: Enter or F2 opens it, Enter or Tab saves, Escape puts the value back. Text, textarea, email, number, currency, select, radio, date and `belongsTo` fields do; a field that is `readOnly`, or a session without `update`, keeps the value and says why. The save is the resource's update, optimistic, with the record's version. Agents call `editCell(id, column, value)` on the list.
+
 A column with `link: true` shows its value as a link to the row's page. A resource with no page per record gets `ResourceTable onRowOpen={false} inlineActions` (or `ResourcePage detail={false} form={false} inlineActions`): rows don't open, and edit, the row's actions and Delete are buttons in a group named "Actions for <title>". `edit={false}` on `ResourceTable` leaves Edit out (`ResourcePage form={false}` does too). `filterUi={ServerDataTableFilterUi.bar}` on either shows every declared filter (checkbox, tokens, `allLabel` included) as a labelled control above the table, kept in the view and the URL like the chips, with a reset button while one is set; `filterToolbar` puts a filter UI of your own in its place, and `footer={ServerDataTableFooter.page}` says "Page 1 of 3". `selectionBar={SelectionBarVisibility.always}` keeps the bar of bulk actions with no row selected ("0 selected", its actions off), for a screen whose bulk actions stay in view. A currency column shows `currency: "USD"` on the column, or the locale's (`defineLocale(code, { currency: "USD" })`).
 
 Filters the blocks draw besides selects and ranges:
@@ -848,7 +1019,11 @@ A ticket's (or a claim's, an order's) replies and notes are a `defineThread` und
 import { defineResource, defineThread, msg, restService, restThread, ThreadMessageKind } from "@eskais/app-sdk"
 import { z } from "zod"
 
-const ticket = z.object({ id: z.number(), subject: z.string(), status: z.enum(["open", "pending", "closed"]) })
+const ticket = z.object({
+  id: z.number(),
+  subject: z.string(),
+  status: z.enum(["open", "pending", "closed"]),
+})
 export type Ticket = z.infer<typeof ticket>
 
 export const tickets = defineResource<Ticket>()({
@@ -860,7 +1035,10 @@ export const tickets = defineResource<Ticket>()({
 
 export const ticketMessages = defineThread(tickets, {
   id: "messages",
-  source: restThread({ url: (id) => `/api/tickets/${String(id)}/messages`, recordKey: "ticket" }),
+  source: restThread({
+    url: (id) => `/api/tickets/${String(id)}/messages`,
+    recordKey: "ticket",
+  }),
   can: {
     [ThreadMessageKind.note]: (_ticket, session) =>
       session?.user ? true : { allowed: false, reason: msg("tickets.staffOnly") },

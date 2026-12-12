@@ -24,6 +24,7 @@ import { List, ListItem } from "@/components/ui/list-item"
 import { RelativeTime } from "@/components/ui/relative-time"
 import { Select } from "@/components/ui/select"
 import { toast } from "@/components/ui/toast"
+import { isThenable } from "@/lib/narrow"
 import { rejectionContent, type RejectionFallback } from "@/lib/rejection-content"
 import { formatInstant, type Instant } from "@/lib/time"
 import { cn } from "@/lib/utils"
@@ -183,9 +184,6 @@ type InvitationPanelProps<Schema extends StandardSchemaV1 = StandardSchemaV1> = 
 
 const ignoreRefusal = () => undefined
 
-const isPromiseLike = (value: unknown): value is PromiseLike<unknown> =>
-  typeof value === "object" && value !== null && "then" in value && typeof value.then === "function"
-
 const noInvitations: readonly Invitation[] = []
 
 const rootAttributes: Record<`data-${string}`, string> = { "data-slot": "invitation-panel" }
@@ -248,7 +246,7 @@ function InvitationPanel<Schema extends StandardSchemaV1>(props: InvitationPanel
           action: { label: undo.undo, onAction: () => undo.onUndo(id) },
         })
       }
-      if (!isPromiseLike(result)) {
+      if (!isThenable(result)) {
         offerUndo()
         return result
       }
@@ -422,9 +420,8 @@ function InvitationPanel<Schema extends StandardSchemaV1>(props: InvitationPanel
               tone="destructive"
               title={text.revokeTitle}
               description={text.revokeDescription}
-              confirmLabel={text.revokeConfirm}
+              labels={{ confirm: text.revokeConfirm, cancel: labels.cancel }}
               agentConfirm={text.revokeAgentConfirm}
-              labels={labels.cancel === undefined ? undefined : { cancel: labels.cancel }}
               onConfirm={() => api.confirmRevoke()}
             />
           </>

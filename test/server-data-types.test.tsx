@@ -17,14 +17,7 @@ import {
   type SourceHold,
   type SourcePatch,
 } from "@/components/ui/use-server-data"
-import {
-  defineResource,
-  defineServerResource,
-  useServerQuery,
-  useServerResource,
-  type Resource,
-  type ServerResource,
-} from "@/components/ui/use-server-query"
+import { defineServerResource, useServerQuery, useServerResource } from "@/components/ui/use-server-query"
 import { arraySource } from "@/lib/array-source"
 import type { HttpError } from "@/lib/page-source"
 
@@ -68,11 +61,6 @@ describe("server data types", () => {
     expectTypeOf(result.current.infinite.error).toEqualTypeOf<HttpError | null>()
     expectTypeOf(result.current.save.error).toEqualTypeOf<HttpError | null>()
     expect(result.current.plain.status).toBe("pending")
-  })
-
-  test("defineResource stays as the deprecated name of defineServerResource", () => {
-    expect(defineResource).toBe(defineServerResource)
-    expectTypeOf<Resource<string, Task>>().toEqualTypeOf<ServerResource<string, Task>>()
   })
 
   test("select types data as the selection; seeds are checked against the seeded resource", () => {

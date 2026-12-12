@@ -111,7 +111,9 @@ test("an agent opens the acceptance popover and presses Branch history by name",
   const onOpenHistory = vi.fn()
   render(<TaskDialog task={withBranch} onClose={() => {}} onOpenHistory={onOpenHistory} />)
   await settle(20)
-  const entries = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const entries = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const opened = await agent.act({ steps: [{ ref: "Acceptance: 1 of 3 passed, 1 failed", action: "press" }] })
   expect(opened.ok, opened.error?.message).toBe(true)
@@ -126,7 +128,9 @@ test("an agent opens the acceptance popover and presses Branch history by name",
 test("an agent selects a commit by its subject and goes back to all changes", async () => {
   render(<TaskDialog task={withBranch} onClose={() => {}} onOpenHistory={() => {}} changesOpen />)
   await settle(20)
-  const entries = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const entries = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const selected = await agent.act({
     steps: [{ ref: "Commits on fix/webhook-backoff", action: "select", args: ["Cap webhook retries at 8 attempts"] }],

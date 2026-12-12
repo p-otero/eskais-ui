@@ -6,6 +6,7 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useSyncExternalStore }
 import { JobState } from "../../core/constants.ts"
 import { isFinished, refreshesOf, type AnyJob, type Job, type JobRun } from "../../jobs/job.ts"
 import type { Allowed } from "../../core/refusal.ts"
+import { tenantOf } from "../../session/scope.ts"
 import { useDataLayer } from "../data-layer.tsx"
 import { invalidateResource } from "./use-resource.ts"
 
@@ -33,17 +34,22 @@ function runsOf(jobs: readonly AnyJob[]): RunsStore {
   }
 }
 
-export type JobsOptions = {
+export type UseJobsOptions = {
   /** Called once per run that ends while this component shows. */
   onSettled?: ((run: JobRun, job: AnyJob) => void) | undefined
 }
 
-/** Oldest first. A run that ends refreshes the job's `invalidates`. Empty on the server and while hydrating. */
-export function useJobs(jobs: readonly AnyJob[], options: JobsOptions = {}): readonly JobRun[] {
+/**
+ * Oldest first, the session's tenant's runs only. A run that ends refreshes the job's `invalidates`. Empty on the
+ * server and while hydrating.
+ */
+export function useJobs(jobs: readonly AnyJob[], options: UseJobsOptions = {}): readonly JobRun[] {
   const { session, errors } = useDataLayer()
   const client = useQueryClient()
   const store = useMemo(() => runsOf(jobs), [jobs])
-  const runs = useSyncExternalStore(store.subscribe, store.get, () => noRuns)
+  const all = useSyncExternalStore(store.subscribe, store.get, () => noRuns)
+  const tenant = tenantOf(session)
+  const runs = useMemo(() => all.filter((run) => run.tenant === tenant), [all, tenant])
   const settled = useEffectEvent((run: JobRun, job: AnyJob) => {
     if (run.status === JobState.done) for (const resource of refreshesOf(job)) void invalidateResource(client, resource)
     options.onSettled?.(run, job)
@@ -54,6 +60,7 @@ export function useJobs(jobs: readonly AnyJob[], options: JobsOptions = {}): rea
     const stops = jobs.map((job) => {
       const check = () => {
         for (const run of job.getSnapshot().runs) {
+          if (run.tenant !== tenant) continue
           const before = seen.get(run.key)
           seen.set(run.key, run.status)
           if (isFinished(run) && before !== undefined && before !== run.status) settled(run, job)
@@ -66,7 +73,7 @@ export function useJobs(jobs: readonly AnyJob[], options: JobsOptions = {}): rea
     return () => {
       for (const stop of stops) stop()
     }
-  }, [jobs, session, errors])
+  }, [jobs, session, errors, tenant])
 
   return runs
 }
@@ -79,13 +86,11 @@ export type JobHandle<I, R> = {
   start(input: I): Promise<JobRun<R>>
   /** Refuses with the catalog's `work.cantCancel`. */
   checkCancel(key: string): Allowed
-  /** @deprecated Use `checkCancel`. */
-  canCancel(key: string): boolean
   cancel(key: string): Promise<void>
   dismiss(key: string): void
 }
 
-export function useJob<I, R>(job: Job<I, R>, options: JobsOptions = {}): JobHandle<I, R> {
+export function useJob<I, R>(job: Job<I, R>, options: UseJobsOptions = {}): JobHandle<I, R> {
   const { session, errors, labels } = useDataLayer()
   const jobs = useMemo(() => [job], [job])
   const all = useJobs(jobs, options)
@@ -98,7 +103,6 @@ export function useJob<I, R>(job: Job<I, R>, options: JobsOptions = {}): JobHand
     latest: runs.at(-1),
     start,
     checkCancel: (key) => job.checkCancel(key, { notAllowed: labels.work.cantCancel }),
-    canCancel: (key) => job.canCancel(key),
     cancel,
     dismiss: (key) => job.dismiss(key),
   }

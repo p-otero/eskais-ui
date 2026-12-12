@@ -95,7 +95,9 @@ test("the link hue slider steps --link-brand from the keyboard", async () => {
 test("an agent sets the link colour by its label", async () => {
   renderEditor()
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const result = await act(() =>
     agent.act({ steps: [{ ref: "Link colour", action: "setValue", args: ["oklch(0.5 0.1 140)"] }] }),

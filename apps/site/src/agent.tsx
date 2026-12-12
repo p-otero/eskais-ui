@@ -7,7 +7,7 @@ import {
   AlertDialogTitle,
   createConfirm,
 } from "@ui-sdk/react/alert-dialog"
-import { createAgent } from "@ui-sdk/react/agent"
+import { createAgent, type AgentAction } from "@ui-sdk/react/agent"
 
 import { buttonVariants } from "@/components/ui/button"
 import { backdropClassName, contentClassName } from "@/components/ui/dialog"
@@ -26,14 +26,36 @@ function onApprovalAsked(listener: (sentence: string) => void) {
   }
 }
 
+type PersonCheck = (step: AgentAction) => string | undefined
+
+const personChecks = new Set<PersonCheck>()
+
+/** Asks the person before every agent step `check` describes, through the same approval as `data-agent-confirm`. */
+function askPersonFor(check: PersonCheck) {
+  personChecks.add(check)
+  return () => {
+    personChecks.delete(check)
+  }
+}
+
+function sentenceFor(step: AgentAction) {
+  if (step.confirm) return step.confirm
+  for (const check of personChecks) {
+    const sentence = check(step)
+    if (sentence !== undefined) return sentence
+  }
+  return undefined
+}
+
 const agent = createAgent({
   allow: (step, { signal }) => {
-    if (!step.confirm) return true
-    for (const listener of approvalListeners) listener(step.confirm)
+    const sentence = sentenceFor(step)
+    if (sentence === undefined) return true
+    for (const listener of approvalListeners) listener(sentence)
     signal.addEventListener("abort", () => approval.controller.close(), {
       once: true,
     })
-    return approval({ sentence: step.confirm })
+    return approval({ sentence })
   },
 })
 
@@ -63,4 +85,4 @@ function AgentApproval() {
   )
 }
 
-export { agent, AgentApproval, approval, onApprovalAsked }
+export { agent, AgentApproval, approval, askPersonFor, onApprovalAsked }

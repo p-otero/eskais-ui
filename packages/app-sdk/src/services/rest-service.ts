@@ -22,14 +22,20 @@ import {
 import { ServiceFailure, serviceError, toServiceError, type ServiceError } from "../core/errors.ts"
 import { ifMatchValue, staleWrite, type VersionTransport } from "../concurrency/transport.ts"
 import { errorParserOf, readHttpFailure, type ErrorFormat, type ErrorParser } from "../errors/formats.ts"
-import { isBoolean, isFunction, isNumber, isRecord, isString } from "../core/guards.ts"
+import { isFunction, isNumber, isRecord, isString } from "../core/guards.ts"
 import { valueAt } from "./memory-query.ts"
 import type { QueryCodec } from "../codec/query-codec.ts"
 import { fillPath, hasPlaceholders, pathSegment, type FilledPath } from "./path-template.ts"
 import { BodyEncoding, filePaths, fileRefusal, multipartOf } from "./body-encoding.ts"
+import { countOf, defaultRead, etagKey, json, throwIfAwaiting } from "./rest-read.ts"
+import type { AnyTenant } from "../tenant/tenant.ts"
+import { fileOf } from "../files/download.ts"
+import { HttpMethod } from "./http-method.ts"
+import { tenantRoute } from "./tenant-transport.ts"
+import { exportMediaType, exportParams } from "../export/export-body.ts"
+import { aggregateParam, readAggregateResult, type AggregateQuery } from "../metric/aggregate.ts"
 
-export const HttpMethod = { get: "GET", post: "POST", put: "PUT", patch: "PATCH", delete: "DELETE" } as const
-export type HttpMethod = (typeof HttpMethod)[keyof typeof HttpMethod]
+export { HttpMethod }
 
 /**
  * A path per operation, over the service's base: a list read from a search endpoint, writes to the collection. A
@@ -115,33 +121,18 @@ export type RestServiceOptions<T, F, Id = unknown, Create = Partial<T>> = {
   batch?: boolean | { param?: string; size?: number }
   /** The server has `POST /x/restore` with `{ ids }`. */
   restore?: boolean
+  /**
+   * The server computes metrics: `GET /x?aggregate={"fn":"sum","field":"total"}` with the filter's parameters answers
+   * `{ value, count, groups?, series? }`, as the OpenAPI contract says. Without it `defineMetric` reads the rows.
+   */
+  aggregate?: boolean
   mapError?: (error: ServiceError) => ServiceError
-}
-
-function defaultRead<T>(raw: unknown): Page<T> {
-  // Workaround: a REST body is JSON the server promises to be rows of `T`; nothing here can check it.
-  if (Array.isArray(raw)) return { items: assumeType<T[]>(raw) }
-  if (!isRecord(raw)) return { items: [] }
-  const items = Array.isArray(raw.items)
-    ? raw.items
-    : Array.isArray(raw.data)
-      ? raw.data
-      : Array.isArray(raw.content)
-        ? raw.content
-        : []
-  return {
-    // Workaround: as above, the rows of a JSON body can't be checked against `T` here.
-    items: assumeType<T[]>(items),
-    ...(isNumber(raw.total) ? { total: raw.total } : isNumber(raw.totalElements) ? { total: raw.totalElements } : {}),
-    ...(isBoolean(raw.hasMore) ? { hasMore: raw.hasMore } : {}),
-    ...(isString(raw.nextCursor) || raw.nextCursor === null ? { nextCursor: raw.nextCursor } : {}),
-    ...(isString(raw.prevCursor) || raw.prevCursor === null ? { prevCursor: raw.prevCursor } : {}),
-  }
-}
-
-async function json(response: Response): Promise<unknown> {
-  const raw = await response.text()
-  return raw === "" ? undefined : JSON.parse(raw)
+  /**
+   * The app's `defineTenant(…)`: every request carries the session's tenant as its `send` says (the `X-Tenant-Id`
+   * header by default, a `{tenant}` placeholder in the base and paths, or a query parameter), and a request without
+   * an active tenant fails as forbidden before it leaves.
+   */
+  tenant?: Pick<AnyTenant, "send"> | undefined
 }
 
 function appendValue(params: URLSearchParams, name: string, value: unknown) {
@@ -159,21 +150,6 @@ function without(value: unknown, used: ReadonlySet<string>) {
     : Object.fromEntries(Object.entries(value).filter(([key]) => !used.has(key)))
 }
 
-function countOf(raw: unknown): number {
-  if (isNumber(raw)) return raw
-  if (isString(raw) && raw.trim() !== "" && Number.isFinite(Number(raw))) return Number(raw)
-  if (isRecord(raw)) {
-    const found = [raw.count, raw.total, raw.totalElements].find(isNumber)
-    if (found !== undefined) return found
-  }
-  throw new ServiceFailure(serviceError(ServiceErrorKind.server, "The count endpoint didn't answer with a number."))
-}
-
-function etagKey(row: unknown) {
-  const id = valueAt(row, "id")
-  return isString(id) || isNumber(id) ? String(id) : undefined
-}
-
 /**
  * `GET /x?page=&size=&sort=`, `GET /x/:id`, `POST /x`, `PATCH /x/:id` and `DELETE /x/:id`. RFC 9457 problem details,
  * Spring validation and JSON:API errors become `ServiceError`s with their fields. `Create` and `Update` are the
@@ -183,6 +159,8 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
   base: string,
   options: RestServiceOptions<T, F, Id, Create> = {},
 ): ResourceService<T, Id, F, Create, Update> {
+  const tenant = tenantRoute(options.tenant, base, options.paths ?? {})
+  const home = tenant.base
   const send = options.fetch ?? ((input, init) => fetch(input, init))
   const names = {
     page: "page",
@@ -198,8 +176,8 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
   const etags = new WeakMap<object, string>()
   const lastEtags = new Map<string, string>()
   const parseError = errorParserOf(options.errorFormat)
-  const paths = options.paths ?? {}
-  const url = (path = "", params?: URLSearchParams, root = base) => {
+  const paths = tenant.paths
+  const url = (path = "", params?: URLSearchParams, root = home) => {
     const query = params?.toString() ?? ""
     const filled = hasPlaceholders(root) ? fillPath(root, {}).path : root
     return `${filled.replace(/\/$/u, "")}${path}${query === "" ? "" : `?${query}`}`
@@ -207,7 +185,7 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
   const itemPath = (id: Id) => `/${pathSegment(id)}`
   const itemUrl = (id: Id, path: string | ((id: Id) => string) | undefined) => {
     if (isFunction(path)) return path(id)
-    const root = path ?? base
+    const root = path ?? home
     if (root.includes("{id}")) return fillPath(root, { id }).path
     return url(itemPath(id), undefined, fillPath(root, {}).path)
   }
@@ -217,7 +195,7 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
     values: unknown,
   ): FilledPath => {
     if (isFunction(path)) return { path: path(value), used: new Set() }
-    const template = path ?? base
+    const template = path ?? home
     return hasPlaceholders(template)
       ? fillPath(template, isRecord(values) ? values : {})
       : { path: template, used: new Set() }
@@ -259,9 +237,10 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
     else if (payload !== undefined && !headers.has("content-type")) headers.set("content-type", "application/json")
     if (context.idempotencyKey !== undefined && method !== HttpMethod.get)
       headers.set("idempotency-key", context.idempotencyKey)
+    const target = tenant.send(path, headers, context)
     let response: Response
     try {
-      response = await send(path, {
+      response = await send(target, {
         method,
         headers,
         signal: context.signal,
@@ -276,6 +255,7 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
       const stale = versioned(extra, body) ? staleWrite(error, failure.body, options.version) : undefined
       throw fail(stale ?? error)
     }
+    await throwIfAwaiting(response)
     return response
   }
 
@@ -371,6 +351,7 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
       ...(options.updateMethod === HttpMethod.put ? { replaces: true } : {}),
       ...(options.bulkByQuery === true ? { bulkByQuery: true } : {}),
       ...(options.restore === true ? { restore: true } : {}),
+      ...(options.tenant ? { tenant: options.tenant.send.transport } : {}),
       ...(isRecord(options.batch) && options.batch.size !== undefined ? { batchSize: options.batch.size } : {}),
     },
     async list(query, context) {
@@ -425,7 +406,7 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
       }
       if (options.bulkByQuery !== true)
         throw new ServiceFailure(serviceError(ServiceErrorKind.validation, "This service removes by id only."))
-      const root = fromValues(isString(paths.remove) ? paths.remove : base, target.filter, target.filter)
+      const root = fromValues(isString(paths.remove) ? paths.remove : home, target.filter, target.filter)
       await call(HttpMethod.delete, url("", targetParams(target, root.used), root.path), context)
     },
     async restore(target, context) {
@@ -448,7 +429,32 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
             return countOf(await json(await call(HttpMethod.get, url("", params, root.path), context)))
           },
         }),
+    async export(query, format, context) {
+      const root = fromValues(paths.list, query.filter, query.filter)
+      const params = new URLSearchParams()
+      filterParams(params, query.filter, root.used)
+      if (query.search !== undefined && query.search !== "") params.set(searchName, query.search)
+      sortParams(params, query.sort)
+      params.set(exportParams.format, format)
+      if (context.columns) params.set(exportParams.columns, context.columns.join(","))
+      const accept = exportMediaType[format]
+      const response = await call(HttpMethod.get, url("", params, root.path), context, undefined, { accept })
+      return { file: await fileOf(response, accept) }
+    },
+    ...(options.aggregate === true
+      ? {
+          async aggregate(query: AggregateQuery<F>, context: CallContext) {
+            const root = fromValues(paths.list, query.filter, query.filter)
+            const params = new URLSearchParams()
+            filterParams(params, query.filter, root.used)
+            if (query.search !== undefined && query.search !== "") params.set(searchName, query.search)
+            params.set("aggregate", aggregateParam(query))
+            return readAggregateResult(await json(await call(HttpMethod.get, url("", params, root.path), context)))
+          },
+        }
+      : {}),
     versionOf,
+    wire: { base, options },
   }
   return service
 }

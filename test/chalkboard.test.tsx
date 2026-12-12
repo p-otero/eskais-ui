@@ -106,7 +106,9 @@ test("it has no axe violations", async () => {
 
 test("an agent finds the board and writes on it, in text or blocks", async () => {
   render(<Chalkboard label="Menu" defaultContent={menu} />)
-  const entries = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const entries = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   expect(entries.find((entry) => entry.label === "Menu")?.actions).toEqual(["write"])
 

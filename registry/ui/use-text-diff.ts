@@ -12,7 +12,7 @@ type Result = { oldText: string; newText: string; key: string; diff: TextDiff }
 
 /**
  * Diffs two texts: during render below the worker threshold, so a small diff never flashes a loading state, and
- * in a Web Worker above it, keeping the last result on screen (`pending`) until the new one arrives. Options are
+ * in a Web Worker above it, keeping the last result on screen (`isPending`) until the new one arrives. Options are
  * read field by field, so callers can pass them inline.
  */
 function useTextDiff(oldText: string, newText: string, options: TextDiffInput = {}) {
@@ -66,9 +66,9 @@ function useTextDiff(oldText: string, newText: string, options: TextDiffInput = 
     workerThreshold,
   ])
 
-  if (now) return { diff: now, pending: false }
+  if (now) return { diff: now, isPending: false }
   const current = result && result.oldText === oldText && result.newText === newText && result.key === key
-  return { diff: result?.diff ?? null, pending: !current }
+  return { diff: result?.diff ?? null, isPending: !current }
 }
 
 export { useTextDiff }

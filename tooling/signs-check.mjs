@@ -32,6 +32,21 @@ async function ledPaintsDuring(page, action, settleMs = 1000) {
   return page.evaluate(() => window.ledProbe.paints.length)
 }
 
+async function scrollUntilTheBoardIsHidden(page) {
+  await page.evaluate(
+    () =>
+      new Promise((done) => {
+        const observer = new IntersectionObserver(([entry]) => {
+          if (entry?.isIntersecting) return
+          observer.disconnect()
+          requestAnimationFrame(() => done())
+        })
+        observer.observe(document.querySelector('[data-slot="led-matrix-board"]'))
+        window.scrollTo(0, document.body.scrollHeight)
+      }),
+  )
+}
+
 async function checkLedMatrix(page) {
   await page.goto(demoUrl(page, "led-matrix"))
   await page.waitForSelector('[data-slot="led-matrix-dots"]')
@@ -56,9 +71,8 @@ async function checkLedMatrix(page) {
   )
   expect(resumed > 10, "An agent's resume should start the sign again")
 
-  const offScreen = await ledPaintsDuring(page, () =>
-    page.evaluate(() => window.scrollTo(0, document.body.scrollHeight)),
-  )
+  await scrollUntilTheBoardIsHidden(page)
+  const offScreen = await ledPaintsDuring(page, async () => {})
   console.log(`Scrolled off screen for 1 s: ${String(offScreen)} paints`)
   expect(offScreen <= 1, "A sign off screen paints")
   await page.evaluate(() => window.scrollTo(0, 0))

@@ -1,0 +1,11 @@
+{
+  "resources": {
+    "orders": {
+      "one": "Order",
+      "other": "Orders",
+      "fields": { "number": "Number", "total": "Total" },
+      "actions": { "cancel": "Cancel order" }
+    }
+  },
+  "orders": { "nothingToCancel": "There is nothing to cancel." }
+}

@@ -9,14 +9,17 @@ import { NavShell } from "@/components/ui/nav-shell"
 import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
 import { createDataClient } from "@/components/ui/server-data"
 
+import { AgentRunner } from "./agent-runner"
+
 import { errors } from "./errors"
 import { Language, locales } from "./locale"
 import { nav, router } from "./nav"
 import { permissions, Role, type User } from "./permissions"
 import { Screen } from "./screens"
+import { countryService, customerService, orderService, productService } from "./services"
 import { preferences } from "./settings"
 import { DemoControls, ShellActions } from "./toolbar"
-import { useAgentTools } from "./use-agent-tools"
+import { useAgentTools, useApprovalByPerson } from "./use-agent-tools"
 import { useText } from "./use-text"
 
 const pane = { "--shell-height": "44rem" } as CSSProperties
@@ -43,6 +46,7 @@ type ShopProps = {
 }
 
 function Shop({ role, onRoleChange, language, onLanguageChange }: ShopProps) {
+  useApprovalByPerson()
   const text = useText()
   const { values } = useSettings(preferences)
   const [signedIn, setSignedIn] = useState(true)
@@ -107,14 +111,26 @@ export default function ShopDemo() {
   const [client] = useState(() => createDataClient())
   const [role, setRole] = useState<Role>(Role.admin)
   const [language, setLanguage] = useState<Language>(Language.en)
+  const [generation, setGeneration] = useState(0)
   const locale = locales[language]
   const session = useMemo(() => {
     const user: User = { name: "Ana Ruiz", role }
     return permissions.session({ user, claims: { role }, locale })
   }, [role, locale])
+  const reset = () => {
+    for (const service of [countryService, customerService, orderService, productService]) service.reset()
+    client.clear()
+    router.navigate("/dashboard")
+    setRole(Role.admin)
+    setLanguage(Language.en)
+    setGeneration((previous) => previous + 1)
+  }
   return (
-    <DataLayer client={client} session={session} router={router} locale={locale} errors={errors}>
-      <Shop role={role} onRoleChange={setRole} language={language} onLanguageChange={setLanguage} />
-    </DataLayer>
+    <div className="flex flex-col gap-items">
+      <AgentRunner onReset={reset} />
+      <DataLayer key={generation} client={client} session={session} router={router} locale={locale} errors={errors}>
+        <Shop role={role} onRoleChange={setRole} language={language} onLanguageChange={setLanguage} />
+      </DataLayer>
+    </div>
   )
 }

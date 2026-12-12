@@ -137,7 +137,9 @@ test("a second way in, like a narrow-screen icon, opens the same dialog and gets
 test("with a second way in, the dialog keeps its trigger's name as its agent label", async () => {
   render(<GlobalSearch onAction={vi.fn()} />)
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   expect(components.find((entry) => entry.component === "dialog")?.label).toBe("Search the workspace")
   expect(components.map((entry) => entry.label)).not.toContain("Search")

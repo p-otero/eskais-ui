@@ -86,9 +86,9 @@ export function AppSdkForms() {
       <P>
         A permission says who may; a capability says whether the record or the app lets it happen now: an invoice needs
         the customer&apos;s tax id, a prescription a verified registration. <Code>defineCapability</Code> asks its{" "}
-        <Code>permission</Code> first, then <Code>requires</Code>, and gives <Code>{"{ enabled, reason }"}</Code> for a
-        button and its tooltip. An action&apos;s <Code>capabilities</Code> turn it off with the reason in tables,
-        records and the palette, and an agent&apos;s call fails with it.
+        <Code>requires</Code> of the session first, then <Code>can</Code> about the record, and gives{" "}
+        <Code>{"{ allowed, reason }"}</Code> for a button and its tooltip. An action&apos;s <Code>capabilities</Code>{" "}
+        turn it off with the reason in tables, records and the palette, and an agent&apos;s call fails with it.
       </P>
       <Pre code={capabilityCode} />
       <Gallery id="capabilities-examples" title="Capability examples" examples={capabilityExamples} />

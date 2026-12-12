@@ -3,6 +3,7 @@ import { basename, dirname, join, relative, resolve } from "node:path"
 
 import { appSdkLines, appSdkState, appSdkWarnings, providerNames } from "./app-sdk-state"
 import { displayPath, EnvironmentError, type MockupProject, type ProjectAlias } from "./project"
+import { kebab } from "./words"
 
 export type ExportKind = "value" | "type"
 
@@ -232,13 +233,6 @@ export function indexText(project: MockupProject, cwd: string): string {
     }
   }
   return lines.join("\n").trimEnd()
-}
-
-function kebab(name: string): string {
-  return name
-    .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
-    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1-$2")
-    .toLowerCase()
 }
 
 export function componentDetail(project: MockupProject, name: string): ComponentDetail {

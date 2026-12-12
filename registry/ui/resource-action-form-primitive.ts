@@ -1,9 +1,10 @@
 import { definePrimitive } from "@ui-sdk/core"
 
-import { unavailable } from "@/lib/action-refusal"
+import { unavailable, unavailableBecause, type UnavailableWording } from "@/lib/action-refusal"
 import { isRecord } from "@/lib/narrow"
 
 type ActionFormHandle = {
+  refusal?: UnavailableWording | undefined
   /** Why the form can't submit now (the action isn't allowed, or it's running), or nothing. */
   gate(): string | undefined
   /** Why there's nothing to retry, or nothing. */
@@ -28,7 +29,7 @@ const actionForm = definePrimitive({
       if (values !== undefined && !isRecord(values))
         return unavailable("submit", "isn't available: the values are a record of field names")
       const why = handle.gate()
-      if (why !== undefined) return unavailable("submit", `isn't available: ${why}`)
+      if (why !== undefined) return unavailableBecause("submit", why, handle.refusal)
       return handle.submit(values ?? {})
     },
     /** Sends the last values again after a partial answer, with its retry. */
@@ -36,7 +37,7 @@ const actionForm = definePrimitive({
       const handle = context.options().handle
       if (!handle) return unavailable("retry", notReady)
       const why = handle.gate() ?? handle.retryGate()
-      if (why !== undefined) return unavailable("retry", `isn't available: ${why}`)
+      if (why !== undefined) return unavailableBecause("retry", why, handle.refusal)
       return handle.retry()
     },
   }),

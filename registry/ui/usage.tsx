@@ -75,9 +75,22 @@ interface UsageFormatOptions {
 
 const UNKNOWN: Quantity = { value: null, quality: "unknown" }
 
+const numberFormats = new Map<string, Intl.NumberFormat>()
+
+// Perf: a board formats a cost on every card; building the formatter costs far more than formatting with it.
+function numberFormat(locale: string | undefined, options?: Intl.NumberFormatOptions) {
+  const key = `${locale ?? ""}|${JSON.stringify(options ?? {})}`
+  let format = numberFormats.get(key)
+  if (!format) {
+    format = new Intl.NumberFormat(locale, options)
+    numberFormats.set(key, format)
+  }
+  return format
+}
+
 function formatDuration(ms: number, locale?: string) {
   const [unit, size] = ms < 60_000 ? ["second", 1000] : ms < 3_600_000 ? ["minute", 60_000] : ["hour", 3_600_000]
-  return new Intl.NumberFormat(locale, {
+  return numberFormat(locale, {
     style: "unit",
     unit,
     unitDisplay: "narrow",
@@ -91,15 +104,15 @@ function formatterOf(format: Intl.NumberFormat) {
 
 function usageFormatter(kind: UsageKind, { locale, formatCurrency }: UsageFormatOptions) {
   if (kind === "cost")
-    return formatCurrency ?? formatterOf(new Intl.NumberFormat(locale, { style: "currency", currency: "USD" }))
+    return formatCurrency ?? formatterOf(numberFormat(locale, { style: "currency", currency: "USD" }))
   if (kind === "duration") return (ms: number) => formatDuration(ms, locale)
-  return formatterOf(new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 }))
+  return formatterOf(numberFormat(locale, { notation: "compact", maximumFractionDigits: 1 }))
 }
 
 function exactFormatter(kind: UsageKind, locale?: string) {
   if (kind === "duration")
-    return formatterOf(new Intl.NumberFormat(locale, { style: "unit", unit: "millisecond", unitDisplay: "long" }))
-  return kind === "tokens" ? formatterOf(new Intl.NumberFormat(locale)) : undefined
+    return formatterOf(numberFormat(locale, { style: "unit", unit: "millisecond", unitDisplay: "long" }))
+  return kind === "tokens" ? formatterOf(numberFormat(locale)) : undefined
 }
 
 type UsageQuantityProps = Omit<PartProps<"span">, "children"> &

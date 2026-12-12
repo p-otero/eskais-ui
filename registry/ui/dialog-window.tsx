@@ -3,7 +3,7 @@
 import type { ChangeDetails } from "@ui-sdk/core"
 import { DialogClose } from "@ui-sdk/react/dialog"
 import { createParts } from "@ui-sdk/react/primitive"
-import { createContext, use, useMemo, useState, useSyncExternalStore, type ReactNode } from "react"
+import { createContext, use, useMemo, useState, type ReactNode } from "react"
 import { Maximize2Icon, Minimize2Icon, XIcon } from "lucide-react"
 
 import { buttonVariants } from "@/components/ui/button"
@@ -13,20 +13,8 @@ import {
   type DialogWindowController,
 } from "@/components/ui/dialog-window-primitive"
 import { ControlTooltip } from "@/components/ui/tooltip"
+import { narrowQuery, useMediaQuery } from "@/components/ui/use-media-query"
 import { cn } from "@/lib/utils"
-
-const narrowQuery = "(width <= 47.5rem)"
-
-function subscribeToNarrow(notify: () => void) {
-  if (typeof matchMedia !== "function") return () => {}
-  const list = matchMedia(narrowQuery)
-  list.addEventListener("change", notify)
-  return () => {
-    list.removeEventListener("change", notify)
-  }
-}
-
-const readNarrow = () => typeof matchMedia === "function" && matchMedia(narrowQuery).matches
 
 const { Root: DialogWindowRoot, Toggle: DialogWindowToggle } = createParts(dialogWindow, {
   root: "div",
@@ -120,7 +108,7 @@ function useDialogWindow({
   labels: overrides,
 }: DialogWindowProps) {
   const labels = useDialogLabels(overrides)
-  const narrow = useSyncExternalStore(subscribeToNarrow, readNarrow, () => false)
+  const narrow = useMediaQuery(narrowQuery)
   const [own, setOwn] = useState(defaultMaximized)
   const maximized = maximizable && (maximizedProp ?? own)
   const count = Number(closeButton) + Number(maximizable)
@@ -145,7 +133,6 @@ function useDialogWindow({
           >
             <ControlTooltip label={maximized ? labels.restore : labels.maximize}>
               <DialogWindowToggle
-                data-slot="dialog-maximize"
                 aria-label={maximized ? labels.restore : labels.maximize}
                 className={cn(iconButtonClassName, "rtl:[&_svg]:-scale-x-100")}
               >

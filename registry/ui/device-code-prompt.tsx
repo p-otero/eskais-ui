@@ -176,7 +176,7 @@ function DeviceCodePrompt(props: DeviceCodePromptProps) {
                     href={verificationUri}
                     external
                     newTab
-                    newTabLabel={labels.newTab}
+                    labels={{ newTab: labels.newTab }}
                     fast={false}
                     translate="no"
                     className="font-medium break-all"

@@ -187,7 +187,7 @@ test("in a Form: text that isn't a duration reaches the schema, shows its error,
       <FormField name="length" label="Length" labelPlacement="in">
         <DurationInput text={text} />
       </FormField>
-      <FormActions submitLabel="Save" />
+      <FormActions labels={{ submit: "Save" }} />
     </Form>,
   )
   await user.type(field(), "soon")
@@ -268,8 +268,7 @@ function Controlled() {
 test("an agent sets seconds or a time; other values and a refusal fail with why", async () => {
   render(<Controlled />)
   await settle()
-  const run = (value: unknown, action = "setValue") =>
-    act(() => agent.act({ steps: [{ ref: "Length", action, args: [value] }] }))
+  const run = (value: unknown, action = "setValue") => agent.act({ steps: [{ ref: "Length", action, args: [value] }] })
   const entry = agent.snapshot().find((component) => component.label === "Length")
   expect(entry?.actions).toEqual(["setValue", "setText"])
   expect((await run(90)).ok).toBe(true)

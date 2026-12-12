@@ -8,24 +8,29 @@ import {
   ResourceAction,
   SelectionMode,
   refreshPolicy,
-  resolveText,
   type ColumnDef,
   type RefreshPolicy,
-  type ResolvedColumn,
   type Resource,
   type View,
-  type Locale,
 } from "@eskais/app-sdk"
-import { useHeldSource, useNewRows, useNewRowsCount, useResourceLayer, useView } from "@eskais/app-sdk/react"
-import { useQueryClient } from "@tanstack/react-query"
+import {
+  useAgentSession,
+  useHeldSource,
+  useNewRows,
+  useNewRowsCount,
+  useResourceLayer,
+  useView,
+} from "@eskais/app-sdk/react"
+import { notifyManager, useQueryClient } from "@tanstack/react-query"
 import { useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
 import type { DataTableColumn } from "@/components/ui/data-table"
 import { actionOf, type ActionEntry } from "@/components/ui/resource-action-entry"
-import { ResourceActionAgent } from "@/components/ui/resource-actions"
+import { ResourceActionAgent } from "@/components/ui/resource-action-agent"
 import { ResourceAgent } from "@/components/ui/resource-agent"
 import { renderCell } from "@/components/ui/resource-cell"
+import { editableCell } from "@/components/ui/resource-cell-edit"
 import {
   chipLabels,
   pageOfLabel,
@@ -44,8 +49,8 @@ import {
   ResourceSelectionBar,
   ResourceTableToolbar,
   SelectionBarVisibility,
-  type ExporterOption,
 } from "@/components/ui/resource-table-toolbar"
+import type { ExporterOption } from "@/components/ui/resource-export"
 import { ResourceViewAgent } from "@/components/ui/resource-view-agent"
 import {
   ServerDataTable,
@@ -54,6 +59,7 @@ import {
   type ServerDataTableLabels,
 } from "@/components/ui/server-data-table"
 import { useNow } from "@/components/ui/use-now"
+import { cellsForAgents, useResourceCellEdit } from "@/components/ui/resource-cell-editor"
 import { pageKey } from "@/components/ui/use-server-data"
 import { type PageResult } from "@/lib/page-source"
 import { cn } from "@/lib/utils"
@@ -96,8 +102,11 @@ type ResourceTableProps<T, Id, F> = {
    * `SelectionBarVisibility.always` also with none, its actions off and "0 selected".
    */
   selectionBar?: SelectionBarVisibility
-  /** Shows "Export CSV" (`true`, the default), or a menu of `formats`: `{ formats: [FileFormat.csv, FileFormat.xlsx] }`. */
-  exporter?: ExporterOption
+  /**
+   * Shows "Export CSV" (`true`, the default), a menu of `formats` (`{ formats: [ExportFormat.csv, ExportFormat.xlsx] }`),
+   * or a `defineExport` of the resource; the view's filter, search, sort and shown columns go with it.
+   */
+  exporter?: ExporterOption<T, Id, F>
   pageSize?: number
   /** The footer's status: `ServerDataTableFooter.range` (default) "Showing 21–40 of 312", `ServerDataTableFooter.page` "Page 2 of 16", in the layer's language. */
   footer?: ServerDataTableFooter
@@ -120,38 +129,6 @@ function ResourceNewRows({ count, label, onShow }: { count: number; label: strin
       ) : null}
     </div>
   )
-}
-
-function resolveColumns<T, Id, F>(
-  resource: Resource<T, Id, F>,
-  chosen: ResourceTableProps<T, Id, F>["columns"],
-  i18n: Locale | undefined,
-) {
-  const all = resource.columns()
-  if (!chosen) return all
-  return chosen.flatMap((entry): ResolvedColumn<T>[] => {
-    const key = typeof entry === "string" ? entry : entry.key
-    const base = all.find((column) => column.key === key) ?? { key, label: key, kind: "text" as const, hidden: false }
-    if (typeof entry === "string") return [base]
-    return [
-      {
-        ...base,
-        ...(entry.label === undefined ? {} : { label: resolveText(entry.label, i18n) }),
-        ...(entry.as === undefined ? {} : { kind: entry.as }),
-        ...(entry.tones === undefined ? {} : { tones: entry.tones }),
-        ...(entry.cell === undefined ? {} : { cell: entry.cell }),
-        ...(entry.hidden === undefined ? {} : { hidden: entry.hidden }),
-        ...(entry.align === undefined ? {} : { align: entry.align }),
-        ...(entry.link === undefined ? {} : { link: entry.link }),
-        ...(entry.currency === undefined ? {} : { currency: entry.currency }),
-        ...(entry.sortable === true
-          ? { sortField: key }
-          : typeof entry.sortable === "string"
-            ? { sortField: entry.sortable }
-            : {}),
-      },
-    ]
-  })
 }
 
 /**
@@ -181,7 +158,8 @@ function ResourceTable<T, Id, F>({
   refresh,
   className,
 }: ResourceTableProps<T, Id, F>) {
-  const { labels, localeCode: locale, session, router, resource, i18n } = useResourceLayer(resourceProp)
+  const { labels, localeCode, session, router, resource, locale } = useResourceLayer(resourceProp)
+  const agentSession = useAgentSession()
   const { view } = useView(resource, viewProp, pageSize === undefined ? undefined : { size: pageSize })
   const snapshot = view.getSnapshot()
   const other = resource.label(2)
@@ -195,12 +173,13 @@ function ResourceTable<T, Id, F>({
   const record = useRecordLink(resource)
   const all = useMemo(
     () =>
-      permitted(resolveColumns(resource, chosen, i18n), session, resource).filter(
+      permitted(resource.columns(chosen), session, resource).filter(
         (column) => !(column.relation?.denied === RelationDenied.hide && !canRead(column.relation.target())),
       ),
-    [resource, chosen, canRead, i18n, session],
+    [resource, chosen, canRead, session],
   )
   const visible = snapshot.state.columns ?? all.filter((column) => !column.hidden).map((column) => column.key)
+  const editor = useResourceCellEdit(resource, all)
   const policy = refreshPolicy(resource, refresh)
   const source = useHeldSource(resource, useResourceSource(resource, fixed, visible), policy.newRows)
   const schema = useFilterSchema(resource)
@@ -215,7 +194,12 @@ function ResourceTable<T, Id, F>({
     interval: policy.interval,
   })
   const newRows = held.count + counted.count
-  const subscribeCache = useCallback((listener: () => void) => client.getQueryCache().subscribe(listener), [client])
+  // Workaround: a query added to the cache while another component renders would set this one's state in that render;
+  // `batchCalls` waits for it, as TanStack Query's own hooks do.
+  const subscribeCache = useCallback(
+    (listener: () => void) => client.getQueryCache().subscribe(notifyManager.batchCalls(listener)),
+    [client],
+  )
   const readPage = () => client.getQueryData<PageResult<T>>(key)
   const page = useSyncExternalStore(subscribeCache, readPage, readPage)
   const rows = page?.items ?? noRows
@@ -247,7 +231,10 @@ function ResourceTable<T, Id, F>({
     .map((column) => ({
       id: column.key,
       header: column.label,
-      cell: (row: T) => renderCell(column, row, { labels, locale, now, link, canRead, record }),
+      cell: (row: T) =>
+        editableCell({ editor, column, row, title: resource.title(row), hint: labels.editCell }, (links) =>
+          renderCell(column, row, { labels, locale: localeCode, now, canRead, ...(links ? { link, record } : {}) }),
+        ),
       ...(column.sortField === undefined ? {} : { sortField: column.sortField }),
       ...(column.align === Align.end ? { align: "end" as const } : {}),
     }))
@@ -274,7 +261,23 @@ function ResourceTable<T, Id, F>({
   const bulkTarget = () => countedTarget(view.selection.actionTarget(rows), view.selection.count(total))
 
   return (
-    <ResourceAgent resource={resource} className={cn("gap-items", className)}>
+    <ResourceAgent resource={resource} exporter={exporter} className={cn("gap-items", className)}>
+      <ResourceViewAgent
+        view={view}
+        pageCount={pageCount}
+        sortable={all.flatMap((column) => (column.sortField === undefined ? [] : [column.sortField]))}
+        cells={
+          editor &&
+          cellsForAgents(editor, rows, (row) => resource.idKey(resource.idOf(row)), {
+            labels,
+            locale,
+            session: agentSession,
+          })
+        }
+      />
+      {rowActions.map(actionOf).map((action) => (
+        <ResourceActionAgent key={action.id} action={action} resource={resource} selection={bulkTarget} />
+      ))}
       {toolbar === true ? (
         <ResourceTableToolbar
           resource={resource}
@@ -298,7 +301,7 @@ function ResourceTable<T, Id, F>({
       />
       <ResourceNewRows
         count={newRows}
-        label={counted.label(newRows) ?? labels.newRows(newRows, locale)}
+        label={counted.label(newRows) ?? labels.newRows(newRows, localeCode)}
         onShow={counted.count > 0 ? counted.show : held.apply}
       />
       <ServerDataTable
@@ -318,12 +321,12 @@ function ResourceTable<T, Id, F>({
         controller={controller}
         getRowLabel={(row) => resource.title(row)}
         onRowOpen={openRow}
-        locale={locale}
+        locale={localeCode}
         {...(selectable
           ? {
               selectable: true,
-              selection: selected,
-              onSelectionChange: (next: string[]) => {
+              selected,
+              onSelectedChange: (next: string[]) => {
                 for (const id of pageIds) {
                   const on = next.includes(id)
                   if (on !== view.selection.has(id)) view.selection.toggle(id, on)
@@ -354,14 +357,6 @@ function ResourceTable<T, Id, F>({
           ...labelOverrides,
         }}
       />
-      <ResourceViewAgent
-        view={view}
-        pageCount={pageCount}
-        sortable={all.flatMap((column) => (column.sortField === undefined ? [] : [column.sortField]))}
-      />
-      {rowActions.map(actionOf).map((action) => (
-        <ResourceActionAgent key={action.id} action={action} resource={resource} selection={bulkTarget} />
-      ))}
     </ResourceAgent>
   )
 }

@@ -270,7 +270,9 @@ describe("GitDiff", () => {
     const onViewedChange = vi.fn()
     render(<GitDiff aria-label="Pull request" patch={patch} onViewedChange={onViewedChange} />)
     await settle()
-    const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+    const components = agent
+      .snapshot()
+      .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
     for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
     const diff = components.find((entry) => entry.label === "Pull request")!
     expect(diff.actions).toEqual(

@@ -105,8 +105,7 @@ test("dialogs built on Dialog follow the provider, and their dialogLabels win", 
       <FormDialog
         defaultOpen
         title="Nuevo proyecto"
-        submitLabel="Crear"
-        cancelLabel="Cancelar"
+        labels={{ submit: "Crear", cancel: "Cancelar" }}
         schema={z.object({ name: z.string() })}
         defaultValues={{ name: "" }}
         onSubmit={() => {}}
@@ -224,7 +223,12 @@ test("in the rail the sidebar footer keeps only what is marked for it, like the 
       footer={
         <>
           <div data-testid="plan">Plan Pro</div>
-          <AccountMenu placement="sidebar" user={{ name: "Ana Ruiz" }} signOutLabel="Salir" onSignOut={() => {}} />
+          <AccountMenu
+            placement="sidebar"
+            user={{ name: "Ana Ruiz" }}
+            labels={{ signOut: "Salir" }}
+            onSignOut={() => {}}
+          />
         </>
       }
     >

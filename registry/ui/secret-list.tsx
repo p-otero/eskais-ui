@@ -443,9 +443,8 @@ function SecretList(props: SecretListProps) {
               tone="destructive"
               title={forSecret(text.deleteTitle, confirming(state))}
               description={forSecret(text.deleteDescription, confirming(state))}
-              confirmLabel={forSecret(text.deleteConfirm, confirming(state))}
+              labels={{ confirm: forSecret(text.deleteConfirm, confirming(state)), cancel: labels.cancel }}
               agentConfirm={(text.deleteAgentConfirm && forSecret(text.deleteAgentConfirm, confirming(state))) ?? ""}
-              labels={labels.cancel === undefined ? undefined : { cancel: labels.cancel }}
               onConfirm={() => api.confirmDelete()}
             />
           )}

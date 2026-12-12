@@ -82,11 +82,29 @@ async function thread(page) {
   await shot(page, "conversation-new-below.png")
 
   await pill(page).focus()
+  const from = await gap(page)
+  // Spec: smooth means a frame between the reader's place and the end; sampled per frame, as a wall-clock wait under
+  // load can land after the scroll ends.
+  const frames = log(page).evaluate(
+    (el) =>
+      new Promise((done) => {
+        const seen = []
+        const sample = () => {
+          seen.push(Math.round(el.scrollHeight - el.clientHeight - el.scrollTop))
+          if (seen.at(-1) <= 1 || seen.length > 600) done(seen)
+          else requestAnimationFrame(sample)
+        }
+        requestAnimationFrame(sample)
+      }),
+  )
   await page.keyboard.press("Enter")
-  await page.waitForTimeout(40)
-  const midway = await gap(page)
-  await page.waitForTimeout(700)
-  check("the pill scrolls smoothly back to the end", midway > 1 && (await gap(page)) <= 1, `${midway}px after 40ms`)
+  const seen = await frames
+  const between = seen.filter((value) => value > 1 && value < from).length
+  check(
+    "the pill scrolls smoothly back to the end",
+    between > 0 && (await gap(page)) <= 1,
+    `${between} frames between ${from}px and the end`,
+  )
   check("and leaves", (await pill(page).count()) === 0)
   check("focus moves to the log", await page.evaluate(() => document.activeElement?.getAttribute("role") === "log"))
 }

@@ -8,7 +8,7 @@ import {
   Operation,
   ServiceErrorKind,
 } from "../core/constants.ts"
-import { checkContext, type CallContext, type CheckContext, type RunOptions } from "../core/contracts.ts"
+import { type CallContext, type CheckContext, type RunOptions } from "../core/contracts.ts"
 import { ServiceFailure, serviceError, type ServiceError } from "../core/errors.ts"
 import { classifyError } from "../errors/define-errors.ts"
 import { idempotencyKey } from "../errors/idempotency.ts"
@@ -32,6 +32,9 @@ import {
 } from "../i18n/locale.ts"
 import { followAppLocale, packageText, perLocale } from "../i18n/app-locale.ts"
 import type { ActionFields } from "./action-fields.ts"
+
+export type { ActionPreview, PreviewRecord } from "./action-preview.ts"
+import type { ActionPreview } from "./action-preview.ts"
 
 export type ActionTarget<T> =
   | { kind: typeof ActionTargetKind.none }
@@ -57,7 +60,7 @@ export type ActionConfirm = {
 /**
  * A string, a message, or a function of the row it's shown for (and the locale it's worded in) that returns one:
  * `(row) => (row?.active ? msg("…deactivate") : msg("…activate"))`. A target with no row (a bulk or global one) calls
- * it with `undefined`. A `Text` function, `(t, locale) => t("…")`, still runs as before.
+ * it with `undefined`.
  */
 export type ActionText<T> = string | MessageRef | ((row: T | undefined, locale: Locale) => string | MessageRef)
 
@@ -112,6 +115,11 @@ export type ActionOptions<T, I, R> = {
   /** Asked of each row after the permission; the first refusal's reason turns it off and refuses an agent's call. */
   capabilities?: readonly Capability<T>[]
   run: (target: ActionTarget<T>, input: I, context: CallContext) => Promise<R>
+  /**
+   * What `run` would change, without changing it: the records it touches and their fields, and a sentence. The
+   * confirmation shows it, an agent can ask for it, and an approval keeps it for the person who decides.
+   */
+  preview?: (target: ActionTarget<T>, input: I, context: CallContext) => Promise<ActionPreview>
   /** Every cached copy of the target rows shows it while `run` goes, and goes back if it fails. Needs a `resource`. */
   optimistic?: (row: T, input: I) => T
   undo?: (target: ActionTarget<T>, result: R, context: CallContext) => Promise<void>
@@ -137,8 +145,10 @@ export type BulkActionOptions<T, I> = Omit<ActionOptions<T, I, BulkResult<T>>, "
 // oxlint-disable-next-line typescript/no-explicit-any -- a list of actions mixes row, input and result types; each runs with its own
 export type AnyAction = Action<any, any, any>
 
-/** `notAllowed` words a refusal of `check` when the session gives none. */
-export type ActionRunOptions = RunOptions & { notAllowed?: string | undefined }
+/**
+ * `notAllowed` words a refusal of `check` when the session gives none. `approved` runs it without asking the session:
+ * a person approved the call after the requester's check passed. */
+export type ActionRunOptions = RunOptions & { notAllowed?: string | undefined; approved?: boolean | undefined }
 
 export type Action<T = unknown, I = void, R = unknown> = {
   readonly id: string
@@ -161,8 +171,6 @@ export type Action<T = unknown, I = void, R = unknown> = {
   readonly confirm: ActionConfirm | undefined
   /** `confirm` worded for this target: a message in it gets `{ count }`, as `success` does ("Close 3 tickets?"). */
   confirmFor(target: ActionTarget<T>): ActionConfirm | undefined
-  /** @deprecated Pass `{ session, notAllowed }`. */
-  check(target: ActionTarget<T>, session: Session | undefined, notAllowed?: string): Allowed
   check(target: ActionTarget<T>, context?: CheckContext): Allowed
   /**
    * Whether `visible` shows it for the target: for one of its rows at least, with `undefined` for no target, and always
@@ -172,6 +180,12 @@ export type Action<T = unknown, I = void, R = unknown> = {
   parseInput(input: unknown): Promise<I>
   /** Given a `session`, runs `check` first and rejects a refusal with the tagged `AppActionRefusedError`. */
   execute(target: ActionTarget<T>, input: I, options?: ActionRunOptions): Promise<R>
+  /** Whether it declares a `preview`. */
+  readonly previews: boolean
+  /**
+   * What it would do, checked like `execute`; rejects with an `AppActionRefusedError` when it declares no `preview`.
+   */
+  preview(target: ActionTarget<T>, input: I, options?: ActionRunOptions): Promise<ActionPreview>
   running(): boolean
   countOf(target: ActionTarget<T>): number | undefined
   rowsOf(target: ActionTarget<T>): readonly T[]
@@ -360,8 +374,7 @@ function createAction<T, I, R>(options: ActionOptions<T, I, R>, runner: Runner<T
       },
       locale,
       successText: (result: R, count: number) => textOf(options.success, locale, { count }, result, count),
-      check(target: ActionTarget<T>, given?: CheckContext | Session, legacyNotAllowed?: string): Allowed {
-        const { session, notAllowed = "" } = checkContext(given, legacyNotAllowed)
+      check(target: ActionTarget<T>, { session, notAllowed = "" }: CheckContext = {}): Allowed {
         if (!offered(target, session))
           return { allowed: false, reason: packageText("actionNotOffered", undefined, locale) }
         const rows = rowsOf(target)
@@ -379,7 +392,13 @@ function createAction<T, I, R>(options: ActionOptions<T, I, R>, runner: Runner<T
                 toAllowed(asking?.can(asked, resource === undefined ? undefined : { resource, row }), notAllowed),
               )
         const subjects = rows.length > 0 ? rows : options.resource ? [] : [undefined]
-        return firstRefusal(...own, ...fromSession, capabilitiesAllow(options.capabilities, subjects, locale, session))
+        const attenuated = options.requires === false ? (session?.attenuation?.(options.id) ?? true) : true
+        return firstRefusal(
+          ...own,
+          ...fromSession,
+          attenuated,
+          capabilitiesAllow(options.capabilities, subjects, locale, session),
+        )
       },
       failureText: (error: ServiceError) => textOf(options.failure, locale, { message: error.message }, error),
     }
@@ -407,14 +426,28 @@ function createAction<T, I, R>(options: ActionOptions<T, I, R>, runner: Runner<T
     scopes,
     destructive: declared?.tone === "destructive",
     parseInput,
+    previews: options.preview !== undefined,
+    preview(target, input, run = {}) {
+      const preview = options.preview
+      if (!preview) return Promise.reject(unavailableError(options.id, packageText("governance.noPreview")))
+      if (run.session !== undefined && run.approved !== true) {
+        const allowed = action.check(target, {
+          session: run.session,
+          notAllowed: run.notAllowed,
+        })
+        if (allowed !== true) return Promise.reject(unavailableError(options.id, allowed.reason))
+      }
+      const signal = run.signal ?? new AbortController().signal
+      return preview(target, input, { signal, session: run.session })
+    },
     execute(target, input, run = {}) {
-      if (run.session !== undefined) {
+      if (run.session !== undefined && run.approved !== true) {
         const allowed = action.check(target, { session: run.session, notAllowed: run.notAllowed })
         if (allowed !== true) return Promise.reject(unavailableError(options.id, allowed.reason))
       }
       if (inFlight && concurrency === Concurrency.block)
         return Promise.reject(
-          new ServiceFailure(serviceError(ServiceErrorKind.conflict, `${options.id} is already running.`)),
+          new ServiceFailure(serviceError(ServiceErrorKind.conflict, packageText("refusals.alreadyRunning"))),
         )
       if (inFlight && concurrency === Concurrency.switch) inFlight.controller.abort()
       if (concurrency === Concurrency.queue) {

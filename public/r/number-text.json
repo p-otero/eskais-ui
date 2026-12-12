@@ -4,7 +4,7 @@
   "title": "Number Text",
   "description": "readNumberText(text, locale, format?): a typed or pasted number read in a locale, with both . and , as the decimal separator where the other reading isn't valid. Text valid in the locale reads as the locale reads it (1.234 is 1234 in es-ES); 6.2 is 6.2 in es-ES; text that could be two numbers (1.234 in fr-FR) is ambiguous. keepsAsTyped says whether text that isn't one number should stay as typed and invalid.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12"
+    "@ui-sdk/core@0.1.0-beta.25"
   ],
   "files": [
     {

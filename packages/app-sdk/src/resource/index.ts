@@ -25,11 +25,13 @@ export {
 } from "./relations.ts"
 export { schemaFields } from "./resource-schema.ts"
 export { parentFilter, scopedUnder } from "./scope.ts"
-export { listAll, listAllMax, type ListAll, type ListAllOptions } from "./list-all.ts"
+export { checkWrite, resourceWriter, type ResourceWriterLayer, type WriteOptions } from "./resource-writer.ts"
+export { listAll, listAllLimit, type ListAll, type ListAllOptions } from "./list-all.ts"
 export {
   defineResource,
   dependentsOf,
   refreshPolicy,
+  queryRoot,
   searchKey,
   type AnyResource,
   type ColumnDef,
@@ -75,7 +77,9 @@ export {
   isListSchema,
   isStandardSchema,
   issuePath,
+  jsonSchemaOf,
   jsonSchemaProperties,
+  SchemaIo,
   validate,
   zodIntrospect,
   type InferOutput,

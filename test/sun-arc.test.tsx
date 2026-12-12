@@ -156,7 +156,9 @@ test("it has no axe violations", async () => {
 
 test("an agent finds the picker and its arc, and sets a time or a preset", async () => {
   render(<SunArc label="Meeting time" {...coruna} defaultValue={600} step={1} />)
-  const entries = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const entries = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const picker = entries.find((entry) => entry.label === "Meeting time")
   expect(picker?.actions).toEqual(expect.arrayContaining(["setTime", "sunrise", "sunset", "solarNoon"]))

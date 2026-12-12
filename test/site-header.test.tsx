@@ -197,7 +197,7 @@ test("data-scrolled follows the sentinel leaving the viewport", () => {
 
 test("the menu button opens every link in a drawer, grouped, and a link closes it", async () => {
   const user = userEvent.setup({ delay: null })
-  render(<Header menuLabel="Open site menu" />)
+  render(<Header labels={{ menu: "Open site menu" }} />)
   await user.click(screen.getByRole("button", { name: "Open site menu" }))
   await settle()
   const drawer = screen.getByRole("dialog", { name: "Main" })
@@ -221,7 +221,9 @@ test("an agent finds every control by name and opens More", async () => {
   render(<Header />)
   resize(320)
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }

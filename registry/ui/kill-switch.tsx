@@ -195,8 +195,7 @@ function KillSwitchBody({
             }
             title={text.resumeTitle ?? text.resume}
             description={text.resumeDescription}
-            confirmLabel={text.resumeConfirm ?? text.resume}
-            labels={{ cancel: text.cancel }}
+            labels={{ confirm: text.resumeConfirm ?? text.resume, cancel: text.cancel }}
             agentConfirm={text.resumeAgentConfirm}
             onConfirm={() => onResume()}
           />

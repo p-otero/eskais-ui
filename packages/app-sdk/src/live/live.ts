@@ -54,25 +54,17 @@ export type LiveOpenOptions<T, Id> = {
   errors?: Errors | undefined
 }
 
-/** @deprecated Use `LiveOpenOptions`. */
-export type LiveConnectOptions<T, Id> = LiveOpenOptions<T, Id>
-
 export type LiveRun = {
   getSnapshot(): LiveSnapshot
   subscribe(listener: () => void): () => void
   close(): void
 }
 
-/** @deprecated Use `LiveRun`. */
-export type LiveConnection = LiveRun
-
 export type Live<T, Id, F> = {
   readonly resource: Resource<T, Id, F>
   readonly options: LiveOptions<T, Id>
   /** Keeps the source open, subscribing again after a failure, until `close`. */
   open(options: LiveOpenOptions<T, Id>): LiveRun
-  /** @deprecated Use `open`. */
-  connect(options: LiveOpenOptions<T, Id>): LiveRun
 }
 
 // oxlint-disable-next-line typescript/no-explicit-any -- a list of live sources mixes row, id and filter types; each applies its own
@@ -184,5 +176,5 @@ export function defineLive<T, Id, F>(resource: Resource<T, Id, F>, options: Live
     }
   }
 
-  return { resource, options, open, connect: open }
+  return { resource, options, open }
 }

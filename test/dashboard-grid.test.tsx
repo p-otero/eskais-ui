@@ -151,7 +151,9 @@ test("DashboardGrid: agents find every control by name and press Retry", async (
   render(<Dashboard status="error" onRetry={onRetry} />)
   await settle()
   const agent = createAgent()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   expect(components.map((entry) => entry.label)).toEqual(expect.arrayContaining(["Export", "Retry"]))
   const result = await act(() => agent.act({ steps: [{ ref: "Retry", action: "press" }] }))

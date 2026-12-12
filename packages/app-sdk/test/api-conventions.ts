@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs"
 import { join, relative } from "node:path"
 
-type Member = { name: string; method: boolean; params: string[]; returns: string; type: string; deprecated: boolean }
+type Member = { name: string; method: boolean; params: string[]; returns: string; type: string }
 
 type Declared = { name: string; members: Member[]; nested: Map<string, Declared> }
 
@@ -66,7 +66,7 @@ function skipGenerics(text: string, at: number): number {
 
 const memberLine = /^(?:readonly )?(\[?[\w$]+\]?)(\?)?(?=[(<:])/u
 
-function memberOf(line: string, deprecated: boolean): Member | undefined {
+function memberOf(line: string): Member | undefined {
   const match = memberLine.exec(line)
   if (!match) return undefined
   const name = match[1]!
@@ -74,11 +74,11 @@ function memberOf(line: string, deprecated: boolean): Member | undefined {
   if (line[after] === "(") {
     const { inside, rest } = parenthesized(line, after)
     const returns = rest.replace(/^:\s*/u, "").replace(/;$/u, "")
-    return { name, method: true, params: splitTopLevel(inside), returns, type: "", deprecated }
+    return { name, method: true, params: splitTopLevel(inside), returns, type: "" }
   }
   const type = line.slice(after).replace(/^:\s*/u, "").replace(/;$/u, "")
   const arrow = /^(?:<[^>]*>)?\(/u.test(type) ? type.indexOf("(") : -1
-  if (arrow === -1) return { name, method: false, params: [], returns: "", type, deprecated }
+  if (arrow === -1) return { name, method: false, params: [], returns: "", type }
   const { inside, rest } = parenthesized(type, arrow)
   return {
     name,
@@ -86,7 +86,6 @@ function memberOf(line: string, deprecated: boolean): Member | undefined {
     params: splitTopLevel(inside),
     returns: rest.replace(/^\s*=>\s*/u, ""),
     type,
-    deprecated,
   }
 }
 
@@ -103,7 +102,6 @@ export function readDeclarations(dist: string) {
   for (const file of filesOf(dist)) {
     const lines = readFileSync(file, "utf8").split(/\r?\n/u)
     const stack: Declared[] = []
-    let deprecated = false
     let inComment = false
     let pending = ""
     for (const raw of lines) {
@@ -116,7 +114,6 @@ export function readDeclarations(dist: string) {
       const line = pending === "" ? raw.trim() : pending
       pending = ""
       if (inComment || line.startsWith("/**")) {
-        if (line.includes("@deprecated")) deprecated = true
         inComment = !line.endsWith("*/")
         continue
       }
@@ -128,7 +125,7 @@ export function readDeclarations(dist: string) {
           stack.push(declared)
         }
         const fn = functionStart.exec(line)
-        if (fn && !deprecated) {
+        if (fn) {
           const at = skipGenerics(line, line.indexOf(fn[1]!) + fn[1]!.length)
           const { inside, rest } = parenthesized(line, at)
           functions.push({
@@ -139,16 +136,13 @@ export function readDeclarations(dist: string) {
             file: relative(dist, file).replaceAll("\\", "/"),
           })
         }
-        deprecated = false
         continue
       }
       if (line === "};" || line === "}" || line.startsWith("}")) {
         stack.pop()
-        deprecated = false
         continue
       }
-      const member = memberOf(line, deprecated)
-      deprecated = false
+      const member = memberOf(line)
       if (!member) continue
       const owner = stack.at(-1)!
       owner.members.push(member)
@@ -173,7 +167,7 @@ function paramParts(param: string) {
 
 const isBag = (type: string) => type.startsWith("{") || declarationTypeName.test(type.replace(/<.*$/u, "").trim())
 
-/** A rule broken by a non-deprecated member, as `Type.member: rule`. */
+/** A rule broken by a member, as `Type.member: rule`. */
 export function violations(dist: string): string[] {
   const { types, functions } = readDeclarations(dist)
   const found = new Set<string>()
@@ -195,7 +189,6 @@ export function violations(dist: string): string[] {
       const label = `${declared.name}.${member.name}`
       const nested = declared.nested.get(member.name)
       if (nested && member.name !== "options") visit(nested)
-      if (member.deprecated) continue
       if (member.name === "key") found.add(`${label}: identity`)
       if (member.name === "definition") found.add(`${label}: options`)
       if (member.method) {

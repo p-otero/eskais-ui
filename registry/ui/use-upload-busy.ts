@@ -2,9 +2,9 @@
 
 import { useEffect, useEffectEvent } from "react"
 
-/** Tells `onBusyChange` whenever `busy` changes, and `false` once unmounted, which cancels what was being sent. */
-function useUploadBusy(busy: boolean, onBusyChange: ((busy: boolean) => void) | undefined) {
-  const report = useEffectEvent((next: boolean) => onBusyChange?.(next))
+/** Tells `onPendingChange` whenever `busy` changes, and `false` once unmounted, which cancels what was being sent. */
+function useUploadBusy(busy: boolean, onPendingChange: ((busy: boolean) => void) | undefined) {
+  const report = useEffectEvent((next: boolean) => onPendingChange?.(next))
   useEffect(() => {
     report(busy)
     return () => report(false)

@@ -98,7 +98,7 @@ export const flagged = (
     <SidebarGroup label="l" defaultOpen={false}>x</SidebarGroup>
     <DataTable label="l" rows={r} columns={c} total={40} />
     <Select aria-label="Team">x</Select>
-    <Select multiple options={o} clearable="None" />
+    <Select multiple options={o} emptyOption="None" />
     <CommandItem onFollow={go}>x</CommandItem>
   </>
 )
@@ -129,7 +129,7 @@ test("flags the other documented cases and allows their working forms", () => {
     [20, "defaultOpen"],
     [21, "total"],
     [22, "aria-label"],
-    [23, "clearable"],
+    [23, "emptyOption"],
     [24, "onFollow"],
   ])
 })

@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest"
 
 import rootPackage from "../../../package.json"
 import packageJson from "../package.json"
+import { findBrowser } from "../src/agent-check"
 import { pageProblems } from "../src/checks"
 import { version } from "../src/version"
 
@@ -96,6 +97,14 @@ describe("the CLI on Node", () => {
     expect(result.stdout).toMatch(/^ok \.mockups\/zz-test-node\/out-starter-system\.html/)
     expect(result.stdout).toContain("states 1: starter")
     expect(result.code).toBe(0)
+  })
+
+  test.skipIf(findBrowser() === null)("runs the agent check in a headless browser", { timeout: 120_000 }, () => {
+    const result = run(["validate", "zz-test-node-broken"])
+    expect(result.stdout, result.stderr).toContain(
+      ".mockups/zz-test-node-broken/screen.tsx:1:1 agent <input> isn't in the agent tree: agents can't see or operate it.",
+    )
+    expect(result.stdout).toMatch(/^agent \d+ components?, 2 controls \(1 page\)$/m)
   })
 
   test("reports the source rules and the type checker at their places", { timeout: 120_000 }, () => {

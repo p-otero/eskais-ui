@@ -82,6 +82,7 @@ const jobPaths = {
     "docs/**",
     "*.md",
     "tooling/site-*.mjs",
+    "tooling/app-sdk-demo-check.mjs",
   ],
   next: ["packages/app-sdk/**", "apps/next-example/**", "tooling/next-check.mjs"],
   screenshots: ["tooling/screenshots.mjs"],

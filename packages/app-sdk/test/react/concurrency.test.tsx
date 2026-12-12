@@ -6,7 +6,6 @@ import { describe, expect, test } from "vitest"
 import {
   ActionTargetKind,
   createSession,
-  dataLabelsEs,
   defineAction,
   defineErrors,
   defineResource,
@@ -28,6 +27,7 @@ import {
   useResourceMutations,
 } from "../../src/react/index.ts"
 import { backoffice, customer, CustomerStatus, signal, type Customer } from "../fixtures.ts"
+import { spanish } from "../fixtures/locales.ts"
 
 function layer() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -35,13 +35,7 @@ function layer() {
   const errors = defineErrors({ retry: { attempts: 0 } })
   function wrapper({ children }: { children: ReactNode }) {
     return (
-      <DataLayer
-        client={client}
-        session={session}
-        router={memoryRouter("/customers")}
-        labels={dataLabelsEs}
-        errors={errors}
-      >
+      <DataLayer locale={spanish} client={client} session={session} router={memoryRouter("/customers")} errors={errors}>
         {children}
       </DataLayer>
     )

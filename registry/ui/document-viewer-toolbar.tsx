@@ -315,7 +315,6 @@ function DocumentViewerToolbar({
           <Toggle
             size="icon"
             aria-label={labels.fullscreen}
-            data-slot="document-viewer-fullscreen"
             pressed={fullscreen.active}
             onPressedChange={(_, details) => {
               if (details.event) fullscreen.toggle(details.event)

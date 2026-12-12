@@ -1,7 +1,7 @@
 import { QueryClient } from "@tanstack/react-query"
 import { describe, expect, test, vi } from "vitest"
 
-import { dataLabelsEs, defineNav, navItem } from "../../src/index.ts"
+import { defineNav, navItem } from "../../src/index.ts"
 import { navPage } from "../../src/next/server/index.ts"
 import { backoffice } from "../fixtures.ts"
 
@@ -40,7 +40,6 @@ describe("navPage with a client of its own", () => {
     const nav = defineNav({ items: [navItem(customers)] })
     const page = navPage(nav, {
       render: () => null,
-      labels: dataLabelsEs,
       client: () => new QueryClient({ defaultOptions: { queries: { staleTime: 0 } } }),
     })
     await page.generateMetadata(props(["customers", "3"]))

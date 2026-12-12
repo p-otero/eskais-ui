@@ -9,7 +9,8 @@ import { GENERATED_AT, sampleTasks } from "./fixtures/agent-tasks"
 let approve = false
 const agent = createAgent({ allow: (step) => !step.confirm || approve })
 const tick = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
-const onPage = () => agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+const onPage = () =>
+  agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
 
 function renderBesidePanel(onOpenThread = vi.fn()) {
   render(
@@ -17,7 +18,7 @@ function renderBesidePanel(onOpenThread = vi.fn()) {
       tasks={sampleTasks}
       mode="snapshot"
       generatedAt={GENERATED_AT}
-      defaultSelectedTaskId="T-014"
+      defaultSelected="T-014"
       detailPresentation="side"
       onOpenThread={onOpenThread}
     />,

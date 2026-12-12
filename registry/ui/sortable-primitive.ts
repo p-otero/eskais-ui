@@ -58,7 +58,7 @@ function checkOrder(next: unknown, current: readonly string[]): string[] {
   return keys
 }
 
-function reasonOf(options: unknown): { reason: SortableReason; event?: Event } {
+function refusalReason(options: unknown): { reason: SortableReason; event?: Event } {
   if (typeof options !== "object" || options === null) return { reason: "imperative" }
   const { reason = "imperative", event } = options as ChangeOptions<SortableReason>
   return { reason, event: event instanceof Event ? event : undefined }
@@ -182,7 +182,7 @@ const sortable = definePrimitive({
         const next = checkOrder(order, value)
         const moved = next.filter((key, index) => key !== value[index] && disabled(key))
         if (moved.length > 0) throw new Error(`Items can't be moved: ${moved.join(", ")}.`)
-        return settled(change("value", next, reasonOf(options)), "reorder", reasonOf(options))
+        return settled(change("value", next, refusalReason(options)), "reorder", refusalReason(options))
       },
       press(event: PointerEvent, key: string) {
         const why = { reason: "item-press" as const, event }

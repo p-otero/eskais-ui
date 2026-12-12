@@ -13,6 +13,7 @@ let scrollTop = 0
 const scrolls: number[] = []
 const descriptors = {
   clientHeight: Object.getOwnPropertyDescriptor(Element.prototype, "clientHeight"),
+  scrollHeight: Object.getOwnPropertyDescriptor(Element.prototype, "scrollHeight"),
   scrollTop: Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop"),
 }
 const isScroller = (el: Element) => el.getAttribute("data-testid") === "scroller"
@@ -23,6 +24,12 @@ beforeEach(() => {
     configurable: true,
     get(this: Element) {
       return isScroller(this) ? VIEW : 0
+    },
+  })
+  Object.defineProperty(Element.prototype, "scrollHeight", {
+    configurable: true,
+    get(this: Element) {
+      return isScroller(this) ? 1_000_000 : 0
     },
   })
   Object.defineProperty(Element.prototype, "scrollTop", {

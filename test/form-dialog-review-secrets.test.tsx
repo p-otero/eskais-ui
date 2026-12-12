@@ -25,8 +25,7 @@ function KeyDialog({
       defaultValues={{ name: "", apiKey: "" }}
       trigger="Add key"
       title="Add an API key"
-      submitLabel="Review"
-      cancelLabel="Cancel"
+      labels={{ submit: "Review", cancel: "Cancel" }}
       onSubmit={() => {}}
       reviewStep={reviewStep}
       {...props}
@@ -42,8 +41,7 @@ function KeyDialog({
 }
 
 const reviewStep = {
-  editLabel: "Edit",
-  confirmLabel: "Save key",
+  labels: { edit: "Edit", confirm: "Save key" },
   render: (values: Output) => (
     <dl>
       <dt>Name</dt>

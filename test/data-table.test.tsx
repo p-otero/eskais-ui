@@ -93,23 +93,23 @@ test("a controlled sort follows the app, and a canceled change keeps it", async 
 
 test("selects rows, and select-all checks the page, shows mixed and clears", async () => {
   const user = userEvent.setup({ delay: null })
-  const onSelectionChange = vi.fn()
-  render(<Deployments selectable onSelectionChange={onSelectionChange} />)
+  const onSelectedChange = vi.fn()
+  render(<Deployments selectable onSelectedChange={onSelectedChange} />)
   const all = screen.getByRole("checkbox", { name: "Select all rows on this page" })
 
   await user.click(screen.getByRole("checkbox", { name: "Select Atlas" }))
   expect(all.getAttribute("aria-checked")).toBe("mixed")
-  expect(onSelectionChange).toHaveBeenLastCalledWith(["d1"], expect.objectContaining({ reason: "press" }))
+  expect(onSelectedChange).toHaveBeenLastCalledWith(["d1"], expect.objectContaining({ reason: "press" }))
   expect(screen.getByRole("checkbox", { name: "Select Atlas" }).closest("tr")?.hasAttribute("data-selected")).toBe(true)
 
   await user.click(all)
   expect(all.getAttribute("aria-checked")).toBe("true")
-  expect(onSelectionChange.mock.lastCall?.[0]).toHaveLength(5)
-  expect(onSelectionChange.mock.lastCall?.[1].reason).toBe("select-all")
+  expect(onSelectedChange.mock.lastCall?.[0]).toHaveLength(5)
+  expect(onSelectedChange.mock.lastCall?.[1].reason).toBe("select-all")
 
   await user.click(all)
   expect(all.getAttribute("aria-checked")).toBe("false")
-  expect(onSelectionChange.mock.lastCall?.[0]).toEqual([])
+  expect(onSelectedChange.mock.lastCall?.[0]).toEqual([])
 })
 
 test("pages with the built-in previous and next buttons, with page details", async () => {
@@ -167,7 +167,7 @@ test("has no axe violations sorted, selected and paginated", async () => {
       selectable
       pageSize={2}
       defaultSort={{ columnId: "name", direction: "ascending" }}
-      defaultSelection={["d1"]}
+      defaultSelected={["d1"]}
     />,
   )
   await settle()
@@ -177,7 +177,9 @@ test("has no axe violations sorted, selected and paginated", async () => {
 test("an agent sorts the table, selects rows and changes page", async () => {
   render(<Deployments selectable pageSize={2} />)
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }
@@ -190,42 +192,38 @@ test("an agent sorts the table, selects rows and changes page", async () => {
   }
   expect(components.some((entry) => entry.component === "pagination")).toBe(true)
 
-  const result = await act(() =>
-    agent.act({
-      steps: [
-        { ref: table?.ref ?? "Deployments", action: "sortBy", args: ["builds", "descending"] },
-        { ref: table?.ref ?? "Deployments", action: "setSelection", args: [["d4", "d5"]] },
-        { ref: "Select Atlas", action: "setChecked", args: [true] },
-      ],
-    }),
-  )
+  const result = await agent.act({
+    steps: [
+      { ref: table?.ref ?? "Deployments", action: "sortBy", args: ["builds", "descending"] },
+      { ref: table?.ref ?? "Deployments", action: "setSelection", args: [["d4", "d5"]] },
+      { ref: "Select Atlas", action: "setChecked", args: [true] },
+    ],
+  })
   expect(result.ok, result.error?.message).toBe(true)
   expect(screen.getByRole("columnheader", { name: /Builds/ }).getAttribute("aria-sort")).toBe("descending")
   expect(names()).toEqual(["Draco", "Atlas"])
   expect(screen.getByRole("checkbox", { name: "Select Draco" }).getAttribute("aria-checked")).toBe("true")
   expect(screen.getByRole("checkbox", { name: "Select Atlas" }).getAttribute("aria-checked")).toBe("true")
 
-  const paged = await act(() =>
-    agent.act({ steps: [{ ref: table?.ref ?? "Deployments", action: "setPage", args: [2] }] }),
-  )
+  const paged = await agent.act({ steps: [{ ref: table?.ref ?? "Deployments", action: "setPage", args: [2] }] })
   expect(paged.ok, paged.error?.message).toBe(true)
   expect(names()).toEqual(["Eridanus", "Borealis"])
 })
 
 test("toggleRows builds on the selection an earlier call chose before the table renders it", async () => {
   const controller = createDataTableController()
-  const onSelectionChange = vi.fn()
-  render(<Deployments selectable controller={controller} onSelectionChange={onSelectionChange} />)
+  const onSelectedChange = vi.fn()
+  render(<Deployments selectable controller={controller} onSelectedChange={onSelectedChange} />)
   await settle()
   act(() => {
     controller.toggleRows(["d1"], true)
     controller.toggleRows(["d2"], true)
   })
-  expect(onSelectionChange).toHaveBeenLastCalledWith(["d1", "d2"], expect.anything())
+  expect(onSelectedChange).toHaveBeenLastCalledWith(["d1", "d2"], expect.anything())
   act(() => {
     controller.toggleRows(["d1"])
   })
-  expect(onSelectionChange).toHaveBeenLastCalledWith(["d2"], expect.anything())
+  expect(onSelectedChange).toHaveBeenLastCalledWith(["d2"], expect.anything())
   expect(screen.getByRole("checkbox", { name: "Select Borealis" }).getAttribute("aria-checked")).toBe("true")
   expect(screen.getByRole("checkbox", { name: "Select Atlas" }).getAttribute("aria-checked")).toBe("false")
 })

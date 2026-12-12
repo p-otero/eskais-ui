@@ -4,8 +4,8 @@
   "title": "Tool Approval",
   "description": "ToolApproval: a person approves or rejects one tool call an agent wants to make. The exact arguments that are signed show whole and byte for byte in a scroll area, never parsed or linked, every bidi, control, zero-width and look-alike space character drawn as its code; summary rows above them say they are a summary. A request whose id, revision or arguments change on screen turns Approve off until the person reviews it again (announced), decisions in flight never land on the new one, and presses in the half second after it appears, moves or comes out from under a dialog or popup are ignored. Pending, errors, no double submit, expiry, and the app's outcome (approved, rejected, expired, superseded). Agents read it and can't decide it, unless agentApproval=\"confirm\", where their person confirms each decision.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "lucide-react"
   ],
   "registryDependencies": [

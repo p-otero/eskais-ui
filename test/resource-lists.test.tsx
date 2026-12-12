@@ -29,7 +29,7 @@ afterEach(cleanup)
 function Layer({ children, router }: { children: ReactNode; router: RouterAdapter }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer client={client} router={router} labels={dataLabelsEn} locale="en">
+    <DataLayer client={client} router={router} locale="en">
       {children}
     </DataLayer>
   )
@@ -123,7 +123,7 @@ describe("a resource with a scope under NavScreen", () => {
       .getAllByRole("columnheader")
       .map((header) => header.textContent)
     expect(headers.some((header) => header?.includes("projectId") === true)).toBe(false)
-    expect(headers.some((header) => header?.includes("title") === true)).toBe(true)
+    expect(headers.some((header) => header?.includes("Title") === true)).toBe(true)
     const link = within(table).getByRole("link", { name: "Copy" })
     expect(link.getAttribute("href")).toBe("/projects/7/tasks/1")
     act(() => {

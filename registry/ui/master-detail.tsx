@@ -70,9 +70,9 @@ type MasterDetailProps = Omit<PartProps<"div">, "children" | "aria-label" | "sty
   header?: ReactNode
   /** Under the header, like a search field or filters. */
   toolbar?: ReactNode
-  selectedId?: string | null
-  defaultSelectedId?: string | null
-  onSelectedIdChange?: (id: string | null, details: ChangeDetails<MasterDetailSelectReason>) => void
+  selected?: string | null
+  defaultSelected?: string | null
+  onSelectedChange?: (id: string | null, details: ChangeDetails<MasterDetailSelectReason>) => void
   /** The items agents may open, `{ id, label }`. Without them `open` takes any id and lists none. */
   items?: readonly MasterDetailEntry[]
   /** Keeps the selected id in the URL when uncontrolled: `createUrlParam("device")` from `@/lib/url-param`. */
@@ -159,9 +159,9 @@ function MasterDetail({
   height = "fill",
   header,
   toolbar,
-  selectedId: selectedIdProp,
-  defaultSelectedId,
-  onSelectedIdChange,
+  selected: selectedProp,
+  defaultSelected,
+  onSelectedChange,
   items,
   url,
   followFocus = false,
@@ -191,7 +191,7 @@ function MasterDetail({
   const [resize] = useState(createResizableController)
 
   const narrow = useNarrowerThan(root, stackBelowRem)
-  const [selectedId, apply] = useSelectedId(selectedIdProp, defaultSelectedId, url)
+  const [selected, apply] = useSelectedId(selectedProp, defaultSelected, url)
   const [storedCollapsed, storeCollapsed] = useStoredFlag(
     storageKey === undefined ? undefined : `${storageKey}:collapsed`,
     defaultCollapsed,
@@ -203,13 +203,13 @@ function MasterDetail({
     storeCollapsed(next)
     onCollapsedChange?.(next)
   }
-  const focus = useDetailFocus({ selectedId, stacked: narrow, list: listPane, detail: detailPane, getRowElement })
+  const focus = useDetailFocus({ selected, stacked: narrow, list: listPane, detail: detailPane, getRowElement })
 
   const handle = usePrimitive(masterDetail, {
-    selectedId,
+    selected,
     entries: items,
-    onSelectedIdChange: (id, details) => {
-      onSelectedIdChange?.(id, details)
+    onSelectedChange: (id, details) => {
+      onSelectedChange?.(id, details)
       if (!details.canceled) apply(id)
     },
   })
@@ -217,7 +217,7 @@ function MasterDetail({
   const open = (id: string, reason: MasterDetailSelectReason = "item-press") => {
     if (reason === "item-press") {
       if (collapsed) setCollapsed(false)
-      if (id === selectedId) {
+      if (id === selected) {
         focus.heading()
         return
       }
@@ -234,7 +234,7 @@ function MasterDetail({
   }
   useShortcut("escape", closeOnEscape, {
     scope,
-    enabled: narrow && selectedId !== null,
+    enabled: narrow && selected !== null,
     allowInInput: true,
     description: labels.back,
   })
@@ -245,14 +245,14 @@ function MasterDetail({
   })
 
   const state: MasterDetailState = {
-    selectedId,
+    selected,
     open,
     close: () => {
       close("imperative")
     },
     itemProps: (id) => ({
       id,
-      selected: id === selectedId,
+      selected: id === selected,
       onSelect: () => {
         open(id)
       },
@@ -260,14 +260,14 @@ function MasterDetail({
   }
 
   const follow = (target: EventTarget) => {
-    if (!followFocus || selectedId === null || narrow) return
+    if (!followFocus || selected === null || narrow) return
     const id = rowIdOf(target)
-    if (id === undefined || id === selectedId) return
+    if (id === undefined || id === selected) return
     if (items !== undefined && !items.some((item) => item.id === id)) return
     open(id, "focus-in")
   }
 
-  const view = selectedId === null ? null : renderDetail(selectedId)
+  const view = selected === null ? null : renderDetail(selected)
   const listSection = (
     <MasterDetailListPane
       label={labels.list}
@@ -361,7 +361,7 @@ function MasterDetail({
     </section>
   )
 
-  const covered = selectedId === null ? undefined : ""
+  const covered = selected === null ? undefined : ""
   const idle = view === null ? "" : undefined
   const flag = collapsed || idleCollapsed ? "" : undefined
   const detailStacking = idleVisible ? stackedClassNames.idleDetail : stackedClassNames.detail

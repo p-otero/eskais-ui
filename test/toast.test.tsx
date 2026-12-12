@@ -132,7 +132,9 @@ test("an agent sees every control named and the region stays hidden from it", as
   expect(result.ok, result.error?.message).toBe(true)
   expect(screen.getByRole("group")).toBeTruthy()
 
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }
@@ -208,15 +210,6 @@ test("focus in a toast pauses its timer at once", async () => {
   expect(document.activeElement).toBe(item)
   await settle(1300)
   expect(screen.getByRole("group")).toBe(item)
-})
-
-test("the deprecated closeLabel still names the close button", async () => {
-  const toaster = createToaster()
-  render(<ToastStack toaster={toaster} closeLabel="Fermer" />)
-  await act(async () => {
-    toaster("Enregistré")
-  })
-  expect(screen.getByRole("button", { name: "Fermer" })).toBeTruthy()
 })
 
 test("each type shows a decorative icon in its tone, a spinner while loading and none by default", async () => {

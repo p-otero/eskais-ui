@@ -1,6 +1,7 @@
 import { CursorDirection, SortDirection } from "../core/constants.ts"
 import { isPagePosition, type Page, type Query, type SortSpec } from "../core/contracts.ts"
 import { isBoolean, isNumber, isRecord, isString } from "../core/guards.ts"
+import { timeOf } from "../core/instant.ts"
 
 export function valueAt(row: unknown, path: string): unknown {
   let current: unknown = row
@@ -47,15 +48,6 @@ export function isActive(value: unknown): boolean {
   if (Array.isArray(value)) return value.length > 0
   if (isRecord(value) && ("from" in value || "to" in value)) return isActive(value.from) || isActive(value.to)
   return true
-}
-
-function timeOf(value: unknown) {
-  if (value instanceof Date) return value.getTime()
-  if (isString(value) || isNumber(value)) {
-    const time = new Date(value).getTime()
-    return Number.isNaN(time) ? undefined : time
-  }
-  return undefined
 }
 
 function dayEnd(value: unknown) {

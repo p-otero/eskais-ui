@@ -1,4 +1,5 @@
 import { isNumber, isOneOf, isRecord, isString, valuesOf } from "../core/guards.ts"
+import { DateLength, isDateFormat, isNumberFormat } from "./fmt.ts"
 
 export type MessageValues = Readonly<Record<string, unknown>>
 
@@ -198,14 +199,10 @@ function cached<Format extends Intl.NumberFormat | Intl.DateTimeFormat | Intl.Pl
   return made
 }
 
-const isNumberFormat = (value: unknown): value is Intl.NumberFormat => value instanceof Intl.NumberFormat
-const isDateFormat = (value: unknown): value is Intl.DateTimeFormat => value instanceof Intl.DateTimeFormat
 const isPluralRules = (value: unknown): value is Intl.PluralRules => value instanceof Intl.PluralRules
 
 const NumberStyle = { integer: "integer", percent: "percent" } as const
-const DateStyle = { short: "short", medium: "medium", long: "long", full: "full" } as const
-type DateStyle = (typeof DateStyle)[keyof typeof DateStyle]
-const dateStyles = valuesOf(DateStyle)
+const dateLengths = valuesOf(DateLength)
 const PluralType = { cardinal: "cardinal", ordinal: "ordinal" } as const
 
 function numberFormat(code: string, style: string) {
@@ -224,7 +221,7 @@ function dateFormat(
   style: string,
   timeZone: string | undefined,
 ) {
-  const chosen: DateStyle = isOneOf(dateStyles, style) ? style : DateStyle.medium
+  const chosen: DateLength = isOneOf(dateLengths, style) ? style : DateLength.medium
   const options: Intl.DateTimeFormatOptions = kind === PartKind.date ? { dateStyle: chosen } : { timeStyle: chosen }
   return cached(
     `${kind}|${code}|${chosen}|${timeZone ?? ""}`,
@@ -252,7 +249,7 @@ type Where = { code: string; timeZone: string | undefined }
 function plain(value: unknown, where: Where): string {
   const { code } = where
   if (isNumber(value)) return numberFormat(code, "").format(value)
-  if (value instanceof Date) return dateFormat(code, PartKind.date, DateStyle.medium, where.timeZone).format(value)
+  if (value instanceof Date) return dateFormat(code, PartKind.date, DateLength.medium, where.timeZone).format(value)
   if (value === undefined || value === null) return ""
   if (isString(value)) return value
   if (isRecord(value) || Array.isArray(value)) return JSON.stringify(value)
@@ -307,4 +304,18 @@ export function formatMessage(message: string, values: MessageValues = {}, code 
 /** Throws a `SyntaxError` that says where, when `message` isn't valid ICU MessageFormat. */
 export function checkMessage(message: string): void {
   parse(message)
+}
+
+function collectArguments(parts: readonly Part[], into: Set<string>): Set<string> {
+  for (const part of parts) {
+    if (isString(part) || part.kind === PartKind.pound) continue
+    into.add(part.name)
+    if ("branches" in part) for (const branch of Object.values(part.branches)) collectArguments(branch, into)
+  }
+  return into
+}
+
+/** The names of `message`'s arguments, in plural and select branches too; throws like `checkMessage`. */
+export function messageArguments(message: string): readonly string[] {
+  return [...collectArguments(parse(message), new Set())].toSorted()
 }

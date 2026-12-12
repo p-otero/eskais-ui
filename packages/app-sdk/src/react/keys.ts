@@ -3,10 +3,41 @@ import type { QueryKey } from "@tanstack/react-query"
 import type { Query, SortSpec } from "../core/contracts.ts"
 import { isBoolean, isRecord, isString } from "../core/guards.ts"
 import { includeOf } from "../resource/relations.ts"
-import { searchKey, type Resource } from "../resource/resource.ts"
+import { queryRoot, searchKey, type Resource } from "../resource/resource.ts"
 import { parentFilter } from "../resource/scope.ts"
+import { actorsOf } from "../session/actor.ts"
 import { sessionScope, type SessionScope } from "../session/scope.ts"
+import type { Session } from "../session/session.ts"
 import type { View } from "../view/view.ts"
+
+// Security: an agent's reads are keyed by its actors, so they never answer for its person, nor the other way round.
+const actingScope = (session: Session | undefined): readonly unknown[] => [
+  sessionScope(session),
+  actorsOf(session).map((actor) => `${actor.kind}:${actor.id}`),
+]
+
+/** Every read of an approval source, in any session's scope: a prefix to invalidate them. */
+export const approvalsKey = (source: { readonly id: string } | undefined): QueryKey => [
+  queryRoot,
+  "approvals",
+  source?.id ?? null,
+]
+
+/** The same for an audit log. */
+export const auditKey = (audit: { readonly id: string } | undefined): QueryKey => [
+  queryRoot,
+  "audit",
+  audit?.id ?? null,
+]
+
+/** One call's preview, as `session` would run it. */
+export const previewKey = (action: string, call: string, session: Session | undefined): QueryKey => [
+  queryRoot,
+  "preview",
+  action,
+  ...actingScope(session),
+  call,
+]
 
 /** The key `server-data` gives a page, so a `ServerDataTable` over `resource.source` shares the cached page. */
 export function resourcePageKey<F>(resource: { queryKey: readonly unknown[] }, query: Query<F>): QueryKey {
@@ -97,6 +128,22 @@ export function resourceSourceKey(
   const key = JSON.stringify(fixed)
   const base = Object.keys(fixed).length > 0 && key !== "{}" ? [...resource.queryKey, "fixed", key] : resource.queryKey
   return include.length === 0 ? [...base, scope] : [...base, "with", include.toSorted().join(","), scope]
+}
+
+const activeScopes = new WeakMap<object, SessionScope>()
+
+/** The `DataLayer` records the scope its session reads in, once its children use it. */
+export function setActiveScope(client: object, scope: SessionScope): void {
+  activeScopes.set(client, scope)
+}
+
+/**
+ * Whether `scope` is no longer the one the client's `DataLayer` reads in: a write that comes back from a request the
+ * previous user or tenant started is dropped rather than shown in this one.
+ */
+export function isStaleScope(client: object, scope: SessionScope): boolean {
+  const active = activeScopes.get(client)
+  return active !== undefined && (active[0] !== scope[0] || active[1] !== scope[1])
 }
 
 /** Whether a query key belongs to the session `scope`: it holds that scope as one of its parts. */

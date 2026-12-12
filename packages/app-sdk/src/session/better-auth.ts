@@ -93,20 +93,20 @@ function organizationOf<User>(data: BetterAuthSessionData<User> | undefined) {
   return isString(id) ? id : undefined
 }
 
-/** The organization is the active one. */
+/** The tenant is the organization plugin's active organization. */
 export function betterAuthSession<User = BetterAuthUser>(
   data: BetterAuthSessionData<User> | undefined,
   options: BetterAuthSessionOptions<User> = {},
 ): Session<User> {
   return {
     user: data?.user ?? null,
-    organization: organizationOf(data),
+    tenant: organizationOf(data),
     can: checkerOf(data, options),
     ...(options.token ? { token: options.token } : {}),
   }
 }
 
-/** `user`, `organization` and `can` read the store's latest data. */
+/** `user`, `tenant` and `can` read the store's latest data. */
 export function betterAuthStoreSession<User = BetterAuthUser>(
   store: BetterAuthStoreLike<User>,
   options: BetterAuthSessionOptions<User> = {},
@@ -116,7 +116,7 @@ export function betterAuthStoreSession<User = BetterAuthUser>(
     get user() {
       return data()?.user ?? null
     },
-    get organization() {
+    get tenant() {
       return organizationOf(data())
     },
     can: (action, subject) => checkerOf(data(), options)(action, subject),

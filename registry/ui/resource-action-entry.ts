@@ -1,4 +1,4 @@
-import { ActionTargetKind, isAction, type ActionTarget, type AnyAction } from "@eskais/app-sdk"
+import { isAction, type AnyAction } from "@eskais/app-sdk"
 import type { ReactNode } from "react"
 
 /** An action with its form's own parts: the input fields to show, or fields of its own as `FormField`s. */
@@ -26,10 +26,5 @@ function formOf(entry: ActionEntry): Pick<ActionWithForm, "fields" | "form"> {
   }
 }
 
-/** The row of a one-row target: what a row-dependent label is worded for. */
-function targetRow(target: ActionTarget<unknown>): unknown {
-  return target.kind === ActionTargetKind.row ? target.row : undefined
-}
-
-export { actionOf, formOf, targetRow }
+export { actionOf, formOf }
 export type { ActionEntry, ActionWithForm }

@@ -39,7 +39,7 @@ function IssueLabelsForm() {
           <TokenInputEditor placeholder="bug, docs…" />
         </TokenInput>
       </FormField>
-      <FormActions submitLabel="Save labels" />
+      <FormActions labels={{ submit: "Save labels" }} />
     </Form>
   )
 }

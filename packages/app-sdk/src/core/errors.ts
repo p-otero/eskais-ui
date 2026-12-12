@@ -1,6 +1,7 @@
 import { retryAtOfResponse } from "../async/retry-after.ts"
 import { ErrorReason, ServiceErrorKind } from "./constants.ts"
 import { isBoolean, isNumber, isRecord, isString, isText } from "./guards.ts"
+import { AppActionRefusedError } from "./refusal.ts"
 
 /** `params` are the values a code's message takes: `{ min: 8 }` for `min_length`. */
 export type ServiceFieldError = {
@@ -243,6 +244,11 @@ function isTimeout(error: unknown) {
 export function toServiceError(error: unknown): ServiceError {
   if (error instanceof ServiceFailure) return error.error
   if (isServiceError(error)) return error
+  if (error instanceof AppActionRefusedError)
+    return serviceError(ServiceErrorKind.forbidden, error.reason ?? error.text, {
+      reason: ErrorReason.forbidden,
+      cause: error,
+    })
   if (isTimeout(error))
     return serviceError(ServiceErrorKind.network, "The request timed out.", {
       reason: ErrorReason.timeout,

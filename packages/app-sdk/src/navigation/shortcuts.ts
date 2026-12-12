@@ -15,6 +15,7 @@ export type ShortcutConflict = {
   ids: readonly string[]
 }
 
+const modifierAliases: Readonly<Record<string, string>> = { cmd: "meta", command: "meta", control: "ctrl" }
 const modifierOrder = ["mod", "ctrl", "meta", "alt", "shift"]
 
 /** Lower case, modifiers in a fixed order, `cmd` as `meta`, steps one space apart. */
@@ -27,7 +28,7 @@ export function normalizeShortcut(keys: string): string {
         .toLowerCase()
         .split("+")
         .filter((part) => part !== "")
-        .map((part) => (part === "cmd" || part === "command" ? "meta" : part === "control" ? "ctrl" : part))
+        .map((part) => modifierAliases[part] ?? part)
       const key = parts.at(-1) ?? ""
       const modifiers = parts.slice(0, -1).toSorted((a, b) => modifierOrder.indexOf(a) - modifierOrder.indexOf(b))
       return [...modifiers, key].join("+")

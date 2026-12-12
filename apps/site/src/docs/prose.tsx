@@ -10,7 +10,11 @@ import { linkTo } from "../router"
 function DocTitle({ eyebrow, title, description }: { eyebrow?: string; title: string; description?: ReactNode }) {
   return (
     <header className="flex flex-col gap-items">
-      {eyebrow && <p className="text-meta tracking-meta text-muted-foreground uppercase">{eyebrow}</p>}
+      {eyebrow && (
+        <p data-md-skip="" className="text-meta tracking-meta text-muted-foreground uppercase">
+          {eyebrow}
+        </p>
+      )}
       <h1 className="text-display tracking-tight text-balance">{title}</h1>
       {description && <p className="max-w-2xl text-body text-pretty text-muted-foreground">{description}</p>}
     </header>

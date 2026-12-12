@@ -1,9 +1,10 @@
 import type { ActionTarget } from "../action/action.ts"
 import type { QueryCodec } from "../codec/query-codec.ts"
 import type { SelectionKind, SelectionMode } from "../core/constants.ts"
-import type { AttachContext, CallContext, Query, RunOptions, SortSpec, Target } from "../core/contracts.ts"
+import type { AttachContext, CheckContext, Query, RunOptions, SortSpec, Target } from "../core/contracts.ts"
 import type { PreferencesStore } from "../preferences/stores.ts"
 import type { SavedView, ViewStore } from "./saved-views.ts"
+import type { ViewAudienceEntry, ViewSharing } from "./view-sharing.ts"
 import type { Allowed } from "../core/refusal.ts"
 import type { Resource } from "../resource/resource.ts"
 import type { RouterAdapter } from "../navigation/router.ts"
@@ -39,6 +40,11 @@ export type ViewOptions<F> = {
   presets?: readonly ViewPreset<F>[]
   /** Default `localViews`, in this browser. */
   store?: ViewStore<F>
+  /**
+   * Who changes, deletes and shares a saved view (`defineViewSharing`). Given, a new view keeps the session's user as
+   * its `owner`. Default `defineViewSharing()`: a view without an owner is everyone's own.
+   */
+  sharing?: ViewSharing
   preferences?: PreferencesStore
   /** Default 25. */
   size?: number
@@ -60,6 +66,15 @@ export type ViewSnapshot<F> = {
   state: ViewState<F>
   selection: Selection
   views: readonly SavedView<F>[]
+}
+
+/** Where `View.url` points: the list's path by default, through the router's `href` for a hash router's `#/orders?…`. */
+export type ViewUrlOptions = {
+  /** Default `resource.paths.list()`. */
+  path?: string | undefined
+  /** Other params to keep, as the URL has them now: `?tab=x`. */
+  search?: string | undefined
+  router?: RouterAdapter | undefined
 }
 
 /** A saved view's run, with whether it's shared and the default. */
@@ -92,6 +107,12 @@ export type View<T, F, Id = unknown> = {
   filter(): Partial<F>
   query(): Query<Partial<F>>
   checkFilter(key: string): Allowed
+  /**
+   * The address of the list in `state`, over the initial state rather than the current one: the path and the query the
+   * view writes to the URL, with the same codec and prefix, so opening it shows that filter, sort and page. An unknown
+   * filter or scope, or a page below 1, throws the tagged refusal.
+   */
+  url(state?: Partial<ViewState<F>>, options?: ViewUrlOptions): string
   checkPage(page: number, pageCount?: number): Allowed
   checkScope(id: string | undefined): Allowed
   readonly selection: {
@@ -109,8 +130,6 @@ export type View<T, F, Id = unknown> = {
     list(): readonly SavedView<F>[]
     /** Applies the default view when the state is still the initial one. */
     load(options?: RunOptions): Promise<readonly SavedView<F>[]>
-    /** @deprecated Pass `{ shared, isDefault, ...run }`. */
-    save(label: string, context: CallContext, extra: Pick<SavedView<F>, "shared" | "isDefault">): Promise<SavedView<F>>
     /** Applies the new view. */
     save(label: string, options?: SaveViewOptions): Promise<SavedView<F>>
     apply(id: string): Allowed
@@ -125,13 +144,21 @@ export type View<T, F, Id = unknown> = {
     /** `undefined` clears it; only one view is the default. */
     setDefault(id: string | undefined, options?: RunOptions): Promise<void>
     defaultView(): SavedView<F> | undefined
+    /** An unknown id, or one `checkRemove` refuses, rejects with the tagged refusal. */
     remove(id: string, options?: RunOptions): Promise<void>
+    /** The groups the session may share with, for a share menu. */
+    audiences(context?: CheckContext): readonly ViewAudienceEntry[]
+    /** Refuses an unknown id, a view kept only in this browser, and what the `sharing` rules refuse. */
+    checkShare(id: string, audience: readonly ViewAudienceEntry[], context?: CheckContext): Allowed
+    /** Its owner, or a session the `sharing` rules' `canManage` allows; refuses an unknown id. */
+    checkEdit(id: string, context?: CheckContext): Allowed
+    checkRemove(id: string, context?: CheckContext): Allowed
+    /** Replaces the view's audience; an empty one keeps it to its owner. A refusal rejects with the tagged error. */
+    share(id: string, audience: readonly ViewAudienceEntry[], options?: RunOptions): Promise<SavedView<F>>
   }
   /**
    * Loads the stored columns and, with a `router`, keeps the state in the URL. Returns the detach; call it from an
    * effect.
    */
   attach(context?: AttachContext): () => void
-  /** @deprecated Use `attach({ router })`. */
-  attach(router: RouterAdapter): () => void
 }

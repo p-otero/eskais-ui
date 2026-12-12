@@ -72,7 +72,9 @@ test("an agent finds the group with its options and picks one", async () => {
   const onValueChange = vi.fn()
   render(<PlanField onValueChange={onValueChange} />)
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const group = components.find((entry) => entry.component === "radio")
   expect(group?.label).toBe("Plan")

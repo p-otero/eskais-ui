@@ -81,7 +81,7 @@ test("an alert has a tone and only announces itself when asked", () => {
         <AlertTitle>Quota almost used</AlertTitle>
         <AlertDescription>New runs pause at 100%.</AlertDescription>
       </Alert>
-      <Alert tone="destructive" announce>
+      <Alert tone="destructive" live>
         <AlertTitle>Deploy failed</AlertTitle>
       </Alert>
     </>,
@@ -110,7 +110,9 @@ test("no axe violations", async () => {
 test("an agent reads progress and meter by name and gets no actions on them", async () => {
   render(<Gauges uploaded={40} />)
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const progress = components.find((entry) => entry.label === "Uploading report.pdf")
   expect(progress?.actions).toEqual([])

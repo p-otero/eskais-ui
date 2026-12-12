@@ -97,7 +97,9 @@ test("the filter is a toggle group with a count per stage and several choices", 
 test("an agent can set the stage filter", async () => {
   render(<Filter />)
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   expect(components.map((entry) => entry.label)).toContain("Filter by stage")
 

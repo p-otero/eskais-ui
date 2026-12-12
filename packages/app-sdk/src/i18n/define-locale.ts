@@ -12,6 +12,8 @@ export type Locale = {
   readonly code: string
   readonly t: Translate
   readonly has: (key: string) => boolean
+  /** The ICU message `t` formats for `key`, as written; `undefined` when no catalog has it. */
+  readonly source?: ((key: string) => string | undefined) | undefined
   /** `UTC` when left out. */
   readonly timeZone?: string | undefined
   /** The ISO 4217 code money shows in when a column or a call names none: `USD`. */
@@ -57,6 +59,7 @@ function createLocale(code: string, messages: unknown, from: Locale | Catalog | 
   const timeZone = where.timeZone ?? base?.timeZone
   const currency = where.currency ?? base?.currency
   const has = (key: string) => own.has(key) || base?.has(key) === true
+  const source = (key: string): string | undefined => own.get(key) ?? base?.source?.(key)
   const t: Translate = (key, values) => {
     const message = own.get(key)
     if (message !== undefined) return formatMessage(message, values, code, timeZone)
@@ -66,6 +69,7 @@ function createLocale(code: string, messages: unknown, from: Locale | Catalog | 
     code,
     t,
     has,
+    source,
     ...(timeZone === undefined ? {} : { timeZone }),
     ...(currency === undefined ? {} : { currency }),
   })

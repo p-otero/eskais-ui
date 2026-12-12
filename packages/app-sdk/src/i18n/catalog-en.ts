@@ -1,7 +1,13 @@
+import { fieldsEn, statesEn } from "./catalog-en-fields.ts"
+import { governanceEn } from "./catalog-en-governance.ts"
 import { historyEn } from "./catalog-en-history.ts"
 import { notificationsScreenEn } from "./catalog-en-notifications.ts"
 import { appearanceScreenEn } from "./catalog-en-appearance.ts"
-import { seriesEn, threadEn } from "./catalog-en-records.ts"
+import { boardEn, dashboardEn, seriesEn, threadEn } from "./catalog-en-records.ts"
+import { tenantEn } from "./catalog-en-tenant.ts"
+import { paletteEn } from "./catalog-en-palette.ts"
+import { viewSharingEn } from "./catalog-en-views.ts"
+import { handlerEn, refusalsEn } from "./catalog-en-refusals.ts"
 import type { Catalog } from "./locale.ts"
 
 /** `locales/en.json`, for the language an app falls back to; a test keeps the two equal. */
@@ -34,6 +40,11 @@ export const catalogEn: Catalog = {
   actionNotOffered: "This action doesn't apply to this record",
   forbiddenPage: "You don't have access to this page.",
   notFoundPage: "Page not found",
+  refusal: {
+    unavailable: "{action} isn't available: {reason}.",
+    refused: "{action} was refused.",
+    refusedBecause: "{action} was refused: {reason}.",
+  },
   newRows: "Show {count} new {count, plural, one {row} other {rows}}",
   confirm: "Confirm",
   ok: "OK",
@@ -140,6 +151,8 @@ export const catalogEn: Catalog = {
     updatedAt: "Updated",
     updatedBy: "Updated by",
   },
+  fields: fieldsEn,
+  states: statesEn,
   yes: "Yes",
   no: "No",
   notSet: "Not set",
@@ -274,6 +287,8 @@ export const catalogEn: Catalog = {
   sheet: "Sheet",
   exportXlsx: "Export Excel",
   exportFile: "Export",
+  exportJson: "Export JSON",
+  exportStarted: "Export started",
   upload: {
     tool: "{label} uploads",
     waiting: "Waiting",
@@ -351,27 +366,11 @@ export const catalogEn: Catalog = {
     unsupported: "This app has no {code} translation.",
     onServer: "On the server, each request decides its language; switch it in the browser.",
   },
-  refusals: {
-    readOnly: "this resource is read-only",
-    noSoftDelete: "this resource has no soft delete",
-    noHistory: "this resource keeps no history",
-    importFormats: "this import takes {formats} files",
-  },
-  handler: {
-    noPath: "No such path.",
-    noRecord: "No such record.",
-    signedOut: "Not signed in.",
-    notAllowed: "Not allowed.",
-    notJson: "The request body isn't JSON.",
-    idChanged: "The id can't change.",
-    keyChanged: '"{key}" can\'t change.',
-    notAFilter: '"{key}" isn\'t a filter of this resource.',
-    changed: "The record changed since it was read.",
-    updateNeedsId: "Updates need an id.",
-    createOnCollection: "Create posts to the collection.",
-    removeById: "This route removes by id only.",
-    failed: "Something went wrong.",
-  },
+  tenant: tenantEn,
+  viewSharing: viewSharingEn,
+  governance: governanceEn,
+  refusals: refusalsEn,
+  handler: handlerEn,
   settingsScreen: {
     title: "Settings",
     saved: "Settings saved",
@@ -380,4 +379,8 @@ export const catalogEn: Catalog = {
   },
   appearanceScreen: appearanceScreenEn,
   notificationsScreen: notificationsScreenEn,
+  palette: paletteEn,
+  editCell: "Press Enter or F2 to edit",
+  board: boardEn,
+  dashboard: dashboardEn,
 }

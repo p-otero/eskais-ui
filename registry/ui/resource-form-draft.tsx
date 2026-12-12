@@ -27,9 +27,9 @@ function DraftControls({ draft, label }: { draft: ReturnType<typeof useDraft<Val
     draft.draft?.discard()
     return undefined
   }
-  const handle: ResourceDraftHandle = { restore, discard }
+  const handle: ResourceDraftHandle = { restore, discard, refusal: labels.refusal }
   return (
-    <DraftRoot handle={handle} aria-label={label} data-slot="resource-form-draft">
+    <DraftRoot handle={handle} aria-label={label}>
       {stored ? (
         <Alert tone="info">
           <AlertDescription className="flex flex-wrap items-center gap-items">

@@ -1,0 +1,17 @@
+export const viewSharingEn = {
+  share: "Share",
+  shareView: "Share view {label}",
+  audience: "Who sees it",
+  onlyYou: "Only you",
+  everyone: "Everyone in this workspace",
+  role: "Everyone with the role {name}",
+  team: "Team {name}",
+  shared: "Shared",
+  sharedWith: "Shared with {names}",
+  notOwner: "only whoever saved {label} can change it",
+  cantShare: "you can't share views",
+  cantShareWith: "you can't share with {name}",
+  signedOut: "sign in to keep views on the server",
+  noView: "there is no saved view named {id}",
+  localOnly: "this view is kept only in this browser",
+}

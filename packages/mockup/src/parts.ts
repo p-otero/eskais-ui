@@ -5,6 +5,7 @@ import { importsOf, type Problem } from "./checks"
 import { engine } from "./engine"
 import { extractType, readExports } from "./inspect"
 import { displayPath, EnvironmentError, toPosix, type MockupProject } from "./project"
+import { kebab } from "./words"
 
 export type ProposedPart = {
   name: string
@@ -30,13 +31,6 @@ export type MockupParts = {
   sdkParts: SdkPart[]
   gaps: Gap[]
   problems: Problem[]
-}
-
-function kebab(name: string): string {
-  return name
-    .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
-    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1-$2")
-    .toLowerCase()
 }
 
 function partFiles(mockup: string): string[] {

@@ -124,7 +124,7 @@ describe("refetchInterval", () => {
       { wrapper },
     )
     await advance(10)
-    expect(seen.at(-1)).toMatchObject({ data: "pending", status: "success", fetching: false, polling: false })
+    expect(seen.at(-1)).toMatchObject({ data: "pending", status: "success", isFetching: false, isPolling: false })
   })
 
   test("a poll keeps the data: fetching and polling are true, status stays success", async () => {
@@ -134,11 +134,11 @@ describe("refetchInterval", () => {
       wrapper,
     })
     await advance(510)
-    expect(result.current).toMatchObject({ status: "success", fetching: false, polling: false, data: { read: 1 } })
+    expect(result.current).toMatchObject({ status: "success", isFetching: false, isPolling: false, data: { read: 1 } })
     await advance(1100)
-    expect(result.current).toMatchObject({ status: "success", fetching: true, polling: true, data: { read: 1 } })
+    expect(result.current).toMatchObject({ status: "success", isFetching: true, isPolling: true, data: { read: 1 } })
     await advance(500)
-    expect(result.current).toMatchObject({ status: "success", fetching: false, polling: false, data: { read: 2 } })
+    expect(result.current).toMatchObject({ status: "success", isFetching: false, isPolling: false, data: { read: 2 } })
   })
 
   test("a reload someone asked for isn't a poll", async () => {
@@ -150,7 +150,7 @@ describe("refetchInterval", () => {
     await advance(510)
     act(() => result.current.retry())
     await advance(10)
-    expect(result.current).toMatchObject({ fetching: true, polling: false })
+    expect(result.current).toMatchObject({ isFetching: true, isPolling: false })
   })
 
   test("requests never stack: the next poll waits for the slow one to settle", async () => {
@@ -338,7 +338,7 @@ describe("pages", () => {
     const { result } = renderHook(() => useServerPage(source, request, { refetchInterval: 1000 }), { wrapper })
     await advance(310)
     await advance(1100)
-    expect(result.current).toMatchObject({ status: "success", fetching: true, polling: true, previous: false })
+    expect(result.current).toMatchObject({ status: "success", isFetching: true, isPolling: true, previous: false })
     expect(result.current.items).toEqual([{ id: "a", name: "read 1" }])
     await advance(300)
     expect(result.current.items).toEqual([{ id: "a", name: "read 2" }])

@@ -6,7 +6,7 @@ import { useId, type ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
 import { deviceApprovalApprove } from "@/components/ui/device-approval-primitive"
-import { cn } from "@/lib/utils"
+import { cn, hasContent } from "@/lib/utils"
 
 type DevicePermission = {
   id: string
@@ -22,10 +22,6 @@ const approveAttributes = (agentConfirm: string): Record<`data-${string}`, strin
 })
 
 const ignoreRefusal = () => undefined
-
-function hasContent(node: ReactNode) {
-  return node !== undefined && node !== null && node !== false
-}
 
 const permissionLook = {
   granted: {
@@ -107,33 +103,41 @@ function ApproveButton({
   agentConfirm: string
   children: ReactNode
 }) {
-  const handle = usePrimitive(deviceApprovalApprove, { approve, blocked, pending })
-  const buttonId = useId()
+  const handle = usePrimitive(deviceApprovalApprove, {
+    approve,
+    blocked,
+    pending,
+  })
+  const labelId = useId()
   return usePart(
     handle,
     "root",
     {},
     {
       ...approveAttributes(agentConfirm),
-      "aria-labelledby": buttonId,
+      "aria-labelledby": labelId,
       className: "contents",
       children: (
-        <Button
-          id={buttonId}
-          aria-describedby={describedBy}
-          data-agent-hidden=""
-          className="narrow:w-full"
-          disabled={blocked}
-          focusableWhenDisabled
-          loading={pending}
-          onClick={(event) => {
-            const result = handle.api.approve(event.nativeEvent)
-            if (result instanceof Promise) result.then(undefined, ignoreRefusal)
-          }}
-        >
-          <CheckIcon />
-          {children}
-        </Button>
+        <>
+          <span id={labelId} hidden>
+            {children}
+          </span>
+          <Button
+            aria-describedby={describedBy}
+            data-agent-hidden=""
+            className="narrow:w-full"
+            disabled={blocked}
+            focusableWhenDisabled
+            loading={pending}
+            onClick={(event) => {
+              const result = handle.api.approve(event.nativeEvent)
+              if (result instanceof Promise) result.then(undefined, ignoreRefusal)
+            }}
+          >
+            <CheckIcon />
+            {children}
+          </Button>
+        </>
       ),
     },
     "span",

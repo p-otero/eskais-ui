@@ -85,7 +85,7 @@ function Settings(props: Partial<SettingsPageProps>) {
           label="Delete account"
           trigger="Delete account"
           title="Delete your account?"
-          confirmLabel="Delete forever"
+          labels={{ confirm: "Delete forever" }}
           agentConfirm="Deletes the account"
           onConfirm={onDelete}
         />
@@ -176,7 +176,9 @@ test("SettingsPage: agents go to sections and need a person to confirm a danger 
   render(<Settings />)
   await settle()
   const agent = createAgent({ allow: (step) => !step.confirm || approve })
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const labels = components.map((entry) => entry.label)
   expect(labels).toEqual(expect.arrayContaining(["Security", "Go to section", "Email updates", "Delete account"]))
@@ -247,7 +249,7 @@ test("SettingsDangerAction: disabled and pending reach the trigger; agents still
         label="Reset device"
         trigger="Reset device"
         title="Reset this device?"
-        confirmLabel="Reset now"
+        labels={{ confirm: "Reset now" }}
         agentConfirm="Erases the device's settings"
         onConfirm={onConfirm}
         {...state}

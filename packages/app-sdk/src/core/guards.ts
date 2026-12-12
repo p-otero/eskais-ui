@@ -20,6 +20,16 @@ export function isOneOf<const Value extends string>(values: readonly Value[], va
   return values.some((member) => member === value)
 }
 
+export function keysOf<const Values extends object>(values: Values): (keyof Values & string)[] {
+  return Object.keys(values).filter((key): key is keyof Values & string => key in values)
+}
+
 export function valuesOf<const Values extends Record<string, string>>(values: Values): Values[keyof Values][] {
   return Object.values(values).filter((value): value is Values[keyof Values] => isString(value))
 }
+
+export const hasControlCharacter = (text: string) =>
+  Array.from(text).some((character) => {
+    const code = character.charCodeAt(0)
+    return code < 0x20 || code === 0x7f
+  })

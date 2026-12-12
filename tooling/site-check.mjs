@@ -248,10 +248,15 @@ async function checkThemeEditor(browser, origin) {
         }
         return false
       }
+      // oxlint-disable-next-line unicorn/consistent-function-scoping -- runs in the page, which can't see module scope
+      const paintsNothing = (element) => {
+        const style = getComputedStyle(element)
+        return style.opacity === "0" || style.clipPath === "inset(50%)"
+      }
       const problems = []
       for (const element of card.querySelectorAll("*")) {
         const box = element.getBoundingClientRect()
-        if (box.width === 0 || box.height === 0 || clipped(element)) continue
+        if (box.width === 0 || box.height === 0 || clipped(element) || paintsNothing(element)) continue
         if (box.left < edge.left - 0.5 || box.right > edge.right + 0.5) {
           const name = element.dataset.slot ?? element.tagName.toLowerCase()
           problems.push(`${name} spans ${box.left}-${box.right}px, the card ${edge.left}-${edge.right}px`)

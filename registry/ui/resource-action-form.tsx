@@ -5,6 +5,7 @@ import {
   ActionTargetKind,
   FormOutcome,
   isRefusal,
+  isStandardSchema,
   withoutTransientSchema,
   type ActionTarget,
   type AnyAction,
@@ -15,11 +16,10 @@ import {
   useActionForm,
   useDataLayer,
   useLocalized,
-  type ActionFormOptions,
+  type UseActionFormOptions,
   type ActionFormState,
   type ActionFormSubmit,
 } from "@eskais/app-sdk/react"
-import type { StandardSchemaV1 } from "@standard-schema/spec"
 import { createParts } from "@ui-sdk/react/primitive"
 import { useMemo, useRef, useState, type ReactNode } from "react"
 
@@ -36,6 +36,7 @@ import {
 } from "@/components/ui/form"
 import { FormDialog } from "@/components/ui/form-dialog"
 import { ResourceFields } from "@/components/ui/resource-fields"
+import { targetRow } from "@/components/ui/resource-kit"
 import { toast } from "@/components/ui/toast"
 import { isRecord } from "@/lib/narrow"
 import { cn } from "@/lib/utils"
@@ -56,10 +57,9 @@ type ActionFormBaseProps = {
   fields?: readonly string[]
   /** Fields of its own instead of the input schema's, as `FormField`s. */
   children?: ReactNode
-  /** The action's `confirm.confirmLabel`, else its label, by default. */
-  submitLabel?: string
+  labels?: { /** The action's `confirm.confirmLabel`, else its label, by default. */ submit?: string }
   /** An answer that isn't done keeps the form open with its message and, with `retry`, a button to go on. */
-  partial?: ActionFormOptions<unknown>["partial"]
+  partial?: UseActionFormOptions<unknown>["partial"]
   /** Values for a code's message the server doesn't send: a setting's maximum. */
   values?: FieldTextOptions["values"]
   /** After a submit that's done, with what the action returned. */
@@ -86,15 +86,7 @@ type ActionFormDialogProps = ActionFormBaseProps & {
   description?: string
 }
 
-function isStandard(value: unknown): value is StandardSchemaV1 {
-  return isRecord(value) && isRecord(value["~standard"])
-}
-
 const noTarget: ActionTarget<unknown> = { kind: ActionTargetKind.none }
-
-function rowOf(target: ActionTarget<unknown>) {
-  return target.kind === ActionTargetKind.row ? target.row : undefined
-}
 
 function useInputFields(
   action: AnyAction,
@@ -102,7 +94,7 @@ function useInputFields(
   target: ActionTarget<unknown>,
 ): ResolvedField<Values>[] {
   const { session } = useDataLayer()
-  const row = rowOf(target)
+  const row = targetRow(target)
   const all = useMemo(() => actionFields(action, { row, session }), [action, row, session])
   return picked === undefined ? all : all.filter((field) => picked.includes(field.key))
 }
@@ -125,7 +117,7 @@ function PartialNotice({ form, retry }: { form: ActionFormState<unknown>; retry:
       <AlertDescription className="flex flex-wrap items-center gap-items">
         {partial.message}
         {partial.retryLabel === undefined ? null : (
-          <Button type="button" size="sm" variant="outline" loading={form.pending} onClick={() => void retry()}>
+          <Button type="button" size="sm" variant="outline" loading={form.isPending} onClick={() => void retry()}>
             {partial.retryLabel}
           </Button>
         )}
@@ -151,6 +143,7 @@ function sentenceOf(outcome: ActionFormSubmit<unknown>) {
 
 function ActionFormAgent({ action, target, form, reason, run, retry }: AgentProps) {
   const instance = useFormInstance<Values>()
+  const { labels } = useDataLayer()
   const settle = (outcome: ActionFormSubmit<unknown>) => {
     if (outcome.outcome !== FormOutcome.failed) return sentenceOf(outcome)
     for (const [name, message] of Object.entries(outcome.fields)) instance.setError(name, { type: "server", message })
@@ -158,8 +151,9 @@ function ActionFormAgent({ action, target, form, reason, run, retry }: AgentProp
     throw new Error(`submit failed: ${why}`)
   }
   const handle: ActionFormHandle = {
-    gate: () => reason ?? (form.pending ? "it's already running" : undefined),
-    retryGate: () => (form.partial?.retryLabel === undefined ? "there's nothing to retry" : undefined),
+    refusal: labels.refusal,
+    gate: () => reason ?? (form.isPending ? labels.refusals.alreadyRunning : undefined),
+    retryGate: () => (form.partial?.retryLabel === undefined ? labels.refusals.nothingToRetry : undefined),
     async submit(given) {
       for (const [name, value] of Object.entries(given)) instance.setValue(name, value, { shouldDirty: true })
       if (!(await instance.trigger())) {
@@ -175,11 +169,10 @@ function ActionFormAgent({ action, target, form, reason, run, retry }: AgentProp
   return (
     <ActionFormRoot
       handle={handle}
-      aria-label={action.labelFor(rowOf(target))}
-      data-slot="action-form-agent"
+      aria-label={action.labelFor(targetRow(target))}
       className="sr-only"
       {...(action.destructive
-        ? { "data-agent-confirm": action.confirmFor(target)?.description ?? action.labelFor(rowOf(target)) }
+        ? { "data-agent-confirm": action.confirmFor(target)?.description ?? action.labelFor(targetRow(target)) }
         : {})}
     />
   )
@@ -196,7 +189,7 @@ function ActionForm({
   defaults = noDefaults,
   fields: picked,
   children,
-  submitLabel,
+  labels: own,
   partial,
   values,
   onDone,
@@ -216,8 +209,8 @@ function ActionForm({
   const input = action.options.input
   const reason = isRefusal(form.allowed) ? form.allowed.reason : undefined
   const confirm = action.confirmFor(target)
-  const actionLabel = action.labelFor(rowOf(target))
-  if (!isStandard(input)) return null
+  const actionLabel = action.labelFor(targetRow(target))
+  if (!isStandardSchema(input)) return null
 
   const finish = (outcome: ActionFormSubmit<unknown>) => {
     if (outcome.outcome === FormOutcome.done) {
@@ -255,7 +248,7 @@ function ActionForm({
           {...(action.destructive
             ? { tone: "destructive", confirm: confirm?.description ?? actionLabel }
             : { tone: "default" })}
-          submitLabel={submitLabel ?? confirm?.confirmLabel ?? actionLabel}
+          labels={{ submit: own?.submit ?? confirm?.confirmLabel ?? actionLabel }}
           submitDisabled={reason !== undefined}
         />
         <ActionFormAgent action={action} target={target} form={form} reason={reason} run={run} retry={retry} />
@@ -279,7 +272,7 @@ function ActionFormDialog({
   defaults = noDefaults,
   fields: picked,
   children,
-  submitLabel,
+  labels: own,
   partial,
   values,
   onDone,
@@ -310,8 +303,8 @@ function ActionFormDialog({
   const input = action.options.input
   const reason = isRefusal(form.allowed) ? form.allowed.reason : undefined
   const confirm = action.confirmFor(target)
-  const actionLabel = action.labelFor(rowOf(target))
-  if (!isStandard(input)) return null
+  const actionLabel = action.labelFor(targetRow(target))
+  if (!isStandardSchema(input)) return null
 
   const setOpen = (next: boolean) => {
     if (!next) form.reset()
@@ -346,8 +339,10 @@ function ActionFormDialog({
         if (!next && details.reason === "submit" && stayOpen.current) return
         setOpen(next)
       }}
-      submitLabel={submitLabel ?? confirm?.confirmLabel ?? actionLabel}
-      cancelLabel={confirm?.cancelLabel ?? labels.cancel}
+      labels={{
+        submit: own?.submit ?? confirm?.confirmLabel ?? actionLabel,
+        cancel: confirm?.cancelLabel ?? labels.cancel,
+      }}
       {...(action.destructive ? { tone: "destructive", confirm: confirm?.description ?? actionLabel } : {})}
       onSubmit={async (submitted, helpers) => {
         const failed = failure(await submitFromForm(submittedOf(submitted, helpers.form)))

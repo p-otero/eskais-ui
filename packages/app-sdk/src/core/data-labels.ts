@@ -1,6 +1,14 @@
 import { ConflictChoice } from "../concurrency/concurrency.ts"
 import type { ErrorReason, JobState } from "./constants.ts"
 import {
+  boardLabelsEn,
+  boardLabelsEs,
+  dashboardLabelsEn,
+  dashboardLabelsEs,
+  type BoardLabels,
+  type DashboardLabels,
+} from "./board-labels.ts"
+import {
   consentLabelsEn,
   consentLabelsEs,
   flowLabelsEn,
@@ -8,6 +16,7 @@ import {
   type ConsentLabels,
   type FlowLabels,
 } from "./flow-labels.ts"
+import { governanceLabelsEn, governanceLabelsEs, type GovernanceLabels } from "./governance-labels.ts"
 import { historyLabelsEn, historyLabelsEs, type HistoryLabels } from "./history-labels.ts"
 import { linesLabelsEn, linesLabelsEs, type LinesLabels } from "./lines-labels.ts"
 import { scheduleLabelsEn, scheduleLabelsEs, type ScheduleLabels } from "./schedule-labels.ts"
@@ -23,6 +32,7 @@ import {
 } from "./workflow-labels.ts"
 import { notificationsLabelsEn, notificationsLabelsEs, type NotificationsScreenLabels } from "./notifications-labels.ts"
 import { appearanceLabelsEn, appearanceLabelsEs, type AppearanceScreenLabels } from "./appearance-labels.ts"
+import { paletteLabelsEn, paletteLabelsEs, type PaletteLabels } from "./palette-labels.ts"
 
 export type ImportCounts = { created: number; updated: number; failed: number; cancelled: boolean }
 
@@ -143,6 +153,17 @@ export type DataLabels = {
   forbiddenPage: string
   /** The heading of a path no screen has. */
   notFoundPage: string
+  /**
+   * The sentence an agent's step or the calling code reads when an action doesn't run. `reason` comes without its
+   * full stop, in the app's language when it comes from a permission rule: "orders.markPaid isn't available: …".
+   */
+  refusal: {
+    unavailable: (action: string, reason: string) => string
+    /** "start was refused." */
+    refused: (action: string) => string
+    /** "update was refused: the record changed since it was read." */
+    refusedBecause: (action: string, reason: string) => string
+  }
   newRows: (count: number, locale?: string) => string
   /** Confirm's yes and alert's button. */
   confirm: string
@@ -290,6 +311,37 @@ export type DataLabels = {
     unsupported: (code: string) => string
     onServer: string
   }
+  /** The tenant switcher's name, and why a tenant can't be switched to or created. */
+  tenant: {
+    label: string
+    current: (name: string) => string
+    create: string
+    loading: string
+    unknown: (name: string) => string
+    cantSwitch: (name: string) => string
+    cantCreate: string
+    noCreate: string
+    none: string
+    failed: string
+  }
+  /** A saved view's sharing: who sees it, and why it can't be shared or changed. */
+  viewSharing: {
+    share: string
+    shareView: (label: string) => string
+    audience: string
+    onlyYou: string
+    everyone: string
+    role: (name: string) => string
+    team: (name: string) => string
+    shared: string
+    sharedWith: (names: string) => string
+    notOwner: (label: string) => string
+    cantShare: string
+    cantShareWith: (name: string) => string
+    signedOut: string
+    noView: (id: string) => string
+    localOnly: string
+  }
   /** Why a resource refuses a use it doesn't offer, as an agent or a disabled control reads it. */
   refusals: {
     readOnly: string
@@ -297,6 +349,23 @@ export type DataLabels = {
     noHistory: string
     /** A file an import doesn't read: "this import takes csv, xlsx files". */
     importFormats: (formats: string) => string
+    /** A format an export doesn't write: "this export takes csv, xlsx files". */
+    exportFormats: (formats: string) => string
+    exportTooLarge: (count: number, limit: number, locale?: string) => string
+    /** A board column that holds as many cards as its WIP limit. */
+    columnFull: (column: string, limit: number) => string
+    noSelection: string
+    nothingSelected: string
+    /** "the record has no invoice". */
+    recordLacks: (name: string) => string
+    noExport: string
+    emptyText: string
+    stillLoading: string
+    alreadyRunning: string
+    fieldReadOnly: string
+    recordChanged: string
+    noRecordPage: string
+    nothingToRetry: string
   }
   settingsScreen: {
     title: string
@@ -314,14 +383,23 @@ export type DataLabels = {
   exportXlsx: string
   /** The export menu's button, when it offers more than one format. */
   exportFile: string
+  exportJson: string
+  /** A large export that went to a background job. */
+  exportStarted: string
+  palette: PaletteLabels
   upload: UploadLabels
   lines: LinesLabels
+  board: BoardLabels
+  dashboard: DashboardLabels
+  /** Read by screen readers on a table's editable cell: how to start editing. */
+  editCell: string
   schedule: ScheduleLabels
   history: HistoryLabels
   thread: ThreadLabels
   series: SeriesLabels
   workflow: WorkflowLabels
   assignee: AssigneeLabels
+  governance: GovernanceLabels
   work: WorkLabels
   editConflict: EditConflictLabels
   /** When an optimistic change failed and was put back. */
@@ -390,6 +468,11 @@ export const dataLabelsEn: DataLabels = {
   actionNotOffered: "This action doesn't apply to this record",
   forbiddenPage: "You don't have access to this page.",
   notFoundPage: "Page not found",
+  refusal: {
+    unavailable: (action, reason) => `${action} isn't available: ${reason}.`,
+    refused: (action) => `${action} was refused.`,
+    refusedBecause: (action, reason) => `${action} was refused: ${reason}.`,
+  },
   newRows: (value, locale) => `Show ${count(value, locale)} new ${value === 1 ? "row" : "rows"}`,
   confirm: "Confirm",
   ok: "OK",
@@ -599,6 +682,9 @@ export const dataLabelsEn: DataLabels = {
   sheet: "Sheet",
   exportXlsx: "Export Excel",
   exportFile: "Export",
+  exportJson: "Export JSON",
+  exportStarted: "Export started",
+  palette: paletteLabelsEn,
   upload: {
     tool: (label) => `${label} uploads`,
     waiting: "Waiting",
@@ -618,12 +704,16 @@ export const dataLabelsEn: DataLabels = {
     },
   },
   lines: linesLabelsEn,
+  board: boardLabelsEn,
+  dashboard: dashboardLabelsEn,
+  editCell: "Press Enter or F2 to edit",
   schedule: scheduleLabelsEn,
   history: historyLabelsEn,
   thread: threadLabelsEn,
   series: seriesLabelsEn,
   workflow: workflowLabelsEn,
   assignee: assigneeLabelsEn,
+  governance: governanceLabelsEn,
   session: {
     idleTitle: "Are you still there?",
     idleCountdown: (time) => `You'll be signed out in ${time}.`,
@@ -642,11 +732,55 @@ export const dataLabelsEn: DataLabels = {
     unsupported: (code) => `This app has no ${code} translation.`,
     onServer: "On the server, each request decides its language; switch it in the browser.",
   },
+  tenant: {
+    label: "Workspace",
+    current: (name) => `Workspace: ${name}`,
+    create: "New workspace",
+    loading: "Loading workspaces…",
+    unknown: (name) => `no workspace is named ${name}`,
+    cantSwitch: (name) => `you can't switch to ${name}`,
+    cantCreate: "you can't create a workspace",
+    noCreate: "this app doesn't create workspaces",
+    none: "No workspace is active.",
+    failed: "The workspaces couldn't load.",
+  },
+  viewSharing: {
+    share: "Share",
+    shareView: (label) => `Share view ${label}`,
+    audience: "Who sees it",
+    onlyYou: "Only you",
+    everyone: "Everyone in this workspace",
+    role: (name) => `Everyone with the role ${name}`,
+    team: (name) => `Team ${name}`,
+    shared: "Shared",
+    sharedWith: (names) => `Shared with ${names}`,
+    notOwner: (label) => `only whoever saved ${label} can change it`,
+    cantShare: "you can't share views",
+    cantShareWith: (name) => `you can't share with ${name}`,
+    signedOut: "sign in to keep views on the server",
+    noView: (id) => `there is no saved view named ${id}`,
+    localOnly: "this view is kept only in this browser",
+  },
   refusals: {
     readOnly: "this resource is read-only",
     noSoftDelete: "this resource has no soft delete",
     noHistory: "this resource keeps no history",
     importFormats: (formats) => `this import takes ${formats} files`,
+    exportFormats: (formats) => `this export takes ${formats} files`,
+    exportTooLarge: (value, limit, locale) =>
+      `${count(value, locale)} rows exceed this export's limit of ${count(limit, locale)}`,
+    columnFull: (column, limit) => `${column} is at its limit of ${String(limit)}`,
+    noSelection: "there is no selection here",
+    nothingSelected: "nothing is selected",
+    recordLacks: (name) => `the record has no ${name}`,
+    noExport: "this list offers no export",
+    emptyText: "the text is empty",
+    stillLoading: "it's still loading; ask again in a moment",
+    alreadyRunning: "it's already running",
+    fieldReadOnly: "the field is read-only",
+    recordChanged: "the record changed since it was read",
+    noRecordPage: "these records have no page of their own",
+    nothingToRetry: "there's nothing to retry",
   },
   handler: {
     noPath: "No such path.",
@@ -735,6 +869,11 @@ export const dataLabelsEs: DataLabels = {
   actionNotOffered: "Esta acción no se aplica a este registro",
   forbiddenPage: "No tienes acceso a esta página.",
   notFoundPage: "Página no encontrada",
+  refusal: {
+    unavailable: (action, reason) => `${action} no está disponible: ${reason}.`,
+    refused: (action) => `Se ha rechazado ${action}.`,
+    refusedBecause: (action, reason) => `Se ha rechazado ${action}: ${reason}.`,
+  },
   newRows: (value, locale) => `Mostrar ${count(value, locale)} ${value === 1 ? "fila nueva" : "filas nuevas"}`,
   confirm: "Confirmar",
   ok: "Aceptar",
@@ -951,6 +1090,9 @@ export const dataLabelsEs: DataLabels = {
   sheet: "Hoja",
   exportXlsx: "Exportar Excel",
   exportFile: "Exportar",
+  exportJson: "Exportar JSON",
+  exportStarted: "Exportación iniciada",
+  palette: paletteLabelsEs,
   upload: {
     tool: (label) => `Subidas de ${label}`,
     waiting: "En espera",
@@ -970,12 +1112,16 @@ export const dataLabelsEs: DataLabels = {
     },
   },
   lines: linesLabelsEs,
+  board: boardLabelsEs,
+  dashboard: dashboardLabelsEs,
+  editCell: "Pulsa Intro o F2 para editar",
   schedule: scheduleLabelsEs,
   history: historyLabelsEs,
   thread: threadLabelsEs,
   series: seriesLabelsEs,
   workflow: workflowLabelsEs,
   assignee: assigneeLabelsEs,
+  governance: governanceLabelsEs,
   session: {
     idleTitle: "¿Sigues ahí?",
     idleCountdown: (time) => `Se cerrará tu sesión en ${time}.`,
@@ -994,11 +1140,55 @@ export const dataLabelsEs: DataLabels = {
     unsupported: (code) => `Esta aplicación no tiene traducción para ${code}.`,
     onServer: "En el servidor, cada petición decide su idioma; cámbialo en el navegador.",
   },
+  tenant: {
+    label: "Espacio de trabajo",
+    current: (name) => `Espacio de trabajo: ${name}`,
+    create: "Nuevo espacio de trabajo",
+    loading: "Cargando espacios de trabajo…",
+    unknown: (name) => `ningún espacio de trabajo se llama ${name}`,
+    cantSwitch: (name) => `no puedes cambiar a ${name}`,
+    cantCreate: "no puedes crear un espacio de trabajo",
+    noCreate: "esta aplicación no crea espacios de trabajo",
+    none: "No hay ningún espacio de trabajo activo.",
+    failed: "No se pudieron cargar los espacios de trabajo.",
+  },
+  viewSharing: {
+    share: "Compartir",
+    shareView: (label) => `Compartir la vista ${label}`,
+    audience: "Quién la ve",
+    onlyYou: "Solo tú",
+    everyone: "Todo el espacio de trabajo",
+    role: (name) => `Quienes tienen el rol ${name}`,
+    team: (name) => `Equipo ${name}`,
+    shared: "Compartida",
+    sharedWith: (names) => `Compartida con ${names}`,
+    notOwner: (label) => `solo quien guardó ${label} puede cambiarla`,
+    cantShare: "no puedes compartir vistas",
+    cantShareWith: (name) => `no puedes compartir con ${name}`,
+    signedOut: "inicia sesión para guardar vistas en el servidor",
+    noView: (id) => `no hay ninguna vista guardada llamada ${id}`,
+    localOnly: "esta vista solo se guarda en este navegador",
+  },
   refusals: {
     readOnly: "este recurso es de solo lectura",
     noSoftDelete: "este recurso no guarda lo eliminado para restaurarlo",
     noHistory: "este recurso no guarda historial",
     importFormats: (formats) => `esta importación admite archivos ${formats}`,
+    exportFormats: (formats) => `esta exportación admite archivos ${formats}`,
+    exportTooLarge: (value, limit, locale) =>
+      `${count(value, locale)} filas superan el límite de ${count(limit, locale)} de esta exportación`,
+    columnFull: (column, limit) => `${column} está en su límite de ${String(limit)}`,
+    noSelection: "aquí no hay selección",
+    nothingSelected: "no hay nada seleccionado",
+    recordLacks: (name) => `el registro no tiene ${name}`,
+    noExport: "esta lista no se puede exportar",
+    emptyText: "el texto está vacío",
+    stillLoading: "todavía se está cargando; vuelve a preguntar en un momento",
+    alreadyRunning: "ya se está ejecutando",
+    fieldReadOnly: "el campo es de solo lectura",
+    recordChanged: "el registro ha cambiado desde que se leyó",
+    noRecordPage: "estos registros no tienen página propia",
+    nothingToRetry: "no hay nada que reintentar",
   },
   handler: {
     noPath: "Esa ruta no existe.",

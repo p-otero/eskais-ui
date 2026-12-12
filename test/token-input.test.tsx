@@ -218,7 +218,7 @@ test("inside FormField it binds string[] values, shows the schema's error and fl
           <TokenInputEditor />
         </TokenInput>
       </FormField>
-      <FormActions submitLabel="Save" />
+      <FormActions labels={{ submit: "Save" }} />
     </Form>,
   )
   const field = document.querySelector("[data-slot=field]")!

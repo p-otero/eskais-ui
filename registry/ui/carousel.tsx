@@ -27,8 +27,11 @@ const stepClassName = buttonVariants({ variant: "outline", size: "icon" })
 const CarouselStateContext = createContext<CarouselState | null>(null)
 
 function CarouselStateProvider({ state, children }: { state: CarouselState; children: ReactNode }) {
-  const { page, pageCount, playing, orientation } = state
-  const value = useMemo(() => ({ page, pageCount, playing, orientation }), [page, pageCount, playing, orientation])
+  const { page, pageCount, playing, orientation, canPrevious, canNext } = state
+  const value = useMemo(
+    () => ({ page, pageCount, playing, orientation, canPrevious, canNext }),
+    [page, pageCount, playing, orientation, canPrevious, canNext],
+  )
   return <CarouselStateContext value={value}>{children}</CarouselStateContext>
 }
 

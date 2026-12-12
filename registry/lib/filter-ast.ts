@@ -66,10 +66,6 @@ function assertFieldName(field: unknown, allowed?: ReadonlySet<string>): string 
   return field
 }
 
-function isLeaf(node: FilterNode): node is FilterLeaf {
-  return "field" in node
-}
-
 const negated: Partial<Record<FilterOp, FilterOp>> = {
   eq: "neq",
   neq: "eq",
@@ -240,7 +236,6 @@ export {
   filterOps,
   formatDate,
   hasGroups,
-  isLeaf,
   isTemporalLike,
   matchesFilter,
   negate,

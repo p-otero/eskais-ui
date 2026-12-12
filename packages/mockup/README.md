@@ -43,18 +43,20 @@ export default function Team() {
 
 ## Commands
 
-| Command                 | What it does                                                                                                                    |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `inspect [Names…]`      | Lists the project's components, or prints each named one's import line, `*Props` and `cva` variants.                            |
-| `inspect --registry`    | Lists the registry items the project hasn't installed; `@shadcn` or a namespace of `components.json` after it picks registries. |
-| `inspect --sdk [name…]` | In a project with UI SDK, lists its `@ui-sdk/react` subpaths, or one primitive's parts.                                         |
-| `build <name>`          | Bundles `.mockups/<name>/screen.tsx` into `out.html` (`out-<state>-<theme>.html` with `--state`), writes `manifest.json`.       |
-| `validate <name>`       | Builds the page, checks the page and the sources, then prints the install, proposed, sdkParts, gaps and screenshots.            |
-| `gallery [dir]`         | Writes `<dir>/gallery.html` (`.mockups` by default) with every screenshot, and lists them.                                      |
-| `clean [name]`          | Removes one mockup, or the whole `.mockups` folder.                                                                             |
-| `classes [paths…]`      | Compiles every class in the sources with the project's Tailwind and lists each one that generates no CSS, as `file:line:col`.   |
+| Command                 | What it does                                                                                                                               |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `inspect [Names…]`      | Lists the project's components, or prints each named one's import line, `*Props` and `cva` variants.                                       |
+| `inspect --registry`    | Lists the registry items the project hasn't installed; `@shadcn` or a namespace of `components.json` after it picks registries.            |
+| `inspect --sdk [name…]` | In a project with UI SDK, lists its `@ui-sdk/react` subpaths, or one primitive's parts.                                                    |
+| `build <name>`          | Bundles `.mockups/<name>/screen.tsx` into `out.html` (`out-<state>-<theme>.html` with `--state`), writes `manifest.json`.                  |
+| `validate <name>`       | Builds the page, checks the page and the sources, runs the agent check, then prints the install, proposed, sdkParts, gaps and screenshots. |
+| `gallery [dir]`         | Writes `<dir>/gallery.html` (`.mockups` by default) with every screenshot, and lists them.                                                 |
+| `clean [name]`          | Removes one mockup, or the whole `.mockups` folder.                                                                                        |
+| `classes [paths…]`      | Compiles every class in the sources with the project's Tailwind and lists each one that generates no CSS, as `file:line:col`.              |
 
-Flags: `--project <dir>`, `--css <file>` (the stylesheet only), `--tsconfig <file>`, `--tailwind <dir>` (a workspace package that installs Tailwind), `--state <name>|all` (`build`, `validate`: a named state from `fixtures.ts`), `--theme <name>`, `--scheme light|dark|system`, `--out <file>`, `--max <n>`, `--allow <class,…>` (`classes`: names it accepts), `--json` (`inspect`, `gallery`, `classes`) and `--gallery` (`build`, `validate`: write the gallery and print its path last). Exit codes: `0` fine, `1` problems to fix, `2` an environment or usage error.
+Flags: `--project <dir>`, `--css <file>` (the stylesheet only), `--tsconfig <file>`, `--tailwind <dir>` (a workspace package that installs Tailwind), `--state <name>|all` (`build`, `validate`: a named state from `fixtures.ts`), `--theme <name>`, `--scheme light|dark|system`, `--out <file>`, `--max <n>`, `--allow <class,…>` (`classes`: names it accepts), `--json` (`inspect`, `gallery`, `classes`), `--gallery` (`build`, `validate`: write the gallery and print its path last) and `--no-agent` (`validate`: skip the agent check).
+
+The agent check opens each page in a headless Chrome, Chromium or Edge (`ESKAIS_MOCKUP_BROWSER` names one) with UI SDK's agent bridge, and reports, as `agent` problems, the controls no UI SDK component owns (an agent can't see them), the components and controls without an accessible name, and destructive controls (`data-variant="destructive"`, or a label like Delete, Remove or Discard) outside any `data-agent-confirm`. Without a browser, or without `@ui-sdk/react`, it's a warning. Exit codes: `0` fine, `1` problems to fix, `2` an environment or usage error.
 
 ## Present every screen
 

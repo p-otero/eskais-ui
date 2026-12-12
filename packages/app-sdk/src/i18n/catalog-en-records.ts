@@ -39,3 +39,12 @@ export const seriesEn = {
     all: "The whole series",
   },
 }
+
+export const boardEn = { name: "{Other} board", cards: "{Other} cards", wip: "{count}/{limit}" }
+
+export const dashboardEn = {
+  figures: "{name} figures",
+  metrics: "{name} metrics",
+  target: "Target {target}",
+  comparison: "vs the period before",
+}

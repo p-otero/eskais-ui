@@ -2,6 +2,8 @@
 
 import {
   JobState,
+  RefusalSubject,
+  refuseUnknown,
   UploadLabel,
   type AnyResource,
   type Upload,
@@ -49,7 +51,7 @@ type ResourceUploadProps<Ref> = {
   /** A stored file's text alternative, like the record's name; the upload's `alt`, then the file's name, by default. */
   alt?: string | ((file: UploadedFile) => string)
   /** `true` while a file waits or is being sent: a form holds its submit until then. */
-  onBusyChange?: (busy: boolean) => void
+  onPendingChange?: (busy: boolean) => void
   /**
    * The files this form sent that no save kept yet (`createUploadTracker`, which `ResourceForm` gives): a file it sent
    * and the person removes or replaces is deleted through the transport's `remove`. Without it nothing is deleted.
@@ -95,15 +97,15 @@ function ResourceUpload<Ref>({
   labels: ownLabels,
   resource,
   alt,
-  onBusyChange,
+  onPendingChange,
   tracker,
   className,
 }: ResourceUploadProps<Ref>) {
   const multiple = multipleProp ?? upload.multiple
-  const { localeCode: locale, session, i18n } = useDataLayer()
+  const { localeCode, session, locale } = useDataLayer()
   const labels = useLabels(resource ?? upload.options.resource?.())
   const text = labels.upload
-  const own = (word: UploadLabel, name = "") => upload.labelOf(word, { name, locale: i18n })
+  const own = (word: UploadLabel, name = "") => upload.labelOf(word, { name, locale })
   const words: ResourceUploadLabels = {
     drop: ownLabels?.drop ?? own(UploadLabel.drop) ?? labels.dropFile,
     browse: ownLabels?.browse ?? own(UploadLabel.browse) ?? labels.browseFiles,
@@ -112,7 +114,7 @@ function ResourceUpload<Ref>({
     cancel: (name) => ownLabels?.cancel?.(name) ?? own(UploadLabel.cancel, name) ?? text.cancel(name),
   }
   const altOf = (file: UploadedFile) =>
-    typeof alt === "string" ? alt : (alt?.(file) ?? upload.altOf(file, { locale: i18n }) ?? file.name)
+    typeof alt === "string" ? alt : (alt?.(file) ?? upload.altOf(file, { locale }) ?? file.name)
   const stored = storedOf<Ref>(value, multiple)
   const committed = useRef<{ from: unknown; next: Ref[] } | undefined>(undefined)
   const current = () => {
@@ -134,37 +136,39 @@ function ResourceUpload<Ref>({
       state.remove(item.id)
     },
   })
-  useUploadBusy(state.busy, onBusyChange)
+  useUploadBusy(state.isPending, onPendingChange)
   const pending = state.items
   const files = stored.map((ref, index) => ({ id: `stored-${String(index)}`, ref, file: upload.describe(ref) }))
 
+  const noFile = (key: string) => refuseUnknown(RefusalSubject.file, key, locale).reason
   const find = (key: string) => pending.find((item) => item.id === key || item.name === key)
   const handle: ResourceUploadHandle = {
+    refusal: labels.refusal,
     entries: () => [
       ...pending.map((item) => ({ value: item.id, label: `${item.name} (${item.status})` })),
       ...files.map((entry) => ({ value: entry.id, label: `${entry.file.name} (${JobState.done})` })),
     ],
     cancel(key) {
       const item = find(key)
-      if (!item) return `there's no file ${key} being sent`
+      if (!item) return noFile(key)
       const answer = state.cancel(item.id)
       return answer === true ? true : answer.reason
     },
     retry(key) {
       const item = find(key)
-      if (!item) return `there's no file ${key} to send again`
+      if (!item) return noFile(key)
       const answer = state.retry(item.id)
       return answer === true ? true : answer.reason
     },
     remove(key) {
-      if (disabled) return "the field is read-only"
+      if (disabled) return labels.refusals.fieldReadOnly
       const item = find(key)
       if (item) {
         const answer = state.remove(item.id)
         return answer === true ? true : answer.reason
       }
       const kept = files.find((entry) => entry.id === key || entry.file.name === key)
-      if (!kept) return `there's no file ${key}`
+      if (!kept) return noFile(key)
       commit(current().filter((_ref, index) => `stored-${String(index)}` !== kept.id))
       return true
     },
@@ -177,19 +181,14 @@ function ResourceUpload<Ref>({
   }
 
   return (
-    <UploadRoot
-      handle={handle}
-      aria-label={text.tool(label)}
-      data-slot="resource-upload"
-      className={cn("flex flex-col gap-items", className)}
-    >
+    <UploadRoot handle={handle} aria-label={text.tool(label)} className={cn("flex flex-col gap-items", className)}>
       {files.length > 0 ? (
         <ul data-slot="resource-upload-files" className="flex flex-wrap gap-items">
           {files.map((entry) => (
             <li key={entry.id} className="relative flex">
               <AttachmentThumb
                 size="sm"
-                locale={locale}
+                locale={localeCode}
                 attachment={{
                   id: entry.id,
                   name: entry.file.name,

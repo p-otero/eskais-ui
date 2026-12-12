@@ -178,6 +178,7 @@ function ResourceConflictDialog<T, Id, F>({
     return conflict.current
   }
   const handle: ResourceConflictHandle = {
+    refusal: labels.refusal,
     gate: () => (conflict === undefined ? text.noConflict : saving ? text.saving : undefined),
     refuse: (field, side) => {
       if (!differing.some((entry) => entry.key === field)) return text.noField(stringOf(field))
@@ -202,7 +203,7 @@ function ResourceConflictDialog<T, Id, F>({
       }}
     >
       <DialogBackdrop />
-      <DialogContent data-slot="resource-conflict">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{text.description}</DialogDescription>
@@ -236,7 +237,7 @@ function ResourceConflictDialog<T, Id, F>({
             {text.merge}
           </Button>
         </DialogFooter>
-        <ConflictRoot handle={handle} aria-label={title} data-slot="resource-conflict-agent" className="sr-only" />
+        <ConflictRoot handle={handle} aria-label={title} className="sr-only" />
       </DialogContent>
     </Dialog>
   )

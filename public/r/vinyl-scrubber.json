@@ -4,8 +4,8 @@
   "title": "Vinyl Scrubber",
   "description": "A media timeline shown as a photographic suitcase turntable rendered with three.js: the record turns with the position at 33⅓ rpm and a drag on it scratches back and forth, the tonearm follows the track, and the waveform strip under it is UI SDK's slider in seconds. The 3D scene draws in a worker and fades in over a poster of itself, with a drawn turntable without WebGL. It controls an HTMLMediaElement or works controlled, with seek, play and pause for agents.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "lucide-react",
     "three@0.185.1"
   ],

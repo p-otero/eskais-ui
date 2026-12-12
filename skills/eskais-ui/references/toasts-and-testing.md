@@ -5,7 +5,7 @@ Part of the `eskais-ui` skill.
 ## Toasts
 
 - Place `<ToastStack />` once (or pass a `toaster` from `createToaster()`), and call `toast()`, `toast.success()`… from your handlers.
-- Its close buttons are named "Dismiss". Pass `labels={{ close: "Cerrar" }}` in the page's language (`closeLabel` is deprecated).
+- Its close buttons are named "Dismiss". Pass `labels={{ close: "Cerrar" }}` in the page's language.
 - Each type leads with a decorative icon in its tone colour: `info` a circled i, `success` a check, `warning` a triangle, `error` a circled exclamation mark, `loading` a spinner, and `default` none. It is `aria-hidden`, so the title has to say what happened. In your own `Toast` composition, render `<ToastIcon type={item.type} />` before the title.
 - The region takes no pointer events: only the toasts themselves cover the page, so buttons beside or behind the stack stay clickable.
 - Timers pause while focus is in a toast, and while the pointer rests on one for `hoverDelay` ms (300 by default). A pointer that only passes over doesn't hold them.

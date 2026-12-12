@@ -1,6 +1,12 @@
 "use client"
 
-import { AppActionRefusedError, ThreadMessageKind, type Thread, type ThreadMessage } from "@eskais/app-sdk"
+import {
+  AppActionRefusedError,
+  refusalReason,
+  ThreadMessageKind,
+  type Thread,
+  type ThreadMessage,
+} from "@eskais/app-sdk"
 import { useDataLayer, useErrorText, useThread, type ThreadState } from "@eskais/app-sdk/react"
 import { createParts } from "@ui-sdk/react/primitive"
 import { useState, type SyntheticEvent } from "react"
@@ -53,7 +59,7 @@ type ComposerState<P> = {
 }
 
 function useComposer<P, Id, F>(thread: Thread<P, Id, F>, state: ThreadState<P>): ComposerState<P> {
-  const { labels, errors, i18n } = useDataLayer()
+  const { labels, errors, locale } = useDataLayer()
   const errorText = useErrorText()
   const offered = thread.kinds.find((kind) => state.can(kind) === true)
   const [chosen, setKind] = useState<ThreadMessageKind | undefined>(undefined)
@@ -64,7 +70,7 @@ function useComposer<P, Id, F>(thread: Thread<P, Id, F>, state: ThreadState<P>):
     if (!isOneOf(thread.kinds, wanted)) return labels.thread.notAllowed
     const allowed = state.can(wanted)
     if (allowed !== true) return allowed.reason
-    if (state.isPosting) return labels.loading
+    if (state.isPending) return labels.loading
     if (body.trim() === "") return labels.thread.emptyMessage
     return undefined
   }
@@ -80,7 +86,7 @@ function useComposer<P, Id, F>(thread: Thread<P, Id, F>, state: ThreadState<P>):
           throw error
         }
         const failed = errors.classify(error)
-        const texts = errors.fieldTexts(failed, i18n, () => labels.thread.message)
+        const texts = errors.fieldTexts(failed, locale, () => labels.thread.message)
         const field = Object.entries(texts).find(([path]) => bodyPaths.has(path))?.[1]
         const general = field === undefined ? errorText(failed) : undefined
         setFailure({ ...(field === undefined ? {} : { field }), ...(general === undefined ? {} : { general }) })
@@ -97,7 +103,7 @@ function Composer<P>({ composer, kinds }: { composer: ComposerState<P>; kinds: r
   const { kind, state, failure } = composer
   const note = kind === ThreadMessageKind.note
   const allowed = state.can(kind)
-  const refusal = allowed === true ? undefined : allowed.reason
+  const refusal = refusalReason(allowed)
   const submit = () => {
     if (composer.refuse(kind, composer.text) !== undefined) return
     composer.send(kind, composer.text).catch(() => undefined)
@@ -150,7 +156,7 @@ function Composer<P>({ composer, kinds }: { composer: ComposerState<P>; kinds: r
         <p data-slot="resource-thread-error" role="alert" className="min-w-0 flex-1 text-body-sm text-destructive">
           {failure.general ?? refusal ?? ""}
         </p>
-        <Button type="submit" size="sm" loading={state.isPosting} disabled={refusal !== undefined}>
+        <Button type="submit" size="sm" loading={state.isPending} disabled={refusal !== undefined}>
           {note ? text.addNote : text.sendReply}
         </Button>
       </div>
@@ -196,10 +202,11 @@ function useHandle<P, Id, F>(
   composer: ComposerState<P> | undefined,
 ): ResourceThreadHandle {
   const { labels } = useDataLayer()
-  const refusal = state.allowed === true ? undefined : state.allowed.reason
+  const refusal = refusalReason(state.allowed)
   const kindWord = (kind: ThreadMessageKind) =>
     kind === ThreadMessageKind.note ? labels.thread.internal : labels.thread.reply
   return {
+    refusal: labels.refusal,
     gate: () => refusal ?? (state.isLoading ? labels.loading : undefined),
     refuseMore: () => (state.hasMore ? (state.isLoadingMore ? labels.loading : undefined) : labels.thread.noMore),
     loadMore: () => {
@@ -238,7 +245,7 @@ function ResourceThread<P, Id, F>({
   const state = useThread(thread, id, { row, ...(size === undefined ? {} : { size }) })
   const composing = useComposer(thread, state)
   const handle = useHandle(thread, state, composer ? composing : undefined)
-  const refusal = state.allowed === true ? undefined : state.allowed.reason
+  const refusal = refusalReason(state.allowed)
   const name = row === undefined ? text.title : text.of(thread.resource.title(row))
   const shown = thread.kinds.filter((kind) => state.can(kind) === true)
 
@@ -282,8 +289,7 @@ function ResourceThread<P, Id, F>({
     <ThreadRoot
       handle={handle}
       aria-label={name}
-      aria-busy={state.isLoading || state.isLoadingMore || state.isPosting ? "true" : undefined}
-      data-slot="resource-thread"
+      aria-busy={state.isLoading || state.isLoadingMore || state.isPending ? "true" : undefined}
       className={cn("flex min-w-0 flex-col gap-group", className)}
     >
       {refusal === undefined && state.hasMore ? (
@@ -318,7 +324,7 @@ function ResourceThreadComposer<P, Id, F>({ thread, id, row, size, className }: 
   const handle = useHandle(thread, { ...state, hasMore: false }, composing)
   const name = row === undefined ? labels.thread.title : labels.thread.of(thread.resource.title(row))
   return (
-    <ThreadRoot handle={handle} aria-label={name} data-slot="resource-thread" className={cn("min-w-0", className)}>
+    <ThreadRoot handle={handle} aria-label={name} className={cn("min-w-0", className)}>
       <Composer composer={composing} kinds={thread.kinds} />
     </ThreadRoot>
   )

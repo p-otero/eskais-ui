@@ -22,30 +22,26 @@ beforeEach(() => {
 })
 
 describe("nextLocale", () => {
-  test("before sign-in, the cookie a choice left, then Accept-Language", async () => {
-    const locale = nextLocale({ supported: ["en", "es"], fallback: "en", cookie: "lang" })
-    expect(await locale()).toBe("es")
-    request.cookies.set("lang", { name: "lang", value: "en" })
-    expect(await nextLocale({ supported: ["en", "es"], fallback: "en", cookie: "lang" })()).toBe("en")
+  const locales = defineLocales({
+    locales: [defineLocale("en", { base: en }), defineLocale("es", { base: es })],
+    default: "en",
+    persist: { cookie: "lang" },
   })
 
   test("after sign-in, the profile's language, read with the request's cookies", async () => {
     request.cookies.set("sid", { name: "sid", value: "s1" })
     const profile = vi.fn(({ cookies }: NextRequestScope) => (cookies.get("sid")?.value === "s1" ? "en" : undefined))
-    const locale = nextLocale({ supported: ["en", "es"], fallback: "es", profile })
+    const locale = nextLocale({ locales, profile })
     expect(await locale()).toBe("en")
     expect(profile).toHaveBeenCalledTimes(1)
   })
 
-  test("nothing it supports falls back", async () => {
+  test("nothing it supports falls back to the default", async () => {
     request.headers = new Headers({ "accept-language": "de" })
-    expect(await nextLocale({ supported: ["en", "es"], fallback: "es" })()).toBe("es")
+    expect(await nextLocale({ locales })()).toBe("en")
   })
 
-  test("with the app's locales: their cookie, then Accept-Language", async () => {
-    const english = defineLocale("en", { base: en })
-    const spanish = defineLocale("es", { base: es })
-    const locales = defineLocales({ locales: [english, spanish], default: "en", persist: { cookie: "lang" } })
+  test("before sign-in, the cookie a choice left, then Accept-Language", async () => {
     expect(await nextLocale({ locales })()).toBe("es")
     request.cookies.set("lang", { name: "lang", value: "en" })
     expect(await nextLocale({ locales })()).toBe("en")

@@ -115,22 +115,10 @@ describe("defineJob", () => {
     expect(job.checkCancel(run.key)).toEqual({ allowed: false, reason: dataLabelsEn.work.cantCancel })
     await expect(job.cancel(run.key)).rejects.toBeInstanceOf(AppActionRefusedError)
     await expect(job.cancel(run.key)).rejects.toThrow("[unavailable:cancel]")
-    await expect(job.cancel("missing")).rejects.toThrow("there is no run missing")
+    await expect(job.cancel("missing")).rejects.toThrow('no run named "missing"')
     const plain = defineJob({ id: "report", start: () => Promise.resolve("r-1"), status: () => server.status("r-1") })
     const report = await plain.start()
     expect(plain.checkCancel(report.key, { notAllowed: "No" })).toEqual({ allowed: false, reason: "No" })
-  })
-
-  test("the deprecated canCancel, runs and state still answer", async () => {
-    const server = exportServer()
-    const job = exportJob(server, memoryPreferences())
-    const run = await job.start({ format: "csv" })
-    expect(job.canCancel(run.key)).toBe(true)
-    expect(job.runs()).toBe(job.getSnapshot().runs)
-    expect(job.runs()[0]?.state).toBe(job.runs()[0]?.status)
-    await job.cancel(run.key)
-    expect(job.canCancel(run.key)).toBe(false)
-    expect(job.runs()[0]).toMatchObject({ status: JobState.cancelled, state: JobState.cancelled })
   })
 
   test("a failed run keeps the server's error with its reason", async () => {

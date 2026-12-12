@@ -2,7 +2,6 @@ import {
   Align,
   belongsTo,
   ColumnKind,
-  dataLabelsEs,
   defineResource,
   embeds,
   FormStage,
@@ -22,6 +21,7 @@ import { ResourceDetail } from "@/components/ui/resource-detail"
 import { ResourceForm } from "@/components/ui/resource-form"
 import { ResourceList } from "@/components/ui/resource-list"
 import { ResourceTable } from "@/components/ui/resource-table"
+import { spanish } from "../packages/app-sdk/test/fixtures/locales"
 
 afterEach(cleanup)
 
@@ -79,7 +79,7 @@ function store() {
 function Layer({ children, router }: { children: ReactNode; router?: RouterAdapter }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer client={client} router={router ?? memoryRouter("/")} labels={dataLabelsEs} locale="es">
+    <DataLayer client={client} router={router ?? memoryRouter("/")} locale={spanish}>
       {children}
     </DataLayer>
   )

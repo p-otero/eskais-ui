@@ -76,6 +76,42 @@ function AutoFocused() {
   )
 }
 
+function AutoFocusedDrawer() {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <Button onClick={() => setOpen(true)}>Open autofocus drawer</Button>
+      <Drawer open={open} onOpenChange={setOpen}>
+        <DrawerBackdrop />
+        <DrawerContent>
+          <DrawerTitle>Autofocus drawer</DrawerTitle>
+          {/* oxlint-disable-next-line jsx-a11y/no-autofocus -- the case under test */}
+          <Input aria-label="Name" autoFocus />
+        </DrawerContent>
+      </Drawer>
+    </>
+  )
+}
+
+function AutoFocusedConfirm() {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <Button onClick={() => setOpen(true)}>Open autofocus confirm</Button>
+      <ConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        title="Autofocus confirm"
+        labels={{ confirm: "Archive", cancel: "Keep" }}
+        onConfirm={() => {}}
+      >
+        {/* oxlint-disable-next-line jsx-a11y/no-autofocus -- the case under test */}
+        <Input aria-label="Name" autoFocus />
+      </ConfirmDialog>
+    </>
+  )
+}
+
 function ThirdPartyModal({ onClose }: { onClose: (reason: string) => void }) {
   const ref = useThirdPartyModal(onClose)
   return (
@@ -174,12 +210,13 @@ function OverlayCheck() {
       <ConfirmDialog
         trigger="Open confirm"
         title="Archive project?"
-        confirmLabel="Archive"
-        labels={{ cancel: "Keep" }}
+        labels={{ confirm: "Archive", cancel: "Keep" }}
         onConfirm={() => {}}
       />
       <UnmountedWhileOpen />
       <AutoFocused />
+      <AutoFocusedDrawer />
+      <AutoFocusedConfirm />
       <HandOff by="trigger" />
       <HandOff by="controller" />
     </div>

@@ -44,9 +44,9 @@ type ServerQueryState<T, TError = DefaultServerError> = {
   data: T | undefined
   status: ServerStatus
   /** A request is in flight, the first one or a refetch. */
-  fetching: boolean
+  isFetching: boolean
   /** The request in flight is a `refetchInterval` poll's, which a status shouldn't announce. */
-  polling: boolean
+  isPolling: boolean
   /** `data` is the previous key's (`keepPrevious`) or the `placeholder` while this one loads. */
   previous: boolean
   error: TError | null
@@ -107,8 +107,8 @@ function useServerQuery<T, TError = DefaultServerError, TSelected = T>(
   const state: ServerQueryState<TSelected, TError> = {
     data: query.data,
     status: query.status,
-    fetching: query.isFetching,
-    polling: query.isFetching && isPollFetch(client, key),
+    isFetching: query.isFetching,
+    isPolling: query.isFetching && isPollFetch(client, key),
     previous: query.isPlaceholderData,
     error: query.error,
     retry,
@@ -136,11 +136,6 @@ type ServerResource<P, T> = ServerResourceDefinition<P, T> & {
   seed: (params: P, data: T) => ResourceSeed
 }
 
-/** @deprecated Use `ServerResourceDefinition`. */
-export type ResourceDefinition<P, T> = ServerResourceDefinition<P, T>
-/** @deprecated Use `ServerResource`. */
-export type Resource<P, T> = ServerResource<P, T>
-
 /**
  * A query declared once, for every screen that reads it: its key, its fetch, its options and the queries its answer
  * seeds. Read it with `useServerResource(resource, params)`. Not App SDK's `defineResource`, which declares a kind of
@@ -149,9 +144,6 @@ export type Resource<P, T> = ServerResource<P, T>
 function defineServerResource<P, T>(definition: ServerResourceDefinition<P, T>): ServerResource<P, T> {
   return { ...definition, seed: (params, data) => ({ key: definition.key(params), data }) }
 }
-
-/** @deprecated Use `defineServerResource`: App SDK's `defineResource` is another thing. */
-export const defineResource = defineServerResource
 
 const definedKeys = [
   "staleTime",

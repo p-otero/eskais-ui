@@ -10,6 +10,7 @@ import { Shell, type ShellProps, type ShellRoute } from "@/components/ui/shell"
 import { SidebarBrand } from "@/components/ui/sidebar"
 
 import { axeViolations } from "./axe"
+import { hoverPastDelay } from "./hover-tooltip"
 import { settle } from "./overlay-helpers"
 
 const agent = createAgent()
@@ -42,7 +43,7 @@ function AppShell(props: Partial<ShellProps>) {
         <AccountMenu
           placement="sidebar"
           user={{ name: "Ana Ruiz", email: "ana@acme.example" }}
-          signOutLabel="Sign out"
+          labels={{ signOut: "Sign out" }}
           onSignOut={() => {}}
         />
       }
@@ -94,9 +95,10 @@ test("in the rail the brand and the account keep only their icon, named in a too
   const brand = within(sidebar).getByRole("button", { name: "Switch workspace: Acme" })
   expect(brand.querySelector('[data-slot="sidebar-brand-icon"]')).not.toBeNull()
   const account = within(sidebar).getByRole("button", { name: "Account: Ana Ruiz" })
-  await userEvent.hover(brand)
-  expect(await screen.findByRole("tooltip")).toBeTruthy()
-  await userEvent.click(account)
+  const user = userEvent.setup()
+  await hoverPastDelay(user, brand)
+  expect(screen.getByRole("tooltip")).toBeTruthy()
+  await user.click(account)
   expect(await screen.findByRole("menuitem", { name: "Sign out" })).toBeTruthy()
 })
 

@@ -20,6 +20,7 @@ export const checks = [
   { id: "live-training", script: "tooling/live-training-check.mjs", suites: ["showcase", "compiler"], minutes: 0.5 },
   { id: "agent-chat", script: "tooling/agent-chat-check.mjs", suites: ["showcase", "compiler"], minutes: 1.2 },
   { id: "calendar", script: "tooling/calendar-check.mjs", suites: ["showcase", "compiler"], minutes: 0.2 },
+  { id: "schedule-gantt", script: "tooling/schedule-gantt-check.mjs", suites: ["showcase", "compiler"], minutes: 0.4 },
   { id: "press", script: "tooling/press-check.mjs", suites: ["showcase"], minutes: 0.2 },
   { id: "popover", script: "tooling/popover-check.mjs", suites: ["showcase", "compiler"], minutes: 0.2 },
   { id: "color-picker", script: "tooling/color-picker-check.mjs", suites: ["showcase", "compiler"], minutes: 0.3 },
@@ -53,6 +54,8 @@ export const checks = [
   { id: "conversation", script: "tooling/conversation-check.mjs", suites: ["showcase", "compiler"], minutes: 0.3 },
   { id: "voice-input", script: "tooling/voice-input-check.mjs", suites: ["showcase", "compiler"], minutes: 0.3 },
   { id: "glass", script: "tooling/glass-check.mjs", suites: ["showcase"], minutes: 2 },
+  { id: "print", script: "tooling/print-check.mjs", suites: ["showcase", "compiler"], minutes: 0.3 },
+  { id: "contrast-modes", script: "tooling/contrast-modes-check.mjs", suites: ["showcase", "compiler"], minutes: 0.6 },
   {
     id: "contrast",
     script: "tooling/contrast-check.mjs",

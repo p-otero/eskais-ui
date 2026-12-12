@@ -1,3 +1,10 @@
+import { refusalLabelsOf } from "./refusal-labels.ts"
+import { tenantLabelsOf } from "./tenant-labels.ts"
+import { paletteLabelsOf } from "./palette-messages.ts"
+import { boardLabelsOf, dashboardLabelsOf } from "./board-messages.ts"
+import { handlerLabelsOf } from "./handler-messages.ts"
+import { viewSharingLabelsOf } from "./view-sharing-labels.ts"
+import { governanceLabelsOf } from "../core/governance-labels.ts"
 import { ConflictChoice } from "../concurrency/concurrency.ts"
 import { ErrorReason, JobState } from "../core/constants.ts"
 import type { ControlLabels, DataLabels, UploadLabels, WorkLabels } from "../core/data-labels.ts"
@@ -146,6 +153,7 @@ function scopedTo(locale: Locale, resource: string | undefined): Locale {
     ...locale,
     has: (key) => locale.has(own(key)) || locale.has(key),
     t: (key, values) => (locale.has(own(key)) ? locale.t(own(key), values) : locale.t(key, values)),
+    source: (key) => locale.source?.(own(key)) ?? locale.source?.(key),
   }
 }
 
@@ -184,6 +192,11 @@ function build(given: Locale, gender: string, resource: string | undefined): Dat
     actionNotOffered: t("actionNotOffered"),
     forbiddenPage: t("forbiddenPage"),
     notFoundPage: t("notFoundPage"),
+    refusal: {
+      unavailable: (action, reason) => t("refusal.unavailable", { action, reason }),
+      refused: (action) => t("refusal.refused", { action }),
+      refusedBecause: (action, reason) => t("refusal.refusedBecause", { action, reason }),
+    },
     newRows: (count) => t("newRows", { count }),
     confirm: t("confirm"),
     ok: t("ok"),
@@ -324,14 +337,21 @@ function build(given: Locale, gender: string, resource: string | undefined): Dat
     sheet: t("sheet"),
     exportXlsx: t("exportXlsx"),
     exportFile: t("exportFile"),
+    exportJson: t("exportJson"),
+    exportStarted: t("exportStarted"),
+    palette: paletteLabelsOf(t),
     upload: uploadOf(t),
     lines: linesLabelsOf(t),
+    board: boardLabelsOf(t, other),
+    dashboard: dashboardLabelsOf(t),
+    editCell: t("editCell"),
     schedule: scheduleLabelsOf(t),
     history: historyLabelsOf(t),
     thread: threadLabelsOf(t),
     series: seriesLabelsOf(t),
     workflow: workflowLabelsOf(t),
     assignee: assigneeLabelsOf(t),
+    governance: governanceLabelsOf(t),
     session: {
       idleTitle: t("session.idleTitle"),
       idleCountdown: (time) => t("session.idleCountdown", { time }),
@@ -350,27 +370,10 @@ function build(given: Locale, gender: string, resource: string | undefined): Dat
       unsupported: (language) => t("language.unsupported", { code: language }),
       onServer: t("language.onServer"),
     },
-    refusals: {
-      readOnly: t("refusals.readOnly"),
-      noSoftDelete: t("refusals.noSoftDelete"),
-      noHistory: t("refusals.noHistory"),
-      importFormats: (formats) => t("refusals.importFormats", { formats }),
-    },
-    handler: {
-      noPath: t("handler.noPath"),
-      noRecord: t("handler.noRecord"),
-      signedOut: t("handler.signedOut"),
-      notAllowed: t("handler.notAllowed"),
-      notJson: t("handler.notJson"),
-      idChanged: t("handler.idChanged"),
-      keyChanged: (key) => t("handler.keyChanged", { key }),
-      notAFilter: (key) => t("handler.notAFilter", { key }),
-      changed: t("handler.changed"),
-      updateNeedsId: t("handler.updateNeedsId"),
-      createOnCollection: t("handler.createOnCollection"),
-      removeById: t("handler.removeById"),
-      failed: t("handler.failed"),
-    },
+    tenant: tenantLabelsOf(t),
+    viewSharing: viewSharingLabelsOf(t),
+    refusals: refusalLabelsOf(t),
+    handler: handlerLabelsOf(t),
     settingsScreen: {
       title: t("settingsScreen.title"),
       saved: t("settingsScreen.saved"),

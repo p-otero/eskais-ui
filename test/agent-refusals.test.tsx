@@ -1,3 +1,5 @@
+import { AppActionRefusedError, dataLabelsEn, dataLabelsEs, unavailableError } from "@eskais/app-sdk"
+import { act, render, screen } from "@testing-library/react"
 import { mount } from "@ui-sdk/core/testing"
 import { createAgent } from "@ui-sdk/react/agent"
 import { afterEach, expect, test, vi } from "vitest"
@@ -12,6 +14,7 @@ import { chalkboard } from "@/components/ui/chalkboard-primitive"
 import { codeBlock } from "@/components/ui/code-block-primitive"
 import { commitHistory, type CommitLookup } from "@/components/ui/commit-history-primitive"
 import { confirmButton } from "@/components/ui/confirm-button-primitive"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { connectedAccount } from "@/components/ui/connected-account-primitive"
 import { conversation } from "@/components/ui/conversation-primitive"
 import { dataTable } from "@/components/ui/data-table-primitive"
@@ -42,6 +45,7 @@ import {
   notificationMatrixAgent,
   type NotificationMatrixHandle,
 } from "@/components/ui/nav-notification-matrix-primitive"
+import { navTenantSwitcher, type NavTenantSwitcherHandle } from "@/components/ui/nav-tenant-switcher-primitive"
 import { pairingCode } from "@/components/ui/pairing-code-primitive"
 import { prismPicker } from "@/components/ui/prism-picker-primitive"
 import { safeDial } from "@/components/ui/safe-dial-primitive"
@@ -106,7 +110,7 @@ const tree: GitTreeLookup = {
 
 test("activity log: undo and redo with nothing to take back fail the step", async () => {
   const log = {
-    getSnapshot: () => ({ entries: [], position: 0, busy: false }),
+    getSnapshot: () => ({ entries: [], position: 0, isPending: false }),
     subscribe: () => () => {},
     undo: vi.fn(async () => []),
     redo: vi.fn(async () => []),
@@ -129,7 +133,7 @@ test("agent task board: a refused view, filter, selection, thread or link fails 
         tasks: sampleTasks,
         onViewChange: refuseAgent,
         onFiltersChange: refuseAgent,
-        onSelectedTaskIdChange: refuseAgent,
+        onSelectedChange: refuseAgent,
         onOpenThread: refuseAgent,
         onOpenLink: refuseAgent,
       },
@@ -145,7 +149,7 @@ test("agent task board: a refused view, filter, selection, thread or link fails 
     await failsWith("Agent tasks", "openLink", "openLink was refused by the app.", [withLink.id, href])
   }
   expect(view.state.view).toBe("board")
-  expect(view.state.selectedTaskId).toBeNull()
+  expect(view.state.selected).toBeNull()
 })
 
 test("agent task moves and proposals: a refused move or decision fails the step", async () => {
@@ -267,6 +271,33 @@ test("confirm button: confirm from code while its confirmation runs throws", () 
   expect(onConfirm).toHaveBeenCalledOnce()
 })
 
+test("confirm dialog: pressing a pending trigger fails the step with why, and the dialog stays closed", async () => {
+  const onConfirm = vi.fn()
+  mounted(
+    render(
+      <ConfirmDialog
+        trigger="Delete project"
+        pending
+        title="Delete Apollo?"
+        labels={{ confirm: "Delete forever" }}
+        tone="destructive"
+        agentConfirm="Deletes the project and its files"
+        onConfirm={onConfirm}
+      />,
+    ),
+  )
+  for (const args of [undefined, ["Delete forever"]]) {
+    const result = await act(() =>
+      agent.act({ steps: [{ ref: "Delete project", action: "press", ...(args ? { args } : {}) }] }),
+    )
+    expect(result.ok).toBe(false)
+    expect(result.error?.message).toContain("setOpen isn't available while the trigger is pending.")
+    expect(parseActionRefusal(result.error)).toMatchObject({ action: "setOpen", kind: "unavailable" })
+  }
+  expect(screen.queryByRole("alertdialog")).toBeNull()
+  expect(onConfirm).not.toHaveBeenCalled()
+})
+
 test("conversation: loading older messages with none to load fails the step", async () => {
   const onLoadOlder = vi.fn()
   mounted(mount(conversation, { hasOlder: false, onLoadOlder }, `<root aria-label="Chat"><log></log></root>`))
@@ -301,7 +332,7 @@ test("data table: a refused sort, selection or page fails the step", async () =>
         rowItems: [{ value: "r1", label: "Row 1" }],
         pageCount: 3,
         onSortChange: refuseAgent,
-        onSelectionChange: refuseAgent,
+        onSelectedChange: refuseAgent,
         onPageChange: refuseAgent,
       },
       `<root aria-label="Users"></root>`,
@@ -310,7 +341,7 @@ test("data table: a refused sort, selection or page fails the step", async () =>
   await failsWith("Users", "sortBy", "sortBy was refused by the app.", ["name"])
   await failsWith("Users", "setSelection", "setSelection was refused by the app.", [["r1"]])
   await failsWith("Users", "setPage", "setPage was refused by the app.", [2])
-  expect(view.state).toMatchObject({ sort: null, selection: [], page: 1 })
+  expect(view.state).toMatchObject({ sort: null, selected: [], page: 1 })
 })
 
 test("form: reset without onResetRequest fails the step", async () => {
@@ -410,12 +441,12 @@ test("master detail: a refused open fails the step and keeps the detail closed",
   const view = mounted(
     mount(
       masterDetail,
-      { entries: [{ id: "a", label: "Alpha" }], onSelectedIdChange: refuseAgent },
+      { entries: [{ id: "a", label: "Alpha" }], onSelectedChange: refuseAgent },
       `<root aria-label="Inbox"></root>`,
     ),
   )
   await failsWith("Inbox", "open", "open was refused by the app.", ["a"])
-  expect(view.state.selectedId).toBeNull()
+  expect(view.state.selected).toBeNull()
 })
 
 test("model scan: a refused start, cancel, retry, restart or download fails the step; a stage that forbids one says so", async () => {
@@ -1167,6 +1198,68 @@ test("App SDK action: run with its row outside target fails with the shape, and 
   expect(ran).toEqual([{ id: 1 }])
 })
 
+test("App SDK action: a refusal is worded in the layer's language and carries its parts in fields", async () => {
+  const run = vi.fn(async () => "paid")
+  const handle = { refusal: dataLabelsEs.refusal, gate: () => "Tu rol solo puede consultar.", run }
+  const view = mounted(
+    mount(resourceAction, { handle, actionId: "orders.markPaid" }, `<root aria-label="orders.markPaid"></root>`),
+  )
+  const result = await agent.act({
+    steps: [{ ref: "orders.markPaid", action: "run", args: [{ target: { id: 7 } }] }],
+  })
+  expect(result.ok).toBe(false)
+  expect(result.error?.message).toBe(
+    "orders.markPaid no está disponible: Tu rol solo puede consultar. [unavailable:orders.markPaid]",
+  )
+  expect(parseActionRefusal(result.error)).toEqual({
+    action: "orders.markPaid",
+    kind: "unavailable",
+    text: "orders.markPaid no está disponible: Tu rol solo puede consultar.",
+    reason: undefined,
+  })
+  expect(run).not.toHaveBeenCalled()
+  let thrown: unknown
+  try {
+    view.api.run({ target: { id: 7 } })
+  } catch (error) {
+    thrown = error
+  }
+  expect(thrown).toBeInstanceOf(ActionRefusedError)
+  const refused = thrown instanceof ActionRefusedError ? thrown : undefined
+  expect(refused?.refusal).toEqual({
+    action: "orders.markPaid",
+    code: "unavailable",
+    reason: "Tu rol solo puede consultar",
+  })
+  expect(JSON.parse(JSON.stringify(refused))).toMatchObject({
+    code: "unavailable",
+    reason: "Tu rol solo puede consultar",
+  })
+  expect(parseActionRefusal(thrown)?.reason).toBe("Tu rol solo puede consultar")
+})
+
+test("App SDK refusals: the sentence comes from the given wording, and parseActionRefusal reads their fields", () => {
+  const spanish = unavailableError("orders.markPaid", "Tu rol solo puede consultar.", dataLabelsEs.refusal)
+  expect(spanish).toBeInstanceOf(AppActionRefusedError)
+  expect(spanish.message).toBe(
+    "orders.markPaid no está disponible: Tu rol solo puede consultar. [unavailable:orders.markPaid]",
+  )
+  expect(spanish.refusal).toEqual({
+    action: "orders.markPaid",
+    code: "unavailable",
+    reason: "Tu rol solo puede consultar",
+  })
+  expect(parseActionRefusal(spanish)).toEqual({
+    action: "orders.markPaid",
+    kind: "unavailable",
+    text: "orders.markPaid no está disponible: Tu rol solo puede consultar.",
+    reason: "Tu rol solo puede consultar",
+  })
+  expect(unavailableError("archive", "read only", dataLabelsEn.refusal).message).toBe(
+    "archive isn't available: read only. [unavailable:archive]",
+  )
+})
+
 test("App SDK list, draft and navigation: an unknown filter, a missing draft and a forbidden page fail with why", async () => {
   const view = {
     filter: (field: unknown) => (field === "status" ? undefined : `no filter named "${String(field)}"`),
@@ -1179,14 +1272,34 @@ test("App SDK list, draft and navigation: an unknown filter, a missing draft and
     updateView: async () => undefined,
     renameView: async () => undefined,
     setDefaultView: async () => undefined,
+    checkShare: (_id: unknown, audience: unknown) =>
+      audience === "support" ? "you can't share with support" : undefined,
+    shareView: vi.fn(async () => undefined),
     select: () => undefined,
     selectAllMatching: () => undefined,
     clearSelection: () => undefined,
+    checkLink: () => 'no filter named "color"',
+    link: () => "https://example.test/customers",
+    checkCell: () => "You don't have permission",
+    editCell: async () => undefined,
   }
   mounted(mount(resourceView, { handle: view }, `<root aria-label="Customers list"></root>`))
   await failsWith("Customers list", "filter", `filter isn't available: no filter named "color".`, ["color", "red"])
   await failsWith("Customers list", "page", "page isn't available: there are 4 pages.", [9])
   await failsWith("Customers list", "updateView", `updateView isn't available: "es" is a preset from the code.`, ["es"])
+  await failsWith("Customers list", "shareView", "shareView isn't available: you can't share with support.", [
+    "v1",
+    "support",
+  ])
+  expect(view.shareView).not.toHaveBeenCalled()
+  await failsWith("Customers list", "link", `link isn't available: no filter named "color".`, [
+    { filter: { color: "red" } },
+  ])
+  await failsWith("Customers list", "editCell", "editCell isn't available: You don't have permission.", [
+    "7",
+    "name",
+    "Ada",
+  ])
   mounted(
     mount(
       resourceDraft,
@@ -1205,4 +1318,24 @@ test("App SDK list, draft and navigation: an unknown filter, a missing draft and
   )
   await failsWith("Pages", "navigate", "navigate isn't available: Admins only.", ["settings"])
   expect(navigate).toHaveBeenCalledWith("settings")
+})
+
+test("nav tenant switcher: a tenant the user can't reach, or creating where the app doesn't allow it, fails the step", async () => {
+  const switched = vi.fn()
+  const handle: NavTenantSwitcherHandle = {
+    tenants: () => [
+      { value: "acme", label: "Acme", active: true },
+      { value: "initech", label: "Initech", active: false },
+    ],
+    refuse: (tenant) => (tenant === "acme" ? undefined : "you can't switch to Initech."),
+    switch: switched,
+    refuseCreate: () => "this app doesn't create workspaces",
+    create: vi.fn(),
+  }
+  mounted(mount(navTenantSwitcher, { handle, active: "acme" }, `<root aria-label="Workspace"></root>`))
+  await failsWith("Workspace", "switch", "switch isn't available: you can't switch to Initech", ["Initech"])
+  await failsWith("Workspace", "create", "create isn't available: this app doesn't create workspaces", ["Hooli"])
+  expect(switched).not.toHaveBeenCalled()
+  const already = await agent.act({ steps: [{ ref: "Workspace", action: "switch", args: ["acme"] }] })
+  expect(already.ok, already.error?.message).toBe(true)
 })

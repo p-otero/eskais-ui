@@ -24,7 +24,6 @@ function setup(path = "/customers") {
   })
   const nav = defineNav({
     router,
-    session,
     preferences,
     items: [
       {
@@ -43,6 +42,7 @@ function setup(path = "/customers") {
       },
     ],
   })
+  nav.attach({ session })
   return { nav, router, preferences, customers }
 }
 

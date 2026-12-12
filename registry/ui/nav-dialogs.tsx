@@ -15,6 +15,7 @@ import { useRef, useState, type KeyboardEvent } from "react"
 import { buttonVariants } from "@/components/ui/button"
 import { DialogBody, backdropClassName, contentClassName } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
+import { Tone } from "@/lib/tone"
 import { cn } from "@/lib/utils"
 
 const confirmValue = "confirm"
@@ -26,8 +27,8 @@ function dismissedOf(entry: DialogEntry): DialogAnswer {
 }
 
 function QueuedDialog({ entry, settle }: { entry: DialogEntry; settle: (id: number, answer: DialogAnswer) => void }) {
-  const { labels, i18n } = useDataLayer()
-  const text = (value: Text | undefined) => resolveText(value, i18n)
+  const { labels, locale } = useDataLayer()
+  const text = (value: Text | undefined) => resolveText(value, locale)
   const [open, setOpen] = useState(true)
   const [value, setValue] = useState(entry.kind === DialogKind.prompt ? (entry.request.defaultValue ?? "") : "")
   const answer = useRef<DialogAnswer>(dismissedOf(entry))
@@ -35,7 +36,7 @@ function QueuedDialog({ entry, settle }: { entry: DialogEntry; settle: (id: numb
   const { request } = entry
   const title = text(request.title)
   const description = text(request.description)
-  const destructive = entry.kind === DialogKind.confirm && entry.request.destructive === true
+  const destructive = entry.kind === DialogKind.confirm && entry.request.tone === Tone.destructive
   const prompt = entry.kind === DialogKind.prompt ? entry.request : undefined
   const cancelable = entry.kind !== DialogKind.alert
   const cancel = entry.kind === DialogKind.alert ? undefined : text(entry.request.cancelLabel)

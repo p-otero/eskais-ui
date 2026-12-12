@@ -66,7 +66,7 @@ export type OptionDef = { value: string; label: Text }
 export type ColumnDef<T, Key extends string = Path<T> | (string & {})> = {
   /** Through relations too (`"customer.country.name"`); `defineResource` checks it. */
   key: Key
-  /** Default `resources.<key>.fields.<column>` in the locale, the schema's title, or the key. */
+  /** Default `resources.<key>.fields.<column>` in the locale, the schema's title, the shared `fields.<column>`, or the key. */
   label?: Text
   as?: ColumnKind
   tones?: Partial<Record<string, ToneName>>
@@ -93,11 +93,17 @@ export type ColumnDef<T, Key extends string = Path<T> | (string & {})> = {
   link?: boolean
   /** For `ColumnKind.currency`: the ISO 4217 code (`USD`); the locale's `currency` by default. */
   currency?: string
+  /**
+   * A table edits the cell in place with the editor of the form's field of the same key (for a relation, its id's
+   * field), through the resource's update op: text, textarea, email, number, currency, select, radio, date and
+   * `belongsTo` fields. The field's own `readOnly` and the session's `update` still apply.
+   */
+  editable?: boolean
 }
 
 export type FieldDef<T> = {
   key: Path<T> | (string & {})
-  /** Default `resources.<key>.fields.<field>` in the locale, the schema's title, or the key. */
+  /** Default `resources.<key>.fields.<field>` in the locale, the schema's title, the shared `fields.<field>`, or the key. */
   label?: Text
   /** Default `resources.<key>.descriptions.<field>` in the locale, or the schema's description. */
   description?: Text
@@ -430,6 +436,7 @@ export type ResolvedColumn<T> = {
   requires?: string
   link?: boolean
   currency?: string
+  editable?: boolean
 }
 
 export type ResolvedField<T> = {
@@ -533,13 +540,15 @@ export type Resource<T, Id = string, F = Record<string, unknown>, Key extends st
   /** Takes the id as text, already decoded (`match`, a route param, `idKey`): `50%off` stays `50%off`. */
   parseId(raw: string): Id
   readonly source: PageSourceLike<T, F & { q?: string | undefined }>
-  /** @deprecated Pass `{ session, paths, context }`. */
-  sourceFor(session: Session | undefined, reading?: SourceReading): PageSourceLike<T, F & { q?: string | undefined }>
   /** With `paths`, each page asks the server to embed their relations and reads the rest in batches. */
   sourceFor(options?: SourceOptions): PageSourceLike<T, F & { q?: string | undefined }>
   /** Relations the server didn't embed are read in batches. */
   listWith(query: Query<F>, context: RelationContext, paths?: readonly string[]): Promise<Page<T>>
-  columns(): ResolvedColumn<T>[]
+  /**
+   * The resource's columns, or `chosen`'s in their order: a key as the resource declares it, or a definition over its
+   * own. A key the resource doesn't declare is resolved too, with its relation, kind and label.
+   */
+  columns(chosen?: readonly (string | ColumnDef<T>)[]): ResolvedColumn<T>[]
   /**
    * An `embeds` relation's fields as columns: its `columns`, or every field of its schema, kinds from the form's
    * `fields` (`FieldKind.currency`) or the schema's types. Empty for any other relation.
@@ -553,8 +562,6 @@ export type Resource<T, Id = string, F = Record<string, unknown>, Key extends st
   /** A record keeps its keys for the service to check; anything else is no filter. `q` stays, as the search text. */
   filterOf(value: unknown): F & { q?: string | undefined }
   inputOf(value: unknown): Partial<T>
-  /** @deprecated Pass `{ session, notAllowed }`. */
-  check(action: ResourceAction, row: T | undefined, session: Session | undefined, notAllowed?: string): Allowed
   check(action: ResourceAction, row?: T, context?: CheckContext): Allowed
   readonly routes: { base: string; create: string; edit: string }
   readonly screens: ResourceScreens<Id>

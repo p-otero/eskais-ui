@@ -4,6 +4,7 @@ import {
   AppearanceChoice,
   AppearanceField,
   lookup,
+  refusalReason,
   SettingsScope,
   type AppearanceSettings,
   type AppearanceValues,
@@ -21,7 +22,6 @@ import { Field, FieldLabel } from "@/components/ui/field"
 import { Label } from "@/components/ui/label"
 import { Radio, RadioGroup, RadioIndicator } from "@/components/ui/radio-group"
 import { ConflictAlert } from "@/components/ui/resource-conflict-alert"
-import { reasonOf } from "@/components/ui/resource-kit"
 import { Select } from "@/components/ui/select"
 import { toast } from "@/components/ui/toast"
 import { useAppearanceTarget, useDroppedPreview } from "@/components/ui/use-nav-appearance"
@@ -93,7 +93,7 @@ function AppearanceLevel<Theme extends string, Palette extends string, Values ex
   inherited,
   fields,
 }: LevelProps<Theme, Palette, Values>) {
-  const { labels, i18n, errors, session } = useDataLayer()
+  const { labels, locale, errors, session } = useDataLayer()
   const errorText = useErrorText()
   const state = useSettings(settings)
   const words = labels.appearanceScreen
@@ -104,7 +104,7 @@ function AppearanceLevel<Theme extends string, Palette extends string, Values ex
   const shown = (field: AppearanceField) => draft[field] ?? String(stored[field])
 
   const nameOf = (field: AppearanceField, value: string) =>
-    lookup(i18n, `settings.${appearance.id}.values.${field}.${value}`) ?? words.values[field][value] ?? value
+    lookup(locale, `settings.${appearance.id}.values.${field}.${value}`) ?? words.values[field][value] ?? value
   const optionsOf = (field: AppearanceField) => {
     const own: readonly string[] = appearance.choices[field]
     const options = own.map((value) => ({ value, label: nameOf(field, value) }))
@@ -157,7 +157,7 @@ function AppearanceLevel<Theme extends string, Palette extends string, Values ex
           title={labels.settingsScreen.changed}
           onReload={() => void reload()}
           onSaveAnyway={saveAnyway}
-          pending={state.saving}
+          pending={state.isPending}
         />
       ) : null}
       {failure === undefined ? null : (
@@ -211,7 +211,7 @@ function AppearanceLevel<Theme extends string, Palette extends string, Values ex
         )}
       </div>
       <div className="flex flex-wrap items-center gap-items">
-        <Button type="button" onClick={() => void save()} disabled={!changed} loading={state.saving}>
+        <Button type="button" onClick={() => void save()} disabled={!changed} loading={state.isPending}>
           {labels.save}
         </Button>
         {changed ? (
@@ -264,7 +264,7 @@ function NavAppearance<Theme extends string, Palette extends string>({
   )
   const { user, organization } = appearance
   const asking = { session, notAllowed: labels.notAllowed }
-  const denied = organization ? reasonOf(organization.check(asking)) : undefined
+  const denied = organization ? refusalReason(organization.check(asking)) : undefined
   const inherited = user && theirs ? appearance.resolve({ organization: theirs }) : undefined
 
   const levelOf = (level: unknown) => {
@@ -275,6 +275,7 @@ function NavAppearance<Theme extends string, Palette extends string>({
   }
 
   const handle: NavAppearanceHandle = {
+    refusal: labels.refusal,
     values: () => ({
       effective,
       ...(user ? { user: user.getSnapshot().values } : {}),
@@ -284,19 +285,14 @@ function NavAppearance<Theme extends string, Palette extends string>({
     set(input, level) {
       const settings = levelOf(level)
       if (!settings) return `there's no ${String(level)} appearance`
-      const why = reasonOf(settings.checkApply(input, asking))
+      const why = refusalReason(settings.checkApply(input, asking))
       if (why === undefined) void settings.apply(input, asking)
       return why
     },
   }
 
   return (
-    <AppearanceRoot
-      handle={handle}
-      aria-label={words.title}
-      data-slot="nav-appearance"
-      className={cn("flex flex-col gap-section", className)}
-    >
+    <AppearanceRoot handle={handle} aria-label={words.title} className={cn("flex flex-col gap-section", className)}>
       {organization && denied === undefined ? (
         <AppearanceLevel
           appearance={appearance}

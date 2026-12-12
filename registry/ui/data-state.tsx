@@ -112,7 +112,7 @@ function DataState<T, E = unknown>(props: DataStateProps<T, E>) {
         title={labels.errorTitle}
         message={messageOf(error)}
         onRetry={props.onRetry}
-        retryLabel={labels.retry}
+        labels={{ retry: labels.retry }}
       />
     ) : (
       <ErrorState size={size} title={labels.errorTitle} message={messageOf(error)} />

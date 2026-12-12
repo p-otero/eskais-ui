@@ -7,14 +7,14 @@ import { Operation } from "../../core/constants.ts"
 import type { SortSpec } from "../../core/contracts.ts"
 import { toServiceError, type ServiceError } from "../../core/errors.ts"
 import { warnInDevelopment } from "../../navigation/shortcuts.ts"
-import { listAll, listAllMax, type ListAll } from "../../resource/list-all.ts"
+import { listAll, listAllLimit, type ListAll, type ListAllOptions } from "../../resource/list-all.ts"
 import type { Option, Resource } from "../../resource/resource-types.ts"
 import { sessionScope } from "../../session/scope.ts"
 import type { Session } from "../../session/session.ts"
 import type { Errors } from "../../errors/define-errors.ts"
 import { useDataLayer } from "../data-layer.tsx"
 
-export type ResourceOptionsRead<T, F> = {
+export type UseResourceOptionsOptions<T, F> = {
   filter?: Partial<F>
   /** Default the resource's `title`. */
   label?: (row: T) => string
@@ -22,15 +22,15 @@ export type ResourceOptionsRead<T, F> = {
   value?: (row: T) => string
   /** Default the resource's `defaultSort`. */
   sort?: readonly SortSpec[]
-  /** The most rows it reads; past it, `truncated` is true and development builds warn. Default `listAllMax`. */
-  max?: number
+  /** The most rows it reads; past it, `truncated` is true and development builds warn. Default `listAllLimit`. */
+  limit?: number
   enabled?: boolean
 }
 
 export type ResourceOptionsState<T> = {
   options: readonly Option[]
   rows: readonly T[]
-  /** More rows matched than `max`: the options aren't all of them. */
+  /** More rows matched than `limit`: the options aren't all of them. */
   truncated: boolean
   isLoading: boolean
   error: ServiceError | undefined
@@ -47,23 +47,24 @@ type OptionsLayer = { errors: Errors; session: Session | undefined }
  */
 export function resourceOptionsQuery<T, Id, F>(
   resource: Resource<T, Id, F>,
-  read: { filter?: Partial<F> | undefined; sort?: readonly SortSpec[] | undefined; max?: number | undefined },
+  read: ListAllOptions<F>,
   layer: OptionsLayer,
 ) {
-  const max = read.max ?? listAllMax
+  const limit = read.limit ?? listAllLimit
+  const { search } = read
   const filter = resource.filterOf({ ...read.filter })
   const sort = read.sort ?? resource.defaultSort
   return {
-    queryKey: [...resource.queryKey, "all", filter, sort, max, sessionScope(layer.session)],
+    queryKey: [...resource.queryKey, "all", filter, search, sort, limit, sessionScope(layer.session)],
     queryFn: async ({ signal }: { signal: AbortSignal }): Promise<ListAll<T>> => {
-      const all = await layer.errors.run((context) => listAll(resource, context, { filter, sort, max }), {
+      const all = await layer.errors.run((context) => listAll(resource, context, { ...read, filter, sort, limit }), {
         operation: Operation.query,
         signal,
         session: layer.session,
       })
       if (all.truncated)
         warnInDevelopment(
-          `useResourceOptions(${resource.key}) stopped at ${String(max)} rows; narrow its filter or raise \`max\`.`,
+          `useResourceOptions(${resource.key}) stopped at ${String(limit)} rows; narrow its filter or raise \`limit\`.`,
         )
       return all
     },
@@ -78,7 +79,7 @@ export function resourceOptionsQuery<T, Id, F>(
  */
 export function useResourceOptions<T, Id, F>(
   resource: Resource<T, Id, F>,
-  read: ResourceOptionsRead<T, F> = {},
+  read: UseResourceOptionsOptions<T, F> = {},
 ): ResourceOptionsState<T> {
   const layer = useDataLayer()
   const result = useQuery({ ...resourceOptionsQuery(resource, read, layer), enabled: read.enabled !== false })

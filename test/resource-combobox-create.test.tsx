@@ -1,7 +1,6 @@
 import {
   CreateMode,
   createSession,
-  dataLabelsEs,
   defineResource,
   memoryRouter,
   memoryService,
@@ -20,6 +19,7 @@ import { z } from "zod"
 import { ResourceCombobox } from "@/components/ui/resource-combobox"
 import { ResourceForm } from "@/components/ui/resource-form"
 import { parseActionRefusal } from "@/lib/action-refusal"
+import { spanish } from "../packages/app-sdk/test/fixtures/locales"
 
 const agent = createAgent()
 
@@ -52,7 +52,7 @@ function setup() {
 function Layer({ children, session }: { children: ReactNode; session?: Session }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer client={client} router={memoryRouter("/")} session={session} labels={dataLabelsEs} locale="es">
+    <DataLayer client={client} router={memoryRouter("/")} session={session} locale={spanish}>
       {children}
     </DataLayer>
   )
@@ -115,7 +115,7 @@ describe("ResourceCombobox create", () => {
     await waitFor(() => expect(screen.getByRole("status", { name: "Elegida" }).textContent).not.toBe(""))
     const empty = await agent.act({ steps: [{ ref: quick, action: "create", args: [{ text: " " }] }] })
     expect(parseActionRefusal(empty.error)).toMatchObject({ action: "create", kind: "unavailable" })
-    expect(empty.error?.message).toContain("the text is empty")
+    expect(empty.error?.message).toContain("el texto está vacío")
     const invalid = await agent.act({ steps: [{ ref: quick, action: "create", args: [{ values: { name: "a" } }] }] })
     expect(invalid.ok).toBe(false)
     expect(invalid.error?.message).toContain("name")
@@ -139,7 +139,7 @@ describe("ResourceCombobox create", () => {
     const refused = await agent.act({
       steps: [{ ref: refOf("resource-quick-create"), action: "create", args: [{ text: "Nueva" }] }],
     })
-    expect(refused.error?.message).toContain("create isn't available: Solo lectura")
+    expect(refused.error?.message).toContain("create no está disponible: Solo lectura.")
   })
 
   test("inside a ResourceForm, CreateMode.form opens a quick-create form filled with the text", async () => {

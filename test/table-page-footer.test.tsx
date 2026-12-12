@@ -1,4 +1,4 @@
-import { dataLabelsEs, defineResource, memoryRouter, memoryService } from "@eskais/app-sdk"
+import { defineResource, memoryRouter, memoryService } from "@eskais/app-sdk"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { cleanup, render, screen, waitFor } from "@testing-library/react"
@@ -12,6 +12,7 @@ import { createDataClient, DataProvider } from "@/components/ui/server-data"
 import { ServerDataTable, ServerDataTableFooter } from "@/components/ui/server-data-table"
 import { arraySource } from "@/lib/array-source"
 import { pageStatusLabels } from "@/lib/page-source"
+import { spanish } from "../packages/app-sdk/test/fixtures/locales"
 
 afterEach(cleanup)
 
@@ -84,7 +85,7 @@ test("ResourceTable footer=page says the page in the data layer's language", asy
   })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const Layer = ({ children }: { children: ReactNode }) => (
-    <DataLayer client={client} router={memoryRouter("/")} labels={dataLabelsEs} locale="es">
+    <DataLayer client={client} router={memoryRouter("/")} locale={spanish}>
       {children}
     </DataLayer>
   )

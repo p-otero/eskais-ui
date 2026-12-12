@@ -15,7 +15,7 @@ import {
   type PairingCodeGroupMatch,
 } from "@/components/ui/pairing-code-format"
 import { pairingCode, type PairingCodeCompare, type PairingCodeState } from "@/components/ui/pairing-code-primitive"
-import { cn } from "@/lib/utils"
+import { cn, hasContent } from "@/lib/utils"
 
 /** Names and announcements for screen readers and agents; English by default. */
 type PairingCodeLabels = {
@@ -110,10 +110,6 @@ const groupIcon: Record<PairingCodeGroupMatch, ReactNode> = {
 }
 
 type CodeGroup = { start: number; text: string; match: PairingCodeGroupMatch | undefined }
-
-function hasContent(node: ReactNode) {
-  return node !== undefined && node !== null && node !== false
-}
 
 function CodeValue({
   groups,

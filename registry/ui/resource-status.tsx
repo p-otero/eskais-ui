@@ -46,15 +46,15 @@ function StatusButtons<T>({ steps, row }: StepsProps<T>) {
 }
 
 function StatusMenu<T>({ steps, row }: StepsProps<T>) {
-  const { labels, session, i18n, errors } = useDataLayer()
+  const layer = useDataLayer()
+  const { labels } = layer
   const client = useQueryClient()
   const [running, setRunning] = useState<WorkflowStep<T> | null>(null)
   const target = { kind: ActionTargetKind.row, row } as const
   const select = (value: string) => {
     setRunning(steps.find((entry) => entry.id === value) ?? null)
   }
-  const runNow = (step: WorkflowStep<T>) => () =>
-    runActionNow(client, step.action, target, { labels, session, i18n, errors })
+  const runNow = (step: WorkflowStep<T>) => () => runActionNow(client, step.action, target, layer)
   return (
     <>
       <DropdownMenu
@@ -62,7 +62,7 @@ function StatusMenu<T>({ steps, row }: StepsProps<T>) {
           select(value)
         }}
       >
-        <DropdownMenuTrigger size="sm" data-slot="resource-status-menu">
+        <DropdownMenuTrigger size="sm">
           {labels.workflow.change}
           <ChevronDownIcon />
         </DropdownMenuTrigger>
@@ -118,9 +118,9 @@ function ResourceStatus<T, V extends string, Inputs extends TransitionInputs>({
   transitions = StatusTransitions.buttons,
   className,
 }: ResourceStatusProps<T, V, Inputs>) {
-  const { i18n } = useDataLayer()
+  const { locale } = useDataLayer()
   const status = useWorkflow(workflow, row)
-  const field = workflow.resource.in(i18n).fieldLabel(workflow.field) ?? workflow.field
+  const field = workflow.resource.in(locale).fieldLabel(workflow.field) ?? workflow.field
   const shown = transitions === StatusTransitions.none ? [] : status.steps
   return (
     <fieldset

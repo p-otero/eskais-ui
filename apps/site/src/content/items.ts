@@ -517,6 +517,55 @@ const itemNotes: Record<string, ItemNotes> = {
     ],
     related: ["input", "field"],
   },
+  "signature-pad": {
+    usage:
+      "Reach for it to collect a signature in a form: delivery, consent or a lease. Keep the value in state and turn it into an image with signatureToPng or signatureToSvg when you save.",
+    a11y: [
+      'The drawing surface is an image named by its state, like "Signature, drawn in 3 strokes"; drawing itself needs a pointer.',
+      "Type is the keyboard's way to sign: a text field for the name, drawn in a script face on the pad.",
+      "Undo and Clear are buttons with names and tooltips; inside a Field, the label names the pad and required blocks an empty one.",
+    ],
+    agent:
+      "Agents call type with a name and undo on the pad, refused with why on an empty or read-only one; clear sits on Clear signature, which waits for a person.",
+    related: ["field", "input", "form"],
+  },
+  "schedule-gantt": {
+    usage:
+      "Reach for it to plan work over days or weeks by person, team or machine: a release, a shoot, a rota. For one day by the hour, use DaySchedule.",
+    a11y: [
+      "A grid with one tab stop: a row per resource, a cell per task, named with its title, resource and days; arrows move between tasks, Page Up and Page Down by ten rows, Home and End to a row's ends, and focus reaches rows that aren't rendered yet.",
+      "Alt with Left or Right moves a task by a day (a week when zoomed out), Alt with Up or Down to the next resource, Shift with Left or Right changes its end; each task says so once.",
+      "Locked tasks read Locked and don't move; the range above the chart reads the dates and today, and the calendar behind the bars is drawn for the eye, since every task names its days. A cut title shows whole in a tooltip on focus too.",
+    ],
+    agent:
+      "Agents call move(task, start, resource), resize(task, end, start), select(task) and setZoom; a locked task, a read-only chart, an end before the start or a change the app cancels fails with why.",
+    related: ["day-schedule", "calendar", "agent-task-board"],
+  },
+  "prompt-composer": {
+    usage:
+      "Reach for it as the input of an assistant or a team chat where people point at someone or something with @, start a command with /, attach files and pick a model. For a plain text box, ConversationComposer is lighter.",
+    a11y: [
+      "UI SDK's TokenInput: mentions and commands move and delete as one piece, with undo, and each reads its label.",
+      "A mention reads its kind after its name, so a person and a file differ beyond their picture.",
+      "The suggestions open at the caret, are announced with their count, and take arrows, Enter and Tab; Escape closes them before anything else.",
+      "Attach, Dictate, Model and Send have names and tooltips; Send becomes Stop in the same place, so focus stays while a reply streams.",
+    ],
+    agent:
+      "Agents call setText, mention, runCommand, attach (a text file they write), send and stop on the composer; each fails with why when it isn't available, like send on an empty message or stop with no reply on its way.",
+    related: ["conversation", "token-input", "file-input", "voice-input"],
+  },
+  "json-viewer": {
+    usage:
+      "Reach for it to show an API response, a config or an event payload someone needs to read and copy from. For code to read as text, use CodeBlock instead.",
+    a11y: [
+      "UI SDK's Tree: arrows move and open, Home and End jump, typing finds a key, and each row reads its key, value and type.",
+      "Find in JSON is a search field: Enter and Shift+Enter step through matches, Escape clears, and the count is announced.",
+      "Copy path and Copy value are buttons for the selected row; colour is never the only sign of a type, which each row also reads.",
+    ],
+    agent:
+      "Agents expand and collapse a path, select one, find text and copy a path or value; an unknown path, a value that doesn't open or a search with no match fails with why.",
+    related: ["code-block", "git-tree", "log-viewer"],
+  },
   "search-field": {
     a11y: [
       "A search landmark: Enter runs onSearch, Escape clears.",
@@ -990,7 +1039,7 @@ const itemNotes: Record<string, ItemNotes> = {
       "The page for signing in with a passkey, registering from a one-time link or recovering an account: map your ceremony's state to status, put fields in children, other ways in under secondary and terms and privacy in footer.",
     a11y: [
       "The card is the page's main landmark, with the title as its only h1.",
-      "While working, the action keeps focus with aria-busy and ignores presses, and workingLabel is read once, politely; it empties outside working so the next attempt is read again.",
+      "While working, the action keeps focus with aria-busy and ignores presses, and labels.working is read once, politely; it empties outside working so the next attempt is read again.",
       "An error is a live destructive alert, read at once, with its retry beside it; success is a status, read when it appears.",
       "The padding clears the notch and home indicator, and the card fills a 390px phone.",
     ],
@@ -1219,7 +1268,7 @@ const itemNotes: Record<string, ItemNotes> = {
       "Fast links are for navigation only: a press can't be cancelled by moving away (WCAG 2.5.2 Pointer Cancellation), which Back undoes for a page change but not for an action. Keep actions on buttons, and give a link that confirms or changes something fast={false}; set data-no-fast-link on <body> where 2.5.2 must hold strictly.",
       "Keyboard, touch and pen activation, modified and middle clicks, new-tab, download and external links and in-page anchors (#section) stay native.",
       "Inline links are underlined at rest and the others on hover, so a link never relies on colour alone.",
-      'newTab adds an sr-only note, overridable with newTabLabel; external adds rel="noopener noreferrer" and an icon.',
+      'newTab adds an sr-only note, overridable with labels.newTab; external adds rel="noopener noreferrer" and an icon.',
       "current sets aria-current, page by default or any other token such as location.",
     ],
     agent:

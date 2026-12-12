@@ -220,12 +220,6 @@ function* skyLikelihoodSteps(pixels: Pixels, known?: Rgb[]) {
   return { likelihood, colour, structure, vertical, light }
 }
 
-/**
- * How likely each pixel is sky, from 0 to 1: close to known sky colours (the top rows by default), bright or blue,
- * smooth, and higher up.
- */
-const skyLikelihood = (pixels: Pixels, known?: Rgb[]) => finished(skyLikelihoodSteps(pixels, known))
-
 const smoothnessPerRow = 0.6
 const jumpRows = 0.12
 
@@ -419,5 +413,5 @@ function findSky(pixels: Pixels): SkyMask {
   return finished(findSkySteps(pixels))
 }
 
-export { findSky, findSkySteps, finished, rowsPerStep, skyLikelihood, skyMaskSize }
+export { findSky, findSkySteps, finished, rowsPerStep, skyMaskSize }
 export type { Pixels, Rgb, SkyMask, Steps }

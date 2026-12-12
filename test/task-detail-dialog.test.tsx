@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react"
+import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { createAgent } from "@ui-sdk/react/agent"
 import { useState } from "react"
@@ -103,9 +103,7 @@ test("an agent presses a control in the header slot and closes the dialog", asyn
   const pressed = await agent.act({ steps: [{ ref: "Branch history", action: "press" }] })
   expect(pressed.ok, pressed.error?.message).toBe(true)
   expect(onHistory).toHaveBeenCalledOnce()
-  await act(async () => {
-    const closed = await agent.act({ steps: [{ ref: dialog!.ref, action: "setOpen", args: [false] }] })
-    expect(closed.ok, closed.error?.message).toBe(true)
-  })
+  const closed = await agent.act({ steps: [{ ref: dialog!.ref, action: "setOpen", args: [false] }] })
+  expect(closed.ok, closed.error?.message).toBe(true)
   expect(onClose).toHaveBeenCalledWith("imperative")
 })

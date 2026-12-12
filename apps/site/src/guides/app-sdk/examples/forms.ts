@@ -25,10 +25,10 @@ const stored = await replyDraft.load() // { values, savedAt } or undefined: offe
   {
     title: "notes-status.tsx",
     lead: "Private notes on a customer that save as you type, with a Saved hint from the status.",
-    code: `const { draft, snapshot } = useDraft<Notes>({ key: \`notes:\${customer.id}\`, persist: notesStore })
+    code: `const { draft, status } = useDraft<Notes>({ key: \`notes:\${customer.id}\`, persist: notesStore })
 
 <Textarea onChange={(event) => draft?.change({ text: event.target.value })} onBlur={() => void draft?.flush()} />
-<p aria-live="polite">{snapshot.status === DraftStatus.saved ? t("saved") : snapshot.status === DraftStatus.saving ? t("saving") : null}</p>`,
+<p aria-live="polite">{status === DraftStatus.saved ? t("saved") : status === DraftStatus.saving ? t("saving") : null}</p>`,
   },
 ]
 
@@ -95,9 +95,9 @@ export const capabilityExamples: readonly Example[] = [
     lead: "An order ships only with a delivery address; the button says so, and so does an agent's failed step.",
     code: `export const shippable = defineCapability<Order>({
   id: "orders.shippable",
-  requires: (order) => order.shipping !== undefined,
+  can: (order) => order.shipping !== undefined,
   reason: msg("orders.noAddress"),
-  permission: Op.write,
+  requires: Op.write,
 })
 
 export const ship = defineAction<Order>({ id: "orders.ship", resource: orders, capabilities: [shippable], run: shipOrders })`,
@@ -107,21 +107,21 @@ export const ship = defineAction<Order>({ id: "orders.ship", resource: orders, c
     lead: "Sending invoices needs the company's billing details set up, a state of the app rather than of a row.",
     code: `export const billingReady = defineCapability({
   id: "billing.ready",
-  requires: () => company.billing.taxId !== "" && company.billing.iban !== "",
+  can: () => company.billing.taxId !== "" && company.billing.iban !== "",
   reason: msg("billing.setUpFirst"),
 })
 
-const { enabled, reason } = useCapability(billingReady, undefined)
-<Button disabled={!enabled} focusableWhenDisabled tooltip={reason}>{t("sendInvoices")}</Button>`,
+const { allowed, reason } = useCapability(billingReady, undefined)
+<Button disabled={allowed !== true} focusableWhenDisabled tooltip={reason}>{t("sendInvoices")}</Button>`,
   },
   {
     title: "approve-limit.ts",
     lead: "Approving a purchase order needs a budget line with enough left, checked per row in the table.",
     code: `export const withinBudget = defineCapability<PurchaseOrder>({
   id: "purchaseOrders.withinBudget",
-  requires: (po) => po.amount <= po.budget.remaining,
+  can: (po) => po.amount <= po.budget.remaining,
   reason: msg("purchaseOrders.overBudget"),
-  permission: Op.approve,
+  requires: Op.approve,
 })`,
   },
 ]
@@ -148,7 +148,7 @@ export const consentExamples: readonly Example[] = [
   {
     title: "terms-update.ts",
     lead: "New terms: anyone whose stored acceptance is for an older version is asked again.",
-    code: `const accepted = customer.consents.find((record) => record.document === terms.document)
+    code: `const accepted = customer.consents.find((record) => record.document === terms.id)
 const mustAccept = !terms.isAccepted(accepted) || accepted.version !== terms.version
 
 // After they accept

@@ -38,6 +38,15 @@ function addDays(day: PlainDay, days: number): PlainDay {
   return dayOfUtc(time + Math.trunc(days) * dayMs)
 }
 
+/** How many days `to` is after `from`, negative when it's before. */
+function daysBetween(from: PlainDay, to: PlainDay): number {
+  const start = utcOfDay(from)
+  const end = utcOfDay(to)
+  if (start === undefined) throw new RangeError(`"${from}" isn't a day like 2026-12-10.`)
+  if (end === undefined) throw new RangeError(`"${to}" isn't a day like 2026-12-10.`)
+  return Math.round((end - start) / dayMs)
+}
+
 /** `"09:30"` (or `"9:30"`, `"09:30:00"`) as minutes since midnight; `"24:00"` is the day's end. */
 function parseTime(text: string): number | undefined {
   const match = timePattern.exec(text.trim())
@@ -183,6 +192,7 @@ function formatDay(
 
 export {
   addDays,
+  daysBetween,
   formatDay,
   formatTime,
   instantOf,

@@ -22,7 +22,7 @@ function TaskRow({ onAction = noop }: { onAction?: (value: string) => void }) {
   return (
     <main>
       <ContextMenu onAction={onAction}>
-        <ContextMenuTrigger aria-label="Task Index the docs" className="block p-surface">
+        <ContextMenuTrigger aria-label="Task Index the docs" className="block p-inset-surface">
           Index the docs
         </ContextMenuTrigger>
         <ContextMenuContent>
@@ -92,7 +92,9 @@ test("an agent can run an item, and needs a person to delete", async () => {
   const onAction = vi.fn()
   render(<TaskRow onAction={onAction} />)
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }

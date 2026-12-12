@@ -15,6 +15,8 @@ const manifest = JSON.parse(readFileSync(join(packageDir, "package.json"), "utf8
   exports: Record<string, string | Record<string, string>>
   publishConfig: Record<string, unknown>
   sideEffects: boolean
+  dependencies?: Record<string, string>
+  peerDependenciesMeta: Record<string, { optional?: boolean }>
 }
 const registry = JSON.parse(readFileSync(join(repo, "registry.json"), "utf8")) as Parameters<typeof pinsOf>[0]
 const workflow = readFileSync(join(repo, ".github", "workflows", "npm.yml"), "utf8")
@@ -25,6 +27,13 @@ const skillFiles = readdirSync(join(packageDir, "skills"), { recursive: true, en
 
 type Packed = { files: { path: string }[] }
 let packed: string[] = []
+
+function importsOf(file: string): string[] {
+  const source = readFileSync(join(packageDir, file), "utf8")
+  return [
+    ...source.matchAll(/^(?:(?:import|export)\b[^"=(]*?\bfrom |import )"([^"\n]+)"|\bimport\("([^"]+)"\)/gmu),
+  ].map((match) => match[1] ?? match[2] ?? "")
+}
 
 beforeAll(() => {
   execFileSync(process.execPath, [join(packageDir, "build.mjs")], { cwd: repo, stdio: "pipe" })
@@ -51,9 +60,16 @@ describe("the @eskais/app-sdk package", () => {
       "dist/next/index.d.ts",
       "dist/next/server/index.js",
       "dist/next/server/index.d.ts",
+      "dist/openapi/index.js",
+      "dist/openapi/index.d.ts",
+      "dist/testing/index.js",
+      "dist/testing/index.d.ts",
       "dist/cli/cli.js",
       "locales/en.json",
       "locales/es.json",
+      "locales/fr.json",
+      "locales/de.json",
+      "locales/pt.json",
       "docs/api.md",
       "skills/eskais-app-sdk/SKILL.md",
       "skills/eskais-app-sdk/references/data-and-services.md",
@@ -82,8 +98,13 @@ describe("the @eskais/app-sdk package", () => {
       "./react",
       "./next",
       "./next/server",
+      "./openapi",
+      "./testing",
       "./locales/en.json",
       "./locales/es.json",
+      "./locales/fr.json",
+      "./locales/de.json",
+      "./locales/pt.json",
       "./package.json",
     ])
   })
@@ -92,6 +113,37 @@ describe("the @eskais/app-sdk package", () => {
     for (const file of packed.filter((path) => path.endsWith(".d.ts"))) {
       expect(readFileSync(join(packageDir, file), "utf8"), file).not.toMatch(/from "\.{1,2}\/[^"]+\.tsx?"/)
     }
+  })
+
+  it("keeps the core free of React, Next and TanStack, and the bundler in the command line", () => {
+    const reached = new Map<string, string[]>()
+    const visit = (file: string) => {
+      if (reached.has(file)) return
+      const imports = importsOf(file)
+      reached.set(file, imports)
+      for (const specifier of imports.filter((path) => path.startsWith(".")))
+        visit(join(file, "..", specifier).replaceAll("\\", "/"))
+    }
+    for (const entry of ["dist/index.js", "dist/openapi/index.js"]) visit(entry)
+    expect(reached.size).toBeGreaterThan(50)
+    expect([...reached.values()].flat().filter((specifier) => !specifier.startsWith("."))).toEqual([])
+
+    expect(manifest.dependencies).toEqual({ rolldown: expect.stringMatching(/^\d+\.\d+\.\d+$/u) as string })
+    const bundlers = packed.filter((file) => file.endsWith(".js") && importsOf(file).includes("rolldown"))
+    expect(bundlers).toEqual(["dist/cli/load-module.js"])
+    const mockup = JSON.parse(readFileSync(join(repo, "packages", "mockup", "package.json"), "utf8")) as typeof manifest
+    expect(manifest.dependencies).toEqual(mockup.dependencies)
+  })
+
+  it("keeps the test runners optional: the testing entry imports neither", () => {
+    for (const runner of ["vitest", "@playwright/test"]) {
+      expect(manifest.dependencies?.[runner]).toBeUndefined()
+      expect(manifest.peerDependenciesMeta[runner]?.optional).toBe(true)
+    }
+    for (const file of packed.filter((path) => path.startsWith("dist/testing/")))
+      expect(readFileSync(join(packageDir, file), "utf8"), file).not.toMatch(
+        /from "(?:vitest|@playwright\/test|playwright|@ui-sdk\/[^"]+)"/,
+      )
   })
 
   it("is public, tree-shakeable and published with provenance", () => {

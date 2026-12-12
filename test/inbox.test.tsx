@@ -129,7 +129,9 @@ test("Inbox: agents select any message and press the inspector's buttons by name
   render(<Inbox items={items} locale="en-US" timeZone="UTC" />)
   await settle()
   const agent = createAgent()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   let result = await act(() => agent.act({ steps: [{ ref: "Messages", action: "select", args: [items[1200]!.id] }] }))
   expect(result.ok, result.error?.message).toBe(true)

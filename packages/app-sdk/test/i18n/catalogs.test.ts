@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from "node:fs"
+import { join } from "node:path"
+
 import { describe, expect, test } from "vitest"
 
 import en from "../../locales/en.json"
@@ -11,6 +14,9 @@ import {
   flattenCatalog,
   Gender,
   IssueCode,
+  std,
+  stdField,
+  stdState,
   valuesOf,
   type DataLabels,
   type Messages,
@@ -34,6 +40,17 @@ function labelKeys(labels: DataLabels) {
   const keys = [...leaves(labels).keys()].filter((key) => key !== "issues")
   return [...keys, ...valuesOf(IssueCode).map((code) => `issues.${code}`)].toSorted()
 }
+
+const sourceRoot = join(import.meta.dirname, "../../src")
+
+const sourceWithoutCatalogs = () =>
+  readdirSync(sourceRoot, { recursive: true, encoding: "utf8" })
+    .filter((file) => /\.tsx?$/u.test(file) && !/^i18n[\\/]catalog|labels/u.test(file))
+    .map((file) => readFileSync(join(sourceRoot, file), "utf8"))
+    .join("\n")
+
+const isShared = (key: string) => key.startsWith("fields.") || key.startsWith("states.")
+const ownKeys = (catalog: Messages) => Object.keys(flattenCatalog(catalog)).filter((key) => !isShared(key))
 
 const date = new Date(2026, 0, 5, 10, 30)
 
@@ -103,12 +120,25 @@ const samples: Record<string, readonly (readonly unknown[])[]> = {
     [1, 0],
   ],
   "lines.moved": [[1, 2]],
+  "board.wip": [[2, 3]],
   "schedule.free": [[{ start: "9:00", end: "9:30", column: "Sala A" }], [{ start: "9:00", end: "9:30" }]],
   "schedule.unavailable": [[{ start: "9:00", end: "9:30", column: "Sala A" }], [{ start: "9:00", end: "9:30" }]],
   "schedule.booking": [
     [{ title: "Revisión", start: "9:00", end: "10:00", column: "Sala A" }],
     [{ title: "Revisión", start: "9:00", end: "10:00" }],
   ],
+  "governance.onBehalf": [["Asistente", "Ana"]],
+  "governance.approveItem": [["Reembolso"]],
+  "governance.rejectItem": [["Reembolso"]],
+  "governance.requestedBy": [["Asistente"]],
+  "governance.status": [["pending"], ["approved"], ["rejected"], ["expired"]],
+  "governance.approvalReason": [["Importe alto"]],
+  "governance.outcome": [["done"], ["refused"], ["failed"], ["awaiting-approval"], ["approved"], ["rejected"]],
+  "governance.readOnlyAgent": [["Asistente"]],
+  "governance.notGranted": [["Asistente", "remove"]],
+  "governance.rejectedNote": [["demasiado"]],
+  "governance.noApproval": [["a1"]],
+  "governance.decided": [["approved"], ["rejected"], ["expired"]],
   "history.of": [["Acme"]],
   "history.change": [["Estado", "Borrador", "Pagado"]],
   "history.hidden": [["Contraseña"]],
@@ -141,7 +171,16 @@ const samples: Record<string, readonly (readonly unknown[])[]> = {
   "editConflict.noField": [["color"]],
   "editConflict.noSide": [["ours"]],
   "handler.keyChanged": [["projectId"]],
+  "refusal.unavailable": [["orders.markPaid", "Tu rol solo puede consultar"]],
+  "refusal.refused": [["start"]],
+  "refusal.refusedBecause": [["update", "el registro ha cambiado"]],
   "refusals.importFormats": [["csv, xlsx"]],
+  "refusals.exportFormats": [["csv, json"]],
+  "refusals.exportTooLarge": [[23_410, 10_000]],
+  "palette.noResults": [["acme"]],
+  "palette.needsApproval": [["Commands"]],
+  "palette.needsNoApproval": [["Commands"]],
+  "refusals.columnFull": [["Haciendo", 3]],
   "handler.notAFilter": [["secret"]],
   "session.idleCountdown": [["0:42"]],
   "controls.filters.chip": [
@@ -211,6 +250,7 @@ const takesLocale = new Set([
   "importing",
   "importSummary",
   "exportTooLarge",
+  "refusals.exportTooLarge",
   "removed",
   "restored",
   "draftFound",
@@ -253,10 +293,25 @@ function mismatches(code: string, dictionary: DataLabels, catalog: DataLabels) {
 }
 
 describe("the shipped catalogs", () => {
-  test("have every DataLabels text, key for key", () => {
+  test("have every DataLabels text, and beyond them only the refusals the core words itself", () => {
     const keys = labelKeys(dataLabelsEn)
-    expect(Object.keys(flattenCatalog(typedEn)).toSorted()).toEqual(keys)
-    expect(Object.keys(flattenCatalog(typedEs)).toSorted()).toEqual(keys)
+    const source = sourceWithoutCatalogs()
+    const worded = (key: string) => source.includes(`"${key}"`) || source.includes(`"${key.split(".").at(-1)!}"`)
+    for (const catalog of [typedEn, typedEs]) {
+      const own = ownKeys(catalog)
+      expect(keys.filter((key) => !own.includes(key))).toEqual([])
+      expect(own.filter((key) => !keys.includes(key) && !worded(key))).toEqual([])
+    }
+  })
+
+  test("word every std, stdField and stdState key, and nothing else under fields and states", () => {
+    const standard = [...valuesOf(std), ...valuesOf(stdField), ...valuesOf(stdState)]
+    for (const catalog of [typedEn, typedEs]) {
+      const flat = flattenCatalog(catalog)
+      expect(standard.filter((key) => flat[key] === undefined)).toEqual([])
+      const shared = Object.keys(flat).filter(isShared)
+      expect(shared.toSorted()).toEqual([...valuesOf(stdField), ...valuesOf(stdState)].toSorted())
+    }
   })
 
   test("are valid ICU MessageFormat", () => {

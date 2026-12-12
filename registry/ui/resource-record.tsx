@@ -98,5 +98,5 @@ function ResourceRecord<T, Id, F>({
   )
 }
 
-export { ResourceRecord }
+export { nodeOf, ResourceRecord }
 export type { RecordSection, ResourceRecordProps }

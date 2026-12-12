@@ -6,7 +6,6 @@ import { z } from "zod"
 
 import {
   createSession,
-  dataLabelsEs,
   defineResource,
   isPagePosition,
   isRecord,
@@ -18,6 +17,7 @@ import {
   type Session,
 } from "../../src/index.ts"
 import { DataLayer, useResourceFeed, useResourceList, useSession } from "../../src/react/index.ts"
+import { spanish } from "../fixtures/locales.ts"
 
 const note = z.object({ id: z.string(), owner: z.string(), text: z.string() })
 type Note = z.infer<typeof note>
@@ -67,7 +67,7 @@ function layer() {
   function wrapperFor(session: Session) {
     return function wrapper({ children }: { children: ReactNode }) {
       return (
-        <DataLayer client={client} session={session} labels={dataLabelsEs}>
+        <DataLayer locale={spanish} client={client} session={session}>
           {children}
         </DataLayer>
       )
@@ -163,8 +163,8 @@ describe("useResourceFeed", () => {
     expect(result.current.list.rows.length).toBeGreaterThan(0)
   })
 
-  test("the session's scope reads its organization and user", () => {
-    expect(sessionScope(createSession({ user: { id: 7 }, organization: "acme" }))).toEqual(["acme", "7"])
+  test("the session's scope reads its tenant and user", () => {
+    expect(sessionScope(createSession({ user: { id: 7 }, tenant: "acme" }))).toEqual(["acme", "7"])
     expect(sessionScope(createSession({ user: { email: "ana@example.com" } }))).toEqual([null, "ana@example.com"])
     expect(sessionScope(createSession({ user: null }))).toEqual([null, null])
     expect(sessionScope(undefined)).toEqual([null, null])

@@ -23,7 +23,7 @@ function ForgetBrowser() {
       title: t("forgetTitle"),
       description: t("forgetDescription"),
       confirmLabel: t("forget"),
-      destructive: true,
+      tone: "destructive",
     })
     if (!confirmed) return
     await Promise.all(["nav:favorites", "nav:recents", "nav:collapsed"].map((key) => preferences.set(key, [])))

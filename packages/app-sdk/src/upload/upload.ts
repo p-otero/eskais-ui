@@ -99,8 +99,6 @@ export type UploadCheckOptions = {
   locale?: Locale
   /** From `locale` by default. */
   labels?: UploadLabels
-  /** @deprecated Sizes format in `locale`'s code. */
-  code?: string
 }
 
 export type UploadCheck = { accepted: File[]; rejected: UploadIssue[] }
@@ -114,12 +112,6 @@ export type Upload<Ref> = {
   partition(files: readonly File[], options?: UploadCheckOptions): UploadCheck
   /** Why a prepared file is too large; `undefined` when it fits. */
   issueOf(file: Blob & { name?: string }, options?: UploadCheckOptions): UploadIssue | undefined
-  /** @deprecated Use `partition`. */
-  check(files: readonly File[], options?: UploadCheckOptions): UploadCheck
-  /** @deprecated Use `issueOf`. */
-  checkSize(file: Blob & { name?: string }, options?: UploadCheckOptions): UploadIssue | undefined
-  /** @deprecated Pass `{ signal }`. */
-  prepare(file: File, signal: AbortSignal): Promise<File>
   /** Runs `transform`, once. */
   prepare(file: File, options?: { signal?: AbortSignal | undefined }): Promise<File>
   /** Runs the transport once, without retry. */
@@ -139,8 +131,6 @@ export type Upload<Ref> = {
   remove(ref: Ref, context?: UploadRemoveContext): Promise<boolean>
   /** A queue for one field or record; `close()` it once nothing shows it. */
   open(context?: UploadQueueOptions<Ref>): UploadQueue<Ref>
-  /** @deprecated Use `open`. */
-  queue(options?: UploadQueueOptions<Ref>): UploadQueue<Ref>
 }
 
 function matches(file: { name: string; type: string }, accept: readonly string[]) {
@@ -240,7 +230,7 @@ export function defineUpload<Ref>(options: UploadOptions<Ref>): Upload<Ref> {
     concurrency: Math.max(1, options.concurrency ?? 3),
     partition(files, checking = {}) {
       const labels = labelsOf(checking)
-      const sizeCode = checking.code ?? localeOr(checking.locale).code
+      const sizeCode = localeOr(checking.locale).code
       const accepted: File[] = []
       const rejected: UploadIssue[] = []
       let held = checking.existing ?? 0
@@ -276,17 +266,14 @@ export function defineUpload<Ref>(options: UploadOptions<Ref>): Upload<Ref> {
     issueOf(file, checking = {}) {
       if (maxSize === undefined || file.size <= maxSize) return undefined
       const name = file.name ?? ""
-      const max = fileSizeText(maxSize, checking.code ?? localeOr(checking.locale).code)
+      const max = fileSizeText(maxSize, localeOr(checking.locale).code)
       const message =
         ownIssue(options.issues?.[UploadIssueCode.size], checking.locale, { file: name, max }) ??
         labelsOf(checking).issues.size(name, max)
       return { code: UploadIssueCode.size, file: name, message }
     },
-    check: (files, checking) => upload.partition(files, checking),
-    checkSize: (file, checking) => upload.issueOf(file, checking),
-    async prepare(file: File, given?: AbortSignal | { signal?: AbortSignal | undefined }) {
+    async prepare(file, { signal = new AbortController().signal } = {}) {
       if (!options.transform) return file
-      const signal = given instanceof AbortSignal ? given : (given?.signal ?? new AbortController().signal)
       return asFile(await options.transform(file, { signal }), file)
     },
     send: (file, context) => sendBy(options.transport, file, transportContext(context, options.backend)),
@@ -306,7 +293,6 @@ export function defineUpload<Ref>(options: UploadOptions<Ref>): Upload<Ref> {
     labelOf: (label, { name = "", locale } = {}) => ownIssue(options.labels?.[label], locale, { name }),
     altOf: (file, { locale } = {}) => (options.alt ? resolveText(options.alt(file), locale) : undefined),
     open: (context) => createUploadQueue(upload, context),
-    queue: (queueOptions) => createUploadQueue(upload, queueOptions),
   }
   return upload
 }

@@ -156,7 +156,7 @@ function DeleteProject() {
       trigger="Delete project"
       title="Delete Apollo?"
       description="The project, its files and its deployment history are deleted for everyone. The first attempt fails on purpose."
-      confirmLabel="Delete forever"
+      labels={{ confirm: "Delete forever" }}
       tone="destructive"
       agentConfirm="Deletes the Apollo project and its files"
       pendingAnnouncement="Deleting project"
@@ -272,6 +272,7 @@ function App() {
             <Button variant="secondary">Secondary</Button>
             <Button variant="outline">Outline</Button>
             <Button variant="ghost">Ghost</Button>
+            {/* oxlint-disable-next-line eskais/destructive-needs-confirm -- shows the variant's look; it runs nothing */}
             <Button variant="destructive">Destructive</Button>
             <Button variant="link">Link</Button>
             <Button size="sm">Small</Button>

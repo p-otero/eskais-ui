@@ -1,5 +1,6 @@
 import { isString } from "../core/guards.ts"
 import type { Text } from "../i18n/locale.ts"
+import type { ToneName } from "../resource/resource-types.ts"
 
 export const DialogKind = { confirm: "confirm", alert: "alert", prompt: "prompt" } as const
 export type DialogKind = (typeof DialogKind)[keyof typeof DialogKind]
@@ -13,8 +14,8 @@ export type DialogTexts = {
 }
 
 export type ConfirmRequest = DialogTexts & {
-  /** Red, and the confirm button carries `data-agent-confirm`, so an agent shows a person before pressing it. */
-  destructive?: boolean
+  /** `destructive`: red, and the confirm button carries `data-agent-confirm`, so an agent asks a person first. */
+  tone?: ToneName
   /** The sentence an agent shows before confirming a destructive one: its description, or its title, by default. */
   agentConfirm?: Text
   cancelLabel?: Text

@@ -59,7 +59,7 @@ type FormFieldState = {
   /** The error's text, translated. */
   error?: string
   disabled: boolean
-  pending: boolean
+  isPending: boolean
 }
 
 const FormFieldContext = createContext<FormFieldState | null>(null)
@@ -85,8 +85,10 @@ type FormFieldProps<Values extends FieldValues = FieldValues> = {
    * the label alone (`getByLabel("Email", { exact: true })`); screen readers hear the control's `required`.
    */
   required?: boolean
-  /** Words screen readers hear after the label, joining the control's name; the Form's `requiredLabel` by default. */
-  requiredLabel?: string
+  labels?: {
+    /** Words screen readers hear after the label, joining the control's name; the Form's by default. */
+    required?: string
+  }
   disabled?: boolean
   /** Messages for this field only; they win over the form's. */
   messages?: FormMessages
@@ -158,7 +160,7 @@ function FormField<Values extends FieldValues = FieldValues>({
   labelPlacement,
   reserveError,
   required: requiredProp,
-  requiredLabel,
+  labels,
   disabled,
   messages,
   bind,
@@ -193,9 +195,9 @@ function FormField<Values extends FieldValues = FieldValues>({
       invalid: Boolean(error),
       error: message,
       disabled: fieldDisabled,
-      pending: context.pending,
+      isPending: context.isPending,
     }),
-    [name, field.value, field.onChange, field.onBlur, field.ref, error, message, fieldDisabled, context.pending],
+    [name, field.value, field.onChange, field.onBlur, field.ref, error, message, fieldDisabled, context.isPending],
   )
 
   let control: ReactNode = render?.(state)
@@ -229,7 +231,7 @@ function FormField<Values extends FieldValues = FieldValues>({
     label === undefined ? null : (
       <FieldLabel>
         {label}
-        {required ? <RequiredMarker label={requiredLabel ?? context.requiredLabel} /> : null}
+        {required ? <RequiredMarker label={labels?.required ?? context.requiredLabel} /> : null}
       </FieldLabel>
     )
   return (

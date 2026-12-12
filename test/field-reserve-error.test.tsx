@@ -34,7 +34,7 @@ test("FormField passes reserveError to its Field, and the error replaces the res
       <FormField name="name" label="Name" reserveError>
         <Input />
       </FormField>
-      <FormActions submitLabel="Save" />
+      <FormActions labels={{ submit: "Save" }} />
     </Form>,
   )
   const field = document.querySelector("[data-slot=field]")!

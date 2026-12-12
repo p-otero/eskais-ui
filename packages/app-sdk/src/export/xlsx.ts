@@ -1,4 +1,5 @@
 import { isRefusal, type Refusal } from "../core/refusal.ts"
+import { xlsxMediaType } from "../files/media-type.ts"
 import type { Resource } from "../resource/resource.ts"
 import { readExportRows, type CsvColumn, type CsvExportOptions, type ExportQuery } from "./csv.ts"
 
@@ -14,8 +15,6 @@ export type XlsxExportOptions<T> = Omit<CsvExportOptions<T>, "columns"> & {
   /** At most 31 characters. Default "Sheet1". */
   sheet?: string
 }
-
-export const xlsxMediaType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 /**
  * Text cells are inline strings, never formulas. The writer loads on the first call. A `Date` is written as its

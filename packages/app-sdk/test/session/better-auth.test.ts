@@ -37,7 +37,7 @@ describe("betterAuthSession", () => {
   test("reads the user and organization, and asks the roles' access control", () => {
     const support = betterAuthSession(data("support", "org-1"), { roles })
     expect(support.user).toMatchObject({ id: "u1" })
-    expect(support.organization).toBe("org-1")
+    expect(support.tenant).toBe("org-1")
     expect(support.can(ResourceAction.list, { resource: "customers" })).toBe(true)
     expect(support.can(ResourceAction.remove, { resource: "customers" })).toEqual({
       allowed: false,
@@ -99,7 +99,7 @@ describe("betterAuthSession", () => {
     current = data("admin", "org-2")
     for (const listener of listeners) listener()
     expect(changes).toBe(1)
-    expect(session.organization).toBe("org-2")
+    expect(session.tenant).toBe("org-2")
     expect(session.can(ResourceAction.remove, { resource: "customers" })).toBe(true)
     stop?.()
     let seen: Headers | undefined

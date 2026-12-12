@@ -31,7 +31,7 @@ export function useSettings<Values>(settings: Settings<Values>): SettingsState<V
     () => ({
       values: hydrated === undefined ? settings.options.defaults : settings.read(hydrated),
       loaded: hydrated !== undefined,
-      saving: false,
+      isPending: false,
       error: undefined,
       version: undefined,
       conflict: undefined,

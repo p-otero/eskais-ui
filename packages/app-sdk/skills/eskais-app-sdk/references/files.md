@@ -131,7 +131,7 @@ export const productImport = defineImport(products, { server })
 - A number column keeps a cell that isn't a number as its text (`"n/a"`), so the server says what's wrong with it.
 - A page instead of the dialog: `readFile`, `match`, `recordsOf`, `check`, `dryRun` and `run` are the steps `ResourceImport` takes; call them from your own screen with the same import.
 
-## Export CSV and Excel
+## Export CSV, Excel and JSON
 
 `ResourcePage` and `ResourceTable` have an Export button: `exporter` is `true` (CSV, the default), `false`, or `{ formats: [FileFormat.csv, FileFormat.xlsx] }` for a menu. It writes the visible columns with their labels, for the current filter and sort.
 
@@ -165,6 +165,67 @@ export async function exportPaidOrders(signal: AbortSignal, locale: Locale) {
 
 A browser export reads at most the resource's `exportLimit` (10 000 rows by default) and refuses with your message above it. Bigger exports belong on the server: give the service an `export` method, or run a job (`references/async-and-live.md`).
 
+### `defineExport`: one definition for the button, agents and the backend
+
+When an export needs its own columns, a name, a limit, JSON, or a job past some size, declare it once and pass it to the table:
+
+```ts
+// admin/exports.ts
+import { defineExport, defineJob, ExportFormat, JobState, type ExportJobInput } from "@eskais/app-sdk"
+import { z } from "zod"
+
+import { callJson } from "./http"
+import { orders } from "./resources"
+
+const exportStatus = z.union([
+  z.object({ state: z.enum([JobState.queued, JobState.running]) }),
+  z.object({ state: z.literal(JobState.done), result: z.object({ rows: z.number() }), download: z.string() }),
+  z.object({ state: z.literal(JobState.failed), message: z.string().optional() }),
+])
+
+const exportJob = defineJob<ExportJobInput<Record<string, unknown>>, { rows: number }>({
+  id: "orders.export",
+  start: (input, { signal }) =>
+    callJson(z.object({ id: z.string() }), "/api/jobs/export", {
+      method: "POST",
+      body: JSON.stringify(input),
+      headers: { "content-type": "application/json" },
+      signal,
+    }),
+  status: (id, { signal }) => callJson(exportStatus, `/api/jobs/export/${id}`, { signal }),
+})
+
+export const ordersExport = defineExport(orders, {
+  formats: [ExportFormat.csv, ExportFormat.xlsx, ExportFormat.json],
+  columns: [
+    { key: "number" },
+    { key: "total", value: (row) => row.total },
+    { key: "status", requires: "orders.audit" },
+  ],
+  limit: 50_000,
+  background: { job: exportJob, over: 5_000 },
+})
+```
+
+```tsx
+// admin/orders-list.tsx
+"use client"
+
+import { ResourceTable } from "@/components/ui/resource-table"
+
+import { ordersExport } from "./exports"
+import { orders } from "./resources"
+
+export function OrdersList() {
+  return <ResourceTable resource={orders} exporter={ordersExport} />
+}
+```
+
+- It exports the view the list shows: filter, search, sort and scope. Headers come from the catalogs in the person's language; a column whose `requires` the session lacks is left out.
+- It refuses with why before reading anything: `can` refuses `export`, the format isn't offered, or the count is over `limit`. Over `background.over` rows (2 000 by default) it starts the job instead, and `NavJobs` shows its progress and Download.
+- `defineExport({ server: true })` makes the button download from the backend instead of building the file in the browser: `restService` builds `GET /api/orders?export=csv&columns=number,total` with the list's filter, search and sort, and the OpenAPI contract (`app-sdk openapi`) tells the backend team to answer it with the file, under the same session, tenant scope and permissions as the list.
+- Agents call `export({ format, filter, search, sort, columns })` on the records group; it returns `{ url, filename, mediaType, rows, content }` (`content` for CSV and JSON) or `{ job }`.
+
 ## Uploads: `defineUpload`
 
 A field holds the stored file's reference (a URL or an id), never its bytes. `defineUpload` says what a field accepts and how each file reaches storage.
@@ -193,7 +254,7 @@ export const invoicePdf = defineUpload<string>({
 })
 ```
 
-Pick the transport by where the file goes. Each factory returns `{ kind, send, remove? }`, the one contract every transport keeps; a literal `{ kind: UploadTransportKind.raw, … }` still works.
+Pick the transport by where the file goes. Each factory returns `{ kind, send, remove? }`, the one contract every transport keeps; a literal `{ kind: UploadTransportKind.raw, … }` works too.
 
 | Where the file goes                                                | Transport                                                  |
 | ------------------------------------------------------------------ | ---------------------------------------------------------- |
@@ -290,7 +351,7 @@ Files a form sent and never saved stay in storage unless something deletes them.
 
 A file field without `upload` holds the `File` itself, and `restService` refuses to put it in a JSON body (a validation error on the field). For a backend that takes the record and its files in one request (Spring's `@RequestPart` DTO plus a `MultipartFile`), give the service `body: BodyEncoding.multipart`: the record goes as a JSON part (`data`, or `dataPart`) and each file under its field's key.
 
-`useUpload(upload, { existing, onSuccess })` gives a component the queue (`add`, `cancel`, `retry`, `remove`, `items`) for a UI of your own; without React, `upload.open(options)` is the queue and `close()` ends it. Hold the idle timeout while files send with `useIdleHold("upload", { enabled: busy })` (see `references/session-and-app-state.md`).
+`useUpload(upload, { existing, onSuccess })` gives a component the queue (`add`, `cancel`, `retry`, `remove`, `items`, `isPending`) for a UI of your own; without React, `upload.open(options)` is the queue and `close()` ends it. Hold the idle timeout while files send with `useIdleHold("upload", { enabled: isPending })` (see `references/session-and-app-state.md`).
 
 ### An image `PUT` that answers with the record
 

@@ -2,6 +2,9 @@ import { describe, expect, test } from "vitest"
 
 import {
   ActionTargetKind,
+  defineQueryCodec,
+  hashRouter,
+  SortSyntax,
   AppActionRefusedError,
   defineView,
   localViews,
@@ -52,6 +55,45 @@ describe("defineView", () => {
     detach()
     view.setPage(4)
     expect(router.location().search).toBe("?status=active")
+  })
+
+  test("url builds the address of a filtered, sorted page that opens on the same state", () => {
+    const view = defineView(backoffice().customers, { size: 50 })
+    view.setSearch("current state stays out")
+    const state = {
+      filter: { status: CustomerStatus.blocked },
+      sort: [{ field: "email", direction: SortDirection.desc }],
+      page: 3,
+    }
+    const url = view.url(state)
+    expect(url).toBe("/customers?sort=email.desc&page=3&status=blocked")
+    expect(view.url()).toBe("/customers")
+    const opened = defineView(backoffice().customers, { size: 50, search: url.slice(url.indexOf("?")) })
+    expect(opened.getState()).toMatchObject({ ...state, search: "", size: 50 })
+  })
+
+  test("url uses the view's codec and prefix, keeps other params and goes through the router's href", () => {
+    const codec = defineQueryCodec({ sort: { syntax: SortSyntax.signed } })
+    const view = defineView(backoffice().customers, { codec, urlPrefix: "c." })
+    const sort = [{ field: "email", direction: SortDirection.desc }]
+    const url = view.url({ sort, search: "ana" }, { path: "/admin/customers", search: "?tab=x&c.page=9" })
+    expect(url).toBe("/admin/customers?tab=x&c.q=ana&c.sort=-email")
+    const router = memoryRouter(url)
+    const opened = defineView(backoffice().customers, { codec, urlPrefix: "c." })
+    opened.attach({ router })
+    expect(opened.getState()).toMatchObject({ sort, search: "ana", page: 1 })
+    const hash = hashRouter()
+    expect(view.url({ page: 2 }, { router: hash })).toBe("#/customers?c.page=2")
+  })
+
+  test("url refuses an unknown filter or scope and a page below 1, with the tag", () => {
+    const view = defineView(backoffice().customers)
+    expect(() => view.url({ filter: { colour: "red" } })).toThrow(AppActionRefusedError)
+    expect(() => view.url({ filter: { colour: "red" } })).toThrow(
+      'url isn\'t available: no filter named "colour". [unavailable:url]',
+    )
+    expect(() => view.url({ scope: "vip" })).toThrow('no scope named "vip"')
+    expect(() => view.url({ page: 0 })).toThrow("pages start at 1")
   })
 
   test("two views on one page keep their params apart with a prefix", () => {
@@ -151,7 +193,7 @@ describe("defineView", () => {
     view.setColumns(undefined)
     expect(view.views.modified()).toBe(false)
     expect((await view.views.rename(saved.id, "Bloqueadas", context())).label).toBe("Bloqueadas")
-    expect(view.views.checkSaved("es")).toEqual({ allowed: false, reason: '"es" is a preset from the code' })
+    expect(view.views.checkSaved("es")).toEqual({ allowed: false, reason: '"es" is one of the app\'s own views' })
     expect(view.views.checkSaved("x")).toEqual({ allowed: false, reason: 'no view named "x"' })
     const other = await view.views.save("Otra", context())
     await view.views.setDefault(saved.id, context())
@@ -205,10 +247,10 @@ describe("defineView", () => {
   })
 })
 
-test("attach still takes a router alone, and without a router keeps the URL as it is", () => {
+test("attach without a router keeps the URL as it is", () => {
   const router = memoryRouter("/customers?status=blocked")
   const view = defineView(backoffice().customers)
-  const detach = view.attach(router)
+  const detach = view.attach({ router })
   expect(view.getState().filter).toEqual({ status: CustomerStatus.blocked })
   detach()
   const other = defineView(backoffice().customers)
@@ -222,12 +264,12 @@ describe("saved views' run options", () => {
     const view = defineView(backoffice().customers, { store })
     const saved = await view.views.save("Mine", { isDefault: true })
     expect(saved).toMatchObject({ label: "Mine", isDefault: true })
-    const legacy = await view.views.save("Shared", context(), { shared: true })
-    expect(legacy).toMatchObject({ label: "Shared", shared: true })
+    const other = await view.views.save("Shared", { shared: true })
+    expect(other).toMatchObject({ label: "Shared", shared: true })
     expect(await view.views.load()).toHaveLength(2)
     await view.views.rename(saved.id, "Renamed")
-    await view.views.setDefault(legacy.id)
-    expect(view.views.defaultView()?.id).toBe(legacy.id)
+    await view.views.setDefault(other.id)
+    expect(view.views.defaultView()?.id).toBe(other.id)
     for (const call of [
       () => view.views.update("nope"),
       () => view.views.rename("nope", "x"),
@@ -236,8 +278,8 @@ describe("saved views' run options", () => {
       // oxlint-disable-next-line no-await-in-loop -- each call is checked on its own
       await expect(call()).rejects.toBeInstanceOf(AppActionRefusedError)
     }
-    await expect(view.views.update("nope")).rejects.toThrow('there is no saved view named "nope". [unavailable:update]')
+    await expect(view.views.update("nope")).rejects.toThrow('no view named "nope". [unavailable:update]')
     await view.views.remove(saved.id)
-    expect(view.views.list().map((entry) => entry.id)).toEqual([legacy.id])
+    expect(view.views.list().map((entry) => entry.id)).toEqual([other.id])
   })
 })

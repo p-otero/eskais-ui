@@ -86,7 +86,7 @@ function OptionsControl({
             onValueChange(next ?? undefined)
           }}
           placeholder={field.allLabel ?? labels.any}
-          clearable={field.allLabel ?? labels.any}
+          emptyOption={field.allLabel ?? labels.any}
         />
       </Field>
     )
@@ -129,10 +129,7 @@ function BooleanControl({
   if (field.kind !== "boolean") return null
   if (field.checkbox === true)
     return (
-      <Label
-        data-slot="filter-field"
-        className={cn("flex items-center gap-items pointer-coarse:min-h-(--control-height-touch)", className)}
-      >
+      <Label className={cn("flex items-center gap-items pointer-coarse:min-h-(--control-height-touch)", className)}>
         <Checkbox
           checked={value === true}
           onCheckedChange={(checked) => {
@@ -158,7 +155,7 @@ function BooleanControl({
           onValueChange(next === null ? undefined : next === "true")
         }}
         placeholder={field.allLabel ?? labels.any}
-        clearable={field.allLabel ?? labels.any}
+        emptyOption={field.allLabel ?? labels.any}
       />
     </Field>
   )

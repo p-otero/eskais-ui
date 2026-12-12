@@ -203,10 +203,10 @@ test("items without filter still filter in the browser, by label and keywords", 
   expect(dialog.querySelector("[data-slot=command-status]")).toBeNull()
 })
 
-// Workaround: UI SDK 0.1.0-beta.5 offers agents setValue, setQuery and setPages on a Command, not running one.
-test("agents open quick open, search the server through setQuery and highlight a result", async () => {
+test("agents open quick open, search the server through setQuery, highlight a result and open it", async () => {
   const { source, requests } = bodySearch()
-  render(<Workspace quickOpen={<DocumentQuickOpen source={source} getItem={toItem} onOpen={vi.fn()} debounce={0} />} />)
+  const onOpen = vi.fn()
+  render(<Workspace quickOpen={<DocumentQuickOpen source={source} getItem={toItem} onOpen={onOpen} debounce={0} />} />)
   const agent = createAgent({ allow: () => true })
   const press = await agent.act({ steps: [{ ref: "Quick open", action: "press" }] })
   expect(press.ok, press.error?.message).toBe(true)
@@ -221,4 +221,7 @@ test("agents open quick open, search the server through setQuery and highlight a
   const chosen = await agent.act({ steps: [{ ref: command!.ref, action: "setValue", args: ["Budget"] }] })
   expect(chosen.ok, chosen.error?.message).toBe(true)
   expect(within(dialog).getByRole("option", { name: "Budget" }).dataset.highlighted).toBe("")
+  const opened = await agent.act({ steps: [{ ref: command!.ref, action: "run", args: ["Budget"] }] })
+  expect(opened.ok, opened.error?.message).toBe(true)
+  await waitFor(() => expect(onOpen).toHaveBeenCalledWith("budget"))
 })

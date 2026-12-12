@@ -6,6 +6,7 @@ import {
   LiveStatus,
   NotificationAct,
   NotificationBox,
+  refusalReason,
   SnoozePreset,
   unavailableError,
   type Notification,
@@ -25,7 +26,7 @@ import {
   navNotifications,
   type NavNotificationsHandle,
 } from "@/components/ui/nav-notifications-primitive"
-import { NotificationList, pressed, presets, RemoveAllButton } from "@/components/ui/nav-notifications-parts"
+import { isBox, NotificationList, presets, pressed, RemoveAllButton } from "@/components/ui/nav-notifications-parts"
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover"
 import { runActionNow } from "@/components/ui/resource-actions"
 import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
@@ -64,9 +65,6 @@ type NavNotificationsProps<Kind extends string> = {
 
 const BADGE_LIMIT = 99
 
-const isBox = (value: unknown): value is NotificationBox =>
-  value === NotificationBox.inbox || value === NotificationBox.archived
-
 const isPreset = (value: unknown): value is SnoozePreset => presets.some((preset) => preset === value)
 
 function toastFor<Kind extends string>(notifications: Notifications<Kind>, notification: Notification<Kind>) {
@@ -98,9 +96,10 @@ function useAgentHandle<Kind extends string>(
   const kindAction = (notification: Notification<Kind>, wanted: unknown) =>
     notifications
       .actionsFor(notification)
-      .find((action) => action.id === wanted || action.in(layer.i18n).labelFor(undefined) === wanted)
+      .find((action) => action.id === wanted || action.in(layer.locale).labelFor(undefined) === wanted)
 
   return {
+    refusal: layer.labels.refusal,
     items: () =>
       shown.map((row) => {
         const title = notifications.title(row)
@@ -113,13 +112,13 @@ function useAgentHandle<Kind extends string>(
       if (action === NotificationAgentAction.markAllRead) return undefined
       if (action === NotificationAgentAction.mute) {
         const allowed = notifications.checkMute(String(wanted))
-        return allowed === true ? undefined : allowed.reason
+        return refusalReason(allowed)
       }
       const notification = find(wanted)
       if (!notification) return missing(wanted)
       if (action === NotificationAgentAction.open) {
         const allowed = inbox.checkOpen(notification)
-        return allowed === true ? undefined : allowed.reason
+        return refusalReason(allowed)
       }
       const act =
         action === NotificationAgentAction.archive || action === NotificationAgentAction.snooze ? action : undefined
@@ -224,7 +223,6 @@ function NavNotifications<Kind extends string>({
           variant="ghost"
           size="icon"
           aria-label={name}
-          data-slot="nav-notifications-trigger"
           data-unseen={unseen > 0 ? "" : undefined}
           className={cn("relative", className)}
         >
@@ -239,10 +237,7 @@ function NavNotifications<Kind extends string>({
             </span>
           )}
         </PopoverTrigger>
-        <PopoverContent
-          data-slot="nav-notifications"
-          className="flex w-96 max-w-(--available-width) flex-col gap-items"
-        >
+        <PopoverContent className="flex w-96 max-w-(--available-width) flex-col gap-items">
           <div className="flex items-center justify-between gap-items">
             <PopoverTitle>{definition.label}</PopoverTitle>
             <div className="flex items-center gap-inline">
@@ -307,12 +302,7 @@ function NavNotifications<Kind extends string>({
           )}
         </PopoverContent>
       </Popover>
-      <NotificationsRoot
-        handle={handle}
-        aria-label={definition.label}
-        data-slot="nav-notifications-agent"
-        className="sr-only"
-      />
+      <NotificationsRoot handle={handle} aria-label={definition.label} className="sr-only" />
     </>
   )
 }

@@ -42,7 +42,7 @@ test("CodeMirror scrolls inside the editor's ScrollArea, whose scrollbars agents
   const scrollbars = viewport.parentElement!.querySelectorAll("[data-slot=scroll-area-scrollbar]")
   expect([...scrollbars].map((bar) => bar.getAttribute("data-orientation"))).toEqual(["vertical", "horizontal"])
   for (const bar of scrollbars) expect(bar.hasAttribute("data-agent-hidden")).toBe(true)
-  expect(viewport.hasAttribute("tabindex")).toBe(false)
+  expect(viewport.getAttribute("tabindex")).toBe("-1")
 })
 
 function Controlled(props: Partial<MarkdownEditorProps> & { initial: string; onValue?: (value: string) => void }) {
@@ -123,7 +123,9 @@ test("an agent reads and edits the document, and replacing all of it needs a per
   await settle()
 
   const refused = createAgent()
-  const entries = refused.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const entries = refused
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const editor = entries.find((entry) => entry.component === "markdown-editor")
   expect(editor?.label).toBe("Release notes")

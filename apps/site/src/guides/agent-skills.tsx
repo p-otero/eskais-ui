@@ -23,8 +23,10 @@ const layout = `.agents/skills/
   eskais-app-sdk/
     SKILL.md                         # screens over data: resources, actions, nav, permissions
     references/
+      react.md                       # the React app around the screens: router, sign-in, proxy
+      backend-contract.md            # app-sdk openapi: what any backend implements
       data-and-services.md           # resources, services, relations, views, data hooks
-      nextjs.md                      # App Router: handlers, the catch-all page, providers
+      nextjs.md                      # the Next.js adapter: the catch-all page, providers, handlers
       …                              # actions, permissions, forms, files, jobs, sessions, i18n
   eskais-perf/
     SKILL.md
@@ -107,9 +109,9 @@ export default function AgentSkills() {
             <>
               Screens over data with <A to="/docs/app-sdk">App SDK</A>: an admin or back office, CRUD, tables with
               filters, permissions, imports and exports, uploads, wizards, settings, jobs, live data and the idle
-              timeout, on Next.js, TanStack Router or a plain SPA. Its description makes an agent load it for those
-              tasks even when nobody names App SDK. Every App SDK block installs it, and the npm package carries the
-              same files in <Code>skills/eskais-app-sdk</Code>.
+              timeout, in any React app (Vite, TanStack Router) or Next.js, over any backend. Its description makes an
+              agent load it for those tasks even when nobody names App SDK. Every App SDK block installs it, and the npm
+              package carries the same files in <Code>skills/eskais-app-sdk</Code>.
             </>,
             <Code key="i">--skill eskais-app-sdk</Code>,
             <Code key="l">.agents/skills/eskais-app-sdk/</Code>,

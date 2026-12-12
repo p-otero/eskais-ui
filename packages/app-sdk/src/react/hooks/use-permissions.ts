@@ -31,7 +31,7 @@ export function usePermissionSession<Ops extends Operations, Claims, User>(
   payload: SessionPayload<User, Claims> | null,
   locale?: Locale,
 ): PermissionSession<User, Claims> | undefined {
-  const words = locale ?? use(LocaleContext)?.i18n
+  const words = locale ?? use(LocaleContext)?.locale
   return useMemo(
     () => (payload === null ? undefined : permissions.session({ ...payload, locale: words })),
     [permissions, payload, words],

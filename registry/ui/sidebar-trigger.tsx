@@ -5,6 +5,7 @@ import { PanelLeftIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import type { SidebarController } from "@/components/ui/sidebar-primitive"
+import { narrowQuery as defaultNarrowQuery, useMediaQuery } from "@/components/ui/use-media-query"
 import { cn } from "@/lib/utils"
 
 type SidebarLabels = {
@@ -22,28 +23,6 @@ const sidebarLabels: SidebarLabels = {
   toggle: "Toggle sidebar",
   open: "Open navigation",
   close: "Close navigation",
-}
-
-const defaultNarrowQuery = "(max-width: 767px)"
-
-function subscribeTo(query: string) {
-  return (notify: () => void) => {
-    if (typeof matchMedia !== "function") return () => {}
-    const list = matchMedia(query)
-    list.addEventListener("change", notify)
-    return () => {
-      list.removeEventListener("change", notify)
-    }
-  }
-}
-
-function useNarrow(query: string) {
-  const subscribe = useMemo(() => subscribeTo(query), [query])
-  return useSyncExternalStore(
-    subscribe,
-    () => typeof matchMedia === "function" && matchMedia(query).matches,
-    () => false,
-  )
 }
 
 type DrawerState = { open: boolean; listeners: Set<() => void> }
@@ -130,7 +109,7 @@ function SidebarTrigger({
   ...props
 }: SidebarTriggerProps) {
   const labels = { ...sidebarLabels, ...labelOverrides }
-  const narrow = useNarrow(narrowQuery)
+  const narrow = useMediaQuery(narrowQuery)
   const drawerOpen = useSidebarDrawerOpen(controller)
   if (narrow) {
     return (
@@ -170,8 +149,5 @@ function SidebarTrigger({
   )
 }
 
-/** @deprecated Import `PanelLeftIcon` from `lucide-react`. */
-export const PanelIcon = PanelLeftIcon
-
-export { defaultNarrowQuery, setSidebarDrawerOpen, SidebarTrigger, sidebarLabels, useNarrow, useSidebarDrawerOpen }
+export { defaultNarrowQuery, setSidebarDrawerOpen, SidebarTrigger, sidebarLabels, useSidebarDrawerOpen }
 export type { SidebarLabels, SidebarTriggerProps }

@@ -22,19 +22,19 @@ type NativeSelectProps = Omit<
   Pick<NativeSelectOptions, "value" | "defaultValue" | "onValueChange"> & {
     /** The same shape as Select's `options`; a description has no place in a native list and is left out. */
     options: NativeSelectOptionList
-    /** Shows while nothing is chosen; it can't be chosen again once something is, unless `clearable` is set. */
+    /** Shows while nothing is chosen; it can't be chosen again once something is, unless `emptyOption` is set. */
     placeholder?: string
     /** The label of a first choice that sets the value to `null`, like "No team". */
-    clearable?: string
+    emptyOption?: string
   }
 
 const isGroup = (option: NativeSelectOption | NativeSelectOptionGroup): option is NativeSelectOptionGroup =>
   "options" in option
 
-function agentItems(options: NativeSelectOptionList, clearable?: string): NativeSelectItem[] {
+function agentItems(options: NativeSelectOptionList, emptyOption?: string): NativeSelectItem[] {
   const items = options.flatMap((option) => (isGroup(option) ? option.options : [option]))
   return [
-    ...(clearable === undefined ? [] : [{ value: "", label: clearable }]),
+    ...(emptyOption === undefined ? [] : [{ value: "", label: emptyOption }]),
     ...items.filter((item) => !item.disabled).map(({ value, label }) => ({ value, label })),
   ]
 }
@@ -51,7 +51,7 @@ function renderOption(option: NativeSelectOption) {
 function NativeSelect({
   options,
   placeholder,
-  clearable,
+  emptyOption,
   value,
   defaultValue,
   onValueChange,
@@ -77,17 +77,17 @@ function NativeSelect({
     <div data-slot="native-select-wrapper" className="relative w-full min-w-0">
       <NativeSelectRoot
         {...merged}
-        items={agentItems(options, clearable)}
+        items={agentItems(options, emptyOption)}
         value={value}
         defaultValue={defaultValue}
         onValueChange={onValueChange}
       >
-        {clearable === undefined ? (
+        {emptyOption === undefined ? (
           <option value="" disabled={placeholder !== undefined} hidden={placeholder === undefined}>
             {placeholder}
           </option>
         ) : (
-          <option value="">{clearable}</option>
+          <option value="">{emptyOption}</option>
         )}
         {options.map((option) =>
           isGroup(option) ? (

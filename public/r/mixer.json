@@ -4,8 +4,8 @@
   "title": "Mixer",
   "description": "A mixing desk that splits a total between channels: moving one fader moves the unlocked others in proportion, so the channels always sum to the total, and a locked channel stays put. Each fader is UI SDK's vertical slider with an LED meter, each lock a UI SDK toggle, with setChannel, setAll and lock for agents.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "lucide-react"
   ],
   "registryDependencies": [

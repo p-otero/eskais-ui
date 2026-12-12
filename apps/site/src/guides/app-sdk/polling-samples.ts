@@ -2,7 +2,7 @@ export const countPollCode = `import { useResourceCount } from "@eskais/app-sdk/
 
 // tickets.service.count calls GET /api/tickets/new-count?since=…
 export function NewTickets({ since, onShow }: { since: string; onShow: () => void }) {
-  const fresh = useResourceCount(tickets, { createdAfter: since }, { refetchInterval: 5_000 })
+  const fresh = useResourceCount(tickets, { createdAfter: since }, { refresh: { interval: 5_000 } })
   if (!fresh.count) return null
   return (
     <Button variant="secondary" onClick={onShow}>

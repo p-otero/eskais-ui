@@ -215,7 +215,7 @@ export function OrderStatusPanel({ order }: { order: Order }) {
 - Without `run`, a transition writes `{ [field]: to }` with the row's version, idempotently and optimistically. `input` opens a dialog first (fields labelled `resources.<key>.fields.<name>`), and a destructive `confirm` makes the button, the dialog and the agent carry `data-agent-confirm`.
 - `orderWorkflow.move` (`orders.setStatus`) takes `{ to, ...input }` and runs whichever allowed transition reaches `to`. Agents and boards use it; `checkMove(row, to, { session })` answers a board's `accepts`.
 - Without `transitions` the workflow is free: any state goes to any other, as in a task board.
-- `useWorkflow(workflow, row)` gives `{ state, label, tone, transitions, run }` for a screen of your own; `ResourceStatus` is the block (`transitions={StatusTransitions.menu}`, or `buttons` and `none`).
+- `useWorkflow(workflow, row)` gives `{ state, label, tone, steps, run }` for a screen of your own; `ResourceStatus` is the block (`transitions={StatusTransitions.menu}`, or `buttons` and `none`).
 - To list the transitions on the resource itself (`actions: () => orderWorkflow.all()`), declare the workflow in the resource's module, after it: the two refer to each other.
 
 ## Running an action from your own component
@@ -239,7 +239,7 @@ export function MarkPaidMenuItem({ order }: { order: Order }) {
   const markPaid = useAction(markOrderPaid, { kind: ActionTargetKind.row, row: order })
   return (
     <DropdownMenuItem
-      disabled={markPaid.allowed !== true || markPaid.pending}
+      disabled={markPaid.allowed !== true || markPaid.isPending}
       title={isRefusal(markPaid.allowed) ? markPaid.allowed.reason : undefined}
       onClick={() => void markPaid.run().catch(() => undefined)}
     >
@@ -433,7 +433,7 @@ export async function reprice(order: Order, total: number, context: CallContext)
 
 ## Agents
 
-An action an agent calls that can't run throws an `AppActionRefusedError` with the reason, so the agent's step fails saying why. It never returns `false` silently. A block's agent tool:
+An action an agent calls that can't run throws an `AppActionRefusedError` with the reason, so the agent's step fails saying why. It never returns `false` silently. The sentence around the reason is the catalog's `refusal` group in the app's language (`refusal.unavailable`: "{action} no está disponible: {reason}." in `es`), and the error holds the parts in fields, `error.refusal` as `{ action, code, reason }`. Your own `unavailableError(action, why)` and `refusedError(action, why)` word the same way; pass the layer's `labels.refusal` last to follow labels the `DataLayer` overrides. A block's agent tool:
 
 - runs an action through the group named by its id: `run({ target: { id } | { ids } | "selection", input })`;
 - asks a person first when the action carries `data-agent-confirm`.

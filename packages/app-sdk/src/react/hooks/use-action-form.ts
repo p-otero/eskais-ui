@@ -24,7 +24,7 @@ import { isRecord } from "../../core/guards.ts"
 import { useDataLayer } from "../data-layer.tsx"
 import { runAction } from "./use-action.ts"
 
-export type ActionFormOptions<R> = {
+export type UseActionFormOptions<R> = {
   /** An answer that isn't done keeps the form open with its message: a bulk result with failures by default. */
   partial?: (answer: ActionAnswer<R>) => PartialAnswer | undefined
   /** A field's label for `{field}` in a code's message. */
@@ -47,7 +47,7 @@ export type ActionFormState<R> = {
   allowed: Allowed
   /** The input's fields, in the app's language: the schema's with the action's `fields` over them. */
   fields: ResolvedField<Record<string, unknown>>[]
-  pending: boolean
+  isPending: boolean
   /** The last failure's field errors, worded by code, by form path. */
   fieldErrors: Record<string, string>
   /** The last failure's sentence for what isn't on a field. */
@@ -102,11 +102,11 @@ function bulkPartial<R>(
 export function useActionForm<T, I, R>(
   given: Action<T, I, R>,
   target?: ActionTarget<T>,
-  options: ActionFormOptions<R> = {},
+  options: UseActionFormOptions<R> = {},
 ): ActionFormState<R> {
   const layer = useDataLayer()
-  const { errors, i18n, labels } = layer
-  const action = given.in(i18n)
+  const { errors, locale, labels } = layer
+  const action = given.in(locale)
   const client = useQueryClient()
   const { session } = layer
   const [pending, setPending] = useState(false)
@@ -122,11 +122,11 @@ export function useActionForm<T, I, R>(
   const settle = useCallback(
     (answer: ActionAnswer<R>): ActionFormSubmit<R> | undefined => {
       const found =
-        partial?.(answer) ?? bulkPartial(answer, (done, failed) => labels.bulkResult(done, failed, i18n?.code))
+        partial?.(answer) ?? bulkPartial(answer, (done, failed) => labels.bulkResult(done, failed, locale?.code))
       if (!found) return undefined
       const worded = {
-        message: resolveText(found.message, i18n),
-        retryLabel: found.retry === undefined ? undefined : resolveText(found.retry.label, i18n),
+        message: resolveText(found.message, locale),
+        retryLabel: found.retry === undefined ? undefined : resolveText(found.retry.label, locale),
       }
       setShown({
         ...blank,
@@ -137,7 +137,7 @@ export function useActionForm<T, I, R>(
       })
       return { outcome: FormOutcome.partial, result: answer.result, partial: worded }
     },
-    [i18n, labels, partial],
+    [locale, labels, partial],
   )
 
   const submit = useCallback(
@@ -149,7 +149,7 @@ export function useActionForm<T, I, R>(
         setShown({ ...blank, errors: texts, error })
         return { outcome: FormOutcome.failed, error, ...texts }
       }
-      const checked = checkFields(fields, input, i18n)
+      const checked = checkFields(fields, input, locale)
       if (Object.keys(checked).length > 0) {
         const error = {
           ...serviceError(ServiceErrorKind.validation, Object.values(checked).join(" ")),
@@ -162,7 +162,7 @@ export function useActionForm<T, I, R>(
       setShown(blank)
       setPending(true)
       const sent = isRecord(input) ? withoutTransient(fields, input) : input
-      const answer = await runAction(client, action, fixed, sent, { session, errors }).then(
+      const answer = await runAction(client, action, fixed, sent, layer).then(
         (result): ActionAnswer<R> => ({ result }),
         (failure: unknown): ActionAnswer<R> => ({ error: errors.classify(failure) }),
       )
@@ -171,7 +171,7 @@ export function useActionForm<T, I, R>(
       if (held) return held
       if (answer.error !== undefined) {
         const error = answer.error
-        const texts = formErrorTexts(error, errors, { locale: i18n, label, values, resource, fallback: labels.errors })
+        const texts = formErrorTexts(error, errors, { locale, label, values, resource, fallback: labels.errors })
         setShown({ ...blank, errors: texts, error })
         return { outcome: FormOutcome.failed, error, ...texts }
       }
@@ -189,12 +189,12 @@ export function useActionForm<T, I, R>(
       errors,
       fields,
       fixed,
-      i18n,
+      locale,
       label,
       labels.errors,
+      layer,
       onSuccess,
       resource,
-      session,
       settle,
       values,
       setPending,
@@ -214,7 +214,7 @@ export function useActionForm<T, I, R>(
   return {
     allowed,
     fields,
-    pending,
+    isPending: pending,
     fieldErrors: shown.errors?.fields ?? {},
     rootError: shown.errors?.root,
     error: shown.error,

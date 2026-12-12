@@ -17,7 +17,8 @@ let approve = false
 const agent = createAgent({ allow: (step) => !step.confirm || approve })
 const tick = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
 const user = () => userEvent.setup({ delay: null, pointerEventsCheck: 0 })
-const onPage = () => agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+const onPage = () =>
+  agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
 const cardOf = (id: string) => document.querySelector<HTMLElement>(`[data-slot="task-card"][data-task-id="${id}"]`)
 const detail = () => document.querySelector<HTMLElement>("[data-task-detail], [data-slot='task-detail-panel']")
 const visibleIds = () =>
@@ -145,7 +146,7 @@ describe("cards", () => {
 
 describe("detail", () => {
   test("the main column shows the attachment strip and the side column the stage track", async () => {
-    renderBoard({ defaultSelectedTaskId: "T-014" })
+    renderBoard({ defaultSelected: "T-014" })
     await tick()
     const strip = screen.getByRole("group", { name: "Attachments of T-014" })
     expect(within(strip).getByRole("button", { name: "Open search-results.png" })).toBeTruthy()
@@ -160,7 +161,7 @@ describe("detail", () => {
   })
 
   test("an image opens in the lightbox", async () => {
-    renderBoard({ defaultSelectedTaskId: "T-014" })
+    renderBoard({ defaultSelected: "T-014" })
     await tick()
     await user().click(screen.getByRole("button", { name: "Open index-status.png" }))
     expect(await screen.findByRole("dialog", { name: /index-status.png|Image viewer/ })).toBeTruthy()
@@ -168,7 +169,7 @@ describe("detail", () => {
 
   test("renderAttachments and renderLocation still replace them", async () => {
     renderBoard({
-      defaultSelectedTaskId: "T-014",
+      defaultSelected: "T-014",
       renderAttachments: (task) => <p>custom files of {task.id}</p>,
       renderLocation: () => <p>custom place</p>,
     })
@@ -180,7 +181,7 @@ describe("detail", () => {
   })
 
   test("Spanish labels reach the strip, the lightbox and the track", async () => {
-    renderBoard({ defaultSelectedTaskId: "T-014", labels: agentTaskBoardLabelsEs })
+    renderBoard({ defaultSelected: "T-014", labels: agentTaskBoardLabelsEs })
     await tick()
     expect(screen.getByRole("group", { name: "Adjuntos de T-014" })).toBeTruthy()
     expect(screen.getByRole("list", { name: "Etapa de T-014" })).toBeTruthy()

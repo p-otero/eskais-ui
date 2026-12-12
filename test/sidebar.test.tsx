@@ -170,7 +170,9 @@ test("compact group knobs mark the root, and a length sets the token for every g
 test("an agent collapses and expands the sidebar by name", async () => {
   render(<Main />)
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }
@@ -181,7 +183,9 @@ test("an agent collapses and expands the sidebar by name", async () => {
   const collapsed = await act(() => agent.act({ steps: [{ ref: "Main", action: "collapse" }] }))
   expect(collapsed.ok, collapsed.error?.message).toBe(true)
   expect(screen.getByRole("navigation", { name: "Main" }).hasAttribute("data-collapsed")).toBe(true)
-  for (const rail of agent.snapshot().filter((candidate) => !candidate.offPage && candidate.component !== "more")) {
+  for (const rail of agent
+    .snapshot()
+    .filter((candidate) => !candidate.offPage && candidate.component !== "more" && candidate.component !== "closed")) {
     expect(rail.label, `${rail.component} ${rail.ref} has no name`).toBeTruthy()
   }
   const expanded = await act(() => agent.act({ steps: [{ ref: "Main", action: "expand" }] }))
@@ -270,7 +274,9 @@ test("in the icon rail a collapsible group shows its items", async () => {
 test("an agent opens and closes a collapsible group by its label", async () => {
   render(<Docs />)
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }

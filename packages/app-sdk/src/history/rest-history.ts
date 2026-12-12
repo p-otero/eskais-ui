@@ -29,6 +29,7 @@ export function restHistory<T = unknown, Id = unknown>(options: RestHistoryOptio
   const feed = restFeed(options)
   return {
     cursor: feed.cursor,
+    wire: { url: options.url, options },
     ...(options.ignore === undefined ? {} : { ignore: options.ignore }),
     async list(id, query, context) {
       const page = read(await feed.get(options.url(id), query, context))

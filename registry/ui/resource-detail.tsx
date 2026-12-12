@@ -2,11 +2,12 @@
 
 import {
   ActionScope,
-  ActionTargetKind,
   actionsOf,
+  ActionTargetKind,
   ColumnKind,
   FormStage,
   permitted,
+  refusalReason,
   RelationKind,
   ResourceAction,
   ResourceTab,
@@ -17,16 +18,7 @@ import {
   type Resource,
 } from "@eskais/app-sdk"
 import { useResource, useResourceLayer, useResourceMutations } from "@eskais/app-sdk/react"
-import {
-  isValidElement,
-  lazy,
-  Suspense,
-  useCallback,
-  useState,
-  useSyncExternalStore,
-  type ComponentType,
-  type ReactNode,
-} from "react"
+import { lazy, Suspense, useCallback, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
@@ -34,13 +26,14 @@ import { DescriptionDetails, DescriptionItem, DescriptionList, DescriptionTerm }
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { LoadingState } from "@/components/ui/loading-state"
 import { PageHeader } from "@/components/ui/page-header"
-import { ResourceActionAgent, ResourceActionButton, type AnyAction } from "@/components/ui/resource-actions"
+import { ResourceActionAgent } from "@/components/ui/resource-action-agent"
+import { ResourceActionButton, type AnyAction } from "@/components/ui/resource-actions"
 import { ResourceAgent } from "@/components/ui/resource-agent"
 import { renderCell } from "@/components/ui/resource-cell"
-import { reasonOf, useCanRead, useRelationLink } from "@/components/ui/resource-kit"
+import { useCanRead, useRelationLink } from "@/components/ui/resource-kit"
 import { ResourceEmbedded } from "@/components/ui/resource-embedded"
 import { ResourceForm } from "@/components/ui/resource-form"
-import { ResourceRecord } from "@/components/ui/resource-record"
+import { nodeOf, ResourceRecord } from "@/components/ui/resource-record"
 import { ResourceRelatedRows } from "@/components/ui/resource-related-rows"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 import { toast } from "@/components/ui/toast"
@@ -88,21 +81,6 @@ type DetailSection = { id: string; title?: string; fields: readonly string[] }
 
 type DetailTab<T> = { id: string; label: string; content: (row: T) => ReactNode }
 
-function isNode(value: unknown): value is ReactNode {
-  return (
-    value === null ||
-    value === undefined ||
-    typeof value !== "object" ||
-    Array.isArray(value) ||
-    isValidElement(value) ||
-    Symbol.iterator in value
-  )
-}
-
-function nodeOf(value: unknown): ReactNode {
-  return isNode(value) ? value : null
-}
-
 type ResourceDetailProps<T, Id, F> = {
   resource: Resource<T, Id, F>
   id: Id
@@ -141,7 +119,7 @@ function ResourceDetail<T, Id, F>({
   editable,
   className,
 }: ResourceDetailProps<T, Id, F>) {
-  const { labels, localeCode: locale, session, router, i18n, resource } = useResourceLayer(resourceProp)
+  const { labels, localeCode, session, router, locale, resource } = useResourceLayer(resourceProp)
   const columns = permitted(resource.columns(), session, resource)
   const status = columns.find((column) => column.kind === ColumnKind.status)
   const groups: readonly DetailSection[] = sections ?? [
@@ -180,10 +158,11 @@ function ResourceDetail<T, Id, F>({
       </Empty>
     )
   }
-  const cell = (column: ResolvedColumn<T>) => renderCell(column, row, { labels, locale, now, link, canRead })
+  const cell = (column: ResolvedColumn<T>) =>
+    renderCell(column, row, { labels, locale: localeCode, now, link, canRead })
   const relatedTabs: DetailTab<T>[] = Object.entries(resource.relations).flatMap(([name, relation]) => {
     if (relation.kind !== RelationKind.hasMany) return []
-    const related = relation.target().in(i18n)
+    const related = relation.target().in(locale)
     if (!canRead(related)) return []
     return [relatedTab<T>(name, relation.label ?? related.label(2), related, relation.foreignKey, id)]
   })
@@ -220,14 +199,16 @@ function ResourceDetail<T, Id, F>({
           router.navigate(resource.paths.edit(id))
         }
       : undefined)
-  const canEdit = reasonOf(resource.check(ResourceAction.update, row, { session, notAllowed: labels.notAllowed }))
+  const canEdit = refusalReason(resource.check(ResourceAction.update, row, { session, notAllowed: labels.notAllowed }))
   const asForm = (editable ?? resource.detail.editable) && canEdit === undefined
   const formKeys = asForm ? new Set(resource.fields(FormStage.edit).map((field) => field.key)) : undefined
   const ownSections = resource.detail.sections.filter((section) => section.content !== undefined)
   const embedded = formKeys
     ? Object.fromEntries(Object.entries(resource.relations).filter(([name]) => !formKeys.has(name)))
     : resource.relations
-  const canRemove = reasonOf(resource.check(ResourceAction.remove, row, { session, notAllowed: labels.notAllowed }))
+  const canRemove = refusalReason(
+    resource.check(ResourceAction.remove, row, { session, notAllowed: labels.notAllowed }),
+  )
   const target = { kind: ActionTargetKind.row, row } as const
   const own = actions.filter((action) => action.scopes.includes(ActionScope.row))
   const audit = resource.audit
@@ -244,6 +225,9 @@ function ResourceDetail<T, Id, F>({
 
   return (
     <ResourceAgent resource={resource} className={className}>
+      {own.map((action) => (
+        <ResourceActionAgent key={action.id} action={action} resource={resource} selection={() => target} />
+      ))}
       <PageHeader
         title={title}
         eyebrow={one}
@@ -272,12 +256,11 @@ function ResourceDetail<T, Id, F>({
                 agentConfirm={labels.removeAgentConfirm(title)}
                 title={labels.confirmRemove(title)}
                 description={labels.confirmRemoveDescription}
-                confirmLabel={labels.remove}
-                labels={{ cancel: labels.cancel }}
+                labels={{ confirm: labels.remove, cancel: labels.cancel }}
                 trigger={labels.remove}
                 onConfirm={async () => {
                   await mutations.remove({ kind: TargetKind.ids, ids: [id] })
-                  toast.success(labels.removed(1, one, locale))
+                  toast.success(labels.removed(1, one, localeCode))
                   if (onRemoved) onRemoved()
                   else router?.navigate(resource.paths.list())
                 }}
@@ -318,7 +301,7 @@ function ResourceDetail<T, Id, F>({
         titleOf={(name) => resource.fieldLabel(name) ?? name}
         labelOf={(path) => resource.fieldLabel(path)}
         labels={labels}
-        locale={locale}
+        locale={localeCode}
       />
       {allTabs.length > 0 ? (
         <Tabs
@@ -358,9 +341,6 @@ function ResourceDetail<T, Id, F>({
           ))}
         </DescriptionList>
       ) : null}
-      {own.map((action) => (
-        <ResourceActionAgent key={action.id} action={action} resource={resource} selection={() => target} />
-      ))}
     </ResourceAgent>
   )
 }

@@ -325,16 +325,44 @@ async function checkStreamingCost(page) {
   )
 }
 
+function watchWhenApproveIsPressed() {
+  const watch = { appeared: 0, pressed: 0 }
+  globalThis.approveWatch = watch
+  document.addEventListener(
+    "pointerdown",
+    (event) => {
+      const button = event.target instanceof Element ? event.target.closest("button") : null
+      if (button?.textContent?.trim() === "Approve") watch.pressed ||= performance.now()
+    },
+    { capture: true },
+  )
+}
+
+// Spec: locator.waitFor polls at up to 500 ms once it has waited a while, so a tap after it can land past the half
+// second the request ignores presses; waitForFunction checks on every frame.
+async function untilApproveShows(page) {
+  await page.waitForFunction(() => {
+    const button = [...document.querySelectorAll("button")].find((each) => each.textContent?.trim() === "Approve")
+    if (!button?.checkVisibility()) return false
+    globalThis.approveWatch.appeared ||= performance.now()
+    return true
+  })
+}
+
 async function checkApproval(page) {
   await open(page)
+  await page.evaluate(watchWhenApproveIsPressed)
   await send(page, "Please send the email")
+  await untilApproveShows(page)
   const approve = page.getByRole("button", { name: "Approve" })
-  await approve.waitFor()
   await approve.tap()
+  const { appeared, pressed } = await page.evaluate(() => globalThis.approveWatch)
+  const after = pressed - appeared
   await page.waitForTimeout(700)
   check(
     "a press as the request appears is ignored",
-    (await approve.getAttribute("aria-busy")) === null && (await approve.count()) === 1,
+    after < 500 && (await approve.getAttribute("aria-busy")) === null && (await approve.count()) === 1,
+    `pressed ${String(Math.round(after))} ms after it appeared`,
   )
   await page.getByRole("button", { name: "Change the request" }).tap()
   await page.waitForTimeout(700)

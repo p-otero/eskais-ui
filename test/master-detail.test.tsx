@@ -62,7 +62,7 @@ const row = (name: string) => screen.getByRole("button", { name })
 test("MasterDetail: a click opens the detail and focuses its heading; Close returns focus to the row", async () => {
   const user = userEvent.setup({ delay: null })
   const onChange = vi.fn()
-  const { container } = render(<Devices onSelectedIdChange={onChange} />)
+  const { container } = render(<Devices onSelectedChange={onChange} />)
   expect(screen.getByRole("region", { name: "Device list" })).toBeTruthy()
   expect(screen.getByRole("region", { name: "Detail" }).textContent).toContain("Pick a device")
 
@@ -117,8 +117,8 @@ function Controlled() {
   const [id, setId] = useState<string | null>("d1")
   return (
     <Devices
-      selectedId={id}
-      onSelectedIdChange={(next, details) => {
+      selected={id}
+      onSelectedChange={(next, details) => {
         if (next === "d3") details.cancel()
         else setId(next)
       }}
@@ -175,7 +175,7 @@ test("createUrlParam: search mode keeps the hash route and replace mode adds no 
 
 test("MasterDetail: collapses to a rail and remembers it; a press on a row expands it", async () => {
   const user = userEvent.setup({ delay: null })
-  const { unmount } = render(<Devices collapsible storageKey="devices" defaultSelectedId="d1" />)
+  const { unmount } = render(<Devices collapsible storageKey="devices" defaultSelected="d1" />)
   await user.click(screen.getByRole("button", { name: "Collapse detail" }))
   const expand = screen.getByRole("button", { name: "Expand detail" })
   expect(expand.getAttribute("aria-expanded")).toBe("false")
@@ -198,7 +198,9 @@ test("MasterDetail: agents open and close items by the block's name", async () =
   render(<Devices />)
   await settle()
   const agent = createAgent()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   expect(components.map((entry) => entry.label)).toContain("Devices")
 
@@ -260,7 +262,9 @@ test("MasterDetail: agents collapse and expand a visible idle detail by name", a
   render(<Devices idleDetail="visible" />)
   await settle()
   const agent = createAgent()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   let result = await act(() => agent.act({ steps: [{ ref: "Collapse detail", action: "press" }] }))
   expect(result.ok, result.error?.message).toBe(true)

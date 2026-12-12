@@ -221,6 +221,7 @@ const thumbClassName =
 function ColorPickerAreaThumb({
   className,
   onKeyDownCapture,
+  onKeyUpCapture,
   ...props
 }: ComponentProps<typeof ColorPickerAreaThumbPrimitive>) {
   const recordEnding = use(EndingContext)
@@ -231,6 +232,10 @@ function ColorPickerAreaThumb({
       onKeyDownCapture={(event) => {
         recordEnding({ ...keyOf(event), ...axes })
         onKeyDownCapture?.(event)
+      }}
+      onKeyUpCapture={(event) => {
+        recordEnding({ ...keyOf(event), ...axes })
+        onKeyUpCapture?.(event)
       }}
       {...props}
     />
@@ -263,6 +268,7 @@ function ColorPickerSlider({
 function ColorPickerSliderThumb({
   className,
   onKeyDownCapture,
+  onKeyUpCapture,
   ...props
 }: ComponentProps<typeof ColorPickerSliderThumbPrimitive>) {
   const recordEnding = use(EndingContext)
@@ -272,6 +278,11 @@ function ColorPickerSliderThumb({
         const channel = event.currentTarget.dataset.channel
         if (channel && isColorChannel(channel)) recordEnding({ ...keyOf(event), channel })
         onKeyDownCapture?.(event)
+      }}
+      onKeyUpCapture={(event) => {
+        const channel = event.currentTarget.dataset.channel
+        if (channel && isColorChannel(channel)) recordEnding({ ...keyOf(event), channel })
+        onKeyUpCapture?.(event)
       }}
       className={cnState(
         `${thumbClassName} top-1/2 -translate-x-1/2 -translate-y-1/2 data-[orientation=vertical]:start-1/2 data-[orientation=vertical]:top-auto data-[orientation=vertical]:translate-y-1/2 rtl:translate-x-1/2`,

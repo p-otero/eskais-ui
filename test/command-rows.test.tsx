@@ -1,6 +1,8 @@
-import { render, screen } from "@testing-library/react"
+import { act, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { createAgent } from "@ui-sdk/react/agent"
+import { hydrateRoot } from "react-dom/client"
+import { renderToString } from "react-dom/server"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 
 import {
@@ -35,6 +37,7 @@ const few: CommandData = [
 const descriptors = {
   offsetHeight: Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight"),
   clientHeight: Object.getOwnPropertyDescriptor(Element.prototype, "clientHeight"),
+  scrollHeight: Object.getOwnPropertyDescriptor(Element.prototype, "scrollHeight"),
 }
 function scrollElementTo(this: Element, options?: ScrollToOptions | number, y?: number) {
   this.scrollTop = typeof options === "number" ? (y ?? 0) : (options?.top ?? this.scrollTop)
@@ -52,6 +55,12 @@ beforeEach(() => {
     configurable: true,
     get(this: Element) {
       return isList(this) ? 320 : 0
+    },
+  })
+  Object.defineProperty(Element.prototype, "scrollHeight", {
+    configurable: true,
+    get(this: Element) {
+      return isList(this) ? 1_000_000 : 0
     },
   })
   Element.prototype.scrollTo = scrollElementTo as Element["scrollTo"]
@@ -146,4 +155,22 @@ test("a command after a group stays out of it", async () => {
   const group = screen.getByRole("group", { name: "Go to" })
   expect([...group.querySelectorAll('[role="option"]')].map((option) => option.textContent)).toEqual(["Open board"])
   expect(screen.getAllByRole("option")).toHaveLength(2)
+})
+
+test("the server's page holds the commands and hydrates cleanly", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => {})
+  const container = document.createElement("div")
+  document.body.append(container)
+  container.innerHTML = renderToString(<Palette items={few} />)
+  expect([...container.querySelectorAll('[role="option"]')].map((option) => option.textContent)).toEqual([
+    "Open board",
+    "Retry failed tasks",
+  ])
+  const root = await act(async () => hydrateRoot(container, <Palette items={few} />))
+  expect(error).not.toHaveBeenCalled()
+  act(() => {
+    root.unmount()
+  })
+  container.remove()
+  error.mockRestore()
 })

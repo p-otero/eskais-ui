@@ -1,4 +1,4 @@
-import { dataLabelsEs, defineBulkAction, SelectionMode } from "@eskais/app-sdk"
+import { defineBulkAction, SelectionMode } from "@eskais/app-sdk"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
@@ -9,6 +9,7 @@ import { afterEach, describe, expect, test } from "vitest"
 import { ResourceTable, SelectionBarVisibility } from "@/components/ui/resource-table"
 
 import { backoffice, type Customer } from "./fixtures/backoffice"
+import { spanish } from "../packages/app-sdk/test/fixtures/locales"
 
 const agent = createAgent()
 
@@ -28,7 +29,7 @@ function setup(selectionBar?: SelectionBarVisibility) {
   })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const layer = (children: ReactNode) => (
-    <DataLayer client={client} router={office.router} labels={dataLabelsEs} locale="es">
+    <DataLayer client={client} router={office.router} locale={spanish}>
       {children}
     </DataLayer>
   )

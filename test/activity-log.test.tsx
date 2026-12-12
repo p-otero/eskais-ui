@@ -37,7 +37,7 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
 const flush = () =>
   act(async () => {
     await tick()
-    while (logs.some((log) => log.getSnapshot().busy)) await tick()
+    while (logs.some((log) => log.getSnapshot().isPending)) await tick()
     await tick()
   })
 
@@ -229,7 +229,9 @@ test("an agent reads the entries and calls undo, redo and seek; a long seek back
   await toggle(user, "Beta features")
   await flush()
 
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const activity = components.find((entry) => entry.component === "activity-log")
   expect(activity?.label).toBe("Activity")
@@ -297,7 +299,7 @@ test("undoToast offers Undo, which steps the log back", async () => {
 
 test("primitive: renders on the server from a log's snapshot", () => {
   const log = {
-    getSnapshot: () => ({ entries: [], position: 0, busy: false }),
+    getSnapshot: () => ({ entries: [], position: 0, isPending: false }),
     subscribe: () => () => {},
     undo: async () => [],
     redo: async () => [],

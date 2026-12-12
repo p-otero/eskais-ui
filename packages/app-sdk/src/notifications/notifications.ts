@@ -10,7 +10,7 @@ import { count as navCount, type Nav, type NavCount } from "../navigation/nav.ts
 import { defineResource } from "../resource/resource.ts"
 import type { AnyResource, RefreshPolicy, Resource, ToneName } from "../resource/resource-types.ts"
 import { readOnlyService } from "../services/read-only-service.ts"
-import { onTabMessage, tabChannel, type TabChannelLike } from "../session/tab-channel.ts"
+import { tabChannel, type TabChannel } from "../session/tab-channel.ts"
 import {
   NotificationCount,
   NotificationSyncType,
@@ -60,7 +60,7 @@ export type NotificationsOptions<Kind extends string> = {
   readOnAction?: boolean | undefined
   /** Reads, archives and toasts shown reach the app's other tabs. Default true. */
   crossTab?: boolean | undefined
-  channel?: TabChannelLike | undefined
+  channel?: TabChannel | undefined
   /** Default the catalog's `notifications.<id>.title`, else `notificationsScreen.title`. */
   label?: Text | undefined
   /**
@@ -192,7 +192,7 @@ export function defineNotifications<const Kind extends string>(
   const supports = (act: NotificationAct) => supportsAct(backend, act)
 
   const listeners = new Set<(sync: NotificationSync) => void>()
-  let channel: TabChannelLike | undefined
+  let channel: TabChannel | undefined
   let attached = 0
   let stopListening: (() => void) | undefined
 
@@ -361,7 +361,7 @@ export function defineNotifications<const Kind extends string>(
       attached += 1
       if (attached === 1) {
         channel = options.channel ?? tabChannel(channelName(id))
-        stopListening = onTabMessage(channel, (message) => {
+        stopListening = channel.onMessage((message) => {
           if (!isRecord(message) || message.notifications !== id || !isSyncType(message.type)) return
           const ids = Array.isArray(message.ids) ? message.ids.filter(isString) : undefined
           const token = isString(message.token) ? message.token : undefined

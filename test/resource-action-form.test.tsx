@@ -1,5 +1,5 @@
+import esCatalog from "@eskais/app-sdk/locales/es.json"
 import {
-  dataLabelsEs,
   defineAction,
   defineErrors,
   defineLocale,
@@ -28,6 +28,7 @@ const agent = createAgent()
 afterEach(cleanup)
 
 const es = defineLocale("es", {
+  base: esCatalog,
   messages: {
     errors: { codes: { min_length: "{field} necesita al menos {min} caracteres." } },
     tickets: {
@@ -44,7 +45,6 @@ function Layer({ children }: { children: ReactNode }) {
     <DataLayer
       client={client}
       router={memoryRouter("/tickets/1")}
-      labels={dataLabelsEs}
       locale={es}
       errors={defineErrors({ retry: { attempts: 0 } })}
     >
@@ -168,7 +168,7 @@ describe("ActionForm", () => {
     expect(failed.error?.message).toContain("Mensaje necesita al menos 10 caracteres.")
     expect(await screen.findByText("Mensaje necesita al menos 10 caracteres.")).toBeTruthy()
     const retry = await agent.act({ steps: [{ ref: refOf("action-form"), action: "retry" }] })
-    expect(retry.error?.message).toContain("there's nothing to retry")
+    expect(retry.error?.message).toContain("no hay nada que reintentar")
     unmount()
 
     const closed = replyAction(

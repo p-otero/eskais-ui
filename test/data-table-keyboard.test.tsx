@@ -58,8 +58,8 @@ function Invoices({
         getRowId={(row) => row.id}
         getRowLabel={(row) => row.id}
         selectable
-        selection={selection}
-        onSelectionChange={setSelection}
+        selected={selection}
+        onSelectedChange={setSelection}
         onRowOpen={onOpen}
         navigation={navigation}
         virtualize={count > 200 ? "auto" : false}

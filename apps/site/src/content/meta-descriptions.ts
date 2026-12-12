@@ -15,6 +15,8 @@ const metaDescriptions: Record<string, string> = {
     "A React text input with groups, inline addons and a clear button that gives focus back to the field it empties.",
   "password-input":
     "A React password field with a reveal toggle that keeps its name, a tooltip, floating labels and FormField binding.",
+  "signature-pad":
+    "A React signature pad: draw with a pen, mouse or finger with pressure-aware strokes, or type a name, with undo and PNG or SVG export.",
   "search-field":
     "A React search landmark: Enter runs the search, Escape clears only when there is text, and AI agents get a submit action.",
   "voice-input":
@@ -69,9 +71,9 @@ const metaDescriptions: Record<string, string> = {
   toast:
     "React toasts in an announced region: a tone icon per type, actions, cancel and timed dismissal, from toast() or your own toaster.",
   select:
-    "An accessible React select: items with a check, groups, a clearable none choice, or options as data. AI agents choose by label.",
+    "An accessible React select: items with a check, groups, an optional none choice, or options as data. AI agents choose by label.",
   "native-select":
-    "A styled native select for mobile-heavy React forms, with a placeholder, a clearable none choice and the same options as Select.",
+    "A styled native select for mobile-heavy React forms, with a placeholder, an optional none choice and the same options as Select.",
   combobox:
     "A React combobox: a filtering input with clear and trigger buttons and a popup list, inside a field, that agents choose from by label.",
   autocomplete:
@@ -163,6 +165,8 @@ const metaDescriptions: Record<string, string> = {
     "An accessible React calendar: full keyboard support, single, multiple or range selection, several months, limits, locale and time zone.",
   "day-schedule":
     "An accessible React day schedule: time slots by room or person, bookings by start and end, keyboard grid, agent actions and locale times.",
+  "schedule-gantt":
+    "A React gantt schedule: tasks by person across days or weeks, drag or keyboard to move and resize, lanes, a today line and agent actions.",
   "date-picker":
     "A React date picker: type a date in the locale's format or pick one or a range from a calendar, with ISO values.",
   "date-input":
@@ -262,6 +266,10 @@ const metaDescriptions: Record<string, string> = {
     "A React table for an App SDK resource: server search and filters, saved views, columns, CSV export, row menus and bulk actions.",
   "resource-list":
     "A React card list for an App SDK resource that loads as you scroll, each card from the columns' mobile slots and its status.",
+  "resource-board":
+    "A React kanban for an App SDK resource: cards moved by drag or keyboard are saved at once, reverted on failure, within WIP limits.",
+  "resource-dashboard":
+    "A React dashboard of App SDK metrics: stat tiles with change and target, bar and line charts, each linked to its filtered list.",
   "resource-form":
     "A React form for an App SDK resource: fields from its Zod schema, server errors on their fields, drafts, dialogs and drawers.",
   "resource-action-form":
@@ -308,6 +316,8 @@ const metaDescriptions: Record<string, string> = {
     "App SDK appearance settings in React: colour scheme, theme, palette, density and corners, an organisation default and live preview.",
   "nav-locale":
     "An App SDK language switcher in React: each language named in itself, a switch without a reload, the choice kept in a cookie.",
+  "nav-tenant-switcher":
+    "A React workspace switcher for App SDK tenants: a menu for a topbar or sidebar, isolated caches on switch, refusals agents read.",
   "server-combobox":
     "A React combobox searched on the server as you type: debounced, aborted when replaced, paged as you scroll, single or multiple.",
   chart:
@@ -342,6 +352,10 @@ const metaDescriptions: Record<string, string> = {
   "markdown-editor-languages":
     "Every code language CodeMirror knows for the React Markdown editor's fenced blocks, each loaded when a block first names it.",
   link: "A React text link that never relies on colour: variants, external and new-tab handling, router links and press navigation.",
+  "prompt-composer":
+    "A React chat prompt with @ mentions and / commands as tokens, file attachments, a model picker, a voice slot and Send that turns into Stop.",
+  "json-viewer":
+    "A React JSON viewer: a collapsible tree with syntax colours, search across keys and values, copy path or value and virtualized rows.",
   "code-block":
     "React code blocks with syntax highlighting at 4.5:1: a filename, copy, line numbers, marked lines, wrapping and tabs.",
   diff: "A dependency-free line diff in TypeScript: histogram or Myers, word changes, whitespace options and a Web Worker for long text.",

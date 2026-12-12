@@ -87,7 +87,9 @@ test("an agent can open the dialog and edit its field", async () => {
   const opened = await agent.act({ steps: [{ ref: "Rename project", action: "open" }] })
   expect(opened.ok, opened.error?.message).toBe(true)
 
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }
@@ -301,28 +303,5 @@ test("the body pads its end while it overflows, and a field focused below its ed
     expect(scrolled).toHaveBeenCalledTimes(1)
   } finally {
     scrolled.mockRestore()
-  }
-})
-
-test("a scroll of the locked page while the dialog is open is put back", () => {
-  const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {})
-  const scrollY = vi.spyOn(window, "scrollY", "get").mockReturnValue(0)
-  try {
-    render(
-      <Dialog defaultOpen>
-        <DialogContent>
-          <DialogTitle>Still</DialogTitle>
-        </DialogContent>
-      </Dialog>,
-    )
-    expect(screen.getByRole("dialog", { name: "Still" }).hasAttribute("data-open")).toBe(true)
-    document.documentElement.style.overflow = "hidden"
-    scrollY.mockReturnValue(140)
-    window.dispatchEvent(new Event("scroll"))
-    expect(scrollTo).toHaveBeenCalledWith(0, 0)
-  } finally {
-    document.documentElement.style.overflow = ""
-    scrollTo.mockRestore()
-    scrollY.mockRestore()
   }
 })

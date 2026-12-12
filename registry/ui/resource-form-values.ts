@@ -46,7 +46,7 @@ function transientField<T>(key: string): ResolvedField<T> {
 function pickFields<T>(
   all: readonly ResolvedField<T>[],
   chosen: readonly (string | FieldDef<T>)[] | undefined,
-  i18n: Locale | undefined,
+  locale: Locale | undefined,
 ): readonly ResolvedField<T>[] {
   if (!chosen) return all
   return chosen.flatMap((entry) => {
@@ -58,9 +58,9 @@ function pickFields<T>(
     return [
       {
         ...own,
-        ...(entry.label === undefined ? {} : { label: resolveText(entry.label, i18n) }),
-        ...(entry.description === undefined ? {} : { description: resolveText(entry.description, i18n) }),
-        ...(entry.placeholder === undefined ? {} : { placeholder: resolveText(entry.placeholder, i18n) }),
+        ...(entry.label === undefined ? {} : { label: resolveText(entry.label, locale) }),
+        ...(entry.description === undefined ? {} : { description: resolveText(entry.description, locale) }),
+        ...(entry.placeholder === undefined ? {} : { placeholder: resolveText(entry.placeholder, locale) }),
         ...(entry.as === undefined ? {} : { kind: entry.as }),
         ...(entry.transient === undefined ? {} : { transient: entry.transient }),
         ...(entry.validate === undefined ? {} : { validate: entry.validate }),

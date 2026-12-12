@@ -4,8 +4,8 @@
   "title": "Field",
   "description": "UI SDK Field parts: label, description and validation errors wired to the control; FieldSet with a legend that names the group. `reserveError` keeps a line for the error while there is none, so an error on blur doesn't push what's below.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12"
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25"
   ],
   "registryDependencies": [
     "@eskais/utils",

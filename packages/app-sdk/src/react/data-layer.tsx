@@ -17,6 +17,9 @@ import type { RouterAdapter } from "../navigation/router.ts"
 import type { Session } from "../session/session.ts"
 import type { SessionReadOptions } from "../backend/backend-session.ts"
 import { assumeType } from "../core/assume.ts"
+import type { ApprovalSource } from "../approval/approval.ts"
+import type { Audit } from "../audit/audit.ts"
+import type { AgentIdentity, AgentPermissions } from "../session/actor.ts"
 import { useAppLocales, useShowLocale, useSwitchedLocale } from "./hooks/use-app-locale.ts"
 import { useSessionReset } from "./hooks/use-session-reset.ts"
 import { useSessionRevision } from "./hooks/use-session-revision.ts"
@@ -27,16 +30,25 @@ export type DataLayerValue = {
   router: RouterAdapter | undefined
   labels: DataLabels
   preferences: PreferencesStore | undefined
-  /** @deprecated Read `localeCode`; in the next major `locale` becomes the `Locale` that `i18n` is today. */
-  locale: string
   /** The language's BCP 47 code. */
   localeCode: string
   /** The app's language. Given only a code, the package's English words it and the code formats numbers and dates. */
-  i18n: Locale
+  locale: Locale
   /** `timeZone`, else the `Locale`'s; `useFormat` falls back to `UTC`. */
   timeZone: string | undefined
   errors: Errors
   dialogs: DialogQueue
+  /** Actions run through it: a call a rule covers waits for a person's approval. */
+  approvals: ApprovalSource | undefined
+  /** Actions and writes are recorded in it. */
+  audit: Audit | undefined
+  /** The agent that drives the page through its agent tools, and what it may do of what the person may. */
+  agent: DataLayerAgent | undefined
+}
+
+/** An agent driving the page: its name in refusals and the audit log, and its attenuated permissions. */
+export type DataLayerAgent = AgentIdentity & {
+  permissions?: AgentPermissions | undefined
 }
 
 const DataLayerContext = createContext<DataLayerValue | null>(null)
@@ -55,11 +67,21 @@ export type DataLayerProps = {
   locales?: AppLocales
   /** Used when the `Locale` carries none. */
   timeZone?: string
-  /** @deprecated Give `locale` a `Locale` instead: `dataLabelsEn`, `dataLabelsEs` or your own still work here. */
-  labels?: DataLabels
   preferences?: PreferencesStore
   /** Default `defineErrors()`. */
   errors?: Errors
+  /**
+   * The app's `defineApprovals(…)`: actions run through it, and the approval inbox reads it. `restApprovals(…)` when
+   * the backend holds the calls: the inbox reads it, and a held call answers as waiting.
+   */
+  approvals?: ApprovalSource
+  /** The app's `defineAudit(…)`: actions and writes from this layer are recorded in it. */
+  audit?: Audit
+  /**
+   * The agent that drives the page through its agent tools (`ResourceActionAgent`, …): they act as it for the
+   * person, with at most `permissions`. Default an agent named by the catalog's `governance.agent`, unattenuated.
+   */
+  agent?: DataLayerAgent
   children: ReactNode
 }
 
@@ -80,12 +102,14 @@ export function DataLayer({
   client,
   session: given,
   router,
-  labels,
   preferences,
   locale: ownLocale,
   locales,
   timeZone,
   errors,
+  approvals,
+  audit,
+  agent,
   children,
 }: DataLayerProps) {
   const parent = use(LocaleContext)
@@ -99,7 +123,7 @@ export function DataLayer({
   const i18n =
     fromStore ??
     (ownLocale === undefined
-      ? (parent?.i18n ?? fallback)
+      ? (parent?.locale ?? fallback)
       : localeIn(ownLocale, locales?.available() ?? parent?.locales))
   const code = i18n.code
   const ownsLocale = fromStore !== undefined || ownLocale !== undefined
@@ -109,16 +133,18 @@ export function DataLayer({
     () => ({
       session,
       router,
-      labels: labels ?? dataLabelsOf(i18n),
+      labels: dataLabelsOf(i18n),
       preferences,
-      locale: code,
       localeCode: code,
-      i18n,
+      locale: i18n,
       timeZone: zone,
       errors: errors ?? defaultErrors,
       dialogs,
+      approvals,
+      audit,
+      agent,
     }),
-    [session, router, labels, preferences, code, i18n, zone, errors, dialogs],
+    [session, router, preferences, code, i18n, zone, errors, dialogs, approvals, audit, agent],
   )
   const noLocaleSwitch = useCallback(
     (next: string) => refuse(packageText("language.unsupported", { code: next }, i18n)),
@@ -139,7 +165,7 @@ export function DataLayer({
   const inherited = parent?.locales
   const available = useMemo(() => (locales ? locales.available() : (inherited ?? [i18n])), [locales, inherited, i18n])
   const localeState = useMemo<LocaleState>(
-    () => ({ code, i18n, current, timeZone: zone, locales: available, setLocale }),
+    () => ({ code, locale: i18n, current, timeZone: zone, locales: available, setLocale }),
     [code, i18n, current, zone, available, setLocale],
   )
   const content = (
@@ -178,9 +204,9 @@ export function useSession<User = unknown>(account?: SessionAccount<User>): Sess
 type Worded = { gender: string | undefined; key?: string }
 
 function gendered(layer: DataLayerValue, { gender, key }: Worded): DataLabels {
-  const { labels, i18n } = layer
-  if ((gender === undefined && key === undefined) || labels !== dataLabelsOf(i18n)) return labels
-  return dataLabelsOf(i18n, gender, key)
+  const { labels, locale } = layer
+  if (gender === undefined && key === undefined) return labels
+  return dataLabelsOf(locale, gender, key)
 }
 
 type Localizable<Value> = { in(locale: Locale | undefined): Value }
@@ -191,11 +217,11 @@ type Localizable<Value> = { in(locale: Locale | undefined): Value }
  */
 export function useLabels(resource?: Localizable<Worded>): DataLabels {
   const layer = useDataLayer()
-  return resource ? gendered(layer, resource.in(layer.i18n)) : layer.labels
+  return resource ? gendered(layer, resource.in(layer.locale)) : layer.labels
 }
 
 export function useLocalized<Value extends Localizable<Value>>(value: Value): Value {
-  return value.in(useDataLayer().i18n)
+  return value.in(useDataLayer().locale)
 }
 
 /** The `DataLayer` for a block about one resource: the resource in its locale, and the texts in its gender. */
@@ -203,6 +229,6 @@ export function useResourceLayer<Value extends Localizable<Value> & Worded>(
   resource: Value,
 ): DataLayerValue & { resource: Value } {
   const layer = useDataLayer()
-  const localized = resource.in(layer.i18n)
+  const localized = resource.in(layer.locale)
   return { ...layer, labels: gendered(layer, localized), resource: localized }
 }

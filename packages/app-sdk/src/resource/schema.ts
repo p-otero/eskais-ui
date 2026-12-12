@@ -1,5 +1,5 @@
 import { JsonType } from "../core/constants.ts"
-import { isFunction, isNumber, isRecord, isString, isText, valuesOf } from "../core/guards.ts"
+import { isFunction, isNumber, isObject, isRecord, isString, isText, valuesOf } from "../core/guards.ts"
 
 export type StandardSchema<Input = unknown, Output = Input> = {
   readonly "~standard": {
@@ -107,23 +107,37 @@ export function jsonSchemaProperties(jsonSchema: unknown): SchemaProperty[] | un
 
 export function isListSchema(schema: unknown): boolean {
   try {
-    const node = unwrap(zodJsonSchema(schema))
+    const node = unwrap(jsonSchemaOf(schema))
     return node !== undefined && typeOf(node) === JsonType.array
   } catch {
     return false
   }
 }
 
-function zodJsonSchema(schema: unknown): unknown {
-  if (!isRecord(schema)) return undefined
-  const method = schema.toJSONSchema
+function memberOf(value: unknown, key: string): unknown {
+  if (!isObject(value) && !isFunction(value)) return undefined
+  const member: unknown = Reflect.get(value, key)
+  return member
+}
+
+export const SchemaIo = { input: "input", output: "output" } as const
+export type SchemaIo = (typeof SchemaIo)[keyof typeof SchemaIo]
+
+/**
+ * The schema as JSON Schema (draft 2020-12): Zod 4's `toJSONSchema()`, else Standard JSON Schema's
+ * `~standard.jsonSchema` (Valibot, ArkType, Effect Schema…). `undefined` for a schema that offers neither; it throws
+ * what the library throws for a type JSON Schema can't hold.
+ */
+export function jsonSchemaOf(schema: unknown, io: SchemaIo = SchemaIo.input): unknown {
+  const method = memberOf(schema, "toJSONSchema")
   if (isFunction(method)) {
-    const call: unknown = Reflect.apply(method, schema, [{ io: "input", unrepresentable: "any" }])
+    const call: unknown = Reflect.apply(method, schema, [{ io, unrepresentable: "any" }])
     return call
   }
-  const standard = schema["~standard"]
-  if (isRecord(standard) && isRecord(standard.jsonSchema) && isFunction(standard.jsonSchema.input)) {
-    const call: unknown = Reflect.apply(standard.jsonSchema.input, standard.jsonSchema, [{ target: "draft-2020-12" }])
+  const json = memberOf(memberOf(schema, "~standard"), "jsonSchema")
+  const converter = memberOf(json, io)
+  if (isFunction(converter)) {
+    const call: unknown = Reflect.apply(converter, json, [{ target: "draft-2020-12" }])
     return call
   }
   return undefined
@@ -135,14 +149,14 @@ function zodJsonSchema(schema: unknown): unknown {
  */
 export const zodIntrospect: Introspect = (schema) => {
   try {
-    return jsonSchemaProperties(zodJsonSchema(schema))
+    return jsonSchemaProperties(jsonSchemaOf(schema))
   } catch {
     return undefined
   }
 }
 
 export function isStandardSchema(value: unknown): value is StandardSchema {
-  return isRecord(value) && isRecord(value["~standard"]) && isFunction(value["~standard"].validate)
+  return isFunction(memberOf(memberOf(value, "~standard"), "validate"))
 }
 
 function pathKey(segment: PropertyKey | { readonly key: PropertyKey }) {

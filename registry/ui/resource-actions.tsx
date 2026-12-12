@@ -2,19 +2,18 @@
 
 import {
   ActionTargetKind,
-  AppActionRefusedError,
   appShortcuts,
-  failedError,
   failedTarget,
   Feedback,
   isBulkResult,
   isRefusal,
+  isStandardSchema,
   Operation,
+  refusalReason,
   ServiceFailure,
   unavailableError,
   type ActionTarget,
   type AnyAction,
-  type AnyResource,
   type AppError,
   type BulkResult,
 } from "@eskais/app-sdk"
@@ -27,27 +26,17 @@ import {
   type DataLayerValue,
 } from "@eskais/app-sdk/react"
 import { useQueryClient, type QueryClient } from "@tanstack/react-query"
-import { createParts } from "@ui-sdk/react/primitive"
-import { useMemo, useState, type ReactNode } from "react"
+import { lazy, Suspense, useState, type ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
-import { targetRow } from "@/components/ui/resource-action-entry"
+import { ResourceActionAgent } from "@/components/ui/resource-action-agent"
+import { LoadingState } from "@/components/ui/loading-state"
 import { ActionFormDialog } from "@/components/ui/resource-action-form"
-import { resourceAction, type ResourceActionHandle } from "@/components/ui/resource-primitive"
-import { reasonOf } from "@/components/ui/resource-kit"
-import {
-  actionTargetProblem,
-  resolveActionTarget,
-  type ActionTargetContext,
-} from "@/components/ui/resource-action-target"
+import { targetRow } from "@/components/ui/resource-kit"
 import { ShortcutHint } from "@/components/ui/shortcuts"
 import { useAppShortcut, useShortcutOwner } from "@/components/ui/use-app-shortcut"
 import { toast } from "@/components/ui/toast"
-import { isRecord } from "@/lib/narrow"
-import type { StandardSchemaV1 } from "@standard-schema/spec"
-
-const { Root: ActionRoot } = createParts(resourceAction, { root: "span" })
 
 type ActionDialogProps = {
   action: AnyAction
@@ -67,11 +56,12 @@ type ActionDialogProps = {
   hideTrigger?: boolean
 }
 
-function isStandard(value: unknown): value is StandardSchemaV1 {
-  return isRecord(value) && isRecord(value["~standard"])
-}
+// Perf: the preview loads when a confirm step that shows one opens, so an action's button doesn't carry history's words.
+const ActionPreviewPanel = lazy(() =>
+  import("@/components/ui/resource-action-preview").then((module) => ({ default: module.ActionPreviewPanel })),
+)
 
-type Layer = Pick<DataLayerValue, "labels" | "session" | "i18n" | "errors">
+type Layer = Pick<DataLayerValue, "labels" | "session" | "locale" | "errors" | "approvals" | "audit">
 
 type Toasting = {
   action: AnyAction
@@ -88,7 +78,7 @@ type Toasting = {
 }
 
 function errorTextOf(layer: Layer, error: AppError) {
-  return layer.errors.text(error, layer.i18n, layer.labels.errors)
+  return layer.errors.text(error, layer.locale, layer.labels.errors)
 }
 
 function wordedFailure(layer: Layer, raw: unknown) {
@@ -129,9 +119,9 @@ function reportBulk(toasting: Toasting, result: BulkResult<unknown>, input: unkn
       target: failedTarget(result),
       ...(key === undefined ? {} : { idempotencyKey: key }),
     }).then(toasting.onDone, () => undefined)
-  toast.warning(layer.labels.bulkResult(result.succeeded.length, result.failed.length, layer.i18n.code), {
+  toast.warning(layer.labels.bulkResult(result.succeeded.length, result.failed.length, layer.locale.code), {
     description: reasons.join("\n"),
-    action: { label: layer.labels.retryFailed(result.failed.length, layer.i18n.code), onAction: retry },
+    action: { label: layer.labels.retryFailed(result.failed.length, layer.locale.code), onAction: retry },
   })
 }
 
@@ -185,13 +175,19 @@ function runsAtOnce(action: AnyAction) {
 }
 
 function runActionNow(client: QueryClient, given: AnyAction, target: ActionTarget<unknown>, layer: Layer) {
-  const action = given.in(layer.i18n)
+  const action = given.in(layer.locale)
   const run = async (_input?: unknown, options: { target?: ActionTarget<unknown>; idempotencyKey?: string } = {}) => {
     const chosen = options.target ?? target
     const allowed = action.check(chosen, { session: layer.session, notAllowed: layer.labels.notAllowed })
-    if (isRefusal(allowed)) throw unavailableError(action.id, allowed.reason)
-    const { session, errors } = layer
-    return runAction<unknown, unknown, unknown>(client, action, chosen, undefined, { ...options, session, errors })
+    if (isRefusal(allowed)) throw unavailableError(action.id, allowed.reason, layer.labels.refusal)
+    const { session, errors, approvals, audit } = layer
+    return runAction<unknown, unknown, unknown>(client, action, chosen, undefined, {
+      ...options,
+      session,
+      errors,
+      approvals,
+      audit,
+    })
   }
   return runWithToast({ action, target, run, layer, client }, undefined)
 }
@@ -255,7 +251,7 @@ function ResourceActionButton({
   const action = useLocalized(actionProp)
   const [failure, setFailure] = useState<AppError | undefined>()
   const state = useRunAction(action, target, setFailure, onDone)
-  const reason = reasonOf(state.allowed)
+  const reason = refusalReason(state.allowed)
   const finish = (result: unknown) => onDone?.(result)
   const visible = action.visibleFor(target, { session })
   const label = action.labelFor(targetRow(target))
@@ -310,7 +306,7 @@ function ResourceActionButton({
         {content}
       </Button>
     )
-  if (input && isStandard(input))
+  if (input && isStandardSchema(input))
     return (
       <ActionFormDialog
         action={action}
@@ -336,14 +332,22 @@ function ResourceActionButton({
         {...tone}
         title={confirm.title ?? label}
         description={confirm.description}
-        confirmLabel={confirm.confirmLabel ?? label}
-        labels={{ cancel: confirm.cancelLabel ?? labels.cancel }}
+        labels={{ confirm: confirm.confirmLabel ?? label, cancel: confirm.cancelLabel ?? labels.cancel }}
         trigger={trigger}
         triggerVariant={variant}
         triggerDisabled={reason !== undefined}
-        triggerPending={state.pending}
+        pending={state.isPending}
         open={dialogOpen}
         onOpenChange={setDialogOpen}
+        controls={
+          action.previews ? (
+            <Suspense
+              fallback={<LoadingState label={labels.governance.preview} variant="skeleton" rows={2} size="inline" />}
+            >
+              <ActionPreviewPanel action={action} target={target} enabled={open ?? ownOpen} />
+            </Suspense>
+          ) : undefined
+        }
         onConfirm={async () => finish(await state.runInDialog())}
         renderError={(error) => errorTextOf(layer, layer.errors.classify(error))}
       />
@@ -357,7 +361,7 @@ function ResourceActionButton({
       disabled={reason !== undefined}
       focusableWhenDisabled={reason !== undefined}
       tooltip={reason}
-      loading={state.pending}
+      loading={state.isPending}
       shortcut={action.options.shortcut}
       onClick={async () => finish(await state.run())}
     >
@@ -375,62 +379,12 @@ function ResourceActionButton({
           }}
           title={action.failureText(failure) ?? labels.failed}
           description={errorTextOf(layer, failure)}
-          confirmLabel={labels.retry}
-          labels={{ cancel: labels.close }}
+          labels={{ confirm: labels.retry, cancel: labels.close }}
           onConfirm={async () => finish(await state.runInDialog())}
           renderError={(error) => errorTextOf(layer, layer.errors.classify(error))}
         />
       )}
     </>
-  )
-}
-
-type ActionAgentProps = {
-  action: AnyAction
-  resource: AnyResource | undefined
-  selection?: () => ActionTarget<unknown>
-}
-
-/**
- * The action for agents: a group named by the action's id (`customers.block`) whose `run({ target, input })` takes
- * `{ id }`, `{ ids }`, `"selection"` or, for a global action, nothing; it checks `can` on every row first, and a
- * destructive one needs a person's approval. A target it can't resolve to rows fails the step with why.
- */
-function ResourceActionAgent({ action: actionProp, resource, selection }: ActionAgentProps) {
-  const { labels, session, errors, i18n } = useDataLayer()
-  const action = useLocalized(actionProp)
-  const client = useQueryClient()
-  const state = useAction(action)
-  const handle = useMemo<ResourceActionHandle>(() => {
-    const targeting: ActionTargetContext = { action, resource, selection, client, layer: { session, errors } }
-    return {
-      gate: (raw) =>
-        actionTargetProblem(raw, targeting) ??
-        reasonOf(action.check({ kind: ActionTargetKind.none }, { session, notAllowed: labels.notAllowed })),
-      async run(raw, input) {
-        const target = await resolveActionTarget(raw, targeting)
-        const allowed = action.check(target, { session, notAllowed: labels.notAllowed })
-        if (isRefusal(allowed)) throw unavailableError(action.id, allowed.reason)
-        try {
-          const result: unknown = await state.run(input, { target })
-          return result
-        } catch (error) {
-          const failure = errors.classify(error)
-          if (failure.cause instanceof AppActionRefusedError) throw failure.cause
-          throw failedError(action.id, `${errors.text(failure, i18n, labels.errors)} (${failure.reason})`, error)
-        }
-      },
-    }
-  }, [action, resource, selection, client, session, labels, state, errors, i18n])
-  return (
-    <ActionRoot
-      handle={handle}
-      actionId={action.id}
-      aria-label={action.id}
-      data-slot="resource-action-agent"
-      className="sr-only"
-      {...(action.destructive ? { "data-agent-confirm": action.confirm?.description ?? action.label } : {})}
-    />
   )
 }
 

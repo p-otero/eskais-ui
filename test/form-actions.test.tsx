@@ -19,7 +19,7 @@ function NameForm({ onSubmit, ...actions }: BusyProps & { onSubmit: () => unknow
       <FormField name="name" label="Name">
         <Input />
       </FormField>
-      <FormActions submitLabel="Save" cancel="Cancel" onCancel={() => {}} {...actions} />
+      <FormActions labels={{ submit: "Save" }} cancel="Cancel" onCancel={() => {}} {...actions} />
     </Form>
   )
 }

@@ -2,7 +2,6 @@ import es from "@eskais/app-sdk/locales/es.json"
 import {
   ActionScope,
   ActionTargetKind,
-  dataLabelsEs,
   defineAction,
   defineErrors,
   defineLocale,
@@ -52,7 +51,6 @@ function Layer({ children }: { children: ReactNode }) {
     <DataLayer
       client={client}
       router={memoryRouter("/members")}
-      labels={dataLabelsEs}
       locale={spanish}
       errors={defineErrors({ retry: { attempts: 0 } })}
     >

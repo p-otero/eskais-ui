@@ -1,5 +1,6 @@
 "use client"
 
+import { definePrimitive } from "@ui-sdk/core"
 import {
   AlertDialog,
   AlertDialogBackdrop,
@@ -9,6 +10,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@ui-sdk/react/alert-dialog"
+import { usePart, usePrimitive, type PartProps, type PrimitiveHandle } from "@ui-sdk/react/primitive"
 import type { VariantProps } from "class-variance-authority"
 import type { ComponentProps, ReactNode } from "react"
 
@@ -16,7 +18,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { buttonVariants, withPendingSpinner } from "@/components/ui/button"
 import { DialogBody, backdropClassName, contentClassName, useFocusReturn } from "@/components/ui/dialog"
 import { Spinner } from "@/components/ui/spinner"
-import { unavailable } from "@/lib/action-refusal"
+import { ActionRefusedError, unavailable } from "@/lib/action-refusal"
 import type { Tone } from "@/lib/tone"
 import { cn } from "@/lib/utils"
 
@@ -32,6 +34,8 @@ type ConfirmTone =
     }
 
 type ConfirmDialogLabels = {
+  /** The button that confirms: the act itself, like "Delete project". */
+  confirm: ReactNode
   /** The button that closes without confirming. "Cancel" by default; pass it in the page's language. */
   cancel?: ReactNode
 }
@@ -49,10 +53,7 @@ type ConfirmDialogProps = ConfirmTone & {
   calloutTone?: Tone
   /** Controls that shape what confirming does, like a switch, between the description and the buttons. */
   controls?: ReactNode
-  confirmLabel: ReactNode
-  labels?: ConfirmDialogLabels
-  /** @deprecated Use `labels.cancel`. */
-  cancelLabel?: ReactNode
+  labels: ConfirmDialogLabels
   /** Runs before the dialog closes. A returned Promise keeps it open and pending; a rejection keeps it open. */
   onConfirm: ConfirmAction
   /** Content of the button that opens the dialog. Omit it when opening through `open` or `controller`. */
@@ -66,7 +67,7 @@ type ConfirmDialogProps = ConfirmTone & {
    * Work the trigger stands for is running elsewhere, like a delete already sent: a spinner, `aria-busy`, and presses
    * ignored while the trigger keeps focus, as `Button loading` does. The dialog doesn't open meanwhile.
    */
-  triggerPending?: boolean
+  pending?: boolean
   renderError?: (error: unknown) => ReactNode
   className?: string
 } & Pick<
@@ -74,42 +75,57 @@ type ConfirmDialogProps = ConfirmTone & {
     "open" | "defaultOpen" | "onOpenChange" | "onOpenChangeComplete" | "controller" | "pendingAnnouncement"
   >
 
+// Workaround: UI SDK's bridge (0.1.0-beta.25) refuses a `disabled` or `aria-disabled` trigger without the reason, and
+// reports a press that opens nothing as done. After a press it reads the error of a component rooted on the pressed
+// element, so this root on the trigger, hidden from agents, holds why an agent's press didn't open the dialog.
+const confirmTriggerPress = definePrimitive({
+  name: "confirm-trigger-press",
+  options: {},
+  state: (): { pending: boolean; error: unknown } => ({ pending: false, error: null }),
+  api: (context) => ({
+    refuse(error: unknown) {
+      context.store.set({ error })
+    },
+  }),
+  slots: (slot) => ({ root: slot({}) }),
+  agent: { actions: [], shown: () => false },
+})
+
+type TriggerPressHandle = PrimitiveHandle<typeof confirmTriggerPress>
+
+function TriggerPressRoot({ press, ...props }: { press: TriggerPressHandle } & PartProps<"button">) {
+  return usePart(press, "root", {}, props, "button")
+}
+
 function defaultRenderError(error: unknown) {
   return error instanceof Error ? error.message : String(error)
 }
 
-// Workaround: `typescript/no-deprecated` flags reading a deprecated prop the component still honours; this type
-// reads it without the tag.
-type ConfirmDialogInput = Omit<ConfirmDialogProps, "cancelLabel"> & { cancelLabel?: ReactNode }
-
-function ConfirmDialog(dialogProps: ConfirmDialogProps) {
-  const input: ConfirmDialogInput = dialogProps
-  const {
-    title,
-    description,
-    children,
-    calloutTone,
-    controls,
-    confirmLabel,
-    labels,
-    cancelLabel,
-    onConfirm,
-    tone = "default",
-    agentConfirm,
-    trigger,
-    triggerVariant,
-    triggerSize,
-    triggerDisabled = false,
-    triggerPending,
-    renderError = defaultRenderError,
-    className,
-    ...root
-  } = input
+function ConfirmDialog({
+  title,
+  description,
+  children,
+  calloutTone,
+  controls,
+  labels,
+  onConfirm,
+  tone = "default",
+  agentConfirm,
+  trigger,
+  triggerVariant,
+  triggerSize,
+  triggerDisabled = false,
+  pending,
+  renderError = defaultRenderError,
+  className,
+  ...root
+}: ConfirmDialogProps) {
   const destructive = tone === "destructive"
   const variant = triggerVariant ?? (destructive ? "destructive" : "outline")
-  const blocked = trigger !== undefined && (triggerDisabled || triggerPending === true)
+  const blocked = trigger !== undefined && (triggerDisabled || pending === true)
   const { attach, finalFocus: returnFocus, wrap } = useFocusReturn(undefined)
-  const cancel = labels?.cancel ?? cancelLabel ?? "Cancel"
+  const press = usePrimitive(confirmTriggerPress, {})
+  const cancel = labels.cancel ?? "Cancel"
   const callout =
     children === undefined || children === null ? null : (
       <Alert data-slot="confirm-dialog-callout" tone={calloutTone ?? (destructive ? "destructive" : "info")}>
@@ -124,29 +140,31 @@ function ConfirmDialog(dialogProps: ConfirmDialogProps) {
     <AlertDialog
       {...root}
       onOpenChange={(open, details) => {
+        press.api.refuse(null)
         if (open && blocked) {
           details.cancel()
-          unavailable(
-            "setOpen",
-            triggerPending
-              ? "isn't available while the trigger is pending"
-              : "isn't available while the trigger is disabled",
-            details,
-          )
+          const why = pending
+            ? "isn't available while the trigger is pending"
+            : "isn't available while the trigger is disabled"
+          if (details.source === "agent" && details.event)
+            press.api.refuse(new ActionRefusedError("setOpen", "unavailable", `setOpen ${why}.`))
+          unavailable("setOpen", why, details)
           return
         }
         root.onOpenChange?.(open, details)
       }}
     >
       {trigger === undefined ? null : (
+        // Workaround: a pending trigger stays enabled and `aria-busy`, so an agent's press reaches onOpenChange,
+        // which refuses it with why (see confirmTriggerPress).
         <AlertDialogTrigger
-          disabled={triggerDisabled || triggerPending === true}
-          focusableWhenDisabled={triggerPending === true}
-          data-pending={triggerPending ? "" : undefined}
-          aria-busy={triggerPending || undefined}
+          disabled={triggerDisabled}
+          data-pending={pending ? "" : undefined}
+          aria-busy={pending || undefined}
           className={buttonVariants({ variant, size: triggerSize })}
+          render={(part) => <TriggerPressRoot press={press} {...part} />}
         >
-          {triggerPending === undefined ? trigger : withPendingSpinner(trigger, false, variant, triggerPending)}
+          {pending === undefined ? trigger : withPendingSpinner(trigger, false, variant, pending)}
         </AlertDialogTrigger>
       )}
       <AlertDialogBackdrop className={backdropClassName} />
@@ -192,7 +210,7 @@ function ConfirmDialog(dialogProps: ConfirmDialogProps) {
                       )}
                     >
                       <Spinner data-show="pending" />
-                      {confirmLabel}
+                      {labels.confirm}
                     </button>
                   </div>
                 </div>

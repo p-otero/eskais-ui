@@ -116,7 +116,6 @@ function backoffice(
   })
   const nav = defineNav({
     router,
-    session,
     items: [
       { group: "operations", label: "Operación", items: [navItem(customers, { shortcut: "g c" })] },
       { group: "reference", label: "Datos maestros", collapsible: true, items: [navItem(countries)] },
@@ -127,6 +126,7 @@ function backoffice(
       },
     ],
   })
+  nav.attach({ session })
   return { customers, countries, customerService, blockCustomer, router, session, nav }
 }
 

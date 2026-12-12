@@ -50,8 +50,9 @@ export const permissions = definePermissions({
       [Role.admin]: { read: true, write: true, approve: true, configure: true },
       [Role.manager]: { read: true, write: true, approve: true, configure: () => adminOnly },
       [Role.clerk]: { read: true, write: true, configure: () => adminOnly },
-      [Role.viewer]: { read: true, write: () => readOnly, configure: () => adminOnly },
+      [Role.viewer]: { read: true, configure: () => adminOnly },
     },
+    otherwise: { [Role.viewer]: () => readOnly },
     resources: {
       orders: {
         approve: (context, row?: Order) =>
@@ -78,6 +79,7 @@ declare module "@eskais/app-sdk" {
   - without a row it answers for the resource as a whole (the New button, a column, a route);
   - with one, it answers for that record.
 - `rules.resources` narrow per resource: an operation a resource rule names needs both the role's grant and that rule.
+- `rules.otherwise` answers, by role, every operation that role's entry doesn't name: the viewer above refuses `write`, `approve` and any operation added later with the same "read-only" reason. A role without one refuses those with the generic `notAllowed`, so give every role that refuses for one reason an `otherwise`.
 - Columns and fields take `requires: Op.x`. Without the operation they aren't there, in tables, forms, the record page and exports.
 - Registering `Register` types every `requires` with your operations.
 
@@ -187,13 +189,13 @@ Outside React: `permissions.check(op, { claims, resource, row })` and `allows(se
 
 Sessions stay generic. App SDK reads who is signed in, and signing in, signing out and tokens stay with your auth library.
 
-| Library                                | Adapter                                                                                                                                      |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Anything (Firebase Auth, your own JWT) | `createSession({ user, organization, token, can })`, or `permissions.session(...)`; the contract is in `references/session-and-app-state.md` |
-| Better Auth (React)                    | `useBetterAuthSession(authClient.useSession(), { roles, denied })`                                                                           |
-| Better Auth (store)                    | `betterAuthStoreSession(store, options)`, which follows sign-in and organization switches                                                    |
-| Better Auth (server)                   | `betterAuthServerSession(auth, headers)`                                                                                                     |
-| CASL                                   | `fromCasl(ability, options)`: a rule's `because(...)` becomes the reason                                                                     |
+| Library                                | Adapter                                                                                                                                |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Anything (Firebase Auth, your own JWT) | `createSession({ user, tenant, token, can })`, or `permissions.session(...)`; the contract is in `references/session-and-app-state.md` |
+| Better Auth (React)                    | `useBetterAuthSession(authClient.useSession(), { roles, denied })`                                                                     |
+| Better Auth (store)                    | `betterAuthStoreSession(store, options)`, which follows sign-in and organization switches                                              |
+| Better Auth (server)                   | `betterAuthServerSession(auth, headers)`                                                                                               |
+| CASL                                   | `fromCasl(ability, options)`: a rule's `because(...)` becomes the reason                                                               |
 
 ```tsx
 // admin/better-auth-providers.tsx
@@ -322,7 +324,7 @@ export function AdminShell({ brand, children }: { brand: ReactNode; children?: R
 | The document title            | `useDocumentTitle(nav, pathname)`, or `nav.documentTitle(pathname)`; `defineNav({ title })` words it            |
 | The current page and the menu | `useNav(routed)`: `location`, `current`, `trail`, `items` (only those the session may open), `navigate(id)`     |
 | Whether a path may open       | `nav.checkPath(pathname, { session })`, or `NavGuard` around a page                                             |
-| The palette and shortcuts     | the `nav-command` block (`NavCommand nav={routed}`) on its own                                                  |
+| The palette and shortcuts     | the `nav-command` block: `NavCommand nav={routed} commands search`, on its own                                  |
 
 ```tsx
 // admin/own-shell.tsx
@@ -339,14 +341,14 @@ import { nav } from "./nav"
 export function OwnShell({ children }: { children: ReactNode }) {
   const routed = useRoutedNav(nav)
   const { location, current, items } = useNav(routed)
-  const { i18n } = useLocale()
+  const { locale } = useLocale()
   useDocumentTitle(nav, location.pathname)
   return (
     <div className="flex">
       <nav aria-label="Pages" className="flex flex-col">
         {items.map((item) => (
           <a key={item.id} href={item.to} aria-current={item.id === current?.id ? "page" : undefined}>
-            {resolveText(item.label, i18n)}
+            {resolveText(item.label, locale)}
           </a>
         ))}
       </nav>
@@ -360,6 +362,68 @@ export function OwnShell({ children }: { children: ReactNode }) {
 ```
 
 Use your router's link in place of `<a>` (`next/link`, TanStack's `Link`). Leave `documentTitle` to the framework where it titles pages (Next.js metadata).
+
+## The app's palette: `defineCommand` and `defineSearch`
+
+The app has one ⌘K palette: the manifest's pages, the global actions, commands of your own and the records a search finds. `NavShell` opens it, or `NavCommand` (the `nav-command` block) in a shell of your own.
+
+```ts
+// admin/commands.ts
+import { defineCommand, defineSearch, msg } from "@eskais/app-sdk"
+import { z } from "zod"
+
+import { callJson } from "./http"
+import { customers, orders } from "./resources"
+
+export const clearCache = defineCommand({
+  id: "cache.clear",
+  label: msg("commands.clearCache"),
+  can: (session) => session?.can("cache.clear") ?? false,
+  confirm: { title: msg("commands.clearCacheTitle"), tone: "destructive" },
+  run: ({ signal }) => callJson(z.undefined(), "/api/cache", { method: "DELETE", signal }),
+})
+
+export const search = defineSearch({
+  resources: [
+    { resource: customers, fields: ["name", "email"] },
+    { resource: orders, fields: ["number"] },
+  ],
+})
+```
+
+```tsx
+// admin/palette.tsx
+"use client"
+
+import { useRoutedNav } from "@eskais/app-sdk/react"
+import type { ReactNode } from "react"
+
+import { NavCommand } from "@/components/ui/nav-command"
+import { NavShell } from "@/components/ui/nav-shell"
+
+import { clearCache, search } from "./commands"
+import { nav } from "./nav"
+
+export function Admin({ children }: { children: ReactNode }) {
+  const routed = useRoutedNav(nav)
+  return (
+    <NavShell nav={routed} commands={[clearCache]} search={search}>
+      {children}
+    </NavShell>
+  )
+}
+
+/** Or the palette alone, in a shell of your own. */
+export function AdminPalette() {
+  const routed = useRoutedNav(nav)
+  return <NavCommand nav={routed} commands={[clearCache]} search={search} trigger="Search" shortcut="mod+k" />
+}
+```
+
+- `can(session)` answers `true`, `false` or a refusal with its reason: a command or a global action the session can't run shows off, with why. `visible(session)` leaves it out of the palette altogether.
+- Records come from each resource's own search under the session, so the service scopes them to the tenant; rows the session can't `get` are left out. Typing waits 200 ms, a newer text cancels the request, and a resource that fails doesn't hide the others.
+- A command with `confirm` (`true`, or its texts and `tone`) asks first; agents need a person's say-so for it. Agents `search(text)` and `run(value)` on the "Command palette" group.
+- Render one palette: beside a `NavShell`, a `NavCommand` of your own takes `shortcuts={false}` and no `shortcut`, or the keys are registered twice.
 
 ## Typed state in the URL
 
@@ -407,3 +471,44 @@ export function PeriodSwitch({ label }: { label: string }) {
 A Next.js server component reads the same values with `dashboardState.parse(await searchParams)`.
 
 A URL a spec fixed takes `params`, by field: `defineUrlState(calendar, { params: { past: flagParam(), date: { name: "day" } } })` reads `?day=2027-03-20&past=1`. The schema still validates and sets the defaults; `omitDefault: false` keeps a default in the URL. Give `useUrlState` the same `params` object, declared once outside the component. See "Matching a backend's URL grammar" in `references/data-and-services.md`.
+
+## One app definition and its check
+
+`defineApp` gathers the definitions in one object, beside them (`admin/app.ts`). It changes nothing about how each works: `app-sdk check` checks it, `app-sdk openapi` writes the backend's contract from it (`references/backend-contract.md`), and the Next.js helpers read it (`navPage(app, …)`, `resourceHandler(resource, { app })`).
+
+```ts
+// admin/app.ts
+import { defineApp } from "@eskais/app-sdk"
+
+import { backend } from "./backend"
+import { appLocales } from "./locale"
+import { nav } from "./nav"
+import { permissions } from "./permissions"
+import { countries, customers, orders } from "./resources"
+
+export const app = defineApp({
+  resources: [customers, orders, countries],
+  nav,
+  permissions,
+  i18n: appLocales,
+  services: backend,
+})
+```
+
+`actions` adds actions of no resource (each resource's own join them). With workspaces (`references/multi-tenancy.md`), `tenant: tenants` makes every resource the tenant's, and `shared: [countries]` lists those every tenant reads alike, whose requests carry none. `endpoints` and `threads` name what else the backend serves, for the contract. `services` are a Next.js server's, by resource key.
+
+Run `npx app-sdk check` (`pnpm exec`, `bunx`) after a step that adds a resource, an action, a nav item or a language, and in CI. It imports `app.ts`, `src/app.ts`, `lib/app.ts` or `src/lib/app.ts` (`--app <module>` for another), with its JSX and path aliases, then runs `i18n check` and reads the sources. Errors fail it; `--strict` fails on warnings too.
+
+| Code                           | Fix                                                                                                                        |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| `resource-without-permissions` | give `definePermissions` role rules (`rules.roles`), a `rules.resources.<key>` entry, or the resource a `can`              |
+| `action-label`                 | add `resources.<resource>.actions.<id>` (or the `msg` key the label names) to every catalog; a global action needs `label` |
+| `literal-label`                | replace the text with a catalog key                                                                                        |
+| `refusal-without-reason`       | return `refuse(reason)` or `{ allowed: false, reason: msg("…") }` instead of a bare `false`                                |
+| `nav-missing-resource`         | add the resource to `defineApp`, or give the item its own `can`                                                            |
+| `destructive-without-confirm`  | `confirm: { tone: "destructive", … }` (its button carries `data-agent-confirm`), or an `undo`                              |
+| `field-label`                  | add `resources.<key>.fields.<field>` (or a shared `fields.<field>`) to the languages it names                              |
+| `tenant-transport`             | `restService(base, { tenant })`, or list the resource in `shared`                                                          |
+| `raw-fetch`                    | read the records through a resource; a call that isn't records keeps its escape-hatch comment                              |
+
+A finding the check can't see through (a `can` that calls a helper returning a refusal) is a warning: read the code before you change it. In a test, `expect(checkApp(app)).toEqual([])` checks the definitions with no I/O.

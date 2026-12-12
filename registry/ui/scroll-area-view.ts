@@ -42,10 +42,13 @@ function createScrollView(store: ScrollAreaStore) {
   const host = () => viewport?.ownerDocument.defaultView ?? window
   const scrollbars = new Set<{ el: HTMLElement; axis: Axis }>()
   const sizes = createSizeWatch((viewportResized) => {
-    if (!viewport) return
+    if (!viewport) return undefined
     if (viewportResized) rtl = isRTL(viewport)
-    update(true)
-    if (viewportResized && !store.get().counted) store.set({ counted: true })
+    measure()
+    return () => {
+      update(true, false)
+      if (viewportResized && !store.get().counted) store.set({ counted: true })
+    }
   })
   const { track, thickness } = sizes
   let rtl = false
@@ -79,9 +82,9 @@ function createScrollView(store: ScrollAreaStore) {
 
   // Perf: reads every metric, then writes what changed, in the scroll event itself. Writing in an animation frame,
   // as UI SDK does, cost a 20,000-line DiffView 9 ms more per key press at 4× CPU in Chrome.
-  function update(resized = false) {
+  function update(resized = false, remeasure = true) {
     if (!viewport) return
-    measure()
+    if (remeasure) measure()
     if (resized) follow()
     const state = store.get()
     let patch: Partial<ScrollAreaModel> | undefined

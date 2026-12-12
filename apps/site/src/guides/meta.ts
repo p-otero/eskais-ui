@@ -35,6 +35,7 @@ const guides: GuideMeta[] = [
       "mobile-nav-height",
       "elapsed-seconds",
       "announce-change",
+      "use-media-query",
       "sidebar-rail",
       "sheet-reader",
     ],
@@ -111,7 +112,7 @@ const guides: GuideMeta[] = [
     title: "App SDK",
     metaTitle: "App SDK: React screens from your data",
     description:
-      "Declare resources, actions and navigation once; get tables, forms, records, a shell and agent tools over any backend.",
+      "Declare resources, actions and navigation once; get tables, forms, records, a shell and agent tools in React, over any backend.",
     covers: [
       "resource-kit",
       "resource-actions",
@@ -119,6 +120,7 @@ const guides: GuideMeta[] = [
       "resource-history",
       "resource-routes",
       "nav-command",
+      "app-next-backend",
     ],
   },
   {
@@ -144,7 +146,7 @@ const guides: GuideMeta[] = [
     metaTitle: "App SDK actions, bulk actions and errors",
     description:
       "Row, bulk and global actions with confirmation and undo, error reasons, retries, idempotency keys and dialogs, by example.",
-    covers: ["resource-status"],
+    covers: ["resource-status", "resource-approvals", "resource-audit-log"],
   },
   {
     slug: "app-sdk-permissions",

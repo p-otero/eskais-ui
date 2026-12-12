@@ -38,5 +38,21 @@ function readOptionsOf(options: ReadOptions): Omit<ReadOptions, "enabled"> {
   return picked
 }
 
-export { networkModeOf, readOptionsOf }
+/**
+ * The previous request's data while the next loads, only from the same source: a source whose key changed (another
+ * user's or tenant's, whose key holds the session's scope) never lends its rows to this one, not even for a frame.
+ */
+function sameSourcePrevious(key: readonly unknown[]) {
+  return <Data>(previous: Data | undefined, previousQuery: { queryKey: readonly unknown[] } | undefined) =>
+    previousQuery !== undefined && key.every((part, index) => sameKeyPart(previousQuery.queryKey[index], part))
+      ? previous
+      : undefined
+}
+
+function sameKeyPart(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true
+  return JSON.stringify(a) === JSON.stringify(b)
+}
+
+export { networkModeOf, readOptionsOf, sameSourcePrevious }
 export type { ReadOptions, RefetchOptions, RefetchTrigger }

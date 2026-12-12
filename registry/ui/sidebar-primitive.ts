@@ -18,7 +18,7 @@ interface SidebarController {
   toggle: (options?: ChangeOptions<SidebarCollapsedChangeReason>) => boolean | undefined
 }
 
-function reasonOf(options: unknown): { reason: SidebarCollapsedChangeReason; event?: Event } {
+function refusalReason(options: unknown): { reason: SidebarCollapsedChangeReason; event?: Event } {
   if (typeof options !== "object" || options === null) return { reason: "imperative" }
   const { reason = "imperative", event } = options as ChangeOptions<SidebarCollapsedChangeReason>
   return { reason, event: event instanceof Event ? event : undefined }
@@ -35,7 +35,7 @@ const sidebar = definePrimitive({
     const set = (collapsed: unknown, action: string, options?: ChangeOptions<SidebarCollapsedChangeReason>) => {
       if (typeof collapsed !== "boolean") throw new TypeError("setCollapsed takes true or false.")
       if (collapsed === context.store.get().collapsed) return true
-      return settled(change("collapsed", collapsed, reasonOf(options)), action, reasonOf(options))
+      return settled(change("collapsed", collapsed, refusalReason(options)), action, refusalReason(options))
     }
     return {
       setCollapsed: (collapsed: unknown, options?: ChangeOptions<SidebarCollapsedChangeReason>) =>

@@ -4,7 +4,7 @@
   "title": "Skeleton",
   "description": "Presentational loading placeholder, hidden from assistive technology, that stops pulsing under reduced motion. SkeletonLine stands in for a line of text: one line box high at the text size, so the text that replaces it keeps the row's height.",
   "dependencies": [
-    "@ui-sdk/react@0.1.0-beta.12"
+    "@ui-sdk/react@0.1.0-beta.25"
   ],
   "registryDependencies": [
     "@eskais/utils",

@@ -1,6 +1,5 @@
 import {
   belongsTo,
-  dataLabelsEs,
   defineResource,
   FieldKind,
   FormStage,
@@ -18,6 +17,7 @@ import { z } from "zod"
 
 import { ResourceForm } from "@/components/ui/resource-form"
 import { ResourceTable } from "@/components/ui/resource-table"
+import { spanish } from "../packages/app-sdk/test/fixtures/locales"
 
 afterEach(cleanup)
 
@@ -75,7 +75,7 @@ function store() {
 function Layer({ children }: { children: ReactNode }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer client={client} router={memoryRouter("/")} labels={dataLabelsEs} locale="es">
+    <DataLayer client={client} router={memoryRouter("/")} locale={spanish}>
       {children}
     </DataLayer>
   )
@@ -121,8 +121,8 @@ describe("a relation keyed by a code", () => {
       </Layer>,
     )
     const form = await screen.findByRole("form", { name: "Editar Ana" })
-    const combobox = await within(form).findByRole("combobox", { name: /Rol/u })
-    await waitFor(() => expect(combobox).toHaveProperty("value", "Agente"))
+    await waitFor(() => expect(within(form).getByRole("combobox", { name: /Rol/u })).toHaveProperty("value", "Agente"))
+    const combobox = within(form).getByRole("combobox", { name: /Rol/u })
     await press.clear(combobox)
     await press.type(combobox, "Edi")
     await press.click(await screen.findByRole("option", { name: "Edición" }))

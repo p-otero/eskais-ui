@@ -28,9 +28,8 @@ test("the field label names the textarea and the description describes it", () =
   const textarea = screen.getByRole("textbox", { name: "Task notes" })
   expect(textarea.tagName).toBe("TEXTAREA")
   expect(textarea.dataset.slot).toBe("textarea")
-  expect(document.getElementById(textarea.getAttribute("aria-describedby") ?? "")?.textContent).toBe(
-    "Shown on the task card.",
-  )
+  const descriptions = (textarea.getAttribute("aria-describedby") ?? "").split(" ")
+  expect(descriptions.map((id) => document.getElementById(id)?.textContent)).toContain("Shown on the task card.")
   expect(textarea.hasAttribute("aria-invalid")).toBe(false)
 })
 
@@ -65,7 +64,9 @@ test("an agent can find the textarea and fill it", async () => {
   render(<NotesField onValueChange={onValueChange} />)
   await settle()
 
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }

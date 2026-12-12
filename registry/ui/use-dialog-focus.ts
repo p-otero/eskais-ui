@@ -1,8 +1,6 @@
 "use client"
 
-import { useEffect, useLayoutEffect, useRef, type FocusEvent, type RefObject } from "react"
-
-type FocusMemory = { opener: HTMLElement | null; movedBeforeOpen: boolean }
+import { useEffect, useRef, type FocusEvent, type RefObject } from "react"
 
 function focusedElement() {
   const active = document.activeElement
@@ -24,52 +22,37 @@ function mayReturnFocus(own: Element | null, active: Element | null = focusedEle
   return !openModals().some((modal) => modal !== own && !own?.contains(modal))
 }
 
-/** Records the focused element once, on mount. */
-function useRecordOpener(memoryRef: RefObject<FocusMemory>) {
-  const recorded = useRef(false)
-  useLayoutEffect(() => {
-    if (recorded.current) return
-    recorded.current = true
-    memoryRef.current = { opener: focusedElement(), movedBeforeOpen: false }
-  }, [memoryRef])
-}
-
-/** Notes, once, whether focus moved away from the recorded opener between the two markers' layout effects. */
-function useRecordFocusMove(memoryRef: RefObject<FocusMemory>) {
-  const checked = useRef(false)
-  useLayoutEffect(() => {
-    if (checked.current) return
-    checked.current = true
-    memoryRef.current = { ...memoryRef.current, movedBeforeOpen: focusedElement() !== memoryRef.current.opener }
-  }, [memoryRef])
-}
-
 /**
  * When the on-screen keyboard comes up, the content shrinks to the part of the page above it (`data-dialog-keyboard`
  * on a dialog's content, UI SDK's `data-keyboard` on a drawer's viewport), which can leave the field typed in below the fold of
- * the content's scroll area. Scrolls it back into view once the new size is laid out.
+ * the content's scroll area. Scrolls it back into view once the new size is laid out: in the next frame, or with
+ * `inDrawer` in the one after, since UI SDK lays a drawer out again at the end of the next.
  */
-function useFocusAboveKeyboard(contentRef: RefObject<HTMLElement | null>) {
+function useFocusAboveKeyboard(contentRef: RefObject<HTMLElement | null>, inDrawer = false) {
   useEffect(() => {
     const viewport = window.visualViewport
     if (!viewport) return undefined
     let frame = 0
     const reveal = () => {
+      const content = contentRef.current
+      const active = focusedElement()
+      if (active && content?.closest("[data-keyboard], [data-dialog-keyboard]") && content.contains(active)) {
+        active.scrollIntoView({ block: "nearest", inline: "nearest" })
+      }
+    }
+    const revealOnceLaidOut = () => {
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(() => {
-        const content = contentRef.current
-        const active = focusedElement()
-        if (active && content?.closest("[data-keyboard], [data-dialog-keyboard]") && content.contains(active)) {
-          active.scrollIntoView({ block: "nearest", inline: "nearest" })
-        }
+        if (inDrawer) frame = requestAnimationFrame(reveal)
+        else reveal()
       })
     }
-    viewport.addEventListener("resize", reveal)
+    viewport.addEventListener("resize", revealOnceLaidOut)
     return () => {
       cancelAnimationFrame(frame)
-      viewport.removeEventListener("resize", reveal)
+      viewport.removeEventListener("resize", revealOnceLaidOut)
     }
-  }, [contentRef])
+  }, [contentRef, inDrawer])
 }
 
 function scrollsToReveal(element: Element, scroller: Element) {
@@ -114,45 +97,4 @@ function useRevealFocused() {
   }
 }
 
-function scrollLocked(element: Element) {
-  return /hidden|clip/.test(getComputedStyle(element).overflow)
-}
-
-function pageLocked() {
-  return scrollLocked(document.documentElement) || scrollLocked(document.body)
-}
-
-/**
- * Puts the page back where it was when something scrolls it while the dialog is open and the page is locked. WebKit
- * scrolls it for the text selection UI SDK makes in a field it focuses (0.1.0-beta.10, opening by controller, as
- * from a menu item), although the field is in a fixed dialog, so the page moves under the backdrop.
- */
-function useKeepPageStill(contentRef: RefObject<HTMLElement | null>) {
-  useEffect(() => {
-    let x = window.scrollX
-    let y = window.scrollY
-    const restore = () => {
-      if (contentRef.current?.hasAttribute("data-open") && pageLocked()) {
-        if (window.scrollX !== x || window.scrollY !== y) window.scrollTo(x, y)
-        return
-      }
-      x = window.scrollX
-      y = window.scrollY
-    }
-    window.addEventListener("scroll", restore)
-    return () => {
-      window.removeEventListener("scroll", restore)
-    }
-  }, [contentRef])
-}
-
-export {
-  focusedElement,
-  mayReturnFocus,
-  useFocusAboveKeyboard,
-  useKeepPageStill,
-  useRecordFocusMove,
-  useRecordOpener,
-  useRevealFocused,
-}
-export type { FocusMemory }
+export { focusedElement, mayReturnFocus, useFocusAboveKeyboard, useRevealFocused }

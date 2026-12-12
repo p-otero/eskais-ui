@@ -39,9 +39,12 @@ type MarkdownViewProps = Omit<ComponentProps<"div">, "children"> & {
   frontmatter?: FrontmatterDisplay
   /** Renders the frontmatter yourself, whatever `frontmatter` says. Keep it stable. */
   renderFrontmatter?: (frontmatter: Frontmatter) => ReactNode
-  /** The accessible name of the properties list. */
-  frontmatterLabel?: string
-  taskLabel?: string
+  labels?: {
+    /** The accessible name of the properties list. "Properties" by default. */
+    frontmatter?: string
+    /** Names a task's checkbox. "Task done" by default. */
+    task?: string
+  }
   /** Names for fenced code blocks and their copy buttons. Keep it stable, like `resolveWikilink`. */
   codeLabels?: Partial<CodeBlockLabels>
   /** Marks each table cell with its offset in `markdown` (`data-source-from`). */
@@ -138,8 +141,7 @@ function MarkdownView({
   imageSize,
   frontmatter = "hide",
   renderFrontmatter,
-  frontmatterLabel = "Properties",
-  taskLabel = "Task done",
+  labels,
   codeLabels,
   sourcePositions,
   renderLink,
@@ -150,6 +152,8 @@ function MarkdownView({
   ...props
 }: MarkdownViewProps) {
   const deferred = useDeferredValue(markdown)
+  const frontmatterLabel = labels?.frontmatter ?? "Properties"
+  const taskLabel = labels?.task ?? "Task done"
   const options = useMemo<RenderOptions>(
     () => ({
       resolveWikilink,

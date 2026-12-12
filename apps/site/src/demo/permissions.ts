@@ -59,12 +59,9 @@ export const permissions = definePermissions({
         configure: () => adminOnly,
       },
       [Role.clerk]: { read: true, write: true, configure: () => adminOnly },
-      [Role.viewer]: {
-        read: true,
-        write: () => readOnly,
-        configure: () => adminOnly,
-      },
+      [Role.viewer]: { read: true, configure: () => adminOnly },
     },
+    otherwise: { [Role.viewer]: () => readOnly },
     resources: {
       orders: {
         approve: (context, row?: Order) =>

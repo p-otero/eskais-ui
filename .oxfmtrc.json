@@ -10,6 +10,7 @@
     ".agents/**",
     "skills-lock.json",
     "tooling/fixtures/**",
+    "packages/app-sdk/test/openapi/shop.openapi.json",
     "test/fixtures/model/character/*.json"
   ]
 }

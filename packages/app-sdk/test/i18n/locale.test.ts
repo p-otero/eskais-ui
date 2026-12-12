@@ -42,16 +42,16 @@ describe("defineLocale", () => {
     expect(() => defineLocale("es", { messages: { save: "{n, plural, one {x}}" } })).toThrow(/other branch/)
   })
 
-  test("strict requires every message and each resource's name, fields and values", () => {
+  test("strict requires every message and each resource's name, values and fields the shipped fields.* don't word", () => {
     const Status = { open: "open", done: "done" } as const
-    const tasks = defineResource<{ id: number; title: string; status: (typeof Status)[keyof typeof Status] }>()({
+    const tasks = defineResource<{ id: number; summary: string; status: (typeof Status)[keyof typeof Status] }>()({
       key: "tasks",
-      service: memoryService(z.object({ id: z.number(), title: z.string(), status: z.enum(Status) }), { rows: [] }),
+      service: memoryService(z.object({ id: z.number(), summary: z.string(), status: z.enum(Status) }), { rows: [] }),
     })
     const tasksMessages = {
       one: "Tarea",
       other: "Tareas",
-      fields: { title: "Título", status: "Estado" },
+      fields: { summary: "Resumen" },
       values: { status: { open: "Abierta", done: "Hecha" } },
     }
     const locale = defineLocale.strict("es", {
@@ -59,10 +59,14 @@ describe("defineLocale", () => {
       messages: { ...es, resources: { tasks: tasksMessages } },
     })
     expect(tasks.in(locale).label(2)).toBe("Tareas")
+    expect([tasks.in(locale).fieldLabel("summary"), tasks.in(locale).fieldLabel("status")]).toEqual([
+      "Resumen",
+      "Estado",
+    ])
     defineLocale.strict("es", {
       resources: [tasks],
       // @ts-expect-error -- Spec: a strict catalog without a field's label doesn't compile.
-      messages: { ...es, resources: { tasks: { ...tasksMessages, fields: { title: "Título" } } } },
+      messages: { ...es, resources: { tasks: { ...tasksMessages, fields: { status: "Situación" } } } },
     })
     defineLocale.strict("es", {
       resources: [tasks],

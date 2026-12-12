@@ -2,10 +2,11 @@
 
 import {
   fieldsSchema,
+  FormLayout,
   lookup,
+  refusalReason,
   schemaFields,
   settingsTitle,
-  FormLayout,
   type Locale,
   type ResolvedField,
   type Settings,
@@ -24,7 +25,6 @@ import {
 } from "@/components/ui/nav-notification-matrix"
 import { navSettingsAgent, type NavSettingsHandle } from "@/components/ui/nav-settings-primitive"
 import { ConflictAlert } from "@/components/ui/resource-conflict-alert"
-import { reasonOf } from "@/components/ui/resource-kit"
 import { ResourceFields } from "@/components/ui/resource-fields"
 import { toast } from "@/components/ui/toast"
 import { cn } from "@/lib/utils"
@@ -33,8 +33,8 @@ const { Root: SettingsRoot } = createParts(navSettingsAgent, { root: "div" })
 
 type Field = ResolvedField<Record<string, unknown>>
 
-function localized(fields: readonly Field[], key: string, i18n: Locale | undefined): Field[] {
-  const text = (path: string) => lookup(i18n, `settings.${key}.${path}`)
+function localized(fields: readonly Field[], key: string, locale: Locale | undefined): Field[] {
+  const text = (path: string) => lookup(locale, `settings.${key}.${path}`)
   return fields.map((field) => {
     const description = text(`descriptions.${field.key}`) ?? field.description
     const options = field.options
@@ -77,13 +77,13 @@ function NavSettings<Values>({
   notificationLabels,
   className,
 }: NavSettingsProps<Values>) {
-  const { labels, i18n, errors, session } = useDataLayer()
+  const { labels, locale, errors, session } = useDataLayer()
   const errorText = useErrorText()
   const state = useSettings(settings)
-  const title = settingsTitle(settings, i18n)
+  const title = settingsTitle(settings, locale)
   const all = useMemo(() => schemaFields(settings.options.schema), [settings])
   const picked = chosen ? chosen.flatMap((key) => all.filter((field) => field.key === key)) : all
-  const shown = localized(picked, settings.id, i18n)
+  const shown = localized(picked, settings.id, locale)
   const keys = shown.map((field) => field.key)
   const matrix = notificationMatrixOf(all, shown)
   const inForm = matrix ? shown.filter((field) => !matrix.keys.has(field.key)) : shown
@@ -92,14 +92,15 @@ function NavSettings<Values>({
   const values: Record<string, unknown> =
     typeof current === "object" && current !== null ? Object.fromEntries(Object.entries(current)) : {}
   const defaultValues = Object.fromEntries(keys.map((key) => [key, values[key]]))
-  const denied = reasonOf(state.allowed)
+  const denied = refusalReason(state.allowed)
   const asking = { session, notAllowed: labels.notAllowed }
   const [reloads, setReloads] = useState(0)
 
   const handle: NavSettingsHandle = {
+    refusal: labels.refusal,
     values: () => values,
     set(input) {
-      const why = reasonOf(settings.checkApply(input, asking))
+      const why = refusalReason(settings.checkApply(input, asking))
       if (why === undefined) void settings.apply(input, asking)
       return why
     },
@@ -128,12 +129,7 @@ function NavSettings<Values>({
   }
 
   return (
-    <SettingsRoot
-      handle={handle}
-      aria-label={title}
-      data-slot="nav-settings"
-      className={cn("flex flex-col gap-group", className)}
-    >
+    <SettingsRoot handle={handle} aria-label={title} className={cn("flex flex-col gap-group", className)}>
       {denied === undefined ? null : (
         <Alert tone="info">
           <AlertDescription>{denied}</AlertDescription>
@@ -144,7 +140,7 @@ function NavSettings<Values>({
           title={labels.settingsScreen.changed}
           onReload={() => void reload()}
           onSaveAnyway={saveAnyway}
-          pending={state.saving}
+          pending={state.isPending}
         />
       ) : null}
       <Form
@@ -172,7 +168,7 @@ function NavSettings<Values>({
         <FormRootError />
         {denied === undefined ? (
           <FormActions
-            submitLabel={labels.save}
+            labels={{ submit: labels.save }}
             secondaryAction={
               <Button
                 type="button"

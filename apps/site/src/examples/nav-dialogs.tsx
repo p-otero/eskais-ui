@@ -12,6 +12,7 @@ function Requests() {
   return (
     <div className="flex flex-col items-start gap-items">
       <div className="flex flex-wrap gap-items">
+        {/* oxlint-disable-next-line eskais/destructive-needs-confirm -- opens dialogs.confirm, whose confirm button carries data-agent-confirm */}
         <Button
           variant="destructive"
           onClick={async () => {
@@ -19,7 +20,7 @@ function Requests() {
               title: "Delete the order?",
               description: "Deletes the order and its lines.",
               confirmLabel: "Delete",
-              destructive: true,
+              tone: "destructive",
             })
             setAnswer(removed ? "Deleted" : "Kept")
           }}

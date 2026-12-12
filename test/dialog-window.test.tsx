@@ -143,7 +143,9 @@ test("on a narrow screen an agent's maximize fails with why", async () => {
 })
 
 test("an alert dialog keeps only its answers: no close or maximize button", async () => {
-  render(<ConfirmDialog defaultOpen title="Delete Apollo?" confirmLabel="Delete forever" onConfirm={() => {}} />)
+  render(
+    <ConfirmDialog defaultOpen title="Delete Apollo?" labels={{ confirm: "Delete forever" }} onConfirm={() => {}} />,
+  )
   const dialog = await screen.findByRole("alertdialog", {
     name: "Delete Apollo?",
   })
@@ -174,8 +176,7 @@ test("a dirty FormDialog asks before its X closes it", async () => {
     <FormDialog
       defaultOpen
       title="Rename"
-      submitLabel="Save"
-      cancelLabel="Cancel"
+      labels={{ submit: "Save", cancel: "Cancel" }}
       confirmDiscard="Discard your changes?"
       schema={z.object({ name: z.string() })}
       defaultValues={{ name: "Apollo" }}

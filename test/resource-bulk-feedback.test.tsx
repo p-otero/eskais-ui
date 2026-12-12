@@ -23,13 +23,14 @@ import { ResourceTable } from "@/components/ui/resource-table"
 import { ToastStack } from "@/components/ui/toast"
 
 import { backoffice, type Customer } from "./fixtures/backoffice"
+import { spanish } from "../packages/app-sdk/test/fixtures/locales"
 
 afterEach(cleanup)
 
 function Layer({ children, router, errors }: { children: ReactNode; router: RouterAdapter; errors: Errors }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer client={client} router={router} labels={dataLabelsEs} locale="es" errors={errors}>
+    <DataLayer client={client} router={router} locale={spanish} errors={errors}>
       {children}
       <ToastStack labels={{ close: "Cerrar" }} />
     </DataLayer>

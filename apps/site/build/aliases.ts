@@ -10,6 +10,7 @@ const aliases = [
   { find: /^@eskais\/app-sdk\/locales\/(.+)$/, replacement: fromRoot("packages/app-sdk/locales/$1") },
   { find: /^@eskais\/app-sdk$/, replacement: fromRoot("packages/app-sdk/src/index.ts") },
   { find: /^@eskais\/app-sdk\/react$/, replacement: fromRoot("packages/app-sdk/src/react/index.ts") },
+  { find: /^@eskais\/app-sdk\/openapi$/, replacement: fromRoot("packages/app-sdk/src/openapi/index.ts") },
 ]
 
 export { aliases }

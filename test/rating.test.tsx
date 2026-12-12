@@ -58,8 +58,7 @@ test("no axe violations", async () => {
   expect(await axeViolations(container)).toEqual([])
 })
 
-// Workaround: UI SDK 0.1.0-beta.5 keeps aria-hidden radios inside a read-only rating's role="img": nested-interactive.
-test.fails("a read-only rating has no axe violations", async () => {
+test("a read-only rating has no axe violations", async () => {
   const { container } = render(
     <main>
       <Rating value={3.5} readOnly getValueLabel={(value) => `${String(value)} stars`} />
@@ -72,7 +71,9 @@ test("an agent finds the rating by its label and sets a score", async () => {
   const onValueChange = vi.fn()
   render(<ReviewField onValueChange={onValueChange} />)
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const entry = components.find((component) => component.label === "Your rating")
   expect(entry?.actions).toEqual(expect.arrayContaining(["setValue"]))

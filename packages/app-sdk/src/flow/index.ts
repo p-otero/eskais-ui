@@ -13,7 +13,6 @@ export {
   type FlowRefusal,
   type FlowRun,
   type FlowSnapshot,
-  type FlowStartOptions,
   type FlowStepOptions,
   type FlowStepView,
 } from "./flow-types.ts"

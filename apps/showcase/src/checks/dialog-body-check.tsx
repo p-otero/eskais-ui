@@ -68,8 +68,7 @@ function LongFormDialog() {
       defaultValues={Object.fromEntries(fieldNames.map((name) => [name, ""]))}
       trigger="Open long form dialog"
       title="New run"
-      submitLabel="Create run"
-      cancelLabel="Cancel"
+      labels={{ submit: "Create run", cancel: "Cancel" }}
       onSubmit={() => {}}
     >
       {fieldNames.map((name) => (

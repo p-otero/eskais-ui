@@ -73,7 +73,7 @@ export function relationTools<T>({ relations, properties, introspect, texts }: R
     const groupDescription = texts.text(group?.description)
     return {
       key: field.key,
-      label: ownLabel(field) ?? property?.title ?? field.key,
+      label: ownLabel(field) ?? texts.fallback(field.key, property?.title),
       kind: FieldKind.text,
       required: property?.required ?? false,
       multiple: false,

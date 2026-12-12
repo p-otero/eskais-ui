@@ -32,7 +32,7 @@ Part of the `eskais-ui` skill. A phone-first chat with an agent: the thread, its
 
 ## Messages, activity and separators
 
-- `ConversationMessage status` is `pending`, `streaming`, `complete`, `interrupted` or `failed` (`streaming` alone still works). `statusText` is a line under it; `onRetry` with `retryLabel` offers Retry on an interrupted or failed message, busy until its Promise settles. An interrupted message keeps its partial text: don't clear it.
+- `ConversationMessage status` is `pending`, `streaming`, `complete`, `interrupted` or `failed` (`streaming` sets `aria-busy`). `statusText` is a line under it; `onRetry` with `labels={{ retry }}` offers Retry on an interrupted or failed message, busy until its Promise settles. An interrupted message keeps its partial text: don't clear it.
 - Render the agent's text with `ConversationMarkdown markdown streaming`, never `MarkdownView`: images don't load, links show where they really go, only http(s) and mailto follow, raw HTML and wikilinks stay text, and while streaming nothing shown is taken back.
 - `ConversationActivity kind="thinking" | "tool" state="running" | "done" | "failed" | "cancelled" title detail startedAt` is one row per step, with its details as children behind a disclosure. Keep the same element from start to end (same `key`): its start and its end are each announced once.
 - `ConversationSeparator kind="date"` between days; `kind="connection" state="reconnecting" | "reconnected" | "offline"` with an optional `action` (Try now). Keep one connection separator and change its `state`; each change is announced once.
@@ -69,4 +69,4 @@ Part of the `eskais-ui` skill. A phone-first chat with an agent: the thread, its
 
 ## The list of conversations
 
-- `ConversationList label conversations currentId onSelect onRename onDelete text now locale` (the `conversation-list` block): rows with title, time, running and unread, a menu per row to rename in place or delete after a confirmation. There is no swipe or long press: the menu works the same everywhere.
+- `ConversationList label conversations current onSelect onRename onDelete text now locale` (the `conversation-list` block): rows with title, time, running and unread, a menu per row to rename in place or delete after a confirmation. There is no swipe or long press: the menu works the same everywhere.

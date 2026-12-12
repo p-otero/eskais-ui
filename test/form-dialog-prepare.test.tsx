@@ -13,8 +13,7 @@ type Output = z.output<typeof schema>
 type Input = z.input<typeof schema>
 
 const base: ReviewStep<Output, Input> = {
-  editLabel: "Edit details",
-  confirmLabel: "Create for real",
+  labels: { edit: "Edit details", confirm: "Create for real" },
   render: (values) => <p>Reviewing {values.name}</p>,
 }
 
@@ -48,8 +47,7 @@ function ProjectDialog({
       defaultValues={{ name: "", owner: "" }}
       trigger="New project"
       title="Create project"
-      submitLabel="Review"
-      cancelLabel="Cancel"
+      labels={{ submit: "Review", cancel: "Cancel" }}
       reviewStep={reviewStep}
       onSubmit={onSubmit}
     >

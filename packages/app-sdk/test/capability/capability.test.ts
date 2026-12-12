@@ -23,9 +23,9 @@ const locale = defineLocale("en", {
 
 const sendPrescription = defineCapability<Doctor>({
   id: "prescriptions.send",
-  requires: (doctor) => doctor.verified,
+  can: (doctor) => doctor.verified,
   reason: msg("prescriptions.unverified"),
-  permission: "write",
+  requires: "write",
 })
 
 const row = (verified: boolean) => ({ kind: ActionTargetKind.row, row: { id: 1, verified } }) as const
@@ -44,12 +44,10 @@ describe("defineCapability", () => {
     const viewer = permissions.session({ user: null, claims: { role: "viewer" } })
     const unverified = { id: 1, verified: false }
     expect(sendPrescription.state(unverified, { session: viewer, notAllowed: "No permission" })).toMatchObject({
-      enabled: false,
       reason: "No permission",
     })
     expect(sendPrescription.state(unverified, { session: doctor, locale })).toEqual({
       allowed: { allowed: false, reason: "The doctor's registration isn't verified yet." },
-      enabled: false,
       reason: "The doctor's registration isn't verified yet.",
     })
     expect(sendPrescription.check({ id: 1, verified: true }, { session: doctor })).toBe(true)
@@ -62,18 +60,18 @@ describe("defineCapability", () => {
       run: () => Promise.resolve(),
     }).in(locale)
     const session = createSession({ user: null })
-    expect(send.check(row(false), session)).toEqual({
+    expect(send.check(row(false), { session })).toEqual({
       allowed: false,
       reason: "The doctor's registration isn't verified yet.",
     })
-    expect(send.check(row(true), session)).toBe(true)
+    expect(send.check(row(true), { session })).toBe(true)
     const closed = createSession({ user: null, can: () => ({ allowed: false, reason: "Closed." }) })
-    expect(send.check(row(false), closed)).toEqual({ allowed: false, reason: "Closed." })
+    expect(send.check(row(false), { session: closed })).toEqual({ allowed: false, reason: "Closed." })
   })
 
   test("an action without a resource asks its capabilities about nothing", () => {
     let open = false
-    const store = defineCapability({ id: "store.open", requires: () => open, reason: "The store is closed." })
+    const store = defineCapability({ id: "store.open", can: () => open, reason: "The store is closed." })
     const sync = defineAction({ id: "store.sync", capabilities: [store], run: () => Promise.resolve() })
     expect(sync.check({ kind: ActionTargetKind.none })).toEqual({ allowed: false, reason: "The store is closed." })
     open = true

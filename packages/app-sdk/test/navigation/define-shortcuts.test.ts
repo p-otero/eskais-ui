@@ -72,11 +72,11 @@ describe("defineShortcuts", () => {
   test("a refused shortcut says why, and two with one id throw", () => {
     const run = vi.fn()
     const shortcuts = defineShortcuts([
-      { id: "orders.export", keys: "e", label: "Export", run, when: () => ({ allowed: false, reason: "busy" }) },
-      { id: "help", keys: "shift+?", label: "Help", run, when: () => false },
+      { id: "orders.export", keys: "e", label: "Export", run, can: () => ({ allowed: false, reason: "busy" }) },
+      { id: "help", keys: "shift+?", label: "Help", run, can: () => false },
     ])
     expect(shortcuts.run("orders.export")).toEqual({ allowed: false, reason: "busy" })
-    expect(shortcuts.check("help")).toEqual({ allowed: false, reason: 'the shortcut "help" isn\'t available here' })
+    expect(shortcuts.check("help")).toEqual({ allowed: false, reason: "the shortcut “help” can't run here" })
     expect(shortcuts.run("nope")).toEqual({ allowed: false, reason: 'no shortcut named "nope"' })
     expect(run).not.toHaveBeenCalled()
     expect(() =>
@@ -104,10 +104,6 @@ describe("nav.shortcuts()", () => {
     const router = memoryRouter("/")
     const nav = defineNav({
       router,
-      session: createSession({
-        user: {},
-        can: (action, subject) => subject?.resource !== "countries" || action !== ResourceAction.list,
-      }),
       items: [navItem(customers, { shortcut: "g c" }), navItem(countries, { shortcut: "g p" })],
       shortcuts: defineShortcuts([
         {
@@ -118,6 +114,12 @@ describe("nav.shortcuts()", () => {
         },
       ]),
     })
+    nav.attach({
+      session: createSession({
+        user: {},
+        can: (action, subject) => subject?.resource !== "countries" || action !== ResourceAction.list,
+      }),
+    })
     const shortcuts = nav.shortcuts()
     expect(shortcuts.entries.map((entry) => entry.id)).toEqual(["customers", "customers.new"])
     const locale = defineLocale("en", { messages: { goTo: "Go to" } })
@@ -127,8 +129,5 @@ describe("nav.shortcuts()", () => {
     expect(router.location().pathname).toBe("/customers/new")
     expect(shortcuts.run("customers")).toBe(true)
     expect(router.location().pathname).toBe("/customers")
-    const routed = nav.withRouter(memoryRouter("/"))
-    routed.shortcuts().run("customers.new")
-    expect(routed.router.location().pathname).toBe("/customers/new")
   })
 })

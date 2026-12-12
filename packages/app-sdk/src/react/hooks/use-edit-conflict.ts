@@ -12,7 +12,7 @@ import { useDataLayer } from "../data-layer.tsx"
 import { resourceDetailKey } from "../keys.ts"
 import { useResourceMutations, writeRow } from "./use-resource.ts"
 
-export type EditConflictOptions<T> = {
+export type UseEditConflictOptions<T> = {
   /** The server's record after Reload: reset a form to it. */
   onReload?: (row: T) => void
   /** The record a save or Save anyway wrote. */
@@ -22,7 +22,7 @@ export type EditConflictOptions<T> = {
 export type EditConflictState<T> = {
   /** A save that found a newer version, until Reload, Save anyway or `dismiss`. */
   conflict: EditConflict<T> | undefined
-  pending: boolean
+  isPending: boolean
   /**
    * Updates the record with the version it was read at (the cached one by default). A newer version on the server is
    * held as `conflict` and resolves `undefined`; any other failure rejects.
@@ -44,7 +44,7 @@ export type EditConflictState<T> = {
 export function useEditConflict<T, Id, F>(
   resource: Resource<T, Id, F>,
   id: Id | undefined,
-  options: EditConflictOptions<T> = {},
+  options: UseEditConflictOptions<T> = {},
 ): EditConflictState<T> {
   const client = useQueryClient()
   const { session, labels } = useDataLayer()
@@ -106,5 +106,5 @@ export function useEditConflict<T, Id, F>(
 
   const dismiss = useCallback(() => setConflict(undefined), [])
 
-  return { conflict, pending, save, hold, reload, saveAnyway, dismiss }
+  return { conflict, isPending: pending, save, hold, reload, saveAnyway, dismiss }
 }

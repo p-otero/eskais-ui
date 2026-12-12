@@ -1,4 +1,13 @@
-const LABELLED = { Button: ["children"], ConfirmButton: ["children"], FormActions: ["submitLabel", "cancel"] }
+import { messagesFor, plainMessage } from "./eskais-message-catalogs.js"
+
+const LABELLED = {
+  Button: ["children"],
+  ConfirmButton: ["children"],
+  ConfirmDialog: ["labels.confirm", "labels.cancel"],
+  FormActions: ["labels.submit", "cancel"],
+  FormDialog: ["labels.submit", "labels.cancel"],
+  PillDialog: ["labels.confirm", "labels.cancel"],
+}
 const FOOTERS = ["DialogFooter", "AlertDialogFooter", "DrawerFooter", "SheetFooter", "CardFooter"]
 const ACTIONS = ["Button", "ConfirmButton"]
 const CLOSERS = ["DialogClose", "DrawerClose", "PopoverClose", "AlertDialogCancel", "SheetClose"]
@@ -13,15 +22,39 @@ function attribute(opening, name) {
   return opening.attributes.find((attr) => attr.type === "JSXAttribute" && attr.name.name === name)
 }
 
-function literalValue(attr) {
-  if (!attr?.value) return undefined
-  if (attr.value.type === "Literal") return attr.value.value
-  const expression = attr.value.type === "JSXExpressionContainer" ? attr.value.expression : null
+function attributeExpression(attr) {
+  const value = attr?.value
+  return value?.type === "JSXExpressionContainer" ? value.expression : value
+}
+
+function literalOf(expression) {
   if (expression?.type === "Literal") return expression.value
   if (expression?.type === "TemplateLiteral" && expression.expressions.length === 0) {
     return expression.quasis[0]?.value.cooked
   }
   return undefined
+}
+
+function literalValue(attr) {
+  return literalOf(attributeExpression(attr))
+}
+
+function entryOf(object, name) {
+  if (object?.type !== "ObjectExpression") return undefined
+  return object.properties.find(
+    (entry) => entry.type === "Property" && !entry.computed && (entry.key.name ?? entry.key.value) === name,
+  )
+}
+
+function propAt(opening, path) {
+  const [name, ...keys] = path.split(".")
+  let node = attribute(opening, name)
+  let expression = attributeExpression(node)
+  for (const key of keys) {
+    node = entryOf(expression, key)
+    expression = node?.value
+  }
+  return node ? { node, expression } : undefined
 }
 
 function isIcon(node) {
@@ -44,6 +77,33 @@ function literalChildren(children) {
   return text.replaceAll(/\s+/g, " ").trim()
 }
 
+function keyOf(expression, translators) {
+  if (expression?.type !== "CallExpression") return undefined
+  const { callee } = expression
+  const name =
+    callee.type === "Identifier" ? callee.name : callee.type === "MemberExpression" ? callee.property.name : ""
+  if (!translators.has(name)) return undefined
+  const [first] = expression.arguments
+  if (first?.type === "Literal" && typeof first.value === "string") return first.value
+  if (first?.type === "TemplateLiteral" && first.expressions.length === 0) return first.quasis[0]?.value.cooked
+  return keyOf(first, translators)
+}
+
+function childKey(children, translators) {
+  let key
+  for (const child of children) {
+    if (child.type === "JSXText") {
+      if (child.value.trim() !== "") return undefined
+    } else if (child.type === "JSXExpressionContainer") {
+      if (child.expression.type === "JSXEmptyExpression") continue
+      const found = keyOf(child.expression, translators)
+      if (found !== undefined && key === undefined) key = found
+      else if (!isIcon(child.expression)) return undefined
+    } else if (!isIcon(child)) return undefined
+  }
+  return key
+}
+
 function words(label) {
   return label.split(" ").filter((word) => /[\p{L}\p{N}]/u.test(word))
 }
@@ -53,7 +113,7 @@ const actionLabel = {
     type: "suggestion",
     docs: {
       description:
-        "An action button names its action in a few words, a verb first: Save, Discard, Delete project. The explanation goes in the dialog's description or the button's tooltip.",
+        'An action button names its action in a few words, a verb first: Save, Discard, Delete project. The explanation goes in the dialog\'s description or the button\'s tooltip. A label written as t("key") or msg("key") is read in every language of the nearest messages, locales or i18n folder (or the `messages` folders).',
     },
     schema: [
       {
@@ -62,12 +122,16 @@ const actionLabel = {
           maxWords: { type: "integer", minimum: 1 },
           allow: { type: "array", items: { type: "string" } },
           components: { type: "object", additionalProperties: { type: "array", items: { type: "string" } } },
+          messages: { anyOf: [{ type: "array", items: { type: "string" } }, { enum: [false] }] },
+          translators: { type: "array", items: { type: "string" } },
         },
         additionalProperties: false,
       },
     ],
     messages: {
       long: '"{{label}}" has {{count}} words for an action. Name it with a verb in at most {{max}}, like "Save" or "Delete project", and explain the rest in the description or a tooltip.',
+      longMessage:
+        '"{{label}}" ({{key}} in {{locale}}) has {{count}} words for an action. Word it with a verb in at most {{max}}, like "Save" or "Delete project", and explain the rest in the description or a tooltip.',
     },
   },
   create(context) {
@@ -75,22 +139,43 @@ const actionLabel = {
     const max = options.maxWords ?? 3
     const allow = new Set(options.allow ?? [])
     const components = { ...LABELLED, ...options.components }
-    const check = (node, label) => {
-      if (label === null || label === undefined || typeof label !== "string") return
+    const translators = new Set(options.translators ?? ["t", "msg"])
+    const where = {
+      filename: context.filename ?? context.getFilename?.() ?? "",
+      cwd: context.cwd ?? context.getCwd?.() ?? process.cwd(),
+      folders: Array.isArray(options.messages) ? options.messages : undefined,
+    }
+    const tooLong = (label) => {
       const trimmed = label.replaceAll(/\s+/g, " ").trim()
       const count = words(trimmed).length
-      if (count <= max || allow.has(trimmed)) return
-      context.report({ node, messageId: "long", data: { label: trimmed, count: String(count), max: String(max) } })
+      return count <= max || allow.has(trimmed) ? undefined : { label: trimmed, count: String(count), max: String(max) }
+    }
+    const check = (node, label) => {
+      if (label === null || label === undefined || typeof label !== "string") return
+      const data = tooLong(label)
+      if (data) context.report({ node, messageId: "long", data })
+    }
+    const checkKey = (node, key) => {
+      if (key === undefined || options.messages === false) return
+      for (const { code, message } of messagesFor(key, where)) {
+        const data = tooLong(plainMessage(message))
+        if (data) context.report({ node, messageId: "longMessage", data: { ...data, key, locale: code } })
+      }
     }
     return {
       JSXElement(node) {
         const props = components[elementName(node.openingElement.name)]
         if (!props) return
         for (const prop of props) {
-          if (prop === "children") check(node.openingElement, literalChildren(node.children))
-          else {
-            const attr = attribute(node.openingElement, prop)
-            if (attr) check(attr, literalValue(attr))
+          if (prop === "children") {
+            check(node.openingElement, literalChildren(node.children))
+            checkKey(node.openingElement, childKey(node.children, translators))
+          } else {
+            const found = propAt(node.openingElement, prop)
+            if (found) {
+              check(found.node, literalOf(found.expression))
+              checkKey(found.node, keyOf(found.expression, translators))
+            }
           }
         }
       },
@@ -191,4 +276,4 @@ const actionOrder = {
   },
 }
 
-export { actionLabel, actionOrder }
+export { actionLabel, actionOrder, attribute, elementName, literalChildren, literalValue }

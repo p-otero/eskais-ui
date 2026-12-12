@@ -30,7 +30,7 @@ export default function ResourceConsentDemo() {
             <Input type="email" />
           </FormField>
           <ConsentField consent={terms} showVersion />
-          <FormActions submitLabel="Create account" />
+          <FormActions labels={{ submit: "Create account" }} />
         </Form>
       )}
     </Backoffice>

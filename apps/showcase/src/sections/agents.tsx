@@ -22,7 +22,7 @@ function AgentsSection() {
       </div>
       <ul className="flex w-full flex-col gap-3">
         {attempts.map(({ task, attempt }) => (
-          <li key={attempt.id} className="flex flex-col gap-1.5 rounded-surface border p-surface">
+          <li key={attempt.id} className="flex flex-col gap-1.5 rounded-surface border p-inset-surface">
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <span className="font-medium">{attempt.id}</span>
               <TaskStatusPill status={task.status} />
@@ -45,7 +45,7 @@ function AgentsSection() {
         ))}
       </ul>
       {fallback && (
-        <div className="flex w-full max-w-md flex-col gap-1.5 rounded-surface border p-surface">
+        <div className="flex w-full max-w-md flex-col gap-1.5 rounded-surface border p-inset-surface">
           <p className="text-sm font-medium">Detail: {fallback.id}</p>
           <AgentBadge variant="detail" agent={effectiveAgent(fallback)} requested={fallback.configured} />
           <ContextModePill

@@ -19,7 +19,7 @@ async function focusedName(page) {
   return page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent)
 }
 
-async function pressWhileClosing(page, { open, name, close, known }) {
+async function pressWhileClosing(page, { open, name, close }) {
   await page.getByRole("button", { name: open }).click()
   await page.getByRole("dialog", { name }).or(page.getByRole("alertdialog", { name })).waitFor()
   await page.waitForTimeout(1600)
@@ -39,13 +39,7 @@ async function pressWhileClosing(page, { open, name, close, known }) {
     closing.length > 0 && closing.every((value) => value.endsWith("=none")),
     closing.join(" "),
   )
-  const reached = after === before + 1
-  if (known && !reached) {
-    console.log(`known ${name}: a press while it closes is lost (${known})`)
-    return
-  }
-  if (known) console.log(`note  ${name}: the known issue is gone, drop \`known\` here`)
-  check(`${name}: a press while it closes reaches the page`, reached, `count ${before} -> ${after}`)
+  check(`${name}: a press while it closes reaches the page`, after === before + 1, `count ${before} -> ${after}`)
 }
 
 await withShowcaseDemo(async (page) => {
@@ -67,7 +61,6 @@ await withShowcaseDemo(async (page) => {
     open: "Open drawer",
     name: "Plain drawer",
     close: escape,
-    known: "UI SDK 0.1.0-beta.10's Drawer cancels pointerdown on the page while it slides out",
   })
 
   await page.getByRole("button", { name: "Open unmounting dialog" }).click()
@@ -77,14 +70,23 @@ await withShowcaseDemo(async (page) => {
   const unmounted = await focusedName(page)
   check("a dialog unmounted while open returns focus", unmounted === "Open unmounting dialog", unmounted)
 
-  await page.getByRole("button", { name: "Open autofocus dialog" }).click()
-  await page.getByRole("dialog", { name: "Autofocus dialog" }).waitFor()
-  const autofocused = await focusedName(page)
-  check("autoFocus takes focus on open", autofocused === "Name", autofocused)
-  await page.keyboard.press("Escape")
-  await page.waitForTimeout(1600)
-  const returned = await focusedName(page)
-  check("closing after autoFocus returns focus to the opener", returned === "Open autofocus dialog", returned)
+  const autofocusCases = [
+    { kind: "dialog", first: "Name" },
+    { kind: "drawer", first: "Name" },
+    { kind: "confirm", first: "Keep" },
+  ]
+  await inTurn(autofocusCases, async ({ kind, first }) => {
+    const name = `Autofocus ${kind}`
+    const opener = `Open autofocus ${kind}`
+    await page.getByRole("button", { name: opener }).click()
+    await page.getByRole("dialog", { name }).or(page.getByRole("alertdialog", { name })).waitFor()
+    const autofocused = await focusedName(page)
+    check(`${name}: opens with focus on ${first}`, autofocused === first, autofocused)
+    await page.keyboard.press("Escape")
+    await page.waitForTimeout(1600)
+    const returned = await focusedName(page)
+    check(`${name}: closing after autoFocus returns focus to the opener`, returned === opener, returned)
+  })
 
   await inTurn(["", " by controller"], async (suffix) => {
     const opener = page.getByRole("button", { name: `Open handoff dialog${suffix}`, exact: true })

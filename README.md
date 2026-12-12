@@ -27,7 +27,7 @@ Requires React 19, Tailwind CSS v4 and a `components.json` (from `shadcn init`).
 ```json
 {
   "registries": {
-    "@eskais": "https://raw.githubusercontent.com/p-otero/eskais-ui/refs/tags/v0.2.36/public/r/{name}.json"
+    "@eskais": "https://raw.githubusercontent.com/p-otero/eskais-ui/refs/tags/v0.3.0/public/r/{name}.json"
   }
 }
 ```
@@ -46,7 +46,7 @@ With npm, set `@ui-sdk/react` and `@ui-sdk/core` in `package.json` back to the e
 
 ## Status
 
-Version **0.2.36**. Before 1.0 a minor version can break compatibility. UI SDK is in beta and pinned to an exact version (`0.1.0-beta.12`); see the [changelog](CHANGELOG.md) and [releases](https://github.com/p-otero/eskais-ui/releases). The URL above pins a release through `refs/tags/`; change the tag to upgrade.
+Version **0.3.0**. Before 1.0 a minor version can break compatibility. UI SDK is in beta and pinned to an exact version (`0.1.0-beta.25`); see the [changelog](CHANGELOG.md) and [releases](https://github.com/p-otero/eskais-ui/releases). The URL above pins a release through `refs/tags/`; change the tag to upgrade.
 
 ## Highlights
 
@@ -79,7 +79,7 @@ export const orders = defineResource<Order>()({
 export const nav = defineNav({ items: [navItem(customers), navItem(orders)] })
 ```
 
-Relations (`belongsTo`, `hasMany`, `manyToMany`, `embeds`) give typed column paths. On the Next.js App Router (15 or 16), `navPage(nav, …)` from `@eskais/app-sdk/next/server` serves every resource from one catch-all route (`app/(admin)/[[...path]]/page.tsx`), rendered on the server; TanStack Router and a hash router work too.
+Relations (`belongsTo`, `hasMany`, `manyToMany`, `embeds`) give typed column paths. It runs in any React app, with TanStack Router, the browser's history, a hash or a router of your own, over any backend: `npx app-sdk openapi` writes the OpenAPI contract it implements. With the Next.js adapter (App Router, 15 or 16), `navPage(nav, …)` from `@eskais/app-sdk/next/server` serves every resource from one catch-all route, rendered on the server.
 
 ```bash
 npm install @eskais/app-sdk @tanstack/react-query zod   # pnpm add, bun add

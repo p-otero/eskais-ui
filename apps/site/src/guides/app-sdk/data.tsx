@@ -43,7 +43,7 @@ export function AppSdkData() {
       </P>
       <H3 id="feeds-scope">Scoped to who&apos;s signed in</H3>
       <P>
-        The session&apos;s organization and user (<Code>sessionScope</Code>) are part of every App SDK query key (feeds,
+        The session&apos;s tenant and user (<Code>sessionScope</Code>) are part of every App SDK query key (feeds,
         lists, records, counts), so switching user never shows the previous user&apos;s rows, not even for a frame. When
         the user changes, <Code>DataLayer</Code> also drops every read of the previous user, and nothing is read again
         with their token.

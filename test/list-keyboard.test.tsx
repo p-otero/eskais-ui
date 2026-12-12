@@ -41,8 +41,8 @@ function Rows({
         aria-label="Inbox"
         items={data}
         virtualize={virtualize}
-        checkedIds={checkable ? checked : undefined}
-        onCheckedIdsChange={checkable ? setChecked : undefined}
+        checked={checkable ? checked : undefined}
+        onCheckedChange={checkable ? setChecked : undefined}
         renderItem={(row: Row) => <ListItem id={row.id} title={row.title} onSelect={() => onOpen?.(row.id)} />}
       />
       <output>{checked.join(" ")}</output>

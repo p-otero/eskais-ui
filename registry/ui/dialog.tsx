@@ -32,11 +32,7 @@ import {
   focusedElement,
   mayReturnFocus,
   useFocusAboveKeyboard,
-  useKeepPageStill,
-  useRecordFocusMove,
-  useRecordOpener,
   useRevealFocused,
-  type FocusMemory,
 } from "@/components/ui/use-dialog-focus"
 import { useVisualViewportBox } from "@/components/ui/use-dialog-viewport"
 import { cn, cnState } from "@/lib/utils"
@@ -116,18 +112,6 @@ type DialogContentProps = ComponentProps<typeof DialogContentPrimitive> & {
 
 type FinalFocus = ComponentProps<typeof DialogContentPrimitive>["finalFocus"]
 
-// Workaround: UI SDK 0.1.0-beta.10 records the opener after a React `autoFocus` inside the content has moved focus,
-// then returns focus past the opener; these two mount before and after the children to record it first.
-function RecordOpenerBeforeChildren({ memoryRef }: { memoryRef: RefObject<FocusMemory> }) {
-  useRecordOpener(memoryRef)
-  return null
-}
-
-function RecordFocusMoveAfterChildren({ memoryRef }: { memoryRef: RefObject<FocusMemory> }) {
-  useRecordFocusMove(memoryRef)
-  return null
-}
-
 function OpenGuards({
   contentRef,
   parentClassName,
@@ -136,22 +120,14 @@ function OpenGuards({
   parentClassName?: string
 }) {
   useVisualViewportBox(contentRef, parentClassName)
-  useFocusAboveKeyboard(contentRef)
-  useKeepPageStill(contentRef)
+  useFocusAboveKeyboard(contentRef, parentClassName !== undefined)
   return null
 }
 
-function withFocusMarkers(
-  content: ReactNode,
-  memoryRef: RefObject<FocusMemory>,
-  contentRef: RefObject<HTMLElement | null>,
-  parentClassName?: string,
-) {
+function withOpenGuards(content: ReactNode, contentRef: RefObject<HTMLElement | null>, parentClassName?: string) {
   return (
     <>
-      <RecordOpenerBeforeChildren memoryRef={memoryRef} />
       {content}
-      <RecordFocusMoveAfterChildren memoryRef={memoryRef} />
       <OpenGuards contentRef={contentRef} parentClassName={parentClassName} />
     </>
   )
@@ -176,29 +152,21 @@ function resolveFocusTarget(target: Exclude<FinalFocus, "none">) {
 }
 
 /**
- * Give the content the returned `finalFocus` and `attach` (as its ref), and its children through `wrap`. Focus returns
- * to the opener after an `autoFocus` field took it and stays where it is while another modal holds it.
- * `viewportParentClassName` puts the visible viewport box on the content's parent instead.
+ * Give the content the returned `finalFocus` and `attach` (as its ref), and its children through `wrap`. Focus stays
+ * where it is while another modal holds it. `viewportParentClassName` puts the visible viewport box on the content's
+ * parent instead.
  */
 function useFocusReturn(
   finalFocus: FinalFocus,
   forwarded?: Ref<HTMLElement>,
   { viewportParentClassName }: { viewportParentClassName?: string } = {},
 ) {
-  const memoryRef = useRef<FocusMemory>({ opener: null, movedBeforeOpen: false })
   const contentRef = useRef<HTMLElement | null>(null)
-  const openerOrUiSdkFallback = () => {
-    const { opener, movedBeforeOpen } = memoryRef.current
-    return movedBeforeOpen && opener?.isConnected ? opener : null
-  }
-  const guarded = () => {
-    if (!mayReturnFocus(contentRef.current)) return focusWhereItIs()
-    return finalFocus === undefined ? openerOrUiSdkFallback() : resolveFocusTarget(finalFocus)
-  }
+  const guarded = () => (mayReturnFocus(contentRef.current) ? resolveFocusTarget(finalFocus) : focusWhereItIs())
   function wrap<State>(children: ReactNode | ((state: State) => ReactNode)) {
     return typeof children === "function"
-      ? (state: State) => withFocusMarkers(children(state), memoryRef, contentRef, viewportParentClassName)
-      : withFocusMarkers(children, memoryRef, contentRef, viewportParentClassName)
+      ? (state: State) => withOpenGuards(children(state), contentRef, viewportParentClassName)
+      : withOpenGuards(children, contentRef, viewportParentClassName)
   }
   const attach = useCallback(
     (element: HTMLElement | null) => {
@@ -283,12 +251,19 @@ function DialogHeader({ className, render, ...props }: PartProps<"div">) {
 /**
  * Scrolls between the header and footer and clips the hidden inputs of Select and Checkbox. While its content
  * overflows, it ends `inset-surface` below the last child, and a focused field stops that far from its edges. Under
- * `data-dialog-flush` it drops its padding; keep the sides with `in-data-dialog-flush:px-inset-surface`.
+ * `data-dialog-flush` it drops its padding; keep the sides with `in-data-dialog-flush:px-inset-surface`. Its top and
+ * bottom padding leave room for a focus ring and its margins take it back, so the spacing around it stays the same.
  */
 function DialogBody({ className, render, ...props }: PartProps<"div">) {
   const revealFocused = useRevealFocused()
   return (
-    <ScrollArea className="-mx-inset-surface flex min-h-0 min-w-0 flex-1 flex-col in-data-dialog-flush:mx-0">
+    <ScrollArea
+      className={cn(
+        "-mx-inset-surface -mt-(--dialog-ring-room) flex min-h-0 min-w-0 flex-1 flex-col not-data-overflow-y:-mb-(--dialog-ring-room) in-data-dialog-flush:mx-0",
+        // oxlint-disable-next-line shadcn/no-arbitrary-values -- one value for the padding and the margins that cancel it, none in a flush dialog
+        "[--dialog-ring-room:var(--spacing-inline)] in-data-dialog-flush:[--dialog-ring-room:0px]",
+      )}
+    >
       <ScrollAreaViewport
         render={(viewport) =>
           renderElement(
@@ -296,7 +271,7 @@ function DialogBody({ className, render, ...props }: PartProps<"div">) {
             mergeProps(viewport, revealFocused, props, {
               "data-slot": "dialog-body",
               className: cn(
-                "relative flex h-auto min-h-0 min-w-0 flex-1 flex-col gap-group overscroll-contain scroll-py-inset-surface px-inset-surface not-in-data-dialog-flush:data-overflow-y:pb-inset-surface in-data-dialog-flush:px-0",
+                "relative flex h-auto min-h-0 min-w-0 flex-1 flex-col gap-group overscroll-contain scroll-py-inset-surface px-inset-surface py-(--dialog-ring-room) not-in-data-dialog-flush:data-overflow-y:pb-inset-surface in-data-dialog-flush:px-0",
                 className,
               ),
             }),

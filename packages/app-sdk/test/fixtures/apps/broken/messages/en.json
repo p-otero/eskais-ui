@@ -1,0 +1,12 @@
+{
+  "resources": {
+    "orders": {
+      "one": "Order",
+      "other": "Orders",
+      "fields": { "number": "Number", "total": "Total" },
+      "actions": { "delete": "Delete" }
+    },
+    "invoices": { "one": "Invoice", "other": "Invoices", "fields": { "amount": "Amount due" } }
+  },
+  "nav": { "reports": "Reports" }
+}

@@ -289,7 +289,9 @@ test("an agent finds every route by name, follows one and sees the palette's com
   const onNavigate = vi.fn()
   render(<TestShell onNavigate={onNavigate} />)
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }

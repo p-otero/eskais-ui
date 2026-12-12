@@ -38,7 +38,8 @@ function Fruits({ onValueChange, frozen = false, handle = false, disabledKeys, l
       labels={labels}
       onValueChange={(next, details) => {
         onValueChange?.(next, details)
-        if (!frozen) setValue(next)
+        if (frozen) details.cancel()
+        else setValue(next)
       }}
     >
       {({ order: shown }) =>
@@ -122,7 +123,7 @@ test("Escape puts the item back without a change; arrows only move focus until s
   expect(onValueChange).not.toHaveBeenCalled()
 })
 
-test("a controlled order that the parent keeps stays as it was after the drop", async () => {
+test("a controlled order whose parent refuses the drop stays as it was", async () => {
   const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(<Fruits frozen onValueChange={onValueChange} />)

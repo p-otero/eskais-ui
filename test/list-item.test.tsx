@@ -11,6 +11,7 @@ import { list } from "@/components/ui/list-primitive"
 import { StatusPill } from "@/components/ui/status-pill"
 
 import { axeViolations } from "./axe"
+import { hoverPastDelay } from "./hover-tooltip"
 import { settle } from "./overlay-helpers"
 
 const agent = createAgent()
@@ -117,7 +118,7 @@ test("a row's tooltip mounts only once its title is cut off, and its title keeps
       </List>,
     )
     const title = screen.getByRole("button", { name: "Webhook retries stop after the first timeout" })
-    await user.hover(title)
+    await hoverPastDelay(user, title)
     await settle()
     expect(screen.queryByRole("tooltip")).toBeNull()
 
@@ -128,8 +129,8 @@ test("a row's tooltip mounts only once its title is cut off, and its title keeps
     expect(screen.getByRole("button", { name: "Webhook retries stop after the first timeout" })).toBe(title)
     expect(document.activeElement).toBe(title)
     await user.unhover(title)
-    await user.hover(title)
-    expect(await screen.findByRole("tooltip")).toBeTruthy()
+    await hoverPastDelay(user, title)
+    expect(screen.getByRole("tooltip")).toBeTruthy()
   } finally {
     globalThis.ResizeObserver = Observer
     height.mockRestore()
@@ -213,7 +214,9 @@ test("an agent selects a row by id, in either kind of list", async () => {
   const { unmount } = render(<Navigation onSelect={onSelect} />)
   await settle()
 
-  let components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  let components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const issuesList = components.find((entry) => entry.component === "list")
   expect(issuesList?.label).toBe("Issues")
@@ -227,13 +230,37 @@ test("an agent selects a row by id, in either kind of list", async () => {
 
   render(<Selectable />)
   await settle()
-  components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   const named = components.filter((entry) => entry.label === "Triage queue")
   expect(named.map((entry) => entry.component).toSorted()).toEqual(["list", "listbox"])
   expect(named.filter((entry) => entry.actions.includes("select"))).toHaveLength(1)
   result = await agent.act({ steps: [{ ref: "Triage queue", action: "select", args: ["ENG-415"] }] })
   expect(result.ok, result.error?.message).toBe(true)
   expect(screen.getByRole("status").textContent).toBe("ENG-415")
+})
+
+const selectIn = (ref: string, id: string) =>
+  agent.act({ steps: [{ ref, action: "select", args: [id] }] }).then(({ ok, error }) => error?.message ?? ok)
+
+test("an agent's select fails with why when the app cancels it or the row opens nothing", async () => {
+  render(
+    <>
+      <List aria-label="Locked queue" defaultValue="web" onValueChange={(_id, details) => details.cancel()}>
+        <ListItem id="web" title="Web" />
+        <ListItem id="api" title="API" />
+      </List>
+      <List aria-label="Read only">
+        <ListItem id="note" title="Note" />
+      </List>
+    </>,
+  )
+  await settle()
+  expect(await selectIn("Locked queue", "web")).toBe(true)
+  expect(await selectIn("Locked queue", "api")).toContain("select was refused by the app.")
+  expect(await selectIn("Read only", "note")).toContain("select isn't available: this row opens nothing.")
+  expect(screen.getByRole("option", { name: "Web" }).getAttribute("aria-selected")).toBe("true")
 })
 
 test("an agent selecting a link row follows the link once", async () => {

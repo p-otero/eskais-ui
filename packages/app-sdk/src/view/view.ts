@@ -1,22 +1,37 @@
 import { assumeType } from "../core/assume.ts"
 import { ActionTargetKind, Operation, SelectionKind, SelectionMode, TargetKind } from "../core/constants.ts"
-import { callWith, isRouterAdapter, type AttachContext, type RunOptions } from "../core/contracts.ts"
+import { callWith, type RunOptions } from "../core/contracts.ts"
 import { isString } from "../core/guards.ts"
 import { localViews, type SavedView } from "./saved-views.ts"
 import { compact, same } from "./view-url.ts"
 import { viewParams } from "./view-params.ts"
-import { refuse, unavailableError, type Allowed } from "../core/refusal.ts"
+import {
+  firstRefusal,
+  RefusalSubject,
+  refuse,
+  refusedError,
+  refuseUnknown,
+  unavailableError,
+  type Allowed,
+} from "../core/refusal.ts"
+import { packageText } from "../i18n/app-locale.ts"
+import type { Session } from "../session/session.ts"
+import { defineViewSharing, type ViewAudienceEntry } from "./view-sharing.ts"
 import type { Resource } from "../resource/resource.ts"
-import { joinPath, type RouterAdapter } from "../navigation/router.ts"
-import type { SaveViewOptions, View, ViewOptions, ViewSnapshot, ViewState } from "./view-types.ts"
+import { joinPath } from "../navigation/router.ts"
+import type { View, ViewOptions, ViewSnapshot, ViewState, ViewUrlOptions } from "./view-types.ts"
 
 export type * from "./view-types.ts"
 
 function checkPage(page: number, pageCount?: number): Allowed {
-  if (!Number.isInteger(page) || page < 1) return refuse("pages start at 1")
+  if (!Number.isInteger(page) || page < 1) return refuse(packageText("refusals.firstPage"))
   if (pageCount !== undefined && page > pageCount)
-    return refuse(pageCount === 1 ? "there is 1 page" : `there are ${String(pageCount)} pages`)
+    return refuse(packageText("refusals.pageCount", { count: pageCount }))
   return true
+}
+
+function demand(action: string, allowed: Allowed) {
+  if (allowed !== true) throw refusedError(action, allowed.reason)
 }
 
 export function defineView<T, Id, F>(
@@ -28,6 +43,7 @@ export function defineView<T, Id, F>(
   const presets = options.presets ?? []
   const selectionMode = options.selection ?? SelectionMode.multiple
   const store = options.store ?? localViews<F>()
+  const sharing = options.sharing ?? defineViewSharing()
   const preferences = options.preferences
   const defaultFilter = (): Partial<F> => {
     const entries = resource
@@ -79,11 +95,11 @@ export function defineView<T, Id, F>(
   const filterKeys = () => new Set(resource.filters().map((definition) => definition.key))
 
   function checkFilter(key: string): Allowed {
-    return filterKeys().has(key) ? true : refuse(`no filter named "${key}"`)
+    return filterKeys().has(key) ? true : refuseUnknown(RefusalSubject.filter, key)
   }
 
   function checkScope(id: string | undefined): Allowed {
-    return id === undefined || scopes.some((scope) => scope.id === id) ? true : refuse(`no scope named "${id}"`)
+    return id === undefined || scopes.some((scope) => scope.id === id) ? true : refuseUnknown(RefusalSubject.scope, id)
   }
 
   function scopeFilter(): Partial<F> {
@@ -99,6 +115,19 @@ export function defineView<T, Id, F>(
 
   if (options.search !== undefined && options.url !== false)
     snapshot = { ...snapshot, state: fromParams(new URLSearchParams(options.search)) }
+
+  function url(state: Partial<ViewState<F>> = {}, given: ViewUrlOptions = {}) {
+    const allowed = firstRefusal(
+      ...Object.keys(state.filter ?? {}).map(checkFilter),
+      checkScope(state.scope),
+      checkPage(state.page ?? 1),
+    )
+    if (allowed !== true) throw unavailableError("url", allowed.reason)
+    const target: ViewState<F> = { ...initial, ...state, filter: compact(state.filter ?? initial.filter) }
+    const search = toParams(target, new URLSearchParams(given.search)).toString()
+    const to = joinPath({ pathname: given.path ?? resource.paths.list(), search: search === "" ? "" : `?${search}` })
+    return given.router ? given.router.href(to) : to
+  }
 
   const selection: View<T, F, Id>["selection"] = {
     get: () => snapshot.selection,
@@ -194,8 +223,24 @@ export function defineView<T, Id, F>(
 
   const savedView = (id: string, action: string) => {
     const found = snapshot.views.find((view) => view.id === id)
-    if (!found) throw unavailableError(action, `there is no saved view named "${id}"`)
+    if (!found) throw unavailableError(action, refuseUnknown(RefusalSubject.view, id).reason)
     return found
+  }
+
+  const lookup = (id: string): Allowed | SavedView<F> =>
+    snapshot.views.find((view) => view.id === id) ?? refuse(packageText("viewSharing.noView", { id }))
+  const isFound = (found: Allowed | SavedView<F>): found is SavedView<F> => found !== true && !("allowed" in found)
+
+  function checkShare(id: string, audience: readonly ViewAudienceEntry[], session: Session | undefined): Allowed {
+    const found = lookup(id)
+    if (!isFound(found)) return found
+    if (found.local === true && audience.length > 0) return refuse(packageText("viewSharing.localOnly"))
+    return sharing.checkShare(found, audience, { session })
+  }
+
+  function checkEdit(id: string, session: Session | undefined): Allowed {
+    const found = lookup(id)
+    return isFound(found) ? sharing.checkEdit(found, { session }) : found
   }
 
   const views: View<T, F, Id>["views"] = {
@@ -207,13 +252,14 @@ export function defineView<T, Id, F>(
       if (chosen && snapshot.state.view === undefined && !differs(snapshot.state, initial)) views.apply(chosen.id)
       return loaded
     },
-    async save(label: string, given: SaveViewOptions = {}, legacyExtra: SaveViewOptions = {}) {
-      const { shared, isDefault, ...run } = { ...given, ...legacyExtra }
+    async save(label, { shared, isDefault, ...run } = {}) {
+      const owner = options.sharing ? sharing.owner(run) : undefined
       const next: SavedView<F> = {
         id: `${resource.key}-${Date.now().toString(36)}${(saves++).toString(36)}`,
         label,
         resource: resource.key,
         state: savedState(),
+        ...(owner === undefined ? {} : { owner }),
         ...(shared === undefined ? {} : { shared }),
         ...(isDefault === undefined ? {} : { isDefault }),
       }
@@ -224,7 +270,7 @@ export function defineView<T, Id, F>(
     },
     apply(id) {
       const found = findView(id)
-      if (!found) return refuse(`no view named "${id}"`)
+      if (!found) return refuseUnknown(RefusalSubject.view, id)
       setState({ ...viewState(found.state), view: id })
       return true
     },
@@ -236,25 +282,48 @@ export function defineView<T, Id, F>(
     },
     checkSaved(id) {
       if (snapshot.views.some((view) => view.id === id)) return true
-      if (presets.some((preset) => preset.id === id)) return refuse(`"${id}" is a preset from the code`)
-      return refuse(`no view named "${id}"`)
+      if (presets.some((preset) => preset.id === id)) return refuse(packageText("refusals.presetView", { name: id }))
+      return refuseUnknown(RefusalSubject.view, id)
     },
     async update(id, run = {}) {
+      savedView(id, "update")
+      demand("update", checkEdit(id, run.session))
       const saved = await storeView({ ...savedView(id, "update"), state: savedState() }, run)
       setState({ view: saved.id })
       return saved
     },
-    rename: async (id, label, run = {}) => storeView({ ...savedView(id, "rename"), label }, run),
+    async rename(id, label, run = {}) {
+      const found = savedView(id, "rename")
+      demand("rename", checkEdit(id, run.session))
+      return storeView({ ...found, label }, run)
+    },
     async setDefault(id, run = {}) {
-      if (id !== undefined) savedView(id, "setDefault")
-      const changed = snapshot.views.filter((view) => (view.isDefault === true) !== (view.id === id))
+      if (id !== undefined) {
+        savedView(id, "setDefault")
+        demand("setDefault", checkEdit(id, run.session))
+      }
+      const changed = snapshot.views.filter(
+        (view) =>
+          (view.isDefault === true) !== (view.id === id) && sharing.checkEdit(view, { session: run.session }) === true,
+      )
       for (const view of changed) {
         // oxlint-disable-next-line no-await-in-loop -- a store may keep one file per resource, so writes go one by one
         await storeView({ ...view, isDefault: view.id === id }, run)
       }
     },
     defaultView: () => snapshot.views.find((view) => view.isDefault === true),
+    audiences: (context = {}) => sharing.audiences(context),
+    checkShare: (id, audience, context = {}) => checkShare(id, audience, context.session),
+    checkEdit: (id, context = {}) => checkEdit(id, context.session),
+    checkRemove: (id, context = {}) => checkEdit(id, context.session),
+    async share(id, audience, run = {}) {
+      const found = savedView(id, "share")
+      demand("share", checkShare(id, audience, run.session))
+      const { shared: _shared, audience: _audience, ...rest } = found
+      return storeView({ ...rest, audience: [...audience] }, run)
+    },
     async remove(id, run = {}) {
+      if (snapshot.views.some((view) => view.id === id)) demand("remove", checkEdit(id, run.session))
       await callWith(run, Operation.mutation, (context) => store.remove(id, context))
       write({ views: snapshot.views.filter((view) => view.id !== id) })
       if (snapshot.state.view === id) setState({ view: undefined })
@@ -308,12 +377,12 @@ export function defineView<T, Id, F>(
       return { filter: filter(), search: search === "" ? undefined : search, sort, size, position: { page } }
     },
     checkFilter,
+    url,
     checkPage,
     checkScope,
     selection,
     views,
-    attach(given: AttachContext | RouterAdapter = {}) {
-      const router = isRouterAdapter(given) ? given : given.router
+    attach({ router } = {}) {
       const cleanups: (() => void)[] = []
       if (preferences && snapshot.state.columns === undefined) {
         void Promise.resolve(preferences.get(`columns:${resource.key}`)).then((stored) => {

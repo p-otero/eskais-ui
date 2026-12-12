@@ -83,7 +83,7 @@ export default function Theming() {
           ],
           [
             <Code key="a">data-theme="compact"</Code>,
-            "alias",
+            "preset",
             "Compact density with the md radius and flatter surfaces, as before the axes split. data-density or data-radius on the same element wins.",
           ],
         ]}
@@ -138,7 +138,7 @@ appearance.radius.set("full")`}
           [
             <Code key="i">theme-compact</Code>,
             <Code key="a">data-density="compact"</Code>,
-            'Compact density at any width, and the data-theme="compact" alias (compact density with the md radius).',
+            'Compact density at any width, and the data-theme="compact" preset (compact density with the md radius).',
           ],
           [
             <Code key="i">theme-glass</Code>,
@@ -191,6 +191,27 @@ appearance.radius.set("full")`}
         <li>
           The theme item ships a <Code>@custom-variant dark</Code> block that follows the same rule. Keep it below the
           one-line variant <Code>shadcn init</Code> writes; Tailwind uses the last one.
+        </li>
+      </Ul>
+
+      <H2 id="print-and-contrast">Print and contrast modes</H2>
+      <Ul>
+        <li>
+          <strong>Print.</strong> A printed page takes the light tokens in any scheme, theme or palette, without
+          shadows, blur or translucent fills. The sidebar, the topbar, the bottom bar, <Code>Floating</Code> bars,
+          toasts, skip links and scrollbars stay off the paper, and so does anything with <Code>data-print-hidden</Code>
+          : put it on filters and bulk actions. Scroll areas print in full, table headers repeat on every page, rows,
+          cards and stats don't split across pages, an external link in <Code>&lt;main&gt;</Code> prints its address
+          after its text, and an open modal dialog prints alone.
+        </li>
+        <li>
+          <strong>Forced colours.</strong> In a Windows contrast theme every control keeps a system-colour edge, a
+          selected state takes <Code>Highlight</Code>, focus is a 2px <Code>Highlight</Code> outline, disabled controls
+          turn <Code>GrayText</Code> and status dots take a shape per tone, so status never rests on colour.
+        </li>
+        <li>
+          <strong>More contrast.</strong> With <Code>prefers-contrast: more</Code>, muted text reaches 7:1 and control
+          edges 4.5:1, and borders get stronger. Nothing changes for everyone else.
         </li>
       </Ul>
 

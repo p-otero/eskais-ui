@@ -1,7 +1,8 @@
+import type { RestWire } from "../services/rest-wire.ts"
 import type {
   Operation,
   CursorDirection,
-  FileFormat,
+  ExportFormat,
   PagePositionKind,
   SortDirection,
   TargetKind,
@@ -10,7 +11,8 @@ import type {
 import type { RouterAdapter } from "../navigation/router.ts"
 import type { Errors } from "../errors/define-errors.ts"
 import type { Session } from "../session/session.ts"
-import { isFunction, isRecord } from "./guards.ts"
+import type { TenantTransport } from "../tenant/tenant.ts"
+import type { AggregateQuery, AggregateResult } from "../metric/aggregate.ts"
 
 export type CallContext = {
   signal: AbortSignal
@@ -35,18 +37,6 @@ export type RunOptions = {
   errors?: Errors | undefined
   /** A new one per run by default. */
   idempotencyKey?: string | undefined
-}
-
-/** A `Session` always has `can`; a `CheckContext` never does. */
-export function isSession(value: unknown): value is Session {
-  return isRecord(value) && isFunction(value.can)
-}
-
-/** Reads a check's last arguments in the bag form or the deprecated positional `(session?, notAllowed?)`. */
-export function checkContext(given: CheckContext | Session | undefined, notAllowed?: string): CheckContext {
-  if (given === undefined || isSession(given))
-    return { session: given, ...(notAllowed === undefined ? {} : { notAllowed }) }
-  return given
 }
 
 /** Runs `call` with the run's signal (its own when none is given) and session, through `errors` when given. */
@@ -112,9 +102,12 @@ export type ResourceCapabilities = SourceCapabilities & {
   /** `update` replaces the whole record (a `PUT`), so a form sends every field it shows, not only the changed ones. */
   replaces?: boolean
   bulkByQuery?: boolean
+  /** How each request carries the session's tenant (`restService`'s `tenant`); `undefined` when it carries none. */
+  tenant?: TenantTransport
 }
 
-export type ExportResult = { download: string } | { job: string }
+/** The file, a link to it (storage's, which the browser opens itself), or the id of the job making it. */
+export type ExportResult = { file: Blob } | { download: string } | { job: string }
 
 export interface ResourceService<
   T,
@@ -133,10 +126,28 @@ export interface ResourceService<
   /** `version` is given only when one record of a versioned resource is removed. */
   remove(target: Target<Id, F>, context: CallContext & { version?: Version | undefined }): Promise<void>
   restore?(target: Target<Id, F>, context: CallContext): Promise<void>
-  export?(query: Query<F>, format: FileFormat, context: CallContext): Promise<ExportResult>
+  /**
+   * Exports on the server. `restService` reads the file from the contract's `?export=` query, with `columns` in their
+   * order and the headers of any other call, so an error rejects instead of reading as the file.
+   */
+  export?(
+    query: Omit<Query<F>, "position" | "size">,
+    format: ExportFormat,
+    context: CallContext & { columns?: readonly string[] | undefined },
+  ): Promise<ExportResult>
+  /**
+   * A metric's value computed where the rows are (`restService({ aggregate: true })` asks the backend's `?aggregate=`);
+   * without it `defineMetric` reads the rows and computes it in the browser.
+   */
+  aggregate?(query: AggregateQuery<F>, context: CallContext): Promise<AggregateResult>
   /** The version of the copy it's given, as it was read, never the server's current one: a form sends it back. */
   versionOf?(row: T): Version | undefined
+  /** Set by `restService`: how it calls the backend, for `app-sdk openapi`. */
+  readonly wire?: RestWire | undefined
 }
+
+// oxlint-disable-next-line typescript/no-explicit-any -- Spec: a service of any resource, as `AnyResource` holds one.
+export type AnyService = ResourceService<any, any, any, any, any>
 
 export type PageSourceLike<T, F> = {
   key: readonly unknown[]
@@ -164,11 +175,3 @@ export type AttachContext = {
   /** Resolves true to leave unsaved changes. */
   ask?: (() => Promise<boolean>) | undefined
 }
-
-/** Tells a router passed alone, as before `attach` took an `AttachContext`, from a context. */
-export const isRouterAdapter = (value: object): value is RouterAdapter =>
-  "navigate" in value && isFunction(value.navigate)
-
-/** Tells an event target passed alone, as before `attach` took an `AttachContext`, from a context. */
-export const isListenerTarget = (value: object): value is ListenerTarget =>
-  "addEventListener" in value && isFunction(value.addEventListener)

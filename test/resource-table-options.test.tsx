@@ -2,7 +2,6 @@ import en from "@eskais/app-sdk/locales/en.json"
 import {
   ActionScope,
   ColumnKind,
-  dataLabelsEs,
   defineAction,
   defineLocale,
   defineResource,
@@ -31,6 +30,7 @@ import { ServerDataTable, ServerDataTableFilterUi, ServerDataTableFooter } from 
 import { arraySource } from "@/lib/array-source"
 
 import { axeViolations } from "./axe"
+import { spanish } from "../packages/app-sdk/test/fixtures/locales"
 
 afterEach(cleanup)
 
@@ -81,16 +81,14 @@ function Layer({
   children,
   router = memoryRouter("/tickets"),
   locale = "en",
-  spanish = false,
 }: {
   children: ReactNode
   router?: RouterAdapter
   locale?: Locale | string
-  spanish?: boolean
 }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer client={client} router={router} locale={locale} {...(spanish ? { labels: dataLabelsEs } : {})}>
+    <DataLayer client={client} router={router} locale={locale}>
       {children}
     </DataLayer>
   )
@@ -115,7 +113,7 @@ describe("the filter bar", () => {
     const table = await screen.findByRole("table", { name: "Tickets" })
     await waitFor(() => expect(subjects(table)).toHaveLength(3))
     expect(screen.getByRole("searchbox", { name: "Search tickets" })).toBeTruthy()
-    expect(screen.getByText("Status")).toBeTruthy()
+    expect(screen.getByText("Status", { selector: "label" })).toBeTruthy()
     expect(screen.getByRole("combobox", { name: "Status" })).toBeTruthy()
     await user.click(screen.getByRole("checkbox", { name: "Urgent only" }))
     await waitFor(() => expect(router.location().search).toContain("urgent"))
@@ -184,7 +182,7 @@ describe("the pager", () => {
 describe("rows", () => {
   test("each selection checkbox is named after its row, in the layer's language", async () => {
     render(
-      <Layer locale="es" spanish>
+      <Layer locale={spanish}>
         <ResourceTable resource={tickets()} selection={SelectionMode.multiple} actions={false} />
       </Layer>,
     )

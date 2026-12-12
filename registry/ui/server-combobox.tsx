@@ -23,6 +23,7 @@ import {
   ComboboxItemIndicator,
   ComboboxList,
   ComboboxTrigger,
+  type ComboboxProps,
 } from "@/components/ui/combobox"
 import { Spinner } from "@/components/ui/spinner"
 import { useLocale } from "@/lib/locale"
@@ -84,6 +85,11 @@ type ServerComboboxBaseProps<T> = {
   getValue?: (item: T) => string
   /** Labels of values chosen before their options load, like ids read from the URL. */
   valueLabels?: Readonly<Record<string, string>>
+  /**
+   * `valueLabels` are still loading: a value without a label shows nothing, with `labels.loading` in its place, rather
+   * than the value itself, which may be an id. Once false, such a value shows as it is.
+   */
+  valuesLoading?: boolean
   "aria-label"?: string
   placeholder?: string
   pageSize?: number
@@ -94,6 +100,9 @@ type ServerComboboxBaseProps<T> = {
   /** Writes the count in the status; the page's `<html lang>` by default (`useLocale`). */
   locale?: string
   create?: ServerComboboxCreate
+  /** Opens and closes the list, and focuses the input, from outside. */
+  controller?: ComboboxProps["controller"]
+  onOpenChange?: ComboboxProps["onOpenChange"]
   className?: string
 }
 
@@ -130,6 +139,7 @@ function ServerCombobox<T>({ className, locale: localeProp, ...props }: ServerCo
     getLabel,
     getValue: getValueProp,
     valueLabels,
+    valuesLoading = false,
     placeholder,
     pageSize = 20,
     debounce = 250,
@@ -160,7 +170,7 @@ function ServerCombobox<T>({ className, locale: localeProp, ...props }: ServerCo
     { debounce, immediate: true },
   )
 
-  const labelOf = (value: string) => known.current.get(value) ?? valueLabels?.[value] ?? value
+  const labelOf = (value: string) => known.current.get(value) ?? valueLabels?.[value] ?? (valuesLoading ? "" : value)
   const changeOf = (values: readonly string[]): ServerComboboxChange => ({
     labels: Object.fromEntries(values.map((value) => [value, labelOf(value)])),
   })
@@ -170,6 +180,8 @@ function ServerCombobox<T>({ className, locale: localeProp, ...props }: ServerCo
     filter: false as const,
     status: options.status,
     disabled,
+    controller: props.controller,
+    onOpenChange: props.onOpenChange,
     itemToLabel: labelOf,
     onQueryChange: (query: string) => {
       options.setQuery(query)
@@ -238,9 +250,9 @@ function ServerCombobox<T>({ className, locale: localeProp, ...props }: ServerCo
               {(state) =>
                 (isStringArray(state.value) ? state.value : []).map((value, index) => (
                   <ComboboxChipPrimitive key={value} value={value} className={chipClassName}>
-                    <span className="truncate">{state.labels[index]}</span>
+                    <span className="truncate">{state.labels[index] || labels.loading}</span>
                     <ComboboxChipRemovePrimitive
-                      aria-label={labels.remove(state.labels[index] ?? value)}
+                      aria-label={labels.remove(state.labels[index] || labels.loading)}
                       className={chipRemoveClassName}
                     >
                       <XIcon strokeWidth={2.5} />
@@ -257,17 +269,27 @@ function ServerCombobox<T>({ className, locale: localeProp, ...props }: ServerCo
       </Combobox>
     )
   }
+  const chosen = props.value ?? props.defaultValue ?? null
+  const resolving = valuesLoading && chosen !== null && valueLabels?.[chosen] === undefined
   return (
+    // Workaround: UI SDK's Combobox (0.1.0-beta.25) puts a label that arrives later in the input only while it shows
+    // the raw value, so it waits disabled until the label is known and mounts again with it.
     <Combobox
+      key={resolving ? "resolving" : "resolved"}
       {...root}
+      disabled={disabled === true || resolving}
       value={props.value}
       defaultValue={props.defaultValue}
       onValueChange={(value) => props.onValueChange?.(value, changeOf(value === null ? [] : [value]))}
     >
       <ComboboxControl className={className}>
-        <ComboboxInput aria-label={props["aria-label"]} placeholder={placeholder} />
-        <ComboboxClear aria-label={labels.clear} tooltip={disabled === true ? false : undefined} />
-        <ComboboxTrigger aria-label={labels.trigger} tooltip={disabled === true ? false : undefined} />
+        <ComboboxInput
+          aria-label={props["aria-label"]}
+          aria-busy={resolving || undefined}
+          placeholder={resolving ? labels.loading : placeholder}
+        />
+        <ComboboxClear aria-label={labels.clear} tooltip={disabled === true || resolving ? false : undefined} />
+        <ComboboxTrigger aria-label={labels.trigger} tooltip={disabled === true || resolving ? false : undefined} />
       </ComboboxControl>
       {list}
     </Combobox>

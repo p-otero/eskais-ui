@@ -1,4 +1,4 @@
-import { dataLabelsEs, ServiceErrorKind, toServiceError, type RouterAdapter, type Session } from "@eskais/app-sdk"
+import { ServiceErrorKind, toServiceError, type RouterAdapter, type Session } from "@eskais/app-sdk"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
@@ -15,6 +15,7 @@ import { ResourceTable } from "@/components/ui/resource-table"
 import { parseActionRefusal } from "@/lib/action-refusal"
 
 import { backoffice, CustomerStatus } from "./fixtures/backoffice"
+import { spanish } from "../packages/app-sdk/test/fixtures/locales"
 
 let approve = false
 const agent = createAgent({ allow: (step) => !step.confirm || approve })
@@ -27,7 +28,7 @@ afterEach(cleanup)
 function Layer({ children, router, session }: { children: ReactNode; router: RouterAdapter; session?: Session }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer client={client} router={router} session={session} labels={dataLabelsEs} locale="es">
+    <DataLayer client={client} router={router} session={session} locale={spanish}>
       {children}
     </DataLayer>
   )
@@ -77,11 +78,11 @@ describe("ResourceTable", () => {
     const unknown = await agent.act({ steps: [{ ref: list, action: "filter", args: ["color", "red"] }] })
     expect(unknown.ok).toBe(false)
     expect(parseActionRefusal(unknown.error)).toMatchObject({ action: "filter", kind: "unavailable" })
-    expect(unknown.error?.message).toContain('no filter named "color"')
+    expect(unknown.error?.message).toContain("no hay ningún filtro «color»")
     await waitFor(() => expect(rowsShown()).toBeGreaterThan(0))
     const far = await agent.act({ steps: [{ ref: list, action: "page", args: [99] }] })
     expect(far.ok).toBe(false)
-    expect(far.error?.message).toMatch(/there (?:is|are) \d+ pages?/u)
+    expect(far.error?.message).toMatch(/hay \d+ páginas?/u)
   })
 
   test("agents list and read records, and can't delete without a person", async () => {
@@ -123,7 +124,7 @@ describe("ResourceTable", () => {
       steps: [{ ref: refOf("resource"), action: "create", args: [{ values: { name: "X" } }] }],
     })
     expect(result.ok).toBe(false)
-    expect(result.error?.message).toContain("create isn't available: Solo lectura")
+    expect(result.error?.message).toContain("create no está disponible: Solo lectura.")
     expect(parseActionRefusal(result.error)).toMatchObject({ action: "create", kind: "unavailable" })
     expect(screen.queryByRole("group", { name: "Borrar clientes" })).toBeNull()
   })
@@ -200,7 +201,7 @@ describe("ResourceTable", () => {
     const shapeless = await run({ target: { row: active.id } })
     expect(shapeless.error?.message).toContain(`its target is { id }, { ids: [...] } or "selection"`)
     const missing = await run({ target: { id: 9999 } })
-    expect(missing.error?.message).toContain("there is no row with the id 9999")
+    expect(missing.error?.message).toContain("no hay ningún registro aquí con el id «9999»")
     expect(office.customerService.rows().find((row) => row.id === active.id)?.status).toBe(CustomerStatus.active)
     const done = await run({ target: { id: active.id } })
     expect(done.ok).toBe(true)
@@ -344,8 +345,10 @@ describe("ResourceCombobox", () => {
         <ResourceCombobox resource={office.countries} value={34} aria-label="País" />
       </Layer>,
     )
-    const input = await screen.findByRole("combobox", { name: "País" })
-    await waitFor(() => expect((input as HTMLInputElement).value).toBe("España"))
+    await waitFor(() => {
+      const input = screen.getByRole("combobox", { name: "País" })
+      expect(input instanceof HTMLInputElement && input.value).toBe("España")
+    })
   })
 })
 

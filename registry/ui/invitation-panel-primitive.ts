@@ -1,6 +1,7 @@
 import { announce, definePrimitive } from "@ui-sdk/core"
 
 import { unavailable } from "@/lib/action-refusal"
+import { isThenable } from "@/lib/narrow"
 import { toTime, type Instant } from "@/lib/time"
 
 /** What `onCreate` resolves to. `url` is the secret: the panel shows it once and never stores it in state. */
@@ -45,9 +46,6 @@ type InvitationPanelState = {
 }
 
 const COPIED_FOR = 2000
-
-const isThenable = (value: unknown): value is PromiseLike<unknown> =>
-  typeof value === "object" && value !== null && "then" in value && typeof value.then === "function"
 
 const sameName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: "base" }) === 0
 

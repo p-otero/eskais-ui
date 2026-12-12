@@ -2,12 +2,12 @@ import { QueryClient } from "@tanstack/react-query"
 import { act, renderHook, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { describe, expect, test } from "vitest"
+import esCatalog from "../../locales/es.json"
 import { z } from "zod"
 
 import {
   ActionTargetKind,
   createSession,
-  dataLabelsEs,
   defineAction,
   defineBulkAction,
   defineErrors,
@@ -24,6 +24,7 @@ import { DataLayer, useActionForm, useEditConflict, useResource } from "../../sr
 import { backoffice, signal, type Customer } from "../fixtures.ts"
 
 const es = defineLocale("es", {
+  base: esCatalog,
   messages: {
     errors: { codes: { min_length: "{field}: al menos {min} caracteres." } },
     members: {
@@ -40,14 +41,7 @@ function layer() {
   const errors = defineErrors({ retry: { attempts: 0 } })
   function wrapper({ children }: { children: ReactNode }) {
     return (
-      <DataLayer
-        client={client}
-        session={session}
-        router={memoryRouter("/members")}
-        labels={dataLabelsEs}
-        errors={errors}
-        locale={es}
-      >
+      <DataLayer client={client} session={session} router={memoryRouter("/members")} errors={errors} locale={es}>
         {children}
       </DataLayer>
     )
@@ -247,7 +241,7 @@ describe("useEditConflict", () => {
     expect(saved).toMatchObject({ name: "Otro nombre", status: "blocked" })
     expect(result.current.conflict.conflict).toBeUndefined()
     await expect(result.current.conflict.saveAnyway()).rejects.toThrow(
-      "saveAnyway isn't available: No hay ningún conflicto que resolver.",
+      "saveAnyway no está disponible: No hay ningún conflicto que resolver.",
     )
   })
 

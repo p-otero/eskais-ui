@@ -2,16 +2,17 @@ import { pollUntil, type PollOptions } from "../async/poll.ts"
 import { sessionPreferences } from "../preferences/stores.ts"
 import { abortedFailure, isAbortFailure } from "../async/wait.ts"
 import { ErrorReason, JobState, Operation } from "../core/constants.ts"
-import { refuse, type Allowed } from "../core/refusal.ts"
+import { RefusalSubject, refuse, refuseUnknown, unavailableError, type Allowed } from "../core/refusal.ts"
 import type { CallContext } from "../core/contracts.ts"
 import { isFunction, isNumber, isRecord, isString } from "../core/guards.ts"
-import { unavailableError } from "../core/refusal.ts"
 import { appError } from "../errors/adapters.ts"
 import { classifyError, type AppError, type Errors } from "../errors/define-errors.ts"
 import { packageText } from "../i18n/app-locale.ts"
 import { lookup, resolveText, type Locale, type Text } from "../i18n/locale.ts"
 import type { AnyResource } from "../resource/resource-types.ts"
+import { tenantOf } from "../session/scope.ts"
 import type { Session } from "../session/session.ts"
+import { pinTenant } from "../tenant/tenant.ts"
 import type { PreferencesStore } from "../preferences/stores.ts"
 
 export type JobProgress = { done: number; total?: number | undefined }
@@ -71,14 +72,14 @@ export type JobRun<R = unknown> = {
   job: string
   id: string
   status: JobState
-  /** @deprecated Use `status`. */
-  state: JobState
   progress: JobProgress | undefined
   message: string | undefined
   result: R | undefined
   download: string | undefined
   error: AppError | undefined
   startedAt: number
+  /** The tenant it was started in: only that tenant's session sees, resumes and cancels it. */
+  tenant: string | undefined
 }
 
 export type JobRunOptions = {
@@ -95,19 +96,15 @@ export type Job<I = void, R = unknown> = {
   label(locale?: Locale): string
   /** Resolves once the server gave its id; the run is followed until it ends. */
   start(input: I, options?: JobRunOptions): Promise<JobRun<R>>
-  /** Follows the runs a reload left in `store`. Later calls do nothing. */
+  /** Follows the runs a reload left in `store` for the session's tenant. Later calls for that tenant do nothing. */
   resume(options?: JobRunOptions): void
   /** Refuses a run that isn't followed, has ended, or a job without `cancel`; `notAllowed` words it. */
   checkCancel(key: string, context?: { notAllowed?: string | undefined }): Allowed
-  /** @deprecated Use `checkCancel`. */
-  canCancel(key: string): boolean
   /** Rejects when `checkCancel` refuses. */
   cancel(key: string, options?: JobRunOptions): Promise<void>
   dismiss(key: string): void
   /** The same object until a run changes. */
   getSnapshot(): JobSnapshot<R>
-  /** The same as `getSnapshot().runs`. */
-  runs(): readonly JobRun<R>[]
   subscribe(listener: () => void): () => void
 }
 
@@ -121,15 +118,22 @@ export type AnyJob = Job<any, any>
 
 const finished = new Set<JobState>([JobState.done, JobState.failed, JobState.cancelled])
 
-export const isFinished = (run: { status: JobState } | { state: JobState }) =>
-  finished.has("status" in run ? run.status : run.state)
+export const isFinished = (run: { status: JobState }) => finished.has(run.status)
 
-const at = (status: JobState) => ({ status, state: status })
-
-type Stored = { id: string; startedAt: number }
+type Stored = { id: string; startedAt: number; tenant?: string }
 
 function isStored(value: unknown): value is Stored {
-  return isRecord(value) && isString(value.id) && isNumber(value.startedAt)
+  return (
+    isRecord(value) &&
+    isString(value.id) &&
+    isNumber(value.startedAt) &&
+    (value.tenant === undefined || isString(value.tenant))
+  )
+}
+
+// Security: a run keeps following, cancelling and reading its result in the tenant it started in, after a switch too.
+function inItsTenant(run: JobRunOptions): JobRunOptions {
+  return run.session === undefined ? run : { ...run, session: pinTenant(run.session) }
 }
 
 let defaultStore: PreferencesStore | undefined
@@ -149,7 +153,7 @@ export function defineJob<I = void, R = unknown>(options: JobOptions<I, R>): Job
   const followed = new Map<string, AbortController>()
   let runs: readonly JobRun<R>[] = []
   let snapshot: JobSnapshot<R> = { runs }
-  let resumed = false
+  const resumed = new Set<string>()
   const store = () => {
     if (options.store) return options.store
     defaultStore ??= sessionPreferences("app-sdk-jobs")
@@ -194,7 +198,7 @@ export function defineJob<I = void, R = unknown>(options: JobOptions<I, R>): Job
 
   function progressed(key: string, status: JobStatus<R>) {
     if (status.state === JobState.queued || status.state === JobState.running)
-      update(key, { ...at(status.state), progress: status.progress, message: status.message })
+      update(key, { status: status.state, progress: status.progress, message: status.message })
   }
 
   function streamed(
@@ -281,24 +285,25 @@ export function defineJob<I = void, R = unknown>(options: JobOptions<I, R>): Job
           { read: (read) => progressed(key, read) },
         ))
       if (status.state === JobState.failed) {
-        settle(key, id, { ...at(JobState.failed), error: failureOf(status, run.errors) })
+        settle(key, id, { status: JobState.failed, error: failureOf(status, run.errors) })
         return
       }
       if (status.state !== JobState.done) {
-        settle(key, id, at(JobState.cancelled))
+        settle(key, id, { status: JobState.cancelled })
         return
       }
       const readResult = options.result
       const result =
         status.result ?? (readResult ? await call(run, signal, (context) => readResult(id, context)) : undefined)
-      settle(key, id, { ...at(JobState.done), result, download: status.download })
+      settle(key, id, { status: JobState.done, result, download: status.download })
     } catch (raw) {
       if (isAbortFailure(raw) && signal.aborted) return
-      settle(key, id, { ...at(JobState.failed), error: classifyError(raw, run.errors) })
+      settle(key, id, { status: JobState.failed, error: classifyError(raw, run.errors) })
     }
   }
 
-  function track(id: string, startedAt: number, run: JobRunOptions): JobRun<R> {
+  function track(id: string, startedAt: number, given: JobRunOptions): JobRun<R> {
+    const run = inItsTenant(given)
     const key = keyOf(id)
     const known = find(key)
     if (known) return known
@@ -306,13 +311,14 @@ export function defineJob<I = void, R = unknown>(options: JobOptions<I, R>): Job
       key,
       job: options.id,
       id,
-      ...at(JobState.queued),
+      status: JobState.queued,
       progress: undefined,
       message: undefined,
       result: undefined,
       download: undefined,
       error: undefined,
       startedAt,
+      tenant: tenantOf(run.session),
     }
     runs = [...runs, entry]
     notify()
@@ -329,30 +335,34 @@ export function defineJob<I = void, R = unknown>(options: JobOptions<I, R>): Job
       const started = await call(run, signal, (context) => options.start(input, context))
       const id = isString(started) ? started : started.id
       const startedAt = Date.now()
-      await remember({ id, startedAt })
+      const tenant = tenantOf(run.session)
+      await remember({ id, startedAt, ...(tenant === undefined ? {} : { tenant }) })
       return track(id, startedAt, run)
     },
     resume(run = {}) {
-      if (resumed) return
-      resumed = true
+      const tenant = tenantOf(run.session)
+      const scope = tenant ?? ""
+      if (resumed.has(scope)) return
+      resumed.add(scope)
       void stored().then((entries) => {
-        for (const entry of entries) track(entry.id, entry.startedAt, run)
+        for (const entry of entries) if (entry.tenant === tenant) track(entry.id, entry.startedAt, run)
       })
     },
     checkCancel(key, context = {}) {
       return cancellable(key) ? true : refuse(context.notAllowed ?? packageText("work.cantCancel"))
     },
-    canCancel: (key) => cancellable(key),
     async cancel(key, run = {}) {
       const target = find(key)
       const cancel = options.cancel
-      if (!target) throw unavailableError("cancel", `there is no run ${key}`)
-      if (!cancel) throw unavailableError("cancel", `${options.id} can't be cancelled`)
-      if (isFinished(target)) throw unavailableError("cancel", `run ${key} has already ended`)
+      if (!target) throw unavailableError("cancel", refuseUnknown(RefusalSubject.jobRun, key).reason)
+      if (!cancel) throw unavailableError("cancel", packageText("refusals.jobFixed"))
+      if (isFinished(target)) throw unavailableError("cancel", packageText("refusals.jobEnded"))
+      if (target.tenant !== tenantOf(run.session))
+        throw unavailableError("cancel", packageText("refusals.jobElsewhere"))
       const controller = new AbortController()
       await call(run, controller.signal, (context) => cancel(target.id, context))
       followed.get(key)?.abort()
-      settle(key, target.id, at(JobState.cancelled))
+      settle(key, target.id, { status: JobState.cancelled })
     },
     dismiss(key) {
       const target = find(key)
@@ -361,7 +371,6 @@ export function defineJob<I = void, R = unknown>(options: JobOptions<I, R>): Job
       notify()
     },
     getSnapshot: () => snapshot,
-    runs: () => runs,
     subscribe(listener) {
       listeners.add(listener)
       return () => {

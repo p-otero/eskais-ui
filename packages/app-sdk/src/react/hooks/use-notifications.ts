@@ -8,7 +8,7 @@ import { Granularity, LiveStatus } from "../../async/constants.ts"
 import { ActionTargetKind } from "../../core/constants.ts"
 import { isFunction, isString } from "../../core/guards.ts"
 import { toServiceError, type ServiceError } from "../../core/errors.ts"
-import { isRefusal, unavailableError, type Allowed } from "../../core/refusal.ts"
+import { isRefusal, RefusalSubject, refuseUnknown, unavailableError, type Allowed } from "../../core/refusal.ts"
 import { defineLive } from "../../live/live.ts"
 import {
   NotificationSyncType,
@@ -30,7 +30,7 @@ import { useNow } from "./use-now.ts"
 import { invalidateResource } from "./use-resource.ts"
 import { useResourceFeed } from "./use-resource-feed.ts"
 
-export type NotificationsHookOptions<Kind extends string> = {
+export type UseNotificationsOptions<Kind extends string> = {
   enabled?: boolean | undefined
   /** The inbox (`{ archived: false }`) by default. */
   filter?: NotificationFilter<Kind> | undefined
@@ -116,12 +116,12 @@ const stamp = () => new Date().toISOString()
  */
 export function useNotifications<Kind extends string>(
   notifications: Notifications<Kind>,
-  options: NotificationsHookOptions<Kind> = {},
+  options: UseNotificationsOptions<Kind> = {},
 ): NotificationsState<Kind> {
   const layer = useDataLayer()
-  const { session, errors, labels, i18n } = layer
+  const { session, errors, labels, locale } = layer
   const client = useQueryClient()
-  const definition = useMemo(() => notifications.in(i18n), [notifications, i18n])
+  const definition = useMemo(() => notifications.in(locale), [notifications, locale])
   const { resource, actions } = definition
   const enabled = options.enabled !== false
   const filter = options.filter ?? inbox
@@ -215,7 +215,7 @@ export function useNotifications<Kind extends string>(
   function find(action: string, ids: NotificationIdsInput) {
     return listOf(ids).map((id) => {
       const row = feed.rows.find((entry) => entry.id === id)
-      if (!row) throw unavailableError(action, `there's no notification ${id} on show`)
+      if (!row) throw unavailableError(action, refuseUnknown(RefusalSubject.notification, id).reason)
       return row
     })
   }

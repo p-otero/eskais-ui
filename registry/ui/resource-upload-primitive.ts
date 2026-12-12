@@ -1,18 +1,18 @@
 import { definePrimitive } from "@ui-sdk/core"
 
-import { unavailable, type ActionCall } from "@/lib/action-refusal"
+import { unavailable, unavailableBecause, type ActionCall, type UnavailableWording } from "@/lib/action-refusal"
 
 type ResourceUploadAnswer = true | string
 
 type ResourceUploadHandle = {
+  /** `labels.refusal`: the refusal's sentence in the reader's language. */
+  refusal?: UnavailableWording
   /** The files: the ones being sent, then the stored ones, each by its id and a label with its state. */
   entries(): { value: string; label: string }[]
   cancel(file: string): ResourceUploadAnswer
   retry(file: string): ResourceUploadAnswer
   remove(file: string): ResourceUploadAnswer
 }
-
-const sentence = (why: string) => why.trim().replace(/[.!?…]\s*$/u, "")
 
 function act(
   action: "cancel" | "retry" | "remove",
@@ -24,7 +24,7 @@ function act(
   if (typeof file !== "string" || file === "")
     return unavailable(action, "isn't available: it needs a file's id or name", call)
   const answer = handle[action](file)
-  return answer === true ? true : unavailable(action, `isn't available: ${sentence(answer)}`, call)
+  return answer === true ? true : unavailableBecause(action, answer, handle.refusal, call)
 }
 
 // Security: the agent bridge passes arguments unchecked; the handle finds the file by its id or name, or refuses.

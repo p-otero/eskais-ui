@@ -126,7 +126,7 @@ export const shortcutExamples: readonly Example[] = [
     keys: "mod+enter", // fires in fields too, since it has a modifier
     label: msg("shortcuts.sendReply"),
     group: msg("shortcuts.tickets"),
-    when: () => (composer.open ? true : { allowed: false, reason: "No reply is open." }),
+    can: () => (composer.open ? true : { allowed: false, reason: "No reply is open." }),
     run: () => composer.send(),
     palette: false,
   },

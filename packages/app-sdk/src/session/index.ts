@@ -1,4 +1,21 @@
 export {
+  actAs,
+  actorName,
+  actorsName,
+  actorsOf,
+  actsAsAgent,
+  agentAllows,
+  AgentAccess,
+  ActorKind,
+  attenuationAllows,
+  type ActAsOptions,
+  type Actor,
+  type ActorSource,
+  type AgentGrant,
+  type AgentIdentity,
+  type AgentPermissions,
+} from "./actor.ts"
+export {
   betterAuthPermissions,
   betterAuthServerSession,
   betterAuthSession,
@@ -15,13 +32,12 @@ export { createSessionHolds, sessionHolds, type SessionHolds } from "./holds.ts"
 export {
   createIdleTimeout,
   isIdleTimeout,
-  IdlePhase,
   IdleStatus,
   type IdleSnapshot,
   type IdleTimeout,
   type IdleTimeoutOptions,
 } from "./idle-timeout.ts"
-export { sessionScope, type SessionScope } from "./scope.ts"
+export { sessionScope, tenantOf, userScope, type SessionScope } from "./scope.ts"
 export {
   announceSessionEnd,
   endSession,
@@ -41,5 +57,6 @@ export {
   type PermissionSubject,
   type Session,
   type SessionOptions,
+  withActAs,
 } from "./session.ts"
-export { onTabMessage, tabChannel, type TabChannel, type TabChannelLike } from "./tab-channel.ts"
+export { tabChannel, type TabChannel } from "./tab-channel.ts"

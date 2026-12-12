@@ -224,7 +224,9 @@ describe("NavSettings with notification preferences", () => {
     const preferences = alertPreferences()
     render(<Alerts settings={preferences} />)
     await screen.findByRole("table")
-    const entries = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+    const entries = agent
+      .snapshot()
+      .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
     for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
     const labels = entries.map((entry) => entry.label)
     for (const label of ["Pedido vencido — Sonido", "Menciones — Aviso del sistema", "Silenciar Menciones"])

@@ -87,7 +87,7 @@ test("Enter opens a menu, arrows switch menus while open, Escape closes and retu
   expect(document.activeElement).toBe(file)
 })
 
-// Workaround: UI SDK 0.1.0-beta.10 focuses the first menu's trigger on Escape after ArrowRight switched menus.
+// Workaround: UI SDK (0.1.0-beta.10 to beta.25) focuses the first menu's trigger on Escape after ArrowRight switched menus.
 test.fails("Escape after switching menus with the arrows focuses the open menu's trigger", async () => {
   const user = userEvent.setup({ delay: null })
   render(<Editor />)
@@ -108,7 +108,9 @@ test("an agent can open a menu and choose an item", async () => {
   const onAction = vi.fn()
   render(<Editor onAction={onAction} />)
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }

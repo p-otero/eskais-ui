@@ -175,12 +175,11 @@ const conversationMessageLabels: ConversationMessageLabels = {
 type ConversationMessageStatus = "pending" | "streaming" | "complete" | "interrupted" | "failed"
 
 type ConversationMessageRetry =
-  | { onRetry?: undefined; retryLabel?: undefined }
+  | { onRetry?: undefined }
   | {
       /** Offered on an interrupted or failed message; the button stays busy until a returned Promise settles. */
       onRetry: () => unknown
-      /** The retry button's text, which names it. */
-      retryLabel: string
+      labels: { /** The retry button's text, which names it. */ retry: string }
     }
 
 type ConversationMessageProps = Omit<ComponentProps<"article">, "role"> &
@@ -200,14 +199,12 @@ type ConversationMessageProps = Omit<ComponentProps<"article">, "role"> &
     status?: ConversationMessageStatus
     /** A line under the message about its status, like why it failed. */
     statusText?: ReactNode
-    /** The same as `status="streaming"`. */
-    streaming?: boolean
     /** Buttons under the message, like Copy. */
     actions?: ReactNode
     /** Identifies it to agents reading the log. */
     messageId?: string
-    /** A screen-reader name per role, used when there is no `author`. */
-    labels?: Partial<ConversationMessageLabels>
+    /** A screen-reader name per role, used when there is no `author`, and the retry button's text. */
+    labels?: Partial<ConversationMessageLabels> & { retry?: string }
   }
 
 const statusLineClassNames = {
@@ -258,11 +255,9 @@ function ConversationMessage({
   time,
   now,
   locale,
-  status: statusProp,
+  status,
   statusText,
-  streaming,
   onRetry,
-  retryLabel,
   actions,
   messageId,
   labels: labelsProp,
@@ -271,8 +266,7 @@ function ConversationMessage({
   ...props
 }: ConversationMessageProps) {
   const headerId = useId()
-  const labels = { ...conversationMessageLabels, ...labelsProp }
-  const status = statusProp ?? (streaming ? "streaming" : undefined)
+  const labels: ConversationMessageLabels & { retry?: string } = { ...conversationMessageLabels, ...labelsProp }
   const [retrying, setRetrying] = useState(false)
   const retryable = onRetry !== undefined && (retrying || status === "interrupted" || status === "failed")
   const retry = () => {
@@ -345,7 +339,7 @@ function ConversationMessage({
         )}
         {(actions !== undefined || retryable) && (
           <div data-slot="conversation-message-actions" className="flex flex-wrap items-center gap-inline">
-            {retryable && <RetryButton label={retryLabel} onRetry={retry} />}
+            {retryable && <RetryButton label={labels.retry ?? ""} onRetry={retry} />}
             {actions}
           </div>
         )}

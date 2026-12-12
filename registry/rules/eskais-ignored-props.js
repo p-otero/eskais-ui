@@ -113,9 +113,9 @@ const IGNORED_PROPS = [
     component: "Select",
     modules: ["select"],
     when: { prop: "multiple", value: true },
-    ignored: ["clearable"],
+    ignored: ["emptyOption"],
     message:
-      "`clearable` has no effect with `multiple`: a multiple select clears by unchecking its choices. Remove `clearable`.",
+      "`emptyOption` has no effect with `multiple`: a multiple select clears by unchecking its choices. Remove `emptyOption`.",
   },
   {
     component: "CommandItem",

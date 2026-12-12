@@ -15,6 +15,8 @@ const entryModules = {
   "/react": "react/index.d.ts",
   "/next": "next/index.d.ts",
   "/next/server": "next/server/index.d.ts",
+  "/openapi": "openapi/index.d.ts",
+  "/testing": "testing/index.d.ts",
 } as const
 
 type Binding = { module: string; local: string }
@@ -290,6 +292,7 @@ export function writeReference(markdown: string, blocks: readonly ReferenceBlock
 }
 
 const platformNames = new Set([
+  "createAgent",
   "createContext",
   "createPresignedPost",
   "createSignedUploadUrl",

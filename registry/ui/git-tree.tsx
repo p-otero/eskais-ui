@@ -151,7 +151,7 @@ const GitTreeRow = memo(function GitTreeRow({
     >
       <TreeItemLabel className={cn(rowClassName, levelIndent)}>
         {folder ? (
-          <TreeItemIndicator className="inline-flex shrink-0 text-muted-foreground transition-transform duration-micro ease-standard data-expanded:rotate-90 rtl:-scale-x-100 [&_svg]:size-3.5">
+          <TreeItemIndicator className="inline-flex shrink-0 text-muted-foreground transition-transform duration-micro ease-standard data-expanded:rotate-90 rtl:-scale-x-100 rtl:data-expanded:-rotate-90 [&_svg]:size-3.5">
             <ChevronRightIcon />
           </TreeItemIndicator>
         ) : (

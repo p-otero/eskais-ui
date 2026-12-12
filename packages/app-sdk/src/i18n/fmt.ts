@@ -90,8 +90,8 @@ function cached<Format extends Intl.NumberFormat | Intl.DateTimeFormat | Intl.Re
   return made
 }
 
-const isNumberFormat = (value: unknown): value is Intl.NumberFormat => value instanceof Intl.NumberFormat
-const isDateFormat = (value: unknown): value is Intl.DateTimeFormat => value instanceof Intl.DateTimeFormat
+export const isNumberFormat = (value: unknown): value is Intl.NumberFormat => value instanceof Intl.NumberFormat
+export const isDateFormat = (value: unknown): value is Intl.DateTimeFormat => value instanceof Intl.DateTimeFormat
 const isRelativeFormat = (value: unknown): value is Intl.RelativeTimeFormat => value instanceof Intl.RelativeTimeFormat
 const isListFormat = (value: unknown): value is Intl.ListFormat => value instanceof Intl.ListFormat
 

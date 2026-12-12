@@ -154,7 +154,7 @@ describe("defineFlow", () => {
       persist: store,
       forget: ["password"],
       steps: [{ id: "one" }, { id: "two" }],
-      onComplete: () => Promise.resolve(),
+      run: () => Promise.resolve(),
     })
     const first = flow.open({ key: "user-1" })
     first.change({ email: "eva@example.com", password: "secret" })
@@ -182,7 +182,7 @@ describe("defineFlow", () => {
 })
 
 describe("flow lifecycle", () => {
-  test("close detaches what attach hooked in, and the deprecated start and guard still work", async () => {
+  test("close detaches what attach hooked in", () => {
     const flow = signupFlow()
     const router = memoryRouter("/signup")
     const ask = vi.fn(() => Promise.resolve(false))
@@ -193,13 +193,5 @@ describe("flow lifecycle", () => {
     router.navigate("/elsewhere")
     expect(ask).not.toHaveBeenCalled()
     expect(router.location().pathname).toBe("/elsewhere")
-
-    const legacy = flow.start()
-    const release = legacy.guard(router, ask)
-    legacy.change({ name: "Eva" })
-    router.navigate("/signup")
-    await vi.waitFor(() => expect(ask).toHaveBeenCalled())
-    expect(router.location().pathname).toBe("/elsewhere")
-    release()
   })
 })

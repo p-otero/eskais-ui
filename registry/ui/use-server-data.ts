@@ -1,7 +1,6 @@
 "use client"
 
 import {
-  keepPreviousData,
   useInfiniteQuery,
   useMutation,
   useQuery,
@@ -26,7 +25,7 @@ import {
 } from "@/components/ui/server-data-cache"
 import { isPollFetch, type PollOptions } from "@/components/ui/server-data-poll"
 import { holdSource, type HoldPatchOptions, type SourceHold } from "@/components/ui/server-data-hold"
-import { networkModeOf, readOptionsOf, type ReadOptions } from "@/components/ui/server-data-options"
+import { networkModeOf, readOptionsOf, sameSourcePrevious, type ReadOptions } from "@/components/ui/server-data-options"
 import type { RefetchOptions, RefetchTrigger } from "@/components/ui/server-data-options"
 import { useServerPoll } from "@/components/ui/use-server-poll"
 import {
@@ -65,9 +64,9 @@ type ServerPageState<T, TError = DefaultServerError> = {
   result: PageResult<T> | undefined
   status: ServerStatus
   /** A request is in flight, the first one or a refetch. */
-  fetching: boolean
+  isFetching: boolean
   /** The request in flight is a `refetchInterval` poll's, which a status shouldn't announce. */
-  polling: boolean
+  isPolling: boolean
   /** The rows shown belong to the previous request while the new one loads. */
   previous: boolean
   total: TotalInfo
@@ -83,7 +82,7 @@ function pageKey<F>(source: PageSource<unknown, F>, request: PageRequest<F>): Qu
 type ServerTotalState<TError = DefaultServerError> = {
   total: number | undefined
   status: ServerStatus
-  fetching: boolean
+  isFetching: boolean
   error: TError | null
 }
 
@@ -114,11 +113,11 @@ function useServerTotal<T, F, TError = DefaultServerError>(
       enabled: source.fetchTotal !== undefined && options.enabled !== false,
       meta: totalMeta,
       ...readOptionsOf(options),
-      placeholderData: keepPreviousData,
+      placeholderData: sameSourcePrevious(source.key),
     },
     client,
   )
-  return { total: query.data, status: query.status, fetching: query.isFetching, error: query.error }
+  return { total: query.data, status: query.status, isFetching: query.isFetching, error: query.error }
 }
 
 /**
@@ -140,7 +139,7 @@ function useServerPage<T, F, TError = DefaultServerError>(
       enabled,
       meta: pageMeta,
       ...readOptionsOf(options),
-      placeholderData: keepPreviousData,
+      placeholderData: sameSourcePrevious(source.key),
     },
     client,
   )
@@ -155,8 +154,8 @@ function useServerPage<T, F, TError = DefaultServerError>(
     items: result?.items ?? [],
     result,
     status: query.status,
-    fetching: query.isFetching,
-    polling: query.isFetching && isPollFetch(client, queryKey),
+    isFetching: query.isFetching,
+    isPolling: query.isFetching && isPollFetch(client, queryKey),
     previous: query.isPlaceholderData,
     total,
     navigation: resolveNavigation(source.capabilities, options.navigation, total),
@@ -174,10 +173,10 @@ type ServerInfiniteState<T, TError = DefaultServerError> = {
   items: T[]
   pages: PageResult<T>[]
   status: ServerStatus
-  fetching: boolean
+  isFetching: boolean
   /** The request in flight is a `refetchInterval` poll's, which a status shouldn't announce. */
-  polling: boolean
-  loadingMore: boolean
+  isPolling: boolean
+  isLoadingMore: boolean
   hasMore: boolean
   loadMore: () => Promise<void>
   total: TotalInfo
@@ -223,7 +222,7 @@ function useServerInfinite<T, F, TError = DefaultServerError>(
       enabled,
       meta: infiniteMeta,
       ...readOptionsOf(options),
-      placeholderData: keepPreviousData,
+      placeholderData: sameSourcePrevious(source.key),
     },
     client,
   )
@@ -241,9 +240,9 @@ function useServerInfinite<T, F, TError = DefaultServerError>(
     items: pages.flatMap((page) => page.items),
     pages,
     status: query.status,
-    fetching: query.isFetching,
-    polling: query.isFetching && isPollFetch(client, queryKey),
-    loadingMore: isFetchingNextPage,
+    isFetching: query.isFetching,
+    isPolling: query.isFetching && isPollFetch(client, queryKey),
+    isLoadingMore: isFetchingNextPage,
     hasMore: hasNextPage,
     loadMore,
     total: totalOf(pages[0], counted.total),
@@ -361,7 +360,7 @@ type SourceMutationState<Variables, Result, TError = DefaultServerError> = {
   mutate: (variables: Variables) => void
   mutateAsync: (variables: Variables) => Promise<Result>
   status: "idle" | "pending" | "error" | "success"
-  pending: boolean
+  isPending: boolean
   error: TError | null
   reset: () => void
 }
@@ -420,7 +419,7 @@ function useSourceMutation<T, Variables = void, Result = unknown, Data = Result,
     mutate: mutation.mutate,
     mutateAsync: mutation.mutateAsync,
     status: mutation.status,
-    pending: mutation.isPending,
+    isPending: mutation.isPending,
     error: mutation.error,
     reset: mutation.reset,
   }

@@ -41,7 +41,7 @@ type ActivityRecord = {
 /** A change a seek or an undo couldn't put back: refused, gone from the page, redacted, or a record that threw. */
 type ActivityNotRestored = { id?: string; label: string; value?: unknown }
 
-type ActivityLogSnapshot = { entries: readonly ActivityEntry[]; position: number; busy: boolean }
+type ActivityLogSnapshot = { entries: readonly ActivityEntry[]; position: number; isPending: boolean }
 
 type ActivityLogOptions = {
   /** Records only controls inside this element, like one panel. Defaults to the whole page. */
@@ -115,7 +115,7 @@ function createActivityLog(agent: Agent, options: ActivityLogOptions = {}): Acti
   let items: Item[] = []
   let position = 0
   let busy = 0
-  let snapshot: ActivityLogSnapshot = { entries: [], position: 0, busy: false }
+  let snapshot: ActivityLogSnapshot = { entries: [], position: 0, isPending: false }
   let counter = 0
 
   const describe = (entry: HistoryEntry) =>
@@ -162,7 +162,7 @@ function createActivityLog(agent: Agent, options: ActivityLogOptions = {}): Acti
   const emit = () => {
     const byId = new Map(history.entries().map((entry) => [entry.id, entry]))
     const entries = items.flatMap((item) => toEntry(item, byId) ?? [])
-    snapshot = { entries, position, busy: busy > 0 }
+    snapshot = { entries, position, isPending: busy > 0 }
     for (const listener of listeners) listener()
   }
 

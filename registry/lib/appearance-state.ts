@@ -123,9 +123,22 @@ function createAppearance<
     setAttribute(html, "data-radius", radius.get().value)
   }
 
+  function look() {
+    const scheme = colorScheme.get()
+    return [scheme.resolved === "dark", scheme.value, theme, palette, density, radius]
+      .map((part) => (typeof part === "object" ? part.get().value : String(part)))
+      .join(" ")
+  }
+
   function connect() {
     apply()
+    let applied = look()
+    // Perf: the colour scheme also notifies when only the system's scheme changes, which leaves an explicit light or
+    // dark choice on screen as it was: restyling the page for it would be wasted.
     const switchLook = () => {
+      const next = look()
+      if (next === applied) return
+      applied = next
       withoutTransitions(apply)
     }
     const stops = [colorScheme, theme, palette, density, radius].map((preference) => preference.subscribe(switchLook))

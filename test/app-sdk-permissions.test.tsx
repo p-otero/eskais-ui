@@ -1,6 +1,5 @@
 import es from "@eskais/app-sdk/locales/es.json"
 import {
-  dataLabelsEs,
   defineAction,
   defineLocale,
   defineNav,
@@ -28,6 +27,7 @@ import { ResourcePage } from "@/components/ui/resource-page"
 import { ResourceTable } from "@/components/ui/resource-table"
 import { parseActionRefusal } from "@/lib/action-refusal"
 
+import { spanish } from "../packages/app-sdk/test/fixtures/locales"
 import { backoffice, CustomerStatus, type Customer } from "./fixtures/backoffice"
 
 let approve = false
@@ -90,7 +90,7 @@ function audited(office: ReturnType<typeof backoffice>) {
 function Layer({ children, router, session }: { children: ReactNode; router: RouterAdapter; session?: Session }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer client={client} router={router} session={session} labels={dataLabelsEs} locale="es">
+    <DataLayer client={client} router={router} session={session} locale={spanish}>
       {children}
       <NavDialogs />
     </DataLayer>
@@ -164,7 +164,9 @@ describe("permissions in the blocks", () => {
       })
     const lacking = await run(active.id)
     expect(lacking.ok).toBe(false)
-    expect(lacking.error?.message).toContain("customers.approve isn't available: No tienes permiso")
+    expect(lacking.error?.message).toBe(
+      "customers.approve no está disponible: No tienes permiso. [unavailable:customers.approve]",
+    )
     expect(parseActionRefusal(lacking.error)).toMatchObject({ action: "customers.approve", kind: "unavailable" })
     view.unmount()
 
@@ -190,7 +192,42 @@ describe("permissions in the blocks", () => {
       steps: [{ ref: refOf("resource"), action: "create", args: [{ values: { name: "X" } }] }],
     })
     expect(create.ok).toBe(false)
-    expect(create.error?.message).toContain("create isn't available: No tienes permiso")
+    expect(create.error?.message).toContain("create no está disponible: No tienes permiso.")
+  })
+
+  test("a role's otherwise reason fails an agent's step, worded in the layer's language", async () => {
+    const office = backoffice({ count: 6 })
+    const viewerOnly = definePermissions({
+      ...permissions.options,
+      rules: {
+        roles: { ...permissions.options.rules?.roles, [Role.viewer]: { view: true } },
+        otherwise: { [Role.viewer]: () => ({ allowed: false, reason: "Tu rol solo puede consultar." }) },
+      },
+    })
+    const { customers, approveCustomer } = audited(office)
+    render(
+      <Layer
+        router={memoryRouter("/customers")}
+        session={viewerOnly.session({ user: { name: "Ana" }, claims: { roles: [Role.viewer] } })}
+      >
+        <ResourceTable resource={customers} actions={[approveCustomer]} />
+      </Layer>,
+    )
+    await screen.findByRole("table", { name: "Clientes" })
+    const id = office.customerService.rows()[0]!.id
+    const result = await agent.act({
+      steps: [{ ref: refOf("resource-action", "customers.approve"), action: "run", args: [{ target: { id } }] }],
+    })
+    expect(result.ok).toBe(false)
+    expect(result.error?.message).toBe(
+      "customers.approve no está disponible: Tu rol solo puede consultar. [unavailable:customers.approve]",
+    )
+    expect(parseActionRefusal(result.error)).toEqual({
+      action: "customers.approve",
+      kind: "unavailable",
+      text: "customers.approve no está disponible: Tu rol solo puede consultar.",
+      reason: undefined,
+    })
   })
 })
 
@@ -227,7 +264,7 @@ describe("new rows", () => {
     const view = defineView(customers)
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(
-      <DataLayer client={client} router={router} session={sessionOf(Role.manager)} labels={dataLabelsEs} locale="es">
+      <DataLayer client={client} router={router} session={sessionOf(Role.manager)} locale={spanish}>
         <ResourceTable resource={customers} view={view} />
       </DataLayer>,
     )
@@ -259,7 +296,7 @@ describe("new rows", () => {
   test("a count of its own, in the app's words, shows the notice and an agent's press reads the list again", async () => {
     const office = backoffice({ count: 4 })
     const { customers } = audited(office)
-    const spanish = defineLocale("es", {
+    const worded = defineLocale("es", {
       base: es,
       messages: { customers: { newCount: "{count, plural, one {# cliente nuevo} other {# clientes nuevos}}" } },
     })
@@ -269,7 +306,7 @@ describe("new rows", () => {
         client={new QueryClient()}
         router={memoryRouter("/customers")}
         session={sessionOf(Role.manager)}
-        locale={spanish}
+        locale={worded}
       >
         <ResourceTable
           resource={customers}
@@ -319,7 +356,7 @@ function Asker({ onAnswer }: { onAnswer: (answer: unknown) => void }) {
         type="button"
         onClick={() =>
           void dialogs
-            .confirm({ title: "¿Borrar el pedido?", description: "No se puede deshacer.", destructive: true })
+            .confirm({ title: "¿Borrar el pedido?", description: "No se puede deshacer.", tone: "destructive" })
             .then(onAnswer)
         }
       >

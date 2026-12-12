@@ -35,8 +35,8 @@ export function AppSdkNavigation() {
         One manifest drives the keys, <Code>ShortcutsDialog</Code> and the palette. <Code>nav.shortcuts()</Code> puts
         each page&apos;s <Code>shortcut</Code> (grouped as the catalog&apos;s <Code>goTo</Code>) before the app&apos;s
         own. Plain keys never fire while someone types in a field, <Code>mod</Code> is ⌘ on Apple&apos;s platforms and
-        Ctrl elsewhere, and a sequence&apos;s second key has 1.2 seconds. A shortcut whose <Code>when</Code> refuses
-        lets the key through, leaves the palette, and <Code>run(id)</Code> returns why.
+        Ctrl elsewhere, and a sequence&apos;s second key has 1.2 seconds. A shortcut whose <Code>can</Code> refuses lets
+        the key through, leaves the palette, and <Code>run(id)</Code> returns why.
       </P>
       <Pre code={shortcutsCode} />
       <Gallery id="shortcuts-examples" title="Shortcut examples" examples={shortcutExamples} />

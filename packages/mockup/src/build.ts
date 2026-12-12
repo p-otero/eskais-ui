@@ -4,6 +4,7 @@ import { basename, dirname, extname, join, relative, resolve } from "node:path"
 import { createRequire } from "node:module"
 import { pathToFileURL, fileURLToPath } from "node:url"
 
+import { agentEntrySource } from "./agent-check"
 import { pageProblems, reactDevBanner, viewportProblems, type Problem } from "./checks"
 import { engine } from "./engine"
 import { matchMap, STYLE_CONDITIONS } from "./package-map"
@@ -18,7 +19,7 @@ import {
   specifierOf,
   type MockupProject,
 } from "./project"
-import { prepareRegistry, type InstallEntry } from "./registry"
+import { prepareRegistry, type InstallEntry, type RegistryCache } from "./registry"
 import { stateOutName } from "./states"
 
 export type Scheme = "light" | "dark" | "system"
@@ -30,6 +31,8 @@ export type BuildSettings = {
   theme?: string | undefined
   out?: string | undefined
   state?: string | undefined
+  /** Also writes a page that creates UI SDK's agent bridge before the screen mounts, for validate's agent check. */
+  agent?: boolean | undefined
 }
 
 export type BuildOutcome = {
@@ -43,6 +46,7 @@ export type BuildOutcome = {
   warnings: string[]
   manifest: MockupManifest
   parts: MockupParts
+  agentPage?: { path: string } | { error: string }
 }
 
 export type MockupManifest = {
@@ -225,9 +229,10 @@ export function entrySource(hasWrapper: boolean, state?: string): string {
   ].join("\n")
 }
 
-function writeEntry(mockup: string, state: string | undefined): string {
-  const entry = join(mockup, ".entry.tsx")
-  writeFileSync(entry, entrySource(existsSync(join(dirname(mockup), "wrapper.tsx")), state))
+function writeEntry(mockup: string, state: string | undefined, agent = false): string {
+  const entry = join(mockup, agent ? ".agent-entry.tsx" : ".entry.tsx")
+  const hasWrapper = existsSync(join(dirname(mockup), "wrapper.tsx"))
+  writeFileSync(entry, agent ? agentEntrySource(hasWrapper, state) : entrySource(hasWrapper, state))
   return entry
 }
 
@@ -258,6 +263,27 @@ function assemble(settings: BuildSettings, css: string, js: string): string {
     .replace("{{title}}", () => escapeAttribute(settings.name))
     .replace("<!--mockup-style-->", () => `<style>${css}</style>`)
     .replace("<!--mockup-script-->", () => `<script type="module">${inlineScript(withProcess(js))}</script>`)
+}
+
+async function buildAgentPage(
+  project: MockupProject,
+  settings: BuildSettings,
+  cache: RegistryCache[],
+  css: string,
+  outPath: string,
+): Promise<{ path: string } | { error: string }> {
+  const mockup = mockupDirectory(project, settings.name)
+  const entry = writeEntry(mockup, settings.state, true)
+  try {
+    const built = await engine().bundle(project, entry, cache)
+    const path = join(mockup, `.agent-${basename(outPath)}`)
+    writeFileSync(path, assemble(settings, css, built.js))
+    return { path }
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : String(error) }
+  } finally {
+    rmSync(entry, { force: true })
+  }
 }
 
 function hashFile(path: string): string | null {
@@ -407,6 +433,7 @@ export async function buildMockup(project: MockupProject, settings: BuildSetting
       `${displayPath(outPath, settings.cwd)} is ${formatSize(outcome.total)}: the first paint may stall`,
     )
   }
+  if (settings.agent === true) outcome.agentPage = await buildAgentPage(project, settings, registry.cache, css, outPath)
   writeFileSync(outcome.manifestPath, `${JSON.stringify(outcome.manifest, null, 2)}\n`)
   return outcome
 }

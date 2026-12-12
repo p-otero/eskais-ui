@@ -23,7 +23,7 @@ export function GET() {
 // `version_conflict` with the record as it is now in `current`.
 export async function PUT(request: Request) {
   const session = await getSession()
-  if (session?.can(SettingsAction.update, { resource: "settings", row: storeSettings.key }) !== true)
+  if (session?.can(SettingsAction.update, { resource: "settings", row: storeSettings.id }) !== true)
     return problem(403, "Forbidden", { reason: ErrorReason.forbidden })
   const parsed = versioned.safeParse(await request.json())
   if (!parsed.success) return problem(422, "Validation failed.", { code: "validation_failed" })

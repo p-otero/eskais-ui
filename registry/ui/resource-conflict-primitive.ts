@@ -1,8 +1,10 @@
 import { definePrimitive } from "@ui-sdk/core"
 
-import { unavailable } from "@/lib/action-refusal"
+import { unavailable, unavailableBecause, type UnavailableWording } from "@/lib/action-refusal"
 
 type ResourceConflictHandle = {
+  /** `labels.refusal`: the refusal's sentence in the reader's language. */
+  refusal?: UnavailableWording
   /** Why the conflict can't be settled now (there's none, or it's saving), in the app's language, or nothing. */
   gate(): string | undefined
   /** Why `field` can't take `side`, in the app's language, or nothing. */
@@ -12,8 +14,6 @@ type ResourceConflictHandle = {
   takeTheirs(): unknown
   merge(): Promise<unknown>
 }
-
-const sentence = (why: string) => why.trim().replace(/[.!?…]\s*$/u, "")
 
 // Security: the agent bridge passes arguments unchecked; `choose` runs only for what the handle doesn't refuse.
 const resourceConflict = definePrimitive({
@@ -25,14 +25,14 @@ const resourceConflict = definePrimitive({
       const handle = context.options().handle
       if (!handle) return unavailable(action, "isn't available")
       const why = handle.gate()
-      if (why !== undefined) return unavailable(action, `isn't available: ${sentence(why)}`)
+      if (why !== undefined) return unavailableBecause(action, why, handle.refusal)
       return handle
     }
     return {
       choose(field?: unknown, side?: unknown) {
         const handle = ready("choose")
         const why = handle.refuse(field, side)
-        if (why !== undefined) return unavailable("choose", `isn't available: ${sentence(why)}`)
+        if (why !== undefined) return unavailableBecause("choose", why, handle.refusal)
         handle.choose(String(field), String(side))
         return true
       },

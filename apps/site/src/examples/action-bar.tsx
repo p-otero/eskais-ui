@@ -13,7 +13,12 @@ export default function ActionBarDemo() {
       </p>
       <MobileActionBar label="Draft actions">
         <div className="flex gap-items">
-          <Button variant="outline" className="flex-1" onClick={() => setSaved(false)}>
+          <Button
+            variant="outline"
+            className="flex-1"
+            data-agent-confirm="Discards the draft"
+            onClick={() => setSaved(false)}
+          >
             Discard
           </Button>
           <Button className="flex-1" onClick={() => setSaved(true)}>

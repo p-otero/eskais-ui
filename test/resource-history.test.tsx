@@ -1,7 +1,6 @@
 import es from "@eskais/app-sdk/locales/es.json"
 import {
   createSession,
-  dataLabelsEs,
   defineLocale,
   defineResource,
   defineValues,
@@ -34,6 +33,7 @@ import { ResourceHistory } from "@/components/ui/resource-history"
 import { resourceHistory, type ResourceHistoryHandle } from "@/components/ui/resource-history-primitive"
 import { ResourceTable } from "@/components/ui/resource-table"
 import { parseActionRefusal } from "@/lib/action-refusal"
+import { spanish } from "../packages/app-sdk/test/fixtures/locales"
 
 const agent = createAgent()
 
@@ -121,8 +121,7 @@ function Layer({
       client={client ?? new QueryClient({ defaultOptions: { queries: { retry: false } } })}
       router={router}
       session={session}
-      labels={dataLabelsEs}
-      locale="es"
+      locale={spanish}
     >
       {children}
     </DataLayer>
@@ -192,7 +191,9 @@ describe("ResourceHistory", () => {
       </Layer>,
     )
     await screen.findByRole("button", { name: /Ana Ruiz/u })
-    const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+    const components = agent
+      .snapshot()
+      .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
     for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
     const ref = refOf("resource-history", "Historial de P-1")
     const shown = await agent.act({ steps: [{ ref, action: "show", args: ["r3"] }] })

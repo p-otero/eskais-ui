@@ -373,7 +373,9 @@ test("the pending list loads, empties and fails through DataState", () => {
 
 test("every control is named, and agents see the panel's actions and its invitations as items", () => {
   render(<Panel />)
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const panel = components.find((entry) => entry.label === "Invitations")
   expect(panel?.items).toEqual([

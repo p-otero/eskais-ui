@@ -42,7 +42,7 @@ function Threads({
     <ConversationList
       label="Conversations"
       conversations={items}
-      currentId={current}
+      current={current}
       onSelect={setCurrent}
       now={now}
       locale="en"

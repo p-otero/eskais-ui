@@ -44,6 +44,25 @@ function samplesOf(markdown: string): Sample[] {
 }
 
 const consumerStubs: Record<string, string> = {
+  "stubs/react-router.ts": `type DataRouter = {
+  state: { location: { pathname: string; search: string; hash: string } }
+  subscribe(listener: (state: unknown) => void): () => void
+  navigate(to: string, options?: { replace?: boolean }): Promise<void>
+  createHref(location: URL): string
+}
+export declare function createBrowserRouter(routes: readonly unknown[]): DataRouter
+`,
+  "stubs/vite.ts": `type UserConfig = { plugins?: readonly unknown[]; server?: { proxy?: Record<string, string> } }
+export declare function defineConfig(config: UserConfig): UserConfig
+`,
+  "stubs/vite-plugin-react.ts": `export default function react(): unknown {
+  return undefined
+}
+`,
+  "stubs/playwright-test.ts": `import type { Page } from "playwright"
+export declare function test(name: string, body: (fixtures: { page: Page }) => Promise<void>): void
+export declare function expect(locator: unknown): { toBeVisible(): Promise<void> }
+`,
   "stubs/better-auth-react.ts": `type AuthUser = { id: string; name: string; email: string; role?: string | null }
 type AuthSession = { user: AuthUser; session: { token: string; activeOrganizationId?: string | null } }
 type AuthClient = {
@@ -95,6 +114,10 @@ function compile(samples: Sample[]) {
           "@/app/*": ["./app/*"],
           "better-auth/react": ["./stubs/better-auth-react.ts"],
           "better-auth/plugins/access": ["./stubs/better-auth-plugins-access.ts"],
+          "react-router": ["./stubs/react-router.ts"],
+          vite: ["./stubs/vite.ts"],
+          "@vitejs/plugin-react": ["./stubs/vite-plugin-react.ts"],
+          "@playwright/test": ["./stubs/playwright-test.ts"],
         },
       },
       include: ["**/*.ts", "**/*.tsx"],

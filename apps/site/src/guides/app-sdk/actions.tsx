@@ -70,6 +70,26 @@ export function AppSdkActions() {
       </Ul>
       <Pre code={actionButtonCode} />
       <Gallery id="action-button-examples" title="Button examples" examples={buttonExamples} />
+
+      <H2 id="agents-and-approvals">Agents, approvals and the audit log</H2>
+      <P>
+        An agent works for a person: <Code>session.actAs(agent, {"{ permissions }"})</Code> gives it the person&apos;s
+        session narrowed to a grant, read-only or a list of actions, and a refusal says the grant is why. An
+        action&apos;s <Code>preview</Code> says what it would change, shown in the confirm step and readable by an
+        agent, without committing anything.
+      </P>
+      <Ul>
+        <li>
+          <Code>defineApprovals</Code> makes some calls wait for a person, by actor or amount: the agent&apos;s step
+          fails with &quot;it&apos;s waiting for a person&apos;s approval&quot;, and approving runs the call once, after
+          asking again whether whoever asked may still do it and whether its records changed. The{" "}
+          <Code>resource-approvals</Code> item lists them with their preview, Approve and Reject.
+        </li>
+        <li>
+          <Code>defineAudit</Code> records who did what, the agent and the person it acts for, and how it ended, with
+          secrets hidden. The <Code>resource-audit-log</Code> item shows the log with filters and a search.
+        </li>
+      </Ul>
     </>
   )
 }

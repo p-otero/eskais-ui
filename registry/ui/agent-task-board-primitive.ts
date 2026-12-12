@@ -34,10 +34,9 @@ type AgentTaskBoardOptions = {
   filters?: TaskFilters
   defaultFilters?: TaskFilters
   onFiltersChange?: (filters: TaskFilters, details: ChangeDetails<FiltersChangeReason>) => void
-  selectedTaskId?: string | null
-  defaultSelectedTaskId?: string | null
-  /** The contract's `onSelectTask`; the root component maps one onto the other. */
-  onSelectedTaskIdChange?: (id: string | null, details: ChangeDetails<SelectReason>) => void
+  selected?: string | null
+  defaultSelected?: string | null
+  onSelectedChange?: (id: string | null, details: ChangeDetails<SelectReason>) => void
   onOpenThread?: (thread: ThreadRef, details: ChangeDetails<OpenThreadReason> & { attemptId: string }) => void
   onOpenLink?: (link: TaskLink, details: ChangeDetails<OpenLinkReason> & { taskId: string }) => void
   controller?: AgentTaskBoardController
@@ -59,7 +58,7 @@ const VIEWS: readonly BoardView[] = ["board", "table", "backlog"]
 const FILTER_KEYS = ["project", "profile", "model", "query", "stage"] as const satisfies readonly (keyof TaskFilters)[]
 const CHOICE_KEYS = { project: "projects", profile: "profiles", model: "models" } as const
 
-function reasonOf<Reason extends string>(
+function refusalReason<Reason extends string>(
   options: ChangeOptions<Reason> | undefined,
 ): { reason: Reason | "imperative"; event?: Event } {
   // Spec: an agent's options arrive unchecked.
@@ -148,9 +147,9 @@ const agentTaskBoard = definePrimitive({
     filters: "value",
     defaultFilters: "value",
     onFiltersChange: "callback",
-    selectedTaskId: "value",
-    defaultSelectedTaskId: "value",
-    onSelectedTaskIdChange: "callback",
+    selected: "value",
+    defaultSelected: "value",
+    onSelectedChange: "callback",
     onOpenThread: "callback",
     onOpenLink: "callback",
     controller: "value",
@@ -158,28 +157,27 @@ const agentTaskBoard = definePrimitive({
   state: (options: AgentTaskBoardOptions) => ({
     view: options.view ?? options.defaultView ?? "board",
     filters: options.filters ?? options.defaultFilters ?? {},
-    selectedTaskId:
-      options.selectedTaskId !== undefined ? options.selectedTaskId : (options.defaultSelectedTaskId ?? null),
+    selected: options.selected !== undefined ? options.selected : (options.defaultSelected ?? null),
   }),
   sync: (options) => ({
     ...(options.view === undefined ? {} : { view: options.view }),
     ...(options.filters === undefined ? {} : { filters: options.filters }),
-    ...(options.selectedTaskId === undefined ? {} : { selectedTaskId: options.selectedTaskId }),
+    ...(options.selected === undefined ? {} : { selected: options.selected }),
   }),
-  controlled: ["view", "filters", "selectedTaskId"],
+  controlled: ["view", "filters", "selected"],
   api: (context) => {
     const change = createChange(context)
     const tasks = () => context.options().tasks ?? []
     return {
       setView(view: unknown, options?: ChangeOptions<ViewChangeReason>) {
         if (!isOneOf(VIEWS, view)) throw new TypeError(`setView takes one of: ${VIEWS.join(", ")}.`)
-        const call = reasonOf(options)
+        const call = refusalReason(options)
         return settled(change("view", view, call), "setView", call)
       },
       filter(partial: unknown, options?: ChangeOptions<FiltersChangeReason>) {
         const { stageIds, noStageLabel } = context.options()
         const next = checkFilters(partial, context.store.get().filters, tasks(), stageIds, noStageLabel)
-        const call = reasonOf(options)
+        const call = refusalReason(options)
         return settled(change("filters", next, call), "filter", call)
       },
       selectTask(id: unknown, options?: ChangeOptions<SelectReason>) {
@@ -187,15 +185,15 @@ const agentTaskBoard = definePrimitive({
         if (selected === undefined) {
           throw new RangeError(`No task "${String(id)}". Pass a task id from the board, or null to close it.`)
         }
-        const call = reasonOf(options)
-        return settled(change("selectedTaskId", selected, call), "selectTask", call)
+        const call = refusalReason(options)
+        return settled(change("selected", selected, call), "selectTask", call)
       },
       openThread(attemptId: unknown, options?: ChangeOptions<OpenThreadReason>) {
         const attempt = typeof attemptId === "string" ? findAttempt(tasks(), attemptId) : undefined
         if (!attempt) throw new RangeError(`No attempt "${String(attemptId)}" on the board.`)
         if (!attempt.thread) throw new RangeError(`Attempt "${attempt.id}" has no thread.`)
         if (!context.options().onOpenThread) throw new Error("This board doesn't open threads.")
-        const details = { ...reasonOf(options), attemptId: attempt.id }
+        const details = { ...refusalReason(options), attemptId: attempt.id }
         return settled(!dispatch(context, "onOpenThread", attempt.thread, details), "openThread", details)
       },
       openLink(taskId: unknown, link: unknown, options?: ChangeOptions<OpenLinkReason>) {
@@ -208,7 +206,7 @@ const agentTaskBoard = definePrimitive({
           throw new RangeError(`Task "${task.id}" has no link "${String(link)}". Links: ${choices}.`)
         }
         if (!context.options().onOpenLink) throw new Error("This board doesn't open links.")
-        const details = { ...reasonOf<OpenLinkReason>(options), taskId: task.id }
+        const details = { ...refusalReason<OpenLinkReason>(options), taskId: task.id }
         return settled(!dispatch(context, "onOpenLink", found, details), "openLink", details)
       },
       tasks: () => tasks().map((task) => ({ value: task.id, label: `${task.id} ${task.title}` })),
@@ -217,7 +215,7 @@ const agentTaskBoard = definePrimitive({
   slots: (slot) => ({
     root: slot({
       role: "region",
-      attrs: (state) => ({ "data-view": state.view, "data-selected": state.selectedTaskId === null ? undefined : "" }),
+      attrs: (state) => ({ "data-view": state.view, "data-selected": state.selected === null ? undefined : "" }),
     }),
   }),
   agent: { actions: ["selectTask", "openThread", "openLink", "setView", "filter"], items: (api) => api.tasks() },

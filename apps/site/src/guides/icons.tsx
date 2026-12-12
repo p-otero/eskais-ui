@@ -269,7 +269,7 @@ export default function Icons() {
           Blocked
         </span>
         <Icon icon={TriangleExclamationPointIcon} label="Blocked" className="size-4 text-destructive" />
-        <Button size="icon" variant="outline" aria-label="Delete">
+        <Button size="icon" variant="outline" aria-label="Delete" data-agent-confirm="Deletes the item">
           <TrashIcon />
         </Button>
       </div>

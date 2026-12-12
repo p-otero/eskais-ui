@@ -53,7 +53,7 @@ test("useFormInstance writes the form, useFormWatch follows a value, useFormFiel
       </FormField>
       <Preview />
       <Tags />
-      <FormActions submitLabel="Save" />
+      <FormActions labels={{ submit: "Save" }} />
     </Form>,
   )
   await user.type(screen.getByRole("textbox", { name: "Name" }), "atlas")

@@ -11,7 +11,7 @@ import { appLocales } from "./locales"
 export const requestLocale = nextLocale({
   locales: appLocales,
   profile: async () => {
-    const user = await account.read(serverBackend).catch(() => null)
+    const user = await account.read({ backend: serverBackend }).catch(() => null)
     return user ? savedLocale(user.email) : undefined
   },
 })

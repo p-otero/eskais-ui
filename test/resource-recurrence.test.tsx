@@ -1,5 +1,4 @@
 import {
-  dataLabelsEs,
   defineResource,
   FieldKind,
   httpServiceError,
@@ -19,6 +18,7 @@ import { z } from "zod"
 
 import { ResourceForm } from "@/components/ui/resource-form"
 import { RecurrenceField } from "@/components/ui/resource-recurrence"
+import { spanish } from "../packages/app-sdk/test/fixtures/locales"
 
 afterEach(cleanup)
 
@@ -54,7 +54,7 @@ function bookingsWith(create: (input: Record<string, unknown>) => Promise<unknow
 function Layer({ children }: { children: ReactNode }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer client={client} router={memoryRouter("/seriesBookings")} labels={dataLabelsEs} locale="es">
+    <DataLayer client={client} router={memoryRouter("/seriesBookings")} locale={spanish}>
       {children}
     </DataLayer>
   )

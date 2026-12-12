@@ -82,7 +82,9 @@ test("an agent presses the bar's buttons, and Delete waits for approval", async 
   const onDelete = vi.fn()
   render(<ActionBar onArchive={onArchive} onDelete={onDelete} />)
   await settle()
-  for (const entry of agent.snapshot().filter((item) => !item.offPage && item.component !== "more")) {
+  for (const entry of agent
+    .snapshot()
+    .filter((item) => !item.offPage && item.component !== "more" && item.component !== "closed")) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }
 

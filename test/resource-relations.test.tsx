@@ -1,4 +1,4 @@
-import { dataLabelsEs, type RouterAdapter, type Session } from "@eskais/app-sdk"
+import { type RouterAdapter, type Session } from "@eskais/app-sdk"
 import { DataLayer, useResourceMutations } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react"
@@ -14,6 +14,7 @@ import { ResourceTable } from "@/components/ui/resource-table"
 import { ToastStack } from "@/components/ui/toast"
 
 import { shop } from "./fixtures/shop"
+import { spanish } from "../packages/app-sdk/test/fixtures/locales"
 
 const agent = createAgent()
 
@@ -22,7 +23,7 @@ afterEach(cleanup)
 function Layer({ children, router, session }: { children: ReactNode; router: RouterAdapter; session?: Session }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer client={client} router={router} session={session} labels={dataLabelsEs} locale="es">
+    <DataLayer client={client} router={router} session={session} locale={spanish}>
       {children}
       <ToastStack labels={{ close: "Cerrar" }} />
     </DataLayer>
@@ -181,7 +182,7 @@ describe("relations in the blocks", () => {
     const unknown = await agent.act({
       steps: [{ ref: records, action: "openRelated", args: [{ id: 2, relation: "nope" }] }],
     })
-    expect(unknown.error?.message).toContain('no relation named "nope"')
+    expect(unknown.error?.message).toContain("no hay ninguna relación «nope»")
   })
 
   test("changing a customer updates the orders that show it", async () => {

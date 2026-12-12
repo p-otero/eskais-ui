@@ -1,20 +1,29 @@
 "use client"
 
-import { ActionTargetKind, appShortcuts, isRefusal, type Nav, type NavItem, type ShortcutDef } from "@eskais/app-sdk"
-import { useDataLayer, useLocalized, useNav } from "@eskais/app-sdk/react"
-import { useQueryClient } from "@tanstack/react-query"
-import { useState, type ComponentType, type ReactNode } from "react"
-
 import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandGroupLabel,
-  CommandInput,
-  CommandItem,
-  CommandItemIcon,
-  CommandList,
-} from "@/components/ui/command"
+  ActionTargetKind,
+  AppActionRefusedError,
+  appShortcuts,
+  createPalette,
+  defineSearch,
+  isCommand,
+  PaletteEntryKind,
+  paletteValue,
+  type Command as AppCommand,
+  type Nav,
+  type PaletteEntry,
+  type PaletteTarget,
+  type Search,
+  type SearchHit,
+  type Session,
+  type ShortcutDef,
+} from "@eskais/app-sdk"
+import { useAgentSession, useDataLayer, useLocalized, useNav, useSearch } from "@eskais/app-sdk/react"
+import { useQueryClient } from "@tanstack/react-query"
+import { createParts } from "@ui-sdk/react/primitive"
+import { useMemo, useRef, useState, type ReactNode } from "react"
+
+import { Command, CommandEmpty, CommandInput, CommandList, CommandStatus } from "@/components/ui/command"
 import {
   CommandDialog,
   CommandDialogContent,
@@ -22,159 +31,42 @@ import {
   CommandDialogTrigger,
   createCommandDialogController,
 } from "@/components/ui/command-dialog"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { frameProps, type DialogButtonsProps } from "@/components/ui/dialog-window"
+import { NavCommandGroups, paletteValueOf, type NavCommandGroupsProps } from "@/components/ui/nav-command-groups"
+import { navCommand, navCommandConfirm, type NavCommandHandle } from "@/components/ui/nav-command-primitive"
 import { ResourceActionButton, runActionNow, runsAtOnce, type AnyAction } from "@/components/ui/resource-actions"
 import { useResolveText } from "@/components/ui/resource-kit"
-import { ShortcutHint } from "@/components/ui/shortcuts"
+import { toast } from "@/components/ui/toast"
 import { useAppShortcut } from "@/components/ui/use-app-shortcut"
-import { unavailable, type ActionCall } from "@/lib/action-refusal"
+import { unavailableBecause, type ActionCall } from "@/lib/action-refusal"
 
-const pagePrefix = "nav:page:"
-const favoritePrefix = "nav:favorite:"
-const recentPrefix = "nav:recent:"
-const actionPrefix = "nav:action:"
-const shortcutPrefix = "nav:shortcut:"
+const { Root: PaletteAgent } = createParts(navCommand, { root: "span" })
+const { Root: ConfirmAgent } = createParts(navCommandConfirm, { root: "span" })
 
-function isIcon(value: unknown): value is ComponentType<{ className?: string }> {
-  return typeof value === "function" || (typeof value === "object" && value !== null && "$$typeof" in value)
-}
-
-function ItemIcon({ item }: { item: NavItem }) {
-  const Icon = isIcon(item.icon) ? item.icon : undefined
-  return Icon ? (
-    <CommandItemIcon>
-      <Icon />
-    </CommandItemIcon>
-  ) : null
+/** The palette value of a page, a global action, a command and a record found, as `RunCommand` takes them. */
+const navCommandValue = {
+  page: (id: string) => paletteValue(PaletteEntryKind.page, id),
+  action: (id: string) => paletteValue(PaletteEntryKind.action, id),
+  command: (id: string) => paletteValue(PaletteEntryKind.command, id),
+  record: (key: string) => paletteValue(PaletteEntryKind.record, key),
 }
 
 const noActions: readonly AnyAction[] = []
+const noCommands: readonly AppCommand[] = []
+const noSearch = defineSearch({ resources: [] })
+const noTarget = { kind: ActionTargetKind.none } as const
 
 const toasted = () => undefined
 
-function PaletteEntry({ prefix, item }: { prefix: string; item: NavItem }) {
-  const badge = item.badge
-  const label = useResolveText()(item.label)
-  return (
-    <CommandItem
-      value={`${prefix}${item.id}`}
-      label={label}
-      keywords={[...(item.keywords ?? []), ...(item.shortcut === undefined ? [] : [item.shortcut])]}
-    >
-      <ItemIcon item={item} />
-      <span className="min-w-0 flex-1 truncate">{label}</span>
-      {typeof badge === "string" || typeof badge === "number" ? (
-        <span className="text-caption text-muted-foreground">{badge}</span>
-      ) : null}
-      {item.shortcut === undefined ? null : <ShortcutHint keys={item.shortcut} />}
-    </CommandItem>
-  )
-}
+/**
+ * Runs a palette entry. `call` is the press behind it (`{ event }` from the palette, `{ reason: "shortcut" }`);
+ * without one (an agent's `run` on the palette, app code), it runs as the `DataLayer`'s agent for the person, and an
+ * entry that can't run throws with why.
+ */
+type RunCommand = (value: string, call?: ActionCall) => boolean
 
-type NavCommandGroupsProps<Route> = {
-  nav: Nav<Route>
-  actions?: readonly AnyAction[]
-  pages?: boolean
-}
-
-type CommandGroup = { label: string; entries: ShortcutDef[] }
-
-function commandGroups<Route>(
-  nav: Nav<Route>,
-  label: (text: ShortcutDef["group"]) => string | undefined,
-  fallback: string,
-) {
-  const shortcuts = nav.shortcuts()
-  const groups = new Map<string, CommandGroup>()
-  for (const entry of shortcuts.entries) {
-    if (entry.palette === false || shortcuts.check(entry.id) !== true) continue
-    const own = label(entry.group)
-    const name = own === undefined || own === "" ? fallback : own
-    const group = groups.get(name) ?? { label: name, entries: [] }
-    group.entries.push(entry)
-    groups.set(name, group)
-  }
-  return [...groups.values()]
-}
-
-function ShortcutEntry({ entry }: { entry: ShortcutDef }) {
-  const label = useResolveText()(entry.label)
-  return (
-    <CommandItem value={`${shortcutPrefix}${entry.id}`} label={label} keywords={[entry.keys]}>
-      <span className="min-w-0 flex-1 truncate">{label}</span>
-      <ShortcutHint keys={entry.keys} />
-    </CommandItem>
-  )
-}
-
-function NavCommandGroups<Route>({ nav, actions = noActions, pages = true }: NavCommandGroupsProps<Route>) {
-  const { labels, i18n } = useDataLayer()
-  const text = useResolveText()
-  const state = useNav(nav)
-  const byId = new Map(state.items.map((item) => [item.id, item]))
-  const favorites = state.favorites.flatMap((id) => {
-    const item = byId.get(id)
-    return item ? [item] : []
-  })
-  const recents = state.recents.flatMap((id) => {
-    const item = byId.get(id)
-    return item && id !== state.current?.id ? [item] : []
-  })
-  return (
-    <>
-      {favorites.length > 0 ? (
-        <CommandGroup>
-          <CommandGroupLabel>{labels.favorites}</CommandGroupLabel>
-          {favorites.map((item) => (
-            <PaletteEntry key={item.id} prefix={favoritePrefix} item={item} />
-          ))}
-        </CommandGroup>
-      ) : null}
-      {recents.length > 0 ? (
-        <CommandGroup>
-          <CommandGroupLabel>{labels.recents}</CommandGroupLabel>
-          {recents.map((item) => (
-            <PaletteEntry key={item.id} prefix={recentPrefix} item={item} />
-          ))}
-        </CommandGroup>
-      ) : null}
-      {pages ? (
-        <CommandGroup>
-          <CommandGroupLabel>{labels.goTo}</CommandGroupLabel>
-          {state.items.map((item) => (
-            <PaletteEntry key={item.id} prefix={pagePrefix} item={item} />
-          ))}
-        </CommandGroup>
-      ) : null}
-      {actions.length > 0 ? (
-        <CommandGroup>
-          <CommandGroupLabel>{labels.actions}</CommandGroupLabel>
-          {actions
-            .map((given) => given.in(i18n))
-            .map((action) => (
-              <CommandItem
-                key={action.id}
-                value={`${actionPrefix}${action.id}`}
-                label={action.label}
-                keywords={action.options.shortcut === undefined ? undefined : [action.options.shortcut]}
-              >
-                <span className="min-w-0 flex-1 truncate">{action.label}</span>
-                {action.options.shortcut === undefined ? null : <ShortcutHint keys={action.options.shortcut} />}
-              </CommandItem>
-            ))}
-        </CommandGroup>
-      ) : null}
-      {commandGroups(nav, (label) => text(label), labels.actions).map((group) => (
-        <CommandGroup key={group.label}>
-          <CommandGroupLabel>{group.label}</CommandGroupLabel>
-          {group.entries.map((entry) => (
-            <ShortcutEntry key={entry.id} entry={entry} />
-          ))}
-        </CommandGroup>
-      ))}
-    </>
-  )
-}
+const shortcutCall = { reason: "shortcut" } as const
 
 function ManifestShortcut<Route>({ nav, entry }: { nav: Nav<Route>; entry: ShortcutDef }) {
   const text = useResolveText()
@@ -185,25 +77,14 @@ function ManifestShortcut<Route>({ nav, entry }: { nav: Nav<Route>; entry: Short
     tracker: appShortcuts,
     description: text(entry.label),
     ...(group === undefined || group === "" ? {} : { group }),
-    ...(entry.when ? { when: () => entry.when?.(session) === true } : {}),
+    ...(entry.can ? { when: () => nav.shortcuts().check(entry.id, { session }) === true } : {}),
   })
   return null
 }
 
-/**
- * Runs a palette entry. `call` is the press behind it (`{ event }` from the palette, `{ reason: "shortcut" }`);
- * without one (an agent's `run` on the palette, app code), a page or action that isn't allowed throws with why, and a
- * person's press gets the refusal in a toast.
- */
-type RunCommand = (value: string, call?: ActionCall) => boolean
-
-const shortcutCall = { reason: "shortcut" } as const
-
-const clause = (why: string) => why.trim().replace(/[.!?…]\s*$/u, "")
-
 function ActionShortcut({ action: given, run }: { action: AnyAction; run: RunCommand }) {
   const action = useLocalized(given)
-  useAppShortcut(action.options.shortcut, () => run(`${actionPrefix}${action.id}`, shortcutCall), {
+  useAppShortcut(action.options.shortcut, () => run(navCommandValue.action(action.id), shortcutCall), {
     id: action.id,
     tracker: appShortcuts,
     description: action.label,
@@ -211,17 +92,29 @@ function ActionShortcut({ action: given, run }: { action: AnyAction; run: RunCom
   return null
 }
 
+function CommandKeys({ command, run }: { command: AppCommand; run: RunCommand }) {
+  const { locale } = useDataLayer()
+  useAppShortcut(command.options.shortcut, () => run(navCommandValue.command(command.id), shortcutCall), {
+    id: command.id,
+    tracker: appShortcuts,
+    description: command.in(locale).label,
+  })
+  return null
+}
+
 /**
- * Registers `nav.shortcuts()` and the global actions' shortcuts while mounted: never while typing in a field, and a
- * collision is reported in development. `NavShell` and `NavCommand` mount it.
+ * Registers `nav.shortcuts()` and the global actions' and commands' shortcuts while mounted: never while typing in a
+ * field, and a collision is reported in development. `NavShell` and `NavCommand` mount it.
  */
 function NavShortcuts<Route>({
   nav,
   actions = noActions,
+  commands = noCommands,
   run,
 }: {
   nav: Nav<Route>
   actions?: readonly AnyAction[]
+  commands?: readonly AppCommand[]
   run: RunCommand
 }) {
   useNav(nav)
@@ -233,63 +126,202 @@ function NavShortcuts<Route>({
       {actions.map((action) =>
         action.options.shortcut === undefined ? null : <ActionShortcut key={action.id} action={action} run={run} />,
       )}
+      {commands.map((command) =>
+        command.options.shortcut === undefined ? null : <CommandKeys key={command.id} command={command} run={run} />,
+      )}
     </>
   )
 }
 
-function useNavCommand<Route>(nav: Nav<Route>, actions: readonly AnyAction[] = []) {
-  const { labels, session, i18n, errors } = useDataLayer()
-  const client = useQueryClient()
-  const [pending, setPending] = useState<AnyAction | null>(null)
-  const run: RunCommand = (value, call) => {
-    for (const prefix of [pagePrefix, favoritePrefix, recentPrefix]) {
-      if (value.startsWith(prefix)) {
-        const allowed = nav.navigate(value.slice(prefix.length))
-        return isRefusal(allowed) ? unavailable("navigate", `isn't available: ${clause(allowed.reason)}`, call) : true
-      }
-    }
-    if (value.startsWith(shortcutPrefix)) return nav.shortcuts().run(value.slice(shortcutPrefix.length)) === true
-    if (!value.startsWith(actionPrefix)) return false
-    const action = actions.find((entry) => entry.id === value.slice(actionPrefix.length))
-    if (!action) return false
-    const target = { kind: ActionTargetKind.none } as const
-    const allowed = action.in(i18n).check(target, { session, notAllowed: labels.notAllowed })
-    if (isRefusal(allowed)) unavailable(action.id, `isn't available: ${clause(allowed.reason)}`, call)
-    if (runsAtOnce(action)) void runActionNow(client, action, target, { labels, session, i18n, errors }).catch(toasted)
-    else setPending(action)
-    return true
-  }
-  const dialogs: ReactNode =
-    pending === null ? null : (
-      <ResourceActionButton
-        action={pending}
-        target={{ kind: ActionTargetKind.none }}
-        hideTrigger
-        open
-        onOpenChange={(open) => {
-          if (!open) setPending(null)
-        }}
-        onDone={() => {
-          setPending(null)
-        }}
-      />
-    )
-  return { run, dialogs }
+function nameOf(target: PaletteTarget | undefined) {
+  if (target?.kind === PaletteEntryKind.page) return "navigate"
+  if (target?.kind === PaletteEntryKind.action) return target.action.id
+  return target?.kind === PaletteEntryKind.command ? target.command.id : "run"
 }
 
-type NavCommandProps<Route> = NavCommandGroupsProps<Route> & {
-  /** Registers the pages' and actions' shortcuts. Default true; leave it off beside a `NavShell`, which does. */
+type UseNavCommandOptions = {
+  commands?: readonly AppCommand[] | undefined
+  search?: Search | undefined
+  /** The palette's text, which `search` looks for. */
+  query?: string
+}
+
+type Listed = { session: Session | undefined; entries: readonly PaletteEntry[] }
+
+/**
+ * Runs a palette's entries, for `NavCommandGroups` in a palette of your own: `run` takes an entry's value, `searched`
+ * is what `search` found for `query`, and `dialogs` draws the confirmations, the actions' forms and the agents' groups.
+ */
+function useNavCommand<Route>(
+  nav: Nav<Route>,
+  actions: readonly AnyAction[] = noActions,
+  { commands = noCommands, search, query = "" }: UseNavCommandOptions = {},
+) {
+  const layer = useDataLayer()
+  const { labels, session, locale, router, errors } = layer
+  const agentSession = useAgentSession()
+  const client = useQueryClient()
+  const [pending, setPending] = useState<AnyAction | AppCommand | null>(null)
+  const [records] = useState(() => new Map<string, SearchHit>())
+  const listed = useRef<Listed | undefined>(undefined)
+  const searched = useSearch(search ?? noSearch, query, { enabled: search !== undefined })
+  const palette = useMemo(
+    () => createPalette({ nav, actions, commands, search, records }),
+    [nav, actions, commands, search, records],
+  )
+  const contextOf = (acting: Session | undefined) => ({ session: acting, locale, notAllowed: labels.notAllowed })
+
+  const runCommand = (command: AppCommand, acting: Session | undefined) =>
+    command.execute({ session: acting, router, notAllowed: labels.notAllowed })
+
+  const failed = (error: unknown) => {
+    const why =
+      error instanceof AppActionRefusedError
+        ? (error.reason ?? error.text)
+        : errors.text(errors.classify(error), locale, labels.errors)
+    toast.error(labels.failed, { description: why })
+  }
+
+  const start = (target: PaletteTarget, acting: Session | undefined): Promise<unknown> | undefined => {
+    if (target.kind === PaletteEntryKind.page) nav.navigate(target.item.id)
+    else if (target.kind === PaletteEntryKind.record) router?.navigate(target.hit.path)
+    else if (target.kind === PaletteEntryKind.shortcut) nav.shortcuts().run(target.shortcut.id, { session: acting })
+    else if (target.kind === PaletteEntryKind.action) {
+      if (runsAtOnce(target.action)) return runActionNow(client, target.action, noTarget, { ...layer, session: acting })
+      setPending(target.action)
+    } else if (target.command.confirm) setPending(target.command)
+    else return runCommand(target.command, acting)
+    return undefined
+  }
+
+  const run: RunCommand = (given, call) => {
+    const pressed = call?.event !== undefined || call?.reason !== undefined
+    const acting = pressed ? session : agentSession
+    const value = paletteValueOf(given)
+    palette.remember(searched.results)
+    const target = palette.find(value, contextOf(acting))
+    const allowed = palette.check(value, contextOf(acting))
+    if (!target || allowed !== true) {
+      const why = allowed === true ? value : allowed.reason
+      if (pressed) toast.error(labels.failed, { description: why })
+      return unavailableBecause(nameOf(target), why, labels.refusal, call)
+    }
+    const running = start(target, acting)
+    void running?.catch(target.kind === PaletteEntryKind.command ? failed : toasted)
+    return true
+  }
+
+  const agentContext = contextOf(agentSession)
+  const handle: NavCommandHandle = {
+    refusal: labels.refusal,
+    entries: () =>
+      (listed.current?.session === agentSession ? listed.current?.entries : undefined) ??
+      palette.entries("", agentContext),
+    async search(text) {
+      const entries = await palette.search(text, agentContext)
+      listed.current = { session: agentSession, entries }
+      return entries
+    },
+    refuse(value, approved) {
+      const allowed = palette.check(value, agentContext)
+      if (allowed !== true) return allowed.reason
+      const target = palette.find(value, agentContext)
+      const confirms = target?.kind === PaletteEntryKind.command && target.command.confirm !== undefined
+      if (confirms === approved) return undefined
+      return approved
+        ? labels.palette.needsNoApproval(labels.palette.tool)
+        : labels.palette.needsApproval(labels.palette.confirmTool)
+    },
+    run(value) {
+      const target = palette.find(value, agentContext)
+      if (!target) return Promise.resolve(false)
+      if (target.kind === PaletteEntryKind.command) return runCommand(target.command, agentSession)
+      return start(target, agentSession) ?? Promise.resolve(true)
+    },
+  }
+
+  const close = () => {
+    setPending(null)
+  }
+  const command = pending !== null && isCommand(pending) ? pending.in(locale) : undefined
+  const action = pending !== null && !isCommand(pending) ? pending : undefined
+  const tools = actions.length > 0 || commands.length > 0 || search !== undefined
+  const dialogs: ReactNode = (
+    <>
+      {action === undefined ? null : (
+        <ResourceActionButton
+          action={action}
+          target={noTarget}
+          hideTrigger
+          open
+          onOpenChange={(open) => {
+            if (!open) close()
+          }}
+          onDone={close}
+        />
+      )}
+      {command?.confirm === undefined ? null : (
+        <ConfirmDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) close()
+          }}
+          tone={command.destructive ? "destructive" : "default"}
+          agentConfirm={command.confirm.description ?? command.confirm.title ?? command.label}
+          title={command.confirm.title ?? command.label}
+          description={command.confirm.description}
+          labels={{
+            confirm: command.confirm.confirmLabel ?? command.label,
+            cancel: command.confirm.cancelLabel ?? labels.cancel,
+          }}
+          onConfirm={() => runCommand(command, session)}
+        />
+      )}
+      {tools ? <PaletteAgent handle={handle} aria-label={labels.palette.tool} className="sr-only" /> : null}
+      {commands.some((one) => one.confirm !== undefined) ? (
+        <ConfirmAgent
+          handle={handle}
+          aria-label={labels.palette.confirmTool}
+          data-agent-confirm={labels.palette.confirmTool}
+          className="sr-only"
+        />
+      ) : null}
+    </>
+  )
+  const searchFailed = searched.error !== undefined || (searched.results?.failed.length ?? 0) > 0
+  const status = searched.isFetching ? "loading" : searchFailed ? "error" : "idle"
+  return {
+    run,
+    dialogs,
+    searched,
+    status,
+    statusText: searched.isFetching ? labels.palette.searching : searchFailed ? labels.palette.searchFailed : undefined,
+  } as const
+}
+
+type NavCommandProps<Route> = Omit<NavCommandGroupsProps<Route>, "results" | "query" | "pages"> & {
+  /** `defineSearch`: the records it finds as you type, under their resource. */
+  search?: Search
+  /** Registers the pages', actions' and commands' shortcuts. Default true; leave it off beside a `NavShell`. */
   shortcuts?: boolean
   trigger: ReactNode
+  /** Opens it from anywhere: `"mod+k"` is ⌘K on Apple's platforms and Ctrl+K elsewhere. None by default. */
   shortcut?: string
   title?: string
   placeholder?: string
 } & DialogButtonsProps
 
-/** A ⌘K palette of its own, for an app without `NavShell`: pages, favourites, recents and global actions. */
+/**
+ * A ⌘K palette of its own, for an app without `NavShell`: pages, favourites and recents from the nav, the global
+ * actions, the app's `defineCommand`s and the records `defineSearch` finds. Agents get a "Command palette" group with
+ * `search(text)` and `run(value)`; a command that confirms runs from "Commands that need approval", which carries
+ * `data-agent-confirm`.
+ */
 function NavCommand<Route>({
   nav,
   actions = noActions,
+  commands = noCommands,
+  search,
   trigger,
   shortcut,
   title,
@@ -301,34 +333,59 @@ function NavCommand<Route>({
 }: NavCommandProps<Route>) {
   const { labels } = useDataLayer()
   const [controller] = useState(createCommandDialogController)
-  const command = useNavCommand(nav, actions)
+  const [query, setQuery] = useState("")
+  const command = useNavCommand(nav, actions, { commands, search, query })
+  const searches = search !== undefined
   return (
     <>
-      <CommandDialog controller={controller}>
+      <CommandDialog
+        controller={controller}
+        onOpenChange={(open) => {
+          if (open) setQuery("")
+        }}
+      >
         <CommandDialogTrigger shortcut={shortcut}>
           {trigger}
           {shortcut === undefined ? null : <CommandDialogShortcut />}
         </CommandDialogTrigger>
-        <CommandDialogContent title={title ?? labels.goTo} {...frameProps({ closeButton, maximizable, dialogLabels })}>
+        <CommandDialogContent
+          title={title ?? (searches ? labels.palette.title : labels.goTo)}
+          {...frameProps({ closeButton, maximizable, dialogLabels })}
+        >
           <Command
+            query={query}
+            onQueryChange={(text) => {
+              setQuery(text)
+            }}
+            status={command.status}
             onAction={(value, details) => {
               command.run(value, details)
               controller.close()
             }}
           >
-            <CommandInput aria-label={labels.search(labels.pages)} placeholder={placeholder} />
-            <CommandEmpty>{labels.empty(labels.pages)}</CommandEmpty>
+            <CommandInput
+              aria-label={searches ? labels.palette.title : labels.search(labels.pages)}
+              placeholder={placeholder ?? (searches ? labels.palette.placeholder : undefined)}
+            />
+            {searches ? <CommandStatus>{command.statusText}</CommandStatus> : null}
+            <CommandEmpty>{command.searched.isFetching ? null : labels.palette.noResults(query)}</CommandEmpty>
             <CommandList>
-              <NavCommandGroups nav={nav} actions={actions} />
+              <NavCommandGroups
+                nav={nav}
+                actions={actions}
+                commands={commands}
+                results={command.searched.results}
+                query={query}
+              />
             </CommandList>
           </Command>
         </CommandDialogContent>
       </CommandDialog>
       {command.dialogs}
-      {shortcuts ? <NavShortcuts nav={nav} actions={actions} run={command.run} /> : null}
+      {shortcuts ? <NavShortcuts nav={nav} actions={actions} commands={commands} run={command.run} /> : null}
     </>
   )
 }
 
-export { NavCommand, NavCommandGroups, NavShortcuts, useNavCommand }
-export type { NavCommandGroupsProps, NavCommandProps, RunCommand }
+export { NavCommand, NavCommandGroups, navCommandValue, NavShortcuts, useNavCommand }
+export type { NavCommandGroupsProps, NavCommandProps, RunCommand, UseNavCommandOptions }

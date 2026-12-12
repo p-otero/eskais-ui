@@ -1,6 +1,6 @@
 import { definePrimitive } from "@ui-sdk/core"
 
-import { unavailable } from "@/lib/action-refusal"
+import { unavailable, unavailableBecause, type UnavailableWording } from "@/lib/action-refusal"
 
 /** What agents can do with the notifications on show. */
 const NotificationAgentAction = {
@@ -15,14 +15,14 @@ const NotificationAgentAction = {
 type NotificationAgentAction = (typeof NotificationAgentAction)[keyof typeof NotificationAgentAction]
 
 type NavNotificationsHandle = {
+  /** `labels.refusal`: the refusal's sentence in the reader's language. */
+  refusal?: UnavailableWording
   /** Every notification on show, by id, with its title and whether it's unread. */
   items(): readonly { value: string; label: string }[]
   /** Why `action` can't run with these arguments now, or nothing. */
   refuse(action: NotificationAgentAction, args: readonly unknown[]): string | undefined
   run(action: NotificationAgentAction, args: readonly unknown[]): Promise<unknown>
 }
-
-const sentence = (why: string) => why.trim().replace(/[.!?…]\s*$/u, "")
 
 // Security: the agent bridge passes arguments unchecked; the handle acts only on a notification it shows, by id or title.
 const navNotifications = definePrimitive({
@@ -34,7 +34,7 @@ const navNotifications = definePrimitive({
       const handle = context.options().handle
       if (!handle) return unavailable(action, "isn't available: the notifications aren't ready")
       const why = handle.refuse(action, args)
-      if (why !== undefined) return unavailable(action, `isn't available: ${sentence(why)}`)
+      if (why !== undefined) return unavailableBecause(action, why, handle.refusal)
       return handle.run(action, args)
     }
     return {

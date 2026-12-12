@@ -15,15 +15,14 @@ import {
 } from "./resource-schema.ts"
 import { inheritedColumn, relationTools, valueLabelsIn } from "./resource-relations.ts"
 import type { EmbeddedColumn, Relations } from "./relations.ts"
+import { resolveDetail } from "./resolve-detail.ts"
 import { resourceFormTexts } from "./resource-form-texts.ts"
 import type { ResourceTexts } from "./resource-texts.ts"
 import type {
   ColumnDef,
-  DetailOptions,
   FieldDef,
   FieldGroup,
   ResolvedColumn,
-  ResolvedDetail,
   ResolvedField,
   ResolvedFilter,
   ResourceOptions,
@@ -91,7 +90,7 @@ export function resourceWords<T, Id, F, Key extends string>({
       }))
     }
 
-    function columns(): ResolvedColumn<T>[] {
+    function columns(chosen?: readonly (string | ColumnDef<T>)[]): ResolvedColumn<T>[] {
       const declared: readonly ColumnDef<T>[] =
         options.columns ??
         properties()
@@ -102,7 +101,11 @@ export function resourceWords<T, Id, F, Key extends string>({
           )
           .filter((property) => property.key !== "id" || !numericIds)
           .map((property) => ({ key: property.key, ...(auditKeys.has(property.key) ? { hidden: true } : {}) }))
-      return declared.map((column) => {
+      const defs = chosen?.map((entry): ColumnDef<T> => {
+        const given = isString(entry) ? { key: entry } : entry
+        return { ...declared.find((column) => column.key === given.key), ...given }
+      })
+      return (defs ?? declared).map((column) => {
         const property = propertyAt(properties(), column.key)
         const sortField =
           column.sortable === true ? column.key : isString(column.sortable) ? column.sortable : undefined
@@ -131,9 +134,10 @@ export function resourceWords<T, Id, F, Key extends string>({
         const align = column.align ?? inherited.align
         const relatedOptions = inherited.options
         const currency = column.currency ?? texts.locale?.currency
+        const ownLabel = texts.text(column.label) ?? texts.field(column.key) ?? relatedLabel
         return {
           key: column.key,
-          label: texts.text(column.label) ?? texts.field(column.key) ?? relatedLabel ?? property?.title ?? column.key,
+          label: ownLabel ?? texts.fallback(column.key, property?.title),
           kind:
             column.as ??
             (reached
@@ -161,6 +165,7 @@ export function resourceWords<T, Id, F, Key extends string>({
           ...(field === undefined ? {} : { field }),
           ...(column.requires === undefined ? {} : { requires: column.requires }),
           ...(column.link === true ? { link: true } : {}),
+          ...(column.editable === true ? { editable: true } : {}),
           ...(currency === undefined ? {} : { currency }),
         }
       })
@@ -187,10 +192,10 @@ export function resourceWords<T, Id, F, Key extends string>({
         const empty = texts.text(column.empty)
         const currency = column.currency ?? texts.locale?.currency
         const typed = property ? columnKindOf(property, tones !== undefined) : ColumnKind.text
+        const ownLabel = texts.text(column.label) ?? texts.text(child?.label) ?? texts.field(path)
         return {
           key: column.key,
-          label:
-            texts.text(column.label) ?? texts.text(child?.label) ?? texts.field(path) ?? property?.title ?? column.key,
+          label: ownLabel ?? texts.fallback(column.key, property?.title),
           kind:
             column.as ??
             columnKindOfField(child?.as) ??
@@ -234,7 +239,7 @@ export function resourceWords<T, Id, F, Key extends string>({
       const groupDescription = texts.text(group?.description)
       return {
         key: field.key,
-        label: texts.text(field.label) ?? texts.field(field.key) ?? property?.title ?? field.key,
+        label: texts.text(field.label) ?? texts.field(field.key) ?? texts.fallback(field.key, property?.title),
         kind:
           field.as ??
           (field.resource
@@ -356,7 +361,7 @@ export function resourceWords<T, Id, F, Key extends string>({
             : optionsOfEnum(property, valueLabel(filter.key))
         return {
           key: filter.key,
-          label: ownLabel ?? texts.field(filter.key) ?? property?.title ?? filter.key,
+          label: ownLabel ?? texts.fallback(filter.key, property?.title),
           kind,
           ...(filterOptions ? { options: filterOptions } : {}),
           ...(filter.resource ? { resource: filter.resource } : {}),
@@ -366,34 +371,12 @@ export function resourceWords<T, Id, F, Key extends string>({
       })
     }
 
-    function detail(): ResolvedDetail<T> {
-      const declared: DetailOptions<T> = options.detail ?? {}
-      return {
-        tabs: (declared.tabs ?? []).map((tab) => ({
-          id: tab.id,
-          label: texts.text(tab.label) ?? texts.own(`tabs.${tab.id}`) ?? tab.id,
-          content: tab.content,
-        })),
-        sections: (declared.sections ?? []).map((section) => {
-          const heading = texts.text(section.title) ?? texts.own(`sections.${section.id}`)
-          return {
-            id: section.id,
-            ...(heading === undefined ? {} : { title: heading }),
-            ...(section.fields ? { fields: section.fields } : {}),
-            ...(section.content ? { content: section.content } : {}),
-          }
-        }),
-        ...(declared.aside ? { aside: declared.aside } : {}),
-        editable: declared.editable === true,
-      }
-    }
-
     const actions = () => {
       const declared = isFunction(options.actions) ? options.actions() : (options.actions ?? [])
       return declared.map((entry) => (isAction(entry) ? entry.in(texts.locale) : entry))
     }
 
-    const fieldLabel = (path: string) => texts.field(path) ?? propertyAt(properties(), path)?.title
+    const fieldLabel = (path: string) => texts.field(path) ?? texts.shared(path, propertyAt(properties(), path)?.title)
 
     const { submitLabel, successText } = resourceFormTexts(options.form, texts, title)
 
@@ -407,7 +390,7 @@ export function resourceWords<T, Id, F, Key extends string>({
       embeddedColumns,
       fields,
       filters,
-      detail: detail(),
+      detail: resolveDetail(options.detail ?? {}, texts),
       actions,
       fieldLabel,
     }

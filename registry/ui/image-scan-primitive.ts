@@ -40,9 +40,9 @@ type ImageScanOptions = {
   /** From 0 to 1; undefined while the scan can't tell how far it is. */
   progress?: number
   regions?: readonly ImageScanRegionItem[]
-  selectedRegion?: string | null
-  defaultSelectedRegion?: string | null
-  onSelectedRegionChange?: (region: string | null, details: ChangeDetails<ImageScanSelectReason>) => void
+  selected?: string | null
+  defaultSelected?: string | null
+  onSelectedChange?: (region: string | null, details: ChangeDetails<ImageScanSelectReason>) => void
   onCancel?: (value: null, details: ChangeDetails<ImageScanActionReason>) => void
   onRetry?: (value: null, details: ChangeDetails<ImageScanActionReason>) => void
   onScan?: (value: null, details: ChangeDetails<ImageScanActionReason>) => void
@@ -76,9 +76,9 @@ const imageScan = definePrimitive({
     status: "string",
     progress: "number",
     regions: "value",
-    selectedRegion: "value",
-    defaultSelectedRegion: "value",
-    onSelectedRegionChange: "callback",
+    selected: "value",
+    defaultSelected: "value",
+    onSelectedChange: "callback",
     onCancel: "callback",
     onRetry: "callback",
     onScan: "callback",
@@ -87,12 +87,12 @@ const imageScan = definePrimitive({
     fit: "string",
     announcements: "value",
   },
-  controlled: ["selectedRegion", "status"],
+  controlled: ["selected", "status"],
   state: (options: ImageScanOptions) => ({
     status: options.status ?? "uploaded",
     progress: options.progress,
     regions: options.regions ?? [],
-    selectedRegion: options.selectedRegion ?? options.defaultSelectedRegion ?? null,
+    selected: options.selected ?? options.defaultSelected ?? null,
     highlighted: null as string | null,
     measuredRatio: undefined as number | undefined,
     ratio: options.ratio,
@@ -106,7 +106,7 @@ const imageScan = definePrimitive({
     ratio: options.ratio,
     aspectRatio: options.aspectRatio,
     fit: options.fit ?? "contain",
-    ...(options.selectedRegion === undefined ? {} : { selectedRegion: options.selectedRegion }),
+    ...(options.selected === undefined ? {} : { selected: options.selected }),
   }),
   api: (context) => {
     const change = createChange(context)
@@ -136,11 +136,11 @@ const imageScan = definePrimitive({
           const names = regions.map((item) => item.label).join(", ")
           throw new Error(`No region "${valueOrLabel ?? ""}". Its regions: ${names || "none"}.`)
         }
-        return settled(change("selectedRegion", match, call), "selectRegion", call)
+        return settled(change("selected", match, call), "selectRegion", call)
       },
       /** A second press on the selected region clears the selection. */
       toggleRegion(region: string, event?: Event) {
-        return api.selectRegion(context.store.get().selectedRegion === region ? null : region, event)
+        return api.selectRegion(context.store.get().selected === region ? null : region, event)
       },
       highlight(region: string | null) {
         if (context.store.get().highlighted !== region) context.store.set({ highlighted: region })
@@ -242,8 +242,8 @@ const imageScan = definePrimitive({
         const box = clampBox(part.props.box)
         return {
           type: "button",
-          "aria-pressed": String(state.selectedRegion === part.key),
-          "data-selected": state.selectedRegion === part.key ? "" : undefined,
+          "aria-pressed": String(state.selected === part.key),
+          "data-selected": state.selected === part.key ? "" : undefined,
           "data-highlighted": state.highlighted === part.key ? "" : undefined,
           "data-tone": part.props.tone,
           "data-edge": box.y < topOffsetWithoutRoomForLabelAbove ? "top" : undefined,
@@ -279,7 +279,7 @@ const imageScan = definePrimitive({
     "legend-item": slot<{ value: string; tone?: string }>({
       props: { value: "string", tone: "string" },
       attrs: (state, part) => ({
-        "data-selected": state.selectedRegion === part.key ? "" : undefined,
+        "data-selected": state.selected === part.key ? "" : undefined,
         "data-highlighted": state.highlighted === part.key ? "" : undefined,
         "data-tone": part.props.tone,
       }),

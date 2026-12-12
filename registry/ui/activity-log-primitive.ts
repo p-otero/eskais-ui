@@ -13,7 +13,7 @@ function stateOf(log: ActivityLogOptions["log"]) {
   return {
     value: snapshot?.position ?? 0,
     count: snapshot?.entries.length ?? 0,
-    busy: snapshot?.busy ?? false,
+    busy: snapshot?.isPending ?? false,
   }
 }
 

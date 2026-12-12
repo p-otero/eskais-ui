@@ -3,8 +3,9 @@
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData, type QueryKey } from "@tanstack/react-query"
 import { useMemo } from "react"
 
-import { CursorDirection, Operation, PagePositionKind } from "../../core/constants.ts"
+import { Operation, PagePositionKind } from "../../core/constants.ts"
 import type { Page, PagePosition, Query, SortSpec } from "../../core/contracts.ts"
+import { firstPosition, nextPosition } from "../../core/feed-position.ts"
 import { toServiceError, type ServiceError } from "../../core/errors.ts"
 import { refreshPolicy } from "../../resource/resource.ts"
 import type { RefreshPolicy, Resource } from "../../resource/resource-types.ts"
@@ -16,7 +17,7 @@ import { refreshOptions } from "./use-resource.ts"
 
 const feedMeta = { serverData: "feed" }
 
-export type ResourceFeedOptions<F> = {
+export type UseResourceFeedOptions<F> = {
   filter?: Partial<F>
   search?: string
   /** Default the resource's `defaultSort`. */
@@ -38,19 +39,6 @@ export type ResourceFeedState<T> = {
   isLoadingMore: boolean
   error: ServiceError | undefined
   refetch(): void
-}
-
-const firstPosition = (cursor: boolean): PagePosition =>
-  cursor ? { cursor: null, direction: CursorDirection.forward } : { page: 1 }
-
-function nextPosition<T>(page: Page<T>, pages: readonly Page<T>[], size: number, cursor: boolean) {
-  if (cursor) {
-    if (page.nextCursor === undefined || page.nextCursor === null || page.hasMore === false) return undefined
-    return { cursor: page.nextCursor, direction: CursorDirection.forward }
-  }
-  const read = pages.reduce((sum, entry) => sum + entry.items.length, 0)
-  const more = page.hasMore ?? (page.total === undefined ? page.items.length >= size : read < page.total)
-  return more ? { page: pages.length + 1 } : undefined
 }
 
 const noShownPage = () => undefined
@@ -104,7 +92,7 @@ function useFeedPolling<T>(
  */
 export function useResourceFeed<T, Id, F>(
   resource: Resource<T, Id, F>,
-  options: ResourceFeedOptions<F> = {},
+  options: UseResourceFeedOptions<F> = {},
 ): ResourceFeedState<T> {
   const layer = useDataLayer()
   const { session, errors } = layer

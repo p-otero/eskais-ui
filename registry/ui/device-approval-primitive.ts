@@ -1,6 +1,7 @@
 import { announce, definePrimitive } from "@ui-sdk/core"
 
 import { unavailable } from "@/lib/action-refusal"
+import { isThenable } from "@/lib/narrow"
 
 type DeviceDecision = "approve" | "deny"
 
@@ -24,9 +25,6 @@ type DeviceApprovalState = {
   error: unknown
   expired: boolean
 }
-
-const isThenable = (value: unknown): value is PromiseLike<unknown> =>
-  typeof value === "object" && value !== null && "then" in value && typeof value.then === "function"
 
 const pastTense: Record<DeviceDecision, string> = { approve: "approved", deny: "denied" }
 

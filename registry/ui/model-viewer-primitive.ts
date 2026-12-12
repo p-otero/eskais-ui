@@ -64,7 +64,7 @@ type ModelViewerControlsState = {
   playing: boolean
 }
 
-const reasonOf = (event: Event | undefined, fallback: ModelViewerChangeReason): ModelViewerChangeReason =>
+const refusalReason = (event: Event | undefined, fallback: ModelViewerChangeReason): ModelViewerChangeReason =>
   event ? fallback : "imperative"
 
 const zoomKeys: Record<string, number> = { "+": 1, "=": 1, "-": -1, _: -1 }
@@ -165,7 +165,7 @@ const modelViewer = definePrimitive({
       rotate(yaw: number, pitch = 0, event?: Event) {
         ready("rotate")
         const state = store.get()
-        freeView(reasonOf(event, "keyboard"), event)
+        freeView(refusalReason(event, "keyboard"), event)
         move({ yaw: state.yaw - yaw, pitch: state.pitch + pitch }, event?.type === "pointermove" ? "jump" : "tween")
         return true
       },
@@ -179,7 +179,7 @@ const modelViewer = definePrimitive({
       reset(event?: Event) {
         ready("reset")
         const view = context.options().defaultView ?? "front"
-        change("view", view, { reason: reasonOf(event, "trigger-press"), event })
+        change("view", view, { reason: refusalReason(event, "trigger-press"), event })
         const angles = viewAngles[view]
         move({ yaw: nearestAngle(store.get().yaw, angles.yaw), pitch: angles.pitch, zoom: 1 }, "tween")
         return true
@@ -189,15 +189,15 @@ const modelViewer = definePrimitive({
         if (!modelViewerViews.includes(view)) {
           throw new Error(`No view "${view}". Views: ${modelViewerViews.join(", ")}.`)
         }
-        return change("view", view, { reason: reasonOf(event, "trigger-press"), event })
+        return change("view", view, { reason: refusalReason(event, "trigger-press"), event })
       },
       play(event?: Event) {
         loadedClips("play")
-        return change("playing", true, { reason: reasonOf(event, "trigger-press"), event })
+        return change("playing", true, { reason: refusalReason(event, "trigger-press"), event })
       },
       pause(event?: Event) {
         loadedClips("pause")
-        return change("playing", false, { reason: reasonOf(event, "trigger-press"), event })
+        return change("playing", false, { reason: refusalReason(event, "trigger-press"), event })
       },
       /** Chooses an animation clip by name; it plays if clips are playing. */
       selectClip(clip: string, event?: Event) {
@@ -205,7 +205,7 @@ const modelViewer = definePrimitive({
         const match =
           clips.find((name) => name === clip) ?? clips.find((name) => name.toLowerCase() === clip.toLowerCase())
         if (match === undefined) throw new Error(`No clip "${clip}". Clips: ${clips.join(", ")}.`)
-        const reason = reasonOf(event, event?.type === "change" ? "input-change" : "trigger-press")
+        const reason = refusalReason(event, event?.type === "change" ? "input-change" : "trigger-press")
         return change("clip", match, { reason, event })
       },
       /** Whether the clip plays now: the choice made, or by default unless motion is reduced. */

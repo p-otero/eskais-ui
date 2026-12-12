@@ -118,7 +118,7 @@ const login = useServerQuery([...auth.key, "login", attempt], ({ signal }) => ap
 <ServerDataTable label="Jobs" source={jobs} columns={columns} labels={labels} refetchInterval={10_000} refetchIntervalInBackground />
 
 // With your own status: leave polls out of what it announces.
-<DataState status={page.status} data={page.items} fetching={page.fetching && !page.polling}>{renderRows}</DataState>`
+<DataState status={page.status} data={page.items} fetching={page.isFetching && !page.isPolling}>{renderRows}</DataState>`
 
 export const urlGrammarCode = `import { readJson, SortStyle } from "@/lib/page-source"
 import { offsetSource } from "@/lib/page-source-rest"

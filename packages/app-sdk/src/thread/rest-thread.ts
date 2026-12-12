@@ -30,6 +30,7 @@ export function restThread<P = unknown, Id = unknown>(options: RestThreadOptions
   const feed = restFeed(options)
   return {
     cursor: feed.cursor,
+    wire: { url: options.url, options },
     async list(id, query, context) {
       const page = read(await feed.get(options.url(id), query, context))
       return { ...page, items: page.items.flatMap((raw) => map(raw) ?? []) }

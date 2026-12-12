@@ -274,7 +274,9 @@ test("agents switch the mode, open the explorer and the aside, and run quick ope
   render(<Harness onOpen={onOpen} />)
   await settle()
   const agent = createAgent({ allow: () => true })
-  const entries = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const entries = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const labels = entries.map((entry) => entry.label)
   expect(labels).toEqual(expect.arrayContaining(["Mode", "Files", "Details", "Quick open"]))

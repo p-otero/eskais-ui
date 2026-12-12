@@ -36,7 +36,7 @@ afterEach(() => {
 describe("defineSettings", () => {
   test("reads stored values over the defaults, and a rejected field keeps its default", async () => {
     const storage = memoryPreferences({ "settings.appearance": { density: Density.compact, pageSize: 5000 } })
-    const settings = defineSettings({ key: "appearance", schema, defaults, storage })
+    const settings = defineSettings({ id: "appearance", schema, defaults, storage })
     expect(settings.getSnapshot().values).toEqual({ density: Density.compact, pageSize: 25, email: "" })
     expect(await settings.load()).toEqual({ density: Density.compact, pageSize: 25, email: "" })
     expect(settings.read("garbage")).toEqual(defaults)
@@ -55,7 +55,7 @@ describe("defineSettings", () => {
     }
     const settings = defineSettings({ id: "appearance", schema, defaults, storage, crossTab: false })
     const saving = settings.set({ pageSize: 50 })
-    expect(settings.getSnapshot()).toMatchObject({ values: { pageSize: 50 }, saving: true })
+    expect(settings.getSnapshot()).toMatchObject({ values: { pageSize: 50 }, isPending: true })
     expect(await saving).toBe(true)
     expect(values.get("settings.appearance")).toEqual({ ...defaults, pageSize: 50 })
     const refused = await settings.set({ email: "not an email" })
@@ -66,7 +66,7 @@ describe("defineSettings", () => {
     expect(await failed).toEqual({ allowed: false, reason: "offline" })
     expect(settings.getSnapshot()).toMatchObject({
       values: { density: Density.comfortable, pageSize: 50 },
-      saving: false,
+      isPending: false,
       error: { kind: ServiceErrorKind.network },
     })
   })

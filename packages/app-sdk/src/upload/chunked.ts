@@ -117,7 +117,7 @@ async function sendParts(run: Run, size: number) {
   }
   const lanes = Math.max(1, Math.min(transport.parallel ?? 4, waiting.length))
   const settled = await Promise.allSettled(Array.from({ length: lanes }, worker))
-  const rejected = settled.find((result) => result.status === "rejected")
+  const rejected = settled.find((result): result is PromiseRejectedResult => result.status !== "fulfilled")
   if (rejected) throw rejected.reason
 }
 

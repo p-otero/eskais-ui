@@ -9,11 +9,19 @@ import {
 import type { Capability } from "../capability/capability.ts"
 import { assumeType } from "../core/assume.ts"
 import { ActionScope, ActionTargetKind, Idempotency, ServiceErrorKind } from "../core/constants.ts"
-import { checkContext, type CallContext, type CheckContext } from "../core/contracts.ts"
+import type { CallContext, CheckContext } from "../core/contracts.ts"
 import { extendFollowing, localeOr } from "../i18n/app-locale.ts"
 import { ServiceFailure, serviceError } from "../core/errors.ts"
 import { isFunction, isRecord, isString } from "../core/guards.ts"
-import { firstRefusal, isRefusal, refuse, unavailableError, type Allowed, type Refusal } from "../core/refusal.ts"
+import {
+  firstRefusal,
+  isRefusal,
+  refusalReason,
+  refuse,
+  unavailableError,
+  type Allowed,
+  type Refusal,
+} from "../core/refusal.ts"
 import type { WorkflowLabels } from "../core/workflow-labels.ts"
 import { format, ListJoin } from "../i18n/fmt.ts"
 import { dataLabelsOf } from "../i18n/labels.ts"
@@ -31,8 +39,8 @@ export type TransitionDef<T, V extends string, I = void> = {
   /** Default `resources.<key>.actions.<transition>` in the locale, else "Move to <state>". */
   label?: Text
   description?: Text
-  /** Asked of the session instead of the action's id. */
-  requires?: RegisteredOperation
+  /** Asked of the session instead of the action's id; `false` asks it nothing, leaving the rule to `when`. */
+  requires?: RegisteredOperation | false
   /** After the state and the session: a record or ownership rule. A refusal's reason may be a message. */
   when?: (row: T, session: Session | undefined) => boolean | Refusal | TextRefusal
   capabilities?: readonly Capability<T>[]
@@ -110,14 +118,10 @@ export type Workflow<T, V extends string, Inputs extends TransitionInputs> = {
   is(row: T, state: V): boolean
   label(row: T): string
   tone(row: T): ToneName | undefined
-  /** @deprecated Pass `{ session, notAllowed }`. */
-  steps(row: T, session: Session | undefined, notAllowed?: string): readonly WorkflowStep<T>[]
   /** The transitions that leave the row's state, each allowed or with why not. */
   steps(row: T, context?: CheckContext): readonly WorkflowStep<T>[]
   /** Whether a transition takes the row to `to`: a board's `accepts`. */
   checkMove(row: T, to: string, context?: CheckContext): Allowed
-  /** @deprecated Use `checkMove(row, to, { session, notAllowed })`. */
-  canMove(row: T, to: string, session?: Session, notAllowed?: string): Allowed
 }
 
 const capitalized = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`
@@ -322,8 +326,7 @@ export function defineWorkflow<T, Id, F, V extends string, Inputs extends Transi
 
   function make(locale: Locale | undefined): Workflow<T, V, Inputs> {
     const local = states.in(locale)
-    const steps = (row: T, given?: CheckContext | Session, legacyNotAllowed?: string): WorkflowStep<T>[] => {
-      const context = checkContext(given, legacyNotAllowed)
+    const steps = (row: T, context?: CheckContext): WorkflowStep<T>[] => {
       const state = stateOf(row)
       if (final.some((ending) => ending === state)) return []
       return names
@@ -340,7 +343,7 @@ export function defineWorkflow<T, Id, F, V extends string, Inputs extends Transi
             toLabel: local.label(def.to),
             tone: local.tone(def.to),
             allowed,
-            reason: allowed === true ? undefined : allowed.reason,
+            reason: refusalReason(allowed),
             destructive: action.destructive,
             asks: def.input !== undefined,
           }
@@ -373,7 +376,6 @@ export function defineWorkflow<T, Id, F, V extends string, Inputs extends Transi
       tone: (row) => local.tone(stateOf(row) ?? ""),
       steps,
       checkMove: (row, to, context = {}) => checkMove(row, to, context, locale),
-      canMove: (row, to, session, notAllowed) => checkMove(row, to, checkContext(session, notAllowed), locale),
     }
   }
 

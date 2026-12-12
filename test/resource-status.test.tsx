@@ -1,7 +1,6 @@
 import {
   ColumnKind,
   createSession,
-  dataLabelsEs,
   defineLocale,
   defineResource,
   defineValues,
@@ -106,13 +105,7 @@ const clerk = createSession({
 function Layer({ children, session = clerk }: { children: ReactNode; session?: Session }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer
-      client={client}
-      router={memoryRouter("/purchase-orders")}
-      session={session}
-      labels={dataLabelsEs}
-      locale={locale}
-    >
+    <DataLayer client={client} router={memoryRouter("/purchase-orders")} session={session} locale={locale}>
       {children}
       <ToastStack labels={{ close: "Cerrar" }} />
     </DataLayer>

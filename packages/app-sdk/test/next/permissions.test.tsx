@@ -3,7 +3,7 @@ import { renderHook } from "@testing-library/react"
 import { isValidElement } from "react"
 import { describe, expect, test, vi } from "vitest"
 
-import { dataLabelsEs, defineNav, definePermissions, navItem, ResourceAction } from "../../src/index.ts"
+import { defineNav, definePermissions, navItem, ResourceAction } from "../../src/index.ts"
 import { navPage, nextPermissionSession } from "../../src/next/server/index.ts"
 import { usePermissionSession } from "../../src/react/index.ts"
 import { backoffice } from "../fixtures.ts"
@@ -73,7 +73,6 @@ describe("permissions on Next.js", () => {
         return null
       },
       session: server.getSession,
-      labels: dataLabelsEs,
       client: () => client,
     })
     expect(stateOf(await page.Page(props(["customers"]))).queries).toEqual([])

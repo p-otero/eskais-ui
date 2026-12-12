@@ -71,7 +71,12 @@ async function main() {
     "pnpm-workspace.yaml": "minimumReleaseAge: 0\n",
     "check.mjs": `import { dataLabelsOf, defineLocale, defineResource, memoryService, ResourceAction } from "@eskais/app-sdk"
 import es from "@eskais/app-sdk/locales/es.json" with { type: "json" }
+import de from "@eskais/app-sdk/locales/de.json" with { type: "json" }
+import fr from "@eskais/app-sdk/locales/fr.json" with { type: "json" }
+import pt from "@eskais/app-sdk/locales/pt.json" with { type: "json" }
 import { DataLayer, useResourceList } from "@eskais/app-sdk/react"
+import { AgentRefusalKind, expectAgentAllowed, expectAgentRefused } from "@eskais/app-sdk/testing"
+import { openApiDocument } from "@eskais/app-sdk/openapi"
 import { z } from "zod"
 
 const customer = z.object({ id: z.number(), name: z.string().min(1) })
@@ -91,11 +96,43 @@ const people = defineResource()({ key: "people", schema: customer, service: cust
 const locale = defineLocale("es", { base: es, messages: { resources: { people: { one: "Persona", other: "Personas" } } } })
 if (people.in(locale).label(2) !== "Personas") throw new Error("a resource in a locale")
 if (dataLabelsOf(locale).create("Cliente") !== "Nuevo cliente") throw new Error("the shipped catalog")
+for (const [code, catalog, name, created] of [
+  ["fr", fr, "Client", "Nouveau client"],
+  ["de", de, "Kunde", "Neuer Kunde"],
+  ["pt", pt, "Cliente", "Novo cliente"],
+]) {
+  const said = dataLabelsOf(defineLocale(code, { base: catalog })).create(name)
+  if (said !== created) throw new Error(code + " catalog said " + said)
+}
+const agent = {
+  snapshot: () => [],
+  act: async ({ steps }) =>
+    steps[0].action === "remove"
+      ? { ok: false, error: { step: 0, message: "remove isn't available: it's read-only. [unavailable:remove]" } }
+      : { ok: true },
+}
+await expectAgentAllowed(agent, { ref: "Customers", action: "setValue", args: ["Acme"] })
+const refusal = await expectAgentRefused(agent, { ref: "Customers", action: "remove" }, { code: AgentRefusalKind.unavailable, reason: "read-only" })
+if (refusal.action !== "remove") throw new Error("the testing entry read " + JSON.stringify(refusal))
+const contract = openApiDocument({ resources: [customers] })
+if (contract.paths["/api/customers"].get.operationId !== "customers_list") throw new Error("the OpenAPI document")
 console.log("imports ok")
 `,
     "src/check.ts": `import { defineLocale, defineResource, memoryService, type ResourceService } from "@eskais/app-sdk"
 import en from "@eskais/app-sdk/locales/en.json" with { type: "json" }
 import { DataLayer, useResourceList } from "@eskais/app-sdk/react"
+import {
+  agentApprovalGate,
+  AgentRefusalKind,
+  expectAgentNeedsApproval,
+  expectAgentRefused,
+  pageAgent,
+  type AgentDriver,
+  type AgentPage,
+  type AgentRefusal,
+} from "@eskais/app-sdk/testing"
+import de from "@eskais/app-sdk/locales/de.json" with { type: "json" }
+import { openApiDocument, type OpenApiDocument } from "@eskais/app-sdk/openapi"
 import { z } from "zod"
 
 const customer = z.object({ id: z.number(), name: z.string() })
@@ -108,6 +145,13 @@ export const customers = defineResource<z.infer<typeof customer>>()({
 })
 export const service: ResourceService<z.infer<typeof customer>, number> = customers.service
 export const parts = [DataLayer, useResourceList] as const
+export const german = defineLocale("de", { base: de })
+export const contract: OpenApiDocument = openApiDocument({ resources: [customers] })
+const gate = agentApprovalGate()
+export async function agentRules(agent: AgentDriver, page: AgentPage): Promise<AgentRefusal> {
+  await expectAgentNeedsApproval(agent, { ref: "Delete customer", action: "press" }, { gate, confirm: "Deletes" })
+  return expectAgentRefused(pageAgent(page), { ref: "Customers", action: "remove" }, { code: AgentRefusalKind.refused })
+}
 export const locale = defineLocale.strict("en", {
   resources: [customers],
   messages: { ...en, resources: { customers: { one: "Customer", other: "Customers", fields: { name: "Name" } } } },
@@ -141,6 +185,40 @@ export const client = [useNextRouter, ScreenHydration] as const
       },
       include: ["src"],
     },
+    // Spec: an app module as a Vite or Next.js app writes it, with the path alias of its tsconfig and JSX it imports.
+    "aliased/tsconfig.json": {
+      extends: "../tsconfig.json",
+      compilerOptions: { paths: { "@/*": ["./src/*"] } },
+      include: ["src"],
+    },
+    "aliased/src/app.ts": `import { defineApp, defineLocale, defineLocales, defineNav, definePermissions } from "@eskais/app-sdk"
+import { invoices } from "@/resources/invoices"
+
+const Op = { read: "invoices.read" } as const
+
+export const app = defineApp({
+  resources: [invoices],
+  nav: defineNav({ items: [] }),
+  permissions: definePermissions({
+    operations: Op,
+    uses: { list: Op.read },
+    rules: { resources: { invoices: { [Op.read]: true } } },
+  }),
+  i18n: defineLocales({ locales: [defineLocale("en", { messages: {} })], default: "en" }),
+})
+`,
+    "aliased/src/resources/invoices.tsx": `import { defineResource, memoryService } from "@eskais/app-sdk"
+import { z } from "zod"
+
+const invoice = z.object({ id: z.number(), number: z.string() })
+export const invoices = defineResource<z.infer<typeof invoice>>()({
+  key: "invoices",
+  label: { one: "Invoice", other: "Invoices" },
+  schema: invoice,
+  service: memoryService(invoice, { seed: 1, count: 3 }),
+  columns: [{ key: "number", render: (row) => <b>{row.number}</b> }],
+})
+`,
     "tsconfig.next.json": {
       extends: "./tsconfig.json",
       // Spec: as every Next.js app does; Next's own declarations don't check without it.
@@ -165,6 +243,8 @@ export const client = [useNextRouter, ScreenHydration] as const
   run(exec[0], [...exec.slice(1), "tsc", "-p", "tsconfig.next.json"], app)
   run(exec[0], [...exec.slice(1), "app-sdk", "routes", "--from", "@/resources", "--resource", "customers"], app)
   if (!existsSync(join(app, "src", "routes", "customers", "index.tsx"))) throw new Error("app-sdk routes wrote nothing")
+  const checked = run(exec[0], [...exec.slice(1), "app-sdk", "check"], join(app, "aliased"))
+  if (!/^0 errors/mu.test(checked)) throw new Error(`app-sdk check failed on an app with path aliases\n${checked}`)
   if (withNext) await nextApp(app, exec)
   console.log(`@eskais/app-sdk package check passed with ${manager} in ${app}`)
 }

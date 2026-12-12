@@ -24,6 +24,43 @@ async function open(page, hash, width = 1280) {
   await page.goto(`${origin}/?demo=backoffice${hash}`)
 }
 
+const focused = (page) =>
+  page.evaluate(() => {
+    const element = document.activeElement
+    return { slot: element?.getAttribute("data-slot") ?? "", text: element?.textContent?.trim() ?? "" }
+  })
+
+async function chooseInCell(page, row, { name, opens, keys }) {
+  const widths = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll("table[data-slot=table] > thead th")].map((cell) =>
+        Math.round(cell.getBoundingClientRect().width),
+      ),
+    )
+  const cell = row.getByRole("button", { name })
+  await cell.focus()
+  const rest = { text: (await focused(page)).text, widths: await widths() }
+  await page.keyboard.press("Enter")
+  await page.waitForFunction((slot) => document.activeElement?.getAttribute("data-slot") === slot, opens)
+  check(
+    `${name.source} opens its editor with the focus in it, and no column moves`,
+    String(await widths()) === String(rest.widths),
+  )
+  if (opens === "combobox-input") await page.locator("[data-slot=combobox-item]").first().waitFor()
+  for (const key of keys) await page.keyboard.press(key)
+  await page.waitForFunction(
+    (text) =>
+      document.activeElement?.closest("[data-slot=resource-cell-choice]") !== null &&
+      document.activeElement?.textContent?.trim() !== text,
+    rest.text,
+  )
+  check(
+    `${name.source} saves the choice and takes the focus back`,
+    true,
+    `${rest.text} to ${(await focused(page)).text}`,
+  )
+}
+
 await withShowcaseDemo(async (page) => {
   await open(page, "#/customers")
   const table = page.getByRole("table", { name: "Clientes" })
@@ -67,6 +104,48 @@ await withShowcaseDemo(async (page) => {
   const form = page.getByRole("form", { name: /^Editar / })
   await form.waitFor()
   check("the edit route shows the form with the record", (await form.getByRole("textbox").first().inputValue()) !== "")
+
+  await open(page, "#/orders-table")
+  const orders = page.getByRole("table", { name: "Pedidos" })
+  const order = orders.getByRole("row").nth(2)
+  await order.waitFor()
+  await chooseInCell(page, order, {
+    name: /Cliente/u,
+    opens: "combobox-input",
+    keys: ["ArrowDown", "ArrowDown", "Enter"],
+  })
+  await chooseInCell(page, order, { name: /Estado/u, opens: "select-item", keys: ["ArrowDown", "Enter"] })
+  await chooseInCell(page, order, { name: /Entrega/u, opens: "calendar-day", keys: ["ArrowDown", "Enter"] })
+
+  await open(page, "#/orders-board")
+  const board = page.getByRole("region", { name: "Tablero de pedidos" })
+  const handle = board.locator("[data-slot=board-transfer-handle]").first()
+  await handle.waitFor()
+  check("the board has the table's search and filters", (await page.getByRole("search").count()) === 1)
+  const column = (title) => board.getByRole("list", { name: title }).locator("[data-slot=board-transfer-card]")
+  const counts = { from: await column("Pendiente").count(), to: await column("Pagado").count() }
+  await handle.focus()
+  for (const key of ["Space", "ArrowRight", "Space"]) {
+    await page.keyboard.press(key)
+    await page.waitForTimeout(150)
+  }
+  await column("Pagado").nth(counts.to).waitFor()
+  check(
+    "a card moves to the next column by keyboard",
+    (await column("Pendiente").count()) === counts.from - 1 && (await column("Pagado").count()) === counts.to + 1,
+  )
+  const boardViolations = await axe(page)
+  check("axe finds nothing on the board", boardViolations.length === 0, boardViolations.join(", "))
+
+  await page.keyboard.press("Control+k")
+  const palette = page.getByRole("dialog", { name: "Paleta de comandos" })
+  await palette.waitFor()
+  check("Ctrl+K opens one palette", (await page.getByRole("dialog").count()) === 1)
+  await page.keyboard.type("clientes")
+  await palette.getByRole("option", { name: "Clientes" }).first().waitFor()
+  await page.keyboard.press("Enter")
+  await table.getByRole("row").nth(5).waitFor()
+  check("the palette goes to the page it found", (await page.title()) === "Clientes")
 
   await open(page, "#/orders", 390)
   await page.getByRole("listbox").or(page.getByRole("list")).first().waitFor()
