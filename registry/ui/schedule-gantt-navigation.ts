@@ -1,6 +1,5 @@
 import type { GanttBar, GanttRow } from "@/components/ui/schedule-gantt-model"
 
-/** How many rows Page Up and Page Down move, about what the chart shows at once. */
 const PAGE_ROWS = 10
 
 type PressedKeys = Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">
@@ -12,8 +11,7 @@ function nearestBar(row: GanttRow | undefined, day: number): GanttBar | undefine
   )
 }
 
-/** The nearest bar in the first row with one, from `at` on by `step`. */
-function barFrom(rows: readonly GanttRow[], at: number, step: 1 | -1, day: number): GanttBar | undefined {
+function nearestBarInRowsFrom(rows: readonly GanttRow[], at: number, step: 1 | -1, day: number): GanttBar | undefined {
   for (let row = at; row >= 0 && row < rows.length; row += step) {
     const bar = nearestBar(rows[row], day)
     if (bar) return bar
@@ -21,10 +19,9 @@ function barFrom(rows: readonly GanttRow[], at: number, step: 1 | -1, day: numbe
   return undefined
 }
 
-/** A page away, or the last row with a bar before the chart ends; never back past the row it left. */
-function barAPageAway(rows: readonly GanttRow[], at: number, step: 1 | -1, day: number): GanttBar | undefined {
+function barAPageAwayOrTheLast(rows: readonly GanttRow[], at: number, step: 1 | -1, day: number): GanttBar | undefined {
   const target = Math.min(rows.length - 1, Math.max(0, at + step * PAGE_ROWS))
-  const beyond = barFrom(rows, target, step, day)
+  const beyond = nearestBarInRowsFrom(rows, target, step, day)
   if (beyond) return beyond
   for (let row = target; row !== at; row -= step) {
     const bar = nearestBar(rows[row], day)
@@ -60,13 +57,13 @@ function barAfterKey(
     case rtl ? "ArrowRight" : "ArrowLeft":
       return row.bars[index - 1]?.task.id
     case "ArrowDown":
-      return barFrom(rows, at + 1, 1, current.from)?.task.id
+      return nearestBarInRowsFrom(rows, at + 1, 1, current.from)?.task.id
     case "ArrowUp":
-      return barFrom(rows, at - 1, -1, current.from)?.task.id
+      return nearestBarInRowsFrom(rows, at - 1, -1, current.from)?.task.id
     case "PageDown":
-      return barAPageAway(rows, at, 1, current.from)?.task.id
+      return barAPageAwayOrTheLast(rows, at, 1, current.from)?.task.id
     case "PageUp":
-      return barAPageAway(rows, at, -1, current.from)?.task.id
+      return barAPageAwayOrTheLast(rows, at, -1, current.from)?.task.id
     default:
       return undefined
   }

@@ -55,8 +55,7 @@ function measureFocused() {
   }
 }
 
-/** How far a focus ring around the body's first and last control can draw before something clips it. */
-function measureRingRoom() {
+function measureRoomForFocusRing() {
   const dialog = [...document.querySelectorAll("[role=dialog]")].findLast((element) => element.checkVisibility())
   const body = dialog.querySelector("[data-slot=dialog-body]")
   const room = []
@@ -88,7 +87,7 @@ async function checkDialog(page, name, { trigger, scrolls }) {
     Math.abs(end.startToHeader - end.gap) <= 0.5,
     `${end.startToHeader.toFixed(1)}px, gap ${String(end.gap)}px`,
   )
-  const ringRoom = await page.evaluate(measureRingRoom)
+  const ringRoom = await page.evaluate(measureRoomForFocusRing)
   check(
     `${label}: a focus ring on its first or last field isn't clipped on any side`,
     ringRoom >= 4,

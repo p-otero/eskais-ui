@@ -19,14 +19,13 @@ type ScheduleGanttTimeProps = {
 
 const spanOf = (days: number) => cssVars({ "--gantt-span": `calc(var(--gantt-day) * ${String(days)})` })
 
-/** The narrowest month, in rem, that shows its name with the year, and its short name. */
-const LONG_MONTH = 7.5
-const SHORT_MONTH = 2.25
+const MONTH_AND_YEAR_REM = 7.5
+const SHORT_MONTH_REM = 2.25
 
 function monthName(column: GanttColumn, dayWidth: number, locale?: string) {
   const width = column.days * dayWidth
-  if (width >= LONG_MONTH) return formatDay(column.day, locale, { month: "long", year: "numeric" })
-  return width >= SHORT_MONTH ? formatDay(column.day, locale, { month: "short" }) : null
+  if (width >= MONTH_AND_YEAR_REM) return formatDay(column.day, locale, { month: "long", year: "numeric" })
+  return width >= SHORT_MONTH_REM ? formatDay(column.day, locale, { month: "short" }) : null
 }
 
 function weekName(column: GanttColumn, locale?: string) {

@@ -35,7 +35,6 @@ const toneClassName: Record<Tone, string> = {
 }
 
 const titleClassName: Record<GanttTitleSide, string> = {
-  // oxlint-disable-next-line shadcn/no-arbitrary-values -- a long bar's title stays in view beside the resource column while the bar scrolls under it
   inside: "sticky start-[calc(var(--gantt-resource)+var(--chip-padding-x))]",
   after: "absolute start-full ms-inline max-w-(--bar-room) text-foreground",
   before: "absolute end-full me-inline max-w-(--bar-room) text-foreground",
@@ -44,8 +43,7 @@ const titleClassName: Record<GanttTitleSide, string> = {
 const handleClassName =
   "absolute inset-y-0 w-2 max-w-1/4 cursor-ew-resize opacity-0 group-hover/bar:bg-current/20 group-hover/bar:opacity-100"
 
-/** The narrowest bar, in rem, that shows its lock. */
-const LOCK_FITS = 1.75
+const NARROWEST_WITH_LOCK_REM = 1.75
 
 const barData = ({ task, cut }: GanttBar) => ({ "data-task": task.id, "data-cut": cut ? "" : undefined })
 
@@ -89,7 +87,9 @@ function Bar({ bar, context, ...trigger }: BarProps) {
               className={cn(handleClassName, "start-0 rounded-s-control")}
             />
           )}
-          {task.locked && span * context.dayWidth >= LOCK_FITS && <LockIcon className="size-3 shrink-0" />}
+          {task.locked && span * context.dayWidth >= NARROWEST_WITH_LOCK_REM && (
+            <LockIcon className="size-3 shrink-0" />
+          )}
           <span className={cn("min-w-0 truncate", titleClassName[bar.title])}>
             {context.renderTask ? context.renderTask(task) : task.title}
           </span>

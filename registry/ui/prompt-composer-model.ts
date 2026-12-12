@@ -163,9 +163,7 @@ function promptTriggers(
       maxVisible: 8,
       items: typeof mentions === "function" ? mentionLoader(mentions, directory) : mentions.map(mentionItem),
       insert: (item) =>
-        mentionToken(
-          mentionOf(mentions, directory, String(item.value)) ?? { value: String(item.value), label: item.label },
-        ),
+        mentionToken(mentionOf(mentions, directory, item.value) ?? { value: item.value, label: item.label }),
     })
   }
   if (commands && commands.length > 0) {

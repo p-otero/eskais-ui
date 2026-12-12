@@ -7,8 +7,7 @@ function check(label, ok, detail = "") {
   if (!ok) failures.push(label)
 }
 
-/** The focused bar, and whether it's whole between the sticky header, the resource column and the scrollbars. */
-function readFocus() {
+function readFocusedBar() {
   const bar = document.activeElement
   if (!bar?.matches("[data-slot=schedule-gantt-bar]")) return { name: bar?.tagName ?? "nothing", shown: false }
   const chart = bar.closest("[data-slot=schedule-gantt]")
@@ -42,7 +41,7 @@ async function press(page, keys, expected, label) {
       () => false,
     )
   await page.waitForTimeout(100)
-  const focus = await page.evaluate(readFocus)
+  const focus = await page.evaluate(readFocusedBar)
   check(
     `${label}: focus lands on ${expected}, in full view`,
     landed && focus.shown,
@@ -132,6 +131,7 @@ async function checkLayout(page) {
   await openCheck(page, "ltr")
   await page.locator("[data-task=job-0]").hover()
   const layout = await page.evaluate(() => {
+    // oxlint-disable-next-line unicorn/consistent-function-scoping -- `evaluate` sends this function's source to the page
     const box = (selector) => document.querySelector(selector).getBoundingClientRect()
     const lanes = [...document.querySelectorAll("[data-index='0'] [data-task]")].map((bar) =>
       bar.getBoundingClientRect(),

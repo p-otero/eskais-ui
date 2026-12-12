@@ -235,9 +235,10 @@ test("the ink is drawn again when the theme changes, not while transitions are o
   expect(calls.some((call) => call.startsWith("quadraticCurveTo"))).toBe(true)
 })
 
+const sizeOf = (text: string) =>
+  Number(/font-size="([\d.]+)"/.exec(signatureToSvg({ kind: SignatureKind.typed, text }))?.[1])
+
 test("a long typed name is set smaller in the image, never squeezed", () => {
-  const sizeOf = (text: string) =>
-    Number(/font-size="([\d.]+)"/.exec(signatureToSvg({ kind: SignatureKind.typed, text }))?.[1])
   expect(sizeOf("Maximiliana Featherstonehaugh-Cholmondeley")).toBeLessThan(sizeOf("Ada"))
 })
 

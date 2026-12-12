@@ -155,21 +155,22 @@ test("an agent moves, resizes and selects tasks, and hears why when it can't", a
   expect(screen.getByRole("radio", { name: "Week" }).getAttribute("aria-checked")).toBe("true")
 })
 
+const titled = (tasks: [title: string, start: number, end: number][], days = 14) =>
+  layoutGantt({
+    resources: resources.slice(0, 1),
+    tasks: tasks.map(([title, start, end], at) => ({
+      id: String(at),
+      title,
+      resource: "ana",
+      start: `2026-12-${String(6 + start).padStart(2, "0")}`,
+      end: `2026-12-${String(6 + end).padStart(2, "0")}`,
+    })),
+    first: "2026-12-07",
+    days,
+    zoom: "day",
+  }).rows[0]?.bars.map((entry) => [entry.title, entry.cut])
+
 test("a title too long for its bar goes to the free days beside it, and is marked cut when they're too few", () => {
-  const titled = (tasks: [title: string, start: number, end: number][], days = 14) =>
-    layoutGantt({
-      resources: resources.slice(0, 1),
-      tasks: tasks.map(([title, start, end], at) => ({
-        id: String(at),
-        title,
-        resource: "ana",
-        start: `2026-12-${String(6 + start).padStart(2, "0")}`,
-        end: `2026-12-${String(6 + end).padStart(2, "0")}`,
-      })),
-      first: "2026-12-07",
-      days,
-      zoom: "day",
-    }).rows[0]?.bars.map((entry) => [entry.title, entry.cut])
   expect(titled([["Copy", 1, 3]])).toEqual([["inside", false]])
   expect(titled([["Code freeze", 5, 5]])).toEqual([["after", false]])
   expect(titled([["Code freeze", 14, 14]])).toEqual([["before", false]])

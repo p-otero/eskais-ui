@@ -62,8 +62,7 @@ const WIDE_CHARACTER = 0.82
 const BAR_PADDING = 1
 const LOCK_WIDTH = 1.25
 const TITLE_GAP = 0.5
-/** A bar this wide keeps its title inside, cut: enough of it reads, and the tooltip has the rest. */
-const READABLE = 8
+const READABLE_WHEN_CUT = 8
 
 const titleWidth = (title: string) =>
   [...title].reduce(
@@ -73,8 +72,7 @@ const titleWidth = (title: string) =>
 
 const daysOf = (task: Pick<GanttTask, "start" | "end">) => daysBetween(task.start, task.end) + 1
 
-/** Puts each title where it reads whole: in its bar, else in the free days after it, else before it. */
-function placeTitles(bars: readonly GanttBar[], days: number, day: number): GanttBar[] {
+function placeTitlesWhereTheyReadWhole(bars: readonly GanttBar[], days: number, day: number): GanttBar[] {
   const taken = new Map<number, number>()
   return bars.map((bar, at) => {
     const width = titleWidth(bar.task.title)
@@ -87,7 +85,7 @@ function placeTitles(bars: readonly GanttBar[], days: number, day: number): Gant
       taken.set(bar.lane, bar.to + (title === GanttTitleSide.after ? Math.min(room, needed) : 0))
       return { ...bar, title, room, cut }
     }
-    if (width <= inside || inside >= READABLE) return place(GanttTitleSide.inside, 0, width > inside)
+    if (width <= inside || inside >= READABLE_WHEN_CUT) return place(GanttTitleSide.inside, 0, width > inside)
     if (after >= needed) return place(GanttTitleSide.after, after, false)
     if (before >= needed) return place(GanttTitleSide.before, before, false)
     const widest = Math.max(after, before)
@@ -123,7 +121,7 @@ function placeBars(
       cut: false,
     }
   })
-  return { bars: placeTitles(bars, days, day), lanes: Math.max(1, laneEnds.length) }
+  return { bars: placeTitlesWhereTheyReadWhole(bars, days, day), lanes: Math.max(1, laneEnds.length) }
 }
 
 function weekColumns(first: PlainDay, days: number, weekStart: number): GanttColumn[] {
@@ -196,8 +194,8 @@ function layoutGantt({
     zoom === GanttZoom.week
       ? weekColumns(first, days, weekStart)
       : Array.from({ length: days }, (_, from) => {
-          const day = addDays(first, from)
-          return { key: day, day, from, days: 1 }
+          const date = addDays(first, from)
+          return { key: date, day: date, from, days: 1 }
         })
   return { first, days, rows, columns }
 }

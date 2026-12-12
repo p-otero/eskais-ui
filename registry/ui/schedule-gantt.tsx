@@ -334,6 +334,7 @@ function ScheduleGantt({
                   locale={locale}
                 />
                 {layout.rows.length === 0 ? (
+                  // oxlint-disable-next-line shadcn/no-arbitrary-values -- as wide as what the chart shows, its container, rather than its scrolled content
                   <p className="sticky start-0 w-[100cqi] px-inset-item py-inset-surface text-center text-body-sm text-muted-foreground">
                     {labels.empty}
                   </p>

@@ -50,7 +50,6 @@ function PromptMentionTile({ mention }: { mention: PromptMention | undefined }) 
   )
 }
 
-/** The picture before a mention's name in its token, at the token's icon size. */
 function PromptMentionGlyph({ token, icon }: { token: Token; icon: ReactNode }) {
   const kind = kindOf(token)
   const KindIcon = kind ? kindIcons[kind] : AtSignIcon

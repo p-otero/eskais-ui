@@ -6,22 +6,20 @@ type Box = { width: number; height: number }
 const SIGNATURE_FONT = '"Snell Roundhand", "Segoe Script", "Brush Script MT", cursive'
 
 const WIDTH_SHARE = 0.82
-// The mean advance of a script face, in em: an SVG has no canvas to measure the name with.
-const MEAN_ADVANCE = 0.62
+// Workaround: an SVG is written without a canvas to measure the name, so its width is estimated from this mean.
+const MEAN_ADVANCE_EM = 0.62
 
-/** The share of the pad's height the writing line is drawn at, measured from the top. */
-const BASELINE = 0.75
+const LINE_FROM_TOP = 0.75
 
-// Script faces dip below their baseline, so a name sits this share of its size above the line.
-const LIFT = 0.14
+const LIFT_ABOVE_LINE_EM = 0.14
 
 const heightFor = (box: Box) => box.height * 0.42
 
-const typedBaseline = (size: number, box: Box) => box.height * BASELINE - size * LIFT
+const typedBaseline = (size: number, box: Box) => box.height * LINE_FROM_TOP - size * LIFT_ABOVE_LINE_EM
 
 /** The size a typed name is set at in an image nothing can measure it for. */
 function estimatedSize(text: string, box: Box) {
-  const width = Array.from(text).length * MEAN_ADVANCE
+  const width = Array.from(text).length * MEAN_ADVANCE_EM
   return Math.min(heightFor(box), (box.width * WIDTH_SHARE) / Math.max(1, width))
 }
 

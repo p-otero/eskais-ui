@@ -9,7 +9,6 @@ const crew: GanttResource[] = Array.from({ length: 600 }, (_, at) => ({
   label: `Crew ${String(at)}`,
 }))
 
-/** Every seventh row is empty, and every fifth has a second task that overlaps the first. */
 const work: GanttTask[] = crew.flatMap(({ id }, at): GanttTask[] => {
   if (at % 7 === 6) return []
   const start = addDays(first, at % 20)
