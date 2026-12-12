@@ -222,6 +222,7 @@ async function runnerScenario(page, tools, width) {
     `${via}: the refusal is announced`,
     (await runner.locator("output").innerText()).includes("Your role can only look."),
   )
+  check(`${via}: the step shows the refusal's sentence, not its tag`, !refused.includes("[unavailable:"), refused)
 
   await runner.getByRole("button", { name: /Switch to Spanish/ }).click()
   await finished(page)
@@ -230,6 +231,15 @@ async function runnerScenario(page, tools, width) {
     `${via}: in Spanish the labels change and the action ids stay`,
     names.includes("Páginas") && names.includes('"navigate"') && (width < 760 || names.includes("orders.markPaid")),
     names,
+  )
+
+  await runner.getByRole("button", { name: /markPaid as a viewer/ }).click()
+  await finished(page)
+  const rechazado = await lastStep(runner).innerText()
+  check(
+    `${via}: in Spanish the refusal reads in Spanish`,
+    rechazado.includes("no está disponible: Tu rol solo puede consultar."),
+    rechazado,
   )
 
   await runner.getByRole("button", { name: "Reset the demo" }).click()

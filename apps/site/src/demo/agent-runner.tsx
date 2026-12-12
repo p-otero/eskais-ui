@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleIcon, CollapsiblePanel, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
 import { Spinner } from "@/components/ui/spinner"
+import { parseActionRefusal } from "@/lib/action-refusal"
 import { isRecord } from "@/lib/narrow"
 import { cn } from "@/lib/utils"
 
@@ -50,10 +51,15 @@ const json = (value: unknown) => JSON.stringify(value, null, 2)
 
 const callText = (call: ToolCall) => `${call.tool}(${JSON.stringify(call.input)})`
 
-const errorOf = (response: unknown) => {
+const messageOf = (response: unknown) => {
   if (!isRecord(response)) return undefined
   if (typeof response.error === "string") return response.error
   return isRecord(response.error) && typeof response.error.message === "string" ? response.error.message : undefined
+}
+
+const errorOf = (response: unknown) => {
+  const message = messageOf(response)
+  return message === undefined ? undefined : (parseActionRefusal(message)?.text.trim() ?? message)
 }
 
 function Response({ label, text }: { label: string; text: string }) {
