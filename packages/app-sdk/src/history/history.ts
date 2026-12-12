@@ -1,3 +1,4 @@
+import type { RestFeedWire } from "../services/rest-wire.ts"
 import { assumeType } from "../core/assume.ts"
 import { FieldKind, FormStage, JsonFormat, Operation, ResourceAction } from "../core/constants.ts"
 import { callWith, type CallContext, type Page, type Query, type RunOptions } from "../core/contracts.ts"
@@ -50,6 +51,8 @@ export type HistorySource<T = unknown, Id = unknown> = {
   ignore?: readonly string[] | undefined
   /** How the source pages: by page number (default) or by cursor. */
   cursor?: boolean | undefined
+  /** Set by `restHistory`: how it calls the backend, for `app-sdk openapi`. */
+  readonly wire?: RestFeedWire | undefined
 }
 
 /**

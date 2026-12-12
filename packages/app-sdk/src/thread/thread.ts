@@ -1,3 +1,4 @@
+import type { RestFeedWire } from "../services/rest-wire.ts"
 import { assumeType } from "../core/assume.ts"
 import { Operation, ResourceAction } from "../core/constants.ts"
 import {
@@ -53,6 +54,8 @@ export type ThreadSource<P = unknown, Id = unknown> = {
   post(id: Id, input: ThreadPost, context: CallContext): Promise<ThreadPosted<P>>
   /** How the source pages: by page number (default) or by cursor. */
   cursor?: boolean | undefined
+  /** Set by `restThread`: how it calls the backend, for `app-sdk openapi`. */
+  readonly wire?: RestFeedWire | undefined
 }
 
 /** Who may post a kind of message on a record: the record, then the session. */

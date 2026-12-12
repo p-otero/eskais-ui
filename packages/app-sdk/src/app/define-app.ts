@@ -3,6 +3,7 @@ import type { AnyService } from "../core/contracts.ts"
 import { isFunction, isRecord } from "../core/guards.ts"
 import type { AppLocales } from "../i18n/define-locales.ts"
 import type { Nav } from "../navigation/nav.ts"
+import type { OpenApiEndpoints, OpenApiThread } from "../openapi/types.ts"
 import type { AnyPermissions } from "../permissions/permissions.ts"
 import type { AnyResource } from "../resource/resource.ts"
 import type { AnyTenant } from "../tenant/tenant.ts"
@@ -22,6 +23,10 @@ export type AppOptions<Route = unknown> = {
   i18n: AppLocales
   /** The server's services by resource key (a database instead of the browser's REST service); the resources' own otherwise. */
   services?: Readonly<Record<string, AnyService>>
+  /** For `app-sdk openapi`: what the backend serves beside the resources, `{ views: true, approvals: "/v1/approvals" }`. */
+  endpoints?: OpenApiEndpoints
+  /** For `app-sdk openapi`: the app's `defineThread`s, whose messages the backend serves. */
+  threads?: readonly OpenApiThread[]
 }
 
 /** One app's definitions together, for the Next.js helpers, the route handlers and `app-sdk check`. */
@@ -36,6 +41,8 @@ export type App<Route = unknown> = {
   readonly tenant: AnyTenant | undefined
   readonly i18n: AppLocales
   readonly services: Readonly<Record<string, AnyService>>
+  readonly endpoints: OpenApiEndpoints
+  readonly threads: readonly OpenApiThread[]
   resource(key: string): AnyResource | undefined
   /** The server's service for `resource`: `services[resource.key]`, else its own. */
   serviceOf(resource: { readonly key: string; readonly service: AnyService }): AnyService
@@ -62,6 +69,8 @@ export function defineApp<Route = unknown>(options: AppOptions<Route>): App<Rout
     tenant: options.tenant,
     i18n: options.i18n,
     services,
+    endpoints: options.endpoints ?? {},
+    threads: options.threads ?? [],
     resource: (key) => byKey.get(key),
     serviceOf: (resource) => services[resource.key] ?? resource.service,
     tenantScoped: (resource) => options.tenant !== undefined && !shared.has(resource.key),

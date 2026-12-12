@@ -85,10 +85,12 @@ test("the package's tsconfig is strict", () => {
   })
 })
 
+const built = new Set(["dist", "node_modules"])
+
 function sources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name)
-    if (entry.isDirectory()) return sources(path)
+    if (entry.isDirectory()) return built.has(entry.name) ? [] : sources(path)
     return /\.tsx?$/u.test(entry.name) ? [path] : []
   })
 }

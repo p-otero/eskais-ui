@@ -76,6 +76,7 @@ import fr from "@eskais/app-sdk/locales/fr.json" with { type: "json" }
 import pt from "@eskais/app-sdk/locales/pt.json" with { type: "json" }
 import { DataLayer, useResourceList } from "@eskais/app-sdk/react"
 import { AgentRefusalKind, expectAgentAllowed, expectAgentRefused } from "@eskais/app-sdk/testing"
+import { openApiDocument } from "@eskais/app-sdk/openapi"
 import { z } from "zod"
 
 const customer = z.object({ id: z.number(), name: z.string().min(1) })
@@ -113,6 +114,8 @@ const agent = {
 await expectAgentAllowed(agent, { ref: "Customers", action: "setValue", args: ["Acme"] })
 const refusal = await expectAgentRefused(agent, { ref: "Customers", action: "remove" }, { code: AgentRefusalKind.unavailable, reason: "read-only" })
 if (refusal.action !== "remove") throw new Error("the testing entry read " + JSON.stringify(refusal))
+const contract = openApiDocument({ resources: [customers] })
+if (contract.paths["/api/customers"].get.operationId !== "customers_list") throw new Error("the OpenAPI document")
 console.log("imports ok")
 `,
     "src/check.ts": `import { defineLocale, defineResource, memoryService, type ResourceService } from "@eskais/app-sdk"
@@ -129,6 +132,7 @@ import {
   type AgentRefusal,
 } from "@eskais/app-sdk/testing"
 import de from "@eskais/app-sdk/locales/de.json" with { type: "json" }
+import { openApiDocument, type OpenApiDocument } from "@eskais/app-sdk/openapi"
 import { z } from "zod"
 
 const customer = z.object({ id: z.number(), name: z.string() })
@@ -142,6 +146,7 @@ export const customers = defineResource<z.infer<typeof customer>>()({
 export const service: ResourceService<z.infer<typeof customer>, number> = customers.service
 export const parts = [DataLayer, useResourceList] as const
 export const german = defineLocale("de", { base: de })
+export const contract: OpenApiDocument = openApiDocument({ resources: [customers] })
 const gate = agentApprovalGate()
 export async function agentRules(agent: AgentDriver, page: AgentPage): Promise<AgentRefusal> {
   await expectAgentNeedsApproval(agent, { ref: "Delete customer", action: "press" }, { gate, confirm: "Deletes" })

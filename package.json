@@ -109,7 +109,10 @@
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "@types/three": "0.185.4",
+    "@valibot/to-json-schema": "1.5.0",
+    "arktype": "2.1.28",
     "axe-core": "4.14.0",
+    "effect": "4.0.0",
     "jsdom": "31.0.1",
     "next": "16.4.6",
     "oxfmt": "0.78.0",
@@ -121,6 +124,7 @@
     "shadcn": "4.23.0",
     "tailwindcss": "4.3.5",
     "typescript": "7.0.2",
+    "valibot": "1.2.0",
     "vitest": "5.1.0",
     "zod": "4.6.7"
   },

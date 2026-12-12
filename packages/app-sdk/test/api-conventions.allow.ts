@@ -76,6 +76,7 @@ export const misuseThrows: Readonly<Record<string, number>> = {
   "navigation/url-state.ts": 2,
   "next/screen-hydration.tsx": 1,
   "notifications/notification-preferences.ts": 1,
+  "openapi/builder.ts": 1,
   "react/data-layer.tsx": 1,
   "react/hooks/use-governance.ts": 1,
   "react/hooks/use-resource.ts": 3,

@@ -451,6 +451,7 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
         }
       : {}),
     versionOf,
+    wire: { base, options },
   }
   return service
 }

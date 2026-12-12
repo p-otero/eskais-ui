@@ -6,6 +6,7 @@ import { parseArgs } from "node:util"
 import { appCheck, checkUsage } from "./check.ts"
 import { i18nCheck, i18nUsage } from "./i18n.ts"
 import { auditUsage, i18nAudit, i18nTranslate, translateUsage } from "./i18n-translate.ts"
+import { appOpenApi, openApiUsage } from "./openapi.ts"
 import { parseResource, routeFiles } from "./routes.ts"
 
 const routesUsage = `app-sdk routes --from <module> --resource <name[:base[:create[:edit]]]>… [--dir src/routes] [--routes-module <module>] [--force]
@@ -15,12 +16,13 @@ Writes TanStack Router file routes for each resource: <base>/index.tsx, <base>/<
 unless --force.`
 
 const i18nUsages = [i18nUsage, translateUsage, auditUsage].join("\n\n")
-const usage = [checkUsage, routesUsage, i18nUsages].join("\n\n")
+const usage = [checkUsage, openApiUsage, routesUsage, i18nUsages].join("\n\n")
 
 /** Runs one command; the ones that import the app or ask a provider answer with a promise. */
 export function main(argv: readonly string[], cwd: string, log: (line: string) => void): number | Promise<number> {
   const [command, ...rest] = argv
   if (command === "check") return appCheck(rest, cwd, log)
+  if (command === "openapi") return appOpenApi(rest, cwd, log)
   if (command === "i18n") {
     const [sub, ...options] = rest
     if (sub === "check") return i18nCheck(options, cwd, log)

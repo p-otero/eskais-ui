@@ -32,7 +32,7 @@ async function bundle(name, files, external) {
           find: /^@eskais\/app-sdk\/locales\/(.*)$/,
           replacement: `${resolve(root, "packages", "app-sdk", "locales")}/$1`,
         },
-        ...["react", "next", "next/server", "testing"].map((subpath) => ({
+        ...["react", "next", "next/server", "openapi", "testing"].map((subpath) => ({
           find: new RegExp(`^@eskais/app-sdk/${subpath}$`),
           replacement: resolve(root, "packages", "app-sdk", "src", ...subpath.split("/"), "index.ts"),
         })),

@@ -144,7 +144,7 @@ export function springService<T, Id = string, F = Record<string, unknown>, Creat
   }
   const writeExpression =
     expression === true ? (filter: F) => springFilter(filter) : expression === false ? undefined : expression
-  return restService<T, Id, F, Create, Update>(base, {
+  const service = restService<T, Id, F, Create, Update>(base, {
     ...rest,
     pageBase: 0,
     position: PagePositionKind.page,
@@ -164,4 +164,5 @@ export function springService<T, Id = string, F = Record<string, unknown>, Creat
         : (projection ?? ((include: readonly string[]) => ({ projection: include.join(",") }))),
     mapError,
   })
+  return service.wire ? { ...service, wire: { ...service.wire, spring: { slice } } } : service
 }

@@ -1,3 +1,4 @@
+import type { RestWire } from "../services/rest-wire.ts"
 import type {
   Operation,
   CursorDirection,
@@ -153,6 +154,8 @@ export interface ResourceService<
   aggregate?(query: AggregateQuery<F>, context: CallContext): Promise<AggregateResult>
   /** The version of the copy it's given, as it was read, never the server's current one: a form sends it back. */
   versionOf?(row: T): Version | undefined
+  /** Set by `restService`: how it calls the backend, for `app-sdk openapi`. */
+  readonly wire?: RestWire | undefined
 }
 
 // oxlint-disable-next-line typescript/no-explicit-any -- Spec: a service of any resource, as `AnyResource` holds one.

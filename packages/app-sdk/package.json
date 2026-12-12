@@ -1,7 +1,7 @@
 {
   "name": "@eskais/app-sdk",
   "version": "0.10.0",
-  "description": "A declarative application layer over Eskais UI: resources, actions, views, navigation and permissions, with React hooks on TanStack Query and Next.js App Router pages.",
+  "description": "A declarative application layer over Eskais UI: resources, actions, views, navigation and permissions, with React hooks on TanStack Query, over any backend: the CLI writes its OpenAPI contract. An adapter for Next.js is included.",
   "keywords": [
     "admin",
     "agents",
@@ -9,6 +9,7 @@
     "crud",
     "eskais-ui",
     "nextjs",
+    "openapi",
     "react",
     "tanstack-query"
   ],
@@ -50,6 +51,10 @@
     "./next/server": {
       "types": "./dist/next/server/index.d.ts",
       "default": "./dist/next/server/index.js"
+    },
+    "./openapi": {
+      "types": "./dist/openapi/index.d.ts",
+      "default": "./dist/openapi/index.js"
     },
     "./testing": {
       "types": "./dist/testing/index.d.ts",

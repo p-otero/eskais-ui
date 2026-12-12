@@ -54,7 +54,8 @@ function appOf(module: unknown, name: string | undefined): AnyApp | undefined {
   return [...preferred, ...Object.values(module)].find(isApp)
 }
 
-async function loadApp(cwd: string, given: string | undefined, name: string | undefined): Promise<Loaded> {
+/** Imports the app's module: its `app` export, its default one or the first app it exports, or the one named. */
+export async function loadApp(cwd: string, given: string | undefined, name: string | undefined): Promise<Loaded> {
   const path = given === undefined ? candidates.map((file) => resolve(cwd, file)).find(existsSync) : resolve(cwd, given)
   if (path === undefined)
     return failure(
