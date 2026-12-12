@@ -54,6 +54,14 @@ The current page in a sidebar or a navigation menu uses `nav-current` (`aria-[cu
 
 The highlighted item of a list, menu, tree or grid (`data-highlighted:item-highlight`, or `[:focus-visible>&]:item-highlight` for a roving focus) uses `item-highlight`: a soft tint (`--item-highlight`) layered over the item's own fill, so a selected or chip fill stays under it, and a hairline inside its edge (`--item-highlight-border`). It keeps the text colour. Use it rather than a `ring-2` for your own list items; keep the ring on standalone controls.
 
+## Print, forced colours and more contrast
+
+The theme handles all three; components need nothing of their own.
+
+- **Print** (`@media print`): paper takes the light tokens in any scheme, theme or palette, with no shadow, blur or translucent fill. The app's chrome stays off the page (Sidebar, the Shell topbar, MobileNav, `Floating` bars, the toast region, skip links, scrollbars, tooltips), and so does anything with `data-print-hidden`: put it on filters, bulk-action bars and other controls that mean nothing on paper. Content keeps its layout: a `ScrollArea` prints its full content, table headers repeat on every page, and rows, cards, stats and list items don't split across pages. An external link (`http…`) inside `<main>` prints its address after its text; internal links don't, since a relative path means nothing on paper. An open modal dialog prints alone, from the top of the page, at its full height.
+- **Forced colours** (`forced-colors: active`, Windows contrast themes): every control keeps an edge (an outline in `ButtonText` where it had only a fill), a selected state takes `Highlight` (pressed toggles, the selected tab and segment, `nav-current`, checked checkboxes and switches), `data-highlighted` items keep a `Highlight` outline, focus is a 2px `Highlight` outline, disabled controls turn `GrayText`, and status dots take a shape per tone (ring for neutral, square for destructive, diamond for warning, disc for the rest). A control of your own built from Eskais parts follows; one drawn only with a fill or a `ring-*` needs its own `@media (forced-colors: active)` outline.
+- **More contrast** (`prefers-contrast: more`): `--muted-foreground` reaches 7:1 on muted, background and card, `--input` and `--input-strong` (field, checkbox and track edges) 4.5:1, and `--border` and the nav and highlight hairlines get stronger. The default look doesn't change.
+
 ## Layers and motion
 
 Stack with `z-sticky` < `z-overlay` (dialogs) < `z-popover` < `z-toast`, never a number. Time transitions with `duration-micro` (140ms: hover, popovers, tooltips), `duration-panel` (180ms: accordion, sidebar, toasts) or `duration-dialog` (200ms), with `ease-standard`. Reduced motion is handled globally by the theme.

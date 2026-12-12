@@ -70,7 +70,7 @@ test("the accent surface is never a stroke", () => {
 test("links derive from their own seed, which each palette sets", () => {
   expect(theme).toContain("--link-brand: oklch(0.55 0.2 260);")
   expect(theme).not.toMatch(/--link(-soft)?: oklch\(from var\(--brand\)/)
-  expect(theme.match(/--link: oklch\(from var\(--link-brand\)/g)).toHaveLength(3)
+  expect(theme.match(/--link: oklch\(from var\(--link-brand\)/g)).toHaveLength(4)
   const palettes = readFileSync("registry/styles/palettes.css", "utf8")
   for (const palette of ["neutral", "blue", "violet", "green", "orange"]) {
     expect(palettes).toMatch(new RegExp(`\\[data-palette="${palette}"\\] \\{[^}]*--link-brand: oklch`))
@@ -149,9 +149,9 @@ test("the theme item gives shadcn nothing to mirror into @theme inline as a self
   })
 })
 
-test("chart series with a meaning have tokens in light, dark and the no-JS dark fallback, and Tailwind colours", () => {
+test("chart series with a meaning have tokens in light, dark, the no-JS dark fallback and print, and Tailwind colours", () => {
   for (const series of ["positive", "negative", "target", "remaining"]) {
-    expect(theme.match(new RegExp(`--series-${series}: `, "g"))).toHaveLength(3)
+    expect(theme.match(new RegExp(`--series-${series}: `, "g"))).toHaveLength(4)
     expect(theme).toContain(`--color-series-${series}: var(--series-${series});`)
   }
 })
@@ -191,4 +191,29 @@ test("the no-JS dark fallback declares exactly what .dark does, unless <html> op
   const fallback = declarations(theme, "\n@media (prefers-color-scheme: dark) {")
   expect(fallback.toSorted()).toEqual(dark.toSorted())
   expect(theme).toContain(':root:where(:not(.light, [data-color-scheme="light"])) [data-palette]')
+})
+
+test("print declares the light value of every token .dark changes, so paper is light in any scheme", () => {
+  const css = theme.replaceAll(/\/\*[\s\S]*?\*\//g, "")
+  const light = new Map(
+    [...declarations(css, "\n:root {"), ...declarations(css, "\n:root,\n[data-palette] {")].map((line) => {
+      const [name = "", ...value] = line.split(": ")
+      return [name, value.join(": ")]
+    }),
+  )
+  const dark = [
+    ...declarations(css, "\n.dark {"),
+    ...declarations(css, "\n.dark,\n.dark [data-palette],\n[data-palette].dark {"),
+  ].map((line) => line.split(": ")[0]!)
+  const print = new Map(
+    declarations(css, "\n@media print {").map((line) => {
+      const [name = "", ...value] = line.split(": ")
+      return [name, value.join(": ").replace(/ !important$/, "")]
+    }),
+  )
+  expect(print.get("--floating-shadow")).toBe("0 0 #0000")
+  for (const name of dark.filter((token) => token !== "--floating-shadow")) {
+    expect(print.get(name), name).toBe(light.get(name))
+  }
+  expect(theme).toMatch(/@media print \{\n {2}:root,\n {2}\.dark,\n {2}\[data-palette\] \{/)
 })

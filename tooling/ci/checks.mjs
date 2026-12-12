@@ -53,6 +53,8 @@ export const checks = [
   { id: "conversation", script: "tooling/conversation-check.mjs", suites: ["showcase", "compiler"], minutes: 0.3 },
   { id: "voice-input", script: "tooling/voice-input-check.mjs", suites: ["showcase", "compiler"], minutes: 0.3 },
   { id: "glass", script: "tooling/glass-check.mjs", suites: ["showcase"], minutes: 2 },
+  { id: "print", script: "tooling/print-check.mjs", suites: ["showcase", "compiler"], minutes: 0.3 },
+  { id: "contrast-modes", script: "tooling/contrast-modes-check.mjs", suites: ["showcase", "compiler"], minutes: 0.6 },
   {
     id: "contrast",
     script: "tooling/contrast-check.mjs",
