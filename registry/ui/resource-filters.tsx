@@ -10,7 +10,7 @@ import { FilterScope } from "@/components/ui/filter-scope"
 import { FilterSearch } from "@/components/ui/filter-search"
 import { useFilterSchema } from "@/components/ui/resource-filter-schema"
 import { chipLabels, viewPageController } from "@/components/ui/resource-kit"
-import { ServerDataTableFilterUi } from "@/components/ui/server-data-table"
+import { ServerDataTableFilterUi } from "@/components/ui/server-data-table-parts"
 import { cn } from "@/lib/utils"
 
 type ResourceFiltersProps<T, Id, F> = {
