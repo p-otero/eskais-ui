@@ -1,9 +1,18 @@
 import type { ActionTarget } from "../action/action.ts"
 import type { QueryCodec } from "../codec/query-codec.ts"
 import type { SelectionKind, SelectionMode } from "../core/constants.ts"
-import type { AttachContext, CallContext, Query, RunOptions, SortSpec, Target } from "../core/contracts.ts"
+import type {
+  AttachContext,
+  CallContext,
+  CheckContext,
+  Query,
+  RunOptions,
+  SortSpec,
+  Target,
+} from "../core/contracts.ts"
 import type { PreferencesStore } from "../preferences/stores.ts"
 import type { SavedView, ViewStore } from "./saved-views.ts"
+import type { ViewAudienceEntry, ViewSharing } from "./view-sharing.ts"
 import type { Allowed } from "../core/refusal.ts"
 import type { Resource } from "../resource/resource.ts"
 import type { RouterAdapter } from "../navigation/router.ts"
@@ -39,6 +48,11 @@ export type ViewOptions<F> = {
   presets?: readonly ViewPreset<F>[]
   /** Default `localViews`, in this browser. */
   store?: ViewStore<F>
+  /**
+   * Who changes, deletes and shares a saved view (`defineViewSharing`). Given, a new view keeps the session's user as
+   * its `owner`. Default `defineViewSharing()`: a view without an owner is everyone's own.
+   */
+  sharing?: ViewSharing
   preferences?: PreferencesStore
   /** Default 25. */
   size?: number
@@ -140,7 +154,17 @@ export type View<T, F, Id = unknown> = {
     /** `undefined` clears it; only one view is the default. */
     setDefault(id: string | undefined, options?: RunOptions): Promise<void>
     defaultView(): SavedView<F> | undefined
+    /** An unknown id, or one `checkRemove` refuses, rejects with the tagged refusal. */
     remove(id: string, options?: RunOptions): Promise<void>
+    /** The groups the session may share with, for a share menu. */
+    audiences(context?: CheckContext): readonly ViewAudienceEntry[]
+    /** Refuses an unknown id, a view kept only in this browser, and what the `sharing` rules refuse. */
+    checkShare(id: string, audience: readonly ViewAudienceEntry[], context?: CheckContext): Allowed
+    /** Its owner, or a session the `sharing` rules' `canManage` allows; refuses an unknown id. */
+    checkEdit(id: string, context?: CheckContext): Allowed
+    checkRemove(id: string, context?: CheckContext): Allowed
+    /** Replaces the view's audience; an empty one keeps it to its owner. A refusal rejects with the tagged error. */
+    share(id: string, audience: readonly ViewAudienceEntry[], options?: RunOptions): Promise<SavedView<F>>
   }
   /**
    * Loads the stored columns and, with a `router`, keeps the state in the URL. Returns the detach; call it from an

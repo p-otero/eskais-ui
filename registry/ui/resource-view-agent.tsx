@@ -12,6 +12,7 @@ import {
   type ResourceViewHandle,
   type ResourceViewRemoveHandle,
 } from "@/components/ui/resource-primitive"
+import { audienceFromNames } from "@/components/ui/resource-view-sharing"
 import { isRecord, isStringArray, stringOf } from "@/lib/narrow"
 
 const { Root: ViewRoot } = createParts(resourceView, { root: "span" })
@@ -49,14 +50,22 @@ type ResourceViewAgentProps<T, F, Id> = {
 
 /**
  * The view for agents, named "Customers list": `filter`, `search`, `sort`, `page`, `applyView`, `saveView`,
- * `updateView`, `renameView`, `setDefaultView`, `select`, `selectAllMatching`, `clearSelection` and `link` (the URL
+ * `updateView`, `renameView`, `setDefaultView`, `shareView` (a view's id and the groups' ids or names), `select`, `selectAllMatching`, `clearSelection` and `link` (the URL
  * of the view now, or of `{ filter, search, sort, page, scope }`), each refusing with why. `removeView` is on "Delete
  * customers views", which needs a person's approval.
  */
 function ResourceViewAgent<T, F, Id>({ view, pageCount, sortable }: ResourceViewAgentProps<T, F, Id>) {
   const { labels, session, i18n, router } = useDataLayer()
-  const handle = useMemo<ResourceViewHandle>(
-    () => ({
+  const handle = useMemo<ResourceViewHandle>(() => {
+    const words = labels.viewSharing
+    const resolve = (id: unknown, audience: unknown) => {
+      const { audience: entries, missing } = audienceFromNames(audience, view.views.audiences({ session }), words)
+      if (missing !== undefined) return { entries, refused: words.cantShareWith(missing) }
+      return { entries, refused: reasonOf(view.views.checkShare(String(id), entries, { session })) }
+    }
+    const audienceOf = (audience: unknown) =>
+      audienceFromNames(audience, view.views.audiences({ session }), words).audience
+    return {
       refusal: labels.refusal,
       filter(field, value) {
         const key = String(field)
@@ -85,7 +94,13 @@ function ResourceViewAgent<T, F, Id>({ view, pageCount, sortable }: ResourceView
         const saved = await view.views.save(String(label), { session })
         return { id: saved.id, label: saved.label }
       },
-      checkSaved: (id) => reasonOf(view.views.checkSaved(String(id))),
+      checkSaved: (id) =>
+        reasonOf(view.views.checkSaved(String(id))) ?? reasonOf(view.views.checkEdit(String(id), { session })),
+      checkShare: (id, audience) => reasonOf(view.views.checkSaved(String(id))) ?? resolve(id, audience).refused,
+      async shareView(id, audience) {
+        const shared = await view.views.share(String(id), audienceOf(audience), { session })
+        return { id: shared.id, label: shared.label, audience: shared.audience ?? [] }
+      },
       async updateView(id) {
         const saved = await view.views.update(String(id), { session })
         return { id: saved.id, label: saved.label }
@@ -120,13 +135,13 @@ function ResourceViewAgent<T, F, Id>({ view, pageCount, sortable }: ResourceView
         return checks.map(reasonOf).find((reason) => reason !== undefined)
       },
       link: (state) => new URL(view.url(linkState(view, state), { router }), document.baseURI).href,
-    }),
-    [view, pageCount, sortable, session, labels.refusal, router],
-  )
+    }
+  }, [view, pageCount, sortable, session, labels.refusal, labels.viewSharing, router])
   const remover = useMemo<ResourceViewRemoveHandle>(
     () => ({
       refusal: labels.refusal,
-      gate: (id) => reasonOf(view.views.checkSaved(String(id))),
+      gate: (id) =>
+        reasonOf(view.views.checkSaved(String(id))) ?? reasonOf(view.views.checkRemove(String(id), { session })),
       async removeView(id) {
         await view.views.remove(String(id), { session })
         return true

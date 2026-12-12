@@ -4,6 +4,13 @@ import { refuse, toAllowed, type Allowed, type Refusal } from "../core/refusal.t
 import { isString } from "../core/guards.ts"
 import { packageText } from "../i18n/app-locale.ts"
 import { refusalIn, type Locale, type TextRefusal } from "../i18n/locale.ts"
+import {
+  isTenantMessages,
+  tenantMessages,
+  type TenantLocale,
+  type TenantMessages,
+  type TenantMessagesLoader,
+} from "../i18n/tenant-messages.ts"
 import { tenantOf } from "../session/scope.ts"
 import type { Session } from "../session/session.ts"
 
@@ -126,6 +133,12 @@ export type TenantOptions<T extends TenantRecord = TenantRecord, Values = undefi
   home?: string | undefined
   /** The active tenant's invitations, for `useTenantInvitations` and `InvitationPanel`. */
   invitations?: TenantInvitations<Values> | undefined
+  /**
+   * A tenant's overrides of catalog strings in a locale (`(tenant, locale) => db.messages(tenant, locale)`), or a
+   * `tenantMessages(…)` with its own options. Merged over the app's catalog, cached per tenant and locale, and checked
+   * against each base message's placeholders.
+   */
+  messages?: TenantMessagesLoader | TenantMessages | undefined
 }
 
 export type TenantRequest = { url: string; headers: Headers }
@@ -164,6 +177,10 @@ export type Tenant<T extends TenantRecord = TenantRecord, Values = undefined> = 
     context: { session: Session | undefined; tenants: readonly T[] | undefined; locale?: Locale | undefined },
   ): Allowed
   checkCreate(context: { session: Session | undefined; locale?: Locale | undefined }): Allowed
+  /** The overrides of `options.messages`; `undefined` without them. */
+  readonly messages: TenantMessages | undefined
+  /** `base` with tenant `id`'s overrides; `base` itself without `options.messages`. */
+  locale(id: string, base: Locale): Promise<TenantLocale | Locale>
 }
 
 const defaultSend: TenantSend = { transport: TenantTransport.header, name: "X-Tenant-Id" }
@@ -289,9 +306,14 @@ export function defineTenant<T extends TenantRecord = TenantRecord, Values = und
     return tenants.some((tenant) => tenant.id === id)
   }
 
+  const given = options.messages
+  const messages = given === undefined ? undefined : isTenantMessages(given) ? given : tenantMessages({ load: given })
+
   return {
     id: options.id ?? "tenant",
     options,
+    messages,
+    locale: (id, base) => (messages === undefined ? Promise.resolve(base) : messages.locale(id, base)),
     location,
     send,
     fromUrl,
@@ -334,10 +356,11 @@ export function defineTenant<T extends TenantRecord = TenantRecord, Values = und
   }
 }
 
+const tenantFields = new Set<PropertyKey>(["tenant", "organization"] satisfies (keyof Session)[])
+
 function viewIn<S extends Session>(session: S, id: string | undefined): S {
   return new Proxy(session, {
-    get: (target, name, receiver): unknown =>
-      name === "tenant" || name === "organization" ? id : Reflect.get(target, name, receiver),
+    get: (target, name, receiver): unknown => (tenantFields.has(name) ? id : Reflect.get(target, name, receiver)),
   })
 }
 

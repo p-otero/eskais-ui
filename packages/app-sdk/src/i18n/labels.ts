@@ -1,6 +1,7 @@
 import { tenantLabelsOf } from "./tenant-labels.ts"
 import { paletteLabelsOf } from "./palette-messages.ts"
 import { handlerLabelsOf } from "./handler-messages.ts"
+import { viewSharingLabelsOf } from "./view-sharing-labels.ts"
 import { ConflictChoice } from "../concurrency/concurrency.ts"
 import { ErrorReason, JobState } from "../core/constants.ts"
 import type { ControlLabels, DataLabels, UploadLabels, WorkLabels } from "../core/data-labels.ts"
@@ -149,6 +150,7 @@ function scopedTo(locale: Locale, resource: string | undefined): Locale {
     ...locale,
     has: (key) => locale.has(own(key)) || locale.has(key),
     t: (key, values) => (locale.has(own(key)) ? locale.t(own(key), values) : locale.t(key, values)),
+    source: (key) => locale.source?.(own(key)) ?? locale.source?.(key),
   }
 }
 
@@ -362,6 +364,7 @@ function build(given: Locale, gender: string, resource: string | undefined): Dat
       onServer: t("language.onServer"),
     },
     tenant: tenantLabelsOf(t),
+    viewSharing: viewSharingLabelsOf(t),
     refusals: {
       readOnly: t("refusals.readOnly"),
       noSoftDelete: t("refusals.noSoftDelete"),

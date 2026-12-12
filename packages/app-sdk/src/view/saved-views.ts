@@ -3,13 +3,19 @@ import { isRecord, isString } from "../core/guards.ts"
 import { localPreferences, type PreferencesStore } from "../preferences/stores.ts"
 import { tenantKey } from "../tenant/tenant.ts"
 import type { ViewState } from "./view.ts"
+import type { ViewAudienceEntry } from "./view-sharing.ts"
 
 export type SavedView<F> = {
   id: string
   label: string
   resource: string
   state: Partial<ViewState<F>>
+  /** Seen by the whole tenant when it names no `audience`. */
   shared?: boolean
+  /** The groups inside the tenant that see it (`ViewAudience`); only its owner otherwise. */
+  audience?: readonly ViewAudienceEntry[]
+  /** The user id of whoever saved it, which a store that shares views keeps. */
+  owner?: string
   isDefault?: boolean
   /** No other device or colleague sees it. */
   local?: boolean
@@ -21,7 +27,7 @@ export interface ViewStore<F> {
   remove(id: string, context: CallContext): Promise<void>
 }
 
-function isSavedView(value: unknown): value is SavedView<never> {
+export function isSavedView(value: unknown): value is SavedView<never> {
   return isRecord(value) && isString(value.id) && isString(value.label) && isString(value.resource)
 }
 

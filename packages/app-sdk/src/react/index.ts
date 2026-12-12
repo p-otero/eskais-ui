@@ -120,6 +120,7 @@ export {
   type TenantInvitationsState,
   type TenantState,
 } from "./hooks/use-tenant.ts"
+export { useTenantLocale, type TenantLocaleOptions } from "./hooks/use-tenant-locale.ts"
 export { useAppearance } from "./hooks/use-appearance.ts"
 export {
   useUrlState,

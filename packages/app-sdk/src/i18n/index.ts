@@ -60,3 +60,15 @@ export {
   type LocaleRequest,
   type LocalesOptions,
 } from "./define-locales.ts"
+export {
+  isTenantMessages,
+  OverrideError,
+  OverrideIssueCode,
+  tenantMessages,
+  type OverrideIssue,
+  type TenantCatalog,
+  type TenantLocale,
+  type TenantMessages,
+  type TenantMessagesLoader,
+  type TenantMessagesOptions,
+} from "./tenant-messages.ts"

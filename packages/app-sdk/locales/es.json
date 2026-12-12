@@ -457,6 +457,23 @@
     "none": "No hay ningún espacio de trabajo activo.",
     "failed": "No se pudieron cargar los espacios de trabajo."
   },
+  "viewSharing": {
+    "share": "Compartir",
+    "shareView": "Compartir la vista {label}",
+    "audience": "Quién la ve",
+    "onlyYou": "Solo tú",
+    "everyone": "Todo el espacio de trabajo",
+    "role": "Quienes tienen el rol {name}",
+    "team": "Equipo {name}",
+    "shared": "Compartida",
+    "sharedWith": "Compartida con {names}",
+    "notOwner": "solo quien guardó {label} puede cambiarla",
+    "cantShare": "no puedes compartir vistas",
+    "cantShareWith": "no puedes compartir con {name}",
+    "signedOut": "inicia sesión para guardar vistas en el servidor",
+    "noView": "no hay ninguna vista guardada llamada {id}",
+    "localOnly": "esta vista solo se guarda en este navegador"
+  },
   "refusals": {
     "readOnly": "este recurso es de solo lectura",
     "noSoftDelete": "este recurso no guarda lo eliminado para restaurarlo",

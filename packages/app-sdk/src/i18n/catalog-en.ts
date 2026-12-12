@@ -5,6 +5,7 @@ import { appearanceScreenEn } from "./catalog-en-appearance.ts"
 import { seriesEn, threadEn } from "./catalog-en-records.ts"
 import { tenantEn } from "./catalog-en-tenant.ts"
 import { paletteEn } from "./catalog-en-palette.ts"
+import { viewSharingEn } from "./catalog-en-views.ts"
 import type { Catalog } from "./locale.ts"
 
 /** `locales/en.json`, for the language an app falls back to; a test keeps the two equal. */
@@ -364,6 +365,7 @@ export const catalogEn: Catalog = {
     onServer: "On the server, each request decides its language; switch it in the browser.",
   },
   tenant: tenantEn,
+  viewSharing: viewSharingEn,
   refusals: {
     readOnly: "this resource is read-only",
     noSoftDelete: "this resource has no soft delete",

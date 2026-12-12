@@ -662,7 +662,9 @@ export const orderViews = defineView(orders, {
 })
 ```
 
-Pass it as `ResourcePage view={orderViews}`. Saved views stay in this browser with `localViews()`. A `ViewStore` over your server shares them with the team.
+Pass it as `ResourcePage view={orderViews}`. Saved views stay in this browser with `localViews()`.
+
+To share views with the team, keep them on the backend: `defineView(orders, { store: restViews({ tenant }), sharing: viewSharing })`. `viewSharing = defineViewSharing({ roles, teams, audiences, canShare, canManage })` holds the rules: only a view's owner changes, shares or deletes it (or whoever `canManage` allows), a share needs `ViewUse.share` (map it in `definePermissions`' `uses`) and reaches only groups `audiences` offers. The table's views menu gets a Share submenu, says "Shared with …", and agents call `shareView(id, ["sales"])` on the list; a refusal fails with why. The backend keeps the views and applies the same rules again, as the OpenAPI contract describes (`GET /api/views?resource=`, `PUT` and `DELETE /api/views/:id`).
 
 ### Links to a view
 

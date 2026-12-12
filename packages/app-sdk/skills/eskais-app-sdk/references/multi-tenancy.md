@@ -223,11 +223,21 @@ Pass it to the `DataLayer` in `admin/providers.tsx` in place of `useNextRouter()
 - In your own server code, `requestTenant(tenants, { params, request })` reads the request's tenant and `tenantSession(tenants, session, id)` returns the session in it, or `null` when the person doesn't belong to it.
 - After sign-in, `tenants.safeNextPath(searchParams.next, { active })` keeps `next` inside a tenant the person belongs to; a link into another tenant's page lands on the active tenant's home.
 
+`npx shadcn@latest add @eskais/app-next-backend` writes this wiring over a backend you don't own: `admin/tenant.ts` reads the memberships from `GET /api/tenants`, the pages live in `app/(app)/t/[tenant]/[[...path]]`, every call sends `X-Tenant-Id` through the `/api` proxy, and `NavTenantSwitcher` sits in the topbar.
+
+## A tenant's own words
+
+When tenants word the app differently, give `defineTenant` a `messages` loader: `(tenantId, localeCode) => partialCatalog | undefined`, using the catalog's existing keys (nested or flat; never invent or rename keys). The overrides merge over the app's catalog, are cached per tenant and locale, and each must keep the base message's ICU placeholders: an override that drops or adds one, names an unknown key or doesn't parse is left out with an issue (`locale.issues`, `onReject`, a console warning in development) and the base text shows. Call `tenant.messages?.invalidate(id)` after a tenant edits its words.
+
+- `useTenantLocale(tenant, id, i18n)` loads them in the browser; pass the result to `DataLayer` as `locale`.
+- On Next, `nextTenantLocale({ locales, locale, messages: tenant, tenant: id })` in the tenant layout words the server's render with them; pass its `overrides` as `useTenantLocale`'s `initial`, so the first paint matches.
+- Test an override with `await tenant.locale(id, base)` and assert `issues` is empty.
+
 ## What a switch guarantees
 
 - Every App SDK read is keyed by `[tenant, user]`: the old tenant's rows are dropped before the next paint, its reads in flight are cancelled, and an answer that comes back anyway is thrown away. A list's placeholder while it reads is never another tenant's page.
 - A save, a live event or a job that answers after the switch never writes into the new tenant's cache.
-- Drafts (`useDraft`), local saved views (`localViews`) and job runs (`useJobs`) are stored per tenant; a job of another tenant can't be cancelled from this one.
+- Drafts (`useDraft`), local saved views (`localViews`) and job runs (`useJobs`) are stored per tenant; a job of another tenant can't be cancelled from this one. Shared views (`restViews`) carry the tenant too, and the contract has the backend keep them per tenant: a view in another tenant answers 404.
 - Your own `useQuery` outside App SDK hooks must put `sessionScope(session)` in its key, and anything you keep in `localStorage` goes under `tenantKey(key, session)`.
 
 ## Agents
