@@ -184,12 +184,15 @@ test("reads the literal keys of msg() and t(), and not other calls or dynamic ke
 
 test("compares with the shipped catalogs of the language, or of its base language", () => {
   const shipped = shippedCatalogs()
-  expect([...shipped.keys()].toSorted()).toEqual(["en", "es"])
+  expect([...shipped.keys()].toSorted()).toEqual(["de", "en", "es", "fr", "pt"])
   const problems = checkI18n({
     sets: [
       {
         dir: "messages",
-        locales: [{ code: "es-MX", file: "messages/es-MX.json", messages: { "forms.ok": "Guardar" } }],
+        locales: [
+          { code: "es-MX", file: "messages/es-MX.json", messages: { "forms.ok": "Guardar" } },
+          { code: "fr-CA", file: "messages/fr-CA.json", messages: { "forms.ok": "Enregistrer" } },
+        ],
       },
     ],
     uses: [],

@@ -69,7 +69,7 @@ test("a step an app asks a person about waits for the approval dialog, though it
   try {
     const denied = agent.act({ steps: [{ ref: "Ship the order", action: "press" }] })
     const prompt = await screen.findByRole("alertdialog", { name: "An agent needs your approval" })
-    expect(prompt.textContent).toContain("It wants to: ship the order")
+    expect(prompt.textContent).toContain("What it does: ship the order")
     await user.click(within(prompt).getByRole("button", { name: "Deny" }))
     expect((await denied).ok).toBe(false)
     expect(pressed).toBe(0)
