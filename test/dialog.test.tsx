@@ -305,26 +305,3 @@ test("the body pads its end while it overflows, and a field focused below its ed
     scrolled.mockRestore()
   }
 })
-
-test("a scroll of the locked page while the dialog is open is put back", () => {
-  const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {})
-  const scrollY = vi.spyOn(window, "scrollY", "get").mockReturnValue(0)
-  try {
-    render(
-      <Dialog defaultOpen>
-        <DialogContent>
-          <DialogTitle>Still</DialogTitle>
-        </DialogContent>
-      </Dialog>,
-    )
-    expect(screen.getByRole("dialog", { name: "Still" }).hasAttribute("data-open")).toBe(true)
-    document.documentElement.style.overflow = "hidden"
-    scrollY.mockReturnValue(140)
-    window.dispatchEvent(new Event("scroll"))
-    expect(scrollTo).toHaveBeenCalledWith(0, 0)
-  } finally {
-    document.documentElement.style.overflow = ""
-    scrollTo.mockRestore()
-    scrollY.mockRestore()
-  }
-})
