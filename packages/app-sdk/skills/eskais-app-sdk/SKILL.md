@@ -217,6 +217,7 @@ export function App() {
 | Texts, languages, dates and money                                       | `defineLocale`, `msg`, `useFormat`, `plainDate`, `fromNextIntl`         |                                                        | `references/i18n-and-formatting.md`   |
 | The app's languages, a switcher, words without a `DataLayer`            | `defineLocales`, `LocaleProvider`, `useText`, `nextLocale`, `NavLocale` |                                                        | `references/i18n-and-formatting.md`   |
 | Next.js pages, handlers, server sessions                                | `navPage`, `resourcePage`, `resourceHandler`, `nextPermissionSession`   |                                                        | `references/nextjs.md`                |
+| Test what an agent may and may not do (Vitest, Playwright)              | `expectAgentAllowed`, `expectAgentRefused`, `expectAgentNeedsApproval`  | every block's agent actions                            | `references/testing.md`               |
 
 ## A real backend
 

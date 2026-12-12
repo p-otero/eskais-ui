@@ -10,9 +10,10 @@ export function AppSdkI18n() {
     <>
       <H2 id="i18n">Languages</H2>
       <P>
-        The package ships ICU MessageFormat catalogs, <Code>@eskais/app-sdk/locales/en.json</Code> and{" "}
-        <Code>es.json</Code>: every generic text, with plurals and the resource&apos;s grammatical gender. Your own
-        resources need no text in their definitions: their key and field names are the message keys.
+        The package ships ICU MessageFormat catalogs, <Code>@eskais/app-sdk/locales/en.json</Code>, <Code>es.json</Code>
+        , <Code>fr.json</Code>, <Code>de.json</Code> and <Code>pt.json</Code> (European Portuguese): every generic text,
+        with plurals and the resource&apos;s grammatical gender. Your own resources need no text in their definitions:
+        their key and field names are the message keys.
       </P>
       <Pre code={shippedJson} language="json" title="@eskais/app-sdk/locales/es.json (excerpt)" />
       <DocTable

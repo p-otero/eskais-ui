@@ -4,6 +4,13 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Added
+
+- App SDK 0.10.0: `@eskais/app-sdk/testing`, helpers that test what an agent may and may not do in your app, with Vitest and Testing Library or with Playwright. `expectAgentAllowed`, `expectAgentRefused` (matching the refusal's `action`, its `code` or kind, and words of its `reason`, so the assertion holds once refusals carry codes and localized messages) and `expectAgentNeedsApproval` (a `data-agent-confirm` step fails without a person's yes and, with `agentApprovalGate()`, runs once they approve) run an agent's steps and throw an `AgentExpectationError` when the outcome differs; a step that fails for another reason, like a label that names nothing, isn't taken for a refusal. `readAgentSnapshot`, `findAgentEntry` and `expectAgentCanSee` read what the agent sees, `agentRefusalOf` reads a refusal from a failed step, and `pageAgent(page)` drives the app's agent in a Playwright page through its WebMCP tools (`provideModelContext(page)` gives a browser without WebMCP a stand-in) or a global. The helpers import neither runner nor UI SDK: Vitest and Playwright are optional peer dependencies. The `eskais-app-sdk` skill has a `references/testing.md` with a sample for each runner.
+- App SDK 0.10.0: French, German and Portuguese catalogs, `@eskais/app-sdk/locales/fr.json`, `de.json` and `pt.json`, with every key of the English one. German words a resource's name with `{One}` and `{Other}` and has a neuter beside the feminine and masculine; French and Portuguese agree in gender like Spanish. `pt.json` is European Portuguese (`defineLocale("pt-PT", { base: pt })` for Portugal's date formats). A test checks every shipped catalog has exactly the English keys, arguments and select branches, and the plural forms its language needs.
+
 ## 0.2.35 (2026-12-11)
 
 ### Added

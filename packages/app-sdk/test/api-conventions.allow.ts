@@ -73,6 +73,7 @@ export const misuseThrows: Readonly<Record<string, number>> = {
   "resource/resource.ts": 1,
   "services/rng.ts": 1,
   "settings/settings.ts": 1,
+  "testing/page-agent.ts": 5,
   "upload/chunked.ts": 2,
   "upload/upload.ts": 1,
 }

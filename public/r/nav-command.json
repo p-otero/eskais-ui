@@ -6,7 +6,7 @@
   "dependencies": [
     "@ui-sdk/core@0.1.0-beta.12",
     "@ui-sdk/react@0.1.0-beta.12",
-    "@eskais/app-sdk@0.9.1",
+    "@eskais/app-sdk@0.10.0",
     "@tanstack/react-query@5.107.1"
   ],
   "registryDependencies": [
