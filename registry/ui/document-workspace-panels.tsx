@@ -61,7 +61,7 @@ function WorkspaceColumns({ state, explorer, aside, children }: PanelsProps & { 
             minSize="180px"
             maxSize="45%"
             defaultSize={state.explorer.open ? (stored.explorerSize ?? "256px") : 0}
-            render={<nav aria-label={labels.explorer} data-slot="document-workspace-explorer" />}
+            render={<nav aria-label={labels.explorer} />}
             className="overflow-hidden bg-muted/(--glass-opacity)"
           >
             <PanelScroll>{explorer}</PanelScroll>
@@ -82,7 +82,7 @@ function WorkspaceColumns({ state, explorer, aside, children }: PanelsProps & { 
             minSize="220px"
             maxSize="45%"
             defaultSize={state.aside.open ? (stored.asideSize ?? "288px") : 0}
-            render={<aside aria-label={labels.aside} data-slot="document-workspace-aside" />}
+            render={<aside aria-label={labels.aside} />}
             className="overflow-hidden"
           >
             <PanelScroll>{aside}</PanelScroll>
