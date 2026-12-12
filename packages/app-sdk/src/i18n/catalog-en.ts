@@ -371,6 +371,7 @@ export const catalogEn: Catalog = {
     importFormats: "this import takes {formats} files",
     exportFormats: "this export takes {formats} files",
     exportTooLarge: "{count} rows exceed this export's limit of {limit}",
+    columnFull: "{column} is at its limit of {limit}",
   },
   handler: {
     noPath: "No such path.",

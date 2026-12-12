@@ -11,6 +11,7 @@ import type { RouterAdapter } from "../navigation/router.ts"
 import type { Errors } from "../errors/define-errors.ts"
 import type { Session } from "../session/session.ts"
 import type { TenantTransport } from "../tenant/tenant.ts"
+import type { AggregateQuery, AggregateResult } from "../metric/aggregate.ts"
 import { isFunction, isRecord } from "./guards.ts"
 
 export type CallContext = {
@@ -137,14 +138,19 @@ export interface ResourceService<
   remove(target: Target<Id, F>, context: CallContext & { version?: Version | undefined }): Promise<void>
   restore?(target: Target<Id, F>, context: CallContext): Promise<void>
   /**
-   * Exports on the server: a link to the file, or the id of the job making it. `restService` answers the link its
-   * `resourceHandler({ export })` streams from, with `columns` in their order.
+   * Exports on the server: a link to the file, or the id of the job making it. `restService` answers the link of the
+   * contract's `?export=` query, with `columns` in their order.
    */
   export?(
     query: Omit<Query<F>, "position" | "size">,
     format: ExportFormat,
     context: CallContext & { columns?: readonly string[] | undefined },
   ): Promise<ExportResult>
+  /**
+   * A metric's value computed where the rows are (`restService({ aggregate: true })` asks the backend's `?aggregate=`);
+   * without it `defineMetric` reads the rows and computes it in the browser.
+   */
+  aggregate?(query: AggregateQuery<F>, context: CallContext): Promise<AggregateResult>
   /** The version of the copy it's given, as it was read, never the server's current one: a form sends it back. */
   versionOf?(row: T): Version | undefined
 }

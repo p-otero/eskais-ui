@@ -9,6 +9,7 @@ import type {
   Version,
 } from "../core/contracts.ts"
 import { ServiceFailure, serviceError } from "../core/errors.ts"
+import type { AggregateQuery, AggregateResult } from "../metric/aggregate.ts"
 
 export type ReadService<T, Id = string, F = Record<string, unknown>> = {
   capabilities: ResourceCapabilities
@@ -17,6 +18,7 @@ export type ReadService<T, Id = string, F = Record<string, unknown>> = {
   count?(filter: F, context: CountContext): Promise<number>
   getMany?(ids: readonly Id[], context: CallContext): Promise<T[]>
   export?: ResourceService<T, Id, F>["export"]
+  aggregate?(query: AggregateQuery<F>, context: CallContext): Promise<AggregateResult>
   versionOf?(row: T): Version | undefined
 }
 
@@ -33,7 +35,7 @@ function refused(operation: string): Promise<never> {
 export function readOnlyService<T, Id = string, F = Record<string, unknown>>(
   service: ReadService<T, Id, F>,
 ): ResourceService<T, Id, F> {
-  const { count, getMany, export: exportRows, versionOf } = service
+  const { count, getMany, export: exportRows, aggregate, versionOf } = service
   return {
     capabilities: { ...service.capabilities, readOnly: true, restore: false },
     list: (query, context) => service.list(query, context),
@@ -41,6 +43,7 @@ export function readOnlyService<T, Id = string, F = Record<string, unknown>>(
     ...(count ? { count: count.bind(service) } : {}),
     ...(getMany ? { getMany: getMany.bind(service) } : {}),
     ...(exportRows ? { export: exportRows.bind(service) } : {}),
+    ...(aggregate ? { aggregate: aggregate.bind(service) } : {}),
     ...(versionOf ? { versionOf: versionOf.bind(service) } : {}),
     create: () => refused("create"),
     update: () => refused("update"),

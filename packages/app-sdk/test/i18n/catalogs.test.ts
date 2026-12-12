@@ -154,6 +154,7 @@ const samples: Record<string, readonly (readonly unknown[])[]> = {
   "refusals.exportFormats": [["csv, json"]],
   "refusals.exportTooLarge": [[23_410, 10_000]],
   "palette.noResults": [["acme"]],
+  "refusals.columnFull": [["Haciendo", 3]],
   "handler.notAFilter": [["secret"]],
   "session.idleCountdown": [["0:42"]],
   "controls.filters.chip": [

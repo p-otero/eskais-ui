@@ -325,6 +325,8 @@ export type DataLabels = {
     /** A format an export doesn't write: "this export takes csv, xlsx files". */
     exportFormats: (formats: string) => string
     exportTooLarge: (count: number, limit: number, locale?: string) => string
+    /** A board column that holds as many cards as its WIP limit. */
+    columnFull: (column: string, limit: number) => string
   }
   settingsScreen: {
     title: string
@@ -702,6 +704,7 @@ export const dataLabelsEn: DataLabels = {
     exportFormats: (formats) => `this export takes ${formats} files`,
     exportTooLarge: (value, limit, locale) =>
       `${count(value, locale)} rows exceed this export's limit of ${count(limit, locale)}`,
+    columnFull: (column, limit) => `${column} is at its limit of ${String(limit)}`,
   },
   handler: {
     noPath: "No such path.",
@@ -1077,6 +1080,7 @@ export const dataLabelsEs: DataLabels = {
     exportFormats: (formats) => `esta exportación admite archivos ${formats}`,
     exportTooLarge: (value, limit, locale) =>
       `${count(value, locale)} filas superan el límite de ${count(limit, locale)} de esta exportación`,
+    columnFull: (column, limit) => `${column} está en su límite de ${String(limit)}`,
   },
   handler: {
     noPath: "Esa ruta no existe.",

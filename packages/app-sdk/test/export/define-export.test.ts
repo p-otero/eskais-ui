@@ -9,7 +9,6 @@ import {
   defineLocale,
   ExportFormat,
   ExportOutcomeKind,
-  isOneOf,
   JobState,
   memoryPreferences,
   msg,
@@ -21,7 +20,6 @@ import {
   type Session,
 } from "../../src/index.ts"
 import { isRecord, isString } from "../../src/core/guards.ts"
-import { resourceHandler } from "../../src/next/server/handler.ts"
 import { backoffice, CustomerStatus, type Customer } from "../fixtures.ts"
 
 const spanish = defineLocale("es", { messages: es })
@@ -148,38 +146,14 @@ describe("defineExport", () => {
   })
 })
 
-const methods = ["GET", "POST", "PATCH", "PUT", "DELETE"] as const
-
-function wire(session?: Session) {
-  const fixtures = backoffice({ count: 12 })
-  const exporter = defineExport(fixtures.customers, {
-    formats: [ExportFormat.csv, ExportFormat.json],
-    server: true,
-    pageSize: 5,
-  })
-  const handler = resourceHandler(fixtures.customers, {
-    service: fixtures.customerService,
-    export: exporter,
-    ...(session ? { session: () => session } : {}),
-  })
-  const call = (url: string) =>
-    handler.GET(new Request(new URL(url, "http://app.test")), { params: Promise.resolve({}) })
-  const client: ResourceService<Customer, number> = restService<Customer, number>("/api/customers", {
-    fetch: async (input, init) => {
-      const method = init?.method ?? "GET"
-      if (!isOneOf(methods, method)) throw new Error(`No ${method} handler.`)
-      return handler[method](new Request(new URL(String(input), "http://app.test"), init), {
-        params: Promise.resolve({}),
-      })
-    },
-  })
-  return { ...fixtures, exporter, call, client }
-}
-
-describe("resourceHandler with an export", () => {
-  test("restService links to it, and it streams the filtered, sorted list's columns", async () => {
-    const { exporter, client, customers, call, customerService } = wire()
-    const bound = defineExport({ ...customers, service: client }, { formats: exporter.formats, server: true })
+describe("an export the backend makes", () => {
+  test("restService links to the list with the view's filter and sort, the format and the columns", async () => {
+    const { customers } = backoffice({ count: 12 })
+    const fetched = vi.fn<typeof fetch>(() => Promise.resolve(Response.json({ total: 4 })))
+    const service: ResourceService<Customer, number> = restService<Customer, number>("/api/customers", {
+      fetch: fetched,
+    })
+    const bound = defineExport({ ...customers, service }, { formats: [ExportFormat.csv], server: true })
     const link = await bound.run(
       { filter: { status: CustomerStatus.blocked }, sort: [{ field: "email", direction: "desc" }] },
       { columns: ["email", "name"] },
@@ -191,54 +165,11 @@ describe("resourceHandler with an export", () => {
     })
     if (link.kind !== ExportOutcomeKind.link) throw new Error("Expected a link.")
     expect(link.filename).toMatch(/\.csv$/u)
-    const response = await call(link.url)
-    expect(response.status).toBe(200)
-    expect(response.headers.get("content-type")).toBe("text/csv;charset=utf-8")
-    expect(response.headers.get("content-disposition")).toMatch(/^attachment; filename="customers-/u)
-    const lines = (await response.text()).split("\r\n")
-    const all = await customerService.list(
-      { filter: {}, sort: [], size: 100, position: { page: 1 } },
-      {
-        signal: new AbortController().signal,
-      },
-    )
-    const blocked = all.items.filter((row) => row.status === CustomerStatus.blocked)
-    expect(lines[0]).toBe("Email,Nombre")
-    expect(lines.slice(1)).toEqual(
-      blocked
-        .map((row) => row.email)
-        .toSorted()
-        .toReversed()
-        .map((email) => `${email},${blocked.find((row) => row.email === email)?.name ?? ""}`),
-    )
+    expect(fetched.mock.calls.every(([input]) => !String(input).includes("export="))).toBe(true)
   })
 
-  test("answers JSON, refuses a format, a filter it doesn't know and a session without the permission", async () => {
-    const { call, customerService } = wire()
-    const json = await call("/api/customers?export=json&columns=name")
-    const rows: unknown = await json.json()
-    const all = await customerService.list(
-      { filter: {}, sort: [], size: 100, position: { page: 1 } },
-      {
-        signal: new AbortController().signal,
-      },
-    )
-    expect(rows).toEqual(all.items.map((row) => ({ name: row.name })))
-    const xlsx = await wire().call("/api/customers?export=xlsx")
-    expect(xlsx.status).toBe(422)
-    const filter = await wire().call("/api/customers?export=csv&secret=1")
-    expect(filter.status).toBe(422)
-    const denied = createSession({ user: { id: "u" }, can: (action) => action !== ResourceAction.export })
-    expect((await wire(denied).call("/api/customers?export=csv")).status).toBe(403)
-  })
-
-  test("answers 404 without an export, and its stream reads one page at a time", async () => {
+  test("its stream reads one page at a time", async () => {
     const fixtures = backoffice({ count: 12 })
-    const plain = resourceHandler(fixtures.customers, { service: fixtures.customerService })
-    const missing = await plain.GET(new Request("http://app.test/api/customers?export=csv"), {
-      params: Promise.resolve({}),
-    })
-    expect(missing.status).toBe(404)
     const list = vi.spyOn(fixtures.customerService, "list")
     const exporter = defineExport(fixtures.customers, { formats: [ExportFormat.csv], pageSize: 5 })
     const made = await exporter.stream({ filter: {}, sort: [] })

@@ -463,7 +463,8 @@
     "noHistory": "diese Ressource führt keinen Verlauf",
     "importFormats": "dieser Import akzeptiert Dateien im Format {formats}",
     "exportFormats": "dieser Export akzeptiert Dateien im Format {formats}",
-    "exportTooLarge": "{count} Zeilen überschreiten das Limit dieses Exports von {limit}"
+    "exportTooLarge": "{count} Zeilen überschreiten das Limit dieses Exports von {limit}",
+    "columnFull": "{column} hat sein Limit von {limit} erreicht"
   },
   "handler": {
     "noPath": "Diesen Pfad gibt es nicht.",

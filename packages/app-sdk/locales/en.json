@@ -463,7 +463,8 @@
     "noHistory": "this resource keeps no history",
     "importFormats": "this import takes {formats} files",
     "exportFormats": "this export takes {formats} files",
-    "exportTooLarge": "{count} rows exceed this export's limit of {limit}"
+    "exportTooLarge": "{count} rows exceed this export's limit of {limit}",
+    "columnFull": "{column} is at its limit of {limit}"
   },
   "handler": {
     "noPath": "No such path.",

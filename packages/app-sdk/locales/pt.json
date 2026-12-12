@@ -463,7 +463,8 @@
     "noHistory": "este recurso não guarda histórico",
     "importFormats": "esta importação aceita ficheiros {formats}",
     "exportFormats": "esta exportação aceita ficheiros {formats}",
-    "exportTooLarge": "{count} linhas excedem o limite de {limit} desta exportação"
+    "exportTooLarge": "{count} linhas excedem o limite de {limit} desta exportação",
+    "columnFull": "{column} atingiu o seu limite de {limit}"
   },
   "handler": {
     "noPath": "Esse caminho não existe.",

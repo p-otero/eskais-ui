@@ -369,6 +369,7 @@ function build(given: Locale, gender: string, resource: string | undefined): Dat
       importFormats: (formats) => t("refusals.importFormats", { formats }),
       exportFormats: (formats) => t("refusals.exportFormats", { formats }),
       exportTooLarge: (count, limit) => t("refusals.exportTooLarge", { count, limit }),
+      columnFull: (column, limit) => t("refusals.columnFull", { column, limit }),
     },
     handler: handlerLabelsOf(t),
     settingsScreen: {

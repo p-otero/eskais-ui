@@ -30,6 +30,7 @@ import { BodyEncoding, filePaths, fileRefusal, multipartOf } from "./body-encodi
 import type { AnyTenant } from "../tenant/tenant.ts"
 import { tenantRoute } from "./tenant-transport.ts"
 import { exportParams } from "../export/export-body.ts"
+import { aggregateParam, readAggregateResult, type AggregateQuery } from "../metric/aggregate.ts"
 
 export const HttpMethod = { get: "GET", post: "POST", put: "PUT", patch: "PATCH", delete: "DELETE" } as const
 export type HttpMethod = (typeof HttpMethod)[keyof typeof HttpMethod]
@@ -118,6 +119,11 @@ export type RestServiceOptions<T, F, Id = unknown, Create = Partial<T>> = {
   batch?: boolean | { param?: string; size?: number }
   /** The server has `POST /x/restore` with `{ ids }`. */
   restore?: boolean
+  /**
+   * The server computes metrics: `GET /x?aggregate={"fn":"sum","field":"total"}` with the filter's parameters answers
+   * `{ value, count, groups?, series? }`, as the OpenAPI contract says. Without it `defineMetric` reads the rows.
+   */
+  aggregate?: boolean
   mapError?: (error: ServiceError) => ServiceError
   /**
    * The app's `defineTenant(…)`: every request carries the session's tenant as its `send` says (the `X-Tenant-Id`
@@ -471,6 +477,18 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
       if (context.columns) params.set(exportParams.columns, context.columns.join(","))
       return Promise.resolve({ download: url("", params, root.path) })
     },
+    ...(options.aggregate === true
+      ? {
+          async aggregate(query: AggregateQuery<F>, context: CallContext) {
+            const root = fromValues(paths.list, query.filter, query.filter)
+            const params = new URLSearchParams()
+            filterParams(params, query.filter, root.used)
+            if (query.search !== undefined && query.search !== "") params.set(searchName, query.search)
+            params.set("aggregate", aggregateParam(query))
+            return readAggregateResult(await json(await call(HttpMethod.get, url("", params, root.path), context)))
+          },
+        }
+      : {}),
     versionOf,
   }
   return service
