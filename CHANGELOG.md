@@ -4,6 +4,14 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Added
+
+- `lint-rules`: `eskais/no-bare-interactive` (warn) flags a bare `<button>`, `<input>`, `<select>` or `<textarea>`, which agents can't see, and names the component to use (`Button`, `Input`, `Select`, `Textarea`, `Checkbox` for a checkbox input, `Slider` for a range…). It leaves an element rendered as a UI SDK part (`render={(part) => <button {...part} />}`, also through a named function, one a call returns, or nested in the render's markup when it spreads the part's props), a `type="hidden"` input and a statically `disabled` one; `renderProps` adds props that take a part's element. The registry passes it without a suppression.
+- `lint-rules`: `eskais/destructive-needs-confirm` (warn) flags a destructive control without `data-agent-confirm`: a `Button` with `variant="destructive"`, or a `Button`, menu item, `CommandItem` or `ListRowAction` whose written label starts with Delete, Remove, Discard, Erase, Revoke, Destroy, Purge, Wipe, Uninstall, Eliminar, Borrar, Quitar, Descartar, Revocar, Destruir, Vaciar or Desinstalar. A trigger of `ConfirmDialog`, `AlertDialogTrigger`, `DialogTrigger`, `DrawerTrigger` or `PopoverTrigger`, a child of `ConfirmButton` or of an element with `data-agent-confirm`, a `data-agent-hidden` control and one with a spread are left alone; `words`, `components` and `confirming` add to the lists. The new rules live in `eskais-agent-rules.js`, a new file of the item.
+- `eskais-mockup-cli` and `@eskais/mockup`: `validate` runs an agent check. It opens each page in a headless Chrome, Chromium or Edge (`ESKAIS_MOCKUP_BROWSER` or `CHROME_PATH` names one) with UI SDK's agent bridge created before the screen mounts, and reports, as `agent` problems that fail the run, the operable controls no UI SDK component owns, the components and controls without an accessible name, and destructive controls outside any `data-agent-confirm`; the summary adds `agent 5 components, 6 controls (1 page)`. Without a browser, or in a project without `@ui-sdk/react`, it's a warning, and `--no-agent` skips it. It drives the browser over the DevTools protocol with the runtime's own `WebSocket`, so neither the copied source nor the npm package gains a dependency.
+
 ## 0.2.35 (2026-12-11)
 
 ### Added

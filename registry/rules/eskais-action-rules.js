@@ -191,4 +191,4 @@ const actionOrder = {
   },
 }
 
-export { actionLabel, actionOrder }
+export { actionLabel, actionOrder, attribute, elementName, literalChildren, literalValue }

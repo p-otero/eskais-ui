@@ -1,4 +1,5 @@
 import { actionLabel, actionOrder } from "./eskais-action-rules.js"
+import { destructiveNeedsConfirm, noBareInteractive } from "./eskais-agent-rules.js"
 import { attribute, CLASS_FUNCTIONS, elementName, inClassContext, splitVariants } from "./eskais-class-context.js"
 import { floatingElevation } from "./eskais-floating-elevation.js"
 import { noIgnoredProps } from "./eskais-ignored-props.js"
@@ -293,9 +294,11 @@ const noInlineIcons = {
 export {
   actionLabel,
   actionOrder,
+  destructiveNeedsConfirm,
   floatingElevation,
   iconButtonNeedsLabel,
   imageSize,
+  noBareInteractive,
   noHoverFontWeight,
   noIgnoredProps,
   noInlineIcons,
@@ -312,9 +315,11 @@ export default {
   rules: {
     "action-label": actionLabel,
     "action-order": actionOrder,
+    "destructive-needs-confirm": destructiveNeedsConfirm,
     "floating-elevation": floatingElevation,
     "icon-button-needs-label": iconButtonNeedsLabel,
     "image-size": imageSize,
+    "no-bare-interactive": noBareInteractive,
     "no-hover-font-weight": noHoverFontWeight,
     "no-ignored-props": noIgnoredProps,
     "no-inline-icons": noInlineIcons,

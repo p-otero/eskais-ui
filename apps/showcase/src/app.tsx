@@ -272,6 +272,7 @@ function App() {
             <Button variant="secondary">Secondary</Button>
             <Button variant="outline">Outline</Button>
             <Button variant="ghost">Ghost</Button>
+            {/* oxlint-disable-next-line eskais/destructive-needs-confirm -- shows the variant's look; it runs nothing */}
             <Button variant="destructive">Destructive</Button>
             <Button variant="link">Link</Button>
             <Button size="sm">Small</Button>

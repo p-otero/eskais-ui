@@ -116,7 +116,9 @@
     "eskais/comment-tags": "error",
     "eskais/theme-utilities": "error",
     "eskais/action-label": "error",
-    "eskais/action-order": "error"
+    "eskais/action-order": "error",
+    "eskais/no-bare-interactive": "error",
+    "eskais/destructive-needs-confirm": "error"
   },
   "overrides": [
     {
@@ -179,7 +181,9 @@
     {
       "files": ["test/**", "packages/*/test/**"],
       "rules": {
-        "eskais/action-label": "off"
+        "eskais/action-label": "off",
+        "eskais/no-bare-interactive": "off",
+        "eskais/destructive-needs-confirm": "off"
       }
     },
     {
