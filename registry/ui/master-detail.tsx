@@ -159,7 +159,7 @@ function MasterDetail({
   height = "fill",
   header,
   toolbar,
-  selected: selectedIdProp,
+  selected: selectedProp,
   defaultSelected,
   onSelectedChange,
   items,
@@ -191,7 +191,7 @@ function MasterDetail({
   const [resize] = useState(createResizableController)
 
   const narrow = useNarrowerThan(root, stackBelowRem)
-  const [selectedId, apply] = useSelectedId(selectedIdProp, defaultSelected, url)
+  const [selected, apply] = useSelectedId(selectedProp, defaultSelected, url)
   const [storedCollapsed, storeCollapsed] = useStoredFlag(
     storageKey === undefined ? undefined : `${storageKey}:collapsed`,
     defaultCollapsed,
@@ -203,16 +203,10 @@ function MasterDetail({
     storeCollapsed(next)
     onCollapsedChange?.(next)
   }
-  const focus = useDetailFocus({
-    selected: selectedId,
-    stacked: narrow,
-    list: listPane,
-    detail: detailPane,
-    getRowElement,
-  })
+  const focus = useDetailFocus({ selected, stacked: narrow, list: listPane, detail: detailPane, getRowElement })
 
   const handle = usePrimitive(masterDetail, {
-    selected: selectedId,
+    selected,
     entries: items,
     onSelectedChange: (id, details) => {
       onSelectedChange?.(id, details)
@@ -223,7 +217,7 @@ function MasterDetail({
   const open = (id: string, reason: MasterDetailSelectReason = "item-press") => {
     if (reason === "item-press") {
       if (collapsed) setCollapsed(false)
-      if (id === selectedId) {
+      if (id === selected) {
         focus.heading()
         return
       }
@@ -240,7 +234,7 @@ function MasterDetail({
   }
   useShortcut("escape", closeOnEscape, {
     scope,
-    enabled: narrow && selectedId !== null,
+    enabled: narrow && selected !== null,
     allowInInput: true,
     description: labels.back,
   })
@@ -251,14 +245,14 @@ function MasterDetail({
   })
 
   const state: MasterDetailState = {
-    selected: selectedId,
+    selected,
     open,
     close: () => {
       close("imperative")
     },
     itemProps: (id) => ({
       id,
-      selected: id === selectedId,
+      selected: id === selected,
       onSelect: () => {
         open(id)
       },
@@ -266,14 +260,14 @@ function MasterDetail({
   }
 
   const follow = (target: EventTarget) => {
-    if (!followFocus || selectedId === null || narrow) return
+    if (!followFocus || selected === null || narrow) return
     const id = rowIdOf(target)
-    if (id === undefined || id === selectedId) return
+    if (id === undefined || id === selected) return
     if (items !== undefined && !items.some((item) => item.id === id)) return
     open(id, "focus-in")
   }
 
-  const view = selectedId === null ? null : renderDetail(selectedId)
+  const view = selected === null ? null : renderDetail(selected)
   const listSection = (
     <MasterDetailListPane
       label={labels.list}
@@ -367,7 +361,7 @@ function MasterDetail({
     </section>
   )
 
-  const covered = selectedId === null ? undefined : ""
+  const covered = selected === null ? undefined : ""
   const idle = view === null ? "" : undefined
   const flag = collapsed || idleCollapsed ? "" : undefined
   const detailStacking = idleVisible ? stackedClassNames.idleDetail : stackedClassNames.detail

@@ -73,13 +73,13 @@ function ErrorState({
         <EmptyContent>
           {onRetry === undefined ? null : (
             <Button variant="outline" size="sm" onClick={() => onRetry()}>
-              {labels?.retry}
+              {labels.retry}
             </Button>
           )}
           {details === undefined ? null : (
             <Collapsible className="w-full items-center group-data-[size=inline]/empty:items-start">
               <CollapsibleTrigger className="min-h-control-sm text-muted-foreground">
-                {labels?.details}
+                {labels.details}
                 <CollapsibleIcon />
               </CollapsibleTrigger>
               <CollapsiblePanel>
