@@ -36,6 +36,7 @@ export function IconTooltipCheck() {
           <Button variant="ghost" size="icon" aria-label="Archive">
             <ArchiveIcon />
           </Button>
+          {/* oxlint-disable-next-line eskais/destructive-needs-confirm -- a tooltip fixture; it runs nothing */}
           <Button variant="ghost" size="icon" aria-label="Delete" tooltip="Moves the draft to the trash">
             <Trash2Icon />
           </Button>

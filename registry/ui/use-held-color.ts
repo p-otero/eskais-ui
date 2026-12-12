@@ -103,7 +103,7 @@ type HeldColorOptions = {
  * Keeps the thumbs where a drag or a key left them past the gamut's edge. Ending an interaction, UI SDK moves its
  * colour to the closest one inside, and the thumb jumps back, though the value is that closest colour already.
  * When the colour held before (after a key's step) maps to UI SDK's, this puts it back. Returns where a thumb
- * reports a key, since UI SDK steps and commits a key in one event, with no render between.
+ * reports a key, as it goes down and again as it comes up, when UI SDK commits it.
  */
 function useHeldColor({ color, space, gamut = "srgb", controller }: HeldColorOptions) {
   const held = useRef<Color | null>(null)
@@ -112,9 +112,14 @@ function useHeldColor({ color, space, gamut = "srgb", controller }: HeldColorOpt
     const previous = held.current
     const end = ending.current
     held.current = color
+    if (!previous || !end || space !== "oklch" || !gamut) {
+      ending.current = null
+      return
+    }
+    const stepNotCommittedYet = !isInGamut(color, gamut)
+    if (stepNotCommittedYet) return
     ending.current = null
-    if (!previous || !end || space !== "oklch" || !gamut || !isInGamut(color, gamut)) return
-    const candidates = "release" in end ? [previous, placed(previous, end.release)] : [stepped(previous, end)]
+    const candidates = [previous, "release" in end ? placed(previous, end.release) : stepped(previous, end)]
     const candidate = candidates.find(
       (option) =>
         option &&

@@ -1,5 +1,6 @@
 "use client"
 
+import { definePrimitive } from "@ui-sdk/core"
 import {
   AlertDialog,
   AlertDialogBackdrop,
@@ -9,6 +10,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@ui-sdk/react/alert-dialog"
+import { usePart, usePrimitive, type PartProps, type PrimitiveHandle } from "@ui-sdk/react/primitive"
 import type { VariantProps } from "class-variance-authority"
 import type { ComponentProps, ReactNode } from "react"
 
@@ -16,7 +18,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { buttonVariants, withPendingSpinner } from "@/components/ui/button"
 import { DialogBody, backdropClassName, contentClassName, useFocusReturn } from "@/components/ui/dialog"
 import { Spinner } from "@/components/ui/spinner"
-import { unavailable } from "@/lib/action-refusal"
+import { ActionRefusedError, unavailable } from "@/lib/action-refusal"
 import type { Tone } from "@/lib/tone"
 import { cn } from "@/lib/utils"
 
@@ -74,6 +76,28 @@ type ConfirmDialogProps = ConfirmTone & {
     "open" | "defaultOpen" | "onOpenChange" | "onOpenChangeComplete" | "controller" | "pendingAnnouncement"
   >
 
+// Workaround: UI SDK's bridge (0.1.0-beta.25) refuses a `disabled` or `aria-disabled` trigger without the reason, and
+// reports a press that opens nothing as done. After a press it reads the error of a component rooted on the pressed
+// element, so this root on the trigger, hidden from agents, holds why an agent's press didn't open the dialog.
+const confirmTriggerPress = definePrimitive({
+  name: "confirm-trigger-press",
+  options: {},
+  state: (): { pending: boolean; error: unknown } => ({ pending: false, error: null }),
+  api: (context) => ({
+    refuse(error: unknown) {
+      context.store.set({ error })
+    },
+  }),
+  slots: (slot) => ({ root: slot({}) }),
+  agent: { actions: [], shown: () => false },
+})
+
+type TriggerPressHandle = PrimitiveHandle<typeof confirmTriggerPress>
+
+function TriggerPressRoot({ press, ...props }: { press: TriggerPressHandle } & PartProps<"button">) {
+  return usePart(press, "root", {}, props, "button")
+}
+
 function defaultRenderError(error: unknown) {
   return error instanceof Error ? error.message : String(error)
 }
@@ -109,6 +133,7 @@ function ConfirmDialog(dialogProps: ConfirmDialogProps) {
   const variant = triggerVariant ?? (destructive ? "destructive" : "outline")
   const blocked = trigger !== undefined && (triggerDisabled || triggerPending === true)
   const { attach, finalFocus: returnFocus, wrap } = useFocusReturn(undefined)
+  const press = usePrimitive(confirmTriggerPress, {})
   const cancel = labels?.cancel ?? cancelLabel ?? "Cancel"
   const callout =
     children === undefined || children === null ? null : (
@@ -124,27 +149,29 @@ function ConfirmDialog(dialogProps: ConfirmDialogProps) {
     <AlertDialog
       {...root}
       onOpenChange={(open, details) => {
+        press.api.refuse(null)
         if (open && blocked) {
           details.cancel()
-          unavailable(
-            "setOpen",
-            triggerPending
-              ? "isn't available while the trigger is pending"
-              : "isn't available while the trigger is disabled",
-            details,
-          )
+          const why = triggerPending
+            ? "isn't available while the trigger is pending"
+            : "isn't available while the trigger is disabled"
+          if (details.source === "agent" && details.event)
+            press.api.refuse(new ActionRefusedError("setOpen", "unavailable", `setOpen ${why}.`))
+          unavailable("setOpen", why, details)
           return
         }
         root.onOpenChange?.(open, details)
       }}
     >
       {trigger === undefined ? null : (
+        // Workaround: a pending trigger stays enabled and `aria-busy`, so an agent's press reaches onOpenChange,
+        // which refuses it with why (see confirmTriggerPress).
         <AlertDialogTrigger
-          disabled={triggerDisabled || triggerPending === true}
-          focusableWhenDisabled={triggerPending === true}
+          disabled={triggerDisabled}
           data-pending={triggerPending ? "" : undefined}
           aria-busy={triggerPending || undefined}
           className={buttonVariants({ variant, size: triggerSize })}
+          render={(part) => <TriggerPressRoot press={press} {...part} />}
         >
           {triggerPending === undefined ? trigger : withPendingSpinner(trigger, false, variant, triggerPending)}
         </AlertDialogTrigger>

@@ -5,6 +5,7 @@ import { AppSdk } from "./app-sdk"
 import { Features } from "./bento"
 import { Footer } from "./footer"
 import { Gallery } from "./gallery"
+import { HeavyPieces } from "./heavy-pieces"
 import { SiteHero } from "./hero"
 import { Mockup } from "./mockup"
 import { PreviewProvider } from "./preview-scope"
@@ -19,6 +20,7 @@ function Landing() {
         <AgentView />
         <Gallery />
         <Recent />
+        <HeavyPieces />
         <Features />
         <AppSdk />
         <Mockup />

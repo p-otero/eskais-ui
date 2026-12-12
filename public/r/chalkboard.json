@@ -4,8 +4,8 @@
   "title": "Chalkboard",
   "description": "A bar or café chalkboard in a mitred wooden frame, with a ledge, chalk and an eraser: headings, notices, lists and menus with prices on dot leaders, hand-written in grainy chalk on slate or green board. The words stay real, selectable text. It can write itself in line by line with a clip reveal, and new content makes the eraser wipe the old words and leave a smudge first. A region named by its label, with write for agents. Caveat from npm (OFL-1.1).",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "@fontsource-variable/caveat@5.3.0"
   ],
   "registryDependencies": [

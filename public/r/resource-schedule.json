@@ -4,9 +4,9 @@
   "title": "Resource Schedule",
   "description": "A resource's records of one day on a DaySchedule: read through useResourceOptions with a date filter, placed by their start and end fields (instants or times of day) and side by side by a column field like a room. A press on a free slot opens the resource's create form with that slot's start, end and column; a press on a booking opens its edit form; saving refreshes the day. Words from the DataLayer's language.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
-    "@eskais/app-sdk@0.9.1",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
+    "@eskais/app-sdk@0.10.0",
     "@tanstack/react-query@5.107.1"
   ],
   "registryDependencies": [

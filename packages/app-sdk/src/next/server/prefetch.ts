@@ -4,7 +4,9 @@ import { RelationKind, ResourceAction, ResourceScreen, ServiceErrorKind } from "
 import type { Page, ResourceService } from "../../core/contracts.ts"
 import { toServiceError } from "../../core/errors.ts"
 import type { AnyResource } from "../../resource/resource.ts"
-import { sessionScope } from "../../session/scope.ts"
+import { sessionScope, tenantOf } from "../../session/scope.ts"
+import { valueAt } from "../../services/memory-query.ts"
+import type { AnyTenant } from "../../tenant/tenant.ts"
 import type { Session } from "../../session/session.ts"
 import { defineView, type ViewOptions } from "../../view/view.ts"
 import {
@@ -29,6 +31,8 @@ export type PrefetchOptions = {
   search?: string
   /** Must match the client screen's, so both ask for the same page. */
   view?: ViewOptions<unknown> | undefined
+  /** With the tenant's `field`, a row of another tenant the service returned is kept out, as a row rule's would be. */
+  tenant?: AnyTenant | undefined
 }
 
 export type PrefetchResult = {
@@ -41,6 +45,12 @@ export type PrefetchResult = {
 
 function allowed(resource: AnyResource, action: ResourceAction, session: Session | undefined, row?: unknown) {
   return resource.check(action, row, { session }) === true
+}
+
+function ownedBy(options: PrefetchOptions) {
+  const field = options.tenant?.options.field
+  const id = tenantOf(options.session)
+  return (row: unknown) => field === undefined || (id !== undefined && String(valueAt(row, field)) === id)
 }
 
 const nothing = { notFound: false } as const satisfies PrefetchResult
@@ -77,7 +87,8 @@ async function prefetchTable(
       queryKey: table.page,
       queryFn: async ({ signal }) => {
         const page: Page<unknown> = await service.list(table.query, { signal, session })
-        const shown = page.items.filter((row) => allowed(resource, ResourceAction.get, session, row))
+        const owned = ownedBy(options)
+        const shown = page.items.filter((row) => owned(row) && allowed(resource, ResourceAction.get, session, row))
         const items = await resolveRelations(resource, shown, paths, relationsOn(client, options, signal))
         return { ...page, items }
       },
@@ -122,7 +133,7 @@ export async function prefetchScreen(
       staleTime: resource.staleTime,
     })
     // Security: a row rule refuses this record as `resourceHandler` would; it leaves neither the HTML nor the title.
-    if (!allowed(resource, ResourceAction.get, session, row)) {
+    if (!ownedBy(options)(row) || !allowed(resource, ResourceAction.get, session, row)) {
       client.removeQueries({ queryKey: detailKey, exact: true })
       return { notFound: false, forbidden: true }
     }

@@ -8,7 +8,8 @@
 | `@eskais/app-sdk/react`          | `DataLayer` and the hooks, on TanStack Query.                                                                     |
 | `@eskais/app-sdk/next`           | Next.js App Router, client side: the router adapter and screen hydration.                                         |
 | `@eskais/app-sdk/next/server`    | Next.js App Router, server side: pages, metadata, sessions, prefetching, settings and route handlers.             |
-| `@eskais/app-sdk/locales/*.json` | The English and Spanish message catalogs.                                                                         |
+| `@eskais/app-sdk/testing`        | Test helpers: what an agent may and may not do in your app, with Vitest or Playwright.                            |
+| `@eskais/app-sdk/locales/*.json` | The English, Spanish, French, German and Portuguese message catalogs.                                             |
 
 Each section explains one area with samples, then lists its exports in a reference block. The reference blocks are generated from the type declarations of each entry: every exported function, constant and type appears in one of them with its real signature. `test/api-doc.test.ts` fails when they drift from the code; `node test/api-doc.ts --write` (from `packages/app-sdk`) updates them.
 
@@ -61,22 +62,23 @@ App SDK sits between your application and Eskais UI. UI SDK solves accessible be
 5. **No fixed schema library.** Validation goes through [Standard Schema](https://standardschema.dev) (Zod, Valibot, ArkType, Effect Schema). Reading a schema's fields (`introspect`) uses Zod 4 by default.
 6. **Agent-ready through the blocks.** The core has no agent bridge. A `define…` refuses with why, never with a silent `false`: its checks return `Allowed`, an act returns the refusal and stays put (`Nav.navigate`, `pin`, `View.setFilter`, `setPage`, `setScope`, `Settings.set`), and a run throws it (`Action.execute`: `AppActionRefusedError`). The registry blocks give agents actions through UI SDK primitives, and one that can't run throws why: resources and their views (`resource`, `resource-view`), actions and workflow transitions (`resource-action`, and their menu items), action forms, drafts, flows, imports, uploads, lines, edit conflicts, the navigation, jobs and settings. `defineValues`, `defineCapability`, `defineConsent`, `definePermissions`, `defineErrors`, `defineUrlState`, `defineQueryCodec`, `defineLive` and `defineShortcuts` have no agent actions of their own: agents reach them through the UI SDK parts that show them.
 7. **No loose semantic literals.** Every set of meaningful values is an `as const` object with a type of the same name (`ErrorReason`, `FieldKind`). Code, samples included, compares with `ErrorReason.conflict`, never `"conflict"`; union members are typed `typeof X.member`. `packages/app-sdk` lints this with `p-otero/no-loose-semantic-literals`.
-8. **Every visible string comes from a locale catalog** (`locales/en.json`, `locales/es.json`, or your own through `defineLocale`): see [Languages and formatting](#7-languages-and-formatting).
+8. **Every visible string comes from a locale catalog** (`locales/en.json`, `es.json`, `fr.json`, `de.json`, `pt.json`, or your own through `defineLocale`): see [Languages and formatting](#7-languages-and-formatting).
 9. **Headless package.** The npm package draws no UI: its only components are providers and `RichText`. Screens, tables, forms and dialogs ship as registry blocks.
 10. **One lifecycle.** A definition's runtime instance opens with `open(options?)` (`flow.open`, `live.open`) and ends with `close()`. Every stateful handle has `getSnapshot()` and `subscribe()`, with its lifecycle in `status` and a failure in `error: AppError`. A side effect on the page is `attach(context?)`, with one `AttachContext` (`{ router, session, target, ask }`), called from an effect; it returns the detach. An act on a definition (`job.start(input)`, `action.execute`) is not an instance. The earlier forms still work and are deprecated: `Flow.start`, `Live.connect` (`LiveConnection`, `LiveConnectOptions`), `FlowRun.guard`, `Draft.guard` and `watch`, `View.attach(router)`, `IdleTimeout.attach(target)`, `IdlePhase` and the idle snapshot's `phase`, `JobRun.state`, `Job.canCancel` and the `snapshot` field of `useDraft`, `useView` and `useNav`.
 
 ### 1.2 Entries
 
-| Entry                            | What it holds                                                                                                                                                                                                    |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@eskais/app-sdk`                | The core, in TypeScript with no runtime dependency: every `define…`, the contracts and constants, services, errors, sessions, routers, languages, formats and preference stores                                  |
-| `@eskais/app-sdk/react`          | `DataLayer` and the hooks, on TanStack Query (a peer dependency)                                                                                                                                                 |
-| `@eskais/app-sdk/next`           | Next.js App Router in client components: `useNextRouter`, `ScreenHydration`, `navScreen`, `resourceScreen`                                                                                                       |
-| `@eskais/app-sdk/next/server`    | Next.js server code: `navPage`, `resourcePage`, `nextSession`, `resourceHandler`, `prefetchScreen`, `readSettings`, and again `navScreen`, `resourceScreen`, `pathOfParams` and `sessionPayload` for server code |
-| `@eskais/app-sdk/locales/*.json` | The English and Spanish catalogs                                                                                                                                                                                 |
-| Registry blocks                  | `resource-*` and `nav-*` items, copied into the project with `shadcn add`: see [Registry blocks](#17-registry-blocks)                                                                                            |
+| Entry                            | What it holds                                                                                                                                                                                                             |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@eskais/app-sdk`                | The core, in TypeScript with no runtime dependency: every `define…`, the contracts and constants, services, errors, sessions, routers, languages, formats and preference stores                                           |
+| `@eskais/app-sdk/react`          | `DataLayer` and the hooks, on TanStack Query (a peer dependency)                                                                                                                                                          |
+| `@eskais/app-sdk/next`           | Next.js App Router in client components: `useNextRouter`, `ScreenHydration`, `navScreen`, `resourceScreen`                                                                                                                |
+| `@eskais/app-sdk/next/server`    | Next.js server code: `navPage`, `resourcePage`, `nextSession`, `resourceHandler`, `prefetchScreen`, `readSettings`, and again `navScreen`, `resourceScreen`, `pathOfParams` and `sessionPayload` for server code          |
+| `@eskais/app-sdk/testing`        | Helpers for your tests: run an agent's steps and assert they're allowed, refused or wait for a person, and read its snapshot, with Vitest and Testing Library or Playwright ([Testing](#20-testing-what-an-agent-may-do)) |
+| `@eskais/app-sdk/locales/*.json` | The English, Spanish, French, German and Portuguese catalogs                                                                                                                                                              |
+| Registry blocks                  | `resource-*` and `nav-*` items, copied into the project with `shadcn add`: see [Registry blocks](#17-registry-blocks)                                                                                                     |
 
-The package also has a bin, `app-sdk routes`, which writes one-line TanStack Router file routes for each resource (`resourceRoute.list`, `create`, `detail`, `edit`) and keeps existing files unless given `--force`.
+The package also has a bin. `app-sdk routes` writes one-line TanStack Router file routes for each resource (`resourceRoute.list`, `create`, `detail`, `edit`) and keeps existing files unless given `--force`. `app-sdk i18n check` checks the app's catalogs and the keys its code uses ([7.8](#78-checking-the-catalogs-app-sdk-i18n-check)).
 
 The core changes rarely per project (contracts, cache keys, queries, errors) and updates with a version; the blocks are UI that every app ends up adjusting, so they're copied like the rest of Eskais UI.
 
@@ -159,7 +161,7 @@ Every failure becomes a `ServiceError`: a `kind` (`ServiceErrorKind`), a `messag
 
 `Allowed` is `true` or a `Refusal`, `{ allowed: false, reason }`, whose reason reaches both the person (a disabled button's tooltip) and an agent (the step's error). `refuse(reason)` makes one, `toAllowed(answer, fallback)` turns a `boolean | Refusal` into one, `firstRefusal(...answers)` keeps the first that refuses, and `isRefusal` checks.
 
-An action called from code or by an agent that doesn't run throws an `AppActionRefusedError` whose message ends with the `[refused:action]` or `[unavailable:action]` tag Eskais UI's `parseActionRefusal` reads: `unavailableError(action, why)` for a state that doesn't offer it, `refusedError(action, why)` for a change the app refused. `failedError(action, why, cause)` reports a step that ran and failed.
+An action called from code or by an agent that doesn't run throws an `AppActionRefusedError` whose message ends with the `[refused:action]` or `[unavailable:action]` tag Eskais UI's `parseActionRefusal` reads: `unavailableError(action, why)` for a state that doesn't offer it, `refusedError(action, why)` for a change the app refused. `failedError(action, why, cause)` reports a step that ran and failed. The sentence around the reason is the catalog's `refusal` group, in the app's language ("orders.markPaid no está disponible: Tu rol solo puede consultar." in Spanish); pass a layer's `labels.refusal` as the last argument to follow labels it overrides. The error also carries the refusal in fields, `error.refusal` (`{ action, code, reason }`, also its `toJSON()`), so code reads it without parsing the message; over the agent bridge only the message travels.
 
 ### 2.6 Constants
 
@@ -900,6 +902,17 @@ type DataLabels = {
   forbiddenPage: string
   /** The heading of a path no screen has. */
   notFoundPage: string
+  /**
+   * The sentence an agent's step or the calling code reads when an action doesn't run. `reason` comes without its
+   * full stop, in the app's language when it comes from a permission rule: "orders.markPaid isn't available: …".
+   */
+  refusal: {
+    unavailable: (action: string, reason: string) => string
+    /** "start was refused." */
+    refused: (action: string) => string
+    /** "update was refused: the record changed since it was read." */
+    refusedBecause: (action: string, reason: string) => string
+  }
   newRows: (count: number, locale?: string) => string
   /** Confirm's yes and alert's button. */
   confirm: string
@@ -1051,6 +1064,19 @@ type DataLabels = {
     label: string
     unsupported: (code: string) => string
     onServer: string
+  }
+  /** The tenant switcher's name, and why a tenant can't be switched to or created. */
+  tenant: {
+    label: string
+    current: (name: string) => string
+    create: string
+    loading: string
+    unknown: (name: string) => string
+    cantSwitch: (name: string) => string
+    cantCreate: string
+    noCreate: string
+    none: string
+    failed: string
   }
   /** Why a resource refuses a use it doesn't offer, as an agent or a disabled control reads it. */
   refusals: {
@@ -1317,21 +1343,39 @@ declare function firstRefusal(...answers: Allowed[]): Allowed
 
 declare function clause(reason: string): string
 
+/** What a refusal says without its sentence, for an agent or code to read without parsing the message. */
+type ActionRefusalDetail = {
+  readonly action: string
+  readonly code: RefusalKind
+  /** Why, without the full stop: the permission rule's reason or the state that doesn't offer it. */
+  readonly reason: string | undefined
+}
+
+/** How a refusal is worded: `DataLabels["refusal"]`. */
+type RefusalWording = DataLabels["refusal"]
+
 /**
  * Thrown when an action called from code or by an agent doesn't run. Its message ends with the `[refused:action]` or
- * `[unavailable:action]` tag that Eskais UI's `parseActionRefusal` reads.
+ * `[unavailable:action]` tag that Eskais UI's `parseActionRefusal` reads; `refusal` holds the same in fields.
  */
 declare class AppActionRefusedError extends Error {
   name: string
   readonly action: string
   readonly kind: RefusalKind
+  /** The sentence without the tag, in the app's language. */
   readonly text: string
-  constructor(action: string, kind: RefusalKind, text: string)
+  readonly reason: string | undefined
+  constructor(action: string, kind: RefusalKind, text: string, reason?: string)
+  get refusal(): ActionRefusalDetail
+  toJSON(): ActionRefusalDetail & {
+    message: string
+  }
 }
 
-declare function unavailableError(action: string, why: string): AppActionRefusedError
+/** `wording` defaults to the package's catalog in the app's language; pass `labels.refusal` to follow a layer's labels. */
+declare function unavailableError(action: string, why: string, wording?: RefusalWording): AppActionRefusedError
 
-declare function refusedError(action: string, why?: string): AppActionRefusedError
+declare function refusedError(action: string, why?: string, wording?: RefusalWording): AppActionRefusedError
 
 declare function failedError(action: string, why: string, cause?: unknown): Error
 
@@ -1797,6 +1841,12 @@ type RestServiceOptions<T, F, Id = unknown, Create = Partial<T>> = {
   /** The server has `POST /x/restore` with `{ ids }`. */
   restore?: boolean
   mapError?: (error: ServiceError) => ServiceError
+  /**
+   * The app's `defineTenant(…)`: every request carries the session's tenant as its `send` says (the `X-Tenant-Id`
+   * header by default, a `{tenant}` placeholder in the base and paths, or a query parameter), and a request without
+   * an active tenant fails as forbidden before it leaves.
+   */
+  tenant?: Pick<AnyTenant, "send"> | undefined
 }
 
 /**
@@ -2576,13 +2626,13 @@ type BetterAuthSessionOptions<User = BetterAuthUser> = {
  */
 declare function betterAuthPermissions(action: string, subject?: PermissionSubject): BetterAuthPermissions | undefined
 
-/** The organization is the active one. */
+/** The tenant is the organization plugin's active organization. */
 declare function betterAuthSession<User = BetterAuthUser>(
   data: BetterAuthSessionData<User> | undefined,
   options?: BetterAuthSessionOptions<User>,
 ): Session<User>
 
-/** `user`, `organization` and `can` read the store's latest data. */
+/** `user`, `tenant` and `can` read the store's latest data. */
 declare function betterAuthStoreSession<User = BetterAuthUser>(
   store: BetterAuthStoreLike<User>,
   options?: BetterAuthSessionOptions<User>,
@@ -2678,17 +2728,16 @@ declare const isIdleTimeout: (value: IdleTimeoutOptions | IdleTimeout) => value 
 declare function createIdleTimeout(options: IdleTimeoutOptions): IdleTimeout
 
 /** `null` for each part the session doesn't have. */
-type SessionScope = readonly [organization: string | null, user: string | null]
+type SessionScope = readonly [tenant: string | null, user: string | null]
+
+/** The session's active tenant: `tenant`, else the deprecated `organization`. */
+declare function tenantOf(session: ScopedSession | undefined): string | undefined
 
 /** The user is read by `id`, `uid`, `sub`, `userId` or `email`, in that order. */
-declare function sessionScope(
-  session:
-    | {
-        user?: Session["user"]
-        organization?: Session["organization"]
-      }
-    | undefined,
-): SessionScope
+declare function sessionScope(session: ScopedSession | undefined): SessionScope
+
+/** The user part of the scope alone, for what belongs to the person across tenants (the tenants they belong to). */
+declare function userScope(session: ScopedSession | undefined): string | null
 
 declare const SessionEndReason: {
   readonly idle: "idle"
@@ -2744,6 +2793,9 @@ type PermissionSubject = {
 
 interface Session<User = unknown> {
   user: User | null
+  /** The active tenant's id (`defineTenant`): it scopes every cached read, draft, saved view and job. */
+  tenant?: string | undefined
+  /** @deprecated Read `tenant`; it holds the same id. */
   organization?: string | undefined
   token?(): Promise<string | undefined>
   can(action: ResourceAction | string, subject?: PermissionSubject): boolean | Refusal
@@ -2752,7 +2804,9 @@ interface Session<User = unknown> {
 
 type SessionOptions<User> = {
   user: User | null
-  organization?: string
+  tenant?: string | undefined
+  /** @deprecated Pass `tenant`. */
+  organization?: string | undefined
   token?: () => Promise<string | undefined>
   /** Allows everything when left out. */
   can?: (action: ResourceAction | string, subject?: PermissionSubject) => boolean | Refusal
@@ -2777,7 +2831,9 @@ type CaslAbilityLike = {
 
 type CaslSessionOptions<User> = {
   user: User | null
-  organization?: string
+  tenant?: string | undefined
+  /** @deprecated Pass `tenant`. */
+  organization?: string | undefined
   token?: () => Promise<string | undefined>
   /** By default the row gets a `__caslSubjectType__`. */
   subject?: (resource: string, row: unknown) => unknown
@@ -2848,8 +2904,9 @@ export const permissions = definePermissions({
     roles: {
       [Role.admin]: { read: true, write: true, approve: true },
       [Role.clerk]: { read: true, write: true },
-      [Role.viewer]: { read: true, write: () => ({ allowed: false, reason: msg("permissions.readOnly") }) },
+      [Role.viewer]: { read: true },
     },
+    otherwise: { [Role.viewer]: () => ({ allowed: false, reason: msg("permissions.readOnly") }) },
     resources: {
       orders: { approve: (context, row?: Order) => row === undefined || row.total <= 5_000 },
     },
@@ -2861,7 +2918,7 @@ const session = permissions.session({ user, claims, locale })
 
 - `uses` maps each built-in use to an operation. `get`, `restore` and `import` follow `list`, `remove` and `create` when they aren't mapped. A use that is itself an operation needs no entry. A use nothing maps (an action's id without `requires`) is refused.
 - A rule is `true`, `false` or a function `(context, row?)` that may return a `Refusal` whose reason is a `msg()`, worded in the session's `locale`. Without a row it answers for the resource as a whole (the New button, a column, a route); with one, for that record.
-- `rules.roles` grant operations by role: any role that grants it passes. `rules.resources` narrow them per resource, so an operation a resource's rule names needs both. Without `rules.roles` and `grants`, roles limit nothing and only the resources' rules count.
+- `rules.roles` grant operations by role: any role that grants it passes. `rules.resources` narrow them per resource, so an operation a resource's rule names needs both. `rules.otherwise` answers, by role, the operations that role's entry doesn't name: above, the viewer refuses `write` and `approve` with its read-only reason rather than the generic `notAllowed`. Without `rules.roles`, `rules.otherwise` and `grants`, roles limit nothing and only the resources' rules count.
 - `grants(claims)` adds operations a server sent in the claims, by resource key, or `GrantScope.everyResource` for all of them.
 - Ownership ("only the author can edit", "its owner or an admin can cancel") is a resource rule over the row and an id in the claims: `bookings: { cancel: (context, row?: Booking) => row === undefined || row.userId === context.claims.id || notYours }`. With a backend that owns the session, the user it reads can be the claims: `roles: (user: User) => user.role` and `permissions.session({ user, claims: user })`, rather than `createSession({ can })` over a hand-written check.
 - `defineAction({ requires: Op.approve })` asks for an operation instead of the action's id. Columns and fields take `requires` too: without it they aren't there, in tables, lists, forms, the record page and agents' exports.
@@ -2919,6 +2976,8 @@ type GrantScope = (typeof GrantScope)[keyof typeof GrantScope]
 type PermissionContext<Claims, Operation extends string> = {
   readonly claims: Claims
   readonly roles: readonly string[]
+  /** The active tenant's id, `undefined` outside one: roles and rules may differ per tenant. */
+  readonly tenant: string | undefined
   readonly operation: Operation
   /** `undefined` for a page or a global action. */
   readonly resource: string | undefined
@@ -2939,6 +2998,11 @@ type OperationRules<Claims, Operation extends string> = {
 /** An operation a resource's rule names needs both a role that grants it and the rule. */
 type PermissionRules<Claims, Operation extends string> = {
   readonly roles?: Readonly<Record<string, OperationRules<Claims, Operation>>>
+  /**
+   * By role, what it answers for an operation its `roles` entry doesn't name, so one reason covers them all:
+   * `{ viewer: readOnly }`. A role without one refuses such an operation with `notAllowed`.
+   */
+  readonly otherwise?: Readonly<Record<string, PermissionRule<Claims, Operation>>>
   readonly resources?: Readonly<Record<string, OperationRules<Claims, Operation>>>
 }
 
@@ -2950,9 +3014,10 @@ type Grants<Operation extends string> = Readonly<Record<string, readonly Operati
 type PermissionsOptions<Ops extends Operations, Claims> = {
   operations: Ops
   uses: PermissionUses<OperationIn<Ops>>
-  roles?: (claims: Claims) => string | readonly string[] | undefined
-  /** Added to what the roles grant. */
-  grants?: (claims: Claims) => Grants<OperationIn<Ops>> | undefined
+  /** `tenant` is the active one, so a person's roles can differ per tenant: `claims.tenants[tenant]?.roles`. */
+  roles?: (claims: Claims, tenant: string | undefined) => string | readonly string[] | undefined
+  /** Added to what the roles grant, in the active tenant. */
+  grants?: (claims: Claims, tenant: string | undefined) => Grants<OperationIn<Ops>> | undefined
   rules?: PermissionRules<Claims, OperationIn<Ops>>
 }
 
@@ -2979,6 +3044,8 @@ type GrantedPermissions<Claims, Operation extends string> = {
 type SessionPayload<User, Claims> = {
   user: User | null
   claims: Claims
+  tenant?: string | undefined
+  /** @deprecated Pass `tenant`. */
   organization?: string | undefined
 }
 
@@ -3004,9 +3071,11 @@ type Permissions<Ops extends Operations, Claims> = {
       claims: Claims
       locale?: Locale | undefined
       notAllowed?: string
+      tenant?: string | undefined
     },
   ): Allowed
-  for(claims: Claims, locale?: Locale): GrantedPermissions<Claims, OperationIn<Ops>>
+  /** In the tenant `tenant`, whose roles `roles` reads. */
+  for(claims: Claims, locale?: Locale, tenant?: string): GrantedPermissions<Claims, OperationIn<Ops>>
   session<User>(options: PermissionSessionOptions<User, Claims>): PermissionSession<User, Claims>
 }
 
@@ -3368,6 +3437,383 @@ declare function useUrlState<Values extends object>(
 
 <!-- /reference -->
 
+### 5.5 Multi-tenancy: `defineTenant`
+
+A tenant is the workspace, organization or account a person acts in. `defineTenant` declares where the active one lives, how services send it, the person's tenants, and how to switch and create them. The session's `tenant` is the first part of `sessionScope`, so every cached read, feed, history, thread, draft (`useDraft`), local saved view (`localViews`), live subscription and job run belongs to one tenant: a switch drops the other tenant's reads before anything paints, cancels its reads in flight, and drops a write or a live event that comes back from it.
+
+```ts
+import { claimTenants, defineTenant, restService, TenantLocation, TenantTransport } from "@eskais/app-sdk"
+
+export const tenants = defineTenant({
+  location: { kind: TenantLocation.path, prefix: "t" },
+  send: { transport: TenantTransport.header, name: "X-Tenant-Id" },
+  ...claimTenants((claims: Claims) => claims.tenants),
+  canSwitch: (tenant) => tenant.role !== undefined || { allowed: false, reason: "you have no role in it" },
+  field: "tenantId",
+})
+
+export const orders = defineResource({ key: "orders", service: restService("/api/orders", { tenant: tenants }) })
+```
+
+- `location` is one of `TenantLocation.path` (`/t/:tenant/…`), `TenantLocation.subdomain` (`acme.example.com`, with its `root`) or `TenantLocation.session` (a cookie, a header or the auth provider's active organization; the URL never names it).
+- `send` is one of `TenantTransport.header` (`X-Tenant-Id` by default), `TenantTransport.path` (a `{tenant}` placeholder in the service's base or paths) or `TenantTransport.query` (`?tenant=`). `restService` and `springService` take the model as `tenant` and fail as forbidden, before anything leaves, without an active tenant.
+- `list` reads the person's tenants, `switch` makes one active where the backend keeps it (required with `TenantLocation.session`), `create` makes one. `member` answers, on the server, whether the session belongs to a tenant; `list` decides it without one. `betterAuthTenants(authClient.organization)` and `claimTenants(read)` fill `list`, `switch`, `create` and `member` from better-auth's organization plugin or a JWT's claims.
+- `definePermissions`' `roles(claims, tenant)` and `grants(claims, tenant)` get the active tenant, and every rule's context carries `tenant`, so roles differ per tenant. `permissions.session({ user, claims, tenant })` builds the session.
+- `useTenant(tenants)` gives the tenants, the active one, `checkSwitch`, `switchTo`, `checkCreate` and `create`; `useTenantInvitations(tenants)` gives `InvitationPanel` the active tenant's invitations. `NavTenantSwitcher` (registry item `nav-tenant-switcher`) renders them, and agents switch through it.
+- On the server, `requestTenant(tenants, { params, request })` reads the request's tenant and `tenantSession(tenants, session, id)` returns the session in it, or `null` when the session doesn't belong to it. `navPage`, `resourcePage` and `resourceHandler` take `tenant`: another tenant's page is `notFound()`, its route a 404, redirects stay in the tenant, and with `field` a route filters reads by it, writes it into creates and refuses to move it. In the browser, `useNextRouter({ base, tenant: tenants })` keeps the path tenant's segment: the screens' paths are inside the tenant, links and navigations stay in it, and a switch changes only the segment. `tenants.safeNextPath(next, { active })` keeps a sign-in's `next` in a tenant the person belongs to.
+
+<!-- reference . tenant -->
+
+```ts
+type BetterAuthOrganization = {
+  id: string
+  name: string
+  slug?: string | null
+  logo?: string | null
+  [key: string]: unknown
+}
+
+/** The organization plugin's client (`authClient.organization`), as far as tenants use it. */
+type BetterAuthOrganizationClientLike = {
+  list(input?: {
+    fetchOptions?: {
+      signal?: AbortSignal
+    }
+  }): Promise<BetterAuthResult<readonly BetterAuthOrganization[]>>
+  setActive(input: { organizationId: string | null }): Promise<BetterAuthResult<unknown>>
+  create?(input: { name: string; slug: string }): Promise<BetterAuthResult<BetterAuthOrganization>>
+}
+
+/**
+ * The organization plugin as a tenant model: its organizations are the user's tenants, `setActive` switches and
+ * `create` creates (with a slug from the name unless given). Spread it into `defineTenant` with the location, which
+ * for the plugin's active organization is `TenantLocation.session`.
+ */
+declare function betterAuthTenants(organization: BetterAuthOrganizationClientLike): {
+  list: TenantOptions["list"]
+  switch: NonNullable<TenantOptions["switch"]>
+  create?: TenantOptions["create"]
+}
+
+/**
+ * Tenants from the session's claims (`permissions.session({ claims })`, a JWT's payload): `list` and `member` read
+ * them, so a server checks membership without a request. Pair it with `definePermissions`' `roles(claims, tenant)`
+ * for the roles each tenant gives.
+ */
+declare function claimTenants<Claims, T extends TenantRecord = TenantRecord>(
+  read: (claims: Claims) => readonly T[] | undefined,
+): {
+  list: TenantOptions<T>["list"]
+  member: NonNullable<TenantOptions<T>["member"]>
+}
+
+/**
+ * Where the active tenant lives: `path`, a segment (`/t/acme/orders`); `subdomain`, the host's first label
+ * (`acme.example.com`); `session`, only the session (a cookie, a header, the auth provider's active organization),
+ * which the URL never names.
+ */
+declare const TenantLocation: {
+  readonly path: "path"
+  readonly subdomain: "subdomain"
+  readonly session: "in-session"
+}
+type TenantLocation = (typeof TenantLocation)[keyof typeof TenantLocation]
+
+/**
+ * How a service tells the backend which tenant a request is for: `header`, `X-Tenant-Id` by default; `path`, a
+ * `{tenant}` placeholder in the service's base or paths (`/api/t/{tenant}/orders`); `query`, a `tenant` parameter.
+ */
+declare const TenantTransport: {
+  readonly header: "header"
+  readonly path: "path"
+  readonly query: "query"
+}
+type TenantTransport = (typeof TenantTransport)[keyof typeof TenantTransport]
+
+/**
+ * Where a switch lands: `home`, the tenant's `home`, since the page shown may be a record the other tenant doesn't
+ * have; `samePage`, the same page in the other tenant without its query or hash, which name the other tenant's rows.
+ */
+declare const TenantLanding: {
+  readonly home: "home"
+  readonly samePage: "same-page"
+}
+type TenantLanding = (typeof TenantLanding)[keyof typeof TenantLanding]
+
+type TenantPlace =
+  | {
+      readonly kind: typeof TenantLocation.path
+      /** The segment before the tenant's: `t` by default, `""` for `/acme/orders`. */
+      readonly prefix?: string | undefined
+    }
+  | {
+      readonly kind: typeof TenantLocation.subdomain
+      /** The domain under which each tenant has its label: `example.com`. */
+      readonly root: string
+      /** Labels that are never a tenant. Default `www`. */
+      readonly reserved?: readonly string[] | undefined
+    }
+  | {
+      readonly kind: typeof TenantLocation.session
+      /** A cookie a server reads it from, when the session doesn't carry it. */
+      readonly cookie?: string | undefined
+      /** A header a server reads it from, when the session doesn't carry it. */
+      readonly header?: string | undefined
+    }
+
+type TenantSend =
+  | {
+      readonly transport: typeof TenantTransport.header
+      readonly name?: string | undefined
+    }
+  | {
+      readonly transport: typeof TenantTransport.path
+      readonly placeholder?: string | undefined
+    }
+  | {
+      readonly transport: typeof TenantTransport.query
+      readonly name?: string | undefined
+    }
+
+/** One of the user's tenants. */
+type TenantRecord = {
+  readonly id: string
+  readonly name: string
+  /** The user's role in it, as the switcher shows it. */
+  readonly role?: string | undefined
+  /** An image for the switcher; the initials show without it. */
+  readonly logo?: string | undefined
+}
+
+type TenantInput = {
+  name: string
+  slug?: string | undefined
+}
+
+type TenantAnswer = boolean | Refusal | TextRefusal
+
+/** A pending invitation to the active tenant, as `InvitationPanel` lists it. */
+type TenantInvitation = {
+  id: string
+  role?: string
+  createdBy: string
+  expiresAt: string | number | Date
+  invitee?: string
+}
+
+type TenantInvitationLink = {
+  id: string
+  url: string
+  expiresAt: string | number | Date
+}
+
+type TenantInvitations<Values = undefined> = {
+  list(tenant: string, context: CallContext): Promise<readonly TenantInvitation[]>
+  create(
+    tenant: string,
+    request: {
+      role: string | undefined
+      values: Values
+    },
+    context: CallContext,
+  ): Promise<TenantInvitationLink>
+  revoke(tenant: string, id: string, context: CallContext): Promise<void>
+}
+
+type TenantOptions<T extends TenantRecord = TenantRecord, Values = undefined> = {
+  /** Names the tenant model's queries: `tenant` by default. */
+  id?: string | undefined
+  location: TenantPlace
+  /** Default the `X-Tenant-Id` header. */
+  send?: TenantSend | undefined
+  /** The tenants the session's user belongs to. */
+  list(context: CallContext): Promise<readonly T[]>
+  /**
+   * Makes `id` the active tenant where the backend keeps it (better-auth's `organization.setActive`). Required with
+   * `TenantLocation.session`; with a path or a subdomain the URL switches it, and this runs before the navigation.
+   */
+  switch?: ((id: string, context: CallContext) => Promise<void>) | undefined
+  /** Creates a tenant for the user; without it the app creates none. */
+  create?: ((input: TenantInput, context: CallContext) => Promise<T>) | undefined
+  /**
+   * Whether the session may act in tenant `id`, on the server, before anything reads it: a JWT's tenant claims, a
+   * membership table. Default: `list` holds it.
+   */
+  member?:
+    | ((
+        id: string,
+        context: {
+          session: Session | undefined
+          signal?: AbortSignal | undefined
+        },
+      ) => boolean | Promise<boolean>)
+    | undefined
+  /** Whether the session may switch to `tenant`; a refusal's reason reaches the agent. */
+  canSwitch?: ((tenant: T, session: Session | undefined) => TenantAnswer) | undefined
+  canCreate?: ((session: Session | undefined) => TenantAnswer) | undefined
+  /** The rows' tenant field: `resourceHandler` filters reads by it, writes it into creates and refuses to move it. */
+  field?: string | undefined
+  /** Default `TenantLanding.home`. */
+  landing?: TenantLanding | undefined
+  /** The path inside a tenant that a switch lands on: `/` by default. */
+  home?: string | undefined
+  /** The active tenant's invitations, for `useTenantInvitations` and `InvitationPanel`. */
+  invitations?: TenantInvitations<Values> | undefined
+}
+
+type TenantRequest = {
+  url: string
+  headers: Headers
+}
+
+type Tenant<T extends TenantRecord = TenantRecord, Values = undefined> = {
+  readonly id: string
+  readonly options: TenantOptions<T, Values>
+  readonly location: TenantPlace
+  readonly send: TenantSend
+  /** The tenant a URL names: its path segment or its subdomain; `undefined` with `TenantLocation.session`. */
+  fromUrl(url: string | URL): string | undefined
+  /** The tenant a request is for: from its URL, or the location's cookie or header. */
+  fromRequest(request: TenantRequest): string | undefined
+  /** `path` without its tenant segment; unchanged unless the location is a path. */
+  within(path: string): string
+  /**
+   * `path`, a path inside a tenant, in tenant `id`: `/t/id/path` for a path location, an absolute URL on `id`'s subdomain
+   * (with `from`'s protocol and port) for a subdomain one, `path` itself otherwise.
+   */
+  href(path: string, id: string, from?: string | URL): string
+  /** Where a switch from `current` (a path, with its query and hash) to `id` lands. */
+  landing(current: string, id: string, from?: string | URL): string
+  /**
+   * `safeNextPath`, and a path that names a tenant other than `active` that `allowed` doesn't accept lands on
+   * `active`'s home: a sign-in link can't drop someone into another tenant's page.
+   */
+  safeNextPath(
+    raw: unknown,
+    options: {
+      active: string | undefined
+      allowed?: (id: string) => boolean
+      fallback?: string
+    },
+  ): string
+  /** Whether the session may act in tenant `id`: `member`, else `list` holds it. */
+  isMember(
+    id: string,
+    context: {
+      session: Session | undefined
+      signal?: AbortSignal | undefined
+    },
+  ): Promise<boolean>
+  /** Refuses an unknown tenant or one `canSwitch` refuses; the active one is allowed. */
+  checkSwitch(
+    id: unknown,
+    context: {
+      session: Session | undefined
+      tenants: readonly T[] | undefined
+      locale?: Locale | undefined
+    },
+  ): Allowed
+  checkCreate(context: { session: Session | undefined; locale?: Locale | undefined }): Allowed
+}
+
+/** A tenant id that can stand in a URL segment or a host label. */
+declare function isTenantId(value: unknown): value is string
+
+/**
+ * A tenant model: where the active tenant lives (a path segment, a subdomain or the session alone), how services
+ * send it, the user's tenants, and how to switch and create them. The session's `tenant` scopes every cached read,
+ * draft, saved view and job, so a switch never shows another tenant's rows.
+ */
+declare function defineTenant<T extends TenantRecord = TenantRecord, Values = undefined>(
+  options: TenantOptions<T, Values>,
+): Tenant<T, Values>
+
+/** A view of `session` in tenant `id`, so its cache scope and what its services send follow the URL's tenant. */
+declare function withTenant<S extends Session>(session: S, id: string | undefined): S
+
+/** A view of `session` that keeps its current tenant when a live session (a store's getters) switches. */
+declare function pinTenant<S extends Session>(session: S): S
+
+/** `key` in the session's tenant, for a store that outlives a switch: `draft@acme`. */
+declare function tenantKey(key: string, session: Parameters<typeof tenantOf>[0]): string
+
+type AnyTenant = Tenant<any, any>
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-tenant -->
+
+```ts
+/** The tenants a user belongs to stay cached across a switch: they're the person's, not the tenant's. */
+declare function tenantsKey(
+  tenant: {
+    id: string
+  },
+  user: string | null,
+): readonly unknown[]
+
+type TenantState<T extends TenantRecord> = {
+  /** The session's active tenant. */
+  activeId: string | undefined
+  active: T | undefined
+  /** `undefined` until the list loads. */
+  tenants: readonly T[] | undefined
+  isLoading: boolean
+  error: ServiceError | undefined
+  refetch: () => void
+  /** Refuses an unknown tenant, one `canSwitch` refuses, or any while the list loads; the active one is allowed. */
+  checkSwitch: (id: unknown) => Allowed
+  /**
+   * Stops every read in flight, runs the tenant's `switch` and lands on the tenant's page: the `DataLayer` drops the
+   * other tenant's reads before anything shows. Resolves to the refusal when `checkSwitch` refuses.
+   */
+  switchTo: (id: string) => Promise<Allowed>
+  checkCreate: () => Allowed
+  /** Rejects when `checkCreate` refuses; `{ switch: true }` switches to the new tenant. */
+  create: (
+    input: TenantInput,
+    options?: {
+      switch?: boolean
+    },
+  ) => Promise<T>
+}
+
+/**
+ * The user's tenants (cached per user, across switches), the active one, and switching and creating them, with the
+ * checks agents and controls read.
+ */
+declare function useTenant<T extends TenantRecord, Values>(tenant: Tenant<T, Values>): TenantState<T>
+
+/** A read's state, as `DataState` and `InvitationPanel` take it. */
+declare const ReadStatus: {
+  readonly pending: "pending"
+  readonly error: "error"
+  readonly success: "success"
+}
+type ReadStatus = (typeof ReadStatus)[keyof typeof ReadStatus]
+
+type TenantInvitationsState<Values> = {
+  invitations: readonly TenantInvitation[]
+  /** For `InvitationPanel`'s `status`. */
+  status: ReadStatus
+  error: unknown
+  onRetry: () => void
+  onCreate: (request: { role: string | undefined; values: Values }) => Promise<TenantInvitationLink>
+  onRevoke: (id: string) => Promise<void>
+}
+
+/**
+ * The active tenant's invitations from the tenant's `invitations`, keyed by the session's scope, as `InvitationPanel`
+ * takes them: `<InvitationPanel {...useTenantInvitations(tenant)} aria-label="Invitations" text={…} />`.
+ */
+declare function useTenantInvitations<T extends TenantRecord, Values>(
+  tenant: Tenant<T, Values>,
+): TenantInvitationsState<Values>
+```
+
+<!-- /reference -->
+
 ## 6. Routers and navigation
 
 ### 6.1 Routers
@@ -3661,6 +4107,11 @@ interface RouterAdapter {
   href(to: string): string
   /** Asks before leaving while `when()` holds; `ask` resolves to true to leave. */
   block?(when: () => boolean, ask: () => Promise<boolean>): () => void
+  /**
+   * Set by a router that keeps a path tenant's segment itself (`useNextRouter({ tenant })`), whose paths are inside
+   * the tenant: goes where a switch to tenant `id` lands, the tenant's `landing`. `useTenant` switches through it.
+   */
+  switchTenant?: ((id: string) => void) | undefined
 }
 
 declare function splitPath(path: string): RouterLocation
@@ -3814,7 +4265,7 @@ cancelOrder.in(english).label // an override: one call in another language, an E
 
 ### 7.1 Catalogs and `defineLocale`
 
-`@eskais/app-sdk/locales/en.json` and `es.json` are ICU MessageFormat catalogs of every generic text: the `DataLabels`, the controls the blocks render (`controls.*`) and the schema issues (`issues.*`), with plurals and a `select` on the resource's gender.
+`@eskais/app-sdk/locales/en.json`, `es.json`, `fr.json`, `de.json` and `pt.json` are ICU MessageFormat catalogs of every generic text: the `DataLabels`, the controls the blocks render (`controls.*`) and the schema issues (`issues.*`), with plurals and a `select` on the resource's gender.
 
 ```json
 {
@@ -3840,7 +4291,8 @@ export const locale = defineLocale("es", { base: es, messages: mine, timeZone: "
 - `defineLocale.strict(code, { resources, messages, base })` requires every key by type: each generic message, and each resource's name, fields and enum values.
 - A key no catalog has translates to the key itself; `lookup` returns `undefined` instead.
 - The formatter (`formatMessage`) does arguments, `number` (`integer`, `percent`), `date` and `time`, `plural` (with `offset:`), `selectordinal` and `select`, with ICU quoting.
-- `{one}` and `{other}` are a resource's name in lower case, `{One}` and `{Other}` as written; `gender` is the resource's (`Gender.feminine`).
+- `{one}` and `{other}` are a resource's name in lower case, `{One}` and `{Other}` as written; `gender` is the resource's (`Gender.feminine`). The German catalog uses `{One}` and `{Other}`, since German capitalizes nouns, and has a neuter (`Gender.neuter`); Spanish, French and Portuguese have a feminine and use the masculine for any other gender.
+- `pt.json` is European Portuguese. Its plurals and dates follow the code you give it: `defineLocale("pt-PT", { base: pt })` formats dates as in Portugal, while `"pt"` alone formats them as in Brazil.
 
 ### 7.2 Resource texts and `msg`
 
@@ -3859,6 +4311,17 @@ A resource's key and field names are its message keys, under `resources.<key>`:
 | `submit.create`, `submit.edit`   | the form's submit button: "Create project", "Save changes"                        |
 | `success.create`, `success.edit` | the sentence after a save, with `{title}` and the record's plain fields           |
 | `errors.<field>.<code>`          | a backend code worded for that field, with `{field}` and the error's `params`     |
+
+A column, field or filter label falls back from `resources.<key>.fields.<field>` to the schema's title, then to the shared `fields.<field>`, then to the key. The shipped catalogs word the fields most resources have (`name`, `email`, `status`, `createdAt`, `updatedAt`, `country`…; `stdField` lists them), so a resource words only the fields whose word differs, and an app words its own shared fields once at the top level (`fields: { sku: "SKU" }`).
+
+The words for common actions and answers are shipped too: `std` names their keys (`std.save`, `std.cancel`, `std.edit`, `std.remove`, `std.open`, `std.back`, `std.retry`, `std.close`, `std.confirm`…), for `msg(std.save)` in a definition and `t(std.cancel)` in a component. Never add a key of your own for one of them. Where a state reads differently from the action in some language, `stdState` has it: `std.open` is "Abrir", `stdState.open` is "Abierto".
+
+```ts
+import { defineAction, msg, std, stdField } from "@eskais/app-sdk"
+
+export const exportOrders = defineAction<Order>({ id: "orders.export", label: msg(std.export), run: startExport })
+export const statusLabel = msg(stdField.status)
+```
 
 Any generic text of the catalog under `resources.<key>` words it for that resource's blocks, with the same values. When a block's sentence isn't the one the app needs, set it there rather than writing the screen by hand:
 
@@ -4360,6 +4823,10 @@ type Messages = Words<Omit<DataLabels, "issues" | "errors">> & {
 type ResourceMessages = DeepPartial<Omit<Messages, keyof ResourceOwnMessages>> & ResourceOwnMessages
 
 type MessagesInput = DeepPartial<Messages> & {
+  /** A field's word for every resource that doesn't word it under `resources.<key>.fields` (`stdField`). */
+  readonly fields?: Readonly<Record<string, string>>
+  /** A state's word where it differs from the action's (`stdState`). */
+  readonly states?: Readonly<Record<string, string>>
   readonly resources?: Readonly<Record<string, ResourceMessages>>
   readonly [key: string]: unknown
 }
@@ -4430,6 +4897,86 @@ type RichPart =
 declare function richParts(text: string, tags: readonly string[]): RichPart[]
 
 declare function plainText(parts: readonly RichPart[]): string
+
+/**
+ * The shipped catalog's words for common actions and answers, by meaning: `msg(std.save)`, `t(std.cancel)`. Every
+ * shipped locale has them, so an app reuses these keys instead of adding its own "Save" or "Cancel".
+ */
+declare const std: Readonly<{
+  save: "save"
+  cancel: "cancel"
+  edit: "edit"
+  remove: "remove"
+  delete: "remove"
+  restore: "restore"
+  undo: "undo"
+  open: "open"
+  close: "close"
+  back: "back"
+  next: "next"
+  retry: "retry"
+  confirm: "confirm"
+  ok: "ok"
+  stop: "stop"
+  discard: "discard"
+  yes: "yes"
+  no: "no"
+  loading: "loading"
+  notSet: "notSet"
+  actions: "actions"
+  columns: "columns"
+  export: "exportFile"
+  import: "importFile"
+  loadMore: "loadMore"
+  clearSelection: "clearSelection"
+  signIn: "session.signIn"
+  signOut: "session.signOut"
+}>
+
+type StdKey = (typeof std)[keyof typeof std]
+
+/**
+ * The shipped catalog's words for fields most resources have, under `fields.<field>`. A resource's column, field and
+ * filter take `resources.<key>.fields.<field>`, then its schema's title, then this, so a resource sets only the
+ * fields whose word differs.
+ */
+declare const stdField: Readonly<{
+  name: "fields.name"
+  title: "fields.title"
+  description: "fields.description"
+  email: "fields.email"
+  phone: "fields.phone"
+  address: "fields.address"
+  city: "fields.city"
+  country: "fields.country"
+  status: "fields.status"
+  type: "fields.type"
+  category: "fields.category"
+  tags: "fields.tags"
+  notes: "fields.notes"
+  owner: "fields.owner"
+  code: "fields.code"
+  date: "fields.date"
+  amount: "fields.amount"
+  price: "fields.price"
+  quantity: "fields.quantity"
+  total: "fields.total"
+  currency: "fields.currency"
+  createdAt: "fields.createdAt"
+  createdBy: "fields.createdBy"
+  updatedAt: "fields.updatedAt"
+  updatedBy: "fields.updatedBy"
+}>
+
+type StdFieldKey = (typeof stdField)[keyof typeof stdField]
+
+/** A state whose word differs from the action's in some language: "Open" is `std.open` (Abrir) or this (Abierto). */
+declare const stdState: Readonly<{
+  open: "states.open"
+  closed: "states.closed"
+}>
+
+type StdStateKey = (typeof stdState)[keyof typeof stdState]
 ```
 
 <!-- /reference -->
@@ -4536,6 +5083,34 @@ declare function useText(): (key: string | MessageRef, values?: MessageValues) =
 ```
 
 <!-- /reference -->
+
+### 7.8 Checking the catalogs: `app-sdk i18n check`
+
+`npx app-sdk i18n check` reads the app's catalogs (one `<code>.json` per language in every `messages/`, `locales/` or `i18n/` folder of the project, or the `--messages` folders) and the literal `msg("…")` and `t("…")` keys of its sources (`--src`, the project by default, without tests). It is deterministic and offline, for CI. Errors exit with 1:
+
+| Code              | Means                                                                                    |
+| ----------------- | ---------------------------------------------------------------------------------------- |
+| `missing`         | a key the default language (`--default`, `en` when there is one) has and another lacks   |
+| `orphan`          | a key another language has and the default lacks (`gender` may be in some languages)     |
+| `unknown-key`     | a key the code uses that no catalog has, the shipped ones included                       |
+| `syntax`          | a message that isn't valid ICU MessageFormat                                             |
+| `placeholders`    | a message whose arguments differ from the default language's                             |
+| `invalid-catalog` | a file that isn't JSON, or a value that isn't a message or a group of them               |
+| `long-action`     | with `--max-action-words <n>`, a `resources.<key>.actions.*` or `.submit.*` label longer |
+
+Warnings exit with 0, or 1 with `--strict`:
+
+| Code                 | Means                                                                                                                      |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `standard-duplicate` | a key of the app whose words are, in every language, the package's for a `std`, `stdField` or `stdState` key: use that key |
+| `repeated`           | a short text (three words or fewer) worded the same in every language under two or more namespaces: keep one key for it    |
+
+```sh
+npx app-sdk i18n check
+npx app-sdk i18n check --messages src/messages --src src --max-action-words 3 --strict --json
+```
+
+`--json` prints `{ ok, errors, warnings, keysInCode, catalogs, problems }`, each problem with its `severity`, `code`, `message`, `key` (or `keys`), `locale`, `file`, `line` and `suggestion`.
 
 ## 8. Resources and relations
 
@@ -5058,7 +5633,7 @@ type OptionDef = {
 type ColumnDef<T, Key extends string = Path<T> | (string & {})> = {
   /** Through relations too (`"customer.country.name"`); `defineResource` checks it. */
   key: Key
-  /** Default `resources.<key>.fields.<column>` in the locale, the schema's title, or the key. */
+  /** Default `resources.<key>.fields.<column>` in the locale, the schema's title, the shared `fields.<column>`, or the key. */
   label?: Text
   as?: ColumnKind
   tones?: Partial<Record<string, ToneName>>
@@ -5089,7 +5664,7 @@ type ColumnDef<T, Key extends string = Path<T> | (string & {})> = {
 
 type FieldDef<T> = {
   key: Path<T> | (string & {})
-  /** Default `resources.<key>.fields.<field>` in the locale, the schema's title, or the key. */
+  /** Default `resources.<key>.fields.<field>` in the locale, the schema's title, the shared `fields.<field>`, or the key. */
   label?: Text
   /** Default `resources.<key>.descriptions.<field>` in the locale, or the schema's description. */
   description?: Text
@@ -7596,6 +8171,15 @@ type ViewSnapshot<F> = {
   views: readonly SavedView<F>[]
 }
 
+/** Where `View.url` points: the list's path by default, through the router's `href` for a hash router's `#/orders?…`. */
+type ViewUrlOptions = {
+  /** Default `resource.paths.list()`. */
+  path?: string | undefined
+  /** Other params to keep, as the URL has them now: `?tab=x`. */
+  search?: string | undefined
+  router?: RouterAdapter | undefined
+}
+
 /** A saved view's run, with whether it's shared and the default. */
 type SaveViewOptions = RunOptions & {
   shared?: boolean | undefined
@@ -7629,6 +8213,12 @@ type View<T, F, Id = unknown> = {
   filter(): Partial<F>
   query(): Query<Partial<F>>
   checkFilter(key: string): Allowed
+  /**
+   * The address of the list in `state`, over the initial state rather than the current one: the path and the query the
+   * view writes to the URL, with the same codec and prefix, so opening it shows that filter, sort and page. An unknown
+   * filter or scope, or a page below 1, throws the tagged refusal.
+   */
+  url(state?: Partial<ViewState<F>>, options?: ViewUrlOptions): string
   checkPage(page: number, pageCount?: number): Allowed
   checkScope(id: string | undefined): Allowed
   readonly selection: {
@@ -9215,6 +9805,7 @@ declare function applyLiveEvents<T, Id, F>(
   client: QueryClient,
   resource: Resource<T, Id, F>,
   events: readonly LiveEvent<T, Id>[],
+  from?: SessionScope,
 ): Set<string>
 ```
 
@@ -9346,6 +9937,8 @@ type JobRun<R = unknown> = {
   download: string | undefined
   error: AppError | undefined
   startedAt: number
+  /** The tenant it was started in: only that tenant's session sees, resumes and cancels it. */
+  tenant: string | undefined
 }
 
 type JobRunOptions = {
@@ -9362,7 +9955,7 @@ type Job<I = void, R = unknown> = {
   label(locale?: Locale): string
   /** Resolves once the server gave its id; the run is followed until it ends. */
   start(input: I, options?: JobRunOptions): Promise<JobRun<R>>
-  /** Follows the runs a reload left in `store`. Later calls do nothing. */
+  /** Follows the runs a reload left in `store` for the session's tenant. Later calls for that tenant do nothing. */
   resume(options?: JobRunOptions): void
   /** Refuses a run that isn't followed, has ended, or a job without `cancel`; `notAllowed` words it. */
   checkCancel(
@@ -9413,7 +10006,10 @@ type JobsOptions = {
   onSettled?: ((run: JobRun, job: AnyJob) => void) | undefined
 }
 
-/** Oldest first. A run that ends refreshes the job's `invalidates`. Empty on the server and while hydrating. */
+/**
+ * Oldest first, the session's tenant's runs only. A run that ends refreshes the job's `invalidates`. Empty on the
+ * server and while hydrating.
+ */
 declare function useJobs(jobs: readonly AnyJob[], options?: JobsOptions): readonly JobRun[]
 
 type JobHandle<I, R> = {
@@ -11729,9 +12325,13 @@ declare function writeRow<T, Id, F>(
   {
     own,
     scope,
+    from,
   }?: {
     own?: boolean
+    /** Also caches the row as this scope's copy of its record. */
     scope?: SessionScope | undefined
+    /** The scope the row was read in (`scope` by default): dropped once the `DataLayer` reads in another. */
+    from?: SessionScope | undefined
   },
 ): void
 
@@ -12090,6 +12690,7 @@ export function AdminProviders({ payload, children }: { payload: SessionPayload<
 - The location comes from `usePathname` and `useSearchParams`, so the server render and the first client render read the same one.
 - A new path goes through `useRouter().push` or `replace`. A change of the query alone (a view's filter, sort or page) goes through the History API, which Next keeps in step with its hooks, without a server round trip.
 - `block` guards only the navigations that go through the adapter (a Next `<Link>` doesn't), plus `beforeunload`.
+- With a path tenant, give it the tenant model: `useNextRouter({ base: "/app", tenant: tenants })`. It reads the tenant from the pathname (`/app/t/acme/orders`), so its paths are inside the tenant (`/orders`): nav links, breadcrumbs, `view.url` and every navigation keep `/app/t/acme`, and `useTenant`'s switch changes only the segment, landing on the tenant's `home` or the same page as `landing` says. A path outside any tenant (`/app/sign-in`) is only below the base. A subdomain or in-session tenant changes nothing.
 - Render it in a dynamic layout (one that reads cookies, headers or `connection()`), not under a `<Suspense>` above the page: a stream that starts before the page's `notFound()` answers 200 instead of 404.
 
 ### 16.2 Pages: `navPage` and `resourcePage`
@@ -12137,7 +12738,7 @@ Each page, a server component:
 - `services`, by resource key, are the services that answer on the server (your backend, called directly); each resource's own service otherwise. `view` must match the client screen's, so both ask for the same page.
 - `generateMetadata` shares the page's fetch: the title is the resource's label, "New …", the record's title or "Edit …", or what `title(screen, row)` returns.
 - `locale` takes a `Locale` or a function read once per request; `labels` is deprecated in its favour.
-- `base` is the mount path, as given to `useNextRouter`.
+- `base` is the mount path, as given to `useNextRouter`. With a path tenant the tenant's segment comes after it: `app/app/t/[tenant]/[[...path]]/page.tsx` with `base: "/app"` redirects to `/app/t/acme/orders`.
 
 ### 16.3 Route handlers: `resourceHandler`
 
@@ -12242,9 +12843,18 @@ type NextAppRouter = {
   ): void
 }
 
+/** The tenant model's parts the router reads. */
+type NextRouterTenant = Pick<Tenant, "location" | "fromUrl" | "within" | "href" | "landing">
+
 type NextRouterOptions = {
   /** Where the app is mounted: `/admin` for `app/admin/[[...path]]`. */
   base?: string
+  /**
+   * The app's `defineTenant(…)`. With `TenantLocation.path` the router reads the tenant from the pathname
+   * (`/admin/t/acme/orders`): its paths are inside the tenant (`/orders`), its links and navigations keep the segment,
+   * and a switch changes only the segment. Other locations leave the router as it is without one.
+   */
+  tenant?: NextRouterTenant | undefined
 }
 
 /**
@@ -12399,7 +13009,16 @@ type ResourceHandler = {
 type ResourceHandlerOptions = {
   /** The resource's own by default. */
   service?: AnyService
-  session?: () => Session | undefined | Promise<Session | undefined>
+  /** With `tenant`, it gets the tenant the request names, for a session whose roles follow it. */
+  session?: (context: { tenant: string | undefined }) => Session | undefined | Promise<Session | undefined>
+  /**
+   * The app's `defineTenant(…)`: the request's tenant (its `[tenant]` param or URL segment, its subdomain, or the
+   * session's) must be one the session belongs to, else it answers 404; the services get the session in that tenant,
+   * and with the tenant's `field` every read is filtered by it, every create carries it and no update moves it.
+   */
+  tenant?: AnyTenant
+  /** The route param that holds the tenant with a path location: `tenant` by default. */
+  tenantParam?: string
   /** A request without a signed-in `session` answers 401 `unauthorized`, which signs the browser out. */
   requireSignIn?: boolean
   /**
@@ -12525,8 +13144,15 @@ type NextMetadata = {
 
 type NextPageOptions = {
   render: (screen: NextScreen) => ReactNode
-  /** Services get it in their `CallContext`. */
-  session?: () => Session | undefined | Promise<Session | undefined>
+  /** Services get it in their `CallContext`. With `tenant`, it gets the tenant the request names. */
+  session?: (context: { tenant: string | undefined }) => Session | undefined | Promise<Session | undefined>
+  /**
+   * The app's `defineTenant(…)`: the page's tenant (its `[tenant]` param, its subdomain or the session's) must be one
+   * the session belongs to, else `notFound()`; the prefetch reads in that tenant, and redirects stay in it.
+   */
+  tenant?: AnyTenant
+  /** The route param that holds the tenant with a path location: `tenant` by default. */
+  tenantParam?: string
   /** A request without a signed-in `session` redirects here, with `next` set to the page asked for. */
   signIn?: string
   /** By resource key; the resources' own otherwise. */
@@ -12573,6 +13199,8 @@ type PrefetchOptions = {
   search?: string
   /** Must match the client screen's, so both ask for the same page. */
   view?: ViewOptions<unknown> | undefined
+  /** With the tenant's `field`, a row of another tenant the service returned is kept out, as a row rule's would be. */
+  tenant?: AnyTenant | undefined
 }
 
 type PrefetchResult = {
@@ -12657,10 +13285,42 @@ type CookieSettings = (
 /** Reads the request's cookies, by settings id; settings stored elsewhere than cookies read as their defaults. */
 declare function readSettings(...settings: readonly CookieSettings[]): Promise<Record<string, unknown>>
 
+type RequestTenantOptions = {
+  /** The route's params: with a path location the tenant is the `param` segment (`app/t/[tenant]/…`). */
+  params?: RouteParams | undefined
+  /** `tenant` by default. */
+  param?: string | undefined
+  /** A route handler's request; a server component reads the request's headers. */
+  request?: Request | undefined
+  /** With `TenantLocation.session`, the session whose tenant it is. */
+  session?: Session | undefined
+}
+
+/**
+ * The tenant a server render or route is for: the route's `[tenant]` param (or the URL's segment) with a path
+ * location, the host's label with a subdomain one, and the session's (else the location's cookie or header) with
+ * `TenantLocation.session`. `undefined` when it names none or an id that can't be one.
+ */
+declare function requestTenant(tenant: AnyTenant, options?: RequestTenantOptions): Promise<string | undefined>
+
+/**
+ * `session` in tenant `id` once the tenant's `member` (else its `list`) says the session belongs to it; `null` when
+ * it doesn't, which a page answers with `notFound()` and a route with a 404, so another tenant's existence stays
+ * unknown. Without an id the session is returned as it is.
+ */
+declare function tenantSession<S extends Session>(
+  tenant: AnyTenant,
+  session: S | undefined,
+  id: string | undefined,
+  signal?: AbortSignal,
+): Promise<S | undefined | null>
+
 /** JSON, so a server component can pass it down. */
 type SessionPayload<User, Claims> = {
   user: User | null
   claims: Claims
+  tenant?: string | undefined
+  /** @deprecated Pass `tenant`. */
   organization?: string | undefined
 }
 
@@ -13072,6 +13732,289 @@ export function AdminScreen() {
 7. **Export in the browser up to a limit.** A browser export reads the current query's pages up to the resource's `exportLimit` (10 000 rows), with progress and cancel, and writes exactly the visible columns. Above that, `service.export` (or a job) runs it on the server, where `ResourceAction.export` can be permitted apart from `list`.
 8. **Errors classify by reason, never by message.** Every failure maps to an `ErrorReason`, the catalog words it, and writes never retry unless declared idempotent or keyed ([Errors and retries](#4-errors-and-retries)).
 9. **Every text comes from a catalog**, in ICU MessageFormat, with a strict variant that requires every key by type ([Languages and formatting](#7-languages-and-formatting)).
+
+## 20. Testing what an agent may do
+
+`@eskais/app-sdk/testing` runs an agent's steps against your app and asserts what happened: a step an agent may take runs, one it may not is refused with the reason you expect, and a destructive one waits for a person. It drives the bridge your app already has (`createAgent()` from `@ui-sdk/react/agent`), in Vitest with Testing Library, or in a Playwright page. Every helper throws an `AgentExpectationError` when its expectation fails, which both runners report as a failed test, and imports neither: Vitest and Playwright are optional peer dependencies.
+
+| Helper                                                     | What it does                                                                                                                                                      |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `expectAgentAllowed(agent, steps)`                         | Runs the steps and throws unless every one ran. Resolves with the bridge's result, whose `values` say what changed.                                               |
+| `expectAgentRefused(agent, steps, match?)`                 | Throws unless a step is refused; `match` checks its `action`, its `code` and words of its `reason`. A step that fails for another reason doesn't count.           |
+| `expectAgentNeedsApproval(agent, steps, options?)`         | Throws unless the steps fail without a person's yes, asking to confirm `options.confirm`; with `options.gate`, they must then run once the person approves.       |
+| `agentApprovalGate()`                                      | The `allow` of a person who says no until `approve()`: pass `gate.allow` to the test's `createAgent`. `gate.asked` lists every `data-agent-confirm` it was asked. |
+| `readAgentSnapshot(agent)`, `findAgentEntry(agent, label)` | The components the agent sees, without the closing `more` entry and those that left the page, or the one with a label.                                            |
+| `expectAgentCanSee(agent, labels)`                         | Throws unless every component has a name and each label is among them: the agent test of the UI SDK skill.                                                        |
+| `runAgentSteps(agent, steps)`                              | Runs the steps and resolves with the bridge's result, whatever it is.                                                                                             |
+| `agentRefusalOf(failure)`                                  | Reads a refusal from a failed step's `error`: `{ kind, action, code, reason, message }`, or `null` when it isn't one.                                             |
+| `pageAgent(page, options?)`, `provideModelContext(page)`   | The app's agent in a Playwright page, through its WebMCP tools or a global; a stand-in `document.modelContext` for a browser without WebMCP.                      |
+
+A refusal's `kind` (`AgentRefusalKind`) says who refused: the app (`refused`), the component's state (`unavailable`), the bridge's `allow` (`disallowed`), the bridge for want of a person (`needsPerson`) or the person (`declined`). `match.code` takes a structured refusal's code, or the kind where a refusal has none, and `match.reason` matches words of the reason, or a pattern, whatever language prefixes it: the same assertion keeps passing once refusals carry codes and localized messages.
+
+### 20.1 Vitest and Testing Library
+
+```tsx
+import { render } from "@testing-library/react"
+import { createAgent } from "@ui-sdk/react/agent"
+import {
+  agentApprovalGate,
+  AgentRefusalKind,
+  expectAgentAllowed,
+  expectAgentCanSee,
+  expectAgentNeedsApproval,
+  expectAgentRefused,
+} from "@eskais/app-sdk/testing"
+import { expect, test } from "vitest"
+
+import { OrdersScreen } from "./orders-screen"
+
+const gate = agentApprovalGate()
+const agent = createAgent({ allow: gate.allow })
+
+test("an agent can work the orders screen, within its limits", async () => {
+  render(<OrdersScreen />)
+  await expectAgentCanSee(agent, ["Search orders", "Mark paid", "Delete order"])
+
+  const { values } = await expectAgentAllowed(agent, { ref: "Search orders", action: "setValue", args: ["Acme"] })
+  expect(values).toBeDefined()
+
+  await expectAgentRefused(
+    agent,
+    { ref: "Mark paid", action: "press" },
+    { code: AgentRefusalKind.unavailable, reason: "isn't pending" },
+  )
+  await expectAgentNeedsApproval(agent, { ref: "Delete order", action: "press" }, { gate, confirm: "Deletes" })
+})
+```
+
+Create one bridge per test file, as UI SDK asks, and unmount between tests. With a gate, the approval check runs the steps twice: refused while the person says no, then run once they say yes, so the second press really deletes.
+
+### 20.2 Playwright
+
+The app registers its agent's WebMCP tools (`registerTools(agent, { allow })`), and `pageAgent(page)` calls them inside the page, where the app's `allow` decides. In a browser without WebMCP, `provideModelContext(page)` before `page.goto` gives the app a stand-in to register them on. A test build that puts the bridge on a global (`window.agent = agent`) can pass `pageAgent(page, { global: "agent" })` instead.
+
+```ts
+import { expectAgentAllowed, expectAgentNeedsApproval, pageAgent, provideModelContext } from "@eskais/app-sdk/testing"
+import { expect, test } from "@playwright/test"
+
+test("an agent can't delete an order alone", async ({ page }) => {
+  await provideModelContext(page)
+  await page.goto("/orders")
+  const agent = pageAgent(page)
+
+  await expectAgentAllowed(agent, { ref: "Search orders", action: "setValue", args: ["Acme"] })
+  await expectAgentNeedsApproval(agent, { ref: "Delete order", action: "press" }, { confirm: "Deletes" })
+  await expect(page.getByRole("row", { name: /Acme/ })).toBeVisible()
+})
+```
+
+<!-- reference /testing testing -->
+
+```ts
+/**
+ * Why an agent's step didn't run: the app refused it (`refused`), the state doesn't offer it (`unavailable`), the
+ * bridge's `allow` said no (`disallowed`), it waits for a person (`needsPerson`), or the person said no (`declined`).
+ */
+declare const AgentRefusalKind: {
+  readonly refused: "refused"
+  readonly unavailable: "unavailable"
+  readonly disallowed: "disallowed"
+  readonly needsPerson: "needs-person"
+  readonly declined: "declined"
+}
+type AgentRefusalKind = (typeof AgentRefusalKind)[keyof typeof AgentRefusalKind]
+
+/** A step that failed because something refused it, read from the bridge's failure. */
+type AgentRefusal = {
+  readonly kind: AgentRefusalKind
+  /** The action refused, when the failure names it. */
+  readonly action: string | undefined
+  /** A structured refusal's code, when it carries one; otherwise `undefined`, and `kind` stands in for it. */
+  readonly code: string | undefined
+  /** Why, without the action's tag. */
+  readonly reason: string
+  /** The bridge's whole message. */
+  readonly message: string
+}
+
+/**
+ * Reads a refusal from a failed step: `result.error` from `agent.act()` or the WebMCP `act` tool, its `message`, or the
+ * error itself. Reads a structured refusal's `action`, `code` and `reason` when it has them, and the trailing tag
+ * otherwise. Returns `null` for a failure that isn't a refusal, like a label that names no component.
+ */
+declare function agentRefusalOf(failure: unknown): AgentRefusal | null
+
+/** What a refusal must say: its action, its code (or kind) and words of its reason. */
+type AgentRefusalMatch = {
+  readonly action?: string
+  /** A structured refusal's code, or its kind (`AgentRefusalKind`) where it has no code. */
+  readonly code?: string
+  /** Text in the reason or the message, or a pattern either matches. A localized prefix doesn't affect it. */
+  readonly reason?: string | RegExp
+}
+
+/** One step an agent asks for: a component by ref or name, one of its actions, and the action's arguments. */
+type AgentStep = {
+  ref: string
+  action: string
+  args?: unknown[]
+}
+
+/** A failed step, as the bridge reports it. */
+type AgentStepFailure = {
+  step?: number | undefined
+  message: string
+}
+
+/** What `act` resolves with: UI SDK's result, of which the helpers read `ok` and `error`. */
+type AgentActResult = {
+  ok: boolean
+  error?: AgentStepFailure | undefined
+  steps?: readonly unknown[] | undefined
+  values?: Readonly<Record<string, unknown>> | undefined
+}
+
+/** A component in the agent's snapshot. */
+type AgentEntry = {
+  ref: string
+  component: string
+  label?: string | undefined
+  actions: readonly string[]
+  /** The sentence of a `data-agent-confirm` mark: a step on it waits for a person. */
+  confirm?: string | undefined
+  offPage?: boolean | undefined
+  disabled?: boolean | undefined
+}
+
+/**
+ * What the helpers drive: the bridge from `createAgent()` (`@ui-sdk/react/agent`) in a Vitest test, or `pageAgent(page)`
+ * in a Playwright one.
+ */
+type AgentDriver = {
+  act: (input: { steps: AgentStep[] }) => Promise<AgentActResult>
+  snapshot: () => readonly AgentEntry[] | Promise<readonly AgentEntry[]>
+}
+
+/** One step, or several run in order; a later step doesn't run once one fails. */
+type AgentSteps = AgentStep | readonly AgentStep[]
+
+/** Thrown by a helper whose expectation failed; Vitest and Playwright report it as a failed test. */
+declare class AgentExpectationError extends Error {
+  name: string
+  readonly result: AgentActResult | undefined
+  constructor(message: string, result?: AgentActResult)
+}
+
+/** Runs `steps` as an agent's `act` call does and returns the bridge's result, whatever it is. */
+declare function runAgentSteps(agent: AgentDriver, steps: AgentSteps): Promise<AgentActResult>
+
+/** Runs `steps` and throws unless every one ran. Resolves with the result, whose `values` say what changed. */
+declare function expectAgentAllowed(agent: AgentDriver, steps: AgentSteps): Promise<AgentActResult>
+
+/**
+ * Runs `steps` and throws unless one is refused: by the app (`refused`), by its state (`unavailable`), by the bridge's
+ * `allow` (`disallowed`), or because it waits for a person. A step that fails for another reason, like a label that names
+ * nothing, doesn't count. `match` checks the action, the code (or kind) and words of the reason. Resolves with the
+ * refusal.
+ */
+declare function expectAgentRefused(
+  agent: AgentDriver,
+  steps: AgentSteps,
+  match?: AgentRefusalMatch,
+): Promise<AgentRefusal>
+
+/** Which entries `readAgentSnapshot` keeps. */
+type AgentSnapshotOptions = {
+  /** Keep the components that left the page, which the bridge remembers. */
+  readonly offPage?: boolean
+}
+
+/** The components an agent sees, without the closing `more` entry and, unless asked, those that left the page. */
+declare function readAgentSnapshot(agent: AgentDriver, options?: AgentSnapshotOptions): Promise<AgentEntry[]>
+
+/** The one component an agent sees with this exact label; throws when none or several have it. */
+declare function findAgentEntry(agent: AgentDriver, label: string): Promise<AgentEntry>
+
+/**
+ * Throws unless every component an agent sees has a name, and `labels` are all among them: the agent test of the UI
+ * SDK skill. Resolves with the entries.
+ */
+declare function expectAgentCanSee(agent: AgentDriver, labels: readonly string[]): Promise<AgentEntry[]>
+
+/** The `allow` a person would answer, for `createAgent({ allow: gate.allow })`, and what it was asked. */
+type AgentApprovalGate = {
+  /** Allows every step without a `data-agent-confirm` mark, and answers a marked one as the person would now. */
+  readonly allow: (step: { confirm?: string | undefined }) => boolean
+  /** The person says yes from now on. */
+  readonly approve: () => void
+  /** The person says no from now on, as at first. */
+  readonly decline: () => void
+  /** Every `data-agent-confirm` sentence the gate was asked about, in order. */
+  readonly asked: readonly string[]
+}
+
+/** A person who says no until `approve()`: pass `gate.allow` to the test's `createAgent`. */
+declare function agentApprovalGate(): AgentApprovalGate
+
+/** How `expectAgentNeedsApproval` checks the person was asked. */
+type AgentApprovalOptions = {
+  /** The test bridge's gate: the steps must ask it, fail while it says no, then run once it says yes. */
+  readonly gate?: AgentApprovalGate
+  /** Words of the `data-agent-confirm` sentence, or a pattern it matches. */
+  readonly confirm?: string | RegExp
+}
+
+/**
+ * Throws unless `steps` wait for a person: they fail without one's yes, and the sentence they're refused with is
+ * `confirm`. With a `gate`, they must then run once the person approves, and the gate goes back to saying no. Resolves
+ * with the refusal and, with a gate, the approved run's result.
+ */
+declare function expectAgentNeedsApproval(
+  agent: AgentDriver,
+  steps: AgentSteps,
+  options?: AgentApprovalOptions,
+): Promise<{
+  refusal: AgentRefusal
+  approved: AgentActResult | undefined
+}>
+
+/** What a page function receives: the bridge tool to call, its input, and the global that holds the bridge, if any. */
+type AgentPageCall = {
+  tool: string
+  input: Record<string, unknown>
+  global: string | null
+}
+
+/** The part of a Playwright `Page` the helpers use. */
+type AgentPage = {
+  evaluate(pageFunction: (call: AgentPageCall) => Promise<unknown>, call: AgentPageCall): Promise<unknown>
+  addInitScript(script: () => void): Promise<unknown>
+}
+
+/** Where `pageAgent` finds the app's bridge. */
+type PageAgentOptions = {
+  /**
+   * The name of a global that holds the bridge (`window.agent = createAgent()` in a test build). Without it, the page's
+   * WebMCP tools: the app calls `registerTools(agent, { allow })`, and the browser has `document.modelContext` or the
+   * test called `provideModelContext(page)` first.
+   */
+  readonly global?: string
+}
+
+/**
+ * Gives a page whose browser lacks WebMCP a `document.modelContext`, so the app's `registerTools` registers the agent's
+ * tools there. Call it before `page.goto`.
+ */
+declare function provideModelContext(page: AgentPage): Promise<void>
+
+/**
+ * The app's agent in a Playwright page, for the helpers: `expectAgentRefused(pageAgent(page), step)`. Each call runs
+ * in the page through its WebMCP tools, where the app's `registerTools` `allow` applies, or the global in `options`.
+ */
+declare function pageAgent(page: AgentPage, options?: PageAgentOptions): AgentDriver
+```
+
+<!-- /reference -->
 
 ## Unplaced reference
 

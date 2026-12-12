@@ -4,8 +4,8 @@
   "title": "Terminal",
   "description": "A terminal on xterm.js, the emulator VS Code uses, that knows nothing about a PTY: connect it over a WebSocket (webSocketTransport) in the browser or over IPC in Electron (createTerminalTransport). A controller writes output (text or bytes), clears, fits, searches and reads the screen; xterm.js loads as its own chunk. Colours come from the theme's tokens (the card, the ring and the tones for the 16 ANSI colours) and follow dark mode, the palette and density; the font is Geist Mono. Agents read the screen and the scrollback, clear, search and focus; their keystrokes (sendInput, run) wait for a person through data-agent-confirm.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "lucide-react",
     "@xterm/xterm@6.0.0",
     "@xterm/addon-fit@0.11.0",

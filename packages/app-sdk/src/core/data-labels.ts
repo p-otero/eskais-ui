@@ -143,6 +143,17 @@ export type DataLabels = {
   forbiddenPage: string
   /** The heading of a path no screen has. */
   notFoundPage: string
+  /**
+   * The sentence an agent's step or the calling code reads when an action doesn't run. `reason` comes without its
+   * full stop, in the app's language when it comes from a permission rule: "orders.markPaid isn't available: …".
+   */
+  refusal: {
+    unavailable: (action: string, reason: string) => string
+    /** "start was refused." */
+    refused: (action: string) => string
+    /** "update was refused: the record changed since it was read." */
+    refusedBecause: (action: string, reason: string) => string
+  }
   newRows: (count: number, locale?: string) => string
   /** Confirm's yes and alert's button. */
   confirm: string
@@ -290,6 +301,19 @@ export type DataLabels = {
     unsupported: (code: string) => string
     onServer: string
   }
+  /** The tenant switcher's name, and why a tenant can't be switched to or created. */
+  tenant: {
+    label: string
+    current: (name: string) => string
+    create: string
+    loading: string
+    unknown: (name: string) => string
+    cantSwitch: (name: string) => string
+    cantCreate: string
+    noCreate: string
+    none: string
+    failed: string
+  }
   /** Why a resource refuses a use it doesn't offer, as an agent or a disabled control reads it. */
   refusals: {
     readOnly: string
@@ -390,6 +414,11 @@ export const dataLabelsEn: DataLabels = {
   actionNotOffered: "This action doesn't apply to this record",
   forbiddenPage: "You don't have access to this page.",
   notFoundPage: "Page not found",
+  refusal: {
+    unavailable: (action, reason) => `${action} isn't available: ${reason}.`,
+    refused: (action) => `${action} was refused.`,
+    refusedBecause: (action, reason) => `${action} was refused: ${reason}.`,
+  },
   newRows: (value, locale) => `Show ${count(value, locale)} new ${value === 1 ? "row" : "rows"}`,
   confirm: "Confirm",
   ok: "OK",
@@ -642,6 +671,18 @@ export const dataLabelsEn: DataLabels = {
     unsupported: (code) => `This app has no ${code} translation.`,
     onServer: "On the server, each request decides its language; switch it in the browser.",
   },
+  tenant: {
+    label: "Workspace",
+    current: (name) => `Workspace: ${name}`,
+    create: "New workspace",
+    loading: "Loading workspaces…",
+    unknown: (name) => `no workspace is named ${name}`,
+    cantSwitch: (name) => `you can't switch to ${name}`,
+    cantCreate: "you can't create a workspace",
+    noCreate: "this app doesn't create workspaces",
+    none: "No workspace is active.",
+    failed: "The workspaces couldn't load.",
+  },
   refusals: {
     readOnly: "this resource is read-only",
     noSoftDelete: "this resource has no soft delete",
@@ -735,6 +776,11 @@ export const dataLabelsEs: DataLabels = {
   actionNotOffered: "Esta acción no se aplica a este registro",
   forbiddenPage: "No tienes acceso a esta página.",
   notFoundPage: "Página no encontrada",
+  refusal: {
+    unavailable: (action, reason) => `${action} no está disponible: ${reason}.`,
+    refused: (action) => `Se ha rechazado ${action}.`,
+    refusedBecause: (action, reason) => `Se ha rechazado ${action}: ${reason}.`,
+  },
   newRows: (value, locale) => `Mostrar ${count(value, locale)} ${value === 1 ? "fila nueva" : "filas nuevas"}`,
   confirm: "Confirmar",
   ok: "Aceptar",
@@ -993,6 +1039,18 @@ export const dataLabelsEs: DataLabels = {
     label: "Idioma",
     unsupported: (code) => `Esta aplicación no tiene traducción para ${code}.`,
     onServer: "En el servidor, cada petición decide su idioma; cámbialo en el navegador.",
+  },
+  tenant: {
+    label: "Espacio de trabajo",
+    current: (name) => `Espacio de trabajo: ${name}`,
+    create: "Nuevo espacio de trabajo",
+    loading: "Cargando espacios de trabajo…",
+    unknown: (name) => `ningún espacio de trabajo se llama ${name}`,
+    cantSwitch: (name) => `no puedes cambiar a ${name}`,
+    cantCreate: "no puedes crear un espacio de trabajo",
+    noCreate: "esta aplicación no crea espacios de trabajo",
+    none: "No hay ningún espacio de trabajo activo.",
+    failed: "No se pudieron cargar los espacios de trabajo.",
   },
   refusals: {
     readOnly: "este recurso es de solo lectura",

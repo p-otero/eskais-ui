@@ -1,6 +1,6 @@
 # Languages and formatting
 
-The language is the app's: define its languages once with `defineLocales`, give them to the `LocaleProvider` or the `DataLayer`, and never pass a locale to a method or a hook. Every visible string comes from a catalog. The package ships `@eskais/app-sdk/locales/en.json` and `es.json`, ICU MessageFormat catalogs of every generic text (buttons, empty states, errors, schema issues). Your catalog goes over it, key by key.
+The language is the app's: define its languages once with `defineLocales`, give them to the `LocaleProvider` or the `DataLayer`, and never pass a locale to a method or a hook. Every visible string comes from a catalog. The package ships `@eskais/app-sdk/locales/en.json`, `es.json`, `fr.json`, `de.json` and `pt.json` (European Portuguese: give it the code `pt-PT` for Portugal's date formats), ICU MessageFormat catalogs of every generic text (buttons, empty states, errors, schema issues). German words a resource's name with `{One}` and `{Other}` and has a neuter (`Gender.neuter`). Your catalog goes over it, key by key.
 
 ## Your catalog
 
@@ -10,13 +10,27 @@ A resource's key and field names are its message keys, under `resources.<key>`:
 | ---------------------------- | ------------------------------------------------------------------------------------- |
 | `one`, `other`, `gender`     | the resource ("Customer", "Customers"), and the gender messages agree with            |
 | `create`                     | the New button, when "New {one}" doesn't fit                                          |
-| `fields.<field>`             | a column, field and filter                                                            |
+| `fields.<field>`             | a column, field and filter, when the shared `fields.<field>` doesn't fit              |
 | `descriptions.<field>`       | a field's help                                                                        |
 | `values.<field>.<value>`     | an enum value in pills, badges, radios and filters                                    |
 | `actions.<id>`               | the action `<key>.<id>` (`orders.markPaid` reads `resources.orders.actions.markPaid`) |
 | `tabs.<id>`, `sections.<id>` | the record page's own tabs and sections                                               |
 
 Everything else is a key of yours, used with `msg("key", values)` wherever a `define…` takes a text: labels, confirmations, toasts, refusal reasons, nav groups, scopes and presets.
+
+### Reuse the shipped words
+
+Before adding a key, look for it in the shipped catalog. Never create a key for a word it has: `dog.save`, `orders.fields.name` and `dialogs.cancel` are each one more word for a translator to keep in step, and they drift.
+
+| For                                          | Use                                                                                                                                                        |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| An action or answer                          | `std`: `msg(std.save)`, `t(std.cancel)`, `std.edit`, `std.remove`, `std.open`, `std.close`, `std.back`, `std.next`, `std.retry`, `std.confirm`, `std.yes`… |
+| A field most resources have                  | nothing: a resource's `name`, `email`, `status`, `createdAt`, `updatedAt`, `country`… fall back to the shared `fields.<field>` (`stdField`)                |
+| The same field in several resources of yours | one top-level `fields.<field>` (`fields: { sku: "SKU" }`), not one per resource                                                                            |
+| A state that reads differently from its verb | `stdState`: `stdState.open` is "Abierto" where `std.open` is "Abrir"                                                                                       |
+| The same short text in two screens           | one key, used from both                                                                                                                                    |
+
+A field's label is `resources.<key>.fields.<field>`, then the schema's title, then `fields.<field>`, then the key: set the resource's own only where the word differs ("Joined" for a customer's `createdAt`).
 
 ```ts
 // admin/messages.ts
@@ -25,14 +39,14 @@ export const enMessages = {
     customers: {
       one: "Customer",
       other: "Customers",
-      fields: { name: "Name", email: "Email", country: "Country", taxId: "Tax ID", status: "Status" },
+      fields: { taxId: "Tax ID", createdAt: "Joined" },
       values: { status: { active: "Active", blocked: "Blocked" } },
       actions: { block: "Block" },
     },
     orders: {
       one: "Order",
       other: "Orders",
-      fields: { number: "Number", customer: "Customer", total: "Total", status: "Status", placedAt: "Placed" },
+      fields: { number: "Number", placedAt: "Placed" },
       values: { status: { pending: "Pending", paid: "Paid", shipped: "Shipped", cancelled: "Cancelled" } },
       actions: { markPaid: "Mark paid", cancel: "Cancel order" },
     },
@@ -40,7 +54,6 @@ export const enMessages = {
     projects: {
       one: "Project",
       other: "Projects",
-      fields: { name: "Name", status: "Status", updatedAt: "Updated" },
       values: { status: { active: "Active", paused: "Paused", done: "Done" } },
     },
   },
@@ -96,7 +109,15 @@ export const appLocales = defineLocales({ locales: [locale, spanish], default: "
 - Every message is checked when the locale is made: an invalid ICU message throws a `SyntaxError` that says where.
 - A key no catalog has shows as the key itself, so a missing text is visible, not blank.
 - `defineLocale.strict(code, { resources, messages, base })` requires, by type, every generic key and each resource's name, fields and enum values. Use it once the app's catalog is complete.
-- Keep catalogs as JSON files in the app (`messages/en.json`) if your translators work in JSON. `defineLocale` takes the parsed object.
+- Keep catalogs as JSON files in the app, one per language (`messages/en.json`, `messages/es.json`): `defineLocale` takes the parsed object, and `app-sdk i18n check` reads them.
+
+### Check the catalogs before you report
+
+Run `npx app-sdk i18n check` (`pnpm exec`, `bunx`) after any step that adds or changes words, and in CI. It's deterministic and offline. It finds the `messages/`, `locales/` or `i18n/` folders of the project (`--messages <dir>` names them) and reads the `msg("…")` and `t("…")` keys of the sources (`--src <dir>`).
+
+- Errors fail it: a key one language lacks or only one has, a key the code uses that no catalog has, ICU syntax, and placeholders that differ between languages. Fix every one; a step with an error isn't done.
+- Warnings name a key that repeats a shipped word (use the `std`, `stdField` or `stdState` key it names, or delete the resource's field key) and a short text worded in several places (keep one key). Fix them unless the words only look alike ("Address" of a web page isn't a postal address). `--strict` fails on them too.
+- `--max-action-words 3` also fails on long action labels; `--json` prints the problems for a tool.
 
 ### When a block's sentence isn't the one you need
 

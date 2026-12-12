@@ -17,6 +17,9 @@ import { isSegments, navScreen, pathOfParams, resourceScreen, type NextScreen, t
 import { ScreenHydration } from "../screen-hydration.tsx"
 import { prefetchScreen, type AnyService } from "./prefetch.ts"
 import { isSignedIn } from "./session-guard.ts"
+import { requestTenant, tenantSession } from "./tenant.ts"
+import { tenantOf } from "../../session/scope.ts"
+import { TenantLocation, type AnyTenant } from "../../tenant/tenant.ts"
 
 export type SearchParams = Record<string, string | readonly string[] | undefined>
 
@@ -29,8 +32,15 @@ export type NextMetadata = { title?: string }
 
 export type NextPageOptions = {
   render: (screen: NextScreen) => ReactNode
-  /** Services get it in their `CallContext`. */
-  session?: () => Session | undefined | Promise<Session | undefined>
+  /** Services get it in their `CallContext`. With `tenant`, it gets the tenant the request names. */
+  session?: (context: { tenant: string | undefined }) => Session | undefined | Promise<Session | undefined>
+  /**
+   * The app's `defineTenant(…)`: the page's tenant (its `[tenant]` param, its subdomain or the session's) must be one
+   * the session belongs to, else `notFound()`; the prefetch reads in that tenant, and redirects stay in it.
+   */
+  tenant?: AnyTenant
+  /** The route param that holds the tenant with a path location: `tenant` by default. */
+  tenantParam?: string
   /** A request without a signed-in `session` redirects here, with `next` set to the page asked for. */
   signIn?: string
   /** By resource key; the resources' own otherwise. */
@@ -104,18 +114,31 @@ function screenPage(resolve: (params: RouteParams) => Resolved, options: NextPag
   }
 
   async function loadScreen(params: RouteParams, search: string) {
+    const { tenant } = options
+    const param = options.tenantParam ?? "tenant"
+    const named = tenant ? await requestTenant(tenant, { params, param }) : undefined
+    const given = await options.session?.({ tenant: named })
+    const id = named ?? tenantOf(given)
+    const at = (path: string) =>
+      tenant?.location.kind === TenantLocation.path && id !== undefined
+        ? `${base}${tenant.href(path, id)}`
+        : `${base}${path}`
     const screen = resolve(params)
-    if (screen && "home" in screen && screen.home !== undefined) redirect(`${base}${screen.home}`)
+    if (screen && "home" in screen && screen.home !== undefined) redirect(at(screen.home))
     if (!screen || "home" in screen) notFound()
-    const session = await options.session?.()
-    if (options.signIn !== undefined && !isSignedIn(session))
-      redirect(signInHref(options.signIn, `${base}${screen.pathname}${search}`))
+    if (options.signIn !== undefined && !isSignedIn(given))
+      redirect(signInHref(options.signIn, at(`${screen.pathname}${search}`)))
+    const member = tenant ? await tenantSession(tenant, given, id) : given
+    // Security: a tenant the session doesn't belong to is a missing page, so its existence stays unknown.
+    if (member === null) notFound()
+    const session = member ?? given
     const client = clientOf()
     // Security: a screen the session may not open renders without its data; the browser's route guard says why.
     if (screen.resource.check(screenUse(screen.screen), undefined, { session }) !== true)
       return { screen, client, row: undefined }
     const result = await prefetchScreen(client, screen, {
       session,
+      tenant,
       services: options.services,
       search,
       view: options.view?.(screen.resource),

@@ -4,7 +4,7 @@
   "title": "Announce Change",
   "description": "useAnnounceChange(key, message, { onMount, assertive }): announces once each time a key changes, reading the message when it's said, and never twice for one change in Strict Mode.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12"
+    "@ui-sdk/core@0.1.0-beta.25"
   ],
   "files": [
     {

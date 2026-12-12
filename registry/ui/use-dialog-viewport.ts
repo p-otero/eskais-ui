@@ -33,7 +33,7 @@ function opensKeyboard(target: EventTarget | null) {
 const viewportProperties = ["--dialog-viewport-top", "--dialog-viewport-bottom", "--dialog-viewport-height"]
 
 // Workaround: writes the visual viewport for CSS to place against the containing block, not `innerHeight` (stale on iOS 26).
-// Toolbars also shorten the visible part, where UI SDK's `data-keyboard` (beta.12) misfires, so `data-dialog-keyboard`
+// Toolbars also shorten the visible part, where UI SDK's `data-keyboard` (0.1.0-beta.25) misfires, so `data-dialog-keyboard`
 // also needs a focused field. Pinch-zoomed, the visual viewport is a window into the page: the last box stays.
 function useVisualViewportBox(
   contentRef: RefObject<HTMLElement | null>,

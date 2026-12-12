@@ -275,6 +275,14 @@ function ResourceTable<T, Id, F>({
 
   return (
     <ResourceAgent resource={resource} className={cn("gap-items", className)}>
+      <ResourceViewAgent
+        view={view}
+        pageCount={pageCount}
+        sortable={all.flatMap((column) => (column.sortField === undefined ? [] : [column.sortField]))}
+      />
+      {rowActions.map(actionOf).map((action) => (
+        <ResourceActionAgent key={action.id} action={action} resource={resource} selection={bulkTarget} />
+      ))}
       {toolbar === true ? (
         <ResourceTableToolbar
           resource={resource}
@@ -354,14 +362,6 @@ function ResourceTable<T, Id, F>({
           ...labelOverrides,
         }}
       />
-      <ResourceViewAgent
-        view={view}
-        pageCount={pageCount}
-        sortable={all.flatMap((column) => (column.sortField === undefined ? [] : [column.sortField]))}
-      />
-      {rowActions.map(actionOf).map((action) => (
-        <ResourceActionAgent key={action.id} action={action} resource={resource} selection={bulkTarget} />
-      ))}
     </ResourceAgent>
   )
 }

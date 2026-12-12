@@ -422,7 +422,9 @@ test("the pending sign-in with a DeviceCodePrompt keeps the code from agents, an
       />
     </main>,
   )
-  const snapshot = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const snapshot = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   const everything = JSON.stringify([snapshot, await agent.query({ text: "WDJB" })])
   expect(everything).not.toContain("WDJB")
   expect(everything).not.toContain("provider.example")

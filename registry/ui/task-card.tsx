@@ -185,7 +185,8 @@ function TaskCardComponent({
       />
       <div data-slot="task-card-footer" className="flex items-center gap-items text-xs text-muted-foreground">
         <span className="min-w-0 truncate">
-          {text.updated}{" "}
+          {/* Perf: one text node, not two: UI SDK reads every text node of a card for each of its controls. */}
+          {`${text.updated} `}
           <RelativeTime value={task.updatedAt} now={now} locale={locale} timeZone={timeZone} formatStyle="short" />
         </span>
         {attempts > 0 && <span className="ms-auto shrink-0">{text.attempts(attempts)}</span>}

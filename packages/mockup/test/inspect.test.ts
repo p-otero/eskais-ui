@@ -190,13 +190,35 @@ describe("App SDK state", () => {
     'import { DataLayer } from "@eskais/app-sdk/react"\n\nexport function Providers({ children }) {\n  return (\n    <QueryClientProvider>\n      <DataLayer>{children}</DataLayer>\n    </QueryClientProvider>\n  )\n}\n',
   )
   write("src/components/tasks.tsx", 'export function Tasks() {\n  void fetch("/api/tasks")\n  return null\n}\n')
+  write(
+    "src/app/(signed-in)/[[...path]]/page.tsx",
+    'const backend = process.env.BACKEND_URL\n\nexport default async function Page() {\n  const projects = await fetch(`${backend}/api/projects`, { cache: "no-store" })\n  return projects.status\n}\n',
+  )
+  write(
+    "src/lib/members.ts",
+    'const membersUrl = "/api/members"\n\nexport const loadMembers = () => fetch(membersUrl).then((response) => response.json())\n',
+  )
+  write(
+    "src/app/products/product-list.tsx",
+    'import { QueryClient } from "@tanstack/react-query"\n\nconst client = new QueryClient()\nexport const Products = () => client\n',
+  )
+  write(
+    "src/components/ui/server-data.tsx",
+    'import { QueryClient } from "@tanstack/react-query"\n\nexport function createDataClient() {\n  return new QueryClient()\n}\n',
+  )
   write("src/app/api/tasks/route.ts", 'export async function GET() {\n  return fetch("/api/upstream")\n}\n')
   const project: MockupProject = {
     root,
     css: join(root, "src", "app", "globals.css"),
     tsconfig: join(root, "tsconfig.json"),
     entry: join(root, "src", "app", "layout.tsx"),
-    aliases: [{ name: "components", specifier: "@/components", dir: join(root, "src", "components") }],
+    aliases: [
+      {
+        name: "components",
+        specifier: "@/components",
+        dir: join(root, "src", "components"),
+      },
+    ],
     pathPrefixes: ["@/"],
     imports: null,
     registries: {},
@@ -226,11 +248,28 @@ describe("App SDK state", () => {
     expect(index).toContain("app-sdk 0.8.0  resources 0  data-layer src/components/providers.tsx")
     expect(index.some((line) => line.startsWith("warning App SDK is installed but no resource is defined"))).toBe(true)
     expect(
-      index.some((line) =>
-        line.startsWith('warning raw fetch("/api…") outside a resource in src/components/tasks.tsx:'),
+      index.some(
+        (line) =>
+          line.startsWith('warning raw fetch("/api…") outside a resource in ') &&
+          line.includes("src/components/tasks.tsx"),
       ),
     ).toBe(true)
     expect(index.join("\n")).not.toContain("route.ts")
+  })
+
+  test("a server component's fetch of the backend and a fetch through a URL constant are raw fetches too", () => {
+    const json = indexJson(project, root)
+    expect(json.appSdk.rawFetches).toEqual(
+      expect.arrayContaining(["src/app/(signed-in)/[[...path]]/page.tsx", "src/lib/members.ts"]),
+    )
+  })
+
+  test("a QueryClient of the app's own is a warning, createDataClient's isn't", () => {
+    const json = indexJson(project, root)
+    expect(json.appSdk.queryClients).toEqual(["src/app/products/product-list.tsx"])
+    expect(json.warnings.some((warning) => warning.startsWith("a QueryClient of its own in src/app/products"))).toBe(
+      true,
+    )
   })
 
   test("a resource clears the warning and is listed by name", () => {

@@ -4,8 +4,8 @@
   "title": "Model Viewer",
   "description": "A 3D model (glTF or GLB) in a stage that turns with drag, wheel, pinch and keys, with views, zoom, reset, animation clips, morph weights (a Float32Array aligned with the target names, or by name) and ARKit expressions eased in the render loop, and an optional floor (a grid, a contact shadow) in the theme's colours. A new model fades in over the old one, keeping its weights. controls=\"gestures\" keeps drag and keys without the bar, for controls of your own through handleRef and useModelViewerControls. The three.js scene (react-three-fiber) is a separate chunk, loaded when the stage nears the viewport and only with WebGL; a poster stands in until then and without WebGL. Agents get rotate, zoom, reset, setView, play, pause and selectClip.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "lucide-react",
     "three@0.185.1",
     "@react-three/fiber@9.8.0"

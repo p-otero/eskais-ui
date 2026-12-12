@@ -4,8 +4,8 @@
   "title": "Set Table",
   "description": "A controlled table of number rows for logging as you go, built with definePrimitive: large numeric cells for a phone, − and + under the row being edited, last time's values to repeat in one press, a done tick, add, and remove with an inline undo. Typed numbers are drafts the table keeps until the edit ends, so nothing depends on a blur event. Agents setValue, complete, add, undo, repeat and, once a person confirms, remove.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "lucide-react"
   ],
   "registryDependencies": [

@@ -4,8 +4,8 @@
   "title": "Shell",
   "description": "Shell, an application's whole frame from its routes: a skip link, a full-height grouped Sidebar headed by the brand (a SidebarBrand with an optional switcher menu) with a footer slot for the account, a Topbar over the main column (sidebar trigger, ⌘K search, actions), the sidebar collapses (remembered) and is a drawer on narrow screens, a command palette whose Go to group reaches every route, a MobileNav bottom bar with More on narrow screens, and the main landmark. Router-agnostic: onNavigate for a history router, #/route hrefs for a hash router, or plain fast links.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "lucide-react"
   ],
   "registryDependencies": [

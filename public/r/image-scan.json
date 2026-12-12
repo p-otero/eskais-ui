@@ -4,8 +4,8 @@
   "title": "Image Scan",
   "description": "An image under analysis, from a controlled status: a preview, a scan (a turning sweep or a progress line over the image, a progress bar, steps and Cancel), the detected regions as buttons over the image with a legend, or an error with Retry. Announces each change; agents get scan, cancel, retry and selectRegion.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "lucide-react"
   ],
   "registryDependencies": [

@@ -62,7 +62,7 @@ type CommandDialogOpenButtonProps = ComponentProps<typeof Button> & {
   controller: { open: () => unknown }
 }
 
-// Workaround: a second CommandDialogTrigger on the same controller makes UI SDK 0.1.0-beta.10 drop the dialog's agent
+// Workaround: a second CommandDialogTrigger on the same controller makes UI SDK (0.1.0-beta.25) drop the dialog's agent
 // label (docs/research/08-command-dialog-second-trigger.md), so this button opens through the controller, hidden from
 // agents.
 /** For people only, like a Topbar's `centerCompact` icon. Name it with `aria-label`. */

@@ -115,7 +115,7 @@ describe("the filter bar", () => {
     const table = await screen.findByRole("table", { name: "Tickets" })
     await waitFor(() => expect(subjects(table)).toHaveLength(3))
     expect(screen.getByRole("searchbox", { name: "Search tickets" })).toBeTruthy()
-    expect(screen.getByText("Status")).toBeTruthy()
+    expect(screen.getByText("Status", { selector: "label" })).toBeTruthy()
     expect(screen.getByRole("combobox", { name: "Status" })).toBeTruthy()
     await user.click(screen.getByRole("checkbox", { name: "Urgent only" }))
     await waitFor(() => expect(router.location().search).toContain("urgent"))

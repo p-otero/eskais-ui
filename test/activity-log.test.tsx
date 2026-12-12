@@ -229,7 +229,9 @@ test("an agent reads the entries and calls undo, redo and seek; a long seek back
   await toggle(user, "Beta features")
   await flush()
 
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const activity = components.find((entry) => entry.component === "activity-log")
   expect(activity?.label).toBe("Activity")

@@ -114,7 +114,9 @@ test("sign-out with a confirmation asks first, and Cancel keeps the session", as
 test("agents choose the menu's entries by name", async () => {
   const onSelect = vi.fn()
   render(<Menu items={[{ value: "security", label: "Security", onSelect }]} />)
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   expect(components.map((entry) => entry.label)).toContain("Account: Ana Ruiz")
   const result = await agent.act({ steps: [{ ref: "Account: Ana Ruiz", action: "press", args: ["Security"] }] })

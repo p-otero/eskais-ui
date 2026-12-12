@@ -1,6 +1,11 @@
+import type { createAgent } from "@ui-sdk/react/agent"
 import type { ComponentType, ReactNode } from "react"
 
 import { usePerfMounted } from "../hooks/use-perf-mounted"
+
+declare global {
+  var perfAgent: ReturnType<typeof createAgent> | undefined
+}
 
 type Render = () => ReactNode
 
@@ -80,7 +85,8 @@ const scenarios: Record<string, () => Promise<Render>> = {
     server().then(({ ServerListScenario }) => () => <ServerListScenario />),
 }
 
-const scenario = new URLSearchParams(location.search).get("scenario") ?? "list-1k"
+const params = new URLSearchParams(location.search)
+const scenario = params.get("scenario") ?? "list-1k"
 
 function PerfPage({ render }: { render: Render | undefined }) {
   usePerfMounted()
@@ -94,6 +100,11 @@ function PerfPage({ render }: { render: Render | undefined }) {
 // Perf: loads the scenario's file before the mount clock starts, so the mount time counts the render, not the download.
 async function loadPerfPage(): Promise<ComponentType> {
   const render = await scenarios[scenario]?.()
+  // Perf: `agent` puts an agent on the page for `tooling/perf/board-agent-bench.mjs`, so the other scenarios load without it.
+  if (params.has("agent")) {
+    const { createAgent } = await import("@ui-sdk/react/agent")
+    globalThis.perfAgent = createAgent({ allow: () => true })
+  }
   globalThis.perfFixture = { scenario, start: performance.now() }
   return function PerfScenarioPage() {
     return <PerfPage render={render} />

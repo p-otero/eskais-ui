@@ -6,9 +6,9 @@ export const minimumAgeDays = 7
 const day = 24 * 60 * 60 * 1000
 
 export const youngDependencyExceptions = {
-  "@ui-sdk/core@0.1.0-beta.12":
+  "@ui-sdk/core@0.1.0-beta.25":
     "UI SDK's first release is from 2026-11-12, so no version is 7 days old yet; the components are built on it",
-  "@ui-sdk/react@0.1.0-beta.12":
+  "@ui-sdk/react@0.1.0-beta.25":
     "UI SDK's first release is from 2026-11-12, so no version is 7 days old yet; the components are built on it",
 }
 

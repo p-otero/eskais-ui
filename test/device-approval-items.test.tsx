@@ -302,7 +302,9 @@ test("every control is named, the item checkboxes are left to the actions, and t
     </main>,
   )
   await act(async () => {})
-  const components = agent.snapshot().filter((candidate) => !candidate.offPage && candidate.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((candidate) => !candidate.offPage && candidate.component !== "more" && candidate.component !== "closed")
   for (const component of components) expect(component.label, `${component.component} has no name`).toBeTruthy()
   expect(components.some((component) => component.component === "checkbox")).toBe(false)
   expect(await axeViolations(container)).toEqual([])

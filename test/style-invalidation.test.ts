@@ -7,6 +7,10 @@ import { expect, test } from "vitest"
 // invalidation to the elements that have it.
 const allowed = new Map([
   [
+    ':has([aria-modal="true"]) > :not(:has([aria-modal]), [aria-modal])',
+    "in @media print only: Chrome builds a sheet's invalidation sets from the rules whose media match, so on screen it adds none",
+  ],
+  [
     ':where(:root:has(#eskais-liquid-lens)) [data-theme="liquid"]',
     "only a theme scope's root carries data-theme, so the root's invalidation reaches a handful of elements",
   ],

@@ -232,7 +232,9 @@ async function unpublishedOwnPackages() {
 function packOwnPackage(name, destination) {
   const dir = join(repo, "packages", name.replace(/^@eskais\//, ""))
   if (existsSync(join(dir, "build.mjs"))) {
-    const built = spawnSync(process.execPath, [join(dir, "build.mjs")], { stdio: "inherit" })
+    const built = spawnSync(process.execPath, [join(dir, "build.mjs")], {
+      stdio: "inherit",
+    })
     if (built.status !== 0) throw new Error(`Building ${name} failed`)
   }
   const packed = spawnSync("npm", ["pack", "--ignore-scripts", "--json", "--pack-destination", destination], {
@@ -261,7 +263,11 @@ for (const [name, { manifest }] of localPackages)
   console.log(`${name}@${String(manifest.version)} isn't on npm yet: installing the tarball packed from packages/`)
 
 const itemsWithCode = registryItems
-  .filter((item) => (item.files ?? []).some((file) => installedTypes.has(file.type)))
+  .filter((item) =>
+    (item.files ?? []).some(
+      (file) => installedTypes.has(file.type) || (file.target !== undefined && !file.target.startsWith("~/")),
+    ),
+  )
   .map((item) => item.name)
 
 function packument(name, origin) {
@@ -273,9 +279,16 @@ function packument(name, origin) {
     name,
     "dist-tags": { latest: manifest.version },
     versions: {
-      [manifest.version]: { ...meta, dist: { tarball: `${origin}/npm/-/${tarball}`, integrity, shasum } },
+      [manifest.version]: {
+        ...meta,
+        dist: { tarball: `${origin}/npm/-/${tarball}`, integrity, shasum },
+      },
     },
-    time: { created: published, modified: published, [manifest.version]: published },
+    time: {
+      created: published,
+      modified: published,
+      [manifest.version]: published,
+    },
   }
 }
 
@@ -294,7 +307,11 @@ function serveNpm(path, response, origin) {
     response.end(JSON.stringify(packument(name, origin)))
     return
   }
-  response.writeHead(302, { location: `https://registry.npmjs.org/${name.replace("/", "%2F")}` }).end()
+  response
+    .writeHead(302, {
+      location: `https://registry.npmjs.org/${name.replace("/", "%2F")}`,
+    })
+    .end()
 }
 
 const server = createServer((request, response) => {
@@ -314,7 +331,12 @@ const server = createServer((request, response) => {
 await new Promise((ready) => server.listen(0, "127.0.0.1", ready))
 const { port } = server.address()
 
-const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2" }
+const types = {
+  ".html": "text/html",
+  ".js": "text/javascript",
+  ".css": "text/css",
+  ".woff2": "font/woff2",
+}
 
 const probes = `
 function Probes() {
@@ -411,7 +433,9 @@ async function withPage(dist, callback) {
     const path = new URL(request.url, "http://x").pathname
     const file = normalize(join(dist, path === "/" ? "index.html" : decodeURIComponent(path)))
     if (!file.startsWith(dist) || !existsSync(file)) return response.writeHead(404).end()
-    response.writeHead(200, { "content-type": types[extname(file)] ?? "application/octet-stream" })
+    response.writeHead(200, {
+      "content-type": types[extname(file)] ?? "application/octet-stream",
+    })
     createReadStream(file).pipe(response)
   })
   await new Promise((ready) => site.listen(0, "127.0.0.1", ready))
@@ -434,7 +458,9 @@ async function withPage(dist, callback) {
     })
     await page.goto(`http://127.0.0.1:${site.address().port}/`)
     await page.locator("[data-probe]").first().waitFor()
-    await page.addStyleTag({ content: "*, ::before, ::after { transition: none !important; }" })
+    await page.addStyleTag({
+      content: "*, ::before, ::after { transition: none !important; }",
+    })
     await callback(page)
     await checkProbes(page)
   } finally {
@@ -505,7 +531,12 @@ async function checkEverything(page) {
         workers: globalThis.workersStarted,
         patch: document.querySelector('[aria-label="Patch diff"] [data-slot="diff-file-header"]')?.textContent ?? null,
       },
-      code: keyword ? { text: keyword.textContent, color: rgb(getComputedStyle(keyword).color) } : null,
+      code: keyword
+        ? {
+            text: keyword.textContent,
+            color: rgb(getComputedStyle(keyword).color),
+          }
+        : null,
       blocks: ["hero", "bento", "steps", "site-footer", "section-heading"].filter(
         (slot) => !document.querySelector(`[data-slot="${slot}"]`),
       ),
@@ -527,7 +558,10 @@ async function checkEverything(page) {
       shell: [...document.querySelectorAll('[data-slot="shell"] nav[aria-label="Shell"] a[aria-current="page"]')]
         .map((link) => link.textContent)
         .join(),
-      border: { card: rgb(card.borderTopColor), token: rgb(getComputedStyle(html).getPropertyValue("--border")) },
+      border: {
+        card: rgb(card.borderTopColor),
+        token: rgb(getComputedStyle(html).getPropertyValue("--border")),
+      },
       spacing: { compact: compactSpacing, default: defaultSpacing },
       font: [...document.fonts].some((font) => font.family.includes("Geist") && font.status === "loaded"),
       neutral,
@@ -606,7 +640,10 @@ function checkStylesheet(css) {
   )
   const selectors = rules.map(({ selector }) => selector)
   if (new Set(selectors).size !== selectors.length) throw new Error(`Duplicated base rules: ${selectors.join(" | ")}`)
-  const expected = { "*": "@apply border-border outline-ring/50;", body: "@apply bg-background text-foreground;" }
+  const expected = {
+    "*": "@apply border-border outline-ring/50;",
+    body: "@apply bg-background text-foreground;",
+  }
   for (const [selector, body] of Object.entries(expected)) {
     const found = rules.find((rule) => rule.selector === selector)?.body
     if (found !== body) throw new Error(`The base rule for ${selector} is ${JSON.stringify(found)}, not ${body}`)
@@ -836,7 +873,10 @@ async function checkLiveSky(page) {
   })
   console.log("LiveSky:", JSON.stringify({ ...sky, frames: drawn }))
   await page.waitForFunction(() => document.body.dataset.skyPhoto !== undefined, undefined, { timeout: 30_000 })
-  const photo = await page.evaluate(() => ({ read: document.body.dataset.skyPhoto, workers: globalThis.workerReads }))
+  const photo = await page.evaluate(() => ({
+    read: document.body.dataset.skyPhoto,
+    workers: globalThis.workerReads,
+  }))
   console.log("Sky photo:", JSON.stringify(photo))
   if (photo.read.startsWith("failed") || !photo.workers.some((url) => url.includes("sky-photo-worker")))
     throw new Error(
@@ -1498,7 +1538,13 @@ const scenarios = {
       "#lib/*": "./src/lib/*",
       "#hooks/*": "./src/hooks/*",
     },
-    aliases: { components: "#components", ui: "#ui", utils: "#lib/utils", lib: "#lib", hooks: "#hooks" },
+    aliases: {
+      components: "#components",
+      ui: "#ui",
+      utils: "#lib/utils",
+      lib: "#lib",
+      hooks: "#hooks",
+    },
     rewrite: (source) =>
       source
         .replaceAll(/from "@\/components\/ui\/(form-messages)"/g, 'from "#ui/$1.ts"')
@@ -1528,7 +1574,13 @@ const scenarios = {
       "#lib/*": "./src/lib/*",
       "#hooks/*": "./src/hooks/*",
     },
-    aliases: { components: "#components", ui: "#ui", utils: "#lib/utils", lib: "#lib", hooks: "#hooks" },
+    aliases: {
+      components: "#components",
+      ui: "#ui",
+      utils: "#lib/utils",
+      lib: "#lib",
+      hooks: "#hooks",
+    },
     rewrite: (source) =>
       source
         .replaceAll(/from "@\/components\/ui\/(form-messages)"/g, 'from "#ui/$1.ts"')
@@ -1547,7 +1599,10 @@ const scenarios = {
       "src/components/form-context.ts",
     ],
     absent: ["src/components/ui"],
-    writes: { file: "src/components/form-actions.tsx", specifier: 'from "#components/form-context.ts"' },
+    writes: {
+      file: "src/components/form-actions.tsx",
+      specifier: 'from "#components/form-context.ts"',
+    },
   },
   // Workaround: shadcn writes `#ui/components/form-context` without an extension under a mapping that appends `.tsx`,
   // and `ui` holds `.ts` files too; kept so the README's advice stays true.
@@ -1565,7 +1620,13 @@ const scenarios = {
       "#lib/*": "./src/lib/*.ts",
       "#hooks/*": "./src/hooks/*.ts",
     },
-    aliases: { components: "#components", ui: "#ui/components", utils: "#lib/utils", lib: "#lib", hooks: "#hooks" },
+    aliases: {
+      components: "#components",
+      ui: "#ui/components",
+      utils: "#lib/utils",
+      lib: "#lib",
+      hooks: "#hooks",
+    },
     rewrite: (source) =>
       source
         .replaceAll(/from "@\/components\/ui\//g, 'from "#ui/components/')
@@ -1589,6 +1650,24 @@ const scenarios = {
     check: checkAppSdk,
     literals: ["@"],
     files: ["src/components/ui/resource-page.tsx", "src/components/ui/resource-kit.ts"],
+    installedSkills: ["eskais-app-sdk-skill"],
+  },
+  // Spec: the one-step wiring of an App Router app over a backend it doesn't own: `shadcn add` writes it into a fresh
+  // Next.js project, `next build` compiles it untouched, and a person signs in and reads the first list.
+  "app-next": {
+    next: true,
+    items: ["theme", "app-next-backend"],
+    files: [
+      "src/admin/resources.ts",
+      "src/admin/providers.tsx",
+      "src/app/sign-in/page.tsx",
+      "src/app/(app)/layout.tsx",
+      "src/app/(app)/[...path]/page.tsx",
+      "src/app/api/[...path]/route.ts",
+      "src/components/ui/nav-shell.tsx",
+      "src/components/ui/resource-page.tsx",
+    ],
+    literals: ["@"],
     installedSkills: ["eskais-app-sdk-skill"],
   },
   "server-data": {
@@ -1656,7 +1735,10 @@ const scenarios = {
   "exact-pins": {
     exactPins: true,
     dependencySpecs: { "class-variance-authority": "0.7.1" },
-    seed: { ".npmrc": "save-exact=true\n", "bunfig.toml": "[install]\nexact = true\n" },
+    seed: {
+      ".npmrc": "save-exact=true\n",
+      "bunfig.toml": "[install]\nexact = true\n",
+    },
     css: `@layer ui-sdk;\n@import "tailwindcss";\n`,
     items: ["theme", "dialog"],
     main: releaseAgeMain,
@@ -1762,7 +1844,10 @@ function checkPlacement(app, scenario) {
     if (existsSync(join(app, literal))) throw new Error(`shadcn wrote files into a literal "${literal}" folder`)
   }
   if (!scenario.alias && !scenario.aliases) return
-  const sources = readdirSync(join(app, "src"), { recursive: true, withFileTypes: true })
+  const sources = readdirSync(join(app, "src"), {
+    recursive: true,
+    withFileTypes: true,
+  })
     .filter((entry) => entry.isFile() && /\.[jt]sx?$/.test(entry.name))
     .map((entry) => join(entry.parentPath, entry.name))
   const stale = sources.filter((file) => readFileSync(file, "utf8").includes('from "@/'))
@@ -1788,7 +1873,10 @@ function captured(app, command, args) {
   return new Promise((done) => {
     console.log(`$ ${command} ${args.join(" ")}`)
     let output = ""
-    const child = spawn(command, args, { cwd: app, shell: process.platform === "win32" })
+    const child = spawn(command, args, {
+      cwd: app,
+      shell: process.platform === "win32",
+    })
     child.stdout.on("data", (chunk) => (output += chunk))
     child.stderr.on("data", (chunk) => (output += chunk))
     child.on("exit", (code) => done({ code, output }))
@@ -1798,7 +1886,10 @@ function captured(app, command, args) {
 async function checkInstalledLint(app) {
   writeFileSync(
     join(app, ".oxlintrc.json"),
-    JSON.stringify({ extends: ["./eskais-ui.oxlintrc.json"], options: { reportUnusedDisableDirectives: "error" } }),
+    JSON.stringify({
+      extends: ["./eskais-ui.oxlintrc.json"],
+      options: { reportUnusedDisableDirectives: "error" },
+    }),
   )
   const [command, ...prefix] = pm === "pnpm" ? ["pnpm", "exec"] : [pm === "npm" ? "npx" : "bunx"]
   const { output } = await captured(app, command, [...prefix, "oxlint", "--format", "default", "src"])
@@ -1821,7 +1912,10 @@ async function checkMockupCli(app, run) {
   }
   const cli = ".agents/tools/eskais-mockup/cli.ts"
   const { version } = JSON.parse(readFileSync(join(repo, "package.json"), "utf8"))
-  const printed = spawnSync("bun", [cli, "--version"], { cwd: app, encoding: "utf8" }).stdout.trim()
+  const printed = spawnSync("bun", [cli, "--version"], {
+    cwd: app,
+    encoding: "utf8",
+  }).stdout.trim()
   if (printed !== `eskais-mockup ${version}`) throw new Error(`The CLI printed "${printed}" for --version`)
   await run("bun", [cli, "inspect", "Button", "Card"])
   mkdirSync(join(app, ".mockups", "hello"), { recursive: true })
@@ -1830,6 +1924,226 @@ async function checkMockupCli(app, run) {
   if (!readFileSync(join(app, ".mockups", "hello", "out.html"), "utf8").includes('<div id="root"></div>')) {
     throw new Error("validate didn't write .mockups/hello/out.html")
   }
+}
+
+const nextVersions = {
+  next: "16.4.6",
+  "@types/node": "26.6.6",
+  "@tailwindcss/postcss": "4.3.5",
+}
+const fakeProjects = Array.from({ length: 30 }, (_, index) => ({
+  id: index + 1,
+  name: `Project ${String(index + 1)}`,
+}))
+
+const json = (response, status, body, headers = {}) =>
+  response.writeHead(status, { "content-type": "application/json", ...headers }).end(JSON.stringify(body))
+
+// Spec: the backend's contract the wiring assumes: a cookie session at /api/session and a REST list at /api/projects.
+function fakeBackend() {
+  const user = { id: 1, name: "Ada", email: "ada@example.com" }
+  return createServer((request, response) => {
+    const url = new URL(request.url, "http://backend")
+    const signedIn = /(?:^|;\s*)session=ada(?:;|$)/.test(request.headers.cookie ?? "")
+    if (url.pathname === "/api/session") {
+      if (request.method === "POST") {
+        let body = ""
+        request.on("data", (chunk) => (body += chunk))
+        request.on("end", () => {
+          const email = String(JSON.parse(body || "{}").email ?? "")
+          if (email !== user.email) {
+            json(response, 422, {
+              message: "Validation failed.",
+              code: "validation_failed",
+              errors: [
+                {
+                  field: "email",
+                  code: "unknown_email",
+                  message: "No account with this email.",
+                },
+              ],
+            })
+            return
+          }
+          json(response, 200, { user }, { "set-cookie": "session=ada; Path=/; HttpOnly; SameSite=Lax" })
+        })
+        return
+      }
+      if (request.method === "DELETE") return json(response, 204, {}, { "set-cookie": "session=; Path=/; Max-Age=0" })
+      return signedIn
+        ? json(response, 200, { user })
+        : json(response, 401, {
+            message: "Not signed in.",
+            code: "unauthenticated",
+          })
+    }
+    if (!signedIn)
+      return json(response, 401, {
+        message: "Not signed in.",
+        code: "unauthenticated",
+      })
+    if (url.pathname === "/api/projects") {
+      const page = Number(url.searchParams.get("page") ?? "1")
+      const size = Number(url.searchParams.get("size") ?? "25")
+      const items = fakeProjects.slice((page - 1) * size, page * size)
+      return json(response, 200, { items, total: fakeProjects.length })
+    }
+    const one = /^\/api\/projects\/(\d+)$/.exec(url.pathname)
+    const project = one && fakeProjects.find((entry) => String(entry.id) === one[1])
+    return project ? json(response, 200, project) : json(response, 404, { message: "Not found.", code: "not_found" })
+  })
+}
+
+function listen(httpServer) {
+  return new Promise((ready) => httpServer.listen(0, "127.0.0.1", () => ready(httpServer.address().port)))
+}
+
+function stopTree(child) {
+  // Workaround: npx starts Next as a grandchild that keeps the pipes open, so the whole tree is killed.
+  if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"])
+  else process.kill(-child.pid, "SIGTERM")
+}
+
+async function checkNextApp(app) {
+  const backend = fakeBackend()
+  const backendPort = await listen(backend)
+  const probe = createServer()
+  const appPort = await listen(probe)
+  await new Promise((closed) => probe.close(closed))
+  const [command, ...prefix] = pm === "pnpm" ? ["pnpm", "exec"] : [pm === "npm" ? "npx" : "bunx"]
+  console.log(`$ ${command} ${[...prefix, "next", "start"].join(" ")} (BACKEND_URL on ${String(backendPort)})`)
+  const next = spawn(command, [...prefix, "next", "start", "--port", String(appPort)], {
+    cwd: app,
+    shell: process.platform === "win32",
+    detached: process.platform !== "win32",
+    env: {
+      ...process.env,
+      BACKEND_URL: `http://127.0.0.1:${String(backendPort)}`,
+    },
+    stdio: ["ignore", "pipe", "inherit"],
+  })
+  try {
+    await new Promise((ready, fail) => {
+      next.stdout.on("data", (chunk) => String(chunk).includes("Ready") && ready())
+      next.on("exit", (code) => fail(new Error(`next start exited with ${String(code)}`)))
+    })
+    const origin = `http://127.0.0.1:${String(appPort)}`
+    const own = await fetch(`${origin}/`).then((response) => response.text())
+    if (!own.includes("Consumer home")) throw new Error("The app's own / page no longer renders")
+    const playwright = await import(pathToFileURL(createRequire(join(app, "package.json")).resolve("playwright")).href)
+    const { chromium } = playwright.default ?? playwright
+    const browser = await chromium.launch({ channel: "chrome" })
+    try {
+      const page = await browser.newPage()
+      const errors = []
+      page.on("pageerror", (error) => errors.push(error.message))
+      await page.goto(`${origin}/projects`)
+      await page.waitForURL(/\/sign-in\?next=%2Fprojects/)
+      await page.getByRole("textbox", { name: /email/i }).fill("ada@example.com")
+      await page.getByRole("button", { name: /sign in/i }).click()
+      await page.waitForURL(/\/projects$/)
+      const table = page.getByRole("table", { name: "Projects" })
+      await table
+        .getByRole("row", { name: /Project 1\b/ })
+        .first()
+        .waitFor()
+      const html = await page.evaluate(async () => (await fetch(location.href)).text())
+      if (!html.includes("Project 25")) throw new Error("The first page of projects isn't in the server's HTML")
+      if (errors.length > 0) throw new Error(`The page threw: ${errors.join("; ")}`)
+      console.log("app-next: signed in through NavSignIn and read the projects rendered on the server")
+    } finally {
+      await browser.close()
+    }
+  } finally {
+    stopTree(next)
+    backend.close()
+  }
+}
+
+async function runNextScenario(name, scenario) {
+  const app = mkdtempSync(join(tmpdir(), `eskais-consumer-${pm}-${name}-`))
+  console.log(`\n== ${name} scenario in ${app}`)
+  const write = (path, content) => {
+    mkdirSync(dirname(join(app, path)), { recursive: true })
+    writeFileSync(join(app, path), typeof content === "string" ? content : JSON.stringify(content, null, 2))
+  }
+  const run = runner(app)
+  const exec = (args) => (pm === "pnpm" ? run("pnpm", ["exec", ...args]) : run(pm === "npm" ? "npx" : "bunx", args))
+  write("package.json", {
+    name: "eskais-consumer-next",
+    private: true,
+    type: "module",
+    dependencies: { ...pick(["react", "react-dom"]), next: nextVersions.next },
+    devDependencies: {
+      ...pick(["@types/react", "@types/react-dom", "tailwindcss", "typescript", "shadcn", "playwright"]),
+      "@types/node": nextVersions["@types/node"],
+      "@tailwindcss/postcss": nextVersions["@tailwindcss/postcss"],
+    },
+  })
+  write("tsconfig.json", {
+    compilerOptions: {
+      target: "ES2022",
+      lib: ["dom", "dom.iterable", "ES2024"],
+      strict: true,
+      noEmit: true,
+      module: "esnext",
+      moduleResolution: "bundler",
+      resolveJsonModule: true,
+      isolatedModules: true,
+      jsx: "react-jsx",
+      skipLibCheck: true,
+      incremental: true,
+      plugins: [{ name: "next" }],
+      paths: { "@/*": ["./src/*"] },
+    },
+    include: ["next-env.d.ts", "src/**/*.ts", "src/**/*.tsx", ".next/types/**/*.ts"],
+    exclude: ["node_modules"],
+  })
+  write(
+    "next.config.ts",
+    'import type { NextConfig } from "next"\n\nconst config: NextConfig = {}\n\nexport default config\n',
+  )
+  write("postcss.config.mjs", 'export default { plugins: { "@tailwindcss/postcss": {} } }\n')
+  write("src/app/globals.css", `@layer ui-sdk;\n@import "tailwindcss";\n`)
+  write(
+    "src/app/layout.tsx",
+    `import type { ReactNode } from "react"\nimport "./globals.css"\n\nexport default function RootLayout({ children }: { children: ReactNode }) {\n  return (\n    <html lang="en">\n      <body>{children}</body>\n    </html>\n  )\n}\n`,
+  )
+  write("src/app/page.tsx", "export default function Home() {\n  return <main>Consumer home</main>\n}\n")
+  write("components.json", {
+    $schema: "https://ui.shadcn.com/schema.json",
+    style: "new-york",
+    rsc: true,
+    tsx: true,
+    tailwind: {
+      config: "",
+      css: "src/app/globals.css",
+      baseColor: "neutral",
+      cssVariables: true,
+    },
+    aliases: {
+      components: "@/components",
+      ui: "@/components/ui",
+      utils: "@/lib/utils",
+      lib: "@/lib",
+      hooks: "@/hooks",
+    },
+    registries: { "@eskais": `http://127.0.0.1:${port}/{name}.json` },
+  })
+  if (pm === "pnpm") write("pnpm-workspace.yaml", "minimumReleaseAge: 0\n")
+  if (localPackages.size > 0) write(".npmrc", `@eskais:registry=http://127.0.0.1:${String(port)}/npm/\n`)
+  await run(pm, ["install"])
+  await exec(["shadcn", "add", ...scenario.items.map((item) => `@eskais/${item}`), "--yes", "--overwrite"])
+  checkPins(app, scenario)
+  checkOwnPackages(app)
+  checkPlacement(app, scenario)
+  checkSkills(app, scenario.installedSkills)
+  for (const file of ["src/admin/providers.tsx", "src/admin/screen.tsx", "src/admin/sign-in-screen.tsx"]) {
+    if (!readFileSync(join(app, file), "utf8").startsWith('"use client"')) throw new Error(`${file} lost "use client"`)
+  }
+  await exec(["next", "build"])
+  await checkNextApp(app)
+  console.log(`Consumer check (${name}) passed with ${pm} in ${app}`)
 }
 
 const requested = process.argv.slice(3)
@@ -1864,7 +2178,10 @@ async function runScenario(name, scenario) {
     name: "eskais-consumer",
     private: true,
     type: "module",
-    dependencies: { ...pick(["react", "react-dom", ...(scenario.dependencies ?? [])]), ...scenario.dependencySpecs },
+    dependencies: {
+      ...pick(["react", "react-dom", ...(scenario.dependencies ?? [])]),
+      ...scenario.dependencySpecs,
+    },
     devDependencies: pick([...devDependencies, ...(scenario.devDependencies ?? [])]),
     ...(scenario.imports && { imports: scenario.imports }),
   })
@@ -1910,7 +2227,12 @@ export default defineConfig({
     style: "new-york",
     rsc: false,
     tsx: typescript,
-    tailwind: { config: "", css: "src/index.css", baseColor: "neutral", cssVariables: true },
+    tailwind: {
+      config: "",
+      css: "src/index.css",
+      baseColor: "neutral",
+      cssVariables: true,
+    },
     aliases: scenario.aliases ?? {
       components: `${alias}/components`,
       ui: `${alias}/components/ui`,
@@ -2016,7 +2338,8 @@ try {
     return false
   })
   await selected.reduce(
-    (previous, [name, scenario]) => previous.then(() => runScenario(name, scenario)),
+    (previous, [name, scenario]) =>
+      previous.then(() => (scenario.next ? runNextScenario(name, scenario) : runScenario(name, scenario))),
     Promise.resolve(),
   )
 } finally {

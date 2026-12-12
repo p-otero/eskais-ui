@@ -120,7 +120,9 @@ test("an agent can switch the view, filter, select a task and open a thread", as
   const { container } = render(<Board onOpenThread={onOpenThread} />)
   await tick()
 
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const board = components.find((entry) => entry.component === "agent-task-board")
   expect(board?.label).toBe("Agent tasks")

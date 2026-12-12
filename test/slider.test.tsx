@@ -81,7 +81,9 @@ test("an agent finds the slider and sets it", async () => {
   const onValueChange = vi.fn()
   render(<VolumeField onValueChange={onValueChange} />)
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   expect(components.map((entry) => entry.label)).toContain("Volume")
 

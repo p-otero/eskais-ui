@@ -48,3 +48,70 @@ test("takes a maximum, an allow-list and more components", () => {
   expect(takesMaximumAllow[1]()).toEqual([])
   expect(takesMaximumAllow[2]()).toEqual([[1, "Delete the whole account now"]])
 })
+
+const catalogs = {
+  "messages/en.json": JSON.stringify({
+    save: "Save",
+    orders: {
+      remind: "Send the customer a payment reminder",
+      archive: "Archive {count, plural, one {order} other {# orders}}",
+    },
+    resources: { orders: { actions: { markPaid: "Mark as paid now and notify" } } },
+  }),
+  "messages/es.json": JSON.stringify({
+    save: "Guardar los cambios de este pedido",
+    orders: { remind: "Recordar el pago", archive: "Archivar" },
+    resources: { orders: { actions: { markPaid: "Marcar como pagado" } } },
+  }),
+}
+const resolvesKeys = (() => {
+  const diagnostics = lint(
+    { "eskais/action-label": "error" },
+    `export const A = () => <Button>{t("save")}</Button>
+export const B = () => <Button><BellIcon /> {t("orders.remind")}</Button>
+export const C = () => <FormActions submitLabel={msg("resources.orders.actions.markPaid")} cancel={t("save")} />
+export const D = () => <Button>{i18n.t(msg("orders.archive"))}</Button>
+export const E = () => <Button>{t("not.in.any.catalog")}</Button>
+export const F = () => <Button>{t(\`orders.\${kind}\`)}</Button>`,
+    "src/orders.tsx",
+    catalogs,
+  )
+  return () => diagnostics().map(({ line, message }) => [line, /\(([^)]+)\)/.exec(message)?.[1]])
+})()
+test("resolves t() and msg() keys in the nearest messages folder and flags every language whose words run long", () => {
+  expect(resolvesKeys()).toEqual([
+    [1, "save in es"],
+    [2, "orders.remind in en"],
+    [3, "resources.orders.actions.markPaid in en"],
+    [3, "save in es"],
+  ])
+})
+
+const keysOptions = [
+  lint(
+    (folder) => ({ "eskais/action-label": ["error", { messages: [`${folder}/copy`] }] }),
+    `export const A = () => <Button>{t("orders.remind")}</Button>`,
+    "src/a.tsx",
+    { "copy/en.json": JSON.stringify({ orders: { remind: "Send the customer a payment reminder" } }) },
+  ),
+  lint(
+    { "eskais/action-label": ["error", { messages: false }] },
+    `export const A = () => <Button>{t("orders.remind")}</Button>`,
+    "src/a.tsx",
+    catalogs,
+  ),
+  lint(
+    { "eskais/action-label": ["error", { translators: ["text"], allow: ["Send the customer a payment reminder"] }] },
+    `export const A = () => <Button>{text("orders.remind")}</Button>
+export const B = () => <Button>{text("resources.orders.actions.markPaid")}</Button>`,
+    "src/a.tsx",
+    catalogs,
+  ),
+] as const
+test("takes the catalog folders, can turn keys off, and takes other translators and the allow-list", () => {
+  expect(keysOptions[0]().map(({ line }) => line)).toEqual([1])
+  expect(keysOptions[1]()).toEqual([])
+  expect(keysOptions[2]().map(({ line, message }) => [line, /\(([^)]+)\)/.exec(message)?.[1]])).toEqual([
+    [2, "resources.orders.actions.markPaid in en"],
+  ])
+})

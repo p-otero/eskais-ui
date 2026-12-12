@@ -12,6 +12,7 @@ import {
   MobileSlot,
   msg,
   SortDirection,
+  std,
   type ActionTarget,
   type CallContext,
   type Resource,
@@ -131,6 +132,7 @@ export const cancelOrder = defineBulkAction<Order>({
 /** Exports the selected orders as a background job, which the shell's jobs menu follows. */
 export const exportSelectedOrders = defineAction<Order>({
   id: "orders.export",
+  label: msg(std.export),
   resource: orders,
   scope: ActionScope.bulk,
   requires: Op.read,

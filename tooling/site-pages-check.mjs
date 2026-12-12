@@ -161,7 +161,7 @@ function checkReach() {
 
 function checkFiles() {
   for (const file of published) {
-    if (!/\.(html|js|css|xml|txt|webmanifest|json)$/.test(file)) continue
+    if (!/\.(html|js|css|xml|txt|md|webmanifest|json)$/.test(file)) continue
     if (readFileSync(join(dist, file), "utf8").includes(formerOrigin)) fail(file, `mentions ${formerOrigin}`)
   }
   for (const path of listed) if (!published.has(`${path}index.html`)) fail("sitemap.xml", `${path} isn't published`)
@@ -175,6 +175,75 @@ function checkFiles() {
     fail("robots.txt", "no sitemap")
   }
   if (statSync(join(dist, "og.png")).size > 300_000) fail("og.png", "over 300 kB")
+}
+
+const markdownOf = (path) => `${path.slice(0, -1)}.md`
+const documented = listed.filter((path) => path.startsWith("/docs/") && path !== "/docs/components/")
+const llmsBudget = 1_000_000
+
+function prose(markdown) {
+  let fence = ""
+  const lines = markdown.split("\n").filter((line) => {
+    const opening = /^(`{3,})/.exec(line)?.[1]
+    if (fence === "" && opening) fence = opening
+    else if (fence !== "" && line.trim() === fence) fence = ""
+    else return fence === ""
+    return false
+  })
+  return lines.join("\n").replaceAll(/(`+)[\s\S]*?\1/g, "")
+}
+
+function checkMarkdownLinks(scope, markdown) {
+  for (const [, url] of markdown.matchAll(/\]\((https:\/\/ui\.eskais\.com[^)\s]*)\)/g)) {
+    const [target] = url.slice(siteOrigin.length).split("#")
+    if (!published.has(target) && !published.has(`${target}index.html`)) fail(scope, `${url} leads nowhere`)
+  }
+}
+
+function checkMarkdown() {
+  for (const path of documented) {
+    const file = markdownOf(path)
+    const { document } = pages.get(path)
+    const alternate = document.head.querySelector('link[rel="alternate"][type="text/markdown"]')?.getAttribute("href")
+    if (alternate !== siteOrigin + file) fail(path, `the Markdown alternate is ${alternate}`)
+    if (!published.has(file)) {
+      fail(file, "isn't published")
+      continue
+    }
+    const markdown = readFileSync(join(dist, file), "utf8")
+    const title = document.querySelector("#root h1")?.textContent.trim()
+    if (markdown.trim().length < 300) fail(file, `only ${markdown.trim().length} characters`)
+    if (!markdown.startsWith(`# ${title}\n`)) fail(file, `doesn't start with the page's title, "# ${title}"`)
+    if (/<(div|span|section|button)[\s>]/.test(prose(markdown))) fail(file, "has markup outside code")
+    checkMarkdownLinks(file, markdown)
+    const component = /^\/docs\/components\/(.+)\/$/.exec(path)?.[1]
+    if (!component) continue
+    if (!markdown.includes(`shadcn@latest add @eskais/${component}`)) fail(file, "no install command")
+    for (const heading of ["## Installation", "## Usage", "## API reference", "## Agent actions"]) {
+      if (!markdown.includes(`\n${heading}\n`)) fail(file, `no "${heading}"`)
+    }
+  }
+  for (const path of ["/", "/docs/components/", "/404.html"]) {
+    if (pages.get(path).document.head.querySelector('link[rel="alternate"][type="text/markdown"]')) {
+      fail(path, "has a Markdown alternate but no .md")
+    }
+  }
+  const index = readFileSync(join(dist, "llms.txt"), "utf8")
+  if (!index.startsWith("# Eskais UI\n\n> ")) fail("llms.txt", "doesn't open with the site's name and summary")
+  for (const path of documented) {
+    if (!index.includes(`](${siteOrigin}${markdownOf(path)}): `)) fail("llms.txt", `doesn't list ${markdownOf(path)}`)
+  }
+  checkMarkdownLinks("llms.txt", index)
+  const full = readFileSync(join(dist, "llms-full.txt"), "utf8")
+  if (full.length > llmsBudget) fail("llms-full.txt", `${full.length} bytes, over ${llmsBudget}`)
+  for (const path of documented) {
+    if (!full.includes(`Source: ${siteOrigin}${markdownOf(path)}\n`))
+      fail("llms-full.txt", `has no ${markdownOf(path)}`)
+  }
+  if (!readFileSync(join(dist, "robots.txt"), "utf8").includes(`${siteOrigin}/llms.txt`)) {
+    fail("robots.txt", "doesn't point at llms.txt")
+  }
+  console.log(`${documented.length} Markdown pages, llms.txt and llms-full.txt (${full.length} bytes) read`)
 }
 
 function checkTitles() {
@@ -468,6 +537,7 @@ for (const [path, { document }] of pages) {
 checkTitles()
 checkReach()
 checkFiles()
+checkMarkdown()
 console.log(`${pages.size} prerendered pages read`)
 
 await withSite(async ({ browser, origin }) => {

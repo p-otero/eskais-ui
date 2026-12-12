@@ -4,9 +4,9 @@
   "title": "Resource Thread",
   "description": "A record's conversation from an App SDK defineThread: public replies and internal notes, oldest first, with who and when, Show earlier messages, and a composer that switches between Reply and Note, sends with Cmd/Ctrl+Enter, keeps the text on failure and shows the server's field error. A post that answers the record (a reply that reopens a ticket) updates it everywhere. Agents read the messages, reply, note and load more.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
-    "@eskais/app-sdk@0.9.1",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
+    "@eskais/app-sdk@0.10.0",
     "@tanstack/react-query@5.107.1"
   ],
   "registryDependencies": [

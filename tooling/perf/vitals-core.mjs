@@ -12,6 +12,7 @@ const siteTargets = [
   { id: "site:landing", path: "", ready: "main h1" },
   { id: "site:data-table", path: "docs/components/data-table/", ready: "main h1" },
   { id: "site:server-data", path: "docs/server-data/", ready: "main h1" },
+  { id: "site:app-sdk-demo", path: "docs/app-sdk-demo/", ready: "main h1" },
   { id: "site:data-table-phone", path: "docs/components/data-table/", ready: "main h1", viewport: phone },
   {
     id: "site:docs-compact-collapsed",

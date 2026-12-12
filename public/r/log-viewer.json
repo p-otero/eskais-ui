@@ -4,8 +4,8 @@
   "title": "Log Viewer",
   "description": "LogViewer: a live log or terminal output viewer for any process. createLogStore takes lines from anywhere (append, or write for raw chunks with partial lines) into a bounded buffer and notifies once per frame; the viewer renders only the lines in view, on UI SDK's virtualizer inside a ScrollArea. It follows the end until the reader scrolls up, then shows Jump to end with a count of new lines (End or the button follows again); filters by source (a ToggleGroup of compact chips, each source with a soft dot hue, or its own colour or tone) and by search; colours only the level by default (WARN amber, ERROR red, debug and trace muted), or every ANSI colour on theme tokens with highlight=\"full\", or none; marks error lines (by level or an isError pattern) and steps through them with F8 and Shift+F8; copies the shown lines or a selection as plain text; wraps on demand. A role=log with aria-live off and a polite status that announces new errors at most every 5 seconds. Agents read the shown lines and call filter, search, nextError, previousError, copy, jumpToEnd and setWrap.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "lucide-react"
   ],
   "registryDependencies": [

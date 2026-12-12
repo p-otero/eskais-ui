@@ -4,8 +4,8 @@
   "title": "Memory Card",
   "description": "MemoryCard: one memory an agent keeps about a person, with two separate axes: its review status (proposed, unreviewed, reviewed) and whether it's paused. A proposal is accepted or rejected; a kept memory is edited in place, marked reviewed, paused or resumed, and forgotten after a confirmation with a switch, off by default, that also deletes the conversations it came from, and a warning slot. Each action shows only when its callback is given, and its text is required only then. The quote shows as plain text in a blockquote with its source. A card that leaves takes focus to the next one. MemoryForgetResult lists the related memories forgetting didn't touch, with open, keep and forget actions or your own, takes focus and outlives the card. Agents read memories and can pause or reject; accepting, editing, marking reviewed, resuming and forgetting wait for a person.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "lucide-react"
   ],
   "registryDependencies": [

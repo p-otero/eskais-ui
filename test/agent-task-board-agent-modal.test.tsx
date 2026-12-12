@@ -9,7 +9,8 @@ import { GENERATED_AT, sampleTasks } from "./fixtures/agent-tasks"
 let approve = false
 const agent = createAgent({ allow: (step) => !step.confirm || approve })
 const tick = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
-const onPage = () => agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+const onPage = () =>
+  agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
 const detailId = () => document.querySelector("[data-task-detail]")?.getAttribute("data-task-id")
 
 test("with the detail dialog open, an agent reads it, opens a thread, uses board actions and closes it", async () => {

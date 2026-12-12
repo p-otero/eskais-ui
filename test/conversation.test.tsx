@@ -239,7 +239,9 @@ test("an agent reads the messages, jumps to the latest and sends through the com
   await flush()
   await scrollUp(screen.getByRole("log", { name: "Thread with Atlas" }))
 
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const thread = components.find((entry) => entry.component === "conversation")
   expect(thread?.label).toBe("Thread with Atlas")

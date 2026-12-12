@@ -4,9 +4,9 @@
   "title": "Nav Appearance",
   "description": "An app's appearance as App SDK settings: colour scheme, theme, palette with swatches, density and corners, checked against the themes and palettes the app ships, previewed on <html> as people choose and kept with Save, with saving, error and conflict states. An organisation's look under each person's: only people who may change it get its form, and each personal field can follow it. Agents read the look and set either level, and a refused level, permission or value fails with why.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
-    "@eskais/app-sdk@0.9.1",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
+    "@eskais/app-sdk@0.10.0",
     "@tanstack/react-query@5.107.1"
   ],
   "registryDependencies": [

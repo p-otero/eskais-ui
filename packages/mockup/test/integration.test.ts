@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { join, resolve } from "node:path"
 import { afterAll, beforeAll, describe, expect, test } from "vitest"
 
+import { findBrowser } from "../src/agent-check"
 import { pageProblems } from "../src/checks"
 
 const repo = resolve(import.meta.dirname, "../../..")
@@ -15,6 +16,7 @@ const gallery = join(mockups, "gallery.html")
 const shell = join(mockups, "zz-test-shell")
 const viewport = join(mockups, "zz-test-viewport")
 const states = join(mockups, "zz-test-states")
+const agent = join(mockups, "zz-test-agent")
 
 const screen = `import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -110,6 +112,32 @@ export const states = {
 } satisfies Record<string, ScreenProps>
 `
 
+const agentScreen = `import { Button } from "@/components/ui/button"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
+import { Input } from "@/components/ui/input"
+
+export default function Agent() {
+  return (
+    <div className="flex flex-col gap-items">
+      <Button>Save</Button>
+      <Button variant="destructive">Delete project</Button>
+      <Button variant="destructive" data-agent-confirm="Deletes the archive">Delete archive</Button>
+      <ConfirmDialog
+        tone="destructive"
+        agentConfirm="Deletes the team"
+        title="Delete the team?"
+        confirmLabel="Delete forever"
+        trigger="Delete team"
+        onConfirm={() => {}}
+      />
+      <Input aria-label="Name" />
+      <Input />
+      <button type="button">Bare</button>
+    </div>
+  )
+}
+`
+
 function run(args: string[]) {
   const result = spawnSync("bun", [cli, ...args], { cwd: repo, encoding: "utf8" })
   return { code: result.status ?? -1, stdout: result.stdout ?? "", stderr: result.stderr ?? "" }
@@ -130,6 +158,7 @@ beforeAll(() => {
     [shell, { "screen.tsx": shellScreen }],
     [viewport, { "screen.tsx": viewportScreen }],
     [states, { "screen.tsx": statesScreen, "fixtures.ts": statesFixtures }],
+    [agent, { "screen.tsx": agentScreen }],
   ]
   for (const [dir, files] of written) {
     mkdirSync(dir, { recursive: true })
@@ -138,7 +167,7 @@ beforeAll(() => {
 })
 
 afterAll(() => {
-  for (const path of [ok, broken, custom, gallery, shell, viewport, states])
+  for (const path of [ok, broken, custom, gallery, shell, viewport, states, agent])
     rmSync(path, { recursive: true, force: true })
   if (existsSync(mockups) && readdirSync(mockups).every((name) => name === ".gitignore")) {
     rmSync(mockups, { recursive: true, force: true })
@@ -219,6 +248,37 @@ describe("validate", () => {
     expect(result.code).toBe(1)
     expect(problemLines(result.stdout)).toHaveLength(1)
     expect(result.stdout).toContain("more problems (raise --max to see them)")
+  })
+})
+
+describe.skipIf(findBrowser() === null)("the agent check", () => {
+  test("reports controls agents can't see or name and destructive ones without a confirm", { timeout: 180_000 }, () => {
+    const result = run(["validate", "zz-test-agent"])
+    expect(result.stdout, result.stderr).toMatch(/^agent /m)
+    expect(result.code).toBe(1)
+    const agentLines = problemLines(result.stdout).filter((line) => line.includes(" agent "))
+    const messages = agentLines.map((line) => line.replace(/^\S+ agent /, "").split(/[:,] /)[0])
+    expect(messages.map((message) => message?.replace(/^The input c\d+ /, "The input <id> "))).toEqual([
+      '<button data-slot="button"> "Delete project" is destructive and has no data-agent-confirm',
+      '<button> "Bare" isn\'t in the agent tree',
+      "The input <id> has no accessible name",
+    ])
+    expect(agentLines.every((line) => line.startsWith(".mockups/zz-test-agent/screen.tsx:1:1 agent "))).toBe(true)
+    expect(result.stdout).toMatch(/^agent \d+ components, \d+ controls \(1 page\)$/m)
+    expect(readdirSync(agent).filter((name) => name.startsWith(".agent-"))).toEqual([])
+  })
+
+  test("passes a mockup of named, confirmed registry controls", { timeout: 120_000 }, () => {
+    const result = run(["validate", "zz-test-ok"])
+    expect(result.code, result.stdout).toBe(0)
+    expect(result.stdout, result.stderr).toContain("agent 1 component, 1 control (1 page)")
+  })
+
+  test("--no-agent skips it", { timeout: 120_000 }, () => {
+    const result = run(["validate", "zz-test-agent", "--no-agent"])
+    expect(problemLines(result.stdout).filter((line) => line.includes(" agent "))).toEqual([])
+    expect(result.stdout).not.toMatch(/^agent /m)
+    expect(result.stderr).not.toContain("agent check")
   })
 })
 

@@ -4,8 +4,8 @@
   "title": "Sun Arc",
   "description": "A time-of-day picker drawn as the sun's real path over a city: sunrise, solar noon and sunset come from a solar-position model for a latitude, longitude and day, and the sky, the light on the water and the lit windows follow the sun's altitude. With a `photo` of the place, its own sky is replaced by the one for the chosen time, the sun stands at its true azimuth and altitude through the photo's lens, and the foreground is relit. UI SDK's slider in minutes since local midnight, with setTime, sunrise, sunset and solarNoon for agents, and calibrate for a photo.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "lucide-react"
   ],
   "registryDependencies": [

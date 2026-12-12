@@ -258,7 +258,9 @@ describe("ServerDataTable", () => {
   test("agents sort, page and filter by name", async () => {
     renderTable({ source: source() })
     await waitFor(() => expect(titles()).toHaveLength(3))
-    const entries = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+    const entries = agent
+      .snapshot()
+      .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
     for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
     const names = entries.map((entry) => entry.label)
     for (const name of ["Tasks", "Tasks filters", "Search tasks", "Rows per page"]) expect(names).toContain(name)

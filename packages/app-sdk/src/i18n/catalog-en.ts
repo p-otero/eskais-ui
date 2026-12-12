@@ -1,7 +1,9 @@
+import { fieldsEn, statesEn } from "./catalog-en-fields.ts"
 import { historyEn } from "./catalog-en-history.ts"
 import { notificationsScreenEn } from "./catalog-en-notifications.ts"
 import { appearanceScreenEn } from "./catalog-en-appearance.ts"
 import { seriesEn, threadEn } from "./catalog-en-records.ts"
+import { tenantEn } from "./catalog-en-tenant.ts"
 import type { Catalog } from "./locale.ts"
 
 /** `locales/en.json`, for the language an app falls back to; a test keeps the two equal. */
@@ -34,6 +36,11 @@ export const catalogEn: Catalog = {
   actionNotOffered: "This action doesn't apply to this record",
   forbiddenPage: "You don't have access to this page.",
   notFoundPage: "Page not found",
+  refusal: {
+    unavailable: "{action} isn't available: {reason}.",
+    refused: "{action} was refused.",
+    refusedBecause: "{action} was refused: {reason}.",
+  },
   newRows: "Show {count} new {count, plural, one {row} other {rows}}",
   confirm: "Confirm",
   ok: "OK",
@@ -140,6 +147,8 @@ export const catalogEn: Catalog = {
     updatedAt: "Updated",
     updatedBy: "Updated by",
   },
+  fields: fieldsEn,
+  states: statesEn,
   yes: "Yes",
   no: "No",
   notSet: "Not set",
@@ -351,6 +360,7 @@ export const catalogEn: Catalog = {
     unsupported: "This app has no {code} translation.",
     onServer: "On the server, each request decides its language; switch it in the browser.",
   },
+  tenant: tenantEn,
   refusals: {
     readOnly: "this resource is read-only",
     noSoftDelete: "this resource has no soft delete",

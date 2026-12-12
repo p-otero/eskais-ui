@@ -27,6 +27,11 @@
   "actionNotOffered": "This action doesn't apply to this record",
   "forbiddenPage": "You don't have access to this page.",
   "notFoundPage": "Page not found",
+  "refusal": {
+    "unavailable": "{action} isn't available: {reason}.",
+    "refused": "{action} was refused.",
+    "refusedBecause": "{action} was refused: {reason}."
+  },
   "newRows": "Show {count} new {count, plural, one {row} other {rows}}",
   "confirm": "Confirm",
   "ok": "OK",
@@ -131,6 +136,37 @@
     "createdBy": "Created by",
     "updatedAt": "Updated",
     "updatedBy": "Updated by"
+  },
+  "fields": {
+    "name": "Name",
+    "title": "Title",
+    "description": "Description",
+    "email": "Email",
+    "phone": "Phone",
+    "address": "Address",
+    "city": "City",
+    "country": "Country",
+    "status": "Status",
+    "type": "Type",
+    "category": "Category",
+    "tags": "Tags",
+    "notes": "Notes",
+    "owner": "Owner",
+    "code": "Code",
+    "date": "Date",
+    "amount": "Amount",
+    "price": "Price",
+    "quantity": "Quantity",
+    "total": "Total",
+    "currency": "Currency",
+    "createdAt": "Created",
+    "createdBy": "Created by",
+    "updatedAt": "Updated",
+    "updatedBy": "Updated by"
+  },
+  "states": {
+    "open": "Open",
+    "closed": "Closed"
   },
   "yes": "Yes",
   "no": "No",
@@ -406,6 +442,18 @@
     "label": "Language",
     "unsupported": "This app has no {code} translation.",
     "onServer": "On the server, each request decides its language; switch it in the browser."
+  },
+  "tenant": {
+    "label": "Workspace",
+    "current": "Workspace: {name}",
+    "create": "New workspace",
+    "loading": "Loading workspaces…",
+    "unknown": "no workspace is named {name}",
+    "cantSwitch": "you can't switch to {name}",
+    "cantCreate": "you can't create a workspace",
+    "noCreate": "this app doesn't create workspaces",
+    "none": "No workspace is active.",
+    "failed": "The workspaces couldn't load."
   },
   "refusals": {
     "readOnly": "this resource is read-only",

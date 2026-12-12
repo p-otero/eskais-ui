@@ -4,9 +4,9 @@
   "title": "Resource Record",
   "description": "An App SDK record's values without a form: each field formatted as the resource's columns show it (status pills, money, dates, related records as links), in cards of description lists. What a role that can't edit sees, and the body of a record's page.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
-    "@eskais/app-sdk@0.9.1",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
+    "@eskais/app-sdk@0.10.0",
     "@tanstack/react-query@5.107.1"
   ],
   "registryDependencies": [

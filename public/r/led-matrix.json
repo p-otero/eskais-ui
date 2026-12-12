@@ -4,8 +4,8 @@
   "title": "LED Matrix",
   "description": "A bus or pharmacy dot-matrix sign: round LEDs behind smoked glass in an aluminium housing, in amber, red, green or white. Messages scroll right to left a dot at a time, or hold a page at a time, in turn, drawn from its own 5×7 bitmap font for Latin-1 and €. A canvas paints only when a dot changes, only on screen and in a visible tab; reduced motion pages instead of scrolling. A marquee live region with the message, a pause toggle, and setMessages, pause and resume for agents.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "lucide-react"
   ],
   "registryDependencies": [

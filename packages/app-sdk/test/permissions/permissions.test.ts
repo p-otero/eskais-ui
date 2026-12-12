@@ -144,6 +144,42 @@ describe("definePermissions", () => {
     expect(permissions.check(Op.write, { claims: everywhere, resource: "invoices" })).toBe(true)
   })
 
+  test("otherwise gives a role's reason to every operation its rules don't name, and names still win", () => {
+    const locale = defineLocale("es", {
+      base: en,
+      messages: { roles: { readOnly: "Tu rol solo puede consultar.", adminOnly: "Solo administración." } },
+    })
+    const readOnly = { allowed: false, reason: msg("roles.readOnly") } as const
+    const adminOnly = { allowed: false, reason: msg("roles.adminOnly") } as const
+    const roles = definePermissions({
+      operations: Op,
+      uses: { list: Op.read, update: Op.write, "orders.markPaid": Op.write },
+      roles: (claims: Claims) => claims.roles,
+      rules: {
+        roles: {
+          [Role.admin]: { read: true, write: true, approve: true, audit: true },
+          [Role.clerk]: { read: true, write: true },
+          [Role.viewer]: { read: true, audit: () => adminOnly },
+        },
+        otherwise: { [Role.viewer]: () => readOnly, [Role.manager]: true },
+        resources: { orders: { approve: (_context, row?: Order) => row === undefined || row.total < 10_000 } },
+      },
+    })
+    const session = roles.session({ user: null, claims: viewer, locale })
+    const reading = refuse("Tu rol solo puede consultar.")
+    expect(session.can(ResourceAction.list, { resource: "orders" })).toBe(true)
+    expect(session.can(ResourceAction.update, { resource: "orders" })).toEqual(reading)
+    expect(session.can("orders.markPaid", { resource: "orders", row: own })).toEqual(reading)
+    expect(session.can(Op.approve, { resource: "orders", row: own })).toEqual(reading)
+    expect(session.can(Op.audit)).toEqual(refuse("Solo administración."))
+    expect(roles.check(Op.approve, { claims: clerk, resource: "orders", notAllowed: "No." })).toEqual(refuse("No."))
+    expect(roles.check(Op.audit, { claims: manager })).toBe(true)
+    expect(roles.check(Op.approve, { claims: manager, resource: "orders", row: { ...own, total: 20_000 } })).toEqual(
+      refuse(""),
+    )
+    expect(roles.check(Op.approve, { claims: { id: "v", roles: [Role.viewer, Role.clerk] }, locale })).toEqual(reading)
+  })
+
   test("without role rules every operation passes the roles, and resources still narrow", () => {
     const open = definePermissions({
       operations: Op,
@@ -226,7 +262,7 @@ describe("definePermissions", () => {
     const sent = sessionPayload(server)
     expect(JSON.parse(JSON.stringify(sent))).toEqual(sent)
     const payload = structuredClone(sent)
-    expect(payload).toEqual({ user: { name: "Ana" }, claims: clerk, organization: "acme" })
+    expect(payload).toEqual({ user: { name: "Ana" }, claims: clerk, tenant: "acme", organization: "acme" })
     const browser = permissions.session(payload!)
     for (const [use, row] of [
       [ResourceAction.update, own],

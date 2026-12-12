@@ -429,6 +429,7 @@ async function check(name, project, tarball) {
     "ok .mockups/hello/out.html",
     "gaps 1: Button (Ada)",
     "states 2: empty, many",
+    "the agent check",
   )
   await expectRun(0, ["validate", "hello", "--state", "all"], "out-empty-system.html", "out-many-system.html")
   await expectRun(1, ["validate", "broken"], ".mockups/broken/screen.tsx:6:", " bare-control ", " type TS2322")

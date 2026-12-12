@@ -25,8 +25,8 @@ describe("defineResource", () => {
     const { customers } = backoffice()
     expect(customers.columns().map((column) => [column.key, column.kind, column.label])).toEqual([
       ["name", ColumnKind.text, "Nombre"],
-      ["email", ColumnKind.text, "email"],
-      ["status", ColumnKind.status, "status"],
+      ["email", ColumnKind.text, "Email"],
+      ["status", ColumnKind.status, "Status"],
     ])
     expect(customers.columns()[0]?.sortField).toBe("name")
     const fields = customers.fields(FormStage.create)

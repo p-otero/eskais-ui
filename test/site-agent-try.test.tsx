@@ -2,7 +2,9 @@ import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { expect, test } from "vitest"
 
-import { AgentApproval } from "../apps/site/src/agent"
+import { Button } from "@/components/ui/button"
+
+import { agent, AgentApproval, askPersonFor } from "../apps/site/src/agent"
 import { AgentView } from "../apps/site/src/landing/agent-view"
 
 const row = (name: string) =>
@@ -52,4 +54,29 @@ test("denying the prompt fails the step with the bridge's reason, and the card s
   expect(row("Result")?.textContent).toContain("status proposed")
   expect(row("Confirm")?.textContent).toContain("answer denied")
   expect(screen.getByText("waits for a person")).toBeTruthy()
+})
+
+test("a step an app asks a person about waits for the approval dialog, though its control has no confirm mark", async () => {
+  const user = userEvent.setup({ delay: null })
+  let pressed = 0
+  render(
+    <>
+      <Button onClick={() => (pressed += 1)}>Ship the order</Button>
+      <AgentApproval />
+    </>,
+  )
+  const stop = askPersonFor((step) => (step.label === "Ship the order" ? "ship the order" : undefined))
+  try {
+    const denied = agent.act({ steps: [{ ref: "Ship the order", action: "press" }] })
+    const prompt = await screen.findByRole("alertdialog", { name: "An agent needs your approval" })
+    expect(prompt.textContent).toContain("What it does: ship the order")
+    await user.click(within(prompt).getByRole("button", { name: "Deny" }))
+    expect((await denied).ok).toBe(false)
+    expect(pressed).toBe(0)
+  } finally {
+    stop()
+  }
+  const free = await agent.act({ steps: [{ ref: "Ship the order", action: "press" }] })
+  expect(free.ok, free.error?.message).toBe(true)
+  expect(pressed).toBe(1)
 })

@@ -35,6 +35,7 @@ const few: CommandData = [
 const descriptors = {
   offsetHeight: Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight"),
   clientHeight: Object.getOwnPropertyDescriptor(Element.prototype, "clientHeight"),
+  scrollHeight: Object.getOwnPropertyDescriptor(Element.prototype, "scrollHeight"),
 }
 function scrollElementTo(this: Element, options?: ScrollToOptions | number, y?: number) {
   this.scrollTop = typeof options === "number" ? (y ?? 0) : (options?.top ?? this.scrollTop)
@@ -52,6 +53,12 @@ beforeEach(() => {
     configurable: true,
     get(this: Element) {
       return isList(this) ? 320 : 0
+    },
+  })
+  Object.defineProperty(Element.prototype, "scrollHeight", {
+    configurable: true,
+    get(this: Element) {
+      return isList(this) ? 1_000_000 : 0
     },
   })
   Element.prototype.scrollTo = scrollElementTo as Element["scrollTo"]

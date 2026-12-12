@@ -15,6 +15,11 @@ export interface RouterAdapter {
   href(to: string): string
   /** Asks before leaving while `when()` holds; `ask` resolves to true to leave. */
   block?(when: () => boolean, ask: () => Promise<boolean>): () => void
+  /**
+   * Set by a router that keeps a path tenant's segment itself (`useNextRouter({ tenant })`), whose paths are inside
+   * the tenant: goes where a switch to tenant `id` lands, the tenant's `landing`. `useTenant` switches through it.
+   */
+  switchTenant?: ((id: string) => void) | undefined
 }
 
 export function splitPath(path: string): RouterLocation {

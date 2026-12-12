@@ -4,8 +4,8 @@
   "title": "Conversation List",
   "description": "A list of conversations for an agent app: each row's title, last change, a running mark and unread, the current one marked. A row's menu renames it in place (Enter saves, Escape cancels, a failed save keeps the field with its error) or deletes it after a confirmation, then focus moves to the next row. No swipe or long press: the menu works the same for touch, keyboard and screen readers, and rows move with the arrows and j/k. Agents select rows, rename by id, and delete once a person confirms.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "lucide-react"
   ],
   "registryDependencies": [

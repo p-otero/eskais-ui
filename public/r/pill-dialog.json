@@ -4,8 +4,8 @@
   "title": "Pill Dialog",
   "description": "A confirm dialog whose answers are glossy 3D capsules, a blue pill that cancels and a red pill that confirms: they lift on hover and focus, and the chosen one grows while the other fades as the dialog closes. UI SDK's AlertDialog underneath, with an async confirm, and data-agent-confirm on the red pill.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12"
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25"
   ],
   "registryDependencies": [
     "@eskais/utils",

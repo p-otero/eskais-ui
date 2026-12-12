@@ -71,7 +71,11 @@ async function main() {
     "pnpm-workspace.yaml": "minimumReleaseAge: 0\n",
     "check.mjs": `import { dataLabelsOf, defineLocale, defineResource, memoryService, ResourceAction } from "@eskais/app-sdk"
 import es from "@eskais/app-sdk/locales/es.json" with { type: "json" }
+import de from "@eskais/app-sdk/locales/de.json" with { type: "json" }
+import fr from "@eskais/app-sdk/locales/fr.json" with { type: "json" }
+import pt from "@eskais/app-sdk/locales/pt.json" with { type: "json" }
 import { DataLayer, useResourceList } from "@eskais/app-sdk/react"
+import { AgentRefusalKind, expectAgentAllowed, expectAgentRefused } from "@eskais/app-sdk/testing"
 import { z } from "zod"
 
 const customer = z.object({ id: z.number(), name: z.string().min(1) })
@@ -91,11 +95,40 @@ const people = defineResource()({ key: "people", schema: customer, service: cust
 const locale = defineLocale("es", { base: es, messages: { resources: { people: { one: "Persona", other: "Personas" } } } })
 if (people.in(locale).label(2) !== "Personas") throw new Error("a resource in a locale")
 if (dataLabelsOf(locale).create("Cliente") !== "Nuevo cliente") throw new Error("the shipped catalog")
+for (const [code, catalog, name, created] of [
+  ["fr", fr, "Client", "Nouveau client"],
+  ["de", de, "Kunde", "Neuer Kunde"],
+  ["pt", pt, "Cliente", "Novo cliente"],
+]) {
+  const said = dataLabelsOf(defineLocale(code, { base: catalog })).create(name)
+  if (said !== created) throw new Error(code + " catalog said " + said)
+}
+const agent = {
+  snapshot: () => [],
+  act: async ({ steps }) =>
+    steps[0].action === "remove"
+      ? { ok: false, error: { step: 0, message: "remove isn't available: it's read-only. [unavailable:remove]" } }
+      : { ok: true },
+}
+await expectAgentAllowed(agent, { ref: "Customers", action: "setValue", args: ["Acme"] })
+const refusal = await expectAgentRefused(agent, { ref: "Customers", action: "remove" }, { code: AgentRefusalKind.unavailable, reason: "read-only" })
+if (refusal.action !== "remove") throw new Error("the testing entry read " + JSON.stringify(refusal))
 console.log("imports ok")
 `,
     "src/check.ts": `import { defineLocale, defineResource, memoryService, type ResourceService } from "@eskais/app-sdk"
 import en from "@eskais/app-sdk/locales/en.json" with { type: "json" }
 import { DataLayer, useResourceList } from "@eskais/app-sdk/react"
+import {
+  agentApprovalGate,
+  AgentRefusalKind,
+  expectAgentNeedsApproval,
+  expectAgentRefused,
+  pageAgent,
+  type AgentDriver,
+  type AgentPage,
+  type AgentRefusal,
+} from "@eskais/app-sdk/testing"
+import de from "@eskais/app-sdk/locales/de.json" with { type: "json" }
 import { z } from "zod"
 
 const customer = z.object({ id: z.number(), name: z.string() })
@@ -108,6 +141,12 @@ export const customers = defineResource<z.infer<typeof customer>>()({
 })
 export const service: ResourceService<z.infer<typeof customer>, number> = customers.service
 export const parts = [DataLayer, useResourceList] as const
+export const german = defineLocale("de", { base: de })
+const gate = agentApprovalGate()
+export async function agentRules(agent: AgentDriver, page: AgentPage): Promise<AgentRefusal> {
+  await expectAgentNeedsApproval(agent, { ref: "Delete customer", action: "press" }, { gate, confirm: "Deletes" })
+  return expectAgentRefused(pageAgent(page), { ref: "Customers", action: "remove" }, { code: AgentRefusalKind.refused })
+}
 export const locale = defineLocale.strict("en", {
   resources: [customers],
   messages: { ...en, resources: { customers: { one: "Customer", other: "Customers", fields: { name: "Name" } } } },

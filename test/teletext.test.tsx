@@ -129,7 +129,9 @@ test("it has no axe violations", async () => {
 
 test("an agent goes to a page, presses a coloured key, and presses a key by its word", async () => {
   render(<Teletext label="Teletext" pages={pages} searchMs={0} clock={false} />)
-  const entries = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const entries = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   expect(entries.find((entry) => entry.label === "Teletext")?.actions).toEqual(
     expect.arrayContaining(["goToPage", "fastext"]),

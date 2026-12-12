@@ -108,6 +108,29 @@ describe("saved views", () => {
     await waitFor(() => expect(view.views.list()).toHaveLength(0))
   })
 
+  test("agents get the link of the view now or of a filtered, sorted page, which opens on that state", async () => {
+    const { view } = setup()
+    await screen.findByRole("table", { name: "Clientes" })
+    const list = refOf("resource-view")
+    act(() => view.setSearch("ana"))
+    const now = await agentStep(list, "link")
+    expect(now.steps[0]?.result).toBe(new URL("/customers?q=ana", document.baseURI).href)
+    const state = { filter: { status: CustomerStatus.blocked }, sort: { field: "email", direction: "desc" }, page: 2 }
+    const filtered = await agentStep(list, "link", state)
+    const url = new URL(String(filtered.steps[0]?.result))
+    expect(url.pathname + url.search).toBe("/customers?sort=email.desc&page=2&status=blocked")
+    const opened = defineView(view.resource, { search: url.search })
+    expect(opened.getState()).toMatchObject({
+      filter: { status: CustomerStatus.blocked },
+      sort: [{ field: "email", direction: "desc" }],
+      page: 2,
+      search: "",
+    })
+    const unknown = await agentStep(list, "link", { filter: { colour: "red" } })
+    expect(parseActionRefusal(unknown.error)).toMatchObject({ action: "link", kind: "unavailable" })
+    expect(unknown.error?.message).toContain('no filter named "colour"')
+  })
+
   test("agents save, update, rename and set the default, refusing presets, and delete only with a person", async () => {
     const { view } = setup()
     await screen.findByRole("table", { name: "Clientes" })

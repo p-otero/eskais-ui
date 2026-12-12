@@ -176,6 +176,7 @@ const categories = [
       "nav-settings",
       "nav-appearance",
       "nav-locale",
+      "nav-tenant-switcher",
     ],
   },
   {

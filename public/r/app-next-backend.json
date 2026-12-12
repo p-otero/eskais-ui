@@ -1,0 +1,114 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "app-next-backend",
+  "title": "App on Next.js over a Backend",
+  "description": "The whole App SDK wiring of a Next.js App Router app against a backend you don't write, in one step: sign-in against the backend's cookie session, the shell with its sidebar and palette, the first list with its record and form pages fetched on the server as the person, and the same-origin /api proxy. You then edit one resource file, admin/resources.ts.",
+  "dependencies": [
+    "@eskais/app-sdk@0.10.0",
+    "@tanstack/react-query@5.107.1",
+    "zod@4.6.7"
+  ],
+  "registryDependencies": [
+    "@eskais/nav-shell",
+    "@eskais/nav-sign-in",
+    "@eskais/nav-screen",
+    "@eskais/resource-page",
+    "@eskais/server-data",
+    "@eskais/toast",
+    "@eskais/eskais-app-sdk-skill"
+  ],
+  "files": [
+    {
+      "path": "registry/blocks/app-next-backend/admin/resources.ts",
+      "content": "import { defineQueryCodec, defineResource, ErrorFormat, QueryPreset, restService } from \"@eskais/app-sdk\"\nimport { z } from \"zod\"\n\nexport const project = z.object({\n  id: z.number(),\n  name: z.string().min(1).max(120),\n})\nexport type Project = z.infer<typeof project>\n\ntype RequestHeaders = () => Promise<Record<string, string>>\n\nexport function services(origin = \"\", headers?: RequestHeaders) {\n  const contract = {\n    errorFormat: ErrorFormat.rest,\n    query: defineQueryCodec({ preset: QueryPreset.rest }),\n    ...(headers === undefined ? {} : { headers }),\n  }\n  return {\n    projects: restService<Project, number>(`${origin}/api/projects`, contract),\n  }\n}\n\nconst browserServices = services()\n\nexport const projects = defineResource<Project>()({\n  key: \"projects\",\n  label: { one: \"Project\", other: \"Projects\" },\n  schema: project,\n  service: browserServices.projects,\n  title: (row) => row.name,\n  columns: [{ key: \"name\", sortable: true }],\n  fields: [{ key: \"name\" }],\n})\n\nexport const resources = [projects] as const\n",
+      "type": "registry:file",
+      "target": "admin/resources.ts"
+    },
+    {
+      "path": "registry/blocks/app-next-backend/admin/account.ts",
+      "content": "import { backendSession } from \"@eskais/app-sdk\"\nimport { z } from \"zod\"\n\nexport const accountSchema = z.looseObject({\n  id: z.union([z.number(), z.string()]),\n  email: z.string().optional(),\n  name: z.string().optional(),\n})\nexport type Account = z.infer<typeof accountSchema>\n\nconst sessionBody = z.object({ user: accountSchema })\n\nexport const account = backendSession<Account>({\n  user: (body) => {\n    const parsed = sessionBody.safeParse(body)\n    return parsed.success ? parsed.data.user : null\n  },\n})\n",
+      "type": "registry:file",
+      "target": "admin/account.ts"
+    },
+    {
+      "path": "registry/blocks/app-next-backend/admin/server-backend.ts",
+      "content": "import { createBackend } from \"@eskais/app-sdk/next/server\"\n\nexport const backendUrl = process.env.BACKEND_URL ?? \"http://localhost:4010\"\n\nexport const serverBackend = createBackend({ baseUrl: backendUrl })\n",
+      "type": "registry:file",
+      "target": "admin/server-backend.ts"
+    },
+    {
+      "path": "registry/blocks/app-next-backend/admin/server-services.ts",
+      "content": "import { headers } from \"next/headers\"\n\nimport { services } from \"./resources\"\nimport { backendUrl } from \"./server-backend\"\n\nasync function asThePerson(): Promise<Record<string, string>> {\n  const request = await headers()\n  return {\n    cookie: request.get(\"cookie\") ?? \"\",\n    \"accept-language\": request.get(\"accept-language\") ?? \"\",\n  }\n}\n\nexport const serverServices = services(backendUrl, asThePerson)\n",
+      "type": "registry:file",
+      "target": "admin/server-services.ts"
+    },
+    {
+      "path": "registry/blocks/app-next-backend/admin/session.ts",
+      "content": "import { createSession } from \"@eskais/app-sdk\"\nimport { nextSession, nextSessionGuard } from \"@eskais/app-sdk/next/server\"\n\nimport { account } from \"./account\"\nimport { resources } from \"./resources\"\nimport { serverBackend } from \"./server-backend\"\n\nexport const signInPath = \"/sign-in\"\n\nexport const getSession = nextSession(async () => {\n  const user = await account.read({ backend: serverBackend })\n  return user === null ? undefined : createSession({ user })\n})\n\nexport const sessionGuard = nextSessionGuard(getSession, {\n  signIn: signInPath,\n  home: resources[0].paths.list(),\n})\n",
+      "type": "registry:file",
+      "target": "admin/session.ts"
+    },
+    {
+      "path": "registry/blocks/app-next-backend/admin/nav.ts",
+      "content": "import { defineNav, navItem } from \"@eskais/app-sdk\"\n\nimport { resources } from \"./resources\"\n\nexport const nav = defineNav({\n  items: resources.map((resource) => navItem(resource)),\n})\n",
+      "type": "registry:file",
+      "target": "admin/nav.ts"
+    },
+    {
+      "path": "registry/blocks/app-next-backend/admin/messages.ts",
+      "content": "import { defineLocale } from \"@eskais/app-sdk\"\nimport en from \"@eskais/app-sdk/locales/en.json\"\n\nexport const appName = \"App\"\n\nexport const locale = defineLocale(\"en\", { base: en })\n",
+      "type": "registry:file",
+      "target": "admin/messages.ts"
+    },
+    {
+      "path": "registry/blocks/app-next-backend/admin/backend-errors.ts",
+      "content": "import { defineErrors } from \"@eskais/app-sdk\"\n\nimport { account } from \"./account\"\n\nexport const errors = defineErrors({ reauthenticate: account.reauthenticate })\n",
+      "type": "registry:file",
+      "target": "admin/backend-errors.ts"
+    },
+    {
+      "path": "registry/blocks/app-next-backend/admin/providers.tsx",
+      "content": "\"use client\"\n\nimport { createSession } from \"@eskais/app-sdk\"\nimport { useNextRouter } from \"@eskais/app-sdk/next\"\nimport { DataLayer, useRoutedNav } from \"@eskais/app-sdk/react\"\nimport { useState, type ReactNode } from \"react\"\n\nimport { NavShell } from \"@/components/ui/nav-shell\"\nimport { NavSignOut } from \"@/components/ui/nav-sign-in\"\nimport { createDataClient } from \"@/components/ui/server-data\"\nimport { ToastStack } from \"@/components/ui/toast\"\n\nimport { account, type Account } from \"./account\"\nimport { errors } from \"./backend-errors\"\nimport { appName, locale } from \"./messages\"\nimport { nav } from \"./nav\"\n\nfunction AppShell({ children }: { children: ReactNode }) {\n  const routed = useRoutedNav(nav)\n  return (\n    <NavShell\n      nav={routed}\n      brand={<span className=\"text-title-sm\">{appName}</span>}\n      actions={<NavSignOut session={account} size=\"sm\" />}\n      documentTitle={false}\n    >\n      <div className=\"flex flex-col gap-group p-inset-surface\">{children}</div>\n    </NavShell>\n  )\n}\n\nexport function AppProviders({ user, children }: { user: Account; children: ReactNode }) {\n  const router = useNextRouter()\n  const [client] = useState(() => createDataClient())\n  const [session] = useState(() => createSession({ user }))\n  return (\n    <DataLayer client={client} session={session} router={router} locale={locale} errors={errors}>\n      <AppShell>{children}</AppShell>\n      <ToastStack />\n    </DataLayer>\n  )\n}\n",
+      "type": "registry:file",
+      "target": "admin/providers.tsx"
+    },
+    {
+      "path": "registry/blocks/app-next-backend/admin/screen.tsx",
+      "content": "\"use client\"\n\nimport { NavScreen } from \"@/components/ui/nav-screen\"\n\nimport { nav } from \"./nav\"\n\nexport function AppScreen() {\n  return <NavScreen nav={nav} />\n}\n",
+      "type": "registry:file",
+      "target": "admin/screen.tsx"
+    },
+    {
+      "path": "registry/blocks/app-next-backend/admin/sign-in-screen.tsx",
+      "content": "\"use client\"\n\nimport { DataLayer } from \"@eskais/app-sdk/react\"\n\nimport { NavSignIn } from \"@/components/ui/nav-sign-in\"\n\nimport { account } from \"./account\"\nimport { errors } from \"./backend-errors\"\nimport { appName, locale } from \"./messages\"\n\nexport function SignInScreen({ next }: { next: string }) {\n  return (\n    <DataLayer locale={locale} errors={errors}>\n      <NavSignIn session={account} next={next} logo={<span className=\"text-title-sm\">{appName}</span>} />\n    </DataLayer>\n  )\n}\n",
+      "type": "registry:file",
+      "target": "admin/sign-in-screen.tsx"
+    },
+    {
+      "path": "registry/blocks/app-next-backend/app/sign-in/page.tsx",
+      "content": "import type { SearchParams } from \"@eskais/app-sdk/next/server\"\n\nimport { sessionGuard } from \"../../admin/session\"\nimport { SignInScreen } from \"../../admin/sign-in-screen\"\n\nexport default async function SignInPage({ searchParams }: { searchParams: Promise<SearchParams> }) {\n  return <SignInScreen next={await sessionGuard.signInPage(searchParams)} />\n}\n",
+      "type": "registry:file",
+      "target": "app/sign-in/page.tsx"
+    },
+    {
+      "path": "registry/blocks/app-next-backend/app/(app)/layout.tsx",
+      "content": "import type { ReactNode } from \"react\"\n\nimport { AppProviders } from \"../../admin/providers\"\nimport { getSession } from \"../../admin/session\"\n\nexport default async function AppLayout({ children }: { children: ReactNode }) {\n  const session = await getSession()\n  if (session?.user == null) return children\n  return <AppProviders user={session.user}>{children}</AppProviders>\n}\n",
+      "type": "registry:file",
+      "target": "app/(app)/layout.tsx"
+    },
+    {
+      "path": "registry/blocks/app-next-backend/app/(app)/[...path]/page.tsx",
+      "content": "import { navPage } from \"@eskais/app-sdk/next/server\"\n\nimport { locale } from \"../../../admin/messages\"\nimport { nav } from \"../../../admin/nav\"\nimport { AppScreen } from \"../../../admin/screen\"\nimport { serverServices } from \"../../../admin/server-services\"\nimport { getSession, signInPath } from \"../../../admin/session\"\n\nconst page = navPage(nav, {\n  render: () => <AppScreen />,\n  session: getSession,\n  signIn: signInPath,\n  services: serverServices,\n  locale,\n})\n\nexport default page.Page\nexport const generateMetadata = page.generateMetadata\n",
+      "type": "registry:file",
+      "target": "app/(app)/[...path]/page.tsx"
+    },
+    {
+      "path": "registry/blocks/app-next-backend/app/api/[...path]/route.ts",
+      "content": "import { backendProxy } from \"@eskais/app-sdk/next/server\"\n\nimport { backendUrl } from \"../../../admin/server-backend\"\n\nexport const { GET, POST, PUT, PATCH, DELETE } = backendProxy({\n  baseUrl: backendUrl,\n})\n",
+      "type": "registry:file",
+      "target": "app/api/[...path]/route.ts"
+    }
+  ],
+  "docs": "`npx shadcn@latest add @eskais/app-next-backend` writes 15 files under `src/` (or the project root without one): `admin/` (the resource, session, server backend, nav, providers, screens) and `app/` (`sign-in/page.tsx`, the `(app)` layout, the `[...path]` catch-all page and the `api/[...path]` proxy). Set `BACKEND_URL` (`http://localhost:4010` by default), then edit `admin/resources.ts`: rename `projects` to your first resource, its schema to the backend's record and `/api/projects` to its path; `springService` and `ErrorFormat.spring` for Spring. The session reads `GET /api/session` (`{ user }` or 401), signs in with `POST` and out with `DELETE`; change `account.ts` for another shape. `/` stays your `app/page.tsx`; signing in goes to the first resource's list. Every list renders on the server as the person and hydrates. Each further resource is one `defineResource` in `admin/resources.ts` and its service in `services()`. The eskais-app-sdk skill's `references/nextjs.md` explains each file.",
+  "type": "registry:block"
+}

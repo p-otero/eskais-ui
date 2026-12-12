@@ -192,7 +192,9 @@ describe("ResourceHistory", () => {
       </Layer>,
     )
     await screen.findByRole("button", { name: /Ana Ruiz/u })
-    const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+    const components = agent
+      .snapshot()
+      .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
     for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
     const ref = refOf("resource-history", "Historial de P-1")
     const shown = await agent.act({ steps: [{ ref, action: "show", args: ["r3"] }] })

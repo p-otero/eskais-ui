@@ -139,7 +139,7 @@ describe("ResourceCombobox create", () => {
     const refused = await agent.act({
       steps: [{ ref: refOf("resource-quick-create"), action: "create", args: [{ text: "Nueva" }] }],
     })
-    expect(refused.error?.message).toContain("create isn't available: Solo lectura")
+    expect(refused.error?.message).toContain("create no está disponible: Solo lectura.")
   })
 
   test("inside a ResourceForm, CreateMode.form opens a quick-create form filled with the text", async () => {

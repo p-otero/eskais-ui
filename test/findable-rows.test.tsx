@@ -23,6 +23,9 @@ beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: HTMLElement) {
     return this.classList.contains("overflow-y-auto") ? 320 : 0
   })
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) {
+    return this.getAttribute("data-slot") === "scroll-area-viewport" ? 1_000_000 : 0
+  })
   Object.defineProperty(document.body, "onbeforematch", { configurable: true, value: null, writable: true })
   vi.stubGlobal("requestIdleCallback", (run: () => void) => setTimeout(run, 0))
   vi.stubGlobal("cancelIdleCallback", (handle: number) => clearTimeout(handle))

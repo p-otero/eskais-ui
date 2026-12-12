@@ -19,6 +19,7 @@ import {
   sessionScope,
   validate,
   valueAt,
+  type DataLabels,
   type Resource,
   type Target,
 } from "@eskais/app-sdk"
@@ -62,6 +63,7 @@ type Context = {
   router: ReturnType<typeof useDataLayer>["router"]
   session: ReturnType<typeof useDataLayer>["session"]
   notAllowed: string
+  refusal: DataLabels["refusal"]
   tooLarge: (count: number, limit: number) => string
 }
 
@@ -124,6 +126,7 @@ async function withTitles<T, Id, F>(resource: Resource<T, Id, F>, row: T, contex
 function resourceHandle<T, Id, F>(resource: Resource<T, Id, F>, context: Context): ResourceAgentHandle {
   const call = () => ({ signal: signal(), session: context.session })
   return {
+    refusal: context.refusal,
     gate(action) {
       return isOneOf(agentActions, action)
         ? reasonOf(resource.check(action, undefined, { session: context.session, notAllowed: context.notAllowed }))
@@ -167,7 +170,7 @@ function resourceHandle<T, Id, F>(resource: Resource<T, Id, F>, context: Context
         session: context.session,
         notAllowed: context.notAllowed,
       })
-      if (allowed !== true) throw unavailableError("openRelated", allowed.reason)
+      if (allowed !== true) throw unavailableError("openRelated", allowed.reason, context.refusal)
       const related = valueAt(await fetchRow(resource, id, context), relation.key)
       const first: unknown = Array.isArray(related) ? related[0] : related
       if (first === undefined || first === null) throw unavailableError("openRelated", `the record has no ${name}`)
@@ -189,7 +192,7 @@ function resourceHandle<T, Id, F>(resource: Resource<T, Id, F>, context: Context
         session: context.session,
         notAllowed: context.notAllowed,
       })
-      if (allowed !== true) throw unavailableError("update", allowed.reason)
+      if (allowed !== true) throw unavailableError("update", allowed.reason, context.refusal)
       const values = await checked(resource, FormStage.edit, {
         ...(isRecord(current) ? current : {}),
         ...(isRecord(args) && isRecord(args.values) ? args.values : {}),
@@ -241,6 +244,7 @@ function resourceHandle<T, Id, F>(resource: Resource<T, Id, F>, context: Context
 
 function removeHandle<T, Id, F>(resource: Resource<T, Id, F>, context: Context): ResourceRemoveHandle {
   return {
+    refusal: context.refusal,
     gate: () => undefined,
     async remove(args) {
       const ids = idsOf(resource, args)
@@ -252,7 +256,7 @@ function removeHandle<T, Id, F>(resource: Resource<T, Id, F>, context: Context):
             session: context.session,
             notAllowed: context.notAllowed,
           })
-          if (allowed !== true) throw unavailableError("remove", allowed.reason)
+          if (allowed !== true) throw unavailableError("remove", allowed.reason, context.refusal)
         }
         target = { kind: TargetKind.ids, ids }
       } else if (isRecord(args) && isRecord(args.query)) {
@@ -260,7 +264,7 @@ function removeHandle<T, Id, F>(resource: Resource<T, Id, F>, context: Context):
           session: context.session,
           notAllowed: context.notAllowed,
         })
-        if (allowed !== true) throw unavailableError("remove", allowed.reason)
+        if (allowed !== true) throw unavailableError("remove", allowed.reason, context.refusal)
         target = { kind: TargetKind.query, filter: resource.filterOf(args.query), except: [] }
       } else throw failedError("remove", "it needs an id, ids or a query")
       await resource.service.remove(target, { signal: signal(), session: context.session })
@@ -293,6 +297,7 @@ function ResourceAgent<T, Id, F>({ resource: resourceProp, className, children }
       router,
       session,
       notAllowed: labels.notAllowed,
+      refusal: labels.refusal,
       tooLarge: (count, limit) => labels.exportTooLarge(count, limit, locale),
     }),
     [client, router, session, labels, locale],
@@ -309,7 +314,6 @@ function ResourceAgent<T, Id, F>({ resource: resourceProp, className, children }
       data-slot="resource-agent"
       className={cn("flex min-w-0 flex-col gap-group", className)}
     >
-      {children}
       {canRemove ? (
         <RemoveRoot
           handle={remove}
@@ -319,6 +323,7 @@ function ResourceAgent<T, Id, F>({ resource: resourceProp, className, children }
           className="sr-only"
         />
       ) : null}
+      {children}
     </AgentRoot>
   )
 }

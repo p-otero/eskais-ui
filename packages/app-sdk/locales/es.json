@@ -27,6 +27,11 @@
   "actionNotOffered": "Esta acción no se aplica a este registro",
   "forbiddenPage": "No tienes acceso a esta página.",
   "notFoundPage": "Página no encontrada",
+  "refusal": {
+    "unavailable": "{action} no está disponible: {reason}.",
+    "refused": "Se ha rechazado {action}.",
+    "refusedBecause": "Se ha rechazado {action}: {reason}."
+  },
   "newRows": "Mostrar {count} {count, plural, one {fila nueva} other {filas nuevas}}",
   "confirm": "Confirmar",
   "ok": "Aceptar",
@@ -131,6 +136,37 @@
     "createdBy": "Creado por",
     "updatedAt": "Modificado",
     "updatedBy": "Modificado por"
+  },
+  "fields": {
+    "name": "Nombre",
+    "title": "Título",
+    "description": "Descripción",
+    "email": "Correo electrónico",
+    "phone": "Teléfono",
+    "address": "Dirección",
+    "city": "Ciudad",
+    "country": "País",
+    "status": "Estado",
+    "type": "Tipo",
+    "category": "Categoría",
+    "tags": "Etiquetas",
+    "notes": "Notas",
+    "owner": "Responsable",
+    "code": "Código",
+    "date": "Fecha",
+    "amount": "Importe",
+    "price": "Precio",
+    "quantity": "Cantidad",
+    "total": "Total",
+    "currency": "Moneda",
+    "createdAt": "Alta",
+    "createdBy": "Creado por",
+    "updatedAt": "Modificado",
+    "updatedBy": "Modificado por"
+  },
+  "states": {
+    "open": "Abierto",
+    "closed": "Cerrado"
   },
   "yes": "Sí",
   "no": "No",
@@ -406,6 +442,18 @@
     "label": "Idioma",
     "unsupported": "Esta aplicación no tiene traducción para {code}.",
     "onServer": "En el servidor, cada petición decide su idioma; cámbialo en el navegador."
+  },
+  "tenant": {
+    "label": "Espacio de trabajo",
+    "current": "Espacio de trabajo: {name}",
+    "create": "Nuevo espacio de trabajo",
+    "loading": "Cargando espacios de trabajo…",
+    "unknown": "ningún espacio de trabajo se llama {name}",
+    "cantSwitch": "no puedes cambiar a {name}",
+    "cantCreate": "no puedes crear un espacio de trabajo",
+    "noCreate": "esta aplicación no crea espacios de trabajo",
+    "none": "No hay ningún espacio de trabajo activo.",
+    "failed": "No se pudieron cargar los espacios de trabajo."
   },
   "refusals": {
     "readOnly": "este recurso es de solo lectura",

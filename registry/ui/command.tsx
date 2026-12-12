@@ -270,8 +270,8 @@ function CommandLinkItem({
     anchorRole: "option",
     onFollow,
   })
-  const select = (event: Event) => {
-    const result = onSelect?.(event)
+  const select: NonNullable<CommandItemProps["onSelect"]> = (event, details) => {
+    const result = onSelect?.(event, details)
     if (event.defaultPrevented || native || (event instanceof MouseEvent && !isPlainClick(event))) return result
     event.preventDefault()
     followCommandLink(anchor, href, event, onFollow)

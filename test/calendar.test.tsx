@@ -124,7 +124,9 @@ test("date pickers in a field and in range mode have no axe violations", async (
 test("an agent sets a date picker by value", async () => {
   render(<DatePicker label="Due date" locale="en-US" />)
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }

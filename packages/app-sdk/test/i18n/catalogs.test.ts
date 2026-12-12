@@ -11,6 +11,9 @@ import {
   flattenCatalog,
   Gender,
   IssueCode,
+  std,
+  stdField,
+  stdState,
   valuesOf,
   type DataLabels,
   type Messages,
@@ -34,6 +37,9 @@ function labelKeys(labels: DataLabels) {
   const keys = [...leaves(labels).keys()].filter((key) => key !== "issues")
   return [...keys, ...valuesOf(IssueCode).map((code) => `issues.${code}`)].toSorted()
 }
+
+const isShared = (key: string) => key.startsWith("fields.") || key.startsWith("states.")
+const ownKeys = (catalog: Messages) => Object.keys(flattenCatalog(catalog)).filter((key) => !isShared(key))
 
 const date = new Date(2026, 0, 5, 10, 30)
 
@@ -141,6 +147,9 @@ const samples: Record<string, readonly (readonly unknown[])[]> = {
   "editConflict.noField": [["color"]],
   "editConflict.noSide": [["ours"]],
   "handler.keyChanged": [["projectId"]],
+  "refusal.unavailable": [["orders.markPaid", "Tu rol solo puede consultar"]],
+  "refusal.refused": [["start"]],
+  "refusal.refusedBecause": [["update", "el registro ha cambiado"]],
   "refusals.importFormats": [["csv, xlsx"]],
   "handler.notAFilter": [["secret"]],
   "session.idleCountdown": [["0:42"]],
@@ -253,10 +262,20 @@ function mismatches(code: string, dictionary: DataLabels, catalog: DataLabels) {
 }
 
 describe("the shipped catalogs", () => {
-  test("have every DataLabels text, key for key", () => {
+  test("have every DataLabels text, key for key, and the shared words", () => {
     const keys = labelKeys(dataLabelsEn)
-    expect(Object.keys(flattenCatalog(typedEn)).toSorted()).toEqual(keys)
-    expect(Object.keys(flattenCatalog(typedEs)).toSorted()).toEqual(keys)
+    expect(ownKeys(typedEn).toSorted()).toEqual(keys)
+    expect(ownKeys(typedEs).toSorted()).toEqual(keys)
+  })
+
+  test("word every std, stdField and stdState key, and nothing else under fields and states", () => {
+    const standard = [...valuesOf(std), ...valuesOf(stdField), ...valuesOf(stdState)]
+    for (const catalog of [typedEn, typedEs]) {
+      const flat = flattenCatalog(catalog)
+      expect(standard.filter((key) => flat[key] === undefined)).toEqual([])
+      const shared = Object.keys(flat).filter(isShared)
+      expect(shared.toSorted()).toEqual([...valuesOf(stdField), ...valuesOf(stdState)].toSorted())
+    }
   })
 
   test("are valid ICU MessageFormat", () => {

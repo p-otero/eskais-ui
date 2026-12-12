@@ -9,4 +9,5 @@ export {
   type ViewScope,
   type ViewSnapshot,
   type ViewState,
+  type ViewUrlOptions,
 } from "./view.ts"

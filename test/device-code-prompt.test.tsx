@@ -228,7 +228,9 @@ test("every control is named, and there are no axe violations", async () => {
       <Prompt copyLink expiresAt={Date.now() + 600_000} agentHidden={false} />
     </main>,
   )
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   expect(await axeViolations(container)).toEqual([])
 })

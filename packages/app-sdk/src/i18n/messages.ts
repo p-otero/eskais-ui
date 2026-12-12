@@ -1,5 +1,6 @@
 import type { DataLabels } from "../core/data-labels.ts"
 import type { Resource } from "../resource/resource-types.ts"
+import type { stdField } from "./standard.ts"
 
 /** For a message's `{gender, select, …}`. */
 export const Gender = { feminine: "f", masculine: "m", neuter: "n" } as const
@@ -69,6 +70,10 @@ type ResourceOwnMessages = {
 export type ResourceMessages = DeepPartial<Omit<Messages, keyof ResourceOwnMessages>> & ResourceOwnMessages
 
 export type MessagesInput = DeepPartial<Messages> & {
+  /** A field's word for every resource that doesn't word it under `resources.<key>.fields` (`stdField`). */
+  readonly fields?: Readonly<Record<string, string>>
+  /** A state's word where it differs from the action's (`stdState`). */
+  readonly states?: Readonly<Record<string, string>>
   readonly resources?: Readonly<Record<string, ResourceMessages>>
   readonly [key: string]: unknown
 }
@@ -87,11 +92,19 @@ type Enums<Row> = {
   [Key in keyof Row & string]-?: [Literals<NonNullable<Row[Key]>>] extends [never] ? never : Key
 }[keyof Row & string]
 
+type SharedField = keyof typeof stdField
+
+type StrictFields<Row> = { readonly [Key in Exclude<Labelled<Row>, SharedField>]: string } & {
+  readonly [Key in Extract<Labelled<Row>, SharedField>]?: string
+} & Readonly<Record<string, unknown>>
+
 type StrictResource<Row> = Omit<ResourceMessages, "one" | "other" | "fields" | "values"> & {
   readonly one: string
   readonly other: string
-  readonly fields: { readonly [Key in Labelled<Row>]: string } & Readonly<Record<string, unknown>>
-} & ([Enums<Row>] extends [never]
+} & ([Exclude<Labelled<Row>, SharedField>] extends [never]
+    ? { readonly fields?: StrictFields<Row> }
+    : { readonly fields: StrictFields<Row> }) &
+  ([Enums<Row>] extends [never]
     ? { readonly values?: ResourceMessages["values"] }
     : { readonly values: { readonly [Key in Enums<Row>]: Readonly<Record<Literals<NonNullable<Row[Key]>>, string>> } })
 
