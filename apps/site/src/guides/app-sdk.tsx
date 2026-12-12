@@ -171,6 +171,12 @@ export default function AppSdk() {
 
       <H2 id="nextjs">Next.js</H2>
       <P>
+        App SDK renders on the server. Against a backend you don&apos;t write, one command writes the whole wiring:{" "}
+        <Code>npx shadcn@latest add @eskais/app-next-backend</Code> adds sign-in against the backend&apos;s cookie
+        session, the shell, the catch-all page that fetches each list on the server as the person, and the same-origin{" "}
+        <Code>/api</Code> proxy. You then edit one file, <Code>admin/resources.ts</Code>, for the first list.
+      </P>
+      <P>
         <Code>@eskais/app-sdk/next</Code> adapts the App Router (Next.js 15 or 16), with <Code>next</Code> as an
         optional peer. Paths stay real: <Code>/customers</Code>, <Code>/customers/new</Code>, <Code>/customers/7</Code>{" "}
         and <Code>/customers/7/edit</Code>. One optional catch-all serves every resource of the manifest; on the server

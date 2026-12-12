@@ -4,9 +4,9 @@
   "title": "Resource kit",
   "description": "What the App SDK's resource blocks share: a resource's PageSource with the DataLayer's session, its filters as a defineFilters schema, a view as the PageController ServerDataTable takes, cells by column kind (status pills, badges, dates, money, tags), and ResourceAgent, the group agents use to list, read, create, update, restore and export records, with remove behind a person's approval.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.25",
-    "@ui-sdk/react@0.1.0-beta.25",
-    "@eskais/app-sdk@0.9.1",
+    "@ui-sdk/core@0.1.0-beta.12",
+    "@ui-sdk/react@0.1.0-beta.12",
+    "@eskais/app-sdk@0.9.2",
     "@tanstack/react-query@5.107.1"
   ],
   "registryDependencies": [

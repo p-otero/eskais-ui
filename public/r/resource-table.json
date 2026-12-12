@@ -4,9 +4,9 @@
   "title": "Resource Table",
   "description": "An App SDK resource as a ServerDataTable: its columns, search and filters, a view kept in the URL, saved views (in this browser or a ViewStore), a column picker, CSV export, a menu per row (open, edit, the row's actions, delete) and a selection bar whose bulk actions reach every row that matches. Agents get the records, the list and every action.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.25",
-    "@ui-sdk/react@0.1.0-beta.25",
-    "@eskais/app-sdk@0.9.1",
+    "@ui-sdk/core@0.1.0-beta.12",
+    "@ui-sdk/react@0.1.0-beta.12",
+    "@eskais/app-sdk@0.9.2",
     "@tanstack/react-query@5.107.1",
     "@standard-schema/spec@1.1.0",
     "lucide-react"

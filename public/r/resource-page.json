@@ -4,9 +4,9 @@
   "title": "Resource Page",
   "description": "An App SDK resource's whole screen: a header with New, scopes as tabs with counts, the ResourceTable (ResourceList on narrow screens), and create, edit and the record's page as a dialog, a drawer or pages of their own; with a router in the DataLayer it resolves /x/new, /x/:id and /x/:id/edit itself.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.25",
-    "@ui-sdk/react@0.1.0-beta.25",
-    "@eskais/app-sdk@0.9.1",
+    "@ui-sdk/core@0.1.0-beta.12",
+    "@ui-sdk/react@0.1.0-beta.12",
+    "@eskais/app-sdk@0.9.2",
     "@tanstack/react-query@5.107.1",
     "lucide-react"
   ],

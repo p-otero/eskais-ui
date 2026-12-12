@@ -32,7 +32,10 @@
     "shadcn/no-raw-colors": ["error", { "mergeFunctions": ["cnState"] }],
     "shadcn/no-arbitrary-values": [
       "warn",
-      { "allow": ["max-h-[calc(100%-2rem)]", "w-[calc(100%-2rem)]"], "mergeFunctions": ["cnState"] }
+      {
+        "allow": ["max-h-[calc(100%-2rem)]", "w-[calc(100%-2rem)]"],
+        "mergeFunctions": ["cnState"]
+      }
     ],
     "shadcn/require-static-classes": ["error", { "mergeFunctions": ["cnState"] }],
     "shadcn/no-unknown-classes": ["error", { "mergeFunctions": ["cnState"] }],
@@ -53,6 +56,7 @@
     "eskais/action-order": "warn",
     "eskais/no-bare-interactive": "warn",
     "eskais/destructive-needs-confirm": "warn",
+    "eskais/data-through-resource": "error",
     "jsx-a11y/no-redundant-roles": "warn",
     "p-otero/no-callback-prop-in-effect-deps": "warn",
     "p-otero/no-latest-ref-effect": "warn",

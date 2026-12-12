@@ -122,6 +122,10 @@
   },
   "overrides": [
     {
+      "files": ["apps/**", "registry/**"],
+      "rules": { "eskais/data-through-resource": "error" }
+    },
+    {
       "files": ["registry/**"],
       "rules": {
         "no-restricted-imports": [
@@ -329,9 +333,9 @@
               {
                 "id": "eskais-ui-below-app-sdk",
                 "from": "^registry/",
-                "fromNot": "^registry/ui/(resource|nav)-[^/]+$",
+                "fromNot": "^registry/ui/(resource|nav)-[^/]+$|^registry/blocks/app-next-backend/",
                 "to": "^@eskais/app-sdk(/.*)?$|^packages/app-sdk/",
-                "message": "Eskais UI never imports App SDK; only the resource-* and nav-* blocks build on it."
+                "message": "Eskais UI never imports App SDK; only the resource-* and nav-* blocks and the app-next-backend wiring build on it."
               }
             ]
           }

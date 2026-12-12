@@ -4,9 +4,9 @@
   "title": "Resource Flow",
   "description": "An App SDK defineFlow wizard: a progress list, one step's fields at a time, Next checking only that step (fields, consents and an async guard whose refusal shows), Back keeping every value, steps skipped by the values, progress that resumes after a reload, a guard before leaving, and agent actions that refuse with the step's reason.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.25",
-    "@ui-sdk/react@0.1.0-beta.25",
-    "@eskais/app-sdk@0.9.1",
+    "@ui-sdk/core@0.1.0-beta.12",
+    "@ui-sdk/react@0.1.0-beta.12",
+    "@eskais/app-sdk@0.9.2",
     "@tanstack/react-query@5.107.1"
   ],
   "registryDependencies": [

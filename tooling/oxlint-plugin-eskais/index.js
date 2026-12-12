@@ -1,6 +1,7 @@
 import {
   actionLabel,
   actionOrder,
+  dataThroughResource,
   destructiveNeedsConfirm,
   floatingElevation,
   iconButtonNeedsLabel,
@@ -24,6 +25,7 @@ export default {
     "action-label": actionLabel,
     "action-order": actionOrder,
     "comment-tags": commentTags,
+    "data-through-resource": dataThroughResource,
     "destructive-needs-confirm": destructiveNeedsConfirm,
     "floating-elevation": floatingElevation,
     "icon-button-needs-label": iconButtonNeedsLabel,

@@ -6,8 +6,19 @@ import { promisify } from "node:util"
 import { afterAll, beforeAll } from "vitest"
 
 type Diagnostic = { line: number | undefined; message: string }
-type Fixture = { path: string; rules: Record<string, unknown>; source: string }
-type OxlintReport = { diagnostics: { filename: string; message: string; labels: { span: { line: number } }[] }[] }
+type Fixture = {
+  path: string
+  rules: Record<string, unknown>
+  source: string
+  beside: Record<string, string>
+}
+type OxlintReport = {
+  diagnostics: {
+    filename: string
+    message: string
+    labels: { span: { line: number } }[]
+  }[]
+}
 
 const run = promisify(execFile)
 
@@ -39,17 +50,29 @@ export function eskaisLinter(prefix: string, plugin = "registry/rules/eskais-oxl
   const diagnostics = new Map<string, Diagnostic[]>()
   const output = new Map<string, string>()
 
-  function add(list: Fixture[], kind: string, rules: Record<string, unknown>, source: string, file: string) {
+  function add(
+    list: Fixture[],
+    kind: string,
+    rules: Record<string, unknown>,
+    source: string,
+    file: string,
+    beside: Record<string, string> = {},
+  ) {
     const path = `${kind}${String(list.length)}/${file}`
-    list.push({ path, rules, source })
+    list.push({ path, rules, source, beside })
     return path
   }
 
   beforeAll(async () => {
     const fixtures = [...linted, ...fixed]
-    for (const { path, source } of fixtures) {
+    for (const { path, source, beside } of fixtures) {
       mkdirSync(join(dir, path, ".."), { recursive: true })
       writeFileSync(join(dir, path), source)
+      const root = join(dir, path.split("/")[0] ?? "")
+      for (const [name, content] of Object.entries(beside)) {
+        mkdirSync(join(root, name, ".."), { recursive: true })
+        writeFileSync(join(root, name), content)
+      }
     }
     writeFileSync(
       join(dir, ".oxlintrc.json"),
@@ -57,7 +80,10 @@ export function eskaisLinter(prefix: string, plugin = "registry/rules/eskais-oxl
         plugins: [],
         jsPlugins: [resolve(plugin).replaceAll("\\", "/")],
         categories: { correctness: "off" },
-        overrides: fixtures.map(({ path, rules }) => ({ files: [path], rules })),
+        overrides: fixtures.map(({ path, rules }) => ({
+          files: [path],
+          rules,
+        })),
       }),
     )
     const [report] = await Promise.all([
@@ -77,8 +103,8 @@ export function eskaisLinter(prefix: string, plugin = "registry/rules/eskais-oxl
   afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
   return {
-    lint: (rules: Record<string, unknown>, source: string, file = "fixture.tsx") =>
-      result(diagnostics, add(linted, "lint", rules, source, file)),
+    lint: (rules: Record<string, unknown>, source: string, file = "fixture.tsx", beside: Record<string, string> = {}) =>
+      result(diagnostics, add(linted, "lint", rules, source, file, beside)),
     fix: (rules: Record<string, unknown>, source: string, file = "fixture.tsx") =>
       result(output, add(fixed, "fix", rules, source, file)),
   }
