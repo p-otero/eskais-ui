@@ -46,6 +46,8 @@ type JsonViewerLabels = {
   copyPath: string
   copyValue: string
   copied: string
+  /** Shown in place of the rows of an object or array that holds nothing. */
+  empty: string
   /** Read after a value's row: "string", "3 items". */
   kind: (node: JsonNode) => string
 }
@@ -60,6 +62,7 @@ const jsonViewerLabels: JsonViewerLabels = {
   copyPath: "Copy path",
   copyValue: "Copy value",
   copied: "Copied",
+  empty: "No entries",
   kind: (node) =>
     node.kind === JsonKind.object || node.kind === JsonKind.array
       ? `${node.kind}, ${String(node.size)} ${node.size === 1 ? "entry" : "entries"}`
@@ -97,7 +100,7 @@ const valueClassNames: Record<JsonKind, string> = {
 }
 
 const rowClassName =
-  "relative flex h-control-sm min-w-0 items-center gap-inline rounded-control pe-(--item-padding-x) font-mono text-body-sm transition-colors duration-micro ease-standard [:focus-visible>&]:item-highlight hover:bg-accent data-selected:bg-accent data-selected:text-accent-foreground [[data-match]>&]:bg-warning-soft [[data-current-match]>&]:ring-1 [[data-current-match]>&]:ring-inset [[data-current-match]>&]:ring-warning-border"
+  "relative flex h-control-sm pointer-coarse:h-(--control-height-touch) min-w-0 items-center gap-inline rounded-control pe-(--item-padding-x) font-mono text-body-sm transition-colors duration-micro ease-standard [:focus-visible>&]:item-highlight hover:bg-accent data-selected:bg-accent data-selected:text-accent-foreground [[data-match]>&]:bg-warning-soft [[data-current-match]>&]:ring-1 [[data-current-match]>&]:ring-inset [[data-current-match]>&]:ring-warning-border"
 // oxlint-disable-next-line shadcn/no-arbitrary-values -- each level indents by a chevron plus the inline gap, from the item inset
 const levelIndent = "ps-[calc((var(--tree-level)-1)*var(--json-viewer-indent)+var(--item-padding-x))]"
 // oxlint-disable-next-line shadcn/no-arbitrary-values -- one level of nesting: a chevron plus the inline gap
@@ -132,7 +135,7 @@ const JsonViewerRow = memo(function JsonViewerRow({ item, level, at, context, me
     >
       <TreeItemLabel className={cn(rowClassName, levelIndent)}>
         {branch ? (
-          <TreeItemIndicator className="inline-flex shrink-0 text-muted-foreground transition-transform duration-micro ease-standard data-expanded:rotate-90 rtl:-scale-x-100 [&_svg]:size-3.5">
+          <TreeItemIndicator className="inline-flex shrink-0 text-muted-foreground transition-transform duration-micro ease-standard data-expanded:rotate-90 rtl:-scale-x-100 rtl:data-expanded:-rotate-90 [&_svg]:size-3.5">
             <ChevronRightIcon />
           </TreeItemIndicator>
         ) : (
@@ -140,7 +143,7 @@ const JsonViewerRow = memo(function JsonViewerRow({ item, level, at, context, me
         )}
         <span
           data-slot="json-viewer-key"
-          className={cn("shrink-0", index ? "text-muted-foreground" : "text-syntax-property")}
+          className={cn("max-w-1/2 shrink-0 truncate", index ? "text-muted-foreground" : "text-syntax-property")}
         >
           {node.key}
         </span>
@@ -339,8 +342,19 @@ function JsonViewer({
               </div>
             </div>
           )}
-          <ScrollArea className="flex max-h-96 min-h-0 flex-1 flex-col rounded-control border border-border bg-card">
+          <ScrollArea className="flex max-h-96 min-h-0 flex-1 flex-col rounded-surface border border-border bg-card">
             <ScrollAreaViewport className="h-auto min-h-0 flex-1 p-inline">
+              {rows.length === 0 && (
+                <p
+                  data-slot="json-viewer-empty"
+                  className="flex h-control items-center gap-inline px-(--item-padding-x) text-body-sm text-muted-foreground"
+                >
+                  <span aria-hidden="true" className="font-mono">
+                    {index.nodes.get("$")?.kind === JsonKind.array ? "[ ]" : "{ }"}
+                  </span>
+                  {labels.empty}
+                </p>
+              )}
               <div ref={setList} className="min-w-0">
                 <Tree
                   aria-label={label}
@@ -386,7 +400,7 @@ function JsonViewer({
                 </Tree>
               </div>
             </ScrollAreaViewport>
-            <ScrollAreaScrollbar data-agent-hidden="" />
+            <ScrollAreaScrollbar data-agent-hidden="" className="top-(--surface-radius)! bottom-(--surface-radius)!" />
           </ScrollArea>
         </>
       ),
