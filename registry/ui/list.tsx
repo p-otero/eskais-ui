@@ -388,11 +388,12 @@ function List<Item = unknown>({
   const tag: "div" | "ul" = selectable || sorting || grid ? "div" : "ul"
   const root = usePart(handle, "root", {}, partProps, tag)
   if (!actions.roots) return root
-  // Spec: a grid or list owns only rows, so the action roots render outside it.
+  // Spec: a grid or list owns only rows, so the action roots render outside it, and before it: UI SDK's snapshot
+  // lists the first 100 components in page order, which a long list's rows can fill.
   return (
     <>
-      {root}
       {actions.roots}
+      {root}
     </>
   )
 }

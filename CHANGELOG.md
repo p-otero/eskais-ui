@@ -8,6 +8,7 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 
 ### Fixed
 
+- `list`, `agent-task-board`: a List's row action groups and an AgentTaskBoard's task moves and proposal decisions render before their rows and cards, so UI SDK beta.25's agent snapshot, which stops at 100 components in page order, still lists them on a long list or board. They stay visually hidden, so the layout doesn't change.
 - `appearance`: `connect()` no longer restyles the page when only the system's colour scheme changes under an explicit light or dark choice. UI SDK's colour scheme notifies on every system change, and each notification turned transitions off and rewrote `<html>`'s attributes for a look that hadn't changed.
 - `command`: a Command's rows mount in its first render, so the server's HTML holds them and opening a palette takes one render fewer. They waited a commit for UI SDK to register them as data commands, which UI SDK beta.25 does on its own.
 
