@@ -102,7 +102,6 @@ type ServerComboboxBaseProps<T> = {
   create?: ServerComboboxCreate
   /** Opens and closes the list, and focuses the input, from outside. */
   controller?: ComboboxProps["controller"]
-  defaultOpen?: boolean
   onOpenChange?: ComboboxProps["onOpenChange"]
   className?: string
 }

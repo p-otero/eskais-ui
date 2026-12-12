@@ -318,14 +318,13 @@ export function AdminShell({ brand, children }: { brand: ReactNode; children?: R
 
 `defineNav` doesn't need `NavShell`. With a layout of your own, keep the manifest and read what you need from it:
 
-| Need                                | Use                                                                                                             |
-| ----------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| The breadcrumb                      | the `nav-breadcrumb` block (`NavBreadcrumb nav={routed}`, it needs only `breadcrumb`), or `nav.trail(pathname)` |
-| The document title                  | `useDocumentTitle(nav, pathname)`, or `nav.documentTitle(pathname)`; `defineNav({ title })` words it            |
-| The current page and the menu       | `useNav(routed)`: `location`, `current`, `trail`, `items` (only those the session may open), `navigate(id)`     |
-| Whether a path may open             | `nav.checkPath(pathname, { session })`, or `NavGuard` around a page                                             |
-| The palette and shortcuts           | the `nav-command` block (`NavCommand nav={routed}`) on its own                                                  |
-| A palette with commands and records | the `app-command-palette` block (`AppCommandPalette nav={routed} commands search`)                              |
+| Need                          | Use                                                                                                             |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| The breadcrumb                | the `nav-breadcrumb` block (`NavBreadcrumb nav={routed}`, it needs only `breadcrumb`), or `nav.trail(pathname)` |
+| The document title            | `useDocumentTitle(nav, pathname)`, or `nav.documentTitle(pathname)`; `defineNav({ title })` words it            |
+| The current page and the menu | `useNav(routed)`: `location`, `current`, `trail`, `items` (only those the session may open), `navigate(id)`     |
+| Whether a path may open       | `nav.checkPath(pathname, { session })`, or `NavGuard` around a page                                             |
+| The palette and shortcuts     | the `nav-command` block: `NavCommand nav={routed} commands search`, on its own                                  |
 
 ```tsx
 // admin/own-shell.tsx
@@ -366,11 +365,11 @@ Use your router's link in place of `<a>` (`next/link`, TanStack's `Link`). Leave
 
 ## The app's palette: `defineCommand` and `defineSearch`
 
-`AppCommandPalette` (the `app-command-palette` block) is the ⌘K palette of the whole app: the manifest's pages, the global actions, commands of your own and the records a search finds.
+The app has one ⌘K palette: the manifest's pages, the global actions, commands of your own and the records a search finds. `NavShell` opens it, or `NavCommand` (the `nav-command` block) in a shell of your own.
 
 ```ts
 // admin/commands.ts
-import { CommandRefused, defineCommand, defineSearch, msg } from "@eskais/app-sdk"
+import { defineCommand, defineSearch, msg } from "@eskais/app-sdk"
 import { z } from "zod"
 
 import { callJson } from "./http"
@@ -379,10 +378,8 @@ import { customers, orders } from "./resources"
 export const clearCache = defineCommand({
   id: "cache.clear",
   label: msg("commands.clearCache"),
-  when: (session) => session?.can("cache.clear") ?? false,
-  refused: CommandRefused.disable,
-  destructive: true,
-  confirm: true,
+  can: (session) => session?.can("cache.clear") ?? false,
+  confirm: { title: msg("commands.clearCacheTitle"), tone: "destructive" },
   run: ({ signal }) => callJson(z.undefined(), "/api/cache", { method: "DELETE", signal }),
 })
 
@@ -399,22 +396,34 @@ export const search = defineSearch({
 "use client"
 
 import { useRoutedNav } from "@eskais/app-sdk/react"
+import type { ReactNode } from "react"
 
-import { AppCommandPalette } from "@/components/ui/app-command-palette"
+import { NavCommand } from "@/components/ui/nav-command"
+import { NavShell } from "@/components/ui/nav-shell"
 
 import { clearCache, search } from "./commands"
 import { nav } from "./nav"
 
+export function Admin({ children }: { children: ReactNode }) {
+  const routed = useRoutedNav(nav)
+  return (
+    <NavShell nav={routed} commands={[clearCache]} search={search}>
+      {children}
+    </NavShell>
+  )
+}
+
+/** Or the palette alone, in a shell of your own. */
 export function AdminPalette() {
   const routed = useRoutedNav(nav)
-  return <AppCommandPalette nav={routed} commands={[clearCache]} search={search} trigger="Search" />
+  return <NavCommand nav={routed} commands={[clearCache]} search={search} trigger="Search" shortcut="mod+k" />
 }
 ```
 
-- A command the session can't run is disabled with the reason (or hidden with `refused: CommandRefused.hide`); a global action the session can't run shows its reason too.
+- `can(session)` answers `true`, `false` or a refusal with its reason: a command or a global action the session can't run shows off, with why. `visible(session)` leaves it out of the palette altogether.
 - Records come from each resource's own search under the session, so the service scopes them to the tenant; rows the session can't `get` are left out. Typing waits 200 ms, a newer text cancels the request, and a resource that fails doesn't hide the others.
-- A destructive command or one with `confirm` asks first; agents need a person's approval for it. Agents `search(text)` and `run(value)` on the "Command palette" group.
-- Beside a `NavShell` or `NavCommand`, pass `shortcuts={false}` so the keys aren't registered twice.
+- A command with `confirm` (`true`, or its texts and `tone`) asks first; agents need a person's say-so for it. Agents `search(text)` and `run(value)` on the "Command palette" group.
+- Render one palette: beside a `NavShell`, a `NavCommand` of your own takes `shortcuts={false}` and no `shortcut`, or the keys are registered twice.
 
 ## Typed state in the URL
 
@@ -488,7 +497,7 @@ export const app = defineApp({
 
 `actions` adds actions of no resource (each resource's own join them). With workspaces (`references/multi-tenancy.md`), `tenant: tenants` makes every resource the tenant's, and `shared: [countries]` lists those every tenant reads alike, whose requests carry none. `endpoints` and `threads` name what else the backend serves, for the contract. `services` are a Next.js server's, by resource key.
 
-Run `npx app-sdk check` (`pnpm exec`, `bunx`) after a step that adds a resource, an action, a nav item or a language, and in CI. It imports `app.ts`, `src/app.ts`, `lib/app.ts` or `src/lib/app.ts` (`--app <module>` for another; through `npx tsx node_modules/@eskais/app-sdk/dist/cli/cli.js check` when the module uses path aliases), then runs `i18n check` and reads the sources. Errors fail it; `--strict` fails on warnings too.
+Run `npx app-sdk check` (`pnpm exec`, `bunx`) after a step that adds a resource, an action, a nav item or a language, and in CI. It imports `app.ts`, `src/app.ts`, `lib/app.ts` or `src/lib/app.ts` (`--app <module>` for another), with its JSX and path aliases, then runs `i18n check` and reads the sources. Errors fail it; `--strict` fails on warnings too.
 
 | Code                           | Fix                                                                                                                        |
 | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |

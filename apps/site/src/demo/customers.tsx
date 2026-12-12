@@ -94,9 +94,9 @@ export const blockCustomer = defineAction<Customer>({
 /** Invoicing needs the customer's tax id: off with the reason until it's there, for people and agents alike. */
 export const invoiceable = defineCapability<Customer>({
   id: "customers.invoiceable",
-  requires: (row) => (row.taxId ?? "") !== "",
+  can: (row) => (row.taxId ?? "") !== "",
   reason: msg("demo.customers.taxIdMissing"),
-  permission: Op.write,
+  requires: Op.write,
 })
 
 let invoiceNumber = 2026_0100

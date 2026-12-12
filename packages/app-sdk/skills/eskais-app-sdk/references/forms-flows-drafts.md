@@ -526,9 +526,9 @@ import type { Customer } from "./schemas"
 
 export const invoiceable = defineCapability<Customer>({
   id: "customers.invoiceable",
-  requires: (customer) => (customer.taxId ?? "") !== "",
+  can: (customer) => (customer.taxId ?? "") !== "",
   reason: msg("customers.taxIdMissing"),
-  permission: Op.write,
+  requires: Op.write,
 })
 
 export const issueInvoice = defineAction<Customer>({
@@ -551,7 +551,7 @@ export function InvoiceButton({ customer, onInvoice }: { customer: Customer; onI
 }
 ```
 
-The session's `permission` is asked first, and its refusal wins.
+`requires` is asked of the session first, and its refusal wins.
 
 ## Versioned acceptance: `defineConsent`
 

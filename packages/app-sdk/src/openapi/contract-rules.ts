@@ -1,6 +1,6 @@
 import type { DocumentContext } from "./resource-paths.ts"
 
-const requests = `**Every request is checked again.** The app hides and disables what a person may not do, for their convenience only. The backend decides from the signed-in session, never from what the app showed or sent.
+const requests = `**Every request is checked again.** The app hides and disables what a person may not do, for their convenience only. The backend decides from the signed-in session, never from what the app showed or sent. A request doesn't say whether an agent made it for the person: where that matters, give the agent credentials of its own.
 
 **Permissions.** An operation's \`x-permission\` names the use the app asks about and the resource it's about (\`update\` on \`customers\`, an action's own \`customers.block\`), on the record when there is one. Answer 401 when nobody is signed in, and 403 when the person may not, with why in \`detail\`, worded for them: the app shows it as it is. Answer 404 for a record they may not know exists.`
 
