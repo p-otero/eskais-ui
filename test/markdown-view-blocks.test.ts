@@ -33,19 +33,40 @@ const reply = [
 
 const options = { appendOnly: true, taskLabel: "Task done" }
 
-const snapshot = (src: string, previous?: Parsed) => {
+// Perf: the view renders a block again only when its text, anchors or the link references change, so a block's HTML
+// is kept under those three, one cache per side; rendering every code block on each of hundreds of steps took seconds.
+const htmlCache = () => new Map<string, string>()
+
+const snapshot = (src: string, previous?: Parsed, cache = htmlCache()) => {
   const result = markdownBlocks(src, previous ? options : { ...options }, previous)
-  const html = result.blocks.map((block) => renderToStaticMarkup(block.render())).join("")
-  return { result, seen: { blocks: result.blocks.map(({ key, text, anchors }) => ({ key, text, anchors })), html } }
+  const html = result.blocks
+    .map((block) => {
+      const signature = `${block.text}\u0000${block.anchors}\u0000${result.references}`
+      const cached = cache.get(signature)
+      if (cached !== undefined) return cached
+      const rendered = renderToStaticMarkup(block.render())
+      cache.set(signature, rendered)
+      return rendered
+    })
+    .join("")
+  const blocks = result.blocks.map(({ key, text, anchors }) => ({ key, text, anchors }))
+  return { result, seen: { blocks, references: result.references, html } }
 }
 
+// The link references come from a parse that doesn't append, since a fresh append-only parse shares the code under test.
+const oneShot = (src: string, cache: Map<string, string>) => ({
+  ...snapshot(src, undefined, cache).seen,
+  references: markdownBlocks(src, { ...options, appendOnly: false }).references,
+})
+
 test("a text that grows at its end gives what a fresh parse gives, token by token", () => {
+  const [grownHtml, oneShotHtml] = [htmlCache(), htmlCache()]
   let previous: Parsed | undefined
   for (let end = 1; end <= reply.length; end += 3) {
     const src = reply.slice(0, end)
-    const grown = snapshot(src, previous)
+    const grown = snapshot(src, previous, grownHtml)
     previous = grown.result.parsed
-    expect(grown.seen, `at ${String(end)}`).toEqual(snapshot(src).seen)
+    expect(grown.seen, `at ${String(end)}`).toEqual(oneShot(src, oneShotHtml))
   }
 })
 
@@ -133,14 +154,15 @@ const chunkings: [string, (index: number) => number][] = [
 ]
 
 test.each(chunkings)("streamed %s at a time, each step gives what a one-shot parse of that text gives", (_, size) => {
+  const [grownHtml, oneShotHtml] = [htmlCache(), htmlCache()]
   let previous: Parsed | undefined
   let end = 0
   while (end < tricky.length) {
     end = Math.min(tricky.length, end + size(end))
     const src = tricky.slice(0, end)
-    const grown = snapshot(src, previous)
+    const grown = snapshot(src, previous, grownHtml)
     previous = grown.result.parsed
-    expect(grown.seen, `at ${String(end)}`).toEqual(snapshot(src).seen)
+    expect(grown.seen, `at ${String(end)}`).toEqual(oneShot(src, oneShotHtml))
   }
 })
 

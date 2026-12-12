@@ -22,5 +22,8 @@ export default defineConfig({
     setupFiles: ["./test/setup.ts"],
     include: ["test/**/*.test.{ts,tsx}", "packages/*/test/**/*.test.{ts,tsx}"],
     css: false,
+    // Perf: one worker per physical core. With one per logical core, beside the tests that start TypeScript, Bun and
+    // Chrome, a test took three to five times its time alone and the slowest passed their timeouts on a busy machine.
+    maxWorkers: "50%",
   },
 })
