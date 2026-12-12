@@ -11,6 +11,7 @@ import { list } from "@/components/ui/list-primitive"
 import { StatusPill } from "@/components/ui/status-pill"
 
 import { axeViolations } from "./axe"
+import { hoverPastDelay } from "./hover-tooltip"
 import { settle } from "./overlay-helpers"
 
 const agent = createAgent()
@@ -117,7 +118,7 @@ test("a row's tooltip mounts only once its title is cut off, and its title keeps
       </List>,
     )
     const title = screen.getByRole("button", { name: "Webhook retries stop after the first timeout" })
-    await user.hover(title)
+    await hoverPastDelay(user, title)
     await settle()
     expect(screen.queryByRole("tooltip")).toBeNull()
 
@@ -128,8 +129,8 @@ test("a row's tooltip mounts only once its title is cut off, and its title keeps
     expect(screen.getByRole("button", { name: "Webhook retries stop after the first timeout" })).toBe(title)
     expect(document.activeElement).toBe(title)
     await user.unhover(title)
-    await user.hover(title)
-    expect(await screen.findByRole("tooltip")).toBeTruthy()
+    await hoverPastDelay(user, title)
+    expect(screen.getByRole("tooltip")).toBeTruthy()
   } finally {
     globalThis.ResizeObserver = Observer
     height.mockRestore()
