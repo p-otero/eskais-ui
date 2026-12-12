@@ -5,10 +5,11 @@ import { useEffect, useState } from "react"
 
 import { toServiceError, type ServiceError } from "../../core/errors.ts"
 import type { Search, SearchResults } from "../../palette/search.ts"
+import { queryRoot } from "../../resource/resource.ts"
 import { sessionScope } from "../../session/scope.ts"
 import { useDataLayer } from "../data-layer.tsx"
 
-export type SearchHookOptions = {
+export type UseSearchOptions = {
   /** Default true. */
   enabled?: boolean | undefined
 }
@@ -39,12 +40,12 @@ function useDebounced(text: string, delay: number) {
  * Searches as the `DataLayer`'s session once typing pauses for the search's `debounce`. A newer text cancels the
  * request before it; the answer is cached per session and tenant.
  */
-export function useSearch(search: Search, text: string, options: SearchHookOptions = {}): SearchState {
+export function useSearch(search: Search, text: string, options: UseSearchOptions = {}): SearchState {
   const { session, i18n } = useDataLayer()
   const settled = useDebounced(text.trim(), search.debounce)
   const enabled = options.enabled !== false && settled.length >= search.minLength
   const query = useQuery({
-    queryKey: ["app-sdk", "search", search.id, sessionScope(session), i18n.code, settled],
+    queryKey: [queryRoot, "search", search.id, sessionScope(session), i18n.code, settled],
     queryFn: ({ signal }) => search.query(settled, { signal, session, locale: i18n }),
     enabled,
     placeholderData: keepPreviousData,

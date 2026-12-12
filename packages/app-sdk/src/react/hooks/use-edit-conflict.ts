@@ -12,7 +12,7 @@ import { useDataLayer } from "../data-layer.tsx"
 import { resourceDetailKey } from "../keys.ts"
 import { useResourceMutations, writeRow } from "./use-resource.ts"
 
-export type EditConflictOptions<T> = {
+export type UseEditConflictOptions<T> = {
   /** The server's record after Reload: reset a form to it. */
   onReload?: (row: T) => void
   /** The record a save or Save anyway wrote. */
@@ -44,7 +44,7 @@ export type EditConflictState<T> = {
 export function useEditConflict<T, Id, F>(
   resource: Resource<T, Id, F>,
   id: Id | undefined,
-  options: EditConflictOptions<T> = {},
+  options: UseEditConflictOptions<T> = {},
 ): EditConflictState<T> {
   const client = useQueryClient()
   const { session, labels } = useDataLayer()

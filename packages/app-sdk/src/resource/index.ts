@@ -30,6 +30,7 @@ export {
   defineResource,
   dependentsOf,
   refreshPolicy,
+  queryRoot,
   searchKey,
   type AnyResource,
   type ColumnDef,

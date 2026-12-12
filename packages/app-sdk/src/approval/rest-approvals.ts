@@ -1,20 +1,15 @@
 import type { CallContext } from "../core/contracts.ts"
-import { isNumber, isOneOf, isRecord, isString, valuesOf } from "../core/guards.ts"
-import { refuse } from "../core/refusal.ts"
-import { packageText } from "../i18n/app-locale.ts"
-import { restFeed, type RestFeedOptions } from "../services/rest-json.ts"
-import { ActorKind, actorsOf } from "../session/actor.ts"
-import type { Approval, ApprovalQuery, ApprovalSource } from "./approval.ts"
+import { isOneOf, isRecord, isString, valuesOf } from "../core/guards.ts"
+import { HttpMethod } from "../services/http-method.ts"
+import { feedPageOf, restBase, restClient, withQuery, type RestClientOptions } from "../services/rest-json.ts"
+import type { Approval, ApprovalSource } from "./approval.ts"
+import { checkPerson } from "./approval-checks.ts"
 import { ApprovalStatus } from "./approval-refusal.ts"
+import { statusesOf } from "./approval-store.ts"
 
-export type RestApprovalsOptions = Pick<RestFeedOptions, "backend" | "fetch" | "headers"> & {
-  /**
-   * The backend's route, as the OpenAPI contract describes it: `GET url?status=` lists, `POST url/<id>` with
-   * `{ decision, note }` decides.
-   */
-  url: string
+export type RestApprovalsOptions = RestClientOptions & {
   /** Names its queries: `approvals` by default. */
-  id?: string
+  id?: string | undefined
 }
 
 const statuses = valuesOf(ApprovalStatus)
@@ -27,47 +22,36 @@ export function isApproval(value: unknown): value is Approval {
     isString(value.action) &&
     isString(value.label) &&
     isOneOf(statuses, value.status) &&
-    isNumber(value.requestedAt) &&
-    isNumber(value.expiresAt) &&
+    isString(value.requestedAt) &&
+    isString(value.expiresAt) &&
     Array.isArray(value.requestedBy) &&
     Array.isArray(value.ids)
   )
 }
 
-function listOf(raw: unknown): readonly Approval[] {
-  const items = isRecord(raw) && Array.isArray(raw.items) ? raw.items : Array.isArray(raw) ? raw : []
-  return items.filter(isApproval)
-}
-
-function queryOf(query: ApprovalQuery) {
-  const params = new URLSearchParams()
-  const status = query.status
-  for (const one of status === undefined ? [] : isString(status) ? [status] : status) params.append("status", one)
-  if (query.tenant !== undefined) params.set("tenant", query.tenant)
-  const text = params.toString()
-  return text === "" ? "" : `?${text}`
-}
-
 /**
- * The approval inbox over HTTP: the backend keeps the approvals and runs what a person approves, as the OpenAPI
- * contract describes. Agents never decide; the server checks every other rule.
+ * The approval inbox over HTTP: `GET <base>?status=` lists and `POST <base>/<id>` with `{ decision, key, note }`
+ * decides, as the OpenAPI contract describes. The backend keeps the approvals, checks who asked and who decides, and
+ * runs what a person approves.
  */
-export function restApprovals(options: RestApprovalsOptions): ApprovalSource {
-  const feed = restFeed(options)
-  const base = options.url.replace(/\/$/, "")
+export function restApprovals(base: string, options: RestApprovalsOptions = {}): ApprovalSource {
+  const call = restClient(options)
+  const root = restBase(base)
   return {
     id: options.id ?? "approvals",
-    list: async (query, context) => listOf(await feed.read(`${base}${queryOf(query)}`, context)),
-    async decide(id, decision, given) {
-      const context: CallContext = { signal: given.signal ?? new AbortController().signal, session: given.session }
-      const body = { decision, ...(given.note === undefined ? {} : { note: given.note }) }
-      const answer = await feed.post(`${base}/${encodeURIComponent(id)}`, body, context)
-      if (!isApproval(answer)) throw new TypeError(`${base}/${id} didn't answer with an approval.`)
+    async list({ status }, context) {
+      const params = new URLSearchParams()
+      for (const one of statusesOf(status) ?? []) params.append("status", one)
+      const answer = await call(HttpMethod.get, withQuery(root, params), context)
+      return feedPageOf(answer, ["approvals"]).items.filter(isApproval)
+    },
+    async decide(id, decision, { key, note, signal, session }) {
+      const context: CallContext = { signal: signal ?? new AbortController().signal, session }
+      const body = { decision, ...(key === undefined ? {} : { key }), ...(note === undefined ? {} : { note }) }
+      const answer = await call(HttpMethod.post, `${root}/${encodeURIComponent(id)}`, context, body)
+      if (!isApproval(answer)) throw new TypeError(`${root}/${id} didn't answer with an approval.`)
       return answer
     },
-    checkDecision(_approval, context = {}) {
-      const [first] = actorsOf(context.session)
-      return first?.kind === ActorKind.person ? true : refuse(packageText("governance.needsPerson"))
-    },
+    checkDecision: (_approval, context = {}) => checkPerson(context.session),
   }
 }

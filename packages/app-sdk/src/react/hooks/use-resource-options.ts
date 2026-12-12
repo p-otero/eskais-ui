@@ -14,7 +14,7 @@ import type { Session } from "../../session/session.ts"
 import type { Errors } from "../../errors/define-errors.ts"
 import { useDataLayer } from "../data-layer.tsx"
 
-export type ResourceOptionsRead<T, F> = {
+export type UseResourceOptionsOptions<T, F> = {
   filter?: Partial<F>
   /** Default the resource's `title`. */
   label?: (row: T) => string
@@ -78,7 +78,7 @@ export function resourceOptionsQuery<T, Id, F>(
  */
 export function useResourceOptions<T, Id, F>(
   resource: Resource<T, Id, F>,
-  read: ResourceOptionsRead<T, F> = {},
+  read: UseResourceOptionsOptions<T, F> = {},
 ): ResourceOptionsState<T> {
   const layer = useDataLayer()
   const result = useQuery({ ...resourceOptionsQuery(resource, read, layer), enabled: read.enabled !== false })

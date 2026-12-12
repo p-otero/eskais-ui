@@ -6,7 +6,7 @@ import {
   AuditOutcome,
   createSession,
   defineAction,
-  defineApproval,
+  defineApprovals,
   defineAudit,
   defineErrors,
   defineResource,
@@ -204,7 +204,7 @@ function governed(approvers?: (session: Session | undefined) => true | { allowed
   const fixtures = shop()
   const sink = memoryAuditSink()
   const audit = defineAudit({ sink, resources: [fixtures.orders] })
-  const approvals = defineApproval({
+  const approvals = defineApprovals({
     audit,
     rules: [
       {

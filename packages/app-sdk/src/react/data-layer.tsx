@@ -17,7 +17,7 @@ import type { RouterAdapter } from "../navigation/router.ts"
 import type { Session } from "../session/session.ts"
 import type { SessionReadOptions } from "../backend/backend-session.ts"
 import { assumeType } from "../core/assume.ts"
-import type { Approvals } from "../approval/approval.ts"
+import type { ApprovalSource } from "../approval/approval.ts"
 import type { Audit } from "../audit/audit.ts"
 import type { AgentIdentity, AgentPermissions } from "../session/actor.ts"
 import { useAppLocales, useShowLocale, useSwitchedLocale } from "./hooks/use-app-locale.ts"
@@ -41,7 +41,7 @@ export type DataLayerValue = {
   errors: Errors
   dialogs: DialogQueue
   /** Actions run through it: a call a rule covers waits for a person's approval. */
-  approvals: Approvals | undefined
+  approvals: ApprovalSource | undefined
   /** Actions and writes are recorded in it. */
   audit: Audit | undefined
   /** The agent that drives the page through its agent tools, and what it may do of what the person may. */
@@ -74,8 +74,11 @@ export type DataLayerProps = {
   preferences?: PreferencesStore
   /** Default `defineErrors()`. */
   errors?: Errors
-  /** The app's `defineApproval(…)`: actions run through it, and the approval inbox reads it. */
-  approvals?: Approvals
+  /**
+   * The app's `defineApprovals(…)`: actions run through it, and the approval inbox reads it. `restApprovals(…)` when
+   * the backend holds the calls: the inbox reads it, and a held call answers as waiting.
+   */
+  approvals?: ApprovalSource
   /** The app's `defineAudit(…)`: actions and writes from this layer are recorded in it. */
   audit?: Audit
   /**

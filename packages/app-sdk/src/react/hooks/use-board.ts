@@ -14,7 +14,7 @@ import { useDataLayer } from "../data-layer.tsx"
 import { runAction } from "./use-action.ts"
 import { useView } from "./use-view.ts"
 
-export type BoardRead<T, F, Id> = {
+export type UseBoardOptions<T, F, Id> = {
   /** Its filters and search; a `defineView` with the board's `view` options, in the URL, by default. */
   view?: View<T, F, Id>
   /** Always applies, under the view's. */
@@ -52,7 +52,10 @@ const noRows: readonly never[] = []
  * A board's cards, read whole (up to its `max`) under the view's filters and search and grouped by column; cached
  * under the resource's key, so a save, a live event or `invalidateResource` reloads it.
  */
-export function useBoard<T, Id, F>(source: Board<T, F, Id>, read: BoardRead<T, F, Id> = {}): BoardState<T, F, Id> {
+export function useBoard<T, Id, F>(
+  source: Board<T, F, Id>,
+  read: UseBoardOptions<T, F, Id> = {},
+): BoardState<T, F, Id> {
   const layer = useDataLayer()
   const { session, errors, labels } = layer
   const board = useMemo(() => source.in(layer.i18n), [source, layer.i18n])

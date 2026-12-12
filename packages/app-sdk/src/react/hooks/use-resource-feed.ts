@@ -16,7 +16,7 @@ import { refreshOptions } from "./use-resource.ts"
 
 const feedMeta = { serverData: "feed" }
 
-export type ResourceFeedOptions<F> = {
+export type UseResourceFeedOptions<F> = {
   filter?: Partial<F>
   search?: string
   /** Default the resource's `defaultSort`. */
@@ -104,7 +104,7 @@ function useFeedPolling<T>(
  */
 export function useResourceFeed<T, Id, F>(
   resource: Resource<T, Id, F>,
-  options: ResourceFeedOptions<F> = {},
+  options: UseResourceFeedOptions<F> = {},
 ): ResourceFeedState<T> {
   const layer = useDataLayer()
   const { session, errors } = layer

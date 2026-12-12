@@ -2,6 +2,7 @@ import type { ActionPreview, ActionTarget } from "../action/action.ts"
 import type { CallContext } from "../core/contracts.ts"
 import { isString } from "../core/guards.ts"
 import type { Actor } from "../session/actor.ts"
+import { inTenant } from "../session/scope.ts"
 import { ApprovalStatus } from "./approval-refusal.ts"
 
 export type ApprovalOutcome =
@@ -31,25 +32,23 @@ export type Approval = {
   readonly requestedBy: readonly Actor[]
   readonly tenant?: string | undefined
   readonly status: ApprovalStatus
-  readonly requestedAt: number
-  readonly expiresAt: number
+  /** An ISO instant, as every time here. */
+  readonly requestedAt: string
+  readonly expiresAt: string
   readonly decidedBy?: readonly Actor[] | undefined
-  readonly decidedAt?: number | undefined
+  readonly decidedAt?: string | undefined
   readonly note?: string | undefined
   readonly outcome?: ApprovalOutcome | undefined
   /** The requester was told how it ended: its next identical call asks again. */
   readonly delivered?: boolean | undefined
 }
 
-export type ApprovalQuery = {
-  status?: ApprovalStatus | readonly ApprovalStatus[] | undefined
-  /** Only this tenant's; every tenant's when left out. */
-  tenant?: string | undefined
-}
+export type ApprovalQuery = { status?: ApprovalStatus | readonly ApprovalStatus[] | undefined }
 
 /**
- * Where approvals live: `memoryApprovalStore()`, or a table of your own. `transition` writes only while the stored
- * approval still has status `from`, so two people approving at once run the call once.
+ * Where approvals live: `memoryApprovalStore()`, or a table of your own, scoped to `context.session`'s tenant.
+ * `transition` writes only while the stored approval still has status `from`, so two people approving at once run the
+ * call once.
  */
 export type ApprovalStore = {
   add(approval: Approval, context: CallContext): Promise<void>
@@ -81,13 +80,11 @@ export function memoryApprovalStore(initial: readonly Approval[] = []): Approval
     },
     get: (id) => Promise.resolve(rows.find((row) => row.id === id)),
     find: (key) => Promise.resolve(rows.find((row) => row.key === key)),
-    list: (query) => {
+    list: (query, { session }) => {
       const statuses = statusesOf(query.status)
       return Promise.resolve(
         rows.filter(
-          (row) =>
-            (statuses === undefined || statuses.includes(row.status)) &&
-            (query.tenant === undefined || row.tenant === query.tenant),
+          (row) => (statuses === undefined || statuses.includes(row.status)) && inTenant(session, row.tenant),
         ),
       )
     },
@@ -107,7 +104,7 @@ export function memoryApprovalStore(initial: readonly Approval[] = []): Approval
   }
 }
 
-/** A call as `defineApproval` gates it, before it becomes an `Approval`. */
+/** A call as `defineApprovals` gates it, before it becomes an `Approval`. */
 export type ApprovalCall = {
   readonly action: string
   readonly label: string

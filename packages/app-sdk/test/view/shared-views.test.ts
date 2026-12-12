@@ -101,7 +101,11 @@ describe("restViews", () => {
   test("a view shared with a role reaches a colleague, who can't change or delete it", async () => {
     const backend = viewsBackend(sharing, ana)
     const sharingView = () =>
-      defineView(backoffice().customers, { store: restViews({ fetch: backend.fetch }), sharing, url: false })
+      defineView(backoffice().customers, {
+        store: restViews("/api/views", { fetch: backend.fetch }),
+        sharing,
+        url: false,
+      })
     const mine = sharingView()
     mine.setSearch("big")
     const saved = await mine.views.save("Big deals", { session: ana, signal: signal() })
@@ -131,15 +135,15 @@ describe("restViews", () => {
 
   test("calls the contract's URLs with the session's tenant, and reads a refusal's reason", async () => {
     const calls: { url: string; method: string | undefined; tenant: string | null }[] = []
-    const store = restViews<unknown>({
+    const store = restViews<unknown>("/api/views", {
       tenant: defineTenant({
         location: { kind: TenantLocation.path },
         list: () => Promise.resolve([{ id: "acme", name: "Acme" }]),
       }),
       fetch: (input, init) => {
-        calls.push({ url: input, method: init.method, tenant: new Headers(init.headers).get("x-tenant-id") })
+        calls.push({ url: String(input), method: init?.method, tenant: new Headers(init?.headers).get("x-tenant-id") })
         return Promise.resolve(
-          init.method === HttpMethod.get
+          init?.method === HttpMethod.get
             ? Response.json([view(), { nonsense: true }])
             : Response.json({ status: 403, detail: "only whoever saved Big deals can change it" }, { status: 403 }),
         )

@@ -2,11 +2,11 @@
 
 import {
   ActorKind,
+  actorsName,
   AuditOutcome,
-  AuditRedacted,
+  auditRedacted,
   isOneOf,
   valuesOf,
-  type Actor,
   type Audit,
   type AuditEntry,
   type DataLabels,
@@ -49,18 +49,12 @@ const Anyone = { any: "any", ...ActorKind } as const
 type Anyone = (typeof Anyone)[keyof typeof Anyone]
 const anyones = valuesOf(Anyone)
 
-function chain(actors: readonly Actor[], text: DataLabels["governance"]) {
-  const [first, ...rest] = actors.map((actor) => actor.name ?? actor.id)
-  if (first === undefined) return text.someone
-  return rest.reduce((named, person) => text.onBehalf(named, person), first)
-}
-
 function inputOf(input: unknown, text: DataLabels["governance"]): string | undefined {
   if (input === undefined || input === null) return undefined
-  if (!isRecord(input)) return input === AuditRedacted ? text.redacted : stringOf(input)
+  if (!isRecord(input)) return input === auditRedacted ? text.redacted : stringOf(input)
   const pairs = Object.entries(input).map(([key, value]) => {
-    const shown = value === AuditRedacted ? text.redacted : isRecord(value) ? JSON.stringify(value) : stringOf(value)
-    return `${key}: ${shown.replaceAll(`"${AuditRedacted}"`, text.redacted)}`
+    const shown = value === auditRedacted ? text.redacted : isRecord(value) ? JSON.stringify(value) : stringOf(value)
+    return `${key}: ${shown.replaceAll(`"${auditRedacted}"`, text.redacted)}`
   })
   return pairs.length === 0 ? undefined : pairs.join(" · ")
 }
@@ -99,7 +93,7 @@ function ResourceAuditLog({ audit, resource, size, className }: ResourceAuditLog
           <StatusPill tone={toneOf[entry.outcome]}>{text.outcome(entry.outcome)}</StatusPill>
         </div>
         <p className="text-body-sm text-muted-foreground">
-          {[chain(entry.actors, text), entry.resource, entry.tenant, fmt.dateTime(entry.at)]
+          {[actorsName(entry.actors, i18n), entry.resource, entry.tenant, fmt.dateTime(entry.at)]
             .filter((part) => part !== undefined)
             .join(" · ")}
         </p>

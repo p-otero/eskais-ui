@@ -26,6 +26,11 @@ export function tenantOf(session: ScopedSession | undefined): string | undefined
   return session?.tenant ?? session?.organization
 }
 
+/** Whether something of `tenant` (none, for an app without tenants) is in reach of `session`; anything is without one. */
+export function inTenant(session: ScopedSession | undefined, tenant: string | undefined): boolean {
+  return session === undefined || tenantOf(session) === tenant
+}
+
 /** The user is read by `id`, `uid`, `sub`, `userId` or `email`, in that order. */
 export function sessionScope(session: ScopedSession | undefined): SessionScope {
   return [tenantOf(session) ?? null, userKey(session?.user)]

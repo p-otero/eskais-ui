@@ -4,10 +4,6 @@ import type { MessageValues } from "../i18n/format.ts"
 export type GovernanceLabels = {
   /** An agent with no name of its own. */
   agent: string
-  /** An entry or request with no actor. */
-  someone: string
-  /** "Assistant for Ana Ruiz". */
-  onBehalf: (agent: string, person: string) => string
   approvals: string
   approvalsEmpty: string
   approve: string
@@ -40,21 +36,8 @@ export type GovernanceLabels = {
   /** What stands for a secret value. */
   redacted: string
   input: string
-  /** Why an agent's grant refuses: it acts read-only, or wasn't granted the use. */
-  readOnlyAgent: (agent: string) => string
-  notGranted: (agent: string, use: string) => string
-  /** Why `preview` can't run. */
-  noPreview: string
-  /** Why a call that needs approval didn't run yet, or at all. */
-  awaiting: string
-  rejected: string
-  rejectedNote: (note: string) => string
-  /** Why a decision can't be made. */
-  noApproval: (id: string) => string
-  decided: (status: string) => string
-  needsPerson: string
+  /** Why the session can't decide an approval. */
   notApprover: string
-  noRunner: string
 }
 
 type Translate = (key: string, values?: MessageValues) => string
@@ -63,8 +46,6 @@ export function governanceLabelsOf(t: Translate): GovernanceLabels {
   const g = (key: string, values?: MessageValues) => t(`governance.${key}`, values)
   return {
     agent: g("agent"),
-    someone: g("someone"),
-    onBehalf: (agent, person) => g("onBehalf", { agent, person }),
     approvals: g("approvals"),
     approvalsEmpty: g("approvalsEmpty"),
     approve: g("approve"),
@@ -91,17 +72,7 @@ export function governanceLabelsOf(t: Translate): GovernanceLabels {
     loadMore: g("loadMore"),
     redacted: g("redacted"),
     input: g("input"),
-    readOnlyAgent: (agent) => g("readOnlyAgent", { agent }),
-    notGranted: (agent, use) => g("notGranted", { agent, use }),
-    noPreview: g("noPreview"),
-    awaiting: g("awaiting"),
-    rejected: g("rejected"),
-    rejectedNote: (note) => g("rejectedNote", { note }),
-    noApproval: (id) => g("noApproval", { id }),
-    decided: (status) => g("decided", { status }),
-    needsPerson: g("needsPerson"),
     notApprover: g("notApprover"),
-    noRunner: g("noRunner"),
   }
 }
 
@@ -116,8 +87,6 @@ const outcomeEn: Record<string, string> = {
 
 export const governanceLabelsEn: GovernanceLabels = {
   agent: "Agent",
-  someone: "Someone",
-  onBehalf: (agent, person) => `${agent} for ${person}`,
   approvals: "Approvals",
   approvalsEmpty: "Nothing is waiting for approval.",
   approve: "Approve",
@@ -144,17 +113,7 @@ export const governanceLabelsEn: GovernanceLabels = {
   loadMore: "Load more",
   redacted: "Hidden",
   input: "Input",
-  readOnlyAgent: (agent) => `${agent} acts for you read-only`,
-  notGranted: (agent, use) => `${agent} wasn't granted ${use} for you`,
-  noPreview: "it has no preview",
-  awaiting: "it's waiting for a person's approval",
-  rejected: "a person rejected it",
-  rejectedNote: (note) => `a person rejected it: ${note}`,
-  noApproval: (id) => `there's no approval ${id}`,
-  decided: (status) => `it was already ${status}`,
-  needsPerson: "only a person can decide an approval",
   notApprover: "you can't decide this approval",
-  noRunner: "nothing here can run this approval",
 }
 
 const statusEs: Record<string, string> = { pending: "En espera", approved: "Aprobada", rejected: "Rechazada" }
@@ -166,12 +125,8 @@ const outcomeEs: Record<string, string> = {
   approved: "Aprobado",
 }
 
-const decidedEs: Record<string, string> = { approved: "aprobada", rejected: "rechazada" }
-
 export const governanceLabelsEs: GovernanceLabels = {
   agent: "Agente",
-  someone: "Alguien",
-  onBehalf: (agent, person) => `${agent} en nombre de ${person}`,
   approvals: "Aprobaciones",
   approvalsEmpty: "No hay nada esperando aprobación.",
   approve: "Aprobar",
@@ -198,15 +153,5 @@ export const governanceLabelsEs: GovernanceLabels = {
   loadMore: "Cargar más",
   redacted: "Oculto",
   input: "Datos",
-  readOnlyAgent: (agent) => `${agent} actúa por ti solo en lectura`,
-  notGranted: (agent, use) => `${agent} no tiene permiso para ${use} en tu nombre`,
-  noPreview: "no tiene vista previa",
-  awaiting: "está esperando la aprobación de una persona",
-  rejected: "una persona lo rechazó",
-  rejectedNote: (note) => `una persona lo rechazó: ${note}`,
-  noApproval: (id) => `no hay ninguna aprobación ${id}`,
-  decided: (status) => `ya estaba ${decidedEs[status] ?? "caducada"}`,
-  needsPerson: "solo una persona puede decidir una aprobación",
   notApprover: "no puedes decidir esta aprobación",
-  noRunner: "aquí nada puede ejecutar esta aprobación",
 }

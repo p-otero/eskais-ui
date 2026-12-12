@@ -8,7 +8,7 @@ import {
   ActorKind,
   ApprovalStatus,
   AuditOutcome,
-  defineApproval,
+  defineApprovals,
   defineAudit,
   isApprovalRefusal,
   memoryAuditSink,
@@ -29,7 +29,7 @@ function setup(session: Session = person("Bea Gil")) {
   const fixtures = governance()
   const sink = memoryAuditSink()
   const audit = defineAudit({ sink, resources: [fixtures.orders] })
-  const approvals = defineApproval({ audit, rules: [{ actions: [fixtures.refund], when: ({ agent }) => agent }] })
+  const approvals = defineApprovals({ audit, rules: [{ actions: [fixtures.refund], when: ({ agent }) => agent }] })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   function wrapper({ children }: { children: ReactNode }) {
     return (
@@ -79,7 +79,7 @@ describe("governance hooks", () => {
     })
     const [pending] = result.current.inbox.approvals
     expect(pending?.status).toBe(ApprovalStatus.pending)
-    expect(result.current.decision.allowed(pending!)).toBe(true)
+    expect(result.current.decision.check(pending!)).toBe(true)
     await waitFor(() => {
       expect(result.current.log.entries.map((entry) => entry.outcome)).toEqual([AuditOutcome.awaitingApproval])
     })
@@ -89,7 +89,7 @@ describe("governance hooks", () => {
     await waitFor(() => {
       expect(result.current.inbox.approvals).toEqual([])
     })
-    expect(result.current.decision.pending).toBeUndefined()
+    expect(result.current.decision.decidingId).toBeUndefined()
   })
 
   test("an agent session can't decide, and the hook says why before anyone tries", async () => {
@@ -109,7 +109,7 @@ describe("governance hooks", () => {
     await waitFor(() => {
       expect(result.current.inbox.approvals).toHaveLength(1)
     })
-    expect(result.current.decision.allowed(result.current.inbox.approvals[0]!)).toEqual({
+    expect(result.current.decision.check(result.current.inbox.approvals[0]!)).toEqual({
       allowed: false,
       reason: "only a person can decide an approval",
     })

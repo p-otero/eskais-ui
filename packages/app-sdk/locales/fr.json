@@ -646,6 +646,12 @@
     "searchLog": "Rechercher dans le journal",
     "loadMore": "Charger plus",
     "redacted": "Masqué",
-    "input": "Données"
+    "input": "Données",
+    "running": "une personne l'a approuvée et elle est en cours",
+    "ownRequest": "vous l'avez demandée, une autre personne doit décider",
+    "changed": "l'enregistrement a changé depuis la demande ; il faut la refaire",
+    "altered": "ce n'est plus la demande que vous avez lue",
+    "requesterUnknown": "les droits de la personne qui l'a demandée ne peuvent pas être vérifiés ici",
+    "requesterRefused": "la personne qui l'a demandée n'en a plus le droit : {reason}"
   }
 }

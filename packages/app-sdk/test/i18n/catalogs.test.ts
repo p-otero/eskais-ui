@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from "node:fs"
+import { join } from "node:path"
+
 import { describe, expect, test } from "vitest"
 
 import en from "../../locales/en.json"
@@ -37,6 +40,15 @@ function labelKeys(labels: DataLabels) {
   const keys = [...leaves(labels).keys()].filter((key) => key !== "issues")
   return [...keys, ...valuesOf(IssueCode).map((code) => `issues.${code}`)].toSorted()
 }
+
+const sourceRoot = join(import.meta.dirname, "../../src")
+
+/** The sources that say a catalog's words, without the catalogs and the labels that define them. */
+const coreSource = () =>
+  readdirSync(sourceRoot, { recursive: true, encoding: "utf8" })
+    .filter((file) => /\.tsx?$/u.test(file) && !/^i18n[\\/]catalog|labels/u.test(file))
+    .map((file) => readFileSync(join(sourceRoot, file), "utf8"))
+    .join("\n")
 
 const isShared = (key: string) => key.startsWith("fields.") || key.startsWith("states.")
 const ownKeys = (catalog: Messages) => Object.keys(flattenCatalog(catalog)).filter((key) => !isShared(key))
@@ -279,10 +291,15 @@ function mismatches(code: string, dictionary: DataLabels, catalog: DataLabels) {
 }
 
 describe("the shipped catalogs", () => {
-  test("have every DataLabels text, key for key, and the shared words", () => {
+  test("have every DataLabels text, and beyond them only the refusals the core words itself", () => {
     const keys = labelKeys(dataLabelsEn)
-    expect(ownKeys(typedEn).toSorted()).toEqual(keys)
-    expect(ownKeys(typedEs).toSorted()).toEqual(keys)
+    const source = coreSource()
+    const worded = (key: string) => source.includes(`"${key}"`) || source.includes(`"${key.split(".").at(-1)!}"`)
+    for (const catalog of [typedEn, typedEs]) {
+      const own = ownKeys(catalog)
+      expect(keys.filter((key) => !own.includes(key))).toEqual([])
+      expect(own.filter((key) => !keys.includes(key) && !worded(key))).toEqual([])
+    }
   })
 
   test("word every std, stdField and stdState key, and nothing else under fields and states", () => {

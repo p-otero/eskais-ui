@@ -30,7 +30,7 @@ import { useNow } from "./use-now.ts"
 import { invalidateResource } from "./use-resource.ts"
 import { useResourceFeed } from "./use-resource-feed.ts"
 
-export type NotificationsHookOptions<Kind extends string> = {
+export type UseNotificationsOptions<Kind extends string> = {
   enabled?: boolean | undefined
   /** The inbox (`{ archived: false }`) by default. */
   filter?: NotificationFilter<Kind> | undefined
@@ -116,7 +116,7 @@ const stamp = () => new Date().toISOString()
  */
 export function useNotifications<Kind extends string>(
   notifications: Notifications<Kind>,
-  options: NotificationsHookOptions<Kind> = {},
+  options: UseNotificationsOptions<Kind> = {},
 ): NotificationsState<Kind> {
   const layer = useDataLayer()
   const { session, errors, labels, i18n } = layer

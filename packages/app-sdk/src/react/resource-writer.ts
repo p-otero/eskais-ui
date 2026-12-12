@@ -6,21 +6,27 @@ import type { Errors } from "../errors/define-errors.ts"
 import type { Resource } from "../resource/resource-types.ts"
 import type { Session } from "../session/session.ts"
 
-export type ResourceWriteOptions = { signal?: AbortSignal | undefined; idempotencyKey?: string | undefined }
+export type WriteOptions = {
+  signal?: AbortSignal | undefined
+  idempotencyKey?: string | undefined
+  /** Instead of the `DataLayer`'s: an agent's, from `useAgentSession`, which the audit log then names. */
+  session?: Session | undefined
+}
 
 /** A resource's writes through the layer's error policy, each recorded in its audit log without waiting for it. */
 export function resourceWriter<T, Id, F>(
   resource: Resource<T, Id, F>,
   layer: { session: Session | undefined; errors: Errors; audit: Audit | undefined },
 ) {
-  const { session, errors, audit } = layer
+  const { errors, audit } = layer
   return <Value>(
     action: ResourceAction,
-    options: ResourceWriteOptions,
+    options: WriteOptions,
     call: (context: CallContext) => Promise<Value>,
     recorded: { ids: readonly Id[]; input?: unknown } = { ids: [] },
-  ): Promise<Value> =>
-    audited(
+  ): Promise<Value> => {
+    const session = options.session ?? layer.session
+    return audited(
       audit,
       {
         session,
@@ -39,4 +45,5 @@ export function resourceWriter<T, Id, F>(
         }),
       { wait: false },
     )
+  }
 }

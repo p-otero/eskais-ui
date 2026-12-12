@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest"
 import {
   ActorKind,
   AuditOutcome,
-  AuditRedacted,
+  auditRedacted,
   defineAudit,
   HttpMethod,
   memoryAuditSink,
@@ -26,11 +26,15 @@ describe("defineAudit", () => {
       input: { number: "A-9", pin: "9999", card: { number: "4111", holder: "Ana" } },
       outcome: AuditOutcome.done,
     })
-    expect(entry.input).toEqual({ number: "A-9", pin: AuditRedacted, card: { number: AuditRedacted, holder: "Ana" } })
-    expect(entry).toMatchObject({ at: 5, tenant: "north", actors: [{ kind: ActorKind.person, id: "ana-ruiz" }] })
+    expect(entry.input).toEqual({ number: "A-9", pin: auditRedacted, card: { number: auditRedacted, holder: "Ana" } })
+    expect(entry).toMatchObject({
+      at: "1970-01-01T00:00:00.005Z",
+      tenant: "north",
+      actors: [{ kind: ActorKind.person, id: "ana-ruiz" }],
+    })
     expect(audit.redact([{ pin: "1" }, { pin: "2" }], "orders")).toEqual([
-      { pin: AuditRedacted },
-      { pin: AuditRedacted },
+      { pin: auditRedacted },
+      { pin: auditRedacted },
     ])
   })
 
@@ -76,11 +80,16 @@ describe("defineAudit", () => {
 
   test("restAuditSink posts entries and reads pages with the filters as params", async () => {
     const calls: string[] = []
-    const sink = restAuditSink({
-      url: "/api/audit",
+    const sink = restAuditSink("/api/audit", {
       fetch: (input, init) => {
         calls.push(`${init?.method ?? "GET"} ${String(input)}`)
-        const entry = { id: "e1", at: 1, actors: [], operation: "create", outcome: AuditOutcome.done }
+        const entry = {
+          id: "e1",
+          at: "2026-12-12T10:00:00Z",
+          actors: [],
+          operation: "create",
+          outcome: AuditOutcome.done,
+        }
         return Promise.resolve(
           Response.json(init?.method === HttpMethod.post ? null : { items: [entry, { junk: true }], total: 1 }),
         )

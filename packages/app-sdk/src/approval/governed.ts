@@ -2,10 +2,16 @@ import type { Action, ActionRunOptions, ActionTarget } from "../action/action.ts
 import { ActionTargetKind } from "../core/constants.ts"
 import type { Audit } from "../audit/audit.ts"
 import { audited } from "../audit/audited.ts"
-import type { Approvals } from "./approval.ts"
+import { canGate, type ApprovalSource } from "./approval.ts"
 
-/** What a governed run adds to `ActionRunOptions`: the app's approvals and audit log, each optional. */
-export type GovernedRunOptions = ActionRunOptions & { approvals?: Approvals | undefined; audit?: Audit | undefined }
+/**
+ * What a governed run adds to `ActionRunOptions`: the app's approvals and audit log, each optional. A source that only
+ * reads the backend's approvals (`restApprovals`) gates nothing here: the backend holds the call and answers so.
+ */
+export type GovernedRunOptions = ActionRunOptions & {
+  approvals?: ApprovalSource | undefined
+  audit?: Audit | undefined
+}
 
 function idsOf<T, I, R>(action: Action<T, I, R>, target: ActionTarget<T>): string[] | undefined {
   const resource = action.options.resource
@@ -23,7 +29,8 @@ export function executeAction<T, I, R>(
   input: I,
   { approvals, audit, ...run }: GovernedRunOptions = {},
 ): Promise<R> {
-  const execute = () => (approvals ? approvals.execute(action, target, input, run) : action.execute(target, input, run))
+  const execute = () =>
+    approvals && canGate(approvals) ? approvals.execute(action, target, input, run) : action.execute(target, input, run)
   if (!audit) return execute()
   const resource = action.options.resource?.key
   const ids = idsOf(action, target)

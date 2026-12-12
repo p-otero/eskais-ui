@@ -13,7 +13,7 @@ import { sessionScope } from "../../session/scope.ts"
 import { useDataLayer } from "../data-layer.tsx"
 import { resourceHistoryKey } from "../keys.ts"
 
-export type ResourceHistoryOptions<T> = {
+export type UseResourceHistoryOptions<T> = {
   /** The record, for permission rules that read it. */
   row?: T | undefined
   /** Revisions per read. Default 20. */
@@ -55,7 +55,7 @@ function nextPosition<T>(page: Page<T>, pages: readonly Page<T>[], size: number,
 export function useResourceHistory<T, Id, F>(
   resource: Resource<T, Id, F>,
   id: Id,
-  options: ResourceHistoryOptions<T> = {},
+  options: UseResourceHistoryOptions<T> = {},
 ): ResourceHistoryState<T> {
   const { session, errors, labels } = useDataLayer()
   const size = options.size ?? 20

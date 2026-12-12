@@ -6,7 +6,7 @@ import {
   ApprovalRefusedError,
   ApprovalStatus,
   AuditOutcome,
-  defineApproval,
+  defineApprovals,
   defineAudit,
   executeAction,
   isApprovalRefusal,
@@ -15,9 +15,10 @@ import {
   memoryAuditSink,
   RefusalCause,
   RefusalKind,
-  requesterName,
+  actorsName,
   type Approval,
   type ApprovalRequest,
+  type ApprovalsOptions,
 } from "../../src/index.ts"
 import { governance, OrderState, person, seed } from "./governance-fixtures.ts"
 
@@ -64,12 +65,12 @@ describe("action preview", () => {
   })
 })
 
-function setup(rule: Partial<Parameters<typeof defineApproval>[0]["rules"][number]> = {}, now = () => 1_000) {
+function setup(rule: Partial<ApprovalsOptions["rules"][number]> = {}, now = () => 1_000) {
   const fixtures = governance()
   const store = memoryApprovalStore()
   const sink = memoryAuditSink()
   const audit = defineAudit({ sink, resources: [fixtures.orders], now })
-  const approvals = defineApproval({
+  const approvals = defineApprovals({
     store,
     audit,
     now,
@@ -87,7 +88,7 @@ function setup(rule: Partial<Parameters<typeof defineApproval>[0]["rules"][numbe
   return { ...fixtures, store, sink, audit, approvals }
 }
 
-describe("defineApproval", () => {
+describe("defineApprovals", () => {
   test("an agent's call waits for a person: a structured refusal with code, the approval stored with its preview", async () => {
     const { approvals, refund, runs, store } = setup()
     const agent = person().actAs!(assistant)
@@ -103,7 +104,7 @@ describe("defineApproval", () => {
       action: "orders.refund",
       code: RefusalKind.unavailable,
       because: RefusalCause.approvalPending,
-      approval: { status: ApprovalStatus.pending, expiresAt: 61_000 },
+      approval: { status: ApprovalStatus.pending, expiresAt: "1970-01-01T00:01:01.000Z" },
     })
     expect(runs).not.toHaveBeenCalled()
     const [stored] = await store.list({}, background)
@@ -116,7 +117,7 @@ describe("defineApproval", () => {
       tenant: "north",
       preview: { summary: "Refunds A-1: late" },
     })
-    expect(requesterName(stored!.requestedBy)).toBe("Assistant for Ana Ruiz")
+    expect(actorsName(stored!.requestedBy)).toBe("Assistant for Ana Ruiz")
 
     const again = await caught(approvals.execute(refund, row(0), { reason: "late" }, { session: agent }))
     expect(isApprovalRefusal(again) && again.approval.id).toBe(stored!.id)
@@ -222,7 +223,7 @@ describe("defineApproval", () => {
     const { approvals, refund, audit, sink, store } = setup()
     const agent = person().actAs!(assistant)
     await caught(executeAction(refund, row(0), { reason: "late" }, { session: agent, approvals, audit }))
-    await executeAction(refund, row(0), { reason: "late" }, { session: person(), approvals, audit })
+    await executeAction(refund, row(2), { reason: "late" }, { session: person(), approvals, audit })
     await caught(
       executeAction(
         refund,

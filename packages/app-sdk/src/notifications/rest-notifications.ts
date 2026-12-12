@@ -1,12 +1,14 @@
 import { LiveEventType, PagePositionKind, ServiceErrorKind, TotalKind } from "../core/constants.ts"
 import type { CallContext, CountContext, ResourceService } from "../core/contracts.ts"
-import { ServiceFailure, serviceError, toServiceError } from "../core/errors.ts"
+import { ServiceFailure, serviceError } from "../core/errors.ts"
 import { isFunction, isNumber, isRecord, isString } from "../core/guards.ts"
-import { ErrorFormat, errorParserOf, readHttpFailure, type ErrorParser } from "../errors/formats.ts"
+import { ErrorFormat } from "../errors/formats.ts"
 import type { RetryOptions } from "../errors/define-errors.ts"
 import { eventSourceLive, type EventSourceLiveOptions } from "../live/event-source-live.ts"
 import type { LiveEvent } from "../live/live.ts"
-import { HttpMethod, restService } from "../services/rest-service.ts"
+import { HttpMethod } from "../services/http-method.ts"
+import { restBase, restClient, type RestClientOptions } from "../services/rest-json.ts"
+import { restService } from "../services/rest-service.ts"
 import { springService } from "../services/spring-service.ts"
 import { NotificationAct } from "./notification-actions.ts"
 import {
@@ -31,12 +33,7 @@ export type NotificationPaths = {
   remove?: string
 }
 
-export type RestNotificationsOptions = {
-  fetch?: typeof fetch | undefined
-  /** Over the built-in ones; `session.token()` goes as `Authorization: Bearer …` unless set here. */
-  headers?: ((context: CallContext) => Record<string, string> | Promise<Record<string, string>>) | undefined
-  /** How the backend writes errors: `ErrorFormat.auto` by default. */
-  errorFormat?: ErrorFormat | ErrorParser | undefined
+export type RestNotificationsOptions = Omit<RestClientOptions, "backend"> & {
   paths?: NotificationPaths | undefined
   /** `false` when the backend has no stream: the bell polls. */
   stream?: boolean | undefined
@@ -86,33 +83,10 @@ function notificationsBackend<Kind extends string>(
   options: RestNotificationsOptions,
   list: ListService<Kind>,
 ): NotificationsBackend<Kind> {
-  const send = options.fetch ?? ((input, init) => fetch(input, init))
-  const parseError = errorParserOf(options.errorFormat)
-  const root = base.replace(/\/$/u, "")
+  const call = restClient(options)
+  const root = restBase(base)
   const paths = options.paths ?? {}
   const pathOf = (name: keyof NotificationPaths) => paths[name] ?? `${root}/${name}`
-
-  async function call(method: HttpMethod, url: string, context: CallContext, body?: unknown): Promise<unknown> {
-    const headers = new Headers({ accept: "application/json" })
-    for (const [name, value] of Object.entries((await options.headers?.(context)) ?? {})) headers.set(name, value)
-    const token = await context.session?.token?.()
-    if (token !== undefined && !headers.has("authorization")) headers.set("authorization", `Bearer ${token}`)
-    if (body !== undefined && !headers.has("content-type")) headers.set("content-type", "application/json")
-    let response: Response
-    try {
-      response = await send(url, {
-        method,
-        headers,
-        signal: context.signal,
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      })
-    } catch (error) {
-      throw new ServiceFailure(toServiceError(error))
-    }
-    if (!response.ok) throw new ServiceFailure(parseError(await readHttpFailure(response)))
-    const text = await response.text()
-    return text === "" ? undefined : JSON.parse(text)
-  }
 
   const post = (name: keyof NotificationPaths) => async (input: object, context: CallContext) => {
     await call(HttpMethod.post, pathOf(name), context, input)
@@ -175,6 +149,7 @@ export function restNotifications<Kind extends string = string>(
     ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
     ...(options.headers === undefined ? {} : { headers: options.headers }),
     ...(options.errorFormat === undefined ? {} : { errorFormat: options.errorFormat }),
+    ...(options.tenant === undefined ? {} : { tenant: options.tenant }),
   })
   return notificationsBackend(base, options, list)
 }
@@ -191,6 +166,7 @@ export function springNotifications<Kind extends string = string>(
     ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
     ...(options.headers === undefined ? {} : { headers: options.headers }),
     ...(options.errorFormat === undefined ? {} : { errorFormat: options.errorFormat }),
+    ...(options.tenant === undefined ? {} : { tenant: options.tenant }),
   })
   return notificationsBackend(base, { errorFormat: ErrorFormat.spring, ...options }, list)
 }

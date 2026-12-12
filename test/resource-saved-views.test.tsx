@@ -182,7 +182,7 @@ function sharedSetup(session: Session, views: readonly SavedView<unknown>[] = []
   const office = backoffice({ count: 3 })
   const sharing = defineViewSharing()
   const backend = viewsBackend(sharing, session, views)
-  const view = defineView(office.customers, { store: restViews({ fetch: backend.fetch }), sharing })
+  const view = defineView(office.customers, { store: restViews("/api/views", { fetch: backend.fetch }), sharing })
   render(
     <Layer router={office.router} session={session}>
       <ResourceTable resource={office.customers} view={view} />

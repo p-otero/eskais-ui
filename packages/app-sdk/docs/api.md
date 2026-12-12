@@ -3738,13 +3738,13 @@ type NavState = NavSnapshot & {
  */
 declare function useNav<Route>(nav: Nav<Route>): NavState
 
-type DocumentTitleOptions = {
+type UseDocumentTitleOptions = {
   /** Default true. */
   enabled?: boolean
 }
 
 /** Sets `document.title` to the page's title in the `DataLayer`'s language. */
-declare function useDocumentTitle<Route>(nav: Nav<Route>, pathname: string, options?: DocumentTitleOptions): void
+declare function useDocumentTitle<Route>(nav: Nav<Route>, pathname: string, options?: UseDocumentTitleOptions): void
 /** @deprecated Pass `{ enabled }`. */
 declare function useDocumentTitle<Route>(nav: Nav<Route>, pathname: string, enabled: boolean): void
 
@@ -4814,7 +4814,7 @@ declare function defineSearch(options: SearchOptions): Search
 <!-- reference /react use-search -->
 
 ```ts
-type SearchHookOptions = {
+type UseSearchOptions = {
   /** Default true. */
   enabled?: boolean | undefined
 }
@@ -4831,7 +4831,7 @@ type SearchState = {
  * Searches as the `DataLayer`'s session once typing pauses for the search's `debounce`. A newer text cancels the
  * request before it; the answer is cached per session and tenant.
  */
-declare function useSearch(search: Search, text: string, options?: SearchHookOptions): SearchState
+declare function useSearch(search: Search, text: string, options?: UseSearchOptions): SearchState
 ```
 
 <!-- /reference -->
@@ -5899,7 +5899,7 @@ return (
 <!-- reference /react use-tenant-locale -->
 
 ```ts
-type TenantLocaleOptions = {
+type UseTenantLocaleOptions = {
   /** The overrides the server rendered with (`nextTenantLocale(…).overrides`), so hydration matches. */
   initial?: TenantCatalog | undefined
 }
@@ -5912,7 +5912,7 @@ declare function useTenantLocale(
   source: AnyTenant | TenantMessages | undefined,
   tenant: string | undefined,
   base: Locale,
-  options?: TenantLocaleOptions,
+  options?: UseTenantLocaleOptions,
 ): Locale
 ```
 
@@ -6137,7 +6137,7 @@ function TicketStatus({ ticket }: { ticket: Ticket }) {
 <!-- reference /react use-edit-conflict -->
 
 ```ts
-type EditConflictOptions<T> = {
+type UseEditConflictOptions<T> = {
   /** The server's record after Reload: reset a form to it. */
   onReload?: (row: T) => void
   /** The record a save or Save anyway wrote. */
@@ -6169,7 +6169,7 @@ type EditConflictState<T> = {
 declare function useEditConflict<T, Id, F>(
   resource: Resource<T, Id, F>,
   id: Id | undefined,
-  options?: EditConflictOptions<T>,
+  options?: UseEditConflictOptions<T>,
 ): EditConflictState<T>
 ```
 
@@ -7786,7 +7786,7 @@ declare function restHistory<T = unknown, Id = unknown>(options: RestHistoryOpti
 <!-- reference /react use-resource-history -->
 
 ```ts
-type ResourceHistoryOptions<T> = {
+type UseResourceHistoryOptions<T> = {
   /** The record, for permission rules that read it. */
   row?: T | undefined
   /** Revisions per read. Default 20. */
@@ -7815,7 +7815,7 @@ type ResourceHistoryState<T> = {
 declare function useResourceHistory<T, Id, F>(
   resource: Resource<T, Id, F>,
   id: Id,
-  options?: ResourceHistoryOptions<T>,
+  options?: UseResourceHistoryOptions<T>,
 ): ResourceHistoryState<T>
 ```
 
@@ -7998,7 +7998,7 @@ declare function threadPostedOf<P>(
 <!-- reference /react use-thread -->
 
 ```ts
-type ThreadHookOptions<P> = {
+type UseThreadOptions<P> = {
   /** The record, for permission rules that read it. */
   row?: P | undefined
   /** Messages per read. Default 30. */
@@ -8032,7 +8032,7 @@ type ThreadState<P> = {
  * A record's conversation, read page by page from the thread's source once the session may see the record, and its
  * composer's post.
  */
-declare function useThread<P, Id, F>(thread: Thread<P, Id, F>, id: Id, options?: ThreadHookOptions<P>): ThreadState<P>
+declare function useThread<P, Id, F>(thread: Thread<P, Id, F>, id: Id, options?: UseThreadOptions<P>): ThreadState<P>
 ```
 
 <!-- /reference -->
@@ -8479,7 +8479,7 @@ declare function useAction<T, I, R>(source: Action<T, I, R>, target?: ActionTarg
 <!-- reference /react use-action-dialog -->
 
 ```ts
-type ActionDialogOptions<R> = {
+type UseActionDialogOptions<R> = {
   /** @deprecated Pass the target as `useActionDialog(action, target, options)`. */
   target?: ActionTarget<unknown>
   /** Closes once it succeeds; `true` by default. A failure always keeps it open, with the error inside. */
@@ -8503,11 +8503,11 @@ type ActionDialogState<R> = Omit<ActionState<R>, "run"> & {
 declare function useActionDialog<T, I, R>(
   action: Action<T, I, R>,
   target?: ActionTarget<T>,
-  options?: Omit<ActionDialogOptions<R>, "target">,
+  options?: Omit<UseActionDialogOptions<R>, "target">,
 ): ActionDialogState<R>
 declare function useActionDialog<T, I, R>(
   action: Action<T, I, R>,
-  options?: ActionDialogOptions<R>,
+  options?: UseActionDialogOptions<R>,
 ): ActionDialogState<R>
 ```
 
@@ -8602,7 +8602,7 @@ The `resource-action-form` block draws it: `<ActionForm action target defaults /
 <!-- reference /react use-action-form -->
 
 ```ts
-type ActionFormOptions<R> = {
+type UseActionFormOptions<R> = {
   /** An answer that isn't done keeps the form open with its message: a bulk result with failures by default. */
   partial?: (answer: ActionAnswer<R>) => PartialAnswer | undefined
   /** A field's label for `{field}` in a code's message. */
@@ -8665,7 +8665,7 @@ type ActionFormState<R> = {
 declare function useActionForm<T, I, R>(
   given: Action<T, I, R>,
   target?: ActionTarget<T>,
-  options?: ActionFormOptions<R>,
+  options?: UseActionFormOptions<R>,
 ): ActionFormState<R>
 ```
 
@@ -10086,7 +10086,7 @@ declare function useNewRows(queryKey: QueryKey): NewRowsState
 <!-- reference /react use-new-rows-count -->
 
 ```ts
-type NewRowsCountOptions = {
+type UseNewRowsCountOptions = {
   /** The count to poll; without one, `count` stays 0. */
   source: NewRowsCount | undefined
   /** The filter of the page the list shows. */
@@ -10114,7 +10114,7 @@ declare function useNewRowsCount(
     readonly key: string
   },
   pageKey: QueryKey,
-  { source, filter, search, interval }: NewRowsCountOptions,
+  { source, filter, search, interval }: UseNewRowsCountOptions,
 ): NewRowsCountState
 ```
 
@@ -10210,7 +10210,7 @@ declare function defineBoard<T, Id, F, V extends string = string>(
 <!-- reference /react use-board -->
 
 ```ts
-type BoardRead<T, F, Id> = {
+type UseBoardOptions<T, F, Id> = {
   /** Its filters and search; a `defineView` with the board's `view` options, in the URL, by default. */
   view?: View<T, F, Id>
   /** Always applies, under the view's. */
@@ -10244,7 +10244,7 @@ type BoardState<T, F, Id> = {
  * A board's cards, read whole (up to its `max`) under the view's filters and search and grouped by column; cached
  * under the resource's key, so a save, a live event or `invalidateResource` reloads it.
  */
-declare function useBoard<T, Id, F>(source: Board<T, F, Id>, read?: BoardRead<T, F, Id>): BoardState<T, F, Id>
+declare function useBoard<T, Id, F>(source: Board<T, F, Id>, read?: UseBoardOptions<T, F, Id>): BoardState<T, F, Id>
 ```
 
 <!-- /reference -->
@@ -10514,7 +10514,7 @@ declare function defineMetric<T, Id, F>(
 <!-- reference /react use-dashboard -->
 
 ```ts
-type DashboardRead = {
+type UseDashboardOptions = {
   /** The end of every period: the time it mounted by default. */
   now?: Date | number
   enabled?: boolean
@@ -10550,7 +10550,7 @@ declare function metricQuery(
 }
 
 /** Every tile of a dashboard the session may read, each metric loaded and cached on its own. */
-declare function useDashboard(source: Dashboard, read?: DashboardRead): DashboardState
+declare function useDashboard(source: Dashboard, read?: UseDashboardOptions): DashboardState
 ```
 
 <!-- /reference -->
@@ -11039,7 +11039,7 @@ declare function capabilitiesAllow(
 <!-- reference /react use-capability -->
 
 ```ts
-type CapabilityHookOptions = {
+type UseCapabilityOptions = {
   /** What the capability's `permission` is asked about. */
   target?: PermissionTarget | undefined
 }
@@ -11048,7 +11048,7 @@ type CapabilityHookOptions = {
 declare function useCapability<S>(
   capability: Capability<S>,
   subject: S,
-  options?: CapabilityHookOptions,
+  options?: UseCapabilityOptions,
 ): CapabilityState
 /** @deprecated Pass `{ target }`. */
 declare function useCapability<S>(capability: Capability<S>, subject: S, target: PermissionTarget): CapabilityState
@@ -11551,7 +11551,7 @@ const note = delivery.status === PollStatus.error ? delivery.errorText : undefin
 <!-- reference /react use-poll-until -->
 
 ```ts
-type UsePollOptions = Omit<PollOptions, "signal"> & {
+type UsePollUntilOptions = Omit<PollOptions, "signal"> & {
   /** Default true. */
   enabled?: boolean | undefined
   /** A new key starts again. */
@@ -11580,7 +11580,7 @@ type PollState<T> = {
 declare function usePollUntil<T>(
   read: (context: CallContext) => Promise<T>,
   isDone: (data: T) => boolean,
-  options?: UsePollOptions,
+  options?: UsePollUntilOptions,
 ): PollState<T>
 ```
 
@@ -12119,7 +12119,7 @@ declare function defineJob<I = void, R = unknown>(options: JobOptions<I, R>): Jo
 <!-- reference /react use-job -->
 
 ```ts
-type JobsOptions = {
+type UseJobsOptions = {
   /** Called once per run that ends while this component shows. */
   onSettled?: ((run: JobRun, job: AnyJob) => void) | undefined
 }
@@ -12128,7 +12128,7 @@ type JobsOptions = {
  * Oldest first, the session's tenant's runs only. A run that ends refreshes the job's `invalidates`. Empty on the
  * server and while hydrating.
  */
-declare function useJobs(jobs: readonly AnyJob[], options?: JobsOptions): readonly JobRun[]
+declare function useJobs(jobs: readonly AnyJob[], options?: UseJobsOptions): readonly JobRun[]
 
 type JobHandle<I, R> = {
   /** Oldest first. */
@@ -12144,7 +12144,7 @@ type JobHandle<I, R> = {
   dismiss(key: string): void
 }
 
-declare function useJob<I, R>(job: Job<I, R>, options?: JobsOptions): JobHandle<I, R>
+declare function useJob<I, R>(job: Job<I, R>, options?: UseJobsOptions): JobHandle<I, R>
 ```
 
 <!-- /reference -->
@@ -14348,7 +14348,7 @@ type IdleTimeoutState = IdleSnapshot & {
  */
 declare function useIdleTimeout(given: IdleTimeoutOptions | IdleTimeout): IdleTimeoutState
 
-type IdleHoldOptions = {
+type UseIdleHoldOptions = {
   /** Default true. */
   enabled?: boolean
   /** Default the app's shared holds. */
@@ -14356,7 +14356,7 @@ type IdleHoldOptions = {
 }
 
 /** Holds the session under `name` while enabled and mounted; every idle timeout waits for it. */
-declare function useIdleHold(name: string, options?: IdleHoldOptions): void
+declare function useIdleHold(name: string, options?: UseIdleHoldOptions): void
 /** @deprecated Pass `{ enabled, holds }`. */
 declare function useIdleHold(name: string, active: boolean, holds?: SessionHolds): void
 ```
@@ -15073,7 +15073,7 @@ declare function snoozeUntil(preset: SnoozePreset, now?: number): string
 <!-- reference /react use-notifications -->
 
 ```ts
-type NotificationsHookOptions<Kind extends string> = {
+type UseNotificationsOptions<Kind extends string> = {
   enabled?: boolean | undefined
   /** The inbox (`{ archived: false }`) by default. */
   filter?: NotificationFilter<Kind> | undefined
@@ -15143,7 +15143,7 @@ type NotificationsState<Kind extends string> = {
  */
 declare function useNotifications<Kind extends string>(
   notifications: Notifications<Kind>,
-  options?: NotificationsHookOptions<Kind>,
+  options?: UseNotificationsOptions<Kind>,
 ): NotificationsState<Kind>
 ```
 
@@ -15387,7 +15387,7 @@ type ResourceListState<T, F> = {
   showNewRows(): void
 }
 
-type ResourceListOptions<T, F, Id> = {
+type UseResourceListOptions<T, F, Id> = {
   view?: View<T, F, Id>
   filter?: Partial<F>
   enabled?: boolean
@@ -15404,7 +15404,7 @@ declare function refreshOptions(policy: ResolvedRefresh): {
 
 declare function useResourceList<T, Id, F>(
   resource: Resource<T, Id, F>,
-  options?: ResourceListOptions<T, F, Id>,
+  options?: UseResourceListOptions<T, F, Id>,
 ): ResourceListState<T, F>
 
 type ResourceState<T> = {
@@ -15498,7 +15498,7 @@ declare function useResourceMutations<T, Id, F, Create = Partial<T>, Update = Pa
 <!-- reference /react use-resource-count -->
 
 ```ts
-type ResourceCountOptions<F = Record<string, unknown>> = {
+type UseResourceCountOptions<F = Record<string, unknown>> = {
   /**
    * `interval` polls every so many ms while the page is visible; a 429 waits for its `Retry-After`, keeping the last
    * count. No polling by default.
@@ -15539,7 +15539,7 @@ type ResourceCountState = {
 declare function useResourceCount<T, Id, F>(
   resource: Resource<T, Id, F>,
   filter: Partial<F>,
-  options?: ResourceCountOptions<F>,
+  options?: UseResourceCountOptions<F>,
 ): ResourceCountState
 ```
 
@@ -15548,7 +15548,7 @@ declare function useResourceCount<T, Id, F>(
 <!-- reference /react use-resource-options -->
 
 ```ts
-type ResourceOptionsRead<T, F> = {
+type UseResourceOptionsOptions<T, F> = {
   filter?: Partial<F>
   /** Default the resource's `title`. */
   label?: (row: T) => string
@@ -15596,7 +15596,7 @@ declare function resourceOptionsQuery<T, Id, F>(
  */
 declare function useResourceOptions<T, Id, F>(
   resource: Resource<T, Id, F>,
-  read?: ResourceOptionsRead<T, F>,
+  read?: UseResourceOptionsOptions<T, F>,
 ): ResourceOptionsState<T>
 ```
 
@@ -15605,7 +15605,7 @@ declare function useResourceOptions<T, Id, F>(
 <!-- reference /react use-resource-feed -->
 
 ```ts
-type ResourceFeedOptions<F> = {
+type UseResourceFeedOptions<F> = {
   filter?: Partial<F>
   search?: string
   /** Default the resource's `defaultSort`. */
@@ -15635,7 +15635,7 @@ type ResourceFeedState<T> = {
  */
 declare function useResourceFeed<T, Id, F>(
   resource: Resource<T, Id, F>,
-  options?: ResourceFeedOptions<F>,
+  options?: UseResourceFeedOptions<F>,
 ): ResourceFeedState<T>
 ```
 

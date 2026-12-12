@@ -10,7 +10,7 @@ import type { AppError } from "../../errors/define-errors.ts"
 import { useDataLayer } from "../data-layer.tsx"
 import { useErrorText } from "./use-action.ts"
 
-export type UsePollOptions = Omit<PollOptions, "signal"> & {
+export type UsePollUntilOptions = Omit<PollOptions, "signal"> & {
   /** Default true. */
   enabled?: boolean | undefined
   /** A new key starts again. */
@@ -43,7 +43,7 @@ const idle = { status: PollStatus.idle, data: undefined, error: undefined, attem
 export function usePollUntil<T>(
   read: (context: CallContext) => Promise<T>,
   isDone: (data: T) => boolean,
-  options: UsePollOptions = {},
+  options: UsePollUntilOptions = {},
 ): PollState<T> {
   const { errors, session, labels } = useDataLayer()
   const errorText = useErrorText()

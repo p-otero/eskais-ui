@@ -3,11 +3,12 @@
 import type { QueryClient } from "@tanstack/react-query"
 import { useEffect, useRef } from "react"
 
+import { queryRoot } from "../../resource/resource.ts"
 import { sessionScope, type SessionScope } from "../../session/scope.ts"
 import type { Session } from "../../session/session.ts"
 import { inSessionScope, setActiveScope } from "../keys.ts"
 
-const appQueries = ["app-sdk"] as const
+const appQueries = [queryRoot] as const
 
 // Spec: an observer that still shows a dropped read reads it again, with the `queryFn` it has by now.
 function dropOtherScopes(client: QueryClient, scope: SessionScope) {

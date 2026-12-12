@@ -6,7 +6,7 @@ import type { Locale } from "../../i18n/locale.ts"
 import { isTenantMessages, type TenantCatalog, type TenantMessages } from "../../i18n/tenant-messages.ts"
 import type { AnyTenant } from "../../tenant/tenant.ts"
 
-export type TenantLocaleOptions = {
+export type UseTenantLocaleOptions = {
   /** The overrides the server rendered with (`nextTenantLocale(…).overrides`), so hydration matches. */
   initial?: TenantCatalog | undefined
 }
@@ -21,7 +21,7 @@ export function useTenantLocale(
   source: AnyTenant | TenantMessages | undefined,
   tenant: string | undefined,
   base: Locale,
-  options: TenantLocaleOptions = {},
+  options: UseTenantLocaleOptions = {},
 ): Locale {
   const messages = source === undefined ? undefined : isTenantMessages(source) ? source : source.messages
   const [primed] = useState(() => {

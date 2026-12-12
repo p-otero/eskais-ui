@@ -13,7 +13,6 @@ import type { JsonSchema } from "./json-schema.ts"
 
 export const integer: JsonSchema = { type: JsonType.integer }
 export const flag: JsonSchema = { type: JsonType.boolean }
-const epoch: JsonSchema = { type: JsonType.integer, description: "Epoch milliseconds." }
 const instant: JsonSchema = { type: JsonType.string, format: JsonFormat.dateTime }
 const anything: JsonSchema = {}
 const oneOf = (values: readonly string[]): JsonSchema => ({ type: JsonType.string, enum: values })
@@ -89,14 +88,14 @@ export const sharedSchemas = {
       message: text,
       text,
       because: oneOf(valuesOf(RefusalCause)),
-      approval: object({ id: text, status: oneOf(valuesOf(ApprovalStatus)), expiresAt: epoch }, [
+      approval: object({ id: text, status: oneOf(valuesOf(ApprovalStatus)), expiresAt: instant }, [
         "id",
         "status",
         "expiresAt",
       ]),
     },
     ["action", "code", "because", "approval"],
-    "A call that didn't run: it waits for a person, or a person rejected it.",
+    "A call that didn't run: it waits for a person, runs since one approved it, or a person rejected it.",
   ),
   Approval: object(
     {
@@ -114,20 +113,27 @@ export const sharedSchemas = {
       requestedBy: listOf(ref("Actor")),
       tenant: text,
       status: oneOf(valuesOf(ApprovalStatus)),
-      requestedAt: epoch,
-      expiresAt: epoch,
+      requestedAt: instant,
+      expiresAt: instant,
       decidedBy: listOf(ref("Actor")),
-      decidedAt: epoch,
+      decidedAt: instant,
       note: text,
       outcome: object({ ok: flag, result: anything, message: text }, ["ok"]),
     },
     ["id", "action", "label", "ids", "requestedBy", "status", "requestedAt", "expiresAt"],
   ),
-  ApprovalDecision: object({ decision: oneOf(valuesOf(ApprovalDecision)), note: text }, ["decision"]),
+  ApprovalDecision: object(
+    {
+      decision: oneOf(valuesOf(ApprovalDecision)),
+      key: { type: JsonType.string, description: "The approval's `key` as the person read it; refuse another." },
+      note: text,
+    },
+    ["decision", "key"],
+  ),
   AuditEntry: object(
     {
       id: text,
-      at: epoch,
+      at: instant,
       actors: { ...listOf(ref("Actor")), description: "Who did it, the agent first, then whom it acted for." },
       tenant: text,
       resource: text,
@@ -250,8 +256,10 @@ export const sharedSchemas = {
           ["bucket", "value"],
         ),
       ),
+      truncated: { type: JsonType.boolean, description: "It read only the first rows of a larger set." },
     },
     ["value", "count"],
+    "Over only the rows the person could list with the same filter and search.",
   ),
 } as const satisfies Record<string, JsonSchema>
 

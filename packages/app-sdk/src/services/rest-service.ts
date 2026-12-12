@@ -29,12 +29,12 @@ import { fillPath, hasPlaceholders, pathSegment, type FilledPath } from "./path-
 import { BodyEncoding, filePaths, fileRefusal, multipartOf } from "./body-encoding.ts"
 import { countOf, defaultRead, etagKey, json, throwIfAwaiting } from "./rest-read.ts"
 import type { AnyTenant } from "../tenant/tenant.ts"
+import { HttpMethod } from "./http-method.ts"
 import { tenantRoute } from "./tenant-transport.ts"
 import { exportParams } from "../export/export-body.ts"
 import { aggregateParam, readAggregateResult, type AggregateQuery } from "../metric/aggregate.ts"
 
-export const HttpMethod = { get: "GET", post: "POST", put: "PUT", patch: "PATCH", delete: "DELETE" } as const
-export type HttpMethod = (typeof HttpMethod)[keyof typeof HttpMethod]
+export { HttpMethod }
 
 /**
  * A path per operation, over the service's base: a list read from a search endpoint, writes to the collection. A

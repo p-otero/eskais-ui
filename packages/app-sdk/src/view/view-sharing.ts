@@ -1,7 +1,8 @@
+import type { CheckContext } from "../core/contracts.ts"
 import { isRecord, isText, valuesOf, isOneOf } from "../core/guards.ts"
 import { refuse, toAllowed, type Allowed, type Refusal } from "../core/refusal.ts"
 import { packageText } from "../i18n/app-locale.ts"
-import type { Locale } from "../i18n/locale.ts"
+import { refusalIn, type Locale, type TextRefusal } from "../i18n/locale.ts"
 import { tenantOf, userScope } from "../session/scope.ts"
 import type { Session } from "../session/session.ts"
 import type { SavedView } from "./saved-views.ts"
@@ -24,7 +25,7 @@ export type ViewAudienceEntry = {
 export const ViewUse = { share: "shareView", manage: "manageViews" } as const
 export type ViewUse = (typeof ViewUse)[keyof typeof ViewUse]
 
-type ViewRule = (view: SavedView<unknown>, session: Session | undefined) => boolean | Refusal
+type ViewRule = (view: SavedView<unknown>, session: Session | undefined) => boolean | Refusal | TextRefusal
 
 export type ViewSharingOptions = {
   /** The session's roles in the active tenant. Default: `claims.roles`, `claims.role`, `user.roles` or `user.role`. */
@@ -42,23 +43,22 @@ export type ViewSharingOptions = {
   canManage?: ViewRule | undefined
 }
 
-/** Whose rules apply: the session asking, and the language a refusal is worded in (the app's by default). */
-export type ViewSharingContext = { session?: Session | undefined; locale?: Locale | undefined }
-
 /** Who sees, changes and shares a saved view, the same in the browser and on the server. */
 export type ViewSharing = {
   readonly options: ViewSharingOptions
   /** The session's user id, which a saved view keeps as its `owner`. */
-  owner(context: ViewSharingContext): string | undefined
+  owner(context?: CheckContext): string | undefined
   /** Its owner's, or shared with a group the session is in; a view without an owner is the session's own. */
-  sees(view: SavedView<unknown>, context: ViewSharingContext): boolean
-  isOwn(view: SavedView<unknown>, context: ViewSharingContext): boolean
-  audiences(context: ViewSharingContext): readonly ViewAudienceEntry[]
+  sees(view: SavedView<unknown>, context?: CheckContext): boolean
+  isOwn(view: SavedView<unknown>, context?: CheckContext): boolean
+  audiences(context?: CheckContext): readonly ViewAudienceEntry[]
   /** Refuses a session that can't share, an audience outside `audiences`, and a view it can't change. */
-  checkShare(view: SavedView<unknown>, audience: readonly ViewAudienceEntry[], context: ViewSharingContext): Allowed
+  checkShare(view: SavedView<unknown>, audience: readonly ViewAudienceEntry[], context?: CheckContext): Allowed
   /** Its owner, or a session `canManage` allows. */
-  checkEdit(view: SavedView<unknown>, context: ViewSharingContext): Allowed
-  checkRemove(view: SavedView<unknown>, context: ViewSharingContext): Allowed
+  checkEdit(view: SavedView<unknown>, context?: CheckContext): Allowed
+  checkRemove(view: SavedView<unknown>, context?: CheckContext): Allowed
+  /** The same rules, their refusals worded in `locale`; the app's language by default. */
+  in(locale: Locale | undefined): ViewSharing
 }
 
 const texts = (value: unknown): readonly string[] =>
@@ -95,14 +95,16 @@ export function isSharedView(view: SavedView<unknown>): boolean {
 const sameEntry = (left: ViewAudienceEntry, right: ViewAudienceEntry) =>
   left.kind === right.kind && left.id === right.id
 
-const word = (key: string, values: Record<string, string> | undefined, locale: Locale | undefined) =>
-  packageText(`viewSharing.${key}`, values, locale)
-
 const owner = (session: Session | undefined) => userScope(session) ?? undefined
 const isOwn = (view: SavedView<unknown>, session: Session | undefined) =>
   view.owner === undefined || view.owner === owner(session)
 
 export function defineViewSharing(options: ViewSharingOptions = {}): ViewSharing {
+  return sharingIn(options, undefined)
+}
+
+function sharingIn(options: ViewSharingOptions, locale: Locale | undefined): ViewSharing {
+  const word = (key: string, values?: Record<string, string>) => packageText(`viewSharing.${key}`, values, locale)
   const roles = (session: Session | undefined) =>
     options.roles ? options.roles(session) : fromSession(session, ["roles", "role"])
   const teams = (session: Session | undefined) =>
@@ -122,35 +124,37 @@ export function defineViewSharing(options: ViewSharingOptions = {}): ViewSharing
     return (entry.kind === ViewAudience.role ? roles(session) : teams(session)).includes(entry.id)
   }
 
-  function checkEdit(view: SavedView<unknown>, { session, locale }: ViewSharingContext): Allowed {
+  function checkEdit(view: SavedView<unknown>, { session }: CheckContext = {}): Allowed {
     if (isOwn(view, session)) return true
-    const fallback = word("notOwner", { label: view.label }, locale)
-    return toAllowed(options.canManage?.(view, session) ?? false, fallback)
+    return toAllowed(
+      refusalIn(options.canManage?.(view, session) ?? false, locale),
+      word("notOwner", { label: view.label }),
+    )
   }
 
   return {
     options,
-    owner: ({ session }) => owner(session),
-    isOwn: (view, { session }) => isOwn(view, session),
-    sees: (view, { session }) =>
+    owner: ({ session } = {}) => owner(session),
+    isOwn: (view, { session } = {}) => isOwn(view, session),
+    sees: (view, { session } = {}) =>
       isOwn(view, session) || audienceOf(view, tenantOf(session)).some((entry) => reaches(entry, session)),
-    audiences: ({ session }) => audiences(session),
-    checkShare(view, audience, context) {
-      const { session, locale } = context
-      const edit = checkEdit(view, context)
+    audiences: ({ session } = {}) => audiences(session),
+    checkShare(view, audience, { session } = {}) {
+      const edit = checkEdit(view, { session })
       if (edit !== true) return edit
       if (audience.length === 0) return true
       const can = options.canShare
         ? options.canShare(view, session)
         : (session?.can(ViewUse.share, { resource: view.resource, row: view }) ?? false)
-      const allowed = toAllowed(can, word("cantShare", undefined, locale))
+      const allowed = toAllowed(refusalIn(can, locale), word("cantShare"))
       if (allowed !== true) return allowed
       const offered = audiences(session)
       const outside = audience.find((entry) => !offered.some((known) => sameEntry(known, entry)))
       if (outside === undefined) return true
-      return refuse(word("cantShareWith", { name: outside.label ?? outside.id }, locale))
+      return refuse(word("cantShareWith", { name: outside.label ?? outside.id }))
     },
     checkEdit,
     checkRemove: checkEdit,
+    in: (next) => sharingIn(options, next),
   }
 }

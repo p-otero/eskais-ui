@@ -53,7 +53,12 @@ export type OpenApiSource = {
   readonly threads?: readonly OpenApiThread[] | undefined
 }
 
-export type OpenApiInfo = { title?: string | undefined; version?: string | undefined; description?: string | undefined }
+export type OpenApiInfo = {
+  title?: string | undefined
+  version?: string | undefined
+  /** Before the contract's own rules: who checks permissions, tenants and approvals, and when. */
+  description?: string | undefined
+}
 
 export type OpenApiServer = { url: string; description?: string | undefined }
 
@@ -84,6 +89,8 @@ export type OpenApiOperation = {
   parameters?: readonly OpenApiParameter[]
   requestBody?: JsonSchema
   responses: Record<string, JsonSchema>
+  /** What the app asks the session about before it calls: `session.can(use, { resource, row })`. */
+  "x-permission"?: { use: string; resource?: string }
 }
 
 /** A path's operations by method, with the path's own parameters, and its server when a service calls another origin. */
@@ -99,7 +106,7 @@ export type OpenApiPathItem = {
 
 export type OpenApiDocument = {
   openapi: "3.1.0"
-  info: { title: string; version: string; description?: string }
+  info: { title: string; version: string; description: string }
   servers?: readonly OpenApiServer[]
   security: readonly Record<string, readonly string[]>[]
   paths: Record<string, OpenApiPathItem>

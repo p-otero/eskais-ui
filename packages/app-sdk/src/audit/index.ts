@@ -2,7 +2,7 @@ export { audited } from "./audited.ts"
 export {
   auditOutcomeOf,
   AuditOutcome,
-  AuditRedacted,
+  auditRedacted,
   defineAudit,
   memoryAuditSink,
   type Audit,

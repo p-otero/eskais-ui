@@ -9,7 +9,9 @@ import { EditConflict, isEditConflictError } from "../../concurrency/concurrency
 import type { CallContext, Page, Query, Target, Version } from "../../core/contracts.ts"
 import { ServiceFailure, serviceError, toServiceError, type ServiceError } from "../../core/errors.ts"
 import { isRecord } from "../../core/guards.ts"
-import { resourceWriter } from "../resource-writer.ts"
+import { resourceWriter, type WriteOptions } from "../resource-writer.ts"
+
+export type { WriteOptions }
 import type { Errors } from "../../errors/define-errors.ts"
 import { dependentsOf, refreshPolicy, type RefreshPolicy, type Resource } from "../../resource/resource.ts"
 import type { ResolvedRefresh, ResourceInputs } from "../../resource/resource-types.ts"
@@ -67,7 +69,7 @@ export type ResourceListState<T, F> = {
   showNewRows(): void
 }
 
-export type ResourceListOptions<T, F, Id> = {
+export type UseResourceListOptions<T, F, Id> = {
   view?: View<T, F, Id>
   filter?: Partial<F>
   enabled?: boolean
@@ -91,7 +93,7 @@ const sameScope = (key: unknown, scope: SessionScope) =>
 
 export function useResourceList<T, Id, F>(
   resource: Resource<T, Id, F>,
-  options: ResourceListOptions<T, F, Id> = {},
+  options: UseResourceListOptions<T, F, Id> = {},
 ): ResourceListState<T, F> {
   const layer = useDataLayer()
   const client = useQueryClient()
@@ -312,8 +314,6 @@ function withRelated(item: unknown, relation: string, id: string, row: unknown):
   }
   return sameId(shown) ? { ...item, [relation]: row } : item
 }
-
-export type WriteOptions = { signal?: AbortSignal | undefined; idempotencyKey?: string | undefined }
 
 export type UpdateOptions<T> = WriteOptions & {
   /** A newer version on the server is an `EditConflict`. */

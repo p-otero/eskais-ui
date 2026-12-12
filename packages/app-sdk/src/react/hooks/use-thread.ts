@@ -13,7 +13,7 @@ import { useDataLayer } from "../data-layer.tsx"
 import { threadKey } from "../keys.ts"
 import { invalidateResource, writeRow } from "./use-resource.ts"
 
-export type ThreadHookOptions<P> = {
+export type UseThreadOptions<P> = {
   /** The record, for permission rules that read it. */
   row?: P | undefined
   /** Messages per read. Default 30. */
@@ -73,7 +73,7 @@ function inOrder(pages: readonly Page<ThreadMessage>[]): ThreadMessage[] {
 export function useThread<P, Id, F>(
   thread: Thread<P, Id, F>,
   id: Id,
-  options: ThreadHookOptions<P> = {},
+  options: UseThreadOptions<P> = {},
 ): ThreadState<P> {
   const { session, errors, labels } = useDataLayer()
   const client = useQueryClient()

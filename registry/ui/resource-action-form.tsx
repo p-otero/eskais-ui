@@ -15,7 +15,7 @@ import {
   useActionForm,
   useDataLayer,
   useLocalized,
-  type ActionFormOptions,
+  type UseActionFormOptions,
   type ActionFormState,
   type ActionFormSubmit,
 } from "@eskais/app-sdk/react"
@@ -59,7 +59,7 @@ type ActionFormBaseProps = {
   /** The action's `confirm.confirmLabel`, else its label, by default. */
   submitLabel?: string
   /** An answer that isn't done keeps the form open with its message and, with `retry`, a button to go on. */
-  partial?: ActionFormOptions<unknown>["partial"]
+  partial?: UseActionFormOptions<unknown>["partial"]
   /** Values for a code's message the server doesn't send: a setting's maximum. */
   values?: FieldTextOptions["values"]
   /** After a submit that's done, with what the action returned. */

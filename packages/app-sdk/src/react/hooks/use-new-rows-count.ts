@@ -12,7 +12,7 @@ import { politeInterval, politeRead } from "../polling.ts"
 
 const defaultInterval = 30_000
 
-export type NewRowsCountOptions = {
+export type UseNewRowsCountOptions = {
   /** The count to poll; without one, `count` stays 0. */
   source: NewRowsCount | undefined
   /** The filter of the page the list shows. */
@@ -38,7 +38,7 @@ export type NewRowsCountState = {
 export function useNewRowsCount(
   resource: { readonly key: string },
   pageKey: QueryKey,
-  { source, filter, search, interval }: NewRowsCountOptions,
+  { source, filter, search, interval }: UseNewRowsCountOptions,
 ): NewRowsCountState {
   const client = useQueryClient()
   const { errors, session, i18n } = useDataLayer()

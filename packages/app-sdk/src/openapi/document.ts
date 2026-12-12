@@ -1,5 +1,6 @@
 import { isRecord, isString } from "../core/guards.ts"
 import { documentBuilder, ref } from "./builder.ts"
+import { contractRules } from "./contract-rules.ts"
 import type { JsonSchema } from "./json-schema.ts"
 import { errorBodies, resourcePaths, type DocumentContext } from "./resource-paths.ts"
 import { actionPaths, historyPaths, storePaths, threadPaths } from "./store-paths.ts"
@@ -70,6 +71,10 @@ export function openApiDocument(source: OpenApiSource, options: OpenApiOptions =
     else storePaths[endpoint](context, path)
   }
   const info = options.info ?? {}
+  const rules = contractRules(context, {
+    approvals: endpoints.approvals !== undefined,
+    audit: endpoints.audit !== undefined,
+  })
   const used = new Map<string, JsonSchema>()
   sharedIn([builder.paths, ref("Problem")], used)
   return {
@@ -77,7 +82,7 @@ export function openApiDocument(source: OpenApiSource, options: OpenApiOptions =
     info: {
       title: info.title ?? "API",
       version: info.version ?? "1.0.0",
-      ...(info.description === undefined ? {} : { description: info.description }),
+      description: info.description === undefined ? rules : `${info.description}\n\n${rules}`,
     },
     ...(options.servers ? { servers: options.servers } : {}),
     security: [{}, { bearer: [] }],
@@ -90,7 +95,7 @@ export function openApiDocument(source: OpenApiSource, options: OpenApiOptions =
       responses: {
         Problem: {
           description:
-            "It failed. 401: nobody is signed in. 403: refused, with why in `detail`. 404: no such record. 409 or 412: it changed since it was read. 422: `errors` by field. 429: too many requests.",
+            "It failed, and changed nothing. 401: nobody is signed in. 403: refused, with why in `detail`. 404: no such record, or one of another tenant. 409 or 412: it changed since it was read. 422: `errors` by field. 429: too many requests.",
           content: {
             "application/problem+json": { schema: ref("Problem") },
             ...errorBodies(source.resources),

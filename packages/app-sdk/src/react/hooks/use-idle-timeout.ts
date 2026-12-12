@@ -70,7 +70,7 @@ export function useIdleTimeout(given: IdleTimeoutOptions | IdleTimeout): IdleTim
   }
 }
 
-export type IdleHoldOptions = {
+export type UseIdleHoldOptions = {
   /** Default true. */
   enabled?: boolean
   /** Default the app's shared holds. */
@@ -78,10 +78,14 @@ export type IdleHoldOptions = {
 }
 
 /** Holds the session under `name` while enabled and mounted; every idle timeout waits for it. */
-export function useIdleHold(name: string, options?: IdleHoldOptions): void
+export function useIdleHold(name: string, options?: UseIdleHoldOptions): void
 /** @deprecated Pass `{ enabled, holds }`. */
 export function useIdleHold(name: string, active: boolean, holds?: SessionHolds): void
-export function useIdleHold(name: string, options: IdleHoldOptions | boolean = {}, legacyHolds?: SessionHolds): void {
+export function useIdleHold(
+  name: string,
+  options: UseIdleHoldOptions | boolean = {},
+  legacyHolds?: SessionHolds,
+): void {
   const active = isBoolean(options) ? options : (options.enabled ?? true)
   const holds = (isBoolean(options) ? legacyHolds : options.holds) ?? sessionHolds
   useEffect(() => (active ? holds.hold(name) : undefined), [name, active, holds])

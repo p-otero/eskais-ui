@@ -646,6 +646,12 @@
     "searchLog": "Buscar en el registro",
     "loadMore": "Cargar más",
     "redacted": "Oculto",
-    "input": "Datos"
+    "input": "Datos",
+    "running": "una persona lo aprobó y sigue en curso",
+    "ownRequest": "lo pediste tú, así que decide otra persona",
+    "changed": "el registro cambió desde que se pidió; hay que volver a pedirlo",
+    "altered": "ya no es la petición que leíste",
+    "requesterUnknown": "aquí no se pueden comprobar los permisos de quien lo pidió",
+    "requesterRefused": "quien lo pidió ya no puede hacerlo: {reason}"
   }
 }

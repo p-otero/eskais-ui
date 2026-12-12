@@ -40,4 +40,10 @@ export const governanceEn = {
   loadMore: "Load more",
   redacted: "Hidden",
   input: "Input",
+  running: "a person approved it and it's still running",
+  ownRequest: "you asked for it, so someone else decides",
+  changed: "the record changed since it was asked; it has to be asked again",
+  altered: "it isn't the request you read any more",
+  requesterUnknown: "the permissions of whoever asked can't be checked here",
+  requesterRefused: "whoever asked can't do it any more: {reason}",
 }
