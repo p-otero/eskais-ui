@@ -193,7 +193,7 @@ describe("defineView", () => {
     view.setColumns(undefined)
     expect(view.views.modified()).toBe(false)
     expect((await view.views.rename(saved.id, "Bloqueadas", context())).label).toBe("Bloqueadas")
-    expect(view.views.checkSaved("es")).toEqual({ allowed: false, reason: '"es" is a preset from the code' })
+    expect(view.views.checkSaved("es")).toEqual({ allowed: false, reason: '"es" is one of the app\'s own views' })
     expect(view.views.checkSaved("x")).toEqual({ allowed: false, reason: 'no view named "x"' })
     const other = await view.views.save("Otra", context())
     await view.views.setDefault(saved.id, context())
@@ -278,7 +278,7 @@ describe("saved views' run options", () => {
       // oxlint-disable-next-line no-await-in-loop -- each call is checked on its own
       await expect(call()).rejects.toBeInstanceOf(AppActionRefusedError)
     }
-    await expect(view.views.update("nope")).rejects.toThrow('there is no saved view named "nope". [unavailable:update]')
+    await expect(view.views.update("nope")).rejects.toThrow('no view named "nope". [unavailable:update]')
     await view.views.remove(saved.id)
     expect(view.views.list().map((entry) => entry.id)).toEqual([legacy.id])
   })

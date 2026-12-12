@@ -4,6 +4,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
 import { EnvironmentError, type MockupProject, type RegistryConfig } from "./project"
+import { isRecord } from "./narrow"
 
 export type RegistryItemFile = {
   path: string
@@ -42,10 +43,6 @@ export const SHADCN = "@shadcn"
 
 const FETCH_TIMEOUT = 20_000
 const URL_PREFIX = /^https?:\/\//
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-}
 
 function parseDocument(text: string, label: string): unknown {
   try {

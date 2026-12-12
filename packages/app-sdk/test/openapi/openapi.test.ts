@@ -6,13 +6,21 @@ import { afterEach, describe, expect, test } from "vitest"
 import { z } from "zod"
 
 import { main } from "../../src/cli/cli.ts"
-import { defineAction, defineResource, memoryService, readOnlyService, restService } from "../../src/index.ts"
+import {
+  defineAction,
+  defineResource,
+  memoryService,
+  readOnlyService,
+  ResourceAction,
+  restService,
+} from "../../src/index.ts"
 import { openApiDocument, OpenApiParameterIn } from "../../src/openapi/index.ts"
 import { app, customers, plans } from "../fixtures/apps/contract/app.ts"
 import { operationNamed, operationsOf, paramsOf, refsOf, resolveRef } from "./document-reader.ts"
 
+const info = { title: "Shop", version: "2.0.0" }
 const document = openApiDocument(app, {
-  info: { title: "Shop", version: "2.0.0" },
+  info,
   servers: [{ url: "https://app.example.com" }],
 })
 
@@ -21,7 +29,7 @@ const tenantOf = (id: string) => paramsOf(operationNamed(document, id)).filter((
 describe("openApiDocument", () => {
   test("describes the fixture app as reviewed", async () => {
     await expect(`${JSON.stringify(document, null, 2)}\n`).toMatchFileSnapshot("./shop.openapi.json")
-    expect(openApiDocument(app, { info: document.info, servers: document.servers })).toEqual(document)
+    expect(openApiDocument(app, { info, servers: document.servers })).toEqual(document)
   })
 
   test("is a valid document: every $ref resolves and every component is used", () => {
@@ -103,6 +111,58 @@ describe("openApiDocument", () => {
       "content",
       "text/csv",
     ])
+  })
+
+  test("says what each call asks permission for, in the words the app asks the session with", () => {
+    const asked: Record<string, unknown> = {}
+    for (const { operation } of operationsOf(document)) asked[operation.operationId] = operation["x-permission"]
+    expect(asked).toMatchObject({
+      customers_list: { use: ResourceAction.list, resource: "customers" },
+      customers_delete: { use: ResourceAction.remove, resource: "customers" },
+      customers_history: { use: ResourceAction.history, resource: "customers" },
+      customers_block: { use: "customers.block", resource: "customers" },
+    })
+    const resourceKeys = app.resources.map((resource) => resource.key)
+    const unstated = operationsOf(document)
+      .map(({ operation }) => operation)
+      .filter((operation) => operation.tags?.some((tag) => resourceKeys.includes(tag)) === true)
+      .filter((operation) => operation["x-permission"] === undefined && !operation.operationId.includes("message"))
+    expect(unstated.map((operation) => operation.operationId)).toEqual([])
+  })
+
+  test("states who is checked and when: permissions, rows behind a figure, tenants, approvals and the log", () => {
+    const { description } = document.info
+    for (const rule of [
+      "The backend decides from the signed-in session",
+      "every aggregate",
+      "A failure is a `Problem` with its own status",
+      "one of another tenant is a 404",
+      "whoever asked still has the permission",
+      "an agent's grant still covers it",
+      "the records still have the version they had",
+      "isn't the one who asked unless",
+      "An entry from the app is a claim",
+    ])
+      expect(description).toContain(rule)
+    const own = openApiDocument({ resources: [plans] }, { info: { description: "The shop." } })
+    expect(own.info.description).toMatch(/^The shop\.\n\n\*\*Every request is checked again/u)
+    expect(own.info.description).not.toContain("**Tenants.**")
+    expect(own.info.description).not.toContain("**Approvals.**")
+  })
+
+  test("every call a tenant scopes says which tenant it's for", () => {
+    for (const id of [
+      "approvals_list",
+      "approvals_decide",
+      "audit_append",
+      "audit_list",
+      "views_list",
+      "views_save",
+      "views_delete",
+    ])
+      expect(tenantOf(id), id).toEqual([expect.objectContaining({ in: "header", required: true })])
+    expect(tenantOf("notifications_list")).toEqual([expect.objectContaining({ in: "header", required: false })])
+    expect(tenantOf("tenants_list")).toEqual([])
   })
 
   test("endpoints are off until named, but for the app's actions and tenants", () => {

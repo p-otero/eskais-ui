@@ -1,6 +1,7 @@
 import { definePrimitive } from "@ui-sdk/core"
 
 import { unavailable } from "@/lib/action-refusal"
+import { isThenable } from "@/lib/narrow"
 
 const connectedAccountStatuses = ["connected", "pending", "expired", "disconnected"] as const
 
@@ -39,9 +40,6 @@ type ConnectedAccountState = {
   error: unknown
   confirmingDisconnect: boolean
 }
-
-const isThenable = (value: unknown): value is PromiseLike<unknown> =>
-  typeof value === "object" && value !== null && "then" in value && typeof value.then === "function"
 
 const offeredIn: Record<
   ConnectedAccountAction,

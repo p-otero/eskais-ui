@@ -43,7 +43,10 @@ export function boundResource<T, Id, F, Key extends string>(
   return extendFollowing(from, {
     parent: { resource: parent, key: scope.key, id: parentId },
     filterOf: (value) => from.filterOf({ ...(isRecord(value) ? value : {}), ...own }),
-    columns: () => from.columns().filter((column) => notParent(column.key) && column.relation?.key !== scope.key),
+    columns: (chosen) =>
+      chosen === undefined
+        ? from.columns().filter((column) => notParent(column.key) && column.relation?.key !== scope.key)
+        : from.columns(chosen),
     fields: (stage) => from.fields(stage).filter((field) => notParent(field.key)),
     filters: () => from.filters().filter((filter) => notParent(filter.key)),
     paths: {

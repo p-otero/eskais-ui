@@ -15,8 +15,8 @@ export function viewsBackend(sharing: ViewSharing, first: Session, views: readon
     signIn(next: Session) {
       session = next
     },
-    fetch(input: string, init: RequestInit): Promise<Response> {
-      const url = new URL(input, "https://app.test")
+    fetch(input: string | URL | Request, init: RequestInit = {}): Promise<Response> {
+      const url = new URL(input instanceof Request ? input.url : input, "https://app.test")
       const id = decodeURIComponent(url.pathname.replace(/^\/api\/views\/?/u, ""))
       if (id === "") {
         const resource = url.searchParams.get("resource")

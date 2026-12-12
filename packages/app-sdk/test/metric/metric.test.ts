@@ -201,7 +201,7 @@ describe("defineDashboard", () => {
       timeBucket: TimeBucket.day,
     })
     const dashboard = defineDashboard({ id: "sales", metrics: [count, byStatus, daily] })
-    expect(dashboard.tiles().map((tile) => [tile.metric.id, tile.as, tile.span])).toEqual([
+    expect(dashboard.tiles().map((tile) => [tile.metric.id, tile.kind, tile.span])).toEqual([
       ["count", TileKind.stat, 1],
       ["byStatus", TileKind.bars, 2],
       ["daily", TileKind.line, 2],

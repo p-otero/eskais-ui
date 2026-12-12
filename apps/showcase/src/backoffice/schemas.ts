@@ -47,6 +47,7 @@ export const order = z.object({
   status: z.enum(OrderStatus),
   total: z.number().min(0),
   placedAt: z.iso.datetime(),
+  deliverOn: z.iso.date().optional(),
   shipping: address,
 })
 

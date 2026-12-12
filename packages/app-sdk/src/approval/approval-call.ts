@@ -1,22 +1,44 @@
 import type { ActionTarget } from "../action/action.ts"
-import { ActionTargetKind } from "../core/constants.ts"
+import { ActionTargetKind, ValueType } from "../core/constants.ts"
 import { isFunction, isRecord, isString } from "../core/guards.ts"
-import { packageText } from "../i18n/app-locale.ts"
-import type { Locale } from "../i18n/locale.ts"
 import type { AnyResource } from "../resource/resource.ts"
-import { actorName, type Actor } from "../session/actor.ts"
+import type { Actor } from "../session/actor.ts"
 import type { ApprovalRequest, ApprovalRule, ApprovalSource } from "./approval.ts"
 
 export const day = 24 * 60 * 60 * 1000
 
+/** One text per value, the same before and after a store keeps it as JSON: sorted keys, no `undefined` ones. */
 export function stable(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`
+  if (value instanceof Date) return JSON.stringify(value)
+  if (typeof Blob === ValueType.function && value instanceof Blob)
+    return stable([value.type, value.size, "name" in value ? value.name : null])
   if (isRecord(value))
     return `{${Object.keys(value)
+      .filter((key) => value[key] !== undefined)
       .toSorted()
       .map((key) => `${JSON.stringify(key)}:${stable(value[key])}`)
       .join(",")}}`
   return JSON.stringify(value) ?? "null"
+}
+
+type CallIdentity = {
+  action: string
+  tenant?: string | undefined
+  ids: readonly string[]
+  input?: unknown
+  requestedBy: readonly Actor[]
+}
+
+/** The fingerprint of a call: the same action on the same rows with the same input, by the same actors and tenant. */
+export function callKey(call: CallIdentity): string {
+  return stable([
+    call.action,
+    call.tenant ?? null,
+    call.ids,
+    call.input ?? null,
+    call.requestedBy.map((actor) => `${actor.kind}:${actor.id}`),
+  ])
 }
 
 export function idsOf(target: ActionTarget<unknown>, resource: AnyResource | undefined): string[] {
@@ -37,16 +59,6 @@ export const namesAction = (rule: ApprovalRule, id: string) =>
 
 export function coversCall(rule: ApprovalRule, request: ApprovalRequest) {
   return namesAction(rule, request.action) && (rule.when?.(request) ?? true)
-}
-
-/** Who asked, as one line: "Assistant for Ana Ruiz". */
-export function requesterName(actors: readonly Actor[], locale?: Locale): string {
-  const [first, ...rest] = actors
-  if (first === undefined) return packageText("governance.someone", undefined, locale)
-  return rest.reduce(
-    (line, actor) => packageText("governance.onBehalf", { agent: line, person: actorName(actor) }, locale),
-    actorName(first),
-  )
 }
 
 export function isApprovalSource(value: unknown): value is ApprovalSource {

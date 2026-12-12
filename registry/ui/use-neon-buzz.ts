@@ -1,10 +1,9 @@
 import { useEffect, type RefObject } from "react"
 
+import { prefersReducedMotion } from "@/components/ui/use-media-query"
+
 const quietestMs = 3500
 const loudestMs = 9000
-
-const prefersReducedMotion = () =>
-  typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
 
 /**
  * Now and then dims one lit letter for a few frames, as a tired transformer does: a timer picks the letter and CSS

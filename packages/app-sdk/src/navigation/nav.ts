@@ -1,8 +1,9 @@
+import { packageText } from "../i18n/app-locale.ts"
 import { NavMatch, ResourceAction, ResourceScreen } from "../core/constants.ts"
 import { checkContext, type AttachContext, type CheckContext } from "../core/contracts.ts"
 import { isRecord, isString } from "../core/guards.ts"
 import type { PreferencesStore } from "../preferences/stores.ts"
-import { firstRefusal, refuse, type Allowed, type Refusal } from "../core/refusal.ts"
+import { firstRefusal, RefusalSubject, refuse, refuseUnknown, type Allowed, type Refusal } from "../core/refusal.ts"
 import type { AnyResource, ToneName } from "../resource/resource.ts"
 import { scopedUnder } from "../resource/scope.ts"
 import { memoryRouter, type RouterAdapter } from "./router.ts"
@@ -289,8 +290,8 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
 
   function setCollapsed(group: string, collapsed: boolean): Allowed {
     const found = groups().find((entry) => entry.group === group)
-    if (!found) return refuse(`no group named "${group}"`)
-    if (found.collapsible !== true) return refuse(`the group "${group}" doesn't fold`)
+    if (!found) return refuseUnknown(RefusalSubject.navGroup, group)
+    if (found.collapsible !== true) return refuse(packageText("refusals.groupFixed", { name: group }))
     const next = collapsed
       ? unique([...snapshot.collapsed, group])
       : snapshot.collapsed.filter((entry) => entry !== group)
@@ -317,7 +318,7 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
 
   function checkNavigate(id: string, context?: CheckContext): Allowed {
     const item = find(id)
-    if (!item) return refuse(`no page named "${id}"`)
+    if (!item) return refuseUnknown(RefusalSubject.page, id)
     const allowed = check(item, context)
     return allowed === true ? true : firstRefusal(allowed)
   }
@@ -398,7 +399,7 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
       return true
     },
     unpin(id) {
-      if (!find(id)) return refuse(`no page named "${id}"`)
+      if (!find(id)) return refuseUnknown(RefusalSubject.page, id)
       if (snapshot.favorites.includes(id)) {
         write({ favorites: snapshot.favorites.filter((entry) => entry !== id) })
         persist("favorites")
@@ -446,14 +447,15 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
                 label: item.label,
                 group: goToGroup,
                 palette: false,
-                when: (session) => checkNavigate(item.id, { session }),
+                can: (session) => checkNavigate(item.id, { session }),
                 run: () => nav.navigate(item.id),
               },
             ],
       )
       const own = options.shortcuts ?? []
-      const entries = [...pages, ...entriesOf(own)].map((entry) => ({
+      const entries = [...pages, ...entriesOf(own)].map(({ when, can = when, ...entry }) => ({
         ...entry,
+        ...(can ? { can: (session: Session | undefined) => can(session ?? sessionNow()) } : {}),
         run: (context: Parameters<ShortcutDef["run"]>[0]) =>
           entry.run({ ...context, router: context.router ?? routerNow() }),
       }))

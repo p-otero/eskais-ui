@@ -7,7 +7,9 @@ import {
   Feedback,
   isBulkResult,
   isRefusal,
+  isStandardSchema,
   Operation,
+  refusalReason,
   ServiceFailure,
   unavailableError,
   type ActionTarget,
@@ -30,14 +32,11 @@ import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { ResourceActionAgent } from "@/components/ui/resource-action-agent"
 import { LoadingState } from "@/components/ui/loading-state"
-import { targetRow } from "@/components/ui/resource-action-entry"
 import { ActionFormDialog } from "@/components/ui/resource-action-form"
-import { reasonOf } from "@/components/ui/resource-kit"
+import { targetRow } from "@/components/ui/resource-kit"
 import { ShortcutHint } from "@/components/ui/shortcuts"
 import { useAppShortcut, useShortcutOwner } from "@/components/ui/use-app-shortcut"
 import { toast } from "@/components/ui/toast"
-import { isRecord } from "@/lib/narrow"
-import type { StandardSchemaV1 } from "@standard-schema/spec"
 
 type ActionDialogProps = {
   action: AnyAction
@@ -62,12 +61,7 @@ const ActionPreviewPanel = lazy(() =>
   import("@/components/ui/resource-action-preview").then((module) => ({ default: module.ActionPreviewPanel })),
 )
 
-function isStandard(value: unknown): value is StandardSchemaV1 {
-  return isRecord(value) && isRecord(value["~standard"])
-}
-
-type Layer = Pick<DataLayerValue, "labels" | "session" | "i18n" | "errors"> &
-  Partial<Pick<DataLayerValue, "approvals" | "audit">>
+type Layer = Pick<DataLayerValue, "labels" | "session" | "i18n" | "errors" | "approvals" | "audit">
 
 type Toasting = {
   action: AnyAction
@@ -257,7 +251,7 @@ function ResourceActionButton({
   const action = useLocalized(actionProp)
   const [failure, setFailure] = useState<AppError | undefined>()
   const state = useRunAction(action, target, setFailure, onDone)
-  const reason = reasonOf(state.allowed)
+  const reason = refusalReason(state.allowed)
   const finish = (result: unknown) => onDone?.(result)
   const visible = action.visibleFor(target, { session })
   const label = action.labelFor(targetRow(target))
@@ -312,7 +306,7 @@ function ResourceActionButton({
         {content}
       </Button>
     )
-  if (input && isStandard(input))
+  if (input && isStandardSchema(input))
     return (
       <ActionFormDialog
         action={action}

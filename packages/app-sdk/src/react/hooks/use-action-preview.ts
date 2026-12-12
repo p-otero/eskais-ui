@@ -6,9 +6,16 @@ import type { ActionTarget, AnyAction } from "../../action/action.ts"
 import type { ActionPreview } from "../../action/action-preview.ts"
 import { idsOf, rowsOf, stable } from "../../approval/approval-call.ts"
 import { toServiceError, type ServiceError } from "../../core/errors.ts"
-import { sessionScope } from "../../session/scope.ts"
 import type { Session } from "../../session/session.ts"
 import { useDataLayer } from "../data-layer.tsx"
+import { previewKey } from "../keys.ts"
+
+export type UseActionPreviewOptions = {
+  /** Default true. */
+  enabled?: boolean | undefined
+  /** Instead of the `DataLayer`'s: an agent's, from `useAgentSession`. */
+  session?: Session | undefined
+}
 
 export type ActionPreviewState = {
   preview: ActionPreview | undefined
@@ -17,7 +24,7 @@ export type ActionPreviewState = {
   error: ServiceError | undefined
 }
 
-function previewKeyOf(action: AnyAction, target: ActionTarget<unknown>, input: unknown) {
+function callOf(action: AnyAction, target: ActionTarget<unknown>, input: unknown) {
   const resource = action.options.resource
   const rows = resource ? idsOf(target, resource) : rowsOf(target)
   return stable([target.kind, rows, input ?? null])
@@ -31,13 +38,13 @@ export function useActionPreview(
   action: AnyAction,
   target: ActionTarget<unknown>,
   input?: unknown,
-  options: { enabled?: boolean; session?: Session | undefined } = {},
+  options: UseActionPreviewOptions = {},
 ): ActionPreviewState {
   const layer = useDataLayer()
   const session = options.session ?? layer.session
   const enabled = action.previews && options.enabled !== false
   const query = useQuery({
-    queryKey: ["eskais-app", "preview", action.id, sessionScope(session), previewKeyOf(action, target, input)],
+    queryKey: previewKey(action.id, callOf(action, target, input), session),
     enabled,
     staleTime: 0,
     gcTime: 0,

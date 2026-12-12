@@ -6,7 +6,7 @@ Any backend serves App SDK: what it has to answer is an OpenAPI 3.1 document, wr
 npx app-sdk openapi --out openapi.json
 ```
 
-It finds and loads `defineApp(…)` as `app-sdk check` does (`app.ts`, `src/app.ts`, `lib/app.ts`, `src/lib/app.ts`, or `--app src/admin/app.ts`), offline. Without `--out` it prints the document. Node imports the module as it is, so one with extensionless imports, path aliases, JSX or JSON catalogs, as most apps have, goes through tsx: `npx tsx node_modules/@eskais/app-sdk/dist/cli/cli.js openapi`.
+It finds and loads `defineApp(…)` as `app-sdk check` does (`app.ts`, `src/app.ts`, `lib/app.ts`, `src/lib/app.ts`, or `--app src/admin/app.ts`), offline. Without `--out` it prints the document. The module loads as your bundler reads it: TypeScript, JSX, JSON catalogs, extensionless imports and the `paths` of `tsconfig.json`.
 
 | Flag                   | Does                                                                                             |
 | ---------------------- | ------------------------------------------------------------------------------------------------ |

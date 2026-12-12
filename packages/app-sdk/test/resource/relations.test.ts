@@ -14,6 +14,7 @@ import {
   FormStage,
   hasMany,
   includeOf,
+  listAll,
   manyToMany,
   memoryService,
   ResourceScreen,
@@ -27,6 +28,7 @@ import {
   TargetKind,
   type ResourceService,
 } from "../../src/index.ts"
+import { withoutStaleRelations } from "../../src/resource/relations.ts"
 import { signal } from "../fixtures.ts"
 
 const country = z.object({ id: z.number(), name: z.string().meta({ title: "Nombre" }) })
@@ -151,6 +153,38 @@ function setup(options: { customers?: { getMany?: boolean; batchSize?: number };
 }
 
 const page = { filter: {}, sort: [], size: 25, position: { page: 1 } }
+
+test("listAll brings the related records its paths read, one request for all its rows", async () => {
+  const calls = counted(memoryService(tag, { rows: [{ id: 1, name: "Red" }] }))
+  const tags = defineResource<z.infer<typeof tag>>()({ key: "listed-tags", schema: tag, service: calls.service })
+  const item = z.object({ id: z.number(), tagId: z.number() })
+  const items = defineResource<z.infer<typeof item>>()({
+    key: "tagged-items",
+    schema: item,
+    service: memoryService(item, {
+      rows: [
+        { id: 1, tagId: 1 },
+        { id: 2, tagId: 1 },
+      ],
+    }),
+    relations: { tag: belongsTo(() => tags, { key: "tagId" }) },
+  })
+  const { rows } = await listAll(items, { signal: signal() }, { paths: ["tag"] })
+  expect(rows).toMatchObject([{ tag: { name: "Red" } }, { tag: { name: "Red" } }])
+  expect(calls.calls.getMany).toBe(1)
+})
+
+test("a row whose relation id changed drops the old record, unless it brings its own", () => {
+  const people = defineResource<z.infer<typeof tag>>()({ key: "owners", schema: tag, service: memoryService(tag) })
+  const relations = { owner: belongsTo(() => people, { key: "ownerId" }) }
+  const ada = { id: 1, name: "Ada" }
+  const before = { id: 7, ownerId: 1, owner: ada }
+  expect(withoutStaleRelations(relations, before, { ...before, ownerId: 2 })).toEqual({ id: 7, ownerId: 2 })
+  const grace = { id: 2, name: "Grace" }
+  const brought = { ...before, ownerId: 2, owner: grace }
+  expect(withoutStaleRelations(relations, before, brought)).toBe(brought)
+  expect(withoutStaleRelations(relations, before, before)).toBe(before)
+})
 
 describe("relations", () => {
   test("column paths through relations are typed, and a wrong one is an error", () => {

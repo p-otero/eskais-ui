@@ -1,5 +1,5 @@
 import type { CheckContext } from "../core/contracts.ts"
-import { refuse, type Allowed } from "../core/refusal.ts"
+import { RefusalSubject, refuseUnknown, type Allowed } from "../core/refusal.ts"
 import { resolveText, type Locale, type Text } from "../i18n/locale.ts"
 import type { AnyMetric, MetricLoadOptions, MetricValue } from "./metric.ts"
 
@@ -11,7 +11,7 @@ export type TileKind = (typeof TileKind)[keyof typeof TileKind]
 export type DashboardTile = {
   metric: string
   /** Default `line` for a metric with a `timeBucket`, `bars` for one with a `groupBy`, else `stat`. */
-  as?: TileKind
+  kind?: TileKind
   /** Columns it spans in the grid. Default 1, 2 for a chart. */
   span?: 1 | 2
 }
@@ -24,7 +24,7 @@ export type DashboardOptions = {
   layout?: readonly DashboardTile[]
 }
 
-export type ResolvedTile = { readonly metric: AnyMetric; readonly as: TileKind; readonly span: 1 | 2 }
+export type ResolvedTile = { readonly metric: AnyMetric; readonly kind: TileKind; readonly span: 1 | 2 }
 
 export type Dashboard = {
   readonly id: string
@@ -69,8 +69,8 @@ export function defineDashboard(options: DashboardOptions): Dashboard {
     const resolved = layout.flatMap((tile): ResolvedTile[] => {
       const found = metric(tile.metric)
       if (!found) return []
-      const as = tile.as ?? defaultKind(found)
-      return [{ metric: found, as, span: tile.span ?? (as === TileKind.stat ? 1 : 2) }]
+      const kind = tile.kind ?? defaultKind(found)
+      return [{ metric: found, kind, span: tile.span ?? (kind === TileKind.stat ? 1 : 2) }]
     })
     const tiles = (context: CheckContext = {}) => resolved.filter((tile) => tile.metric.check(context) === true)
     return {
@@ -91,7 +91,13 @@ export function defineDashboard(options: DashboardOptions): Dashboard {
       tiles,
       checkMetric(id, context = {}) {
         const found = metric(id)
-        if (!found) return refuse(`no metric named "${id}"; metrics: ${metrics.map((entry) => entry.id).join(", ")}`)
+        if (!found)
+          return refuseUnknown(
+            RefusalSubject.metric,
+            id,
+            locale,
+            metrics.map((entry) => entry.id),
+          )
         return found.check(context)
       },
       async load(run = {}) {

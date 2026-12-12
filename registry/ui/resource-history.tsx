@@ -1,6 +1,6 @@
 "use client"
 
-import { historyWords, type AnyResource, type HistoryEntry, type Resource } from "@eskais/app-sdk"
+import { historyWords, refusalReason, type AnyResource, type HistoryEntry, type Resource } from "@eskais/app-sdk"
 import { resourceRecordKey, useFormat, useResourceHistory, useResourceLayer } from "@eskais/app-sdk/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { createParts } from "@ui-sdk/react/primitive"
@@ -56,7 +56,7 @@ function ResourceHistory<T, Id, F>({
   }
   const words = historyWords(resource, { labels, format: fmt, relationTitle })
   const name = row === undefined ? text.title : text.of(resource.title(row))
-  const refusal = history.allowed === true ? undefined : history.allowed.reason
+  const refusal = refusalReason(history.allowed)
   const setOpen = (key: string, open: boolean) => {
     setExpanded((previous) => {
       const next = new Set(previous)
@@ -68,6 +68,7 @@ function ResourceHistory<T, Id, F>({
   const describe = (entry: HistoryEntry<T>) =>
     [words.kind(entry.kind), words.actor(entry), fmt.dateTime(entry.at)].join(" · ")
   const handle: ResourceHistoryHandle = {
+    refusal: labels.refusal,
     gate: () => refusal ?? (history.isLoading ? labels.loading : undefined),
     refuseMore: () => (history.hasMore ? (history.isLoadingMore ? labels.loading : undefined) : text.noMore),
     loadMore: () => {
@@ -170,7 +171,6 @@ function ResourceHistory<T, Id, F>({
       handle={handle}
       aria-label={name}
       aria-busy={history.isLoading || history.isLoadingMore ? "true" : undefined}
-      data-slot="resource-history"
       className={cn("flex min-w-0 flex-col gap-items", className)}
     >
       {body()}
@@ -209,7 +209,7 @@ function ResourceHistoryDialog<T, Id, F>({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogBackdrop />
-      <DialogContent size="lg" data-slot="resource-history-dialog">
+      <DialogContent size="lg">
         <DialogHeader>
           <DialogTitle>{labels.history.of(resource.title(row))}</DialogTitle>
         </DialogHeader>

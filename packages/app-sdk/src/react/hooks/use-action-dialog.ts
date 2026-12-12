@@ -9,7 +9,7 @@ import { isRecord, isString } from "../../core/guards.ts"
 import { useDataLayer } from "../data-layer.tsx"
 import { useAction, type ActionState } from "./use-action.ts"
 
-export type ActionDialogOptions<R> = {
+export type UseActionDialogOptions<R> = {
   /** @deprecated Pass the target as `useActionDialog(action, target, options)`. */
   target?: ActionTarget<unknown>
   /** Closes once it succeeds; `true` by default. A failure always keeps it open, with the error inside. */
@@ -18,7 +18,7 @@ export type ActionDialogOptions<R> = {
   onSuccess?: (result: R, message: string | undefined) => void
 }
 
-const isTarget = <T, R>(value: ActionTarget<T> | ActionDialogOptions<R> | undefined): value is ActionTarget<T> =>
+const isTarget = <T, R>(value: ActionTarget<T> | UseActionDialogOptions<R> | undefined): value is ActionTarget<T> =>
   isRecord(value) && isString(Reflect.get(value, "kind"))
 
 export type ActionDialogState<R> = Omit<ActionState<R>, "run"> & {
@@ -36,16 +36,16 @@ export type ActionDialogState<R> = Omit<ActionState<R>, "run"> & {
 export function useActionDialog<T, I, R>(
   action: Action<T, I, R>,
   target?: ActionTarget<T>,
-  options?: Omit<ActionDialogOptions<R>, "target">,
+  options?: Omit<UseActionDialogOptions<R>, "target">,
 ): ActionDialogState<R>
 export function useActionDialog<T, I, R>(
   action: Action<T, I, R>,
-  options?: ActionDialogOptions<R>,
+  options?: UseActionDialogOptions<R>,
 ): ActionDialogState<R>
 export function useActionDialog<T, I, R>(
   action: Action<T, I, R>,
-  targetOrOptions?: ActionTarget<T> | ActionDialogOptions<R>,
-  given: ActionDialogOptions<R> = {},
+  targetOrOptions?: ActionTarget<T> | UseActionDialogOptions<R>,
+  given: UseActionDialogOptions<R> = {},
 ): ActionDialogState<R> {
   const own = isTarget(targetOrOptions) ? targetOrOptions : undefined
   const options = isTarget(targetOrOptions) ? given : (targetOrOptions ?? given)

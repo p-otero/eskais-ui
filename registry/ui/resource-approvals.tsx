@@ -1,15 +1,14 @@
 "use client"
 
 import {
+  actorsName,
   ApprovalStatus,
-  isRefusal,
-  type Actor,
+  refusalReason,
   type AnyResource,
   type Approval,
   type ApprovalSource,
-  type DataLabels,
 } from "@eskais/app-sdk"
-import { useApprovalDecision, useApprovals, useDataLayer, type ApprovalsOptions } from "@eskais/app-sdk/react"
+import { useApprovalDecision, useApprovals, useDataLayer, type UseApprovalsOptions } from "@eskais/app-sdk/react"
 
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader } from "@/components/ui/empty"
@@ -22,10 +21,10 @@ import type { Tone } from "@/lib/tone"
 import { cn } from "@/lib/utils"
 
 type ResourceApprovalsProps = {
-  /** The `DataLayer`'s `approvals` by default: `defineApproval(…)` in the page, or `restApprovals(…)`. */
+  /** The `DataLayer`'s `approvals` by default: `defineApprovals(…)` in the page, or `restApprovals(…)`. */
   source?: ApprovalSource
   /** `pending` by default; pass more to show decided ones with their status. */
-  status?: ApprovalsOptions["status"]
+  status?: UseApprovalsOptions["status"]
   /** Word a preview's fields with these resources' labels when the source can't name the action. */
   resources?: readonly AnyResource[]
   className?: string
@@ -39,13 +38,6 @@ const toneOf = {
   [ApprovalStatus.rejected]: "destructive",
   [ApprovalStatus.expired]: "neutral",
 } as const satisfies Record<ApprovalStatus, Tone>
-
-function requester(actors: readonly Actor[], labels: DataLabels["governance"]) {
-  const names = actors.map((actor) => actor.name ?? actor.id)
-  const [first, ...rest] = names
-  if (first === undefined) return labels.someone
-  return rest.reduce((chain, person) => labels.onBehalf(chain, person), first)
-}
 
 /**
  * The calls waiting for a person: each with who asked (an agent for a person), why it needs approval, what it would
@@ -88,10 +80,10 @@ function ResourceApprovals({ source, status, resources = noResources, className 
     return (
       <ul className="flex flex-col gap-items">
         {list.approvals.map((approval) => {
-          const allowed = decision.allowed(approval)
-          const why = isRefusal(allowed) ? allowed.reason : undefined
+          const allowed = decision.check(approval)
+          const why = refusalReason(allowed)
           const open = approval.status === ApprovalStatus.pending
-          const busy = decision.pending === approval.id
+          const busy = decision.decidingId === approval.id
           const titleId = `approval-${approval.id}`
           const sentence = approval.preview?.summary ?? approval.label
           return (
@@ -115,13 +107,18 @@ function ResourceApprovals({ source, status, resources = noResources, className 
                 )}
               </div>
               <p className="text-body-sm text-muted-foreground">
-                {text.requestedBy(requester(approval.requestedBy, text))}
+                {text.requestedBy(actorsName(approval.requestedBy, i18n))}
               </p>
               {approval.reason === undefined ? null : (
                 <p className="text-body-sm">{text.approvalReason(approval.reason)}</p>
               )}
               {approval.preview ? (
                 <ActionPreviewView preview={approval.preview} resource={resourceOf(approval)} />
+              ) : null}
+              {approval.outcome?.ok === false ? (
+                <p data-slot="approval-failure" className="text-body-sm text-destructive">
+                  {labels.failed}: {approval.outcome.message}
+                </p>
               ) : null}
               {approval.note === undefined ? null : <p className="text-body-sm italic">{approval.note}</p>}
               {open ? (

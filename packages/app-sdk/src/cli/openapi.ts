@@ -49,13 +49,8 @@ export async function appOpenApi(args: readonly string[], cwd: string, log: (lin
       server: { type: "string", multiple: true },
       title: { type: "string" },
       version: { type: "string" },
-      help: { type: "boolean", default: false },
     },
   })
-  if (values.help) {
-    log(openApiUsage)
-    return 0
-  }
   const chosen = endpointsIn(values.with)
   if ("unknown" in chosen) {
     log(`"${chosen.unknown}" is no endpoint: ${[...endpointNames, every].join(", ")}`)

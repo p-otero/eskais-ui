@@ -33,7 +33,7 @@ import {
 } from "@/components/ui/pairing-code"
 import { useExpiry } from "@/components/ui/use-expiry"
 import { rejectionContent, type RejectionFallback } from "@/lib/rejection-content"
-import { cn } from "@/lib/utils"
+import { cn, hasContent } from "@/lib/utils"
 
 /** The device asking for access. */
 type DeviceInfo = {
@@ -184,10 +184,6 @@ const rootAttributes: Record<`data-${string}`, string> = { "data-slot": "device-
 const noPermissions: readonly DevicePermission[] = []
 
 const ignoreRefusal = () => undefined
-
-function hasContent(node: ReactNode) {
-  return node !== undefined && node !== null && node !== false
-}
 
 const appBlockedFallback = "the app doesn't allow approving this request"
 

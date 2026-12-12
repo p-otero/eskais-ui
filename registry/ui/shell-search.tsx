@@ -15,6 +15,7 @@ import {
   CommandItem,
   CommandItemIcon,
   CommandList,
+  CommandStatus,
   type CommandProps,
 } from "@/components/ui/command"
 import { CommandDialog, CommandDialogContent, type CommandDialogController } from "@/components/ui/command-dialog"
@@ -23,6 +24,9 @@ import { frameProps, type DialogButtonsProps } from "@/components/ui/dialog-wind
 const goToPrefix = "shell:go-to:"
 
 type ShellSearchLabels = { palette: string; search: string; searchPlaceholder?: string; empty: string; goTo: string }
+
+/** Whether the commands a search fills in are loading or failed, and what says so under the input. */
+type ShellSearchStatus = { status: NonNullable<CommandProps["status"]>; text?: ReactNode }
 
 type ShellSearchProps = {
   controller: CommandDialogController
@@ -37,6 +41,7 @@ type ShellSearchProps = {
   /** The search text each open starts from, when `query` doesn't control it. Empty by default. */
   defaultQuery?: string
   onQueryChange?: CommandProps["onQueryChange"]
+  status?: ShellSearchStatus
   /** Under the list, like key hints. Nothing by default. */
   footer?: ReactNode
 } & DialogButtonsProps
@@ -52,6 +57,7 @@ function ShellSearch({
   query,
   defaultQuery,
   onQueryChange,
+  status,
   footer,
   closeButton,
   maximizable,
@@ -68,9 +74,16 @@ function ShellSearch({
   return (
     <CommandDialog controller={controller}>
       <CommandDialogContent title={labels.palette} {...frameProps({ closeButton, maximizable, dialogLabels })}>
-        <Command onAction={run} query={query} defaultQuery={defaultQuery} onQueryChange={onQueryChange}>
+        <Command
+          onAction={run}
+          query={query}
+          defaultQuery={defaultQuery}
+          onQueryChange={onQueryChange}
+          status={status?.status}
+        >
           <CommandInput aria-label={labels.search} placeholder={labels.searchPlaceholder} />
-          <CommandEmpty>{labels.empty}</CommandEmpty>
+          {status === undefined ? null : <CommandStatus>{status.text}</CommandStatus>}
+          <CommandEmpty>{status?.status === "loading" ? null : labels.empty}</CommandEmpty>
           <CommandList>
             <CommandGroup>
               <CommandGroupLabel>{labels.goTo}</CommandGroupLabel>
@@ -122,4 +135,4 @@ function ShellSearch({
 }
 
 export { ShellSearch, goToPrefix }
-export type { ShellSearchLabels, ShellSearchProps }
+export type { ShellSearchLabels, ShellSearchProps, ShellSearchStatus }

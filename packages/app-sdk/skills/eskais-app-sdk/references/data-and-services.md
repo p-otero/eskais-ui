@@ -666,7 +666,7 @@ export const orderViews = defineView(orders, {
 
 Pass it as `ResourcePage view={orderViews}`. Saved views stay in this browser with `localViews()`.
 
-To share views with the team, keep them on the backend: `defineView(orders, { store: restViews({ tenant }), sharing: viewSharing })`. `viewSharing = defineViewSharing({ roles, teams, audiences, canShare, canManage })` holds the rules: only a view's owner changes, shares or deletes it (or whoever `canManage` allows), a share needs `ViewUse.share` (map it in `definePermissions`' `uses`) and reaches only groups `audiences` offers. The table's views menu gets a Share submenu, says "Shared with …", and agents call `shareView(id, ["sales"])` on the list; a refusal fails with why. The backend keeps the views and applies the same rules again, as the OpenAPI contract describes (`GET /api/views?resource=`, `PUT` and `DELETE /api/views/:id`).
+To share views with the team, keep them on the backend: `defineView(orders, { store: restViews("/api/views", { tenant }), sharing: viewSharing })`. `viewSharing = defineViewSharing({ roles, teams, audiences, canShare, canManage })` holds the rules: only a view's owner changes, shares or deletes it (or whoever `canManage` allows), a share needs `ViewUse.share` (map it in `definePermissions`' `uses`) and reaches only groups `audiences` offers. The table's views menu gets a Share submenu, says "Shared with …", and agents call `shareView(id, ["sales"])` on the list; a refusal fails with why. The backend keeps the views and applies the same rules again, as the OpenAPI contract describes (`GET /api/views?resource=`, `PUT` and `DELETE /api/views/:id`).
 
 ### Links to a view
 
@@ -847,21 +847,21 @@ export function ShipSwitch({ order }: { order: Order }) {
 }
 ```
 
-| Hook                                                            | Gives                                                                                       |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `useResourceList(resource, { view, filter, refresh })`          | `rows`, `total`, `isLoading`, `isFetching`, `error`, `refetch`, `newRows`, `showNewRows`    |
-| `useResource(resource, id, { paths })`                          | `row`, `version`, `isLoading`, `error`, `refetch`; `paths` reads relations with it          |
-| `useResourceCount(resource, filter, { refresh: { interval } })` | a count, for tabs, badges and a polled "3 new tickets"; a 429 keeps the last count          |
-| `useResourceOptions(resource, { filter, label, value })`        | every row of a small resource as `{ value, label }` options, cached; `truncated` past `max` |
-| `useResourceFeed(resource, { filter, sort, size })`             | an endless list: `rows`, `hasMore`, `loadMore()`                                            |
-| `useResourceMutations(resource)`                                | `create`, `update(id, patch, { version, optimistic })`, `remove`, `restore`                 |
-| `useView(resource, view?, options)`                             | the snapshot (`state`, `selection`, `views`) and `view`, attached to the router             |
+| Hook                                                            | Gives                                                                                         |
+| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `useResourceList(resource, { view, filter, refresh })`          | `rows`, `total`, `isLoading`, `isFetching`, `error`, `refetch`, `newRows`, `showNewRows`      |
+| `useResource(resource, id, { paths })`                          | `row`, `version`, `isLoading`, `error`, `refetch`; `paths` reads relations with it            |
+| `useResourceCount(resource, filter, { refresh: { interval } })` | a count, for tabs, badges and a polled "3 new tickets"; a 429 keeps the last count            |
+| `useResourceOptions(resource, { filter, label, value })`        | every row of a small resource as `{ value, label }` options, cached; `truncated` past `limit` |
+| `useResourceFeed(resource, { filter, sort, size })`             | an endless list: `rows`, `hasMore`, `loadMore()`                                              |
+| `useResourceMutations(resource)`                                | `create`, `update(id, patch, { version, optimistic })`, `remove`, `restore`                   |
+| `useView(resource, view?, options)`                             | the snapshot (`state`, `selection`, `views`) and `view`, attached to the router               |
 
 Word what a widget shows through `useLocalized(resource)` (`label`, `title`, `fieldLabel`), `useLabels` and `useFormat`, never from raw values.
 
 ## Lists: options, nested resources, links and filters
 
-Don't write a loop that reads every page for a select's options. `useResourceOptions` reads all of them (at the service's `maxPageSize`, up to `max`, 1000 by default, with a development warning past it) and caches them per filter and session:
+Don't write a loop that reads every page for a select's options. `useResourceOptions` reads all of them (at the service's `maxPageSize`, up to `limit`, 1000 by default, with a development warning past it) and caches them per filter and session:
 
 ```tsx
 import { defineResource, restService } from "@eskais/app-sdk"
@@ -993,6 +993,8 @@ export const launchTasks = tasks.at(7).paths.list() // "/projects/7/tasks"
 - `tasks.at(7)` is the resource bound to project 7: it lists only that project's tasks, sends `projectId: 7` on create, drops the project column, field and filter, and its paths are `/projects/7/tasks`, `/projects/7/tasks/new` and `/projects/7/tasks/12`.
 - `NavScreen` and `navPage` serve those nested paths once `projects` is in the manifest; the scoped resource needs no nav item. Link to a task from elsewhere with `tasks.paths.record(row)`, which nests it under its own project.
 - Without a nested collection, a `hasMany` tab on the parent's page still works: its table is fixed to the parent and its form starts with the parent's id.
+
+A column with `editable: true` edits in the table, with the editor of the form's field of the same key: Enter or F2 opens it, Enter or Tab saves, Escape puts the value back. Text, textarea, email, number, currency, select, radio, date and `belongsTo` fields do; a field that is `readOnly`, or a session without `update`, keeps the value and says why. The save is the resource's update, optimistic, with the record's version. Agents call `editCell(id, column, value)` on the list.
 
 A column with `link: true` shows its value as a link to the row's page. A resource with no page per record gets `ResourceTable onRowOpen={false} inlineActions` (or `ResourcePage detail={false} form={false} inlineActions`): rows don't open, and edit, the row's actions and Delete are buttons in a group named "Actions for <title>". `edit={false}` on `ResourceTable` leaves Edit out (`ResourcePage form={false}` does too). `filterUi={ServerDataTableFilterUi.bar}` on either shows every declared filter (checkbox, tokens, `allLabel` included) as a labelled control above the table, kept in the view and the URL like the chips, with a reset button while one is set; `filterToolbar` puts a filter UI of your own in its place, and `footer={ServerDataTableFooter.page}` says "Page 1 of 3". `selectionBar={SelectionBarVisibility.always}` keeps the bar of bulk actions with no row selected ("0 selected", its actions off), for a screen whose bulk actions stay in view. A currency column shows `currency: "USD"` on the column, or the locale's (`defineLocale(code, { currency: "USD" })`).
 

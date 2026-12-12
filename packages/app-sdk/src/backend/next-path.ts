@@ -1,14 +1,8 @@
-import { isString } from "../core/guards.ts"
+import { hasControlCharacter, isString } from "../core/guards.ts"
 
 const probeOrigin = "https://app.invalid"
 
 export const nextParam = "next"
-
-const hasControlCharacter = (text: string) =>
-  Array.from(text).some((character) => {
-    const code = character.charCodeAt(0)
-    return code < 0x20 || code === 0x7f
-  })
 
 /**
  * The path, query and hash of `raw` when it stays on this origin, `fallback` otherwise. Takes a search param's value

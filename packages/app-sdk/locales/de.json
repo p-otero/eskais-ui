@@ -481,7 +481,30 @@
     "importFormats": "dieser Import akzeptiert Dateien im Format {formats}",
     "exportFormats": "dieser Export akzeptiert Dateien im Format {formats}",
     "exportTooLarge": "{count} Zeilen überschreiten das Limit dieses Exports von {limit}",
-    "columnFull": "{column} hat sein Limit von {limit} erreicht"
+    "columnFull": "{column} hat sein Limit von {limit} erreicht",
+    "unknown": "es gibt {kind, select, page {keine Seite} navGroup {keine Gruppe} shortcut {kein Tastenkürzel} metric {keine Kennzahl} filter {keinen Filter} scope {keinen Bereich} view {keine Ansicht} column {keine Spalte} sortableColumn {keine sortierbare Spalte} editableColumn {keine bearbeitbare Spalte} format {kein Format} relation {keine Beziehung} record {hier keinen Datensatz} file {keine Datei} notification {keine sichtbare Benachrichtigung} jobRun {keinen Lauf} other {nichts namens}} „{name}“",
+    "noSelection": "hier gibt es keine Auswahl",
+    "nothingSelected": "nichts ist ausgewählt",
+    "recordLacks": "der Datensatz hat kein {name}",
+    "noExport": "diese Liste lässt sich nicht exportieren",
+    "emptyText": "der Text ist leer",
+    "stillLoading": "es wird noch geladen; frag gleich noch einmal",
+    "alreadyRunning": "sie läuft bereits",
+    "firstPage": "die Seiten beginnen bei 1",
+    "pageCount": "es gibt {count, plural, one {# Seite} other {# Seiten}}",
+    "presetView": "„{name}“ ist eine der Ansichten der App",
+    "groupFixed": "die Gruppe „{name}“ lässt sich nicht einklappen",
+    "sessionEnded": "die Sitzung ist bereits beendet",
+    "uploadSettled": "{name} wartet nicht und wird nicht hochgeladen",
+    "uploadNotFailed": "{name} ist weder fehlgeschlagen noch abgebrochen",
+    "jobFixed": "er lässt sich nicht abbrechen",
+    "jobEnded": "er ist bereits beendet",
+    "jobElsewhere": "er gehört zu einer anderen Organisation",
+    "fieldReadOnly": "das Feld ist schreibgeschützt",
+    "recordChanged": "der Datensatz hat sich seit dem Lesen geändert",
+    "noRecordPage": "diese Datensätze haben keine eigene Seite",
+    "nothingToRetry": "es gibt nichts zu wiederholen",
+    "choices": "{reason}; es gibt: {choices}"
   },
   "handler": {
     "noPath": "Diesen Pfad gibt es nicht.",
@@ -604,7 +627,12 @@
     "noResults": "Nichts passt zu „{text}“",
     "searchFailed": "Einige Ergebnisse konnten nicht geladen werden.",
     "tool": "Befehlspalette",
-    "confirmTool": "Befehle, die eine Freigabe brauchen"
+    "confirmTool": "Befehle, die eine Freigabe brauchen",
+    "notOffered": "die Palette bietet nichts namens „{id}“ an",
+    "commandRefused": "der Befehl „{id}“ kann hier nicht ausgeführt werden",
+    "shortcutRefused": "das Tastenkürzel „{id}“ kann hier nicht verwendet werden",
+    "needsApproval": "er braucht die Freigabe einer Person: führe ihn über „{tool}“ aus",
+    "needsNoApproval": "er braucht keine Freigabe: führe ihn über „{tool}“ aus"
   },
   "governance": {
     "agent": "Agent",
@@ -646,6 +674,24 @@
     "searchLog": "Protokoll durchsuchen",
     "loadMore": "Mehr laden",
     "redacted": "Verborgen",
-    "input": "Eingabe"
+    "input": "Eingabe",
+    "running": "eine Person hat sie freigegeben und sie läuft noch",
+    "ownRequest": "du hast sie angefragt, also entscheidet jemand anderes",
+    "changed": "der Datensatz hat sich seit der Anfrage geändert; sie muss neu gestellt werden",
+    "altered": "es ist nicht mehr die Anfrage, die du gelesen hast",
+    "requesterUnknown": "die Berechtigungen der anfragenden Person können hier nicht geprüft werden",
+    "requesterRefused": "wer sie angefragt hat, darf das nicht mehr: {reason}"
+  },
+  "editCell": "Zum Bearbeiten Eingabe oder F2 drücken",
+  "board": {
+    "name": "Board der {Other}",
+    "cards": "Karten der {Other}",
+    "wip": "{count}/{limit}"
+  },
+  "dashboard": {
+    "figures": "Kennzahlen: {name}",
+    "metrics": "Metriken: {name}",
+    "target": "Ziel: {target}",
+    "comparison": "gegenüber dem vorherigen Zeitraum"
   }
 }

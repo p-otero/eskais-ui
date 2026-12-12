@@ -80,8 +80,9 @@ export function AppSdkActions() {
       </P>
       <Ul>
         <li>
-          <Code>defineApproval</Code> makes some calls wait for a person, by actor or amount: the agent&apos;s step
-          fails with &quot;it&apos;s waiting for a person&apos;s approval&quot;, and approving runs the call once. The{" "}
+          <Code>defineApprovals</Code> makes some calls wait for a person, by actor or amount: the agent&apos;s step
+          fails with &quot;it&apos;s waiting for a person&apos;s approval&quot;, and approving runs the call once, after
+          asking again whether whoever asked may still do it and whether its records changed. The{" "}
           <Code>resource-approvals</Code> item lists them with their preview, Approve and Reject.
         </li>
         <li>

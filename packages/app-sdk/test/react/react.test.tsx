@@ -46,6 +46,8 @@ function layer(router: RouterAdapter = memoryRouter("/customers")) {
   return { client, wrapper, router }
 }
 
+const on = (row: Customer) => ({ target: { kind: ActionTargetKind.row, row } })
+
 describe("@eskais/app-sdk/react", () => {
   test("useResourceList pages a resource and follows its own state", async () => {
     const { customers } = backoffice()
@@ -162,6 +164,39 @@ describe("@eskais/app-sdk/react", () => {
     expect(thrown).toBeInstanceOf(AppActionRefusedError)
     expect(thrown).toMatchObject({ action: "customers.block", kind: "unavailable" })
     expect(result.current.error).toMatchObject({ reason: ErrorReason.forbidden, message: "Ya está bloqueado." })
+  })
+
+  test("while a block action runs, the same call joins it and another target is refused, not answered with the first's", async () => {
+    const { customers, customerService } = backoffice()
+    const { wrapper } = layer()
+    const finish: (() => void)[] = []
+    const block = defineAction<Customer, undefined, number>({
+      id: "customers.block",
+      resource: customers,
+      run: (target) =>
+        new Promise((resolve) => {
+          finish.push(() => resolve(target.kind === ActionTargetKind.row ? target.row.id : 0))
+        }),
+    })
+    const [first, second] = customerService.rows()
+    const { result } = renderHook(() => useAction(block), { wrapper })
+    await act(async () => {
+      const running = result.current.run(undefined, on(first!))
+      expect(result.current.run(undefined, on({ ...first!, name: "Redrawn" }))).toBe(running)
+      await expect(result.current.run(undefined, on(second!))).rejects.toBeInstanceOf(AppActionRefusedError)
+      await waitFor(() => expect(finish).toHaveLength(1))
+      finish[0]!()
+      expect(await running).toBe(first!.id)
+    })
+    let next: Promise<number> | undefined
+    act(() => {
+      next = result.current.run(undefined, on(second!))
+    })
+    await waitFor(() => expect(finish).toHaveLength(2))
+    await act(async () => {
+      finish[1]!()
+      expect(await next).toBe(second!.id)
+    })
   })
 
   test("useResourceCount counts a filter", async () => {

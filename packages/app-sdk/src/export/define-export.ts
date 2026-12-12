@@ -65,8 +65,8 @@ export type ExportOptions<T, F> = {
   /** Exports over `over` rows start this job instead. */
   background?: ExportBackground<F>
   /**
-   * The service exports on the server (its `export`): `run` answers the link it gives, or the id of its job.
-   * `restService`'s link is the list URL with `export` and `columns`, as the OpenAPI contract describes it.
+   * The service exports on the server (its `export`): `run` answers the file, or the link or job it gives instead.
+   * `restService` reads the list URL with `export` and `columns`, as the OpenAPI contract describes it.
    */
   server?: boolean
 }
@@ -110,7 +110,8 @@ export type ExportFile = {
   file: Blob
   filename: string
   mediaType: string
-  rows: number
+  /** How many it holds, when the app made it. */
+  rows?: number | undefined
 }
 
 export type ExportLink = { kind: typeof ExportOutcomeKind.link; url: string; filename: string; mediaType: string }
@@ -306,12 +307,9 @@ export function defineExport<T, Id, F>(resource: Resource<T, Id, F>, options: Ex
       columns: columnsFor(given).map((column) => column.key),
     })
     if ("job" in result) return { kind: ExportOutcomeKind.job, id: result.job, run: undefined } satisfies ExportJob
-    return {
-      kind: ExportOutcomeKind.link,
-      url: result.download,
-      filename: filename(format),
-      mediaType: exportMediaType[format],
-    } satisfies ExportLink
+    const named = { filename: filename(format), mediaType: exportMediaType[format] }
+    if ("file" in result) return { kind: ExportOutcomeKind.file, file: result.file, ...named } satisfies ExportFile
+    return { kind: ExportOutcomeKind.link, url: result.download, ...named } satisfies ExportLink
   }
 
   async function countOf(query: ExportQuery<F>, given: ExportRunOptions<T>) {

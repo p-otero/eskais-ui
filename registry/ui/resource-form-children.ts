@@ -7,14 +7,15 @@ import {
   formSchemaOf,
   issuePath,
   RelationKind,
+  ResourceAction,
+  resourceWriter,
   TargetKind,
   validate,
   type AnyResource,
   type ResolvedField,
   type ResourceService,
-  type Session,
 } from "@eskais/app-sdk"
-import { invalidateResource, useDataLayer } from "@eskais/app-sdk/react"
+import { invalidateResource, useDataLayer, type DataLayerValue } from "@eskais/app-sdk/react"
 import { useQueries, useQueryClient, type QueryClient } from "@tanstack/react-query"
 
 import { FormServerError } from "@/components/ui/form"
@@ -40,7 +41,8 @@ const rowsOf = (value: unknown): Row[] => (Array.isArray(value) ? value.filter(i
  * with their resource's schema before the parent saves, and created, changed or removed after it.
  */
 function useResourceChildren<T>(fields: readonly ResolvedField<T>[], parentId: unknown) {
-  const { session, labels } = useDataLayer()
+  const layer = useDataLayer()
+  const { session, labels } = layer
   const client = useQueryClient()
   const inline = inlineOf(fields)
   const results = useQueries({
@@ -67,7 +69,7 @@ function useResourceChildren<T>(fields: readonly ResolvedField<T>[], parentId: u
     loading,
     previous,
     check: (values: Row) => checkChildren(inline, values, labels.issues),
-    save: (savedId: unknown, values: Row) => saveChildren(client, session, inline, savedId, values, previous),
+    save: (savedId: unknown, values: Row) => saveChildren(client, layer, inline, savedId, values, previous),
   }
 }
 
@@ -93,23 +95,34 @@ async function checkChildren(inline: readonly InlineChildren[], values: Row, mes
 
 async function saveChildren(
   client: QueryClient,
-  session: Session | undefined,
+  layer: Pick<DataLayerValue, "session" | "errors" | "audit">,
   inline: readonly InlineChildren[],
   parentId: unknown,
   values: Row,
   previous: Record<string, Row[]>,
 ) {
-  const context = { signal: new AbortController().signal, session }
   await Promise.all(
     inline.map(async ({ field, target, foreignKey }) => {
       const rows = rowsOf(values[field.key]).map((row) => ({ ...row, [foreignKey]: parentId }))
       const changes = childChanges(rows, previous[field.key] ?? [], (row) => row.id)
+      const write = resourceWriter(target, layer)
+      const create = (row: Row) => {
+        const input = target.inputOf(row)
+        return write(ResourceAction.create, {}, (context) => target.service.create(input, context), { ids: [], input })
+      }
+      const update = (row: Row) => {
+        const input = target.inputOf(row)
+        const recorded = { ids: [row.id], input }
+        return write(ResourceAction.update, {}, (context) => target.service.update(row.id, input, context), recorded)
+      }
+      const remove = (ids: readonly unknown[]) =>
+        write(ResourceAction.remove, {}, (context) => target.service.remove({ kind: TargetKind.ids, ids }, context), {
+          ids,
+        })
       await Promise.all([
-        ...changes.create.map((row) => target.service.create(target.inputOf(row), context)),
-        ...changes.update.map((row) => target.service.update(row.id, target.inputOf(row), context)),
-        ...(changes.remove.length > 0
-          ? [target.service.remove({ kind: TargetKind.ids, ids: changes.remove }, context)]
-          : []),
+        ...changes.create.map(create),
+        ...changes.update.map(update),
+        ...(changes.remove.length > 0 ? [remove(changes.remove)] : []),
       ])
       await invalidateResource(client, target)
     }),

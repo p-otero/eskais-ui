@@ -83,9 +83,18 @@ export function actsAsAgent(session: ActorSource | undefined): boolean {
   return actorsOf(session)[0]?.kind === ActorKind.agent
 }
 
-/** How a chain reads in a log line or a refusal: "Assistant for Ana Ruiz". */
 export function actorName(actor: Actor): string {
   return actor.name ?? actor.id
+}
+
+/** How a chain reads in a log line or an approval: "Assistant for Ana Ruiz". */
+export function actorsName(actors: readonly Actor[], locale?: Locale): string {
+  const [first, ...rest] = actors
+  if (first === undefined) return packageText("governance.someone", undefined, locale)
+  return rest.reduce(
+    (line, actor) => packageText("governance.onBehalf", { agent: line, person: actorName(actor) }, locale),
+    actorName(first),
+  )
 }
 
 /** Why the agent's grant refuses `use`, or `true`: the attenuation alone, after the person's own permissions. */

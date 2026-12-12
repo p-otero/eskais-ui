@@ -58,9 +58,9 @@ import { useCapability } from "@eskais/app-sdk/react"
 
 export const invoiceable = defineCapability<Customer>({
   id: "customers.invoiceable",
-  requires: (customer) => Boolean(customer.taxId),
+  can: (customer) => Boolean(customer.taxId),
   reason: msg("customers.taxIdMissing"),
-  permission: Op.write, // asked first, through definePermissions
+  requires: Op.write, // asked first, through definePermissions
 })
 
 export const issueInvoice = defineAction<Customer>({

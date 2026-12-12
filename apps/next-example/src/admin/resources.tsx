@@ -382,9 +382,9 @@ export const exportSelectedOrders = defineAction<Order>({
 
 export const invoiceable = defineCapability<Customer>({
   id: "customers.invoiceable",
-  requires: (row) => (row.taxId ?? "") !== "",
+  can: (row) => (row.taxId ?? "") !== "",
   reason: msg("customers.taxIdMissing"),
-  permission: Op.write,
+  requires: Op.write,
 })
 
 export const issueInvoice = defineAction<Customer, void, { number: string }>({

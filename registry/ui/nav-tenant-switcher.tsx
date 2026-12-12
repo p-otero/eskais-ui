@@ -1,6 +1,6 @@
 "use client"
 
-import type { Tenant, TenantRecord } from "@eskais/app-sdk"
+import { refusalReason, type Tenant, type TenantRecord } from "@eskais/app-sdk"
 import { useLabels, useTenant } from "@eskais/app-sdk/react"
 import { createParts } from "@ui-sdk/react/primitive"
 import { ChevronsUpDownIcon, PlusIcon } from "lucide-react"
@@ -85,7 +85,8 @@ function NavTenantSwitcher<T extends TenantRecord, Values>({
   className,
 }: NavTenantSwitcherProps<T, Values>) {
   const state = useTenant(tenant)
-  const words = useLabels().tenant
+  const labels = useLabels()
+  const words = labels.tenant
   const rail = use(SidebarRailContext)
   const { tenants, active, activeId, checkSwitch, switchTo, checkCreate, create } = state
   const inSidebar = placement === TenantSwitcherPlacement.sidebar
@@ -102,15 +103,16 @@ function NavTenantSwitcher<T extends TenantRecord, Values>({
       })),
     [tenants, activeId],
   )
-  const reasonOf = (answer: ReturnType<typeof checkSwitch>) => (answer === true ? undefined : answer.reason)
 
   const handle: NavTenantSwitcherHandle = {
+    refusal: labels.refusal,
     tenants: () => items,
-    refuse: (target) => (typeof target === "string" ? reasonOf(checkSwitch(target)) : words.unknown(String(target))),
+    refuse: (target) =>
+      typeof target === "string" ? refusalReason(checkSwitch(target)) : words.unknown(String(target)),
     switch(target) {
       if (typeof target === "string") void switchTo(target)
     },
-    refuseCreate: () => reasonOf(checkCreate()),
+    refuseCreate: () => refusalReason(checkCreate()),
     create(title) {
       void create({ name: title })
     },
@@ -121,7 +123,6 @@ function NavTenantSwitcher<T extends TenantRecord, Values>({
       handle={handle}
       active={activeId ?? null}
       aria-label={name}
-      data-slot="nav-tenant-switcher"
       className={cn("flex min-w-0", inSidebar && "w-full", className)}
     >
       <DropdownMenu>

@@ -37,6 +37,7 @@ import {
   listboxKeyDown,
   renderChild,
 } from "@/components/ui/list-rows"
+import { unavailable } from "@/lib/action-refusal"
 import { assumeType } from "@/lib/narrow"
 import { cn } from "@/lib/utils"
 
@@ -200,10 +201,11 @@ function List<Item = unknown>({
     onSelect,
     activate: (id) => {
       if (grid && selectable) return gridHandle.api.setValue(id)
-      if (selectable) return listbox.setValue(id)
+      if (selectable) return listbox.getValue() === id || listbox.setValue(id)
       const index = indexOf.get(id)
       if (!handles.current.has(id) && index !== undefined) virtual.renderNow(index)
-      return handles.current.get(id)?.activate() ?? false
+      if (handles.current.get(id)?.activate() || onSelect) return true
+      return unavailable("select", "isn't available: this row opens nothing")
     },
   })
 

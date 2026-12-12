@@ -168,7 +168,7 @@ describe("ActionForm", () => {
     expect(failed.error?.message).toContain("Mensaje necesita al menos 10 caracteres.")
     expect(await screen.findByText("Mensaje necesita al menos 10 caracteres.")).toBeTruthy()
     const retry = await agent.act({ steps: [{ ref: refOf("action-form"), action: "retry" }] })
-    expect(retry.error?.message).toContain("there's nothing to retry")
+    expect(retry.error?.message).toContain("no hay nada que reintentar")
     unmount()
 
     const closed = replyAction(

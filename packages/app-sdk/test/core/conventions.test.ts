@@ -169,7 +169,7 @@ describe("predicates get the session", () => {
     const owner = createSession({ user: "owner" })
     const transfer = defineCapability<void>({
       id: "store.transfer",
-      requires: (_subject, session) => session === owner || { allowed: false, reason: () => "Only the owner." },
+      can: (_subject, session) => session === owner || { allowed: false, reason: () => "Only the owner." },
       reason: "Not now.",
     })
     expect(transfer.check(undefined, { session: owner })).toBe(true)

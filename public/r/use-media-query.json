@@ -1,0 +1,14 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "use-media-query",
+  "title": "Media Query",
+  "description": "useMediaQuery(query): whether a media query matches, followed as it changes and false on the server and first render so hydration matches. With narrowQuery, the theme's `narrow:` breakpoint, prefersReducedMotion() for scripts that start a movement, and mediaQueryStore(query) for a server answer of your own.",
+  "files": [
+    {
+      "path": "registry/ui/use-media-query.ts",
+      "content": "\"use client\"\n\nimport { useMemo, useSyncExternalStore } from \"react\"\n\n/** The theme's `narrow:` breakpoint, as a media query. */\nconst narrowQuery = \"(width <= 47.5rem)\"\n\ntype MediaQueryStore = {\n  subscribe: (notify: () => void) => () => void\n  /** Whether it matches now; `false` where there is no window. */\n  matches: () => boolean\n}\n\n/** A media query as a store, for a `useSyncExternalStore` with a server answer of its own. */\nfunction mediaQueryStore(query: string): MediaQueryStore {\n  return {\n    subscribe: (notify) => {\n      if (typeof matchMedia !== \"function\") return () => {}\n      const list = matchMedia(query)\n      list.addEventListener(\"change\", notify)\n      return () => {\n        list.removeEventListener(\"change\", notify)\n      }\n    },\n    matches: () => typeof matchMedia === \"function\" && matchMedia(query).matches,\n  }\n}\n\nconst unmatched = () => false\n\n// Spec: the server and the first client render report no match, so hydration matches.\nfunction useMediaQuery(query: string) {\n  const store = useMemo(() => mediaQueryStore(query), [query])\n  return useSyncExternalStore(store.subscribe, store.matches, unmatched)\n}\n\nconst reducedMotionQuery = \"(prefers-reduced-motion: reduce)\"\n\n/** Whether the person asks for less motion, read at the moment a script starts a movement. */\nconst prefersReducedMotion = mediaQueryStore(reducedMotionQuery).matches\n\nexport { mediaQueryStore, narrowQuery, prefersReducedMotion, reducedMotionQuery, useMediaQuery }\n",
+      "type": "registry:ui"
+    }
+  ],
+  "type": "registry:ui"
+}

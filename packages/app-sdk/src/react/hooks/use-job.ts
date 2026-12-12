@@ -34,7 +34,7 @@ function runsOf(jobs: readonly AnyJob[]): RunsStore {
   }
 }
 
-export type JobsOptions = {
+export type UseJobsOptions = {
   /** Called once per run that ends while this component shows. */
   onSettled?: ((run: JobRun, job: AnyJob) => void) | undefined
 }
@@ -43,7 +43,7 @@ export type JobsOptions = {
  * Oldest first, the session's tenant's runs only. A run that ends refreshes the job's `invalidates`. Empty on the
  * server and while hydrating.
  */
-export function useJobs(jobs: readonly AnyJob[], options: JobsOptions = {}): readonly JobRun[] {
+export function useJobs(jobs: readonly AnyJob[], options: UseJobsOptions = {}): readonly JobRun[] {
   const { session, errors } = useDataLayer()
   const client = useQueryClient()
   const store = useMemo(() => runsOf(jobs), [jobs])
@@ -92,7 +92,7 @@ export type JobHandle<I, R> = {
   dismiss(key: string): void
 }
 
-export function useJob<I, R>(job: Job<I, R>, options: JobsOptions = {}): JobHandle<I, R> {
+export function useJob<I, R>(job: Job<I, R>, options: UseJobsOptions = {}): JobHandle<I, R> {
   const { session, errors, labels } = useDataLayer()
   const jobs = useMemo(() => [job], [job])
   const all = useJobs(jobs, options)

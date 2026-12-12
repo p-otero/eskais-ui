@@ -6,7 +6,7 @@ type BoardCardEntry = { value: string; label: string }
 
 type ResourceBoardHandle = {
   refusal?: UnavailableWording | undefined
-  /** Why the card can't go to the column, or `undefined`; throws a `RangeError` for an unknown card or column. */
+  /** Why the card can't go to the column, or `undefined`; throws the refusal of an unknown card or column. */
   checkMove(card: unknown, column: unknown): string | undefined
   move(card: unknown, column: unknown): Promise<unknown>
   /** Why the card can't open, or `undefined`. */

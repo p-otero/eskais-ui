@@ -95,9 +95,9 @@ export const capabilityExamples: readonly Example[] = [
     lead: "An order ships only with a delivery address; the button says so, and so does an agent's failed step.",
     code: `export const shippable = defineCapability<Order>({
   id: "orders.shippable",
-  requires: (order) => order.shipping !== undefined,
+  can: (order) => order.shipping !== undefined,
   reason: msg("orders.noAddress"),
-  permission: Op.write,
+  requires: Op.write,
 })
 
 export const ship = defineAction<Order>({ id: "orders.ship", resource: orders, capabilities: [shippable], run: shipOrders })`,
@@ -107,7 +107,7 @@ export const ship = defineAction<Order>({ id: "orders.ship", resource: orders, c
     lead: "Sending invoices needs the company's billing details set up, a state of the app rather than of a row.",
     code: `export const billingReady = defineCapability({
   id: "billing.ready",
-  requires: () => company.billing.taxId !== "" && company.billing.iban !== "",
+  can: () => company.billing.taxId !== "" && company.billing.iban !== "",
   reason: msg("billing.setUpFirst"),
 })
 
@@ -119,9 +119,9 @@ const { enabled, reason } = useCapability(billingReady, undefined)
     lead: "Approving a purchase order needs a budget line with enough left, checked per row in the table.",
     code: `export const withinBudget = defineCapability<PurchaseOrder>({
   id: "purchaseOrders.withinBudget",
-  requires: (po) => po.amount <= po.budget.remaining,
+  can: (po) => po.amount <= po.budget.remaining,
   reason: msg("purchaseOrders.overBudget"),
-  permission: Op.approve,
+  requires: Op.approve,
 })`,
   },
 ]

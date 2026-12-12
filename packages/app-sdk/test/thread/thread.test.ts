@@ -71,7 +71,7 @@ describe("defineThread", () => {
     })
     expect(given.post).toHaveBeenCalledWith(1, { kind: "reply", body: "hi" }, expect.anything())
     await expect(thread.post(1, { kind: ThreadMessageKind.reply, body: " " })).rejects.toThrow(
-      "reply isn't available: the message is empty. [unavailable:reply]",
+      "reply isn't available: the text is empty. [unavailable:reply]",
     )
     const refused = createSession({ user: null, can: () => refuse("closed") })
     await expect(

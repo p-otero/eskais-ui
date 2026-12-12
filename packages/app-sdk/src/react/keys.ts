@@ -3,10 +3,41 @@ import type { QueryKey } from "@tanstack/react-query"
 import type { Query, SortSpec } from "../core/contracts.ts"
 import { isBoolean, isRecord, isString } from "../core/guards.ts"
 import { includeOf } from "../resource/relations.ts"
-import { searchKey, type Resource } from "../resource/resource.ts"
+import { queryRoot, searchKey, type Resource } from "../resource/resource.ts"
 import { parentFilter } from "../resource/scope.ts"
+import { actorsOf } from "../session/actor.ts"
 import { sessionScope, type SessionScope } from "../session/scope.ts"
+import type { Session } from "../session/session.ts"
 import type { View } from "../view/view.ts"
+
+// Security: an agent's reads are keyed by its actors, so they never answer for its person, nor the other way round.
+const actingScope = (session: Session | undefined): readonly unknown[] => [
+  sessionScope(session),
+  actorsOf(session).map((actor) => `${actor.kind}:${actor.id}`),
+]
+
+/** Every read of an approval source, in any session's scope: a prefix to invalidate them. */
+export const approvalsKey = (source: { readonly id: string } | undefined): QueryKey => [
+  queryRoot,
+  "approvals",
+  source?.id ?? null,
+]
+
+/** The same for an audit log. */
+export const auditKey = (audit: { readonly id: string } | undefined): QueryKey => [
+  queryRoot,
+  "audit",
+  audit?.id ?? null,
+]
+
+/** One call's preview, as `session` would run it. */
+export const previewKey = (action: string, call: string, session: Session | undefined): QueryKey => [
+  queryRoot,
+  "preview",
+  action,
+  ...actingScope(session),
+  call,
+]
 
 /** The key `server-data` gives a page, so a `ServerDataTable` over `resource.source` shares the cached page. */
 export function resourcePageKey<F>(resource: { queryKey: readonly unknown[] }, query: Query<F>): QueryKey {

@@ -2,11 +2,12 @@
 
 import {
   ActionScope,
-  ActionTargetKind,
   actionsOf,
+  ActionTargetKind,
   ColumnKind,
   FormStage,
   permitted,
+  refusalReason,
   RelationKind,
   ResourceAction,
   ResourceTab,
@@ -17,16 +18,7 @@ import {
   type Resource,
 } from "@eskais/app-sdk"
 import { useResource, useResourceLayer, useResourceMutations } from "@eskais/app-sdk/react"
-import {
-  isValidElement,
-  lazy,
-  Suspense,
-  useCallback,
-  useState,
-  useSyncExternalStore,
-  type ComponentType,
-  type ReactNode,
-} from "react"
+import { lazy, Suspense, useCallback, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
@@ -38,10 +30,10 @@ import { ResourceActionAgent } from "@/components/ui/resource-action-agent"
 import { ResourceActionButton, type AnyAction } from "@/components/ui/resource-actions"
 import { ResourceAgent } from "@/components/ui/resource-agent"
 import { renderCell } from "@/components/ui/resource-cell"
-import { reasonOf, useCanRead, useRelationLink } from "@/components/ui/resource-kit"
+import { useCanRead, useRelationLink } from "@/components/ui/resource-kit"
 import { ResourceEmbedded } from "@/components/ui/resource-embedded"
 import { ResourceForm } from "@/components/ui/resource-form"
-import { ResourceRecord } from "@/components/ui/resource-record"
+import { nodeOf, ResourceRecord } from "@/components/ui/resource-record"
 import { ResourceRelatedRows } from "@/components/ui/resource-related-rows"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 import { toast } from "@/components/ui/toast"
@@ -88,21 +80,6 @@ function historyTabOf<T, Id, F>(
 type DetailSection = { id: string; title?: string; fields: readonly string[] }
 
 type DetailTab<T> = { id: string; label: string; content: (row: T) => ReactNode }
-
-function isNode(value: unknown): value is ReactNode {
-  return (
-    value === null ||
-    value === undefined ||
-    typeof value !== "object" ||
-    Array.isArray(value) ||
-    isValidElement(value) ||
-    Symbol.iterator in value
-  )
-}
-
-function nodeOf(value: unknown): ReactNode {
-  return isNode(value) ? value : null
-}
 
 type ResourceDetailProps<T, Id, F> = {
   resource: Resource<T, Id, F>
@@ -221,14 +198,16 @@ function ResourceDetail<T, Id, F>({
           router.navigate(resource.paths.edit(id))
         }
       : undefined)
-  const canEdit = reasonOf(resource.check(ResourceAction.update, row, { session, notAllowed: labels.notAllowed }))
+  const canEdit = refusalReason(resource.check(ResourceAction.update, row, { session, notAllowed: labels.notAllowed }))
   const asForm = (editable ?? resource.detail.editable) && canEdit === undefined
   const formKeys = asForm ? new Set(resource.fields(FormStage.edit).map((field) => field.key)) : undefined
   const ownSections = resource.detail.sections.filter((section) => section.content !== undefined)
   const embedded = formKeys
     ? Object.fromEntries(Object.entries(resource.relations).filter(([name]) => !formKeys.has(name)))
     : resource.relations
-  const canRemove = reasonOf(resource.check(ResourceAction.remove, row, { session, notAllowed: labels.notAllowed }))
+  const canRemove = refusalReason(
+    resource.check(ResourceAction.remove, row, { session, notAllowed: labels.notAllowed }),
+  )
   const target = { kind: ActionTargetKind.row, row } as const
   const own = actions.filter((action) => action.scopes.includes(ActionScope.row))
   const audit = resource.audit

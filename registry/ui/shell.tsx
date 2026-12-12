@@ -42,6 +42,7 @@ import {
 import { setSidebarDrawerOpen } from "@/components/ui/sidebar-trigger"
 import { SkipLink } from "@/components/ui/skip-link"
 import { Topbar } from "@/components/ui/topbar"
+import { mediaQueryStore, narrowQuery } from "@/components/ui/use-media-query"
 import { ShellSidebarContext, useShellRoutes, useShellSidebar } from "@/components/ui/use-shell"
 import { cn, cssVars } from "@/lib/utils"
 
@@ -172,6 +173,8 @@ type ShellProps<Route extends ShellRoute = ShellRoute> = Omit<ComponentProps<"di
   /** The search text each open of the palette starts from, when `searchQuery` doesn't control it. */
   defaultSearchQuery?: string
   onSearchQueryChange?: ShellSearchProps["onQueryChange"]
+  /** For `commandGroups` a search fills as you type: whether it is loading or failed, and what says so. */
+  searchStatus?: ShellSearchProps["status"]
   /** At the bottom of the palette, like key hints (`<Kbd>↑</Kbd><Kbd>↓</Kbd>` and their words). Nothing by default. */
   searchFooter?: ReactNode
   /** The palette's close button (X). On by default; `false` when Escape and a click outside are enough. */
@@ -195,18 +198,7 @@ type ShellProps<Route extends ShellRoute = ShellRoute> = Omit<ComponentProps<"di
 
 type ShellSidebarPlacement = "full-height" | "below-topbar"
 
-const narrowQuery = "(width <= 47.5rem)"
-
-function subscribeToNarrow(notify: () => void) {
-  if (typeof matchMedia !== "function") return () => {}
-  const list = matchMedia(narrowQuery)
-  list.addEventListener("change", notify)
-  return () => {
-    list.removeEventListener("change", notify)
-  }
-}
-
-const readNarrow = () => typeof matchMedia === "function" && matchMedia(narrowQuery).matches
+const narrowScreen = mediaQueryStore(narrowQuery)
 
 // Spec: undefined on the server and while hydrating, where CSS decides, so the first paint has the brand in place.
 const unknownWidth = () => undefined
@@ -250,6 +242,7 @@ function Shell<Route extends ShellRoute>({
   searchQuery,
   defaultSearchQuery,
   onSearchQueryChange,
+  searchStatus,
   searchFooter,
   searchCloseButton,
   searchMaximizable,
@@ -298,7 +291,7 @@ function Shell<Route extends ShellRoute>({
   const mainLayout = routes.find((route) => route.id === currentId)?.main ?? main
 
   const fullHeight = sidebarPlacement === "full-height"
-  const narrow = useSyncExternalStore(subscribeToNarrow, readNarrow, unknownWidth)
+  const narrow = useSyncExternalStore(narrowScreen.subscribe, narrowScreen.matches, unknownWidth)
   const brandInTopbar = !fullHeight || (collapseMode === "hide" && sidebar.collapsed) || narrow === true
   const topbarBrand =
     brand === undefined || brandInTopbar ? (
@@ -408,6 +401,7 @@ function Shell<Route extends ShellRoute>({
           query={searchQuery}
           defaultQuery={defaultSearchQuery}
           onQueryChange={onSearchQueryChange}
+          status={searchStatus}
           footer={searchFooter}
           closeButton={searchCloseButton}
           maximizable={searchMaximizable}

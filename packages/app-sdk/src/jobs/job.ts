@@ -2,10 +2,9 @@ import { pollUntil, type PollOptions } from "../async/poll.ts"
 import { sessionPreferences } from "../preferences/stores.ts"
 import { abortedFailure, isAbortFailure } from "../async/wait.ts"
 import { ErrorReason, JobState, Operation } from "../core/constants.ts"
-import { refuse, type Allowed } from "../core/refusal.ts"
+import { RefusalSubject, refuse, refuseUnknown, unavailableError, type Allowed } from "../core/refusal.ts"
 import type { CallContext } from "../core/contracts.ts"
 import { isFunction, isNumber, isRecord, isString } from "../core/guards.ts"
-import { unavailableError } from "../core/refusal.ts"
 import { appError } from "../errors/adapters.ts"
 import { classifyError, type AppError, type Errors } from "../errors/define-errors.ts"
 import { packageText } from "../i18n/app-locale.ts"
@@ -365,10 +364,11 @@ export function defineJob<I = void, R = unknown>(options: JobOptions<I, R>): Job
     async cancel(key, run = {}) {
       const target = find(key)
       const cancel = options.cancel
-      if (!target) throw unavailableError("cancel", `there is no run ${key}`)
-      if (!cancel) throw unavailableError("cancel", `${options.id} can't be cancelled`)
-      if (isFinished(target)) throw unavailableError("cancel", `run ${key} has already ended`)
-      if (target.tenant !== tenantOf(run.session)) throw unavailableError("cancel", `run ${key} is another tenant's`)
+      if (!target) throw unavailableError("cancel", refuseUnknown(RefusalSubject.jobRun, key).reason)
+      if (!cancel) throw unavailableError("cancel", packageText("refusals.jobFixed"))
+      if (isFinished(target)) throw unavailableError("cancel", packageText("refusals.jobEnded"))
+      if (target.tenant !== tenantOf(run.session))
+        throw unavailableError("cancel", packageText("refusals.jobElsewhere"))
       const controller = new AbortController()
       await call(run, controller.signal, (context) => cancel(target.id, context))
       followed.get(key)?.abort()

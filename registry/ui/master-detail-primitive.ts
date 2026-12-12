@@ -18,7 +18,7 @@ type MasterDetailOptions = {
   entries?: readonly MasterDetailEntry[]
 }
 
-function reasonOf(options: unknown): { reason: MasterDetailSelectReason; event?: Event } {
+function refusalReason(options: unknown): { reason: MasterDetailSelectReason; event?: Event } {
   if (typeof options !== "object" || options === null) return { reason: "imperative" }
   const { reason = "imperative", event } = options as ChangeOptions<MasterDetailSelectReason>
   return { reason, event: event instanceof Event ? event : undefined }
@@ -45,11 +45,11 @@ const masterDetail = definePrimitive({
           throw new RangeError(`No item "${String(id)}".${ids ? ` Items: ${ids}.` : ""}`)
         }
         if (context.store.get().selectedId === id) return true
-        return settled(change("selectedId", id, reasonOf(options)), "open", reasonOf(options))
+        return settled(change("selectedId", id, refusalReason(options)), "open", refusalReason(options))
       },
       close(options?: ChangeOptions<MasterDetailSelectReason>) {
         if (context.store.get().selectedId === null) return true
-        return settled(change("selectedId", null, reasonOf(options)), "close", reasonOf(options))
+        return settled(change("selectedId", null, refusalReason(options)), "close", refusalReason(options))
       },
       items: () => (entries() ?? []).map((entry) => ({ value: entry.id, label: entry.label })),
     }

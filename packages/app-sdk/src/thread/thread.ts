@@ -1,3 +1,4 @@
+import { packageText } from "../i18n/app-locale.ts"
 import type { RestFeedWire } from "../services/rest-wire.ts"
 import { assumeType } from "../core/assume.ts"
 import { Operation, ResourceAction } from "../core/constants.ts"
@@ -129,7 +130,7 @@ export function defineThread<P, Id, F>(resource: Resource<P, Id, F>, options: Th
       const allowed = check(input.kind, run.row, contextOf(run))
       if (allowed !== true) throw refusedError(input.kind, allowed.reason)
       const body = input.body.trim()
-      if (body === "") throw unavailableError(input.kind, "the message is empty")
+      if (body === "") throw unavailableError(input.kind, packageText("refusals.emptyText"))
       return callWith(run, Operation.mutation, (context) =>
         options.source.post(id, { kind: input.kind, body }, context),
       )

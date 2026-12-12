@@ -2,10 +2,11 @@
 
 import { RelationKind, valueAt, type AnyResource, type DataLabels, type ResolvedRelation } from "@eskais/app-sdk"
 import { useLocalized } from "@eskais/app-sdk/react"
-import type { MouseEvent, ReactNode } from "react"
+import type { ReactNode } from "react"
 
 import { Badge } from "@/components/ui/badge"
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card"
+import { isPlainClick } from "@/components/ui/link-primitive"
 import { isRecord, stringOf } from "@/lib/narrow"
 
 type RelationLink = (path: string) => { href: string; follow: () => void }
@@ -18,9 +19,6 @@ type RelationCellOptions = {
   /** Whether the session may read the related resource; without it the cell shows the id. */
   readable: boolean
 }
-
-const isPlainClick = (event: MouseEvent) =>
-  event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
 
 function RelatedRecord({
   target,
@@ -42,16 +40,15 @@ function RelatedRecord({
       <HoverCardTrigger
         href={to.href}
         aria-label={`${options.columnLabel}: ${title}`}
-        data-slot="resource-relation-link"
         onClick={(event) => {
-          if (!isPlainClick(event)) return
+          if (!isPlainClick(event.nativeEvent)) return
           event.preventDefault()
           to.follow()
         }}
       >
         {title}
       </HoverCardTrigger>
-      <HoverCardContent data-slot="resource-relation-preview">
+      <HoverCardContent>
         <p className="font-medium">{title}</p>
         {description === undefined ? null : <p className="text-muted-foreground">{description}</p>}
         <RelatedName target={target} />

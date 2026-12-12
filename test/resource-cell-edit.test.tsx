@@ -1,4 +1,4 @@
-import { dataLabelsEs, type RouterAdapter, type Session } from "@eskais/app-sdk"
+import { dataLabelsEs, type ColumnDef, type RouterAdapter, type Session } from "@eskais/app-sdk"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
@@ -7,7 +7,7 @@ import { createAgent } from "@ui-sdk/react/agent"
 import type { ReactNode } from "react"
 import { afterEach, describe, expect, test, vi } from "vitest"
 
-import { ResourceTable, type ResourceTableColumn } from "@/components/ui/resource-table"
+import { ResourceTable } from "@/components/ui/resource-table"
 import { ToastStack } from "@/components/ui/toast"
 
 import { backoffice, type Customer } from "./fixtures/backoffice"
@@ -16,7 +16,7 @@ afterEach(cleanup)
 
 const agent = createAgent()
 
-const columns: ResourceTableColumn<Customer>[] = [
+const columns: ColumnDef<Customer>[] = [
   { key: "name", editable: true },
   { key: "email", editable: true },
   { key: "status" },
@@ -153,7 +153,7 @@ describe("ResourceTable inline cell edit", () => {
     const status = await editCell([id, "status", "blocked"])
     expect(status.error).toContain(`editCell no está disponible: no editable column named "status".`)
     const missing = await editCell(["999", "name", "x"])
-    expect(missing.error).toContain("editCell no está disponible: no row with the id 999 on this page.")
+    expect(missing.error).toContain('editCell no está disponible: no record here named "999".')
     expect((await stored(office, first.id)).email).toBe(first.email)
   })
 

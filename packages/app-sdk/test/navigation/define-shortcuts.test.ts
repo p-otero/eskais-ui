@@ -73,10 +73,10 @@ describe("defineShortcuts", () => {
     const run = vi.fn()
     const shortcuts = defineShortcuts([
       { id: "orders.export", keys: "e", label: "Export", run, when: () => ({ allowed: false, reason: "busy" }) },
-      { id: "help", keys: "shift+?", label: "Help", run, when: () => false },
+      { id: "help", keys: "shift+?", label: "Help", run, can: () => false },
     ])
     expect(shortcuts.run("orders.export")).toEqual({ allowed: false, reason: "busy" })
-    expect(shortcuts.check("help")).toEqual({ allowed: false, reason: 'the shortcut "help" isn\'t available here' })
+    expect(shortcuts.check("help")).toEqual({ allowed: false, reason: "the shortcut “help” can't run here" })
     expect(shortcuts.run("nope")).toEqual({ allowed: false, reason: 'no shortcut named "nope"' })
     expect(run).not.toHaveBeenCalled()
     expect(() =>

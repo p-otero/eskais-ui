@@ -184,6 +184,11 @@ export type RelationContext = CallContext & {
 
 const isId = (value: unknown): value is string | number => isString(value) || isNumber(value)
 
+function idsOf(value: unknown): string[] {
+  const list: readonly unknown[] = Array.isArray(value) ? value : [value]
+  return list.filter(isId).map(String)
+}
+
 function needsOf(relations: Relations, paths: readonly string[]) {
   const needs = new Map<string, Set<string>>()
   for (const path of paths) {
@@ -263,11 +268,7 @@ export async function resolveRelations<T>(
       if (snapshot === undefined) return true
       return [...fields].every((field) => snapshot.includes(field.split(".")[0] ?? field))
     }
-    const idsOfRow = (row: T): string[] => {
-      const raw = valueAt(row, relation.key)
-      const list: readonly unknown[] = Array.isArray(raw) ? raw : [raw]
-      return list.filter(isId).map(String)
-    }
+    const idsOfRow = (row: T) => idsOf(valueAt(row, relation.key))
     const wanted = [...new Set(result.filter((row) => !covered(row)).flatMap(idsOfRow))]
     // oxlint-disable-next-line no-await-in-loop -- each relation's batch is one request; relations go one after another
     const records = wanted.length === 0 ? new Map<string, unknown>() : await fetchAll(target, wanted, context)
@@ -293,6 +294,25 @@ export async function resolveRelations<T>(
     })
   }
   return result
+}
+
+/**
+ * `after` without the related records its new ids left behind: a row whose `customerId` changed keeps no `customer`
+ * of the old one, unless `after` brought its own. The next read embeds the new record.
+ */
+export function withoutStaleRelations<T>(relations: Relations, before: unknown, after: T): T {
+  if (!isRecord(before) || !isRecord(after)) return after
+  const stale = Object.entries(relations).flatMap(([name, relation]) =>
+    (relation.kind === RelationKind.belongsTo || relation.kind === RelationKind.manyToMany) &&
+    after[name] !== undefined &&
+    after[name] === before[name] &&
+    idsOf(after[relation.key]).join() !== idsOf(before[relation.key]).join()
+      ? [name]
+      : [],
+  )
+  return stale.length === 0
+    ? after
+    : Object.assign({}, after, Object.fromEntries(stale.map((name) => [name, undefined])))
 }
 
 export type ChildChanges = { create: Record<string, unknown>[]; update: Record<string, unknown>[]; remove: unknown[] }

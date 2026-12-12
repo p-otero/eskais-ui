@@ -6,7 +6,7 @@ import { useId, type ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
 import { deviceApprovalApprove } from "@/components/ui/device-approval-primitive"
-import { cn } from "@/lib/utils"
+import { cn, hasContent } from "@/lib/utils"
 
 type DevicePermission = {
   id: string
@@ -22,10 +22,6 @@ const approveAttributes = (agentConfirm: string): Record<`data-${string}`, strin
 })
 
 const ignoreRefusal = () => undefined
-
-function hasContent(node: ReactNode) {
-  return node !== undefined && node !== null && node !== false
-}
 
 const permissionLook = {
   granted: {

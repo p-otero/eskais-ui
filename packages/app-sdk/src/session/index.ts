@@ -1,6 +1,7 @@
 export {
   actAs,
   actorName,
+  actorsName,
   actorsOf,
   actsAsAgent,
   agentAllows,

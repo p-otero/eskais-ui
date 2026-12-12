@@ -3,6 +3,8 @@
 import {
   ActionTargetKind,
   NotificationAct,
+  NotificationBox,
+  refusalReason,
   SnoozePreset,
   type AnyAction,
   type Notification,
@@ -247,7 +249,7 @@ function NotificationRow<Kind extends string>({
   const actions = notifications.actionsFor(notification)
   const linked = notifications.pathOf(notification) !== undefined
   const allowed = linked ? inbox.checkOpen(notification) : true
-  const refusal = allowed === true ? undefined : allowed.reason
+  const refusal = refusalReason(allowed)
   return (
     <li
       data-slot="nav-notifications-item"
@@ -394,5 +396,8 @@ function ListRows<Kind extends string>({
   )
 }
 
-export { NotificationList, NotificationRow, pressed, presets, RemoveAllButton, RemoveConfirm }
+const isBox = (value: unknown): value is NotificationBox =>
+  value === NotificationBox.inbox || value === NotificationBox.archived
+
+export { isBox, NotificationList, NotificationRow, pressed, presets, RemoveAllButton, RemoveConfirm }
 export type { NotificationSelection }

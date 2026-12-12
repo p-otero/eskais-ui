@@ -1,8 +1,10 @@
 import { definePrimitive } from "@ui-sdk/core"
 
-import { unavailable } from "@/lib/action-refusal"
+import { unavailable, unavailableBecause, type UnavailableWording } from "@/lib/action-refusal"
 
 type ResourceHistoryHandle = {
+  /** `labels.refusal`: the refusal's sentence in the reader's language. */
+  refusal?: UnavailableWording
   /** Why the history can't be read now (refused, still loading), in the app's language, or nothing. */
   gate(): string | undefined
   /** Why there's nothing older to read, or nothing. */
@@ -15,8 +17,6 @@ type ResourceHistoryHandle = {
   entries(): readonly { value: string; label: string }[]
 }
 
-const sentence = (why: string) => why.trim().replace(/[.!?…]\s*$/u, "")
-
 // Security: the agent bridge passes arguments unchecked; `show` runs only for an entry the handle lists.
 const resourceHistory = definePrimitive({
   name: "resource-history",
@@ -27,14 +27,14 @@ const resourceHistory = definePrimitive({
       const handle = context.options().handle
       if (!handle) return unavailable(action, "isn't available")
       const why = handle.gate()
-      if (why !== undefined) return unavailable(action, `isn't available: ${sentence(why)}`)
+      if (why !== undefined) return unavailableBecause(action, why, handle.refusal)
       return handle
     }
     return {
       loadMore() {
         const handle = ready("loadMore")
         const why = handle.refuseMore()
-        if (why !== undefined) return unavailable("loadMore", `isn't available: ${sentence(why)}`)
+        if (why !== undefined) return unavailableBecause("loadMore", why, handle.refusal)
         handle.loadMore()
         return true
       },
@@ -42,7 +42,7 @@ const resourceHistory = definePrimitive({
         const handle = ready("show")
         const key = typeof entry === "string" || typeof entry === "number" ? String(entry) : ""
         const why = handle.refuseEntry(key)
-        if (why !== undefined) return unavailable("show", `isn't available: ${sentence(why)}`)
+        if (why !== undefined) return unavailableBecause("show", why, handle.refusal)
         handle.show(key)
         return true
       },

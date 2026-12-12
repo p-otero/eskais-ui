@@ -8,7 +8,7 @@ import { idempotencyKey } from "../errors/idempotency.ts"
 import { historyPaths } from "../history/history.ts"
 import type { AnyResource } from "../resource/resource.ts"
 import { actorsOf, type Actor, type ActorKind } from "../session/actor.ts"
-import { tenantOf } from "../session/scope.ts"
+import { inTenant, tenantOf } from "../session/scope.ts"
 import type { Session } from "../session/session.ts"
 
 /** How a call ended, as the audit log records it. */
@@ -23,13 +23,13 @@ export const AuditOutcome = {
 export type AuditOutcome = (typeof AuditOutcome)[keyof typeof AuditOutcome]
 
 /** What stands for a secret value in a recorded input. */
-export const AuditRedacted = "[redacted]"
+export const auditRedacted = "[redacted]"
 
 /** One thing someone did, or tried to. Entries are never changed or removed once appended. */
 export type AuditEntry = {
   readonly id: string
-  /** Epoch milliseconds. */
-  readonly at: number
+  /** An ISO instant. */
+  readonly at: string
   /** Who did it, agent first, then whom it acted for: `actorsOf(session)`. */
   readonly actors: readonly Actor[]
   readonly tenant?: string | undefined
@@ -39,7 +39,7 @@ export type AuditEntry = {
   /** What it was, in words: the action's label, "Update · Order 1042". */
   readonly label?: string | undefined
   readonly ids?: readonly string[] | undefined
-  /** The input or body, with secret fields replaced by `AuditRedacted`. */
+  /** The input or body, with secret fields replaced by `auditRedacted`. */
   readonly input?: unknown
   readonly outcome: AuditOutcome
   /** The refusal's reason or the error's message. */
@@ -62,7 +62,6 @@ export type AuditFilters = {
   /** Only entries any actor of which has this id. */
   actorId?: string | undefined
   resource?: string | undefined
-  tenant?: string | undefined
   /** Matches the operation, label, detail and actors' names. */
   search?: string | undefined
   /** Default 50. */
@@ -77,7 +76,10 @@ export type AuditQuery = AuditFilters & {
 /** Where entries go: `memoryAuditSink()`, or a table, a log service, a SIEM. Append-only: it has no update. */
 export type AuditSink = {
   append(entry: AuditEntry, context: CallContext): Promise<void>
-  /** Newest first; a sink that only writes leaves it out, and the log view says so. */
+  /**
+   * Newest first, only the entries of `context.session`'s tenant; a sink that only writes leaves it out, and the log
+   * view says so.
+   */
   list?: ((query: AuditQuery, context: CallContext) => Promise<Page<AuditEntry>>) | undefined
   subscribe?: ((listener: () => void) => () => void) | undefined
 }
@@ -143,7 +145,6 @@ function matches(entry: AuditEntry, query: AuditQuery): boolean {
   if (query.actor !== undefined && entry.actors[0]?.kind !== query.actor) return false
   if (query.actorId !== undefined && !entry.actors.some((actor) => actor.id === query.actorId)) return false
   if (query.resource !== undefined && entry.resource !== query.resource) return false
-  if (query.tenant !== undefined && entry.tenant !== query.tenant) return false
   const search = lower(query.search).trim()
   if (search === "") return true
   const words = [
@@ -168,10 +169,10 @@ export function memoryAuditSink(initial: readonly AuditEntry[] = []): AuditSink 
       for (const listener of listeners) listener()
       return Promise.resolve()
     },
-    list(query) {
+    list(query, { session }) {
       const size = query.size ?? 50
       const page = query.page ?? 1
-      const found = entries.filter((entry) => matches(entry, query))
+      const found = entries.filter((entry) => inTenant(session, entry.tenant) && matches(entry, query))
       const items = found.slice((page - 1) * size, page * size)
       return Promise.resolve({ items, total: found.length, hasMore: page * size < found.length })
     },
@@ -186,7 +187,7 @@ export function memoryAuditSink(initial: readonly AuditEntry[] = []): AuditSink 
 
 function replaceAt(value: unknown, path: readonly string[]): unknown {
   const [head, ...rest] = path
-  if (head === undefined) return AuditRedacted
+  if (head === undefined) return auditRedacted
   if (Array.isArray(value)) return value.map((item) => replaceAt(item, path))
   if (!isRecord(value) || !(head in value)) return value
   return { ...value, [head]: replaceAt(value[head], rest) }
@@ -197,7 +198,7 @@ const background = { signal: new AbortController().signal }
 /**
  * An append-only log of who did what and when: a person or an agent (with whom it acted for), in which tenant, the
  * resource operation or action, its input with secret fields replaced, and how it ended. The `DataLayer`'s actions and
- * writes and `defineApproval` record into it once given it.
+ * writes and `defineApprovals` record into it once given it.
  */
 export function defineAudit(options: AuditOptions = {}): Audit {
   const sink = options.sink ?? memoryAuditSink()
@@ -222,7 +223,7 @@ export function defineAudit(options: AuditOptions = {}): Audit {
     const entry: AuditEntry = {
       ...rest,
       id: idempotencyKey(),
-      at: now(),
+      at: new Date(now()).toISOString(),
       actors: actors ?? actorsOf(session),
       ...(tenant === undefined ? {} : { tenant }),
       ...(input === undefined ? {} : { input: redact(input, rest.resource) }),

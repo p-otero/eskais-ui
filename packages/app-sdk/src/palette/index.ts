@@ -1,14 +1,24 @@
 export {
-  CommandRefused,
   defineCommand,
-  type AnyCommand,
+  isCommand,
   type Command,
   type CommandConfirm,
   type CommandContext,
   type CommandOptions,
   type CommandRunOptions,
-  type ResolvedConfirm,
 } from "./command.ts"
+export {
+  createPalette,
+  PaletteEntryKind,
+  paletteValue,
+  type Palette,
+  type PaletteContext,
+  type PaletteEntry,
+  type PaletteNav,
+  type PaletteOptions,
+  type PaletteSearchOptions,
+  type PaletteTarget,
+} from "./palette.ts"
 export {
   defineSearch,
   type Search,

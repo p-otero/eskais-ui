@@ -1,17 +1,17 @@
 import { definePrimitive } from "@ui-sdk/core"
 
-import { unavailable } from "@/lib/action-refusal"
+import { unavailable, unavailableBecause, type UnavailableWording } from "@/lib/action-refusal"
 
 type NavPage = { id: string; label: string; to: string; children?: NavPage[] }
 
 type NavHandle = {
+  /** `labels.refusal`: the refusal's sentence in the reader's language. */
+  refusal?: UnavailableWording
   navigate(id: string): string | undefined
   pin(id: string): string | undefined
   unpin(id: string): string | undefined
   pages(): NavPage[]
 }
-
-const sentence = (why: string) => why.trim().replace(/[.!?…]\s*$/u, "")
 
 // Security: the agent bridge passes arguments unchecked; the handle looks every id up in the manifest.
 const navAgent = definePrimitive({
@@ -23,7 +23,7 @@ const navAgent = definePrimitive({
       const handle = context.options().handle
       if (!handle) return unavailable(action, "isn't available: the navigation isn't ready")
       const why = handle[action](String(id))
-      if (why !== undefined) return unavailable(action, `isn't available: ${sentence(why)}`)
+      if (why !== undefined) return unavailableBecause(action, why, handle.refusal)
       return true
     }
     return {

@@ -1,25 +1,29 @@
 "use client"
 
 import {
+  AppActionRefusedError,
   ExportFormat,
   ExportOutcomeKind,
-  FormStage,
-  permitted,
-  RelationKind,
-  ResourceAction,
-  SortDirection,
-  isEditConflictError,
-  TargetKind,
   failedError,
   formSchemaOf,
+  FormStage,
+  isEditConflict,
   issueText,
+  permitted,
+  refusalReason,
+  RefusalSubject,
   refusedError,
-  toServiceError,
-  unavailableError,
+  refuseUnknown,
+  RelationKind,
   resolveRelations,
+  ResourceAction,
   sessionScope,
+  SortDirection,
+  TargetKind,
+  unavailableError,
   validate,
   valueAt,
+  type Allowed,
   type DataLabels,
   type Export,
   type Locale,
@@ -27,12 +31,14 @@ import {
   type Target,
 } from "@eskais/app-sdk"
 import {
-  invalidateResource,
+  relationContext,
   resourceDetailKey,
   resourceRecordKey,
-  useDataLayer,
+  useAgentSession,
   useResourceLayer,
-  writeRow,
+  useResourceMutations,
+  type ResourceMutations,
+  type useDataLayer,
 } from "@eskais/app-sdk/react"
 import { useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { createParts } from "@ui-sdk/react/primitive"
@@ -45,7 +51,6 @@ import {
   type ResourceRemoveHandle,
 } from "@/components/ui/resource-primitive"
 import { exporterOf, isExportFormat, tableCells, type ExporterOption } from "@/components/ui/resource-export"
-import { reasonOf, relationContext } from "@/components/ui/resource-kit"
 import { isOneOf, isRecord, isStringArray, stringOf } from "@/lib/narrow"
 import { cn } from "@/lib/utils"
 
@@ -64,12 +69,27 @@ const agentActions = [
 type Context = {
   client: QueryClient
   router: ReturnType<typeof useDataLayer>["router"]
-  session: ReturnType<typeof useDataLayer>["session"]
-  notAllowed: string
-  refusal: DataLabels["refusal"]
+  /** The agent's, acting for the person: its grant limits it and the audit log names it. */
+  session: ReturnType<typeof useAgentSession>
+  errors: ReturnType<typeof useDataLayer>["errors"]
+  labels: DataLabels
   i18n: Locale
   localeCode: string
 }
+
+const lacks = (action: string, why: string) => failedError(action, `it needs ${why}`)
+
+function failure(action: string, error: unknown, { errors, i18n, labels }: Context) {
+  if (error instanceof AppActionRefusedError) return error
+  if (isEditConflict(error)) return refusedError(action, labels.refusals.recordChanged, labels.refusal)
+  return failedError(action, errors.text(errors.classify(error), i18n, labels.errors), error)
+}
+
+function assertAllowed(action: string, allowed: Allowed, { labels }: Context) {
+  if (allowed !== true) throw unavailableError(action, allowed.reason, labels.refusal)
+}
+
+const checkContext = ({ session, labels }: Context) => ({ session, notAllowed: labels.notAllowed })
 
 const signal = () => new AbortController().signal
 
@@ -88,7 +108,7 @@ async function fetchRow<T, Id, F>(resource: Resource<T, Id, F>, id: Id, context:
       staleTime: resource.staleTime,
     })
   } catch (error) {
-    throw failedError("get", toServiceError(error).message, error)
+    throw failure(ResourceAction.get, error, context)
   }
 }
 
@@ -133,7 +153,11 @@ const sortDirections = [SortDirection.asc, SortDirection.desc] as const
 function exportOptions(args: unknown, context: Context) {
   const options = isRecord(args) ? args : {}
   if (options.format !== undefined && !isExportFormat(options.format))
-    throw unavailableError("export", `no format named "${stringOf(options.format)}"`, context.refusal)
+    throw unavailableError(
+      ResourceAction.export,
+      refuseUnknown(RefusalSubject.format, stringOf(options.format), context.i18n).reason,
+      context.labels.refusal,
+    )
   return options
 }
 
@@ -152,7 +176,7 @@ async function exportFile<T, Id, F>(exporter: Export<T, Id, F>, options: Record<
       context: relationContext(context.client, context.session),
       session: context.session,
       locale: context.i18n,
-      notAllowed: context.notAllowed,
+      notAllowed: context.labels.notAllowed,
     },
   )
   if (outcome.kind === ExportOutcomeKind.job) return { job: outcome.id, status: outcome.run?.status }
@@ -178,15 +202,16 @@ function isSort(value: unknown): value is { field: string; direction: SortDirect
 
 function resourceHandle<T, Id, F>(
   resource: Resource<T, Id, F>,
+  mutations: ResourceMutations<T, Id, F>,
   exporter: Export<T, Id, F> | undefined,
   context: Context,
 ): ResourceAgentHandle {
-  const call = () => ({ signal: signal(), session: context.session })
+  const { session, labels } = context
   return {
-    refusal: context.refusal,
+    refusal: labels.refusal,
     gate(action) {
       return isOneOf(agentActions, action)
-        ? reasonOf(resource.check(action, undefined, { session: context.session, notAllowed: context.notAllowed }))
+        ? refusalReason(resource.check(action, undefined, checkContext(context)))
         : undefined
     },
     async list(args) {
@@ -201,115 +226,122 @@ function resourceHandle<T, Id, F>(
           size,
           position: { page },
         },
-        call(),
+        { signal: signal(), session },
       )
       return { rows: result.items, total: result.total, page }
     },
     async get(args) {
       const [id] = idsOf(resource, args) ?? []
-      if (id === undefined) throw failedError("get", "it needs an id")
+      if (id === undefined) throw lacks(ResourceAction.get, "an id")
       return withTitles(resource, await fetchRow(resource, id, context), context)
     },
     async openRelated(args) {
       const [id] = idsOf(resource, args) ?? []
       const name = isRecord(args) && typeof args.relation === "string" ? args.relation : undefined
-      if (id === undefined || name === undefined) throw failedError("openRelated", "it needs an id and a relation")
+      if (id === undefined || name === undefined) throw lacks("openRelated", "an id and a relation")
       const relation = resource.relations[name]
       if (!relation || relation.kind === RelationKind.embeds)
-        throw unavailableError("openRelated", `no relation named "${name}"`)
+        throw unavailableError(
+          "openRelated",
+          refuseUnknown(RefusalSubject.relation, name, context.i18n).reason,
+          labels.refusal,
+        )
       if (!context.router) throw unavailableError("openRelated", "there is no router")
       if (relation.kind === RelationKind.hasMany) {
         context.router.navigate(resource.paths.tab(id, name))
         return { to: resource.paths.tab(id, name) }
       }
       const target = relation.target()
-      const allowed = target.check(ResourceAction.get, undefined, {
-        session: context.session,
-        notAllowed: context.notAllowed,
-      })
-      if (allowed !== true) throw unavailableError("openRelated", allowed.reason, context.refusal)
+      assertAllowed("openRelated", target.check(ResourceAction.get, undefined, checkContext(context)), context)
       const related = valueAt(await fetchRow(resource, id, context), relation.key)
       const first: unknown = Array.isArray(related) ? related[0] : related
-      if (first === undefined || first === null) throw unavailableError("openRelated", `the record has no ${name}`)
+      if (first === undefined || first === null)
+        throw unavailableError(
+          "openRelated",
+          labels.refusals.recordLacks(target.in(context.i18n).label(1)),
+          labels.refusal,
+        )
       const to = target.paths.detail(target.parseId(stringOf(first)))
       context.router.navigate(to)
       return { to }
     },
     async create(args) {
       const values = await checked(resource, FormStage.create, isRecord(args) ? args.values : undefined)
-      const row = await resource.service.create(resource.inputOf(values), call())
-      void invalidateResource(context.client, resource)
-      return row
+      try {
+        return await mutations.create(resource.inputOf(values), { session })
+      } catch (error) {
+        throw failure(ResourceAction.create, error, context)
+      }
     },
     async update(args) {
       const [id] = idsOf(resource, args) ?? []
-      if (id === undefined) throw failedError("update", "it needs an id")
+      if (id === undefined) throw lacks(ResourceAction.update, "an id")
       const current = await fetchRow(resource, id, context)
-      const allowed = resource.check(ResourceAction.update, current, {
-        session: context.session,
-        notAllowed: context.notAllowed,
-      })
-      if (allowed !== true) throw unavailableError("update", allowed.reason, context.refusal)
+      assertAllowed(
+        ResourceAction.update,
+        resource.check(ResourceAction.update, current, checkContext(context)),
+        context,
+      )
       const values = await checked(resource, FormStage.edit, {
         ...(isRecord(current) ? current : {}),
         ...(isRecord(args) && isRecord(args.values) ? args.values : {}),
       })
-      const version = resource.versionOf(current)
       try {
-        const row = await resource.service.update(id, resource.inputOf(values), { ...call(), version })
-        writeRow(context.client, resource, row, { scope: sessionScope(context.session) })
-        void invalidateResource(context.client, resource)
-        return row
+        return await mutations.update(id, resource.inputOf(values), {
+          session,
+          version: resource.versionOf(current),
+          base: current,
+        })
       } catch (error) {
-        const failure = toServiceError(error)
-        if (isEditConflictError(failure, version !== undefined))
-          throw refusedError("update", "the record changed since it was read")
-        throw failedError("update", failure.message, error)
+        throw failure(ResourceAction.update, error, context)
       }
     },
     async restore(args) {
       const ids = idsOf(resource, args)
-      if (!ids || !resource.service.restore) throw failedError("restore", "it needs an id or ids")
-      await resource.service.restore({ kind: TargetKind.ids, ids }, call())
-      void invalidateResource(context.client, resource)
+      if (!ids) throw lacks(ResourceAction.restore, "an id or ids")
+      try {
+        await mutations.restore({ kind: TargetKind.ids, ids }, { session })
+      } catch (error) {
+        throw failure(ResourceAction.restore, error, context)
+      }
       return { restored: ids.length }
     },
     export(args) {
-      if (!exporter) throw unavailableError("export", "this list offers no export", context.refusal)
+      if (!exporter) throw unavailableError(ResourceAction.export, labels.refusals.noExport, labels.refusal)
       return exportFile(exporter, exportOptions(args, context), context)
     },
   }
 }
 
-function removeHandle<T, Id, F>(resource: Resource<T, Id, F>, context: Context): ResourceRemoveHandle {
+function removeHandle<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  mutations: ResourceMutations<T, Id, F>,
+  context: Context,
+): ResourceRemoveHandle {
+  const assertRemovable = (row?: T) => {
+    assertAllowed(ResourceAction.remove, resource.check(ResourceAction.remove, row, checkContext(context)), context)
+  }
   return {
-    refusal: context.refusal,
+    refusal: context.labels.refusal,
     gate: () => undefined,
     async remove(args) {
       const ids = idsOf(resource, args)
       let target: Target<Id, F>
       if (ids) {
         const rows = await Promise.all(ids.map((id) => fetchRow(resource, id, context)))
-        for (const row of rows) {
-          const allowed = resource.check(ResourceAction.remove, row, {
-            session: context.session,
-            notAllowed: context.notAllowed,
-          })
-          if (allowed !== true) throw unavailableError("remove", allowed.reason, context.refusal)
-        }
+        rows.forEach(assertRemovable)
         target = { kind: TargetKind.ids, ids }
       } else if (isRecord(args) && isRecord(args.query)) {
-        const allowed = resource.check(ResourceAction.remove, undefined, {
-          session: context.session,
-          notAllowed: context.notAllowed,
-        })
-        if (allowed !== true) throw unavailableError("remove", allowed.reason, context.refusal)
+        assertRemovable()
         target = { kind: TargetKind.query, filter: resource.filterOf(args.query), except: [] }
-      } else throw failedError("remove", "it needs an id, ids or a query")
-      await resource.service.remove(target, { signal: signal(), session: context.session })
+      } else throw lacks(ResourceAction.remove, "an id, ids or a query")
+      try {
+        await mutations.remove(target, { session: context.session })
+      } catch (error) {
+        throw failure(ResourceAction.remove, error, context)
+      }
       for (const id of ids ?? [])
         context.client.removeQueries({ queryKey: resourceRecordKey(resource, resource.idKey(id)) })
-      void invalidateResource(context.client, resource)
       return { removed: ids?.length }
     },
   }
@@ -328,8 +360,9 @@ type ResourceAgentProps<T, Id, F> = {
 
 /**
  * The resource for agents: a group named "Customer records" whose actions list, read, create, update, restore and
- * export through the service, each checked against `can` first; and "Remove customers", whose `remove` needs a
- * person's approval (`data-agent-confirm`).
+ * export through the service as the `DataLayer`'s agent for the person (its grant applies and the audit log names
+ * it), each checked against `can` first; and "Remove customers", whose `remove` needs a person's approval
+ * (`data-agent-confirm`).
  */
 function ResourceAgent<T, Id, F>({
   resource: resourceProp,
@@ -337,21 +370,14 @@ function ResourceAgent<T, Id, F>({
   className,
   children,
 }: ResourceAgentProps<T, Id, F>) {
-  const { session, labels, localeCode: locale, router, resource } = useResourceLayer(resourceProp)
-  const { i18n } = useDataLayer()
+  const { labels, localeCode, router, errors, i18n, resource } = useResourceLayer(resourceProp)
+  const session = useAgentSession()
+  const mutations = useResourceMutations(resource)
   const client = useQueryClient()
   const other = resource.label(2)
   const context = useMemo<Context>(
-    () => ({
-      client,
-      router,
-      session,
-      notAllowed: labels.notAllowed,
-      refusal: labels.refusal,
-      i18n,
-      localeCode: locale,
-    }),
-    [client, router, session, labels, locale, i18n],
+    () => ({ client, router, session, errors, labels, i18n, localeCode }),
+    [client, router, session, errors, labels, localeCode, i18n],
   )
   const exporter = useMemo(
     () =>
@@ -362,16 +388,19 @@ function ResourceAgent<T, Id, F>({
       ),
     [resource, exporterProp, session],
   )
-  const handle = useMemo(() => resourceHandle(resource, exporter, context), [resource, exporter, context])
-  const remove = useMemo(() => removeHandle(resource, context), [resource, context])
+  const handle = useMemo(
+    () => resourceHandle(resource, mutations, exporter, context),
+    [resource, mutations, exporter, context],
+  )
+  const remove = useMemo(() => removeHandle(resource, mutations, context), [resource, mutations, context])
   const canRemove =
-    reasonOf(resource.check(ResourceAction.remove, undefined, { session, notAllowed: labels.notAllowed })) === undefined
+    refusalReason(resource.check(ResourceAction.remove, undefined, { session, notAllowed: labels.notAllowed })) ===
+    undefined
   return (
     <AgentRoot
       handle={handle}
       resourceKey={resource.key}
       aria-label={labels.records(other)}
-      data-slot="resource-agent"
       className={cn("flex min-w-0 flex-col gap-group", className)}
     >
       {canRemove ? (
@@ -379,7 +408,6 @@ function ResourceAgent<T, Id, F>({
           handle={remove}
           aria-label={labels.removeRecords(other)}
           data-agent-confirm={labels.removeAgentConfirm(other.toLocaleLowerCase())}
-          data-slot="resource-remove"
           className="sr-only"
         />
       ) : null}

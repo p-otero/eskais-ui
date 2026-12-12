@@ -2,6 +2,7 @@ import { RefusalKind } from "./constants.ts"
 import { isRecord, isString } from "./guards.ts"
 import type { DataLabels } from "./data-labels.ts"
 import { packageText } from "../i18n/app-locale.ts"
+import type { Locale } from "../i18n/define-locale.ts"
 
 export type Refusal = { allowed: false; reason: string }
 
@@ -13,6 +14,44 @@ export function isRefusal(value: unknown): value is Refusal {
 
 export function refuse(reason: string): Refusal {
   return { allowed: false, reason }
+}
+
+/** Why it's refused, or `undefined` when it's allowed: a disabled button's tooltip. */
+export function refusalReason(answer: Allowed): string | undefined {
+  return answer === true ? undefined : answer.reason
+}
+
+/** What a name that isn't there would be: `refuseUnknown(RefusalSubject.page, "billing")`. */
+export const RefusalSubject = {
+  page: "page",
+  navGroup: "navGroup",
+  shortcut: "shortcut",
+  metric: "metric",
+  filter: "filter",
+  scope: "scope",
+  view: "view",
+  column: "column",
+  sortableColumn: "sortableColumn",
+  editableColumn: "editableColumn",
+  format: "format",
+  relation: "relation",
+  record: "record",
+  file: "file",
+  notification: "notification",
+  jobRun: "jobRun",
+} as const
+export type RefusalSubject = (typeof RefusalSubject)[keyof typeof RefusalSubject]
+
+/** Refuses a name or an id nothing answers to, with the few that do: "no column named "x"; there are: To do, Done". */
+export function refuseUnknown(
+  subject: RefusalSubject,
+  name: string,
+  locale?: Locale,
+  known: readonly string[] = [],
+): Refusal {
+  const reason = packageText("refusals.unknown", { kind: subject, name }, locale)
+  if (known.length === 0) return refuse(reason)
+  return refuse(packageText("refusals.choices", { reason, choices: known.join(", ") }, locale))
 }
 
 /** `true` and `undefined` allow, a `Refusal` keeps its reason, and `false` refuses with `fallback`. */

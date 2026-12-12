@@ -1,9 +1,8 @@
+import { ProblemSeverity } from "../app/check-app.ts"
 import { valuesOf } from "../core/guards.ts"
 import { formatMessage, messageArguments } from "../i18n/format.ts"
 import { std, stdField, stdState } from "../i18n/standard.ts"
-
-export const Severity = { error: "error", warning: "warning" } as const
-export type Severity = (typeof Severity)[keyof typeof Severity]
+import { onlySomeLanguages, wordCount } from "./words.ts"
 
 export const ProblemCode = {
   invalidCatalog: "invalid-catalog",
@@ -20,7 +19,7 @@ export const ProblemCode = {
 export type ProblemCode = (typeof ProblemCode)[keyof typeof ProblemCode]
 
 export type Problem = {
-  severity: Severity
+  severity: ProblemSeverity
   code: ProblemCode
   message: string
   key?: string
@@ -73,8 +72,6 @@ const constantOf = new Map<string, string>([
 
 const normal = (value: string) => value.replaceAll(/\s+/gu, " ").trim().toLocaleLowerCase()
 
-const wordCount = (text: string) => text.split(/\s+/u).filter((word) => /[\p{L}\p{N}]/u.test(word)).length
-
 const quote = (text: string) => JSON.stringify(text)
 
 const shippedFor = (shipped: CheckInput["shipped"], code: string) =>
@@ -110,7 +107,7 @@ function syntaxAndPlaceholders(set: CatalogSet, reference: LocaleCatalog, proble
       const names = argumentsOf(message)
       if (names instanceof Error) {
         problems.push({
-          severity: Severity.error,
+          severity: ProblemSeverity.error,
           code: ProblemCode.syntax,
           key,
           locale: locale.code,
@@ -126,7 +123,7 @@ function syntaxAndPlaceholders(set: CatalogSet, reference: LocaleCatalog, proble
       const expected = referenceArguments.get(key)
       if (expected === undefined || expected.join(",") === names.join(",")) continue
       problems.push({
-        severity: Severity.error,
+        severity: ProblemSeverity.error,
         code: ProblemCode.placeholders,
         key,
         locale: locale.code,
@@ -137,15 +134,13 @@ function syntaxAndPlaceholders(set: CatalogSet, reference: LocaleCatalog, proble
   }
 }
 
-const onlySomeLanguages = (key: string) => key === "gender" || key.endsWith(".gender")
-
 function missingAndOrphans(set: CatalogSet, reference: LocaleCatalog, problems: Problem[]) {
   for (const locale of set.locales) {
     if (locale === reference) continue
     for (const key of Object.keys(reference.messages)) {
       if (key in locale.messages || onlySomeLanguages(key)) continue
       problems.push({
-        severity: Severity.error,
+        severity: ProblemSeverity.error,
         code: ProblemCode.missing,
         key,
         locale: locale.code,
@@ -156,7 +151,7 @@ function missingAndOrphans(set: CatalogSet, reference: LocaleCatalog, problems: 
     for (const key of Object.keys(locale.messages)) {
       if (key in reference.messages || onlySomeLanguages(key)) continue
       problems.push({
-        severity: Severity.error,
+        severity: ProblemSeverity.error,
         code: ProblemCode.orphan,
         key,
         locale: locale.code,
@@ -218,7 +213,7 @@ function standardDuplicates(set: CatalogSet, input: CheckInput, problems: Proble
     const value = first.locale.messages[key] ?? ""
     const names = matching.map((standard) => `${standard} (${constantOf.get(standard) ?? standard})`).join(" or ")
     problems.push({
-      severity: Severity.warning,
+      severity: ProblemSeverity.warning,
       code: ProblemCode.standardDuplicate,
       key,
       file: first.locale.file,
@@ -258,7 +253,7 @@ function repeats(
     if (new Set(keys.map(namespaceOf)).size < 2) continue
     const value = reference.messages[keys[0] ?? ""] ?? ""
     problems.push({
-      severity: Severity.warning,
+      severity: ProblemSeverity.warning,
       code: ProblemCode.repeated,
       keys,
       locale: reference.code,
@@ -280,7 +275,7 @@ function longActions(set: CatalogSet, max: number, problems: Problem[]) {
       const count = wordCount(sample(message, names))
       if (count <= max) continue
       problems.push({
-        severity: Severity.error,
+        severity: ProblemSeverity.error,
         code: ProblemCode.longAction,
         key,
         locale: locale.code,
@@ -298,7 +293,7 @@ function machineTranslations(set: CatalogSet, reference: LocaleCatalog, problems
     if (keys.length === 0) continue
     const changed = keys.filter((key) => locale.machine?.[key]?.source !== reference.messages[key])
     problems.push({
-      severity: Severity.warning,
+      severity: ProblemSeverity.warning,
       code: ProblemCode.machineTranslation,
       keys,
       locale: locale.code,
@@ -316,7 +311,7 @@ function unknownKeys(input: CheckInput, problems: Problem[]) {
   for (const use of input.uses) {
     if (known(use.key)) continue
     problems.push({
-      severity: Severity.error,
+      severity: ProblemSeverity.error,
       code: ProblemCode.unknownKey,
       key: use.key,
       file: use.file,

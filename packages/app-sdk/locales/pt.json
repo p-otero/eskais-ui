@@ -481,7 +481,30 @@
     "importFormats": "esta importação aceita ficheiros {formats}",
     "exportFormats": "esta exportação aceita ficheiros {formats}",
     "exportTooLarge": "{count} linhas excedem o limite de {limit} desta exportação",
-    "columnFull": "{column} atingiu o seu limite de {limit}"
+    "columnFull": "{column} atingiu o seu limite de {limit}",
+    "unknown": "não há {kind, select, page {nenhuma página} navGroup {nenhum grupo} shortcut {nenhum atalho} metric {nenhuma métrica} filter {nenhum filtro} scope {nenhum âmbito} view {nenhuma vista} column {nenhuma coluna} sortableColumn {nenhuma coluna ordenável} editableColumn {nenhuma coluna editável} format {nenhum formato} relation {nenhuma relação} record {aqui nenhum registo com o id} file {nenhum ficheiro} notification {nenhuma notificação visível com o id} jobRun {nenhuma execução} other {nada chamado}} “{name}”",
+    "noSelection": "aqui não há seleção",
+    "nothingSelected": "nada está selecionado",
+    "recordLacks": "o registo não tem {name}",
+    "noExport": "esta lista não pode ser exportada",
+    "emptyText": "o texto está vazio",
+    "stillLoading": "ainda está a carregar; pergunte de novo daqui a pouco",
+    "alreadyRunning": "já está em execução",
+    "firstPage": "as páginas começam em 1",
+    "pageCount": "há {count, plural, one {# página} other {# páginas}}",
+    "presetView": "“{name}” é uma das vistas da aplicação",
+    "groupFixed": "o grupo “{name}” não se recolhe",
+    "sessionEnded": "a sessão já terminou",
+    "uploadSettled": "{name} não está em espera nem a ser enviado",
+    "uploadNotFailed": "{name} não falhou nem foi cancelado",
+    "jobFixed": "não pode ser cancelada",
+    "jobEnded": "já terminou",
+    "jobElsewhere": "pertence a outra organização",
+    "fieldReadOnly": "o campo é só de leitura",
+    "recordChanged": "o registo mudou desde que foi lido",
+    "noRecordPage": "estes registos não têm página própria",
+    "nothingToRetry": "não há nada para tentar de novo",
+    "choices": "{reason}; há: {choices}"
   },
   "handler": {
     "noPath": "Esse caminho não existe.",
@@ -604,7 +627,12 @@
     "noResults": "Nada corresponde a «{text}»",
     "searchFailed": "Alguns resultados não puderam ser carregados.",
     "tool": "Paleta de comandos",
-    "confirmTool": "Comandos que precisam de aprovação"
+    "confirmTool": "Comandos que precisam de aprovação",
+    "notOffered": "a paleta não oferece nada chamado “{id}”",
+    "commandRefused": "o comando “{id}” não pode ser executado aqui",
+    "shortcutRefused": "o atalho “{id}” não pode ser usado aqui",
+    "needsApproval": "precisa da aprovação de uma pessoa: execute-o em “{tool}”",
+    "needsNoApproval": "não precisa de aprovação: execute-o em “{tool}”"
   },
   "governance": {
     "agent": "Agente",
@@ -646,6 +674,24 @@
     "searchLog": "Pesquisar no registro",
     "loadMore": "Carregar mais",
     "redacted": "Oculto",
-    "input": "Dados"
+    "input": "Dados",
+    "running": "uma pessoa a aprovou e ela ainda está em andamento",
+    "ownRequest": "você a pediu, então outra pessoa decide",
+    "changed": "o registro mudou desde o pedido; é preciso pedir de novo",
+    "altered": "não é mais o pedido que você leu",
+    "requesterUnknown": "não é possível verificar aqui as permissões de quem pediu",
+    "requesterRefused": "quem pediu não pode mais fazer isso: {reason}"
+  },
+  "editCell": "Prima Enter ou F2 para editar",
+  "board": {
+    "name": "Quadro de {other}",
+    "cards": "Cartões de {other}",
+    "wip": "{count}/{limit}"
+  },
+  "dashboard": {
+    "figures": "Valores de {name}",
+    "metrics": "Métricas de {name}",
+    "target": "Objetivo: {target}",
+    "comparison": "face ao período anterior"
   }
 }

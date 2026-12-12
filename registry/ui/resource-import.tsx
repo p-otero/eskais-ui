@@ -1,22 +1,21 @@
 "use client"
 
 import {
+  exportMediaType,
   FileFormat,
-  invalidRowsText,
+  refusalReason,
   ResourceAction,
+  saveFile,
   valueAt,
-  unavailableError,
   type CsvTable,
   type Import,
+  type ImportDryRun,
   type ImportFile,
   type ImportMapping,
-  type ImportDryRun,
   type ImportSummary,
-  type StandardIssue,
 } from "@eskais/app-sdk"
 import { invalidateResource as refresh, useResourceLayer } from "@eskais/app-sdk/react"
 import { useQueryClient } from "@tanstack/react-query"
-import { createParts } from "@ui-sdk/react/primitive"
 import { UploadIcon } from "lucide-react"
 import { useState, type ReactNode } from "react"
 
@@ -35,16 +34,11 @@ import {
 import { frameProps, type DialogButtonsProps } from "@/components/ui/dialog-window"
 import { FileUpload } from "@/components/ui/file-input"
 import { Progress, ProgressLabel, ProgressTrack, ProgressIndicator } from "@/components/ui/progress"
-import { issueFromSchema, resolveFormMessage } from "@/components/ui/form-messages"
-import { reasonOf, relationContext } from "@/components/ui/resource-kit"
-import { resourceImport, type ResourceImportHandle } from "@/components/ui/resource-import-primitive"
+import { importChecking, ResourceImportAgent } from "@/components/ui/resource-import-agent"
 import { Select } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { toast } from "@/components/ui/toast"
-import { downloadCsv, previewText } from "@/components/ui/resource-import-preview"
-import { isRecord } from "@/lib/narrow"
-
-const { Root: ImportRoot } = createParts(resourceImport, { root: "span" })
+import { previewText } from "@/components/ui/resource-import-preview"
 
 const ImportStage = { file: "file", map: "map", preview: "preview", run: "run", done: "done" } as const
 type ImportStage = (typeof ImportStage)[keyof typeof ImportStage]
@@ -72,7 +66,7 @@ function ResourceImport<T, Id, F>({
   maximizable,
   dialogLabels,
 }: ResourceImportProps<T, Id, F>) {
-  const { labels, session, localeCode: locale, i18n, resource } = useResourceLayer(importer.resource)
+  const { labels, session, audit, errors, localeCode: locale, i18n, resource } = useResourceLayer(importer.resource)
   const client = useQueryClient()
   const other = resource.label(2)
   const [open, setOpen] = useState(false)
@@ -85,7 +79,9 @@ function ResourceImport<T, Id, F>({
   const [summary, setSummary] = useState<ImportSummary | undefined>()
   const [problem, setProblem] = useState<string | undefined>()
   const [controller, setController] = useState<AbortController | undefined>()
-  const refused = reasonOf(resource.check(ResourceAction.import, undefined, { session, notAllowed: labels.notAllowed }))
+  const refused = refusalReason(
+    resource.check(ResourceAction.import, undefined, { session, notAllowed: labels.notAllowed }),
+  )
   const fields = importer.fields(i18n)
 
   const reset = () => {
@@ -132,7 +128,7 @@ function ResourceImport<T, Id, F>({
 
   const check = async () => {
     if (!table) return
-    const checked = await importer.check(importer.recordsOf(table, mapping), 2, checking)
+    const checked = await importer.check(importer.recordsOf(table, mapping), 2, importChecking(client, labels, session))
     setPreview(await importer.dryRun(checked, { signal: new AbortController().signal, session }))
     setStage(ImportStage.preview)
   }
@@ -145,6 +141,7 @@ function ResourceImport<T, Id, F>({
     const result = await importer.run(preview.valid, {
       signal: stop.signal,
       session,
+      audit,
       onProgress: (done, total) => {
         setProgress({ done, total })
       },
@@ -156,13 +153,6 @@ function ResourceImport<T, Id, F>({
     onDone?.(result)
   }
 
-  const checking = {
-    describe: (issue: StandardIssue, values: unknown) =>
-      resolveFormMessage(issueFromSchema(issue, values), labels.issues),
-    missing: labels.missingRecord,
-    context: { ...relationContext(client, session), signal: new AbortController().signal, session },
-  }
-
   const backToMap = () => {
     setStage(ImportStage.map)
   }
@@ -170,22 +160,8 @@ function ResourceImport<T, Id, F>({
     failed(error, ImportStage.preview)
   }
   const failed = (error: unknown, back?: ImportStage) => {
-    toast.error(labels.failed, { description: error instanceof Error ? error.message : undefined })
+    toast.error(labels.failed, { description: errors.text(errors.classify(error), i18n, labels.errors) })
     if (back) setStage(back)
-  }
-
-  const handle: ResourceImportHandle = {
-    gate: () => refused,
-    async import(args) {
-      const rows: unknown = isRecord(args) ? args.rows : args
-      if (!Array.isArray(rows)) throw unavailableError("import", "it needs { rows }")
-      const read = await importer.check(rows, 1, checking)
-      const checked = await importer.dryRun(read, { signal: new AbortController().signal, session })
-      if (checked.invalid.length > 0) throw new Error(`import isn't valid: ${invalidRowsText(checked.invalid)}.`)
-      const result = await importer.run(checked.valid, { signal: new AbortController().signal, session })
-      void refresh(client, resource)
-      return result
-    },
   }
 
   const shown = fields.filter((field) => Object.values(mapping).includes(field.key))
@@ -221,11 +197,7 @@ function ResourceImport<T, Id, F>({
           )}
         </DialogTrigger>
         <DialogBackdrop />
-        <DialogContent
-          size="lg"
-          data-slot="resource-import"
-          {...frameProps({ closeButton, maximizable, dialogLabels })}
-        >
+        <DialogContent size="lg" {...frameProps({ closeButton, maximizable, dialogLabels })}>
           <DialogHeader>
             <DialogTitle>{labels.importTitle(other)}</DialogTitle>
             {preview && stage === ImportStage.preview ? (
@@ -374,10 +346,8 @@ function ResourceImport<T, Id, F>({
                   <Button
                     variant="outline"
                     onClick={() => {
-                      downloadCsv(
-                        `${resource.key}-errors.csv`,
-                        importer.errorsCsv(preview.invalid, labels.errorColumn, labels.line),
-                      )
+                      const csv = importer.errorsCsv(preview.invalid, labels.errorColumn, labels.line)
+                      saveFile(new Blob([csv], { type: exportMediaType.csv }), `${resource.key}-errors.csv`)
                     }}
                   >
                     {labels.downloadErrors}
@@ -410,12 +380,7 @@ function ResourceImport<T, Id, F>({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      <ImportRoot
-        handle={handle}
-        aria-label={labels.importTool(other)}
-        data-slot="resource-import-agent"
-        className="sr-only"
-      />
+      <ResourceImportAgent importer={importer} />
     </>
   )
 }

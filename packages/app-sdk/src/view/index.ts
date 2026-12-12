@@ -8,7 +8,6 @@ export {
   ViewUse,
   type ViewAudienceEntry,
   type ViewSharing,
-  type ViewSharingContext,
   type ViewSharingOptions,
 } from "./view-sharing.ts"
 export {

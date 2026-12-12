@@ -6,6 +6,7 @@ import {
   ColumnKind,
   createSession,
   defineAction,
+  defineBoard,
   defineImport,
   defineResource,
   embeds,
@@ -140,21 +141,24 @@ export const orders = defineResource<s.Order>()({
   },
   columns: [
     { key: "number", sortable: true, mobile: MobileSlot.title },
-    { key: "customer", mobile: MobileSlot.description },
+    { key: "customer", mobile: MobileSlot.description, editable: true },
     { key: "customer.country.name" },
     { key: "tags" },
     {
       key: "status",
       as: ColumnKind.status,
+      editable: true,
       tones: { pending: Tone.warning, paid: Tone.info, shipped: Tone.success, cancelled: Tone.neutral },
     },
     { key: "total", as: ColumnKind.currency, align: Align.end, sortable: true, mobile: MobileSlot.meta },
+    { key: "deliverOn", as: ColumnKind.date, editable: true },
     { key: "placedAt", as: ColumnKind.relativeTime, sortable: true },
   ],
   fields: [
     { key: "number" },
     { key: "customer" },
     { key: "status" },
+    { key: "deliverOn" },
     { key: "tags" },
     { key: "lines" },
     { key: "shipping" },
@@ -162,6 +166,14 @@ export const orders = defineResource<s.Order>()({
   filters: [{ key: "status", as: FilterKind.multiSelect }, { key: "customer" }],
   defaultSort: [{ field: "placedAt", direction: SortDirection.desc }],
   shortcuts: { list: "g o", create: "n" },
+})
+
+export const orderBoard = defineBoard(orders, {
+  groupBy: "status",
+  card: ["customer", "total"],
+  limit: 60,
+  wipLimits: { paid: 40 },
+  move: { allowed: { pending: ["paid", "cancelled"], paid: ["shipped", "pending"], shipped: [], cancelled: [] } },
 })
 
 export const cancelOrder = defineAction<s.Order>({

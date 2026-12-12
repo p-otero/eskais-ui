@@ -1,13 +1,14 @@
 "use client"
 
-import { isFinished, JobState, type AnyJob, type JobRun } from "@eskais/app-sdk"
-import { useDataLayer, useErrorText, useJobs } from "@eskais/app-sdk/react"
+import { isFinished, JobState, saveDownload, type AnyJob, type JobRun } from "@eskais/app-sdk"
+import { useAgentSession, useDataLayer, useErrorText, useJobs } from "@eskais/app-sdk/react"
 import { createParts } from "@ui-sdk/react/primitive"
 import { ListChecksIcon, XIcon } from "lucide-react"
-import { useMemo } from "react"
+import { useMemo, type MouseEvent } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Link } from "@/components/ui/link"
+import { isPlainClick } from "@/components/ui/link-primitive"
 import { navJobs, type NavJobsHandle } from "@/components/ui/nav-jobs-primitive"
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover"
 import { Progress, ProgressLabel, ProgressTrack, ProgressValue } from "@/components/ui/progress"
@@ -34,7 +35,7 @@ function useJobLabels(jobs: readonly AnyJob[]) {
 }
 
 function RunRow({ run, label, job }: { run: JobRun; label: string; job: AnyJob | undefined }) {
-  const { labels, localeCode: locale } = useDataLayer()
+  const { labels, errors, localeCode: locale } = useDataLayer()
   const errorText = useErrorText()
   const { work } = labels
   const total = run.progress?.total
@@ -42,6 +43,14 @@ function RunRow({ run, label, job }: { run: JobRun; label: string; job: AnyJob |
   const percent = total === undefined || total === 0 ? null : ((run.progress?.done ?? 0) / total) * 100
   const status =
     going && total !== undefined ? work.jobProgress(run.progress?.done ?? 0, total, locale) : work.jobStates[run.status]
+  const save = (event: MouseEvent, url: string) => {
+    if (!isPlainClick(event.nativeEvent)) return
+    event.preventDefault()
+    saveDownload(url).catch((error: unknown) => {
+      toast.error(labels.failed, { description: errorText(errors.classify(error)) })
+    })
+  }
+  const { download } = run
   return (
     <li data-slot="nav-jobs-run" data-state={run.status} className="flex flex-col gap-inline">
       <Progress value={going ? percent : 100} tone={toneOf(run.status)} getValueLabel={() => status}>
@@ -55,8 +64,17 @@ function RunRow({ run, label, job }: { run: JobRun; label: string; job: AnyJob |
         <p className="text-body-sm text-muted-foreground">{run.message}</p>
       )}
       <div className="flex flex-wrap items-center justify-end gap-items">
-        {run.download === undefined ? null : (
-          <Link href={run.download} download fast={false} variant="standalone" className="text-body-sm">
+        {download === undefined ? null : (
+          <Link
+            href={download}
+            download
+            fast={false}
+            variant="standalone"
+            className="text-body-sm"
+            onClick={(event) => {
+              save(event, download)
+            }}
+          >
             {work.download(label)}
           </Link>
         )}
@@ -81,7 +99,8 @@ function RunRow({ run, label, job }: { run: JobRun; label: string; job: AnyJob |
  * its label through the `nav-jobs` group.
  */
 function NavJobs({ jobs, notify = true, className }: NavJobsProps) {
-  const { labels, session, errors } = useDataLayer()
+  const { labels, errors } = useDataLayer()
+  const session = useAgentSession()
   const errorText = useErrorText()
   const names = useJobLabels(jobs)
   const { work } = labels
@@ -102,6 +121,7 @@ function NavJobs({ jobs, notify = true, className }: NavJobsProps) {
   const find = (wanted: unknown) =>
     runs.find((run) => run.key === wanted) ?? runs.findLast((run) => labelOf(run) === wanted)
   const handle: NavJobsHandle = {
+    refusal: labels.refusal,
     runs: () => runs.map((run) => ({ value: run.key, label: `${labelOf(run)}: ${work.jobStates[run.status]}` })),
     refuseCancel(wanted) {
       const run = find(wanted)
@@ -129,7 +149,6 @@ function NavJobs({ jobs, notify = true, className }: NavJobsProps) {
           variant="ghost"
           size="icon"
           aria-label={name}
-          data-slot="nav-jobs-trigger"
           data-running={running > 0 ? "" : undefined}
           className={cn("relative", className)}
         >
@@ -143,7 +162,7 @@ function NavJobs({ jobs, notify = true, className }: NavJobsProps) {
             </span>
           )}
         </PopoverTrigger>
-        <PopoverContent data-slot="nav-jobs" className="w-80">
+        <PopoverContent className="w-80">
           <PopoverTitle>{work.jobs}</PopoverTitle>
           {runs.length === 0 ? (
             <p className="text-body-sm text-muted-foreground">{work.noJobs}</p>
@@ -156,7 +175,7 @@ function NavJobs({ jobs, notify = true, className }: NavJobsProps) {
           )}
         </PopoverContent>
       </Popover>
-      <JobsRoot handle={handle} aria-label={work.jobs} data-slot="nav-jobs-agent" className="sr-only" />
+      <JobsRoot handle={handle} aria-label={work.jobs} className="sr-only" />
     </>
   )
 }

@@ -1,5 +1,5 @@
 import { RefusalKind } from "../core/constants.ts"
-import { isNumber, isOneOf, isRecord, isString, valuesOf } from "../core/guards.ts"
+import { isOneOf, isRecord, isString, valuesOf } from "../core/guards.ts"
 import { AppActionRefusedError, clause } from "../core/refusal.ts"
 import { packageText } from "../i18n/app-locale.ts"
 import type { Locale } from "../i18n/locale.ts"
@@ -18,7 +18,12 @@ export const RefusalCause = { approvalPending: "approval-pending", approvalRejec
 export type RefusalCause = (typeof RefusalCause)[keyof typeof RefusalCause]
 
 /** Which approval a refusal is about, and until when it can be decided. */
-export type ApprovalTicket = { readonly id: string; readonly status: ApprovalStatus; readonly expiresAt: number }
+export type ApprovalTicket = {
+  readonly id: string
+  readonly status: ApprovalStatus
+  /** An ISO instant. */
+  readonly expiresAt: string
+}
 
 /** A call that needs approval and didn't run: pending, or rejected. `approval` says which and until when. */
 export class ApprovalRefusedError extends AppActionRefusedError {
@@ -60,7 +65,7 @@ export function approvalRefusalOf(body: unknown): ApprovalRefusedError | undefin
     !isRecord(approval) ||
     !isString(approval.id) ||
     !isOneOf(statuses, approval.status) ||
-    !isNumber(approval.expiresAt)
+    !isString(approval.expiresAt)
   )
     return undefined
   const text = isString(body.text) ? body.text : isString(body.message) ? body.message : body.action
@@ -72,9 +77,10 @@ export function approvalRefusalOf(body: unknown): ApprovalRefusedError | undefin
   })
 }
 
-/** The refusal of a call that waits for `approval`, worded in `locale`. */
+/** The refusal of a call that waits for `approval`, or that someone approved and is running, worded in `locale`. */
 export function pendingRefusal(approval: ApprovalTicket & { readonly action: string }, locale?: Locale) {
-  const reason = packageText("governance.awaiting", undefined, locale)
+  const running = approval.status === ApprovalStatus.approved
+  const reason = packageText(running ? "governance.running" : "governance.awaiting", undefined, locale)
   const text = packageText("refusal.unavailable", { action: approval.action, reason }, locale)
   return new ApprovalRefusedError(
     approval.action,

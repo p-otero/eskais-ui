@@ -2,6 +2,7 @@ import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "
 import { basename, dirname, join, relative, sep } from "node:path"
 
 import { displayPath, EnvironmentError } from "./project"
+import { plural } from "./words"
 
 export const GALLERY_FILE = "gallery.html"
 
@@ -116,10 +117,6 @@ function slug(value: string): string {
 
 export function altText(entry: Pick<Screenshot, "screen" | "state" | "theme">): string {
   return `${entry.screen}, ${entry.state} state, ${entry.theme} theme`
-}
-
-function plural(count: number, word: string): string {
-  return `${count} ${word}${count === 1 ? "" : "s"}`
 }
 
 function groupBy<T>(items: T[], key: (item: T) => string): [string, T[]][] {

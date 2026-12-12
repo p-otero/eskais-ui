@@ -45,19 +45,19 @@ export function useNav<Route>(nav: Nav<Route>): NavState {
   }
 }
 
-export type DocumentTitleOptions = {
+export type UseDocumentTitleOptions = {
   /** Default true. */
   enabled?: boolean
 }
 
 /** Sets `document.title` to the page's title in the `DataLayer`'s language. */
-export function useDocumentTitle<Route>(nav: Nav<Route>, pathname: string, options?: DocumentTitleOptions): void
+export function useDocumentTitle<Route>(nav: Nav<Route>, pathname: string, options?: UseDocumentTitleOptions): void
 /** @deprecated Pass `{ enabled }`. */
 export function useDocumentTitle<Route>(nav: Nav<Route>, pathname: string, enabled: boolean): void
 export function useDocumentTitle<Route>(
   nav: Nav<Route>,
   pathname: string,
-  options: DocumentTitleOptions | boolean = {},
+  options: UseDocumentTitleOptions | boolean = {},
 ): void {
   const { i18n } = useDataLayer()
   const enabled = isBoolean(options) ? options : (options.enabled ?? true)

@@ -10,13 +10,12 @@ import {
   ActionStatus,
   ActionTargetKind,
   Concurrency,
-  ErrorReason,
   Feedback,
   Idempotency,
   Operation,
-  ServiceErrorKind,
+  ValueType,
 } from "../../core/constants.ts"
-import { ServiceFailure, serviceError } from "../../core/errors.ts"
+import { ServiceFailure } from "../../core/errors.ts"
 import { AppActionRefusedError, unavailableError, type Allowed } from "../../core/refusal.ts"
 import type { AppError } from "../../errors/define-errors.ts"
 import { idempotencyKey } from "../../errors/idempotency.ts"
@@ -76,16 +75,9 @@ async function perform<T, I, R>(
     return { ok: true, result }
   } catch (failure) {
     restoreCache(client, snapshot)
-    if (failure instanceof AppActionRefusedError) {
-      const reason = failure.refusal.reason ?? failure.message
-      return {
-        ok: false,
-        error: { ...serviceError(ServiceErrorKind.forbidden, reason), reason: ErrorReason.forbidden },
-        failure,
-      }
-    }
     const error = layer.errors.classify(failure)
-    return { ok: false, error, failure: failure instanceof ServiceFailure ? failure : new ServiceFailure(error) }
+    const known = failure instanceof ServiceFailure || failure instanceof AppActionRefusedError
+    return { ok: false, error, failure: known ? failure : new ServiceFailure(error) }
   }
 }
 
@@ -106,12 +98,30 @@ export async function runAction<T, I, R>(
   throw outcome.failure
 }
 
-function fingerprint(target: ActionTarget<unknown>, input: unknown) {
+function isPlain(value: unknown) {
+  if (typeof value !== ValueType.object || value === null || Array.isArray(value)) return true
+  const prototype: unknown = Object.getPrototypeOf(value)
+  return prototype === Object.prototype || prototype === null
+}
+
+function fingerprint(target: unknown, input: unknown) {
+  let plain = true
   try {
-    return JSON.stringify([target, input])
+    const print = JSON.stringify([target, input], (_key, value: unknown) => {
+      plain &&= isPlain(value)
+      return value
+    })
+    return plain ? print : undefined
   } catch {
     return undefined
   }
+}
+
+function callPrint<T, I, R>(action: Action<T, I, R>, target: ActionTarget<T>, input: unknown) {
+  const { resource } = action.options
+  const rows = action.rowsOf(target)
+  if (!resource || rows.length === 0) return fingerprint(target, input)
+  return fingerprint([target.kind, rows.map((row) => resource.idKey(resource.idOf(row)))], input)
 }
 
 export type ActionSubmitOptions = {
@@ -125,7 +135,8 @@ export type ActionSubmitOptions = {
 export type ActionState<R> = {
   /**
    * Refuses first what `can` or the session refuses: it rejects with the tagged `AppActionRefusedError` and `error`
-   * holds the refusal for the UI. A second press while a `block` action runs gets the same promise.
+   * holds the refusal for the UI. While a `block` action runs, the same call again gets its promise and another target,
+   * input or session is refused.
    */
   run(input?: unknown, options?: ActionSubmitOptions): Promise<R>
   status: ActionStatus
@@ -145,6 +156,8 @@ export function useErrorText(): (error: AppError) => string {
   return useCallback((error) => errors.text(error, i18n, labels.errors), [errors, i18n, labels.errors])
 }
 
+type InFlight<R> = { promise: Promise<R>; session: Session | undefined; print: string | undefined }
+
 type Run<R> = { status: ActionStatus; result: R | undefined; error: AppError | undefined }
 
 const idle = { status: ActionStatus.idle, result: undefined, error: undefined }
@@ -156,7 +169,7 @@ export function useAction<T, I, R>(source: Action<T, I, R>, target?: ActionTarge
   const client = useQueryClient()
   const errorText = useErrorText()
   const [state, setState] = useState<Run<R>>(idle)
-  const inFlight = useRef<Promise<R> | undefined>(undefined)
+  const inFlight = useRef<InFlight<R> | undefined>(undefined)
   const lastFailed = useRef<{ print: string; key: string } | undefined>(undefined)
   const fixed: ActionTarget<T> = target ?? noTarget
   const allowed = action.check(fixed, { session: layerSession, notAllowed: labels.notAllowed })
@@ -175,15 +188,24 @@ export function useAction<T, I, R>(source: Action<T, I, R>, target?: ActionTarge
 
   const run = useCallback(
     (input?: unknown, options: ActionSubmitOptions = {}): Promise<R> => {
-      if (guarded && inFlight.current) return inFlight.current
       // Workaround: a target passed to `run` is for this action's rows; React hooks can't carry `T` through options.
       const chosen = options.target ? assumeType<ActionTarget<T>>(options.target) : fixed
       const session = options.session ?? layerSession
+      const current = guarded ? inFlight.current : undefined
+      if (current) {
+        const same = current.print !== undefined && current.print === callPrint(action, chosen, input)
+        if (same && current.session === session) return current.promise
+        return Promise.reject(unavailableError(action.id, labels.refusals.alreadyRunning, labels.refusal))
+      }
       const permitted = action.check(chosen, { session, notAllowed: labels.notAllowed })
       if (permitted !== true) {
-        const refusal = { ...serviceError(ServiceErrorKind.forbidden, permitted.reason), reason: ErrorReason.forbidden }
-        setState({ status: ActionStatus.error, result: undefined, error: refusal })
-        return Promise.reject(unavailableError(action.id, permitted.reason, labels.refusal))
+        const refusal = unavailableError(action.id, permitted.reason, labels.refusal)
+        setState({
+          status: ActionStatus.error,
+          result: undefined,
+          error: { ...errors.classify(refusal), message: permitted.reason },
+        })
+        return Promise.reject(refusal)
       }
       const { key, print } = keyFor(chosen, input, options.idempotencyKey)
       setState({ status: ActionStatus.pending, result: undefined, error: undefined })
@@ -200,10 +222,23 @@ export function useAction<T, I, R>(source: Action<T, I, R>, target?: ActionTarge
           throw outcome.failure
         },
       )
-      inFlight.current = running
+      inFlight.current = { promise: running, session, print: callPrint(action, chosen, input) }
       return running
     },
-    [action, approvals, audit, client, errors, fixed, guarded, keyFor, labels.notAllowed, labels.refusal, layerSession],
+    [
+      action,
+      approvals,
+      audit,
+      client,
+      errors,
+      fixed,
+      guarded,
+      keyFor,
+      labels.notAllowed,
+      labels.refusal,
+      labels.refusals.alreadyRunning,
+      layerSession,
+    ],
   )
 
   const reset = useCallback(() => setState(idle), [])

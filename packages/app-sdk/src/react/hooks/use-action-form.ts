@@ -24,7 +24,7 @@ import { isRecord } from "../../core/guards.ts"
 import { useDataLayer } from "../data-layer.tsx"
 import { runAction } from "./use-action.ts"
 
-export type ActionFormOptions<R> = {
+export type UseActionFormOptions<R> = {
   /** An answer that isn't done keeps the form open with its message: a bulk result with failures by default. */
   partial?: (answer: ActionAnswer<R>) => PartialAnswer | undefined
   /** A field's label for `{field}` in a code's message. */
@@ -102,7 +102,7 @@ function bulkPartial<R>(
 export function useActionForm<T, I, R>(
   given: Action<T, I, R>,
   target?: ActionTarget<T>,
-  options: ActionFormOptions<R> = {},
+  options: UseActionFormOptions<R> = {},
 ): ActionFormState<R> {
   const layer = useDataLayer()
   const { errors, i18n, labels } = layer
@@ -162,7 +162,7 @@ export function useActionForm<T, I, R>(
       setShown(blank)
       setPending(true)
       const sent = isRecord(input) ? withoutTransient(fields, input) : input
-      const answer = await runAction(client, action, fixed, sent, { session, errors }).then(
+      const answer = await runAction(client, action, fixed, sent, layer).then(
         (result): ActionAnswer<R> => ({ result }),
         (failure: unknown): ActionAnswer<R> => ({ error: errors.classify(failure) }),
       )
@@ -192,9 +192,9 @@ export function useActionForm<T, I, R>(
       i18n,
       label,
       labels.errors,
+      layer,
       onSuccess,
       resource,
-      session,
       settle,
       values,
       setPending,

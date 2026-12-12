@@ -80,7 +80,7 @@ export const nav = defineNav({
       keys: "n", // "mod+k" is ⌘K on a Mac and Ctrl+K elsewhere; "g o" is a sequence
       label: msg("shortcuts.newOrder"),
       group: msg("shortcuts.orders"),
-      when: () => (exporting ? { allowed: false, reason: "An export is running." } : true),
+      can: () => (exporting ? { allowed: false, reason: "An export is running." } : true),
       run: ({ router }) => router?.navigate(orders.paths.create()),
     },
   ]),

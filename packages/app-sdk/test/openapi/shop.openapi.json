@@ -2,7 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Shop",
-    "version": "2.0.0"
+    "version": "2.0.0",
+    "description": "**Every request is checked again.** The app hides and disables what a person may not do, for their convenience only. The backend decides from the signed-in session, never from what the app showed or sent. A request doesn't say whether an agent made it for the person: where that matters, give the agent credentials of its own.\n\n**Permissions.** An operation's `x-permission` names the use the app asks about and the resource it's about (`update` on `customers`, an action's own `customers.block`), on the record when there is one. Answer 401 when nobody is signed in, and 403 when the person may not, with why in `detail`, worded for them: the app shows it as it is. Answer 404 for a record they may not know exists.\n\n**Tenants.** A request names the tenant it's for. Check that the person belongs to it, and answer 403 when they don't. Read and write only that tenant's records: one of another tenant is a 404, as if it didn't exist. Take the tenant of what's created from the request, never from its body.\n\n**Rows.** What a list leaves out for a person is left out of everything read from it: `count`, the totals of a page, an export, a search, and every aggregate. An `AggregateResult`'s `value`, `count`, `groups` and `series` cover only the rows that person could list, with the same filter and search; a field they may not read can't be aggregated, grouped, sorted or exported either. Answer 403 rather than a figure over rows they can't see.\n\n**Files.** A `GET` with `export` answers 200 with the file only. A failure is a `Problem` with its own status and content type, so the app never saves it as the file.\n\n**Approvals.** A call that needs a person answers 202 with an `AwaitingApproval` and changes nothing. The same call by the same actors, while it waits or runs, answers the same one again. Once it ran, the next identical call gets its result; after a rejection, a refusal with `because: approval-rejected`.\n\nA decision is checked when it arrives, not when the call was made: whoever decides is a person, never an agent, belongs to the approval's tenant, is let by the rule, and isn't the one who asked unless the rule says they may be. `key` is the stored call's, so nobody approves a call other than the one they read. Then, before it runs: whoever asked still has the permission, an agent's grant still covers it, and the records still have the version they had. Refuse with 403 or 409 when one fails, and mark the approval `expired`, so it's asked again. Change the status and start the run in one step: two people approving at once run it once. The call runs with the requester's rights, never with those of whoever approved it.\n\n**The audit log.** An entry from the app is a claim: take its actor, tenant and time from the session and the clock, and record the writes the backend makes itself. Entries are never changed or deleted, and a person lists only those of their tenant."
   },
   "servers": [
     {
@@ -19,6 +20,10 @@
     "/api/customers": {
       "get": {
         "operationId": "customers_list",
+        "x-permission": {
+          "use": "list",
+          "resource": "customers"
+        },
         "summary": "Customers list",
         "tags": [
           "customers"
@@ -244,6 +249,10 @@
       },
       "post": {
         "operationId": "customers_create",
+        "x-permission": {
+          "use": "create",
+          "resource": "customers"
+        },
         "summary": "New customer",
         "tags": [
           "customers"
@@ -313,6 +322,10 @@
       },
       "delete": {
         "operationId": "customers_delete_matching",
+        "x-permission": {
+          "use": "remove",
+          "resource": "customers"
+        },
         "summary": "Remove customer",
         "tags": [
           "customers"
@@ -419,6 +432,10 @@
     "/api/customers/count": {
       "get": {
         "operationId": "customers_count",
+        "x-permission": {
+          "use": "list",
+          "resource": "customers"
+        },
         "summary": "Customers list: how many match",
         "tags": [
           "customers"
@@ -535,6 +552,10 @@
       ],
       "get": {
         "operationId": "customers_get",
+        "x-permission": {
+          "use": "get",
+          "resource": "customers"
+        },
         "summary": "Customer",
         "tags": [
           "customers"
@@ -576,6 +597,10 @@
       },
       "patch": {
         "operationId": "customers_update",
+        "x-permission": {
+          "use": "update",
+          "resource": "customers"
+        },
         "summary": "Edit Customer",
         "tags": [
           "customers"
@@ -667,6 +692,10 @@
       },
       "delete": {
         "operationId": "customers_delete",
+        "x-permission": {
+          "use": "remove",
+          "resource": "customers"
+        },
         "summary": "Remove customer",
         "tags": [
           "customers"
@@ -735,6 +764,10 @@
     "/api/customers/restore": {
       "post": {
         "operationId": "customers_restore",
+        "x-permission": {
+          "use": "restore",
+          "resource": "customers"
+        },
         "summary": "Restore",
         "tags": [
           "customers"
@@ -872,6 +905,10 @@
       ],
       "get": {
         "operationId": "orders_list",
+        "x-permission": {
+          "use": "list",
+          "resource": "orders"
+        },
         "summary": "Orders list",
         "tags": [
           "orders"
@@ -1009,6 +1046,10 @@
       },
       "post": {
         "operationId": "orders_create",
+        "x-permission": {
+          "use": "create",
+          "resource": "orders"
+        },
         "summary": "New order",
         "tags": [
           "orders"
@@ -1074,6 +1115,10 @@
       ],
       "get": {
         "operationId": "orders_get",
+        "x-permission": {
+          "use": "get",
+          "resource": "orders"
+        },
         "summary": "Order",
         "tags": [
           "orders"
@@ -1107,6 +1152,10 @@
       },
       "patch": {
         "operationId": "orders_update",
+        "x-permission": {
+          "use": "update",
+          "resource": "orders"
+        },
         "summary": "Edit Order",
         "tags": [
           "orders"
@@ -1197,6 +1246,10 @@
       },
       "delete": {
         "operationId": "orders_delete",
+        "x-permission": {
+          "use": "remove",
+          "resource": "orders"
+        },
         "summary": "Remove order",
         "tags": [
           "orders"
@@ -1275,6 +1328,10 @@
       ],
       "get": {
         "operationId": "products_list",
+        "x-permission": {
+          "use": "list",
+          "resource": "products"
+        },
         "summary": "Products list",
         "tags": [
           "products"
@@ -1413,6 +1470,10 @@
       },
       "post": {
         "operationId": "products_create",
+        "x-permission": {
+          "use": "create",
+          "resource": "products"
+        },
         "summary": "New product",
         "tags": [
           "products"
@@ -1475,6 +1536,10 @@
       ],
       "get": {
         "operationId": "products_get",
+        "x-permission": {
+          "use": "get",
+          "resource": "products"
+        },
         "summary": "Product",
         "tags": [
           "products"
@@ -1497,6 +1562,10 @@
       },
       "put": {
         "operationId": "products_update",
+        "x-permission": {
+          "use": "update",
+          "resource": "products"
+        },
         "summary": "Edit Product",
         "tags": [
           "products"
@@ -1539,6 +1608,10 @@
       },
       "delete": {
         "operationId": "products_delete",
+        "x-permission": {
+          "use": "remove",
+          "resource": "products"
+        },
         "summary": "Remove product",
         "tags": [
           "products"
@@ -1566,6 +1639,10 @@
     "/api/plans": {
       "get": {
         "operationId": "plans_list",
+        "x-permission": {
+          "use": "list",
+          "resource": "plans"
+        },
         "summary": "Plans list",
         "tags": [
           "plans"
@@ -1693,6 +1770,10 @@
       },
       "post": {
         "operationId": "plans_create",
+        "x-permission": {
+          "use": "create",
+          "resource": "plans"
+        },
         "summary": "New plan",
         "tags": [
           "plans"
@@ -1747,6 +1828,10 @@
       ],
       "get": {
         "operationId": "plans_get",
+        "x-permission": {
+          "use": "get",
+          "resource": "plans"
+        },
         "summary": "Plan",
         "tags": [
           "plans"
@@ -1769,6 +1854,10 @@
       },
       "patch": {
         "operationId": "plans_update",
+        "x-permission": {
+          "use": "update",
+          "resource": "plans"
+        },
         "summary": "Edit Plan",
         "tags": [
           "plans"
@@ -1811,6 +1900,10 @@
       },
       "delete": {
         "operationId": "plans_delete",
+        "x-permission": {
+          "use": "remove",
+          "resource": "plans"
+        },
         "summary": "Remove plan",
         "tags": [
           "plans"
@@ -1852,6 +1945,10 @@
         "tags": [
           "customers"
         ],
+        "x-permission": {
+          "use": "history",
+          "resource": "customers"
+        },
         "responses": {
           "200": {
             "description": "Newest first.",
@@ -2082,6 +2179,10 @@
         "tags": [
           "customers"
         ],
+        "x-permission": {
+          "use": "customers.block",
+          "resource": "customers"
+        },
         "requestBody": {
           "required": true,
           "content": {
@@ -2260,6 +2361,15 @@
         },
         "parameters": [
           {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "required": true,
+            "description": "The tenant the request is for.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "status",
             "in": "query",
             "schema": {
@@ -2275,14 +2385,6 @@
               }
             },
             "explode": true
-          },
-          {
-            "name": "tenant",
-            "in": "query",
-            "description": "Only this tenant's.",
-            "schema": {
-              "type": "string"
-            }
           }
         ]
       }
@@ -2301,7 +2403,7 @@
       "post": {
         "operationId": "approvals_decide",
         "summary": "Approves or rejects a call",
-        "description": "Approving runs the call, once. Only a person decides, never an agent.",
+        "description": "Only a person decides, never an agent, nor whoever asked unless the rule lets them. Approving checks the requester's permission, the records' versions and `key` again, then runs the call once.",
         "tags": [
           "approvals"
         ],
@@ -2317,7 +2419,7 @@
         },
         "responses": {
           "200": {
-            "description": "The approval as decided.",
+            "description": "The approval as decided, with the `outcome` of its run.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2329,7 +2431,18 @@
           "default": {
             "$ref": "#/components/responses/Problem"
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "required": true,
+            "description": "The tenant the request is for.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       }
     },
     "/api/audit": {
@@ -2356,7 +2469,18 @@
           "default": {
             "$ref": "#/components/responses/Problem"
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "required": true,
+            "description": "The tenant the request is for.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       },
       "get": {
         "operationId": "audit_list",
@@ -2414,6 +2538,15 @@
         },
         "parameters": [
           {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "required": true,
+            "description": "The tenant the request is for.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "outcome",
             "in": "query",
             "schema": {
@@ -2449,13 +2582,6 @@
           },
           {
             "name": "resource",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "tenant",
             "in": "query",
             "schema": {
               "type": "string"
@@ -2674,6 +2800,15 @@
         },
         "parameters": [
           {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "required": false,
+            "description": "Only this tenant's, for an inbox kept per tenant.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "archived",
             "in": "query",
             "description": "The archive instead of the inbox.",
@@ -2786,7 +2921,18 @@
           "default": {
             "$ref": "#/components/responses/Problem"
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "required": false,
+            "description": "Only this tenant's, for an inbox kept per tenant.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       }
     },
     "/api/notifications/{id}": {
@@ -2820,7 +2966,18 @@
           "default": {
             "$ref": "#/components/responses/Problem"
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "required": false,
+            "description": "Only this tenant's, for an inbox kept per tenant.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       }
     },
     "/api/notifications/count": {
@@ -2856,7 +3013,18 @@
           "default": {
             "$ref": "#/components/responses/Problem"
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "required": false,
+            "description": "Only this tenant's, for an inbox kept per tenant.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       }
     },
     "/api/notifications/read": {
@@ -2890,7 +3058,18 @@
           "default": {
             "$ref": "#/components/responses/Problem"
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "required": false,
+            "description": "Only this tenant's, for an inbox kept per tenant.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       }
     },
     "/api/notifications/seen": {
@@ -2917,7 +3096,18 @@
           "default": {
             "$ref": "#/components/responses/Problem"
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "required": false,
+            "description": "Only this tenant's, for an inbox kept per tenant.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       }
     },
     "/api/notifications/unread": {
@@ -2944,7 +3134,18 @@
           "default": {
             "$ref": "#/components/responses/Problem"
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "required": false,
+            "description": "Only this tenant's, for an inbox kept per tenant.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       }
     },
     "/api/notifications/archive": {
@@ -2971,7 +3172,18 @@
           "default": {
             "$ref": "#/components/responses/Problem"
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "required": false,
+            "description": "Only this tenant's, for an inbox kept per tenant.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       }
     },
     "/api/notifications/unarchive": {
@@ -2998,7 +3210,18 @@
           "default": {
             "$ref": "#/components/responses/Problem"
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "required": false,
+            "description": "Only this tenant's, for an inbox kept per tenant.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       }
     },
     "/api/notifications/snooze": {
@@ -3032,7 +3255,18 @@
           "default": {
             "$ref": "#/components/responses/Problem"
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "required": false,
+            "description": "Only this tenant's, for an inbox kept per tenant.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       }
     },
     "/api/notifications/stream": {
@@ -3057,7 +3291,18 @@
           "default": {
             "$ref": "#/components/responses/Problem"
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "required": false,
+            "description": "Only this tenant's, for an inbox kept per tenant.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       }
     },
     "/api/tenants": {
@@ -3567,6 +3812,7 @@
       },
       "AggregateResult": {
         "type": "object",
+        "description": "Over only the rows the person could list with the same filter and search.",
         "properties": {
           "value": {
             "type": [
@@ -3620,6 +3866,10 @@
                 "value"
               ]
             }
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "It read only the first rows of a larger set."
           }
         },
         "required": [
@@ -3771,12 +4021,12 @@
             ]
           },
           "requestedAt": {
-            "type": "integer",
-            "description": "Epoch milliseconds."
+            "type": "string",
+            "format": "date-time"
           },
           "expiresAt": {
-            "type": "integer",
-            "description": "Epoch milliseconds."
+            "type": "string",
+            "format": "date-time"
           },
           "decidedBy": {
             "type": "array",
@@ -3785,8 +4035,8 @@
             }
           },
           "decidedAt": {
-            "type": "integer",
-            "description": "Epoch milliseconds."
+            "type": "string",
+            "format": "date-time"
           },
           "note": {
             "type": "string"
@@ -3824,16 +4074,21 @@
           "decision": {
             "type": "string",
             "enum": [
-              "approved",
-              "rejected"
+              "approve",
+              "reject"
             ]
+          },
+          "key": {
+            "type": "string",
+            "description": "The approval's `key` as the person read it; refuse another."
           },
           "note": {
             "type": "string"
           }
         },
         "required": [
-          "decision"
+          "decision",
+          "key"
         ]
       },
       "AuditEntry": {
@@ -3843,8 +4098,8 @@
             "type": "string"
           },
           "at": {
-            "type": "integer",
-            "description": "Epoch milliseconds."
+            "type": "string",
+            "format": "date-time"
           },
           "actors": {
             "type": "array",
@@ -3900,7 +4155,7 @@
       },
       "AwaitingApproval": {
         "type": "object",
-        "description": "A call that didn't run: it waits for a person, or a person rejected it.",
+        "description": "A call that didn't run: it waits for a person, runs since one approved it, or a person rejected it.",
         "properties": {
           "action": {
             "type": "string"
@@ -3944,8 +4199,8 @@
                 ]
               },
               "expiresAt": {
-                "type": "integer",
-                "description": "Epoch milliseconds."
+                "type": "string",
+                "format": "date-time"
               }
             },
             "required": [
@@ -4459,7 +4714,7 @@
     },
     "responses": {
       "Problem": {
-        "description": "It failed. 401: nobody is signed in. 403: refused, with why in `detail`. 404: no such record. 409 or 412: it changed since it was read. 422: `errors` by field. 429: too many requests.",
+        "description": "It failed, and changed nothing. 401: nobody is signed in. 403: refused, with why in `detail`. 404: no such record, or one of another tenant. 409 or 412: it changed since it was read. 422: `errors` by field. 429: too many requests.",
         "content": {
           "application/problem+json": {
             "schema": {

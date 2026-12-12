@@ -147,25 +147,40 @@ describe("defineExport", () => {
 })
 
 describe("an export the backend makes", () => {
-  test("restService links to the list with the view's filter and sort, the format and the columns", async () => {
+  test("restService reads the list's export with the view's filter and sort, the format, the columns and its headers", async () => {
     const { customers } = backoffice({ count: 12 })
-    const fetched = vi.fn<typeof fetch>(() => Promise.resolve(Response.json({ total: 4 })))
+    const fetched = vi.fn<typeof fetch>(() =>
+      Promise.resolve(new Response("email\r\na@b.c", { headers: { "content-type": "text/csv" } })),
+    )
     const service: ResourceService<Customer, number> = restService<Customer, number>("/api/customers", {
       fetch: fetched,
+      headers: () => ({ authorization: "Bearer t" }),
     })
     const bound = defineExport({ ...customers, service }, { formats: [ExportFormat.csv], server: true })
-    const link = await bound.run(
+    const made = await bound.run(
       { filter: { status: CustomerStatus.blocked }, sort: [{ field: "email", direction: "desc" }] },
       { columns: ["email", "name"] },
     )
-    expect(link).toMatchObject({
-      kind: ExportOutcomeKind.link,
-      url: "/api/customers?status=blocked&sort=email%2Cdesc&export=csv&columns=email%2Cname",
-      mediaType: "text/csv;charset=utf-8",
+    if (made.kind !== ExportOutcomeKind.file) throw new Error("Expected the file.")
+    expect(await made.file.text()).toBe("email\r\na@b.c")
+    expect(made.filename).toMatch(/\.csv$/u)
+    const [url, init] = fetched.mock.lastCall!
+    expect(url).toBe("/api/customers?status=blocked&sort=email%2Cdesc&export=csv&columns=email%2Cname")
+    expect(new Headers(init?.headers).get("authorization")).toBe("Bearer t")
+    expect(new Headers(init?.headers).get("accept")).toBe("text/csv;charset=utf-8")
+  })
+
+  test("an error the backend answers rejects with its reason instead of reading as the file", async () => {
+    const { customers } = backoffice({ count: 12 })
+    const refused = { detail: "Only managers export." }
+    const service = restService<Customer, number>("/api/customers", {
+      fetch: () =>
+        Promise.resolve(
+          Response.json(refused, { status: 403, headers: { "content-type": "application/problem+json" } }),
+        ),
     })
-    if (link.kind !== ExportOutcomeKind.link) throw new Error("Expected a link.")
-    expect(link.filename).toMatch(/\.csv$/u)
-    expect(fetched.mock.calls.every(([input]) => !String(input).includes("export="))).toBe(true)
+    const bound = defineExport({ ...customers, service }, { formats: [ExportFormat.csv], server: true })
+    await expect(bound.run({ filter: {}, sort: [] })).rejects.toMatchObject({ error: { kind: "forbidden" } })
   })
 
   test("its stream reads one page at a time", async () => {

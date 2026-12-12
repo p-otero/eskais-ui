@@ -46,6 +46,9 @@ import { refusalIn, type Locale } from "../i18n/locale.ts"
 export type * from "./resource-types.ts"
 export { dependentsOf }
 
+/** The first part of every key this package caches under: signing out or switching tenant drops what it finds. */
+export const queryRoot = "app-sdk"
+
 export const searchKey = "q"
 const writes = new Set<string>([
   ResourceAction.create,
@@ -159,7 +162,7 @@ function createResource<T, Id, F, Key extends string>(
   // Workaround: a filter that crossed a boundary (URL, agent, table) is a record the service validates as its `F`.
   const filterOf = (value: unknown) => assumeType<F & { q?: string | undefined }>(isRecord(value) ? value : {})
   const softDelete = options.softDelete ?? options.service.capabilities.restore === true
-  const queryKey = ["app-sdk", options.key] as const
+  const queryKey = [queryRoot, options.key] as const
   const sources = new WeakMap<Session, PageSourceLike<T, F & { q?: string | undefined }>>()
 
   async function listWith(query: Query<F>, context: RelationContext, paths: readonly string[] = []) {

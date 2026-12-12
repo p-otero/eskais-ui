@@ -53,11 +53,12 @@ export function TaskBoardScreen() {
 ```
 
 - Moving a card is the record's update of `groupBy`: it shows at once, and a failed write puts the card back with a toast.
-- Columns come from `columns`, a workflow's states (`move: orderWorkflow`), or the `values` of the `groupBy` column or field.
+- Columns come from `columns`, a workflow's states (`move: orderWorkflow`), the `values` of the `groupBy` column or field, or the schema's enum, worded by `resources.<key>.values` in the catalogs.
 - Who may move: the resource's `update` (`can` and the permissions) by default, or `move: { requires: Op.plan }`. A viewer sees the board with its handles off; an agent's `move` fails with the reason.
 - Where cards may go: `move: { allowed: { todo: ["doing"], done: [] } }`, or a `defineWorkflow` over the field for transitions with their own rules. A column `allowed` doesn't name goes anywhere.
 - `wipLimits` refuse a card into a full column, with "Doing is at its limit of 3".
-- The resource's filters and search narrow it, kept in the URL like a list's; `view` takes `defineView`'s options (`baseFilter`, `urlPrefix`).
+- The board has the table's toolbar: search, filters and saved views, kept in the URL like a list's. `toolbar={false}` takes it out and `filterUi` chooses how the filters show; `view` takes `defineView`'s options (`baseFilter`, `urlPrefix`).
+- It reads at most `limit` cards (500 by default) and says so when there are more.
 - Your own markup: `useBoard(board)` gives `lists` (each column's cards), `checkMove(row, to)` and `move(row, to)`.
 - Agents get the board's group: `cards` (each column's cards), `move` (a card's id and a column) and `open`.
 - A reorder inside a column isn't saved: a board writes only the column. Sort the cards with the view's sort.
@@ -127,7 +128,7 @@ export function SalesScreen() {
 ```
 
 - `aggregate` is `Aggregate.count`, `sum`, `avg`, `min` or `max`; `field` is what's summed, and a count without one counts rows.
-- `groupBy` draws bars, `timeBucket` (`day`, `week`, `month`, needs `period`) a line, and anything else a stat tile. `layout: [{ metric: "perDay", as: TileKind.line, span: 2 }]` places them.
+- `groupBy` draws bars, `timeBucket` (`day`, `week`, `month`, needs `period`) a line, and anything else a stat tile. `layout: [{ metric: "perDay", kind: TileKind.line, span: 2 }]` places them.
 - `compare: Compare.previousPeriod` shows the change against the same days before; `invert: true` when lower is better. `target` shows the goal.
 - Each tile's title links to its list, filtered like the metric (`metric.url()`).
 - A metric needs the resource's `list` permission: a tile the session can't list isn't there.

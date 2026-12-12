@@ -4,6 +4,7 @@ import { useCallback, useRef, useState, useSyncExternalStore, type ReactNode, ty
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { prefersReducedMotion } from "@/components/ui/use-media-query"
 
 type TabsScrollLabels = {
   /** Names of the pointer-only scroll buttons. They are hidden from screen readers, which reach every tab by arrow keys. */
@@ -25,10 +26,6 @@ function readEdges(element: HTMLElement): Edges {
   const toEnd = offset < max - 1
   const rtl = getComputedStyle(element).direction === "rtl"
   return rtl ? { left: toEnd, right: fromStart } : { left: fromStart, right: toEnd }
-}
-
-function prefersReducedMotion() {
-  return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
 }
 
 function revealTab(list: HTMLElement, tab: HTMLElement, smooth: boolean) {

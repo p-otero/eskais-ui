@@ -5,17 +5,18 @@ import {
   ConflictMode,
   ErrorReason,
   FieldKind,
+  FormLayout,
+  formSchemaOf,
   FormStage,
-  type EditConflict,
   permitted,
+  refusalReason,
   ResourceAction,
   ResourceFormMode,
   ServiceErrorKind,
-  formSchemaOf,
   valueAt,
+  type EditConflict,
   type DraftOptions,
   type FieldDef,
-  FormLayout,
   type Resource,
   type ResourceInputs,
   type SeriesCreated,
@@ -39,7 +40,6 @@ import { ResourceConflictDialog } from "@/components/ui/resource-conflict"
 import { ResourceConflictAlert } from "@/components/ui/resource-conflict-alert"
 import { ResourceFormUploadsContext, useResourceFormUploads } from "@/components/ui/resource-field-controls"
 import { ResourceFields } from "@/components/ui/resource-fields"
-import { reasonOf } from "@/components/ui/resource-kit"
 import { ResourceRecord } from "@/components/ui/resource-record"
 import { useSeriesCreate } from "@/components/ui/resource-recurrence"
 import { toast } from "@/components/ui/toast"
@@ -205,7 +205,7 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
     stage === FormStage.create
       ? (resource.createLabel ?? labels.create(one))
       : labels.editRecord(row === undefined ? one : resource.title(row))
-  const allowed = reasonOf(
+  const allowed = refusalReason(
     resource.check(stage === FormStage.create ? ResourceAction.create : ResourceAction.update, row, {
       session,
       notAllowed: labels.notAllowed,

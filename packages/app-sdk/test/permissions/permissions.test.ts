@@ -77,10 +77,8 @@ const theirs: Order = { id: 2, ownerId: "u9", total: 120, status: "pending" }
 
 describe("definePermissions", () => {
   test("the vocabulary is the app's: requires and check accept only its operations", () => {
-    expectTypeOf(permissions.check).parameter(0).toEqualTypeOf<"read" | "write" | "approve" | "audit">()
-    expectTypeOf<OperationOf<{ permissions: typeof permissions }>>().toEqualTypeOf<
-      "read" | "write" | "approve" | "audit"
-    >()
+    expectTypeOf(permissions.check).parameter(0).toEqualTypeOf<(typeof Op)[keyof typeof Op]>()
+    expectTypeOf<OperationOf<{ permissions: typeof permissions }>>().toEqualTypeOf<(typeof Op)[keyof typeof Op]>()
     expectTypeOf<RegisteredOperation>().toEqualTypeOf<string>()
     expect(permissions.operations).toBe(Op)
     // @ts-expect-error -- "delete" isn't one of the declared operations

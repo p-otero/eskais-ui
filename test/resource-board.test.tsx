@@ -19,7 +19,7 @@ import { act, cleanup, render, screen, waitFor, within } from "@testing-library/
 import userEvent from "@testing-library/user-event"
 import { createAgent } from "@ui-sdk/react/agent"
 import type { ReactNode } from "react"
-import { afterEach, describe, expect, test } from "vitest"
+import { afterEach, describe, expect, test, vi } from "vitest"
 import { z } from "zod"
 
 import { parseActionRefusal } from "@/lib/action-refusal"
@@ -101,6 +101,12 @@ const cardsIn = (column: string) =>
     .queryAllByRole("listitem")
     .map((card) => within(card).getByText(/the/u).textContent)
 
+const grab = (title: string) => {
+  act(() => {
+    screen.getByRole("button", { name: `Move ${title}` }).focus()
+  })
+}
+
 describe("ResourceBoard", () => {
   test("shows a column per value with its cards, their fields and their counts", async () => {
     show()
@@ -116,8 +122,7 @@ describe("ResourceBoard", () => {
     const user = userEvent.setup({ delay: null })
     const { memory } = show()
     await screen.findByText("Write the brief")
-    await user.tab()
-    expect(document.activeElement?.getAttribute("aria-label")).toBe("Move Write the brief")
+    grab("Write the brief")
     await user.keyboard(" {ArrowRight} ")
     await waitFor(() => {
       expect(memory.rows()[0]!.stage).toBe("doing")
@@ -130,7 +135,7 @@ describe("ResourceBoard", () => {
     const user = userEvent.setup({ delay: null })
     show({ failing: true })
     await screen.findByText("Write the brief")
-    await user.tab()
+    grab("Write the brief")
     await user.keyboard(" {ArrowRight} ")
     await waitFor(() => {
       expect(cardsIn("To do")).toEqual(["Write the brief"])
@@ -143,7 +148,7 @@ describe("ResourceBoard", () => {
     const { memory } = show({ wip: 2 })
     await screen.findByText("Write the brief")
     expect(within(screen.getByRole("region", { name: "Tasks board" })).getByText("2/2")).toBeTruthy()
-    await user.tab()
+    grab("Write the brief")
     await user.keyboard(" {ArrowRight} ")
     await waitFor(() => {
       expect(memory.rows()[0]!.stage).toBe("review")
@@ -198,5 +203,40 @@ describe("ResourceBoard", () => {
     const opened = await agent.act({ steps: [{ ref: "Tasks cards", action: "open", args: ["Draw the map"] }] })
     expect(opened.ok, opened.error?.message).toBe(true)
     expect(router.location().pathname).toBe("/tasks/2")
+  })
+
+  test("the search and the filters above it narrow the cards, on the view agents use", async () => {
+    const user = userEvent.setup({ delay: null })
+    show()
+    await screen.findByText("Write the brief")
+    await user.type(screen.getByRole("searchbox", { name: "Search tasks" }), "map{Enter}")
+    await waitFor(() => {
+      expect(cardsIn("To do")).toEqual([])
+    })
+    expect(cardsIn("Doing")).toEqual(["Draw the map"])
+    expect(within(screen.getByRole("region", { name: "To do" })).getByText("No tasks")).toBeTruthy()
+    const filters = agent.snapshot().find((entry) => entry.label === "Tasks filters")
+    const result = await agent.act({ steps: [{ ref: filters!.ref, action: "clearFilters" }] })
+    expect(result.ok).toBe(true)
+    await waitFor(() => {
+      expect(cardsIn("To do")).toEqual(["Write the brief"])
+    })
+  })
+
+  test("a failed load says so and tries again, and a board past its limit says what it shows", async () => {
+    const user = userEvent.setup({ delay: null })
+    const { memory, tasks } = setup()
+    const list = vi.spyOn(memory, "list")
+    list.mockRejectedValue(new ServiceFailure(serviceError(ServiceErrorKind.server, "The board is down.")))
+    render(
+      <Layer session={editor} router={memoryRouter("/tasks")}>
+        <ResourceBoard board={defineBoard(tasks, { groupBy: "stage", limit: 2 })} />
+      </Layer>,
+    )
+    expect(await screen.findByText("Couldn't load tasks")).toBeTruthy()
+    list.mockRestore()
+    await user.click(screen.getByRole("button", { name: "Try again" }))
+    expect(await screen.findByText("Write the brief")).toBeTruthy()
+    expect(screen.getByText("Showing 1–2")).toBeTruthy()
   })
 })

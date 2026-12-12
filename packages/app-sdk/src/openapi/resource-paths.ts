@@ -189,6 +189,7 @@ function scopeOf(context: DocumentContext, resource: AnyResource) {
       ...answer(titles.get, row),
       ...(versions.etag ? { headers: { ETag: { description: "Its version, for `If-Match`.", schema: text } } } : {}),
     },
+    permission: (action: ResourceAction) => ({ "x-permission": { use: action, resource: resource.key } }),
     sentOnce: (action: ResourceAction) =>
       resource.options.idempotency?.[action] === Idempotency.key ? [idempotencyParam] : [],
   }
@@ -210,6 +211,7 @@ function readPaths({
   tenant,
   id,
   name,
+  permission,
   rowAnswer,
 }: Scope) {
   const other = otherAnswers(context)
@@ -217,6 +219,7 @@ function readPaths({
   const answers = options?.aggregate === true ? { anyOf: [whole, ref("AggregateResult")] } : whole
   builder.add(templateOf(paths.list, base), "get", {
     operationId: name("list"),
+    ...permission(ResourceAction.list),
     summary: titles.list,
     tags,
     parameters: [...tenant, ...listParams(resource, wire)],
@@ -235,6 +238,7 @@ function readPaths({
   if (options?.batch !== undefined && options.batch !== false)
     builder.add(paths.getMany ?? base, "get", {
       operationId: name("get_many"),
+      ...permission(ResourceAction.list),
       summary: titles.list,
       tags,
       parameters: [...tenant, idsParam(wire)],
@@ -244,6 +248,7 @@ function readPaths({
     const counted = { oneOf: [integer, object({ count: integer }, ["count"])] }
     builder.add(templateOf(paths.count, base), "get", {
       operationId: name("count"),
+      ...permission(ResourceAction.list),
       summary: `${titles.list}: how many match`,
       tags,
       parameters: [...tenant, ...filterParams(resource, wire)],
@@ -255,6 +260,7 @@ function readPaths({
     "get",
     {
       operationId: name("get"),
+      ...permission(ResourceAction.get),
       summary: titles.get,
       tags,
       parameters: tenant,
@@ -279,6 +285,7 @@ function writePaths({
   tenant,
   id,
   name,
+  permission,
   rowAnswer,
   sentOnce,
 }: Scope) {
@@ -286,6 +293,7 @@ function writePaths({
   const replaces = options?.updateMethod === HttpMethod.put
   builder.add(templateOf(paths.create, base), "post", {
     operationId: name("create"),
+    ...permission(ResourceAction.create),
     summary: titles.create,
     tags,
     parameters: [...tenant, ...sentOnce(ResourceAction.create)],
@@ -298,6 +306,7 @@ function writePaths({
     replaces ? "put" : "patch",
     {
       operationId: name("update"),
+      ...permission(ResourceAction.update),
       summary: titles.update,
       tags,
       parameters: [...tenant, ...versions.headers, ...sentOnce(ResourceAction.update)],
@@ -311,6 +320,7 @@ function writePaths({
     "delete",
     {
       operationId: name("delete"),
+      ...permission(ResourceAction.remove),
       summary: titles.remove,
       tags,
       parameters: [...tenant, ...versions.ifMatch, ...sentOnce(ResourceAction.remove)],
@@ -332,6 +342,7 @@ function bulkPaths({
   tags,
   tenant,
   name,
+  permission,
   sentOnce,
 }: Scope) {
   const other = otherAnswers(context, true)
@@ -344,6 +355,7 @@ function bulkPaths({
   if (byQuery)
     builder.add(isString(paths.remove) ? paths.remove : base, "delete", {
       operationId: name("delete_matching"),
+      ...permission(ResourceAction.remove),
       summary: titles.remove,
       tags,
       parameters: matching,
@@ -352,6 +364,7 @@ function bulkPaths({
   if (options ? options.restore === true : resource.softDelete)
     builder.add(paths.restore ?? `${base.replace(/\/$/u, "")}/restore`, "post", {
       operationId: name("restore"),
+      ...permission(ResourceAction.restore),
       summary: titles.restore,
       tags,
       parameters: [...(byQuery ? matching : tenant), ...sentOnce(ResourceAction.restore)],

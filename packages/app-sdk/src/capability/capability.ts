@@ -3,15 +3,30 @@ import { refusalIn, resolveText, type Locale, type Text, type TextRefusal } from
 import { allows, type PermissionTarget, type RegisteredOperation } from "../permissions/permissions.ts"
 import type { Session } from "../session/session.ts"
 
-export type CapabilityOptions<S> = {
+/** A refusal's reason may be a message; `false` refuses with the capability's `reason`. */
+export type CapabilityRule<S> = (subject: S, session: Session | undefined) => boolean | Refusal | TextRefusal
+
+type CapabilityCommon = {
   id: string
-  /** A refusal's reason may be a message; `false` refuses with `reason`. */
-  requires: (subject: S, session: Session | undefined) => boolean | Refusal | TextRefusal
-  /** For the tooltip and the agent's refusal, when `requires` answers `false`. */
+  /** For the tooltip and the agent's refusal, when `can` answers `false`. */
   reason: Text
-  /** Asked first; its refusal wins over the capability's. */
+}
+
+type CapabilityRuled<S> = CapabilityCommon & {
+  can: CapabilityRule<S>
+  /** Asked of the session first; its refusal wins over the capability's. */
+  requires?: RegisteredOperation
+}
+
+type CapabilityLegacy<S> = CapabilityCommon & {
+  can?: undefined
+  /** @deprecated Use `can`. */
+  requires: CapabilityRule<S>
+  /** @deprecated Use `requires`. */
   permission?: RegisteredOperation
 }
+
+export type CapabilityOptions<S> = CapabilityRuled<S> | CapabilityLegacy<S>
 
 export type CapabilityCheckOptions = {
   session?: Session | undefined
@@ -32,7 +47,7 @@ export type CapabilityState = {
 export type Capability<S> = {
   readonly id: string
   readonly options: CapabilityOptions<S>
-  /** Asks `permission` first: `true`, or the first refusal. */
+  /** Asks `requires` first: `true`, or the first refusal. */
   check(subject: S, options?: CapabilityCheckOptions): Allowed
   state(subject: S, options?: CapabilityCheckOptions): CapabilityState
 }
@@ -48,13 +63,12 @@ export function capabilityState(answer: Allowed): CapabilityState {
 
 /** `defineAction`'s `capabilities` turn the action off with the reason, and an agent's call refuses with it. */
 export function defineCapability<S = void>(options: CapabilityOptions<S>): Capability<S> {
+  const rule = options.can ?? options.requires
+  const operation = options.can ? options.requires : options.permission
   function check(subject: S, given: CapabilityCheckOptions = {}): Allowed {
-    const permitted = allows(given.session, options.permission, given.target, given.notAllowed)
+    const permitted = allows(given.session, operation, given.target, given.notAllowed)
     if (permitted !== true) return permitted
-    return toAllowed(
-      refusalIn(options.requires(subject, given.session), given.locale),
-      resolveText(options.reason, given.locale),
-    )
+    return toAllowed(refusalIn(rule(subject, given.session), given.locale), resolveText(options.reason, given.locale))
   }
   return { id: options.id, options, check, state: (subject, given) => capabilityState(check(subject, given)) }
 }

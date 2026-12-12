@@ -168,9 +168,7 @@ function LogViewer({
               <ScrollAreaViewport
                 // Perf: contain-strict, so rows coming and going every frame lay out only inside the viewport.
                 className="min-h-0 flex-1 overscroll-contain contain-strict"
-                render={(viewport) => (
-                  <Parts.Log {...viewport} aria-label={label ?? labels.log} data-slot="log-viewer-log" />
-                )}
+                render={(viewport) => <Parts.Log {...viewport} aria-label={label ?? labels.log} />}
               >
                 <LogRows
                   api={api}
@@ -204,7 +202,6 @@ function LogViewer({
               <ScrollAreaCorner />
               <div className="pointer-events-none absolute inset-x-0 bottom-group flex justify-center">
                 <Parts.Jump
-                  data-slot="log-viewer-jump"
                   className={cn(
                     buttonVariants({ variant: "secondary", size: "sm" }),
                     "pointer-events-auto rounded-full border border-floating-border font-sans shadow-floating transition duration-micro ease-standard starting:translate-y-1 starting:opacity-0 motion-reduce:starting:translate-y-0",

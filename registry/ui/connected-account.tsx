@@ -19,7 +19,7 @@ import { DescriptionDetails, DescriptionItem, DescriptionList, DescriptionTerm }
 import { namingAndMarkingAttributesOf } from "@/components/ui/input"
 import { StatusPill } from "@/components/ui/status-pill"
 import type { Tone } from "@/lib/tone"
-import { cn } from "@/lib/utils"
+import { cn, hasContent } from "@/lib/utils"
 
 /** The third-party provider the account lives at. */
 type ConnectedAccountProvider = {
@@ -161,10 +161,6 @@ function errorContent(error: unknown, action: ConnectedAccountAction | null, fal
 
 function settle(result: unknown) {
   if (result instanceof Promise) result.then(undefined, ignoreRefusal)
-}
-
-function hasContent(node: ReactNode) {
-  return node !== undefined && node !== null && node !== false
 }
 
 function nativeEventOf(event: Event | { nativeEvent: Event } | undefined) {

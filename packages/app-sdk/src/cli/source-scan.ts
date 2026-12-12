@@ -2,6 +2,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs"
 import { join, relative, resolve } from "node:path"
 
 import { AppProblemCode, ProblemSeverity, type AppProblem } from "../app/check-app.ts"
+import { skippedFolders } from "./i18n-files.ts"
 
 // Spec: the same calls `eskais/data-through-resource` reports, read from the text: `fetch`, `window.fetch`,
 // `globalThis.fetch` or `self.fetch` of "/api…", `${backend}/api…` or a constant holding one, outside route handlers
@@ -15,8 +16,6 @@ const routeHandler = /(?:^|\/)(?:app|pages)\/api\//u
 const escapeHatch = /disable-next-line[^\n]*\beskais\/data-through-resource\b/u
 const sourceFile = /\.(?:[cm]?[jt]sx?)$/u
 const testFile = /\.(?:test|spec)\.[cm]?[jt]sx?$/u
-const skipped = new Set(["node_modules", ".git", "dist", "build", "out", ".next", ".turbo", "coverage", "public"])
-
 const escapeName = (name: string) => name.replaceAll("$", String.raw`\$`)
 
 function lineStarts(source: string) {
@@ -59,7 +58,7 @@ function sources(dirs: readonly string[], cwd: string): string[] {
       return
     }
     for (const entry of readdirSync(path, { withFileTypes: true })) {
-      if (skipped.has(entry.name) || entry.name.startsWith(".")) continue
+      if (skippedFolders.has(entry.name) || entry.name.startsWith(".")) continue
       walk(join(path, entry.name))
     }
   }

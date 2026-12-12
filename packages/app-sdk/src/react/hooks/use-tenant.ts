@@ -6,7 +6,8 @@ import { useCallback, useMemo } from "react"
 import { Operation, ValueType } from "../../core/constants.ts"
 import type { CallContext } from "../../core/contracts.ts"
 import { toServiceError, type ServiceError } from "../../core/errors.ts"
-import { unavailableError, type Allowed } from "../../core/refusal.ts"
+import { refusalReason, unavailableError, type Allowed } from "../../core/refusal.ts"
+import { queryRoot } from "../../resource/resource.ts"
 import { sessionScope, tenantOf, userScope } from "../../session/scope.ts"
 import {
   TenantLocation,
@@ -66,7 +67,7 @@ function go(layer: Layer, tenant: Pick<Tenant, "landing" | "location">, id: stri
 
 // Spec: a read of the previous tenant that is still in flight would answer into its own scope; cancelling it ends it.
 async function stopReads(client: QueryClient) {
-  await client.cancelQueries({ queryKey: ["app-sdk"] })
+  await client.cancelQueries({ queryKey: [queryRoot] })
 }
 
 /**
@@ -115,8 +116,8 @@ export function useTenant<T extends TenantRecord, Values>(tenant: Tenant<T, Valu
     async (input: TenantInput, options: { switch?: boolean } = {}): Promise<T> => {
       const allowed = checkCreate()
       const make = tenant.options.create
-      if (allowed !== true) throw unavailableError("create", allowed.reason)
-      if (!make) throw unavailableError("create", "")
+      if (allowed !== true || !make)
+        throw unavailableError("create", refusalReason(allowed) ?? layer.labels.tenant.noCreate)
       const made = await call(layer, new AbortController().signal, (context) => make(input, context))
       client.setQueryData<readonly T[]>(tenantsKey(tenant, user), (known) => [...(known ?? []), made])
       void client.invalidateQueries({ queryKey: tenantsKey(tenant, user) })
@@ -165,7 +166,7 @@ export function useTenantInvitations<T extends TenantRecord, Values>(
   const { session } = layer
   const activeId = tenantOf(session)
   const invitations = tenant.options.invitations
-  const queryKey = useMemo(() => ["app-sdk", "tenant-invitations", tenant.id, sessionScope(session)], [tenant, session])
+  const queryKey = useMemo(() => [queryRoot, "tenant-invitations", tenant.id, sessionScope(session)], [tenant, session])
   const result = useQuery({
     queryKey,
     queryFn: ({ signal }) =>

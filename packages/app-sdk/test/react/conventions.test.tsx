@@ -137,7 +137,7 @@ describe("hooks take their target and options in one way", () => {
         return true
       },
     })
-    const issue = defineCapability<void>({ id: "invoices.issue", requires: () => true, reason: "No.", permission: "x" })
+    const issue = defineCapability<void>({ id: "invoices.issue", can: () => true, reason: "No.", requires: "x" })
     const { result } = renderHook(() => useCapability(issue, undefined, { target: { resource: "invoices" } }), {
       wrapper: layer(memoryRouter(), session),
     })

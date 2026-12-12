@@ -22,7 +22,7 @@ export {
   Compare,
   defineMetric,
   MetricFormat,
-  metricRowsMax,
+  metricRowsLimit,
   type AnyMetric,
   type Metric,
   type MetricLoadOptions,

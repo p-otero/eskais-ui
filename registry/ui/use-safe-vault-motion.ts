@@ -8,6 +8,7 @@ import {
   resting,
   type SafeVaultMotion,
 } from "@/components/ui/safe-vault-timeline"
+import { prefersReducedMotion } from "@/components/ui/use-media-query"
 
 type SafeVaultStatus = "locked" | "denied" | "unlocked"
 
@@ -25,8 +26,6 @@ const ignore = () => {}
 const pendingOpenMs = 2500
 
 const epochNow = () => performance.timeOrigin + performance.now()
-const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
-
 function createVaultMotion(initial: SafeVaultStatus) {
   let status = initial
   let renderer: SafeVaultRenderer = "pending"
@@ -63,7 +62,7 @@ function createVaultMotion(initial: SafeVaultStatus) {
   }
 
   const unlock = (now: number) => {
-    move(reducedMotion() ? resting("unlocked", now) : motionTowards("unlocking", poseAt(motion, now), now), now)
+    move(prefersReducedMotion() ? resting("unlocked", now) : motionTowards("unlocking", poseAt(motion, now), now), now)
   }
 
   const unlockOnceShown = () => {
@@ -85,7 +84,7 @@ function createVaultMotion(initial: SafeVaultStatus) {
       const from = status
       status = next
       const now = epochNow()
-      const reduce = reducedMotion()
+      const reduce = prefersReducedMotion()
       const current = poseAt(motion, now)
       clearTimeout(pendingTimer)
       if (next === "unlocked") {

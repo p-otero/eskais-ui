@@ -1,10 +1,10 @@
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { join, relative, resolve } from "node:path"
 
+import { ProblemSeverity } from "../app/check-app.ts"
 import { isRecord, isString } from "../core/guards.ts"
 import {
   ProblemCode,
-  Severity,
   type CatalogSet,
   type KeyUse,
   type LocaleCatalog,
@@ -15,7 +15,18 @@ import {
 /** Folders a project keeps its catalogs in, each with one `<code>.json` per language. */
 export const catalogFolders: readonly string[] = ["messages", "locales", "locale", "i18n", "lang", "translations"]
 
-const skipped = new Set(["node_modules", ".git", "dist", "build", "out", ".next", ".turbo", "coverage", "public"])
+/** Folders no source or catalog of the project is in. */
+export const skippedFolders = new Set([
+  "node_modules",
+  ".git",
+  "dist",
+  "build",
+  "out",
+  ".next",
+  ".turbo",
+  "coverage",
+  "public",
+])
 const localeFile = /^([a-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})*)\.json$/u
 const sourceFile = /\.(?:[cm]?[jt]sx?)$/u
 const testFile = /\.(?:test|spec)\.[cm]?[jt]sx?$/u
@@ -36,7 +47,7 @@ export function findCatalogDirs(root: string, depth = 5): string[] {
   const found: string[] = []
   const walk = (dir: string, level: number) => {
     for (const entry of entries(dir)) {
-      if (!entry.isDirectory() || skipped.has(entry.name) || entry.name.startsWith(".")) continue
+      if (!entry.isDirectory() || skippedFolders.has(entry.name) || entry.name.startsWith(".")) continue
       const path = join(dir, entry.name)
       if (catalogFolders.includes(entry.name) && localeFiles(path).length > 0) found.push(path)
       else if (level < depth) walk(path, level + 1)
@@ -78,7 +89,7 @@ export function readCatalogSet(dir: string, cwd: string, problems: Problem[]): C
     const read = readCatalogJson(join(dir, entry.name))
     if (read instanceof Error) {
       problems.push({
-        severity: Severity.error,
+        severity: ProblemSeverity.error,
         code: ProblemCode.invalidCatalog,
         locale: code,
         file,
@@ -88,7 +99,7 @@ export function readCatalogSet(dir: string, cwd: string, problems: Problem[]): C
     }
     for (const key of read.bad)
       problems.push({
-        severity: Severity.error,
+        severity: ProblemSeverity.error,
         code: ProblemCode.invalidCatalog,
         key,
         locale: code,
@@ -132,7 +143,7 @@ export function scanKeys(dirs: readonly string[], cwd: string): KeyUse[] {
       return
     }
     for (const entry of entries(path)) {
-      if (skipped.has(entry.name) || entry.name.startsWith(".")) continue
+      if (skippedFolders.has(entry.name) || entry.name.startsWith(".")) continue
       walk(join(path, entry.name))
     }
   }

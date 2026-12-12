@@ -15,7 +15,6 @@ type ScreenPoint = { x: number; y: number; depth: number }
 
 const eyeHeightM = 1.6
 const pitchRadians = (78 * Math.PI) / 180
-const nearM = 0.3
 const landscapeFieldOfViewRadians = (84 * Math.PI) / 180
 const portraitFieldOfViewRadians = (72 * Math.PI) / 180
 
@@ -67,30 +66,6 @@ function rayThrough(camera: SkyCamera, x: number, y: number): Vec3 {
   return { x: direction.x / length, y: direction.y / length, z: direction.z / length }
 }
 
-function clipNear(polygon: Vec3[]): Vec3[] {
-  const clipped: Vec3[] = []
-  for (let index = 0; index < polygon.length; index++) {
-    const current = polygon[index]!
-    const next = polygon[(index + 1) % polygon.length]!
-    const currentIn = current.z >= nearM
-    if (currentIn) clipped.push(current)
-    if (currentIn !== next.z >= nearM) {
-      const t = (nearM - current.z) / (next.z - current.z)
-      clipped.push({
-        x: current.x + (next.x - current.x) * t,
-        y: current.y + (next.y - current.y) * t,
-        z: nearM,
-      })
-    }
-  }
-  return clipped
-}
-
-/** Projects a world polygon, clipped at the near plane; empty when it's all behind the camera. */
-function projectPolygon(camera: SkyCamera, polygon: Vec3[]): ScreenPoint[] {
-  return clipNear(polygon.map((point) => toCamera(camera, point))).map((local) => projectCamera(camera, local))
-}
-
 function skyDirection(altitude: number, azimuth: number): Vec3 {
   return {
     x: Math.cos(altitude) * Math.sin(azimuth),
@@ -99,5 +74,5 @@ function skyDirection(altitude: number, azimuth: number): Vec3 {
   }
 }
 
-export { cameraFor, projectDirection, projectPolygon, rayThrough, skyDirection, toCamera }
+export { cameraFor, projectDirection, rayThrough, skyDirection, toCamera }
 export type { ScreenPoint, SkyCamera, Vec3 }

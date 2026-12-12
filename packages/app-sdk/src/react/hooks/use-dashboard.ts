@@ -12,7 +12,7 @@ import type { Session } from "../../session/session.ts"
 import type { Errors } from "../../errors/define-errors.ts"
 import { useDataLayer } from "../data-layer.tsx"
 
-export type DashboardRead = {
+export type UseDashboardOptions = {
   /** The end of every period: the time it mounted by default. */
   now?: Date | number
   enabled?: boolean
@@ -54,7 +54,7 @@ export function metricQuery(metric: AnyMetric, now: number, layer: MetricLayer) 
 }
 
 /** Every tile of a dashboard the session may read, each metric loaded and cached on its own. */
-export function useDashboard(source: Dashboard, read: DashboardRead = {}): DashboardState {
+export function useDashboard(source: Dashboard, read: UseDashboardOptions = {}): DashboardState {
   const layer = useDataLayer()
   const dashboard = useMemo(() => source.in(layer.i18n), [source, layer.i18n])
   const [mounted] = useState(() => Date.now())

@@ -27,7 +27,7 @@ export {
   useResourceList,
   useResourceMutations,
   writeRow,
-  type ResourceListOptions,
+  type UseResourceListOptions,
   type ResourceListState,
   type ResourceMutations,
   type ResourceState,
@@ -38,7 +38,7 @@ export { politeInterval, politeRead } from "./polling.ts"
 export {
   resourceOptionsQuery,
   useResourceOptions,
-  type ResourceOptionsRead,
+  type UseResourceOptionsOptions,
   type ResourceOptionsState,
 } from "./hooks/use-resource-options.ts"
 export {
@@ -49,15 +49,15 @@ export {
   type ActionSubmitOptions,
 } from "./hooks/use-action.ts"
 export { useReauthenticate } from "./hooks/use-reauthenticate.ts"
-export { useActionDialog, type ActionDialogOptions, type ActionDialogState } from "./hooks/use-action-dialog.ts"
+export { useActionDialog, type UseActionDialogOptions, type ActionDialogState } from "./hooks/use-action-dialog.ts"
 export {
   useActionForm,
-  type ActionFormOptions,
+  type UseActionFormOptions,
   type ActionFormPartial,
   type ActionFormState,
   type ActionFormSubmit,
 } from "./hooks/use-action-form.ts"
-export { useEditConflict, type EditConflictOptions, type EditConflictState } from "./hooks/use-edit-conflict.ts"
+export { useEditConflict, type UseEditConflictOptions, type EditConflictState } from "./hooks/use-edit-conflict.ts"
 export {
   useBulkAction,
   type UseBulkActionOptions,
@@ -65,52 +65,58 @@ export {
   type BulkSelection,
 } from "./hooks/use-bulk-action.ts"
 export { useView, type ViewHookState } from "./hooks/use-view.ts"
-export { useBoard, type BoardRead, type BoardState } from "./hooks/use-board.ts"
+export { useBoard, type UseBoardOptions, type BoardMoveRun, type BoardState } from "./hooks/use-board.ts"
 export {
   metricQuery,
   useDashboard,
-  type DashboardRead,
+  type UseDashboardOptions,
   type DashboardState,
   type DashboardTileState,
 } from "./hooks/use-dashboard.ts"
-export { useDocumentTitle, useNav, useRoutedNav, type DocumentTitleOptions, type NavState } from "./hooks/use-nav.ts"
+export { useDocumentTitle, useNav, useRoutedNav, type UseDocumentTitleOptions, type NavState } from "./hooks/use-nav.ts"
 export { leaveConfirm, useDraft, type DraftState } from "./hooks/use-draft.ts"
 export { useFlow, type FlowState, type UseFlowOptions } from "./hooks/use-flow.ts"
-export { useCapability, type CapabilityHookOptions } from "./hooks/use-capability.ts"
+export { useCapability, type UseCapabilityOptions } from "./hooks/use-capability.ts"
 export { RichText, type RichTextProps } from "./rich-text.tsx"
 export { useBetterAuthSession, type BetterAuthSessionState } from "./hooks/use-better-auth.ts"
 export { usePermission, usePermissionSession } from "./hooks/use-permissions.ts"
 export { useSharedSessionEnd } from "./hooks/use-shared-session-end.ts"
 export { useDialogHost, useDialogs, type DialogHost } from "./hooks/use-dialogs.ts"
 export { useHeldSource, useNewRows, type NewRowsState } from "./hooks/use-new-rows.ts"
-export { useNewRowsCount, type NewRowsCountOptions, type NewRowsCountState } from "./hooks/use-new-rows-count.ts"
+export { useNewRowsCount, type UseNewRowsCountOptions, type NewRowsCountState } from "./hooks/use-new-rows-count.ts"
 export { applyNewRows, heldRead, markOwnChange, newRowsOf } from "./new-rows.ts"
 export { runAction } from "./hooks/use-action.ts"
-export { useResourceCount, type ResourceCountOptions, type ResourceCountState } from "./hooks/use-resource-count.ts"
-export { useResourceFeed, type ResourceFeedOptions, type ResourceFeedState } from "./hooks/use-resource-feed.ts"
+export { useResourceCount, type UseResourceCountOptions, type ResourceCountState } from "./hooks/use-resource-count.ts"
+export { useResourceFeed, type UseResourceFeedOptions, type ResourceFeedState } from "./hooks/use-resource-feed.ts"
 export { resourceFeedKey, resourceHistoryKey, threadKey } from "./keys.ts"
-export { useThread, type ThreadHookOptions, type ThreadState } from "./hooks/use-thread.ts"
+export { useThread, type UseThreadOptions, type ThreadState } from "./hooks/use-thread.ts"
 export {
   useResourceHistory,
-  type ResourceHistoryOptions,
+  type UseResourceHistoryOptions,
   type ResourceHistoryState,
 } from "./hooks/use-resource-history.ts"
+export { relationContext } from "./relation-context.ts"
 export { changeCachedRows, restoreCache, type CacheSnapshot } from "./optimistic.ts"
 export type { UpdateOptions } from "./hooks/use-resource.ts"
-export { usePollUntil, type PollState, type UsePollOptions } from "./hooks/use-poll-until.ts"
+export { usePollUntil, type PollState, type UsePollUntilOptions } from "./hooks/use-poll-until.ts"
 export { useLease, type LeaseState, type UseLeaseOptions } from "./hooks/use-lease.ts"
 export { useCooldown, useNow } from "./hooks/use-now.ts"
 export { useLive, type LiveState } from "./hooks/use-live.ts"
 export { applyLiveEvents } from "./live-cache.ts"
-export { useJob, useJobs, type JobHandle, type JobsOptions } from "./hooks/use-job.ts"
+export { useJob, useJobs, type JobHandle, type UseJobsOptions } from "./hooks/use-job.ts"
 export {
   useNotifications,
   type NotificationIdsInput,
-  type NotificationsHookOptions,
+  type UseNotificationsOptions,
   type NotificationsState,
 } from "./hooks/use-notifications.ts"
 export { useUpload, type UploadState, type UseUploadOptions } from "./hooks/use-upload.ts"
-export { useIdleHold, useIdleTimeout, type IdleHoldOptions, type IdleTimeoutState } from "./hooks/use-idle-timeout.ts"
+export {
+  useIdleHold,
+  useIdleTimeout,
+  type UseIdleHoldOptions,
+  type IdleTimeoutState,
+} from "./hooks/use-idle-timeout.ts"
 export { SettingsValuesContext, useSettings, type SettingsState } from "./hooks/use-settings.ts"
 export { SettingsHydration, type SettingsHydrationProps } from "./settings-hydration.tsx"
 export {
@@ -121,7 +127,7 @@ export {
   type TenantInvitationsState,
   type TenantState,
 } from "./hooks/use-tenant.ts"
-export { useTenantLocale, type TenantLocaleOptions } from "./hooks/use-tenant-locale.ts"
+export { useTenantLocale, type UseTenantLocaleOptions } from "./hooks/use-tenant-locale.ts"
 export { useAppearance } from "./hooks/use-appearance.ts"
 export {
   useUrlState,
@@ -140,15 +146,33 @@ export {
   type LocaleState,
 } from "./locale.tsx"
 export { useValues, useWorkflow, type WorkflowState } from "./hooks/use-workflow.ts"
-export { useSearch, type SearchHookOptions, type SearchState } from "./hooks/use-search.ts"
-export { useActionPreview, type ActionPreviewState } from "./hooks/use-action-preview.ts"
+export { useSearch, type UseSearchOptions, type SearchState } from "./hooks/use-search.ts"
+export { useActionPreview, type ActionPreviewState, type UseActionPreviewOptions } from "./hooks/use-action-preview.ts"
 export {
   useAgentSession,
   useApprovalDecision,
   useApprovals,
   useAuditLog,
   type ApprovalDecisionState,
-  type ApprovalsOptions,
   type ApprovalsState,
   type AuditLogState,
+  type UseApprovalsOptions,
 } from "./hooks/use-governance.ts"
+export type {
+  ActionDialogOptions,
+  ActionFormOptions,
+  CapabilityHookOptions,
+  DocumentTitleOptions,
+  EditConflictOptions,
+  IdleHoldOptions,
+  JobsOptions,
+  NewRowsCountOptions,
+  NotificationsHookOptions,
+  ResourceCountOptions,
+  ResourceFeedOptions,
+  ResourceHistoryOptions,
+  ResourceListOptions,
+  ResourceOptionsRead,
+  ThreadHookOptions,
+  UsePollOptions,
+} from "./deprecated.ts"

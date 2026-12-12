@@ -115,7 +115,7 @@ describe("defineJob", () => {
     expect(job.checkCancel(run.key)).toEqual({ allowed: false, reason: dataLabelsEn.work.cantCancel })
     await expect(job.cancel(run.key)).rejects.toBeInstanceOf(AppActionRefusedError)
     await expect(job.cancel(run.key)).rejects.toThrow("[unavailable:cancel]")
-    await expect(job.cancel("missing")).rejects.toThrow("there is no run missing")
+    await expect(job.cancel("missing")).rejects.toThrow('no run named "missing"')
     const plain = defineJob({ id: "report", start: () => Promise.resolve("r-1"), status: () => server.status("r-1") })
     const report = await plain.start()
     expect(plain.checkCancel(report.key, { notAllowed: "No" })).toEqual({ allowed: false, reason: "No" })

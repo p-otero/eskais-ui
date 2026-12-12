@@ -233,6 +233,7 @@ function ResourceLines({
   }
 
   const handle: ResourceLinesHandle = {
+    refusal: labels.refusal,
     entries: () =>
       lines.fields.map((_field, index) => {
         const summary = lineSummary(shown, values[index])
@@ -304,7 +305,6 @@ function ResourceLines({
       handle={handle}
       aria-labelledby={labelId}
       aria-describedby={description === undefined ? undefined : descriptionId}
-      data-slot="resource-lines"
       data-layout={layout}
       data-invalid={listMessage === undefined ? undefined : ""}
       className={cn("flex min-w-0 flex-col gap-items sm:col-span-2", className)}

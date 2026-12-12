@@ -97,10 +97,8 @@ async function callService<T, Id, F>(resource: Resource<T, Id, F>, id: Id, filte
   const query = queryOf(filter)
   const all = { kind: TargetKind.query, filter, search: "ana", except: [id], count: 2 } as const
   const ids = { kind: TargetKind.ids, ids: [id] } as const
-  const exported = await service.export?.(query, ExportFormat.csv, { ...context, columns: ["id"] })
-  if (exported && "download" in exported && isString(exported.download))
-    sent.push({ method: "GET", url: exported.download, headers: new Headers(), body: undefined })
   await recordRequests(
+    () => service.export?.(query, ExportFormat.csv, { ...context, columns: ["id"] }),
     () => service.list({ ...query, include: Object.keys(resource.relations) }, context),
     () => service.get(id, context),
     () => service.getMany?.([id], context),
@@ -148,7 +146,7 @@ async function callFeeds() {
 
 const entry: AuditEntry = {
   id: "e1",
-  at: 1,
+  at: "2026-12-12T10:00:00Z",
   actors: [{ kind: "person", id: "ana" }],
   tenant: "acme",
   resource: "customers",
@@ -161,12 +159,12 @@ const entry: AuditEntry = {
 }
 
 async function callGovernance() {
-  const approvals = restApprovals({ url: "/api/approvals" })
-  const audit = restAuditSink({ url: "/api/audit" })
-  const person = { signal: context.signal, session: { can: () => true, user: { id: "ana" } } }
+  const approvals = restApprovals("/api/approvals", { tenant })
+  const audit = restAuditSink("/api/audit", { tenant })
+  const person = { signal: context.signal, session: { user: undefined, ...context.session, can: () => true } }
   await recordRequests(
-    () => approvals.list({ status: [ApprovalStatus.pending], tenant: "acme" }, context),
-    () => approvals.decide("a1", ApprovalDecision.approve, { ...person, note: "Fine" }),
+    () => approvals.list({ status: [ApprovalStatus.pending] }, context),
+    () => approvals.decide("a1", ApprovalDecision.approve, { ...person, key: "k1", note: "Fine" }),
     () => audit.append(entry, context),
     () =>
       audit.list?.(
@@ -175,7 +173,6 @@ async function callGovernance() {
           actor: "agent",
           actorId: "bot",
           resource: "customers",
-          tenant: "acme",
           search: "ana",
           page: 1,
           size: 10,
@@ -197,7 +194,7 @@ const view: SavedView<object> = {
 }
 
 async function callStores() {
-  const views = restViews({ tenant })
+  const views = restViews("/api/views", { tenant })
   const session = backendSession()
   await recordRequests(
     () => views.list("customers", context),
@@ -217,7 +214,7 @@ async function callNotifications() {
     streams.push(url)
     return { addEventListener: () => {}, close: () => {} }
   }
-  const inbox = restNotifications("/api/notifications", { supports, openStream })
+  const inbox = restNotifications("/api/notifications", { supports, openStream, tenant })
   const spring = springNotifications("/api/notifications")
   const filter = { archived: false, read: false, unseen: true, kind: ["mention"] }
   const ids = { ids: ["n1"] }

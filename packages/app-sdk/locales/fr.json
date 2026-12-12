@@ -481,7 +481,30 @@
     "importFormats": "cet import accepte les fichiers {formats}",
     "exportFormats": "cet export accepte les fichiers {formats}",
     "exportTooLarge": "{count} lignes dépassent la limite de {limit} de cet export",
-    "columnFull": "{column} a atteint sa limite de {limit}"
+    "columnFull": "{column} a atteint sa limite de {limit}",
+    "unknown": "il n'y a pas {kind, select, page {de page} navGroup {de groupe} shortcut {de raccourci} metric {de métrique} filter {de filtre} scope {de périmètre} view {de vue} column {de colonne} sortableColumn {de colonne triable} editableColumn {de colonne modifiable} format {de format} relation {de relation} record {ici d'enregistrement} file {de fichier} notification {de notification affichée} jobRun {d'exécution} other {d'élément}} « {name} »",
+    "noSelection": "il n'y a pas de sélection ici",
+    "nothingSelected": "rien n'est sélectionné",
+    "recordLacks": "l'enregistrement n'a pas de {name}",
+    "noExport": "cette liste ne s'exporte pas",
+    "emptyText": "le texte est vide",
+    "stillLoading": "le chargement est en cours ; redemandez dans un instant",
+    "alreadyRunning": "elle est déjà en cours",
+    "firstPage": "les pages commencent à 1",
+    "pageCount": "il y a {count, plural, one {# page} other {# pages}}",
+    "presetView": "« {name} » est une des vues de l'application",
+    "groupFixed": "le groupe « {name} » ne se replie pas",
+    "sessionEnded": "la session est déjà terminée",
+    "uploadSettled": "{name} n'est ni en attente ni en cours d'envoi",
+    "uploadNotFailed": "{name} n'a ni échoué ni été annulé",
+    "jobFixed": "elle ne peut pas être annulée",
+    "jobEnded": "elle est déjà terminée",
+    "jobElsewhere": "elle appartient à une autre organisation",
+    "fieldReadOnly": "le champ est en lecture seule",
+    "recordChanged": "l'enregistrement a changé depuis sa lecture",
+    "noRecordPage": "ces enregistrements n'ont pas leur propre page",
+    "nothingToRetry": "il n'y a rien à réessayer",
+    "choices": "{reason} ; il y a : {choices}"
   },
   "handler": {
     "noPath": "Ce chemin n'existe pas.",
@@ -604,7 +627,12 @@
     "noResults": "Rien ne correspond à « {text} »",
     "searchFailed": "Certains résultats n'ont pas pu être chargés.",
     "tool": "Palette de commandes",
-    "confirmTool": "Commandes à approuver"
+    "confirmTool": "Commandes à approuver",
+    "notOffered": "la palette ne propose rien du nom de « {id} »",
+    "commandRefused": "la commande « {id} » ne peut pas s'exécuter ici",
+    "shortcutRefused": "le raccourci « {id} » ne peut pas s'utiliser ici",
+    "needsApproval": "il lui faut l'approbation d'une personne : lancez-la depuis « {tool} »",
+    "needsNoApproval": "elle n'a pas besoin d'approbation : lancez-la depuis « {tool} »"
   },
   "governance": {
     "agent": "Agent",
@@ -646,6 +674,24 @@
     "searchLog": "Rechercher dans le journal",
     "loadMore": "Charger plus",
     "redacted": "Masqué",
-    "input": "Données"
+    "input": "Données",
+    "running": "une personne l'a approuvée et elle est en cours",
+    "ownRequest": "vous l'avez demandée, une autre personne doit décider",
+    "changed": "l'enregistrement a changé depuis la demande ; il faut la refaire",
+    "altered": "ce n'est plus la demande que vous avez lue",
+    "requesterUnknown": "les droits de la personne qui l'a demandée ne peuvent pas être vérifiés ici",
+    "requesterRefused": "la personne qui l'a demandée n'en a plus le droit : {reason}"
+  },
+  "editCell": "Appuyez sur Entrée ou F2 pour modifier",
+  "board": {
+    "name": "Tableau des {other}",
+    "cards": "Cartes des {other}",
+    "wip": "{count}/{limit}"
+  },
+  "dashboard": {
+    "figures": "Chiffres de {name}",
+    "metrics": "Indicateurs de {name}",
+    "target": "Objectif : {target}",
+    "comparison": "par rapport à la période précédente"
   }
 }

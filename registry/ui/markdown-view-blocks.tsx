@@ -235,9 +235,5 @@ function markdownBlocks(src: string, options: RenderOptions, previous?: Parsed) 
   return { blocks: list, references, parsed: { src, tree, blocks: sources } satisfies Parsed }
 }
 
-function renderMarkdown(src: string, options: RenderOptions): ReactNode[] {
-  return markdownBlocks(src, options).blocks.map((block) => block.render())
-}
-
-export { markdownBlocks, renderMarkdown }
+export { markdownBlocks }
 export type { MarkdownBlock, Parsed }

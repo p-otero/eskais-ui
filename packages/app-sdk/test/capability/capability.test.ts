@@ -23,9 +23,9 @@ const locale = defineLocale("en", {
 
 const sendPrescription = defineCapability<Doctor>({
   id: "prescriptions.send",
-  requires: (doctor) => doctor.verified,
+  can: (doctor) => doctor.verified,
   reason: msg("prescriptions.unverified"),
-  permission: "write",
+  requires: "write",
 })
 
 const row = (verified: boolean) => ({ kind: ActionTargetKind.row, row: { id: 1, verified } }) as const
@@ -73,11 +73,27 @@ describe("defineCapability", () => {
 
   test("an action without a resource asks its capabilities about nothing", () => {
     let open = false
-    const store = defineCapability({ id: "store.open", requires: () => open, reason: "The store is closed." })
+    const store = defineCapability({ id: "store.open", can: () => open, reason: "The store is closed." })
     const sync = defineAction({ id: "store.sync", capabilities: [store], run: () => Promise.resolve() })
     expect(sync.check({ kind: ActionTargetKind.none })).toEqual({ allowed: false, reason: "The store is closed." })
     open = true
     expect(sync.check({ kind: ActionTargetKind.none })).toBe(true)
+  })
+
+  test("the names before `can` and `requires` still gate it", () => {
+    const signable = defineCapability<Doctor>({
+      id: "doctor.sign",
+      requires: (doctor) => doctor.verified,
+      reason: "Not verified.",
+      permission: "write",
+    })
+    const reader = createSession({ user: null, can: () => ({ allowed: false, reason: "Closed." }) })
+    expect(signable.check({ id: 1, verified: true })).toBe(true)
+    expect(signable.check({ id: 1, verified: false })).toEqual({ allowed: false, reason: "Not verified." })
+    expect(signable.check({ id: 1, verified: true }, { session: reader })).toEqual({
+      allowed: false,
+      reason: "Closed.",
+    })
   })
 })
 

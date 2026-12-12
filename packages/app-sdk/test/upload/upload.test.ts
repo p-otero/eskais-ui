@@ -196,7 +196,7 @@ describe("an upload queue", () => {
     expect(queue.retry(id)).toBe(true)
     const again = await queue.idle()
     expect(again.items[0]).toMatchObject({ state: JobState.done, attempts: 2 })
-    expect(queue.remove("nope")).toEqual({ allowed: false, reason: "there's no file nope" })
+    expect(queue.remove("nope")).toEqual({ allowed: false, reason: 'no file named "nope"' })
     expect(queue.remove(id)).toBe(true)
     expect(queue.getSnapshot().items).toEqual([])
   })

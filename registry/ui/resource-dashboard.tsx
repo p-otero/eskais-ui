@@ -1,7 +1,17 @@
 "use client"
 
-import { TileKind, type AnyMetric, type Dashboard, type MetricValue } from "@eskais/app-sdk"
-import { useDashboard, useDataLayer, type DashboardTileState } from "@eskais/app-sdk/react"
+import {
+  refusalReason,
+  RefusalSubject,
+  refuseUnknown,
+  TileKind,
+  unavailableError,
+  type AnyMetric,
+  type Dashboard,
+  type DashboardLabels,
+  type MetricValue,
+} from "@eskais/app-sdk"
+import { useAgentSession, useDashboard, useDataLayer, type DashboardTileState } from "@eskais/app-sdk/react"
 import { createParts } from "@ui-sdk/react/primitive"
 import type { ReactNode } from "react"
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceLine, XAxis, YAxis } from "recharts"
@@ -21,30 +31,6 @@ import { cn } from "@/lib/utils"
 
 const { Root: AgentRoot } = createParts(resourceDashboard, { root: "span" })
 
-type ResourceDashboardLabels = {
-  /** The row of figures: "Sales figures". */
-  stats: (dashboard: string) => string
-  /** The agents' group: "Sales metrics". */
-  agent: (dashboard: string) => string
-  /** Under a value with a target: "Target $5,000". */
-  target: (target: string) => string
-  /** What the change compares with. */
-  comparison: string
-  loading: string
-  refreshing: string
-  retry: string
-}
-
-const resourceDashboardLabels: ResourceDashboardLabels = {
-  stats: (dashboard) => `${dashboard} figures`,
-  agent: (dashboard) => `${dashboard} metrics`,
-  target: (target) => `Target ${target}`,
-  comparison: "vs the period before",
-  loading: "Loading",
-  refreshing: "Refreshing",
-  retry: "Retry",
-}
-
 type ResourceDashboardProps = {
   dashboard: Dashboard
   /** The end of every period; the time it mounted by default. Pass the server's to a server render. */
@@ -53,7 +39,8 @@ type ResourceDashboardProps = {
   label?: string
   /** Columns of chart cards on a wide container. Default 2. */
   columns?: 2 | 3 | 4
-  labels?: Partial<ResourceDashboardLabels>
+  /** Over the catalog's `dashboard` texts. */
+  labels?: Partial<DashboardLabels>
   className?: string
 }
 
@@ -73,7 +60,7 @@ function TileChart({ tile, value, locale }: { tile: DashboardTileState; value: M
   const config = seriesConfig(metric)
   const format = (number: number) => metric.format(number)
   const target = value.target
-  if (tile.as === TileKind.bars) {
+  if (tile.kind === TileKind.bars) {
     const words = metric.resource.columns().find((column: { key: string }) => column.key === metric.options.groupBy)
     const data = (value.groups ?? []).map((group) => ({
       key: words?.options?.find((option: { value: string }) => option.value === group.group)?.label ?? group.group,
@@ -129,11 +116,12 @@ function ResourceDashboard({
 }: ResourceDashboardProps) {
   const state = useDashboard(given, now === undefined ? {} : { now })
   const { dashboard, tiles } = state
-  const { router, localeCode: locale, session, errors, i18n, labels: data } = useDataLayer()
-  const labels = { ...resourceDashboardLabels, ...labelsProp }
+  const { router, localeCode: locale, errors, i18n, labels: data } = useDataLayer()
+  const agentSession = useAgentSession()
+  const labels = { ...data.dashboard, ...labelsProp }
   const name = label ?? dashboard.label ?? dashboard.id
-  const stats = tiles.filter((tile) => tile.as === TileKind.stat)
-  const charts = tiles.filter((tile) => tile.as !== TileKind.stat)
+  const stats = tiles.filter((tile) => tile.kind === TileKind.stat)
+  const charts = tiles.filter((tile) => tile.kind !== TileKind.stat)
   const pathOf = (metric: AnyMetric) => metric.url({ now: state.now })
 
   const title = (metric: AnyMetric): ReactNode =>
@@ -151,32 +139,31 @@ function ResourceDashboard({
       metric.label
     )
 
-  const tileOf = (raw: unknown) => {
+  const tileOf = (action: string, raw: unknown) => {
     const text = typeof raw === "string" ? raw.trim().toLocaleLowerCase() : ""
     const found = tiles.find(
       (tile) => tile.metric.id.toLocaleLowerCase() === text || tile.metric.label.toLocaleLowerCase() === text,
     )
     if (found) return found
-    throw new RangeError(
-      `No metric "${text}". Metrics: ${tiles.map((tile) => tile.metric.label).join(", ") || "none"}.`,
-    )
+    const known = tiles.map((tile) => tile.metric.label)
+    throw unavailableError(action, refuseUnknown(RefusalSubject.metric, text, i18n, known).reason, data.refusal)
   }
 
   const handle: ResourceDashboardHandle = {
     refusal: data.refusal,
     check: (raw) => {
-      const tile = tileOf(raw)
-      const allowed = dashboard.checkMetric(tile.metric.id, { session })
+      const tile = tileOf("value", raw)
+      const allowed = dashboard.checkMetric(tile.metric.id, { session: agentSession })
       if (allowed !== true) return allowed.reason
       if (tile.error) return errors.text(errors.classify(tile.error), i18n, data.errors)
-      return tile.value === undefined ? "it is still loading; ask again in a moment" : undefined
+      return tile.value === undefined ? data.refusals.stillLoading : undefined
     },
     checkOpen: (raw) => {
-      const allowed = dashboard.checkMetric(tileOf(raw).metric.id, { session })
-      return allowed === true ? undefined : allowed.reason
+      const allowed = dashboard.checkMetric(tileOf("open", raw).metric.id, { session: agentSession })
+      return refusalReason(allowed)
     },
     value(raw) {
-      const { metric, value } = tileOf(raw)
+      const { metric, value } = tileOf("value", raw)
       if (value === undefined) return undefined
       return {
         metric: metric.id,
@@ -191,7 +178,7 @@ function ResourceDashboard({
       }
     },
     open: (raw) => {
-      const { metric } = tileOf(raw)
+      const { metric } = tileOf("open", raw)
       if (router) router.navigate(pathOf(metric))
       else window.location.assign(metric.url({ now: state.now }))
     },
@@ -200,13 +187,13 @@ function ResourceDashboard({
 
   return (
     <div data-slot="resource-dashboard" className={cn("flex min-w-0 flex-col", className)}>
-      <AgentRoot handle={handle} aria-label={labels.agent(name)} className="sr-only" />
+      <AgentRoot handle={handle} aria-label={labels.metrics(name)} className="sr-only" />
       <DashboardGrid
         columns={columns}
-        labels={{ loading: labels.loading, refreshing: labels.refreshing, retry: labels.retry }}
+        labels={{ loading: data.loading, refreshing: data.controls.refreshing, retry: data.retry }}
         stats={
           stats.length === 0 ? undefined : (
-            <DashboardStats aria-label={labels.stats(name)} loading={stats.some((tile) => tile.isLoading)}>
+            <DashboardStats aria-label={labels.figures(name)} loading={stats.some((tile) => tile.isLoading)}>
               {stats.map((tile) => {
                 const { metric, value } = tile
                 const change = value?.change
@@ -259,5 +246,5 @@ function ResourceDashboard({
   )
 }
 
-export { ResourceDashboard, resourceDashboardLabels }
-export type { ResourceDashboardLabels, ResourceDashboardProps }
+export { ResourceDashboard }
+export type { ResourceDashboardProps }

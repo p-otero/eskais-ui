@@ -20,6 +20,7 @@ import { Link } from "@/components/ui/link"
 import { isPlainClick } from "@/components/ui/link-primitive"
 import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
 import { Select } from "@/components/ui/select"
+import { prefersReducedMotion } from "@/components/ui/use-media-query"
 import {
   PendingSectionContext,
   useObservedSection,
@@ -86,10 +87,6 @@ function sectionsOf(children: ReactNode): SettingsSectionLink[] {
   return links
 }
 
-function reducedMotion() {
-  return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
-}
-
 function focusTitle(id: string) {
   document
     .getElementById(id)
@@ -100,7 +97,7 @@ function focusTitle(id: string) {
 function goTo(id: string, smooth: boolean, focus: boolean) {
   const section = document.getElementById(id)
   if (!section) return false
-  section.scrollIntoView({ block: "start", behavior: smooth && !reducedMotion() ? "smooth" : "auto" })
+  section.scrollIntoView({ block: "start", behavior: smooth && !prefersReducedMotion() ? "smooth" : "auto" })
   if (focus) focusTitle(id)
   return true
 }
@@ -355,7 +352,7 @@ function SettingsRow({ label, description, field = true, className, children, ..
     )
   }
   return (
-    <Field data-slot="settings-row" data-settings-row="" className={cn(rowClassName, className)} {...props}>
+    <Field data-settings-row="" className={cn(rowClassName, className)} {...props}>
       <div className={rowTextClassName}>
         <FieldLabel>{label}</FieldLabel>
         {description !== undefined && <FieldDescription>{description}</FieldDescription>}

@@ -39,7 +39,6 @@ function CopyForAgent({ route }: { route: string }) {
     <Button
       variant="outline"
       size="sm"
-      data-slot="copy-for-agent"
       className="shrink-0"
       onPointerEnter={() => void loadBrief()}
       onFocus={() => void loadBrief()}

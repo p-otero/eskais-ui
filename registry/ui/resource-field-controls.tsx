@@ -5,7 +5,6 @@ import {
   FieldKind,
   JsonType,
   type AnyResource,
-  type DataLabels,
   type ResolvedField,
   type UploadTracker,
 } from "@eskais/app-sdk"
@@ -20,6 +19,7 @@ import { FileUpload } from "@/components/ui/file-input"
 import { useFormWatch, type FormControlAdapter, type FormFieldState } from "@/components/ui/form"
 import { Label } from "@/components/ui/label"
 import { durationText } from "@/components/ui/resource-cell"
+import { dateLabels } from "@/components/ui/resource-kit"
 import { ResourceUpload } from "@/components/ui/resource-upload"
 import { useFieldOptions } from "@/components/ui/use-field-options"
 import { useUploadDiscard } from "@/components/ui/use-upload-discard"
@@ -289,21 +289,8 @@ function timeControl(readOnly: boolean) {
   return <TimeInput readOnly={readOnly} />
 }
 
-function dateLabels(labels: DataLabels) {
-  const { date, time } = labels.controls
-  return {
-    clear: date.clear,
-    previousMonth: date.previousMonth,
-    nextMonth: date.nextMonth,
-    start: date.start,
-    end: date.end,
-    time,
-  }
-}
-
 export {
   choosesNumbers,
-  dateLabels,
   instantOf,
   isoDurationOf,
   kindControl,

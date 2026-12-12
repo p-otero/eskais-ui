@@ -1,6 +1,5 @@
 import { existsSync } from "node:fs"
 import { relative, resolve } from "node:path"
-import { pathToFileURL } from "node:url"
 import { parseArgs } from "node:util"
 
 import { AppProblemCode, checkApp, ProblemSeverity, type AppProblem } from "../app/check-app.ts"
@@ -8,11 +7,13 @@ import { isApp, type AnyApp } from "../app/define-app.ts"
 import { isRecord } from "../core/guards.ts"
 import type { Problem } from "./i18n-check.ts"
 import { checkProject } from "./i18n.ts"
+import { loadModule } from "./load-module.ts"
 import { rawFetches } from "./source-scan.ts"
+import { counted } from "./words.ts"
 
 export const checkUsage = `app-sdk check [--app <module>] [--export <name>] [--src <dir>]… [--messages <dir>]… [--default <code>] [--strict] [--json]
 
-Checks an app built on App SDK, offline: it imports the module that exports defineApp(…) (--app; by default the first
+Checks an app built on App SDK, offline: it loads, with its path aliases and JSX, the module that exports defineApp(…) (--app; by default the first
 of app.ts, src/app.ts, lib/app.ts, src/lib/app.ts; its \`app\` export, its default one or the first app it exports) and
 reports resources nothing permits, action labels some language lacks, refusals without a reason, nav items for missing
 resources, destructive actions without a confirmation, field labels some language lacks, tenant resources whose
@@ -54,7 +55,7 @@ function appOf(module: unknown, name: string | undefined): AnyApp | undefined {
   return [...preferred, ...Object.values(module)].find(isApp)
 }
 
-/** Imports the app's module: its `app` export, its default one or the first app it exports, or the one named. */
+/** Bundles and imports the app's module: its `app` export, its default one or the first app it exports, or the one named. */
 export async function loadApp(cwd: string, given: string | undefined, name: string | undefined): Promise<Loaded> {
   const path = given === undefined ? candidates.map((file) => resolve(cwd, file)).find(existsSync) : resolve(cwd, given)
   if (path === undefined)
@@ -65,11 +66,11 @@ export async function loadApp(cwd: string, given: string | undefined, name: stri
   const file = relative(cwd, path).replaceAll("\\", "/")
   let module: unknown
   try {
-    module = await import(pathToFileURL(path).href)
+    module = await loadModule(cwd, path)
   } catch (error) {
     return failure(
       `${file} can't be imported: ${error instanceof Error ? error.message : String(error)}`,
-      "Node imports TypeScript without path aliases or JSX: run the check through tsx (npx tsx node_modules/@eskais/app-sdk/dist/cli/cli.js check), or call checkApp(app) in a test",
+      "it runs in Node, without a browser or a server: keep what needs one inside functions, or call checkApp(app) in a test",
       file,
     )
   }
@@ -135,8 +136,6 @@ function line(problem: CheckProblem) {
   ].join("\n")
 }
 
-const count = (value: number, one: string, other: string) => `${String(value)} ${value === 1 ? one : other}`
-
 export async function appCheck(args: readonly string[], cwd: string, log: (line: string) => void): Promise<number> {
   const { values } = parseArgs({
     args: [...args],
@@ -165,7 +164,7 @@ export async function appCheck(args: readonly string[], cwd: string, log: (line:
   else {
     if (report.app !== undefined) log(report.app)
     for (const problem of report.problems) log(line(problem))
-    log(`${count(report.errors, "error", "errors")}, ${count(report.warnings, "warning", "warnings")}`)
+    log(`${counted(report.errors, "error", "errors")}, ${counted(report.warnings, "warning", "warnings")}`)
   }
   return report.ok ? 0 : 1
 }

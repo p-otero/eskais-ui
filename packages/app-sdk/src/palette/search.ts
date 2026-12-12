@@ -75,7 +75,8 @@ export type Search = {
   query(text: string, options?: SearchQueryOptions): Promise<SearchResults>
 }
 
-const plain = (text: string) =>
+/** Without accents or case, as the palette matches. */
+export const foldText = (text: string) =>
   text
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "")
@@ -85,7 +86,7 @@ const plain = (text: string) =>
 const wordStart = /[\s\-_./@]/u
 
 function fieldScore(value: unknown, wanted: string): number {
-  const text = isString(value) ? plain(value) : isNumber(value) ? String(value) : ""
+  const text = isString(value) ? foldText(value) : isNumber(value) ? String(value) : ""
   if (text === "") return 0
   if (text === wanted) return 1
   if (text.startsWith(wanted)) return 0.8
@@ -123,7 +124,7 @@ export function defineSearch(options: SearchOptions): Search {
       },
       { signal, session: given.session },
     )
-    const wanted = plain(text)
+    const wanted = foldText(text)
     const fields = source.fields ?? (resource.titleField === undefined ? [] : [resource.titleField])
     const hits = page.items
       .filter((row) => resource.check(ResourceAction.get, row, { session: given.session }) === true)

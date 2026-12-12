@@ -55,10 +55,10 @@ const guideItems = [
   "resource-audit-log",
   "resource-routes",
   "nav-command",
-  "app-command-palette",
   "app-next-backend",
   "elapsed-seconds",
   "announce-change",
+  "use-media-query",
   "sidebar-rail",
   "sheet-reader",
 ]

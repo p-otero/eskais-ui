@@ -8,16 +8,20 @@ import {
   ResourceAction,
   SelectionMode,
   refreshPolicy,
-  resolveText,
   type ColumnDef,
   type RefreshPolicy,
-  type ResolvedColumn,
   type Resource,
   type View,
-  type Locale,
 } from "@eskais/app-sdk"
-import { useHeldSource, useNewRows, useNewRowsCount, useResourceLayer, useView } from "@eskais/app-sdk/react"
-import { useQueryClient } from "@tanstack/react-query"
+import {
+  useAgentSession,
+  useHeldSource,
+  useNewRows,
+  useNewRowsCount,
+  useResourceLayer,
+  useView,
+} from "@eskais/app-sdk/react"
+import { notifyManager, useQueryClient } from "@tanstack/react-query"
 import { useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
@@ -26,7 +30,7 @@ import { actionOf, type ActionEntry } from "@/components/ui/resource-action-entr
 import { ResourceActionAgent } from "@/components/ui/resource-action-agent"
 import { ResourceAgent } from "@/components/ui/resource-agent"
 import { renderCell } from "@/components/ui/resource-cell"
-import { editableCell, resourceCellLabels, type ResourceCellLabels } from "@/components/ui/resource-cell-edit"
+import { editableCell } from "@/components/ui/resource-cell-edit"
 import {
   chipLabels,
   pageOfLabel,
@@ -67,19 +71,11 @@ function rowActionsCell<T, Id, F>(props: ResourceRowActionsProps<T, Id, F>) {
   return <ResourceRowActions {...props} />
 }
 
-/**
- * A column of the table: `editable: true` edits the cell in place with the field's editor (text, textarea, email,
- * number or currency), through the resource's update op.
- */
-type ResourceTableColumn<T> = ColumnDef<T> & { editable?: boolean }
-
 type ResourceTableProps<T, Id, F> = {
   resource: Resource<T, Id, F>
   view?: View<T, F, Id>
   filter?: Partial<F>
-  columns?: readonly (string | ResourceTableColumn<T>)[]
-  /** The editable cells' screen-reader hint. */
-  cellLabels?: Partial<ResourceCellLabels>
+  columns?: readonly (string | ColumnDef<T>)[]
   /** Each an action, or `{ action, fields, form }` to open its input form with those fields. */
   actions?: readonly ActionEntry[] | false
   selection?: SelectionMode
@@ -135,38 +131,6 @@ function ResourceNewRows({ count, label, onShow }: { count: number; label: strin
   )
 }
 
-function resolveColumns<T, Id, F>(
-  resource: Resource<T, Id, F>,
-  chosen: ResourceTableProps<T, Id, F>["columns"],
-  i18n: Locale | undefined,
-) {
-  const all = resource.columns()
-  if (!chosen) return all
-  return chosen.flatMap((entry): ResolvedColumn<T>[] => {
-    const key = typeof entry === "string" ? entry : entry.key
-    const base = all.find((column) => column.key === key) ?? { key, label: key, kind: "text" as const, hidden: false }
-    if (typeof entry === "string") return [base]
-    return [
-      {
-        ...base,
-        ...(entry.label === undefined ? {} : { label: resolveText(entry.label, i18n) }),
-        ...(entry.as === undefined ? {} : { kind: entry.as }),
-        ...(entry.tones === undefined ? {} : { tones: entry.tones }),
-        ...(entry.cell === undefined ? {} : { cell: entry.cell }),
-        ...(entry.hidden === undefined ? {} : { hidden: entry.hidden }),
-        ...(entry.align === undefined ? {} : { align: entry.align }),
-        ...(entry.link === undefined ? {} : { link: entry.link }),
-        ...(entry.currency === undefined ? {} : { currency: entry.currency }),
-        ...(entry.sortable === true
-          ? { sortField: key }
-          : typeof entry.sortable === "string"
-            ? { sortField: entry.sortable }
-            : {}),
-      },
-    ]
-  })
-}
-
 /**
  * A resource's `ServerDataTable`. Its state lives in a view, in the URL; bulk actions can reach every row that
  * matches. Agents get the records, the list and each action.
@@ -191,11 +155,11 @@ function ResourceTable<T, Id, F>({
   pageSize,
   footer,
   labels: labelOverrides,
-  cellLabels,
   refresh,
   className,
 }: ResourceTableProps<T, Id, F>) {
   const { labels, localeCode: locale, session, router, resource, i18n } = useResourceLayer(resourceProp)
+  const agentSession = useAgentSession()
   const { view } = useView(resource, viewProp, pageSize === undefined ? undefined : { size: pageSize })
   const snapshot = view.getSnapshot()
   const other = resource.label(2)
@@ -209,18 +173,13 @@ function ResourceTable<T, Id, F>({
   const record = useRecordLink(resource)
   const all = useMemo(
     () =>
-      permitted(resolveColumns(resource, chosen, i18n), session, resource).filter(
+      permitted(resource.columns(chosen), session, resource).filter(
         (column) => !(column.relation?.denied === RelationDenied.hide && !canRead(column.relation.target())),
       ),
-    [resource, chosen, canRead, i18n, session],
+    [resource, chosen, canRead, session],
   )
   const visible = snapshot.state.columns ?? all.filter((column) => !column.hidden).map((column) => column.key)
-  const editableKeys = useMemo(
-    () => (chosen ?? []).flatMap((entry) => (typeof entry !== "string" && entry.editable === true ? [entry.key] : [])),
-    [chosen],
-  )
-  const editor = useResourceCellEdit(resource, editableKeys)
-  const cellText = { ...resourceCellLabels, ...cellLabels }
+  const editor = useResourceCellEdit(resource, all)
   const policy = refreshPolicy(resource, refresh)
   const source = useHeldSource(resource, useResourceSource(resource, fixed, visible), policy.newRows)
   const schema = useFilterSchema(resource)
@@ -235,7 +194,12 @@ function ResourceTable<T, Id, F>({
     interval: policy.interval,
   })
   const newRows = held.count + counted.count
-  const subscribeCache = useCallback((listener: () => void) => client.getQueryCache().subscribe(listener), [client])
+  // Workaround: a query added to the cache while another component renders would set this one's state in that render;
+  // `batchCalls` waits for it, as TanStack Query's own hooks do.
+  const subscribeCache = useCallback(
+    (listener: () => void) => client.getQueryCache().subscribe(notifyManager.batchCalls(listener)),
+    [client],
+  )
   const readPage = () => client.getQueryData<PageResult<T>>(key)
   const page = useSyncExternalStore(subscribeCache, readPage, readPage)
   const rows = page?.items ?? noRows
@@ -268,8 +232,8 @@ function ResourceTable<T, Id, F>({
       id: column.key,
       header: column.label,
       cell: (row: T) =>
-        editableCell({ editor, column, row, title: resource.title(row), labels: cellText }, (shown) =>
-          renderCell(shown, row, { labels, locale, now, link, canRead, record }),
+        editableCell({ editor, column, row, title: resource.title(row), hint: labels.editCell }, (links) =>
+          renderCell(column, row, { labels, locale, now, canRead, ...(links ? { link, record } : {}) }),
         ),
       ...(column.sortField === undefined ? {} : { sortField: column.sortField }),
       ...(column.align === Align.end ? { align: "end" as const } : {}),
@@ -302,7 +266,14 @@ function ResourceTable<T, Id, F>({
         view={view}
         pageCount={pageCount}
         sortable={all.flatMap((column) => (column.sortField === undefined ? [] : [column.sortField]))}
-        cells={editor && cellsForAgents(editor, rows, (row) => resource.idKey(resource.idOf(row)), labels.refusal)}
+        cells={
+          editor &&
+          cellsForAgents(editor, rows, (row) => resource.idKey(resource.idOf(row)), {
+            labels,
+            locale: i18n,
+            session: agentSession,
+          })
+        }
       />
       {rowActions.map(actionOf).map((action) => (
         <ResourceActionAgent key={action.id} action={action} resource={resource} selection={bulkTarget} />
@@ -391,4 +362,4 @@ function ResourceTable<T, Id, F>({
 }
 
 export { ResourceTable, SelectionBarVisibility }
-export type { ResourceTableColumn, ResourceTableProps }
+export type { ResourceTableProps }

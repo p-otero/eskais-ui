@@ -43,7 +43,8 @@ type NavLocaleProps = {
  */
 function NavLocale({ label, size = "sm", className }: NavLocaleProps) {
   const { current, available, set } = useLocales()
-  const words = useMemo(() => dataLabelsOf(current).language, [current])
+  const labels = useMemo(() => dataLabelsOf(current), [current])
+  const words = labels.language
   const name = label ?? words.label
   const languages = useMemo(
     () => available.map((locale) => ({ value: locale.code, label: nameInItself(locale.code) })),
@@ -52,6 +53,7 @@ function NavLocale({ label, size = "sm", className }: NavLocaleProps) {
   const find = (language: unknown) => languages.find((entry) => entry.value === language || entry.label === language)
 
   const handle: NavLocaleHandle = {
+    refusal: labels.refusal,
     languages: () => languages,
     refuse(language) {
       if (typeof language !== "string") return "give it a language's code"
@@ -64,7 +66,7 @@ function NavLocale({ label, size = "sm", className }: NavLocaleProps) {
   }
 
   return (
-    <LocaleRoot handle={handle} aria-label={name} data-slot="nav-locale" className={cn("flex", className)}>
+    <LocaleRoot handle={handle} aria-label={name} className={cn("flex", className)}>
       <Select
         items={languages}
         value={current.code}

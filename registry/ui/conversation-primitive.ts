@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from "@/components/ui/use-media-query"
 import { createStickToBottom, definePrimitive } from "@ui-sdk/core"
 
 import { unavailable } from "@/lib/action-refusal"
@@ -16,10 +17,6 @@ type ConversationMessageItem = { value: string; label: string }
 
 const MESSAGE = '[data-slot="conversation-message"]'
 const LOG = '[data-slot="conversation-log"]'
-
-function prefersReducedMotion() {
-  return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
-}
 
 function textOf(element: Element | null) {
   return element?.textContent.replace(/\s+/g, " ").trim() ?? ""

@@ -1,22 +1,23 @@
 "use client"
 
 import {
+  ActionTargetKind,
   includeOf,
+  RelationKind,
   resolveText,
   ResourceAction,
   searchKey,
   sessionScope,
-  warnInDevelopment,
+  type ActionTarget,
   type AnyResource,
   type DataLabels,
-  type Refusal,
+  type ResolvedField,
   type Resource,
-  type RouterAdapter,
   type Session,
   type Text,
   type View,
 } from "@eskais/app-sdk"
-import { resourceDetailKey, resourceSourceKey, useDataLayer } from "@eskais/app-sdk/react"
+import { relationContext, resourceSourceKey, useDataLayer } from "@eskais/app-sdk/react"
 import { useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { useCallback, useMemo, type ComponentType } from "react"
 
@@ -33,19 +34,6 @@ import {
   type SortSpec,
 } from "@/lib/page-source"
 import { Tone, tones } from "@/lib/tone"
-import type { UrlLocation, UrlRouter } from "@/lib/url-router"
-
-function relationContext(client: QueryClient, session: Session | undefined) {
-  const scope = sessionScope(session)
-  return {
-    known: (target: AnyResource, id: string) => client.getQueryData(resourceDetailKey(target, id, scope)),
-    seed: (target: AnyResource, record: unknown) => {
-      client.setQueryData(resourceDetailKey(target, target.idKey(target.idOf(record)), scope), record)
-    },
-    warn: warnInDevelopment,
-    canRead: (target: AnyResource) => target.check(ResourceAction.get, undefined, { session }) === true,
-  }
-}
 
 function sourceOf<T, Id, F>(
   resource: Resource<T, Id, F>,
@@ -96,6 +84,42 @@ function useResourceSource<T, Id, F>(
     () => sourceOf(resource, session, fixedKey, pathsKey === "" ? undefined : { paths: pathsKey.split("|"), client }),
     [resource, session, fixedKey, pathsKey, client],
   )
+}
+
+/** A date control's words from the `DataLayer`'s labels. */
+function dateLabels(labels: DataLabels) {
+  const { date, time } = labels.controls
+  return {
+    clear: date.clear,
+    previousMonth: date.previousMonth,
+    nextMonth: date.nextMonth,
+    start: date.start,
+    end: date.end,
+    time,
+  }
+}
+
+/** The titles of the related records the row embeds under a relation field, by id: what its combobox shows at once. */
+function embeddedTitles<T>(field: ResolvedField<T>, row: T | undefined): Record<string, string> | undefined {
+  const relation = field.relation
+  if (relation === undefined || !isRecord(row)) return undefined
+  const target = relation.target()
+  const titleOf = (record: unknown) => {
+    const title: unknown = isRecord(record) ? target.title(record) : undefined
+    return typeof title === "string" && title !== "" ? title : undefined
+  }
+  const held = row[relation.name]
+  if (relation.kind === RelationKind.belongsTo) {
+    const id = row[relation.key]
+    const title = titleOf(held)
+    return id === undefined || id === null || title === undefined ? undefined : { [target.idKey(id)]: title }
+  }
+  if (relation.kind !== RelationKind.manyToMany || !Array.isArray(held)) return undefined
+  const entries = held.flatMap((record: unknown): [string, string][] => {
+    const title = titleOf(record)
+    return title === undefined ? [] : [[target.idKey(target.idOf(record)), title]]
+  })
+  return entries.length === 0 ? undefined : Object.fromEntries(entries)
 }
 
 function useRelationLink(): RelationLinkMaker | undefined {
@@ -152,26 +176,6 @@ function toneOf(name: string | undefined): Tone {
   return isOneOf(tones, name) ? name : Tone.neutral
 }
 
-function pathOf(to: UrlLocation) {
-  const query = to.params.toString()
-  return `${to.path || "/"}${query === "" ? "" : `?${query}`}`
-}
-
-function toUrlRouter(router: RouterAdapter): UrlRouter {
-  const read = (): UrlLocation => {
-    const location = router.location()
-    return { path: location.pathname, params: new URLSearchParams(location.search) }
-  }
-  return {
-    read,
-    navigate: (to, options) => {
-      router.navigate(pathOf(to), options)
-    },
-    href: (to) => router.href(pathOf(to)),
-    subscribe: (listener) => router.subscribe(listener),
-  }
-}
-
 type ShownRange = {
   from: number
   to: number
@@ -223,10 +227,6 @@ function chipLabels(labels: DataLabels, other: string) {
       operators: filters.operators,
     },
   }
-}
-
-function reasonOf(answer: true | Refusal) {
-  return answer === true ? undefined : answer.reason
 }
 
 type Values = FilterValues<FilterSchema>
@@ -378,20 +378,31 @@ function useResolveText() {
   return useCallback((text: Text | undefined) => resolveText(text, i18n), [i18n])
 }
 
+/** A definition's `icon` that draws here: a component taking a `className`, like lucide's. */
+function isIcon(value: unknown): value is ComponentType<{ className?: string }> {
+  return typeof value === "function" || (isRecord(value) && "$$typeof" in value)
+}
+
 function isScreen<Props>(value: unknown): value is ComponentType<Props> {
   return typeof value === "function"
 }
 
+/** The row of a one-row target: what a row-dependent label is worded for. */
+function targetRow(target: ActionTarget<unknown>): unknown {
+  return target.kind === ActionTargetKind.row ? target.row : undefined
+}
+
 export {
+  dateLabels,
+  embeddedTitles,
   chipLabels,
-  relationContext,
   pageOfLabel,
   rangeLabel,
-  reasonOf,
   recordOwner,
+  isIcon,
   isScreen,
   toneOf,
-  toUrlRouter,
+  targetRow,
   useCanRead,
   useRecordLink,
   useRelationLink,

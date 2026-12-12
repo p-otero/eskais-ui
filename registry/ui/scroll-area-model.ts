@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from "@/components/ui/use-media-query"
 import { assumeType } from "@/lib/narrow"
 type Axis = "x" | "y"
 type Metrics = { position: number; client: number; scroll: number }
@@ -139,9 +140,6 @@ const names = {
 
 const mainAxis = (state: Pick<ScrollAreaModel, "overflowX" | "overflowY">): Axis =>
   state.overflowX && !state.overflowY ? "x" : "y"
-
-const prefersReducedMotion = () =>
-  typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
 
 // Perf: written on the root on every scroll; inherited, they would restyle the whole content each time.
 const frameVariables = /* @__PURE__ */ axes.flatMap((axis) => [

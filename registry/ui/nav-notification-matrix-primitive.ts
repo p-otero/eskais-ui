@@ -1,12 +1,14 @@
 import { definePrimitive } from "@ui-sdk/core"
 
-import { unavailable } from "@/lib/action-refusal"
+import { unavailable, unavailableBecause, type UnavailableWording } from "@/lib/action-refusal"
 
 type NotificationMatrixChoice = { value: string; label: string }
 
 type NotificationMatrixRow = NotificationMatrixChoice & { on: Record<string, boolean> }
 
 type NotificationMatrixHandle = {
+  /** `labels.refusal`: the refusal's sentence in the reader's language. */
+  refusal?: UnavailableWording
   kinds: readonly NotificationMatrixChoice[]
   columns: readonly NotificationMatrixChoice[]
   rows(): NotificationMatrixRow[]
@@ -15,8 +17,6 @@ type NotificationMatrixHandle = {
   locked(): string | undefined
   set(kind: string, column: string, on: boolean): void
 }
-
-const sentence = (why: string) => why.trim().replace(/[.!?…]\s*$/u, "")
 
 const listed = (choices: readonly NotificationMatrixChoice[]) =>
   choices.map((choice) => JSON.stringify(choice.value)).join(", ")
@@ -57,7 +57,7 @@ const notificationMatrixAgent = definePrimitive({
         const checked = on ?? true
         if (handle.isOn(row.value, cell.value) === checked) return true
         const why = handle.locked()
-        if (why !== undefined) return unavailable("setCell", `isn't available: ${sentence(why)}`)
+        if (why !== undefined) return unavailableBecause("setCell", why, handle.refusal)
         handle.set(row.value, cell.value, checked)
         return true
       },
