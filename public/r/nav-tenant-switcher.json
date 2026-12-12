@@ -4,8 +4,8 @@
   "title": "Nav Tenant Switcher",
   "description": "The user's tenants (workspaces, teams, organizations) from an App SDK defineTenant in a menu, the active one checked: choosing one switches the app and drops every cached read of the other tenant before it shows. It sits in a topbar or a Sidebar's header, and in the icon rail shows only the mark. Agents switch by id or name and get why for a tenant the user can't reach.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "@eskais/app-sdk@0.10.0",
     "@tanstack/react-query@5.107.1",
     "lucide-react"

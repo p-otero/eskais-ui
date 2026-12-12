@@ -27,6 +27,11 @@
   "actionNotOffered": "Diese Aktion gilt nicht für diesen Datensatz",
   "forbiddenPage": "Sie haben keinen Zugriff auf diese Seite.",
   "notFoundPage": "Seite nicht gefunden",
+  "refusal": {
+    "unavailable": "{action} ist nicht verfügbar: {reason}.",
+    "refused": "{action} wurde abgelehnt.",
+    "refusedBecause": "{action} wurde abgelehnt: {reason}."
+  },
   "newRows": "{count, plural, one {# neue Zeile anzeigen} other {# neue Zeilen anzeigen}}",
   "confirm": "Bestätigen",
   "ok": "OK",
@@ -131,6 +136,37 @@
     "createdBy": "Erstellt von",
     "updatedAt": "Geändert",
     "updatedBy": "Geändert von"
+  },
+  "fields": {
+    "name": "Name",
+    "title": "Titel",
+    "description": "Beschreibung",
+    "email": "E-Mail",
+    "phone": "Telefon",
+    "address": "Adresse",
+    "city": "Stadt",
+    "country": "Land",
+    "status": "Status",
+    "type": "Typ",
+    "category": "Kategorie",
+    "tags": "Tags",
+    "notes": "Notizen",
+    "owner": "Verantwortlich",
+    "code": "Code",
+    "date": "Datum",
+    "amount": "Betrag",
+    "price": "Preis",
+    "quantity": "Menge",
+    "total": "Gesamt",
+    "currency": "Währung",
+    "createdAt": "Erstellt",
+    "createdBy": "Erstellt von",
+    "updatedAt": "Geändert",
+    "updatedBy": "Geändert von"
+  },
+  "states": {
+    "open": "Offen",
+    "closed": "Geschlossen"
   },
   "yes": "Ja",
   "no": "Nein",
@@ -406,6 +442,18 @@
     "label": "Sprache",
     "unsupported": "Diese App hat keine Übersetzung für {code}.",
     "onServer": "Auf dem Server bestimmt jede Anfrage ihre Sprache; ändern Sie sie im Browser."
+  },
+  "tenant": {
+    "label": "Arbeitsbereich",
+    "current": "Arbeitsbereich: {name}",
+    "create": "Neuer Arbeitsbereich",
+    "loading": "Arbeitsbereiche werden geladen…",
+    "unknown": "kein Arbeitsbereich heißt {name}",
+    "cantSwitch": "Sie können nicht zu {name} wechseln",
+    "cantCreate": "Sie können keinen Arbeitsbereich erstellen",
+    "noCreate": "diese App erstellt keine Arbeitsbereiche",
+    "none": "Kein Arbeitsbereich ist aktiv.",
+    "failed": "Die Arbeitsbereiche konnten nicht geladen werden."
   },
   "refusals": {
     "readOnly": "diese Ressource ist schreibgeschützt",

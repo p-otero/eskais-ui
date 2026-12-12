@@ -152,24 +152,24 @@ For file routes, `npx app-sdk routes --from @/admin/resources --resource custome
 
 ```tsx
 // app.tsx
-import en from "@eskais/app-sdk/locales/en.json";
-import { defineLocale, hashRouter } from "@eskais/app-sdk";
-import { DataLayer } from "@eskais/app-sdk/react";
+import en from "@eskais/app-sdk/locales/en.json"
+import { defineLocale, hashRouter } from "@eskais/app-sdk"
+import { DataLayer } from "@eskais/app-sdk/react"
 
-import { ResourcePage } from "@/components/ui/resource-page";
-import { createDataClient } from "@/components/ui/server-data";
-import { ToastStack } from "@/components/ui/toast";
+import { ResourcePage } from "@/components/ui/resource-page"
+import { createDataClient } from "@/components/ui/server-data"
+import { ToastStack } from "@/components/ui/toast"
 
-import { customers } from "@/admin/resources";
+import { customers } from "@/admin/resources"
 
 const locale = defineLocale("en", {
   base: en,
   messages: {
     resources: { customers: { one: "Customer", other: "Customers" } },
   },
-});
-const client = createDataClient();
-const router = hashRouter();
+})
+const client = createDataClient()
+const router = hashRouter()
 
 export function App() {
   return (
@@ -177,7 +177,7 @@ export function App() {
       <ResourcePage resource={customers} />
       <ToastStack />
     </DataLayer>
-  );
+  )
 }
 ```
 

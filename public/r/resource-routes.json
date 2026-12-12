@@ -4,8 +4,8 @@
   "title": "Resource Routes",
   "description": "TanStack Router routes for App SDK resources with real paths (/customers, /customers/new, /customers/$id, /customers/$id/edit): resourceRoutes for code-based routes, tanstackRoutes as defineNav's route builder for nav.routes(), and resourceRoute.list, create, detail and edit for file-based routes, each with a loader that preloads the record.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "@eskais/app-sdk@0.10.0",
     "@tanstack/react-query@5.107.1",
     "@tanstack/react-router@1.170.46"

@@ -4,8 +4,8 @@
   "title": "Resource Lines",
   "description": "The lines of a record edited in its form and saved with it, like an order's products, quantities and unit costs: add, remove and move lines up or down from the keyboard, a running total in the DataLayer's language, and each line's errors from the schema or the server on its cell. Agents add, remove and move lines through a group of their own, refused with why.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "@eskais/app-sdk@0.10.0",
     "react-hook-form@7.91.0",
     "lucide-react",

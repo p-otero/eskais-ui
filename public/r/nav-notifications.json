@@ -4,8 +4,8 @@
   "title": "Nav Notifications",
   "description": "An in-app notification inbox from App SDK's defineNotifications: a bell with the unseen count, a popover with Inbox and Archived, each notification with its tone, time, unread dot, its kind's actions on the linked record and a menu to read, archive, snooze or mute it, toasts once across tabs, and an optional page with filters and bulk actions. Agents read and act on notifications through a group of their own.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "@eskais/app-sdk@0.10.0",
     "@tanstack/react-query@5.107.1",
     "lucide-react"

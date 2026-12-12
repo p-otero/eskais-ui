@@ -27,6 +27,11 @@
   "actionNotOffered": "Cette action ne s'applique pas à cet enregistrement",
   "forbiddenPage": "Vous n'avez pas accès à cette page.",
   "notFoundPage": "Page introuvable",
+  "refusal": {
+    "unavailable": "{action} n'est pas disponible : {reason}.",
+    "refused": "{action} a été refusé.",
+    "refusedBecause": "{action} a été refusé : {reason}."
+  },
   "newRows": "Afficher {count, plural, one {# nouvelle ligne} other {# nouvelles lignes}}",
   "confirm": "Confirmer",
   "ok": "OK",
@@ -131,6 +136,37 @@
     "createdBy": "Créé par",
     "updatedAt": "Modifié le",
     "updatedBy": "Modifié par"
+  },
+  "fields": {
+    "name": "Nom",
+    "title": "Titre",
+    "description": "Description",
+    "email": "E-mail",
+    "phone": "Téléphone",
+    "address": "Adresse",
+    "city": "Ville",
+    "country": "Pays",
+    "status": "Statut",
+    "type": "Type",
+    "category": "Catégorie",
+    "tags": "Étiquettes",
+    "notes": "Notes",
+    "owner": "Responsable",
+    "code": "Code",
+    "date": "Date",
+    "amount": "Montant",
+    "price": "Prix",
+    "quantity": "Quantité",
+    "total": "Total",
+    "currency": "Devise",
+    "createdAt": "Créé le",
+    "createdBy": "Créé par",
+    "updatedAt": "Modifié le",
+    "updatedBy": "Modifié par"
+  },
+  "states": {
+    "open": "Ouvert",
+    "closed": "Fermé"
   },
   "yes": "Oui",
   "no": "Non",
@@ -406,6 +442,18 @@
     "label": "Langue",
     "unsupported": "Cette application n'a pas de traduction pour {code}.",
     "onServer": "Sur le serveur, chaque requête choisit sa langue ; changez-la dans le navigateur."
+  },
+  "tenant": {
+    "label": "Espace de travail",
+    "current": "Espace de travail : {name}",
+    "create": "Nouvel espace de travail",
+    "loading": "Chargement des espaces de travail…",
+    "unknown": "aucun espace de travail ne s'appelle {name}",
+    "cantSwitch": "vous ne pouvez pas passer à {name}",
+    "cantCreate": "vous ne pouvez pas créer d'espace de travail",
+    "noCreate": "cette application ne crée pas d'espaces de travail",
+    "none": "Aucun espace de travail n'est actif.",
+    "failed": "Les espaces de travail n'ont pas pu être chargés."
   },
   "refusals": {
     "readOnly": "cette ressource est en lecture seule",

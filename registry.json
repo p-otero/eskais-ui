@@ -14179,8 +14179,8 @@
       "description": "The user's tenants (workspaces, teams, organizations) from an App SDK defineTenant in a menu, the active one checked: choosing one switches the app and drops every cached read of the other tenant before it shows. It sits in a topbar or a Sidebar's header, and in the icon rail shows only the mark. Agents switch by id or name and get why for a tenant the user can't reach.",
       "docs": "`const tenants = defineTenant({ location: { kind: TenantLocation.path }, list: ({ session }) => api.myTenants(session), canSwitch: (tenant) => tenant.suspended ? { allowed: false, reason: \"This workspace is suspended.\" } : true })` from `@eskais/app-sdk`, a `DataLayer` whose session carries the active `tenant`, then `<NavTenantSwitcher tenant={tenants} />` in `NavShell`'s `actions`, or `placement={TenantSwitcherPlacement.sidebar}` in a Sidebar's `header`. Its name is the catalog's `tenant.label` and the trigger's `tenant.current(name)` (`label` overrides it). `onCreate` adds a create item, shown only while `checkCreate` allows it: open your form there and call `useTenant(tenants).create({ name }, { switch: true })`. Agents use its group: `switch(\"Globex\")` (an id or a name) and `create(\"New team\")`; a tenant the user doesn't belong to, or one `canSwitch` refuses, fails with why (`switch isn't available: This workspace is suspended.`). The multi-tenancy guide in the App SDK skill covers isolation, Next and services.",
       "dependencies": [
-        "@ui-sdk/core@0.1.0-beta.12",
-        "@ui-sdk/react@0.1.0-beta.12",
+        "@ui-sdk/core@0.1.0-beta.25",
+        "@ui-sdk/react@0.1.0-beta.25",
         "@eskais/app-sdk@0.10.0",
         "@tanstack/react-query@5.107.1",
         "lucide-react"
@@ -14290,7 +14290,7 @@
       "description": "The whole App SDK wiring of a Next.js App Router app against a backend you don't write, in one step: sign-in against the backend's cookie session, the shell with its sidebar and palette, the first list with its record and form pages fetched on the server as the person, and the same-origin /api proxy. You then edit one resource file, admin/resources.ts.",
       "docs": "`npx shadcn@latest add @eskais/app-next-backend` writes 15 files under `src/` (or the project root without one): `admin/` (the resource, session, server backend, nav, providers, screens) and `app/` (`sign-in/page.tsx`, the `(app)` layout, the `[...path]` catch-all page and the `api/[...path]` proxy). Set `BACKEND_URL` (`http://localhost:4010` by default), then edit `admin/resources.ts`: rename `projects` to your first resource, its schema to the backend's record and `/api/projects` to its path; `springService` and `ErrorFormat.spring` for Spring. The session reads `GET /api/session` (`{ user }` or 401), signs in with `POST` and out with `DELETE`; change `account.ts` for another shape. `/` stays your `app/page.tsx`; signing in goes to the first resource's list. Every list renders on the server as the person and hydrates. Each further resource is one `defineResource` in `admin/resources.ts` and its service in `services()`. The eskais-app-sdk skill's `references/nextjs.md` explains each file.",
       "dependencies": [
-        "@eskais/app-sdk@0.9.2",
+        "@eskais/app-sdk@0.10.0",
         "@tanstack/react-query@5.107.1",
         "zod@4.6.7"
       ],

@@ -4,8 +4,8 @@
   "title": "Resource Detail",
   "description": "An App SDK record's page: its title and status, edit, its own actions and delete behind a destructive confirmation, its properties in DescriptionLists by section, tabs, and when it was created and changed; a missing record and a forbidden one get states of their own.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "@eskais/app-sdk@0.10.0",
     "@tanstack/react-query@5.107.1",
     "lucide-react"

@@ -4,8 +4,8 @@
   "title": "Nav Breadcrumb",
   "description": "The breadcrumb to the current page from an App SDK navigation manifest, with a record's name where the path has its id: Customers › Acme S.L. › Edit.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "@eskais/app-sdk@0.10.0",
     "@tanstack/react-query@5.107.1"
   ],

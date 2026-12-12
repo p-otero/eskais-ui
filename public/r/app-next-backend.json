@@ -4,7 +4,7 @@
   "title": "App on Next.js over a Backend",
   "description": "The whole App SDK wiring of a Next.js App Router app against a backend you don't write, in one step: sign-in against the backend's cookie session, the shell with its sidebar and palette, the first list with its record and form pages fetched on the server as the person, and the same-origin /api proxy. You then edit one resource file, admin/resources.ts.",
   "dependencies": [
-    "@eskais/app-sdk@0.9.2",
+    "@eskais/app-sdk@0.10.0",
     "@tanstack/react-query@5.107.1",
     "zod@4.6.7"
   ],
