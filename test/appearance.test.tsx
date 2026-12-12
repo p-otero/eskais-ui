@@ -216,6 +216,28 @@ test("a change turns transitions off on <html> until the next frame, once the ne
   computed.mockRestore()
 })
 
+test("a system scheme change under an explicit choice leaves the page as it is", () => {
+  const frames: FrameRequestCallback[] = []
+  const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => frames.push(callback))
+  const appearance = createAppearance({ colorScheme: "light" })
+  const stop = appearance.connect()
+  const observer = new MutationObserver(() => {})
+  observer.observe(html, { attributes: true })
+  prefersDark(true)
+  expect(observer.takeRecords()).toEqual([])
+  expect(frames).toHaveLength(0)
+  expect(dark()).toBe(false)
+  appearance.colorScheme.set("system")
+  expect(dark()).toBe(true)
+  expect(frames).toHaveLength(1)
+  prefersDark(false)
+  expect(dark()).toBe(false)
+  expect(frames).toHaveLength(2)
+  observer.disconnect()
+  stop()
+  frame.mockRestore()
+})
+
 test("withoutTransitions clears the attribute in the next frame even when the change throws", () => {
   const frames: FrameRequestCallback[] = []
   const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => frames.push(callback))
