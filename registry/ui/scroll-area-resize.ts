@@ -5,14 +5,13 @@ type SharedObserver = { observer: ResizeObserver; listeners: WeakMap<Element, Se
 
 const shared = /* @__PURE__ */ new WeakMap<typeof ResizeObserver, SharedObserver>()
 
-function settle<T>(run: () => T): T | undefined {
+function settle(run: () => void) {
   try {
-    return run()
+    run()
   } catch (error) {
     queueMicrotask(() => {
       throw error
     })
-    return undefined
   }
 }
 
@@ -31,8 +30,10 @@ function createSharedObserver(): SharedObserver {
     // after the one before it wrote: mounting a board of seven ran seven style recalculations of the whole board.
     const writes: (() => void)[] = []
     for (const [listener, batch] of batches) {
-      const write = settle(() => listener(batch))
-      if (write) writes.push(write)
+      settle(() => {
+        const write = listener(batch)
+        if (write) writes.push(write)
+      })
     }
     for (const write of writes) settle(write)
   })

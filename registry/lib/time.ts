@@ -51,7 +51,6 @@ function toISO(value: Instant) {
 // card. Formatters are kept per locale and options; one in the runtime's own time zone isn't, since that can change.
 const relativeFormats = new Map<string, Intl.RelativeTimeFormat>()
 const dateFormats = new Map<string, Intl.DateTimeFormat>()
-const zones = new Map<string, string>()
 
 function cached<T>(cache: Map<string, T>, key: string, make: () => T): T {
   let value = cache.get(key)
@@ -63,13 +62,8 @@ function cached<T>(cache: Map<string, T>, key: string, make: () => T): T {
 }
 
 function dateFormat(locale: string | undefined, options: Intl.DateTimeFormatOptions) {
-  const { timeZone } = options
-  if (!timeZone) return new Intl.DateTimeFormat(locale, options)
-  return cached(
-    dateFormats,
-    `${locale ?? ""}|${JSON.stringify(options)}`,
-    () => new Intl.DateTimeFormat(locale, options),
-  )
+  const make = () => new Intl.DateTimeFormat(locale, options)
+  return options.timeZone ? cached(dateFormats, `${locale ?? ""}|${JSON.stringify(options)}`, make) : make()
 }
 
 function formatRelative(value: Instant, options: FormatRelativeOptions = {}) {
@@ -89,7 +83,7 @@ function formatRelative(value: Instant, options: FormatRelativeOptions = {}) {
 }
 
 function resolvedTimeZone(timeZone: string) {
-  return cached(zones, timeZone, () => new Intl.DateTimeFormat(undefined, { timeZone }).resolvedOptions().timeZone)
+  return dateFormat(undefined, { timeZone }).resolvedOptions().timeZone
 }
 
 const january = new Date(Date.UTC(2026, 0, 1))

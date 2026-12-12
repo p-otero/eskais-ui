@@ -10,21 +10,18 @@ const langListeners = new Set<() => void>()
 let langObserver: MutationObserver | undefined
 
 // Perf: one observer for every component that follows the page's language, not one each: a board of 200 cards
-// created about 300 of them on mount.
+// created about 300 of them on mount. It stays once made, idle without listeners.
 function subscribe(notify: () => void) {
-  if (typeof MutationObserver === "undefined" || typeof document === "undefined") return () => {}
-  langListeners.add(notify)
+  if (typeof MutationObserver === "undefined") return () => {}
   if (!langObserver) {
     langObserver = new MutationObserver(() => {
       for (const listener of langListeners) listener()
     })
-    langObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] })
+    langObserver.observe(document.documentElement, { attributeFilter: ["lang"] })
   }
+  langListeners.add(notify)
   return () => {
     langListeners.delete(notify)
-    if (langListeners.size > 0) return
-    langObserver?.disconnect()
-    langObserver = undefined
   }
 }
 
