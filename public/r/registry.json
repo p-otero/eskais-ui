@@ -12128,6 +12128,11 @@
           "target": "~/.agents/skills/eskais-app-sdk/references/nextjs.md"
         },
         {
+          "path": "packages/app-sdk/skills/eskais-app-sdk/references/multi-tenancy.md",
+          "type": "registry:file",
+          "target": "~/.agents/skills/eskais-app-sdk/references/multi-tenancy.md"
+        },
+        {
           "path": "packages/app-sdk/skills/eskais-app-sdk/references/notifications.md",
           "type": "registry:file",
           "target": "~/.agents/skills/eskais-app-sdk/references/notifications.md"
@@ -13435,6 +13440,39 @@
         },
         {
           "path": "registry/ui/nav-locale.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "nav-tenant-switcher",
+      "type": "registry:ui",
+      "title": "Nav Tenant Switcher",
+      "description": "The user's tenants (workspaces, teams, organizations) from an App SDK defineTenant in a menu, the active one checked: choosing one switches the app and drops every cached read of the other tenant before it shows. It sits in a topbar or a Sidebar's header, and in the icon rail shows only the mark. Agents switch by id or name and get why for a tenant the user can't reach.",
+      "docs": "`const tenants = defineTenant({ location: { kind: TenantLocation.path }, list: ({ session }) => api.myTenants(session), canSwitch: (tenant) => tenant.suspended ? { allowed: false, reason: \"This workspace is suspended.\" } : true })` from `@eskais/app-sdk`, a `DataLayer` whose session carries the active `tenant`, then `<NavTenantSwitcher tenant={tenants} />` in `NavShell`'s `actions`, or `placement={TenantSwitcherPlacement.sidebar}` in a Sidebar's `header`. Its name is the catalog's `tenant.label` and the trigger's `tenant.current(name)` (`label` overrides it). `onCreate` adds a create item, shown only while `checkCreate` allows it: open your form there and call `useTenant(tenants).create({ name }, { switch: true })`. Agents use its group: `switch(\"Globex\")` (an id or a name) and `create(\"New team\")`; a tenant the user doesn't belong to, or one `canSwitch` refuses, fails with why (`switch isn't available: This workspace is suspended.`). The multi-tenancy guide in the App SDK skill covers isolation, Next and services.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.12",
+        "@ui-sdk/react@0.1.0-beta.12",
+        "@eskais/app-sdk@0.10.0",
+        "@tanstack/react-query@5.107.1",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "@eskais/utils",
+        "@eskais/theme",
+        "@eskais/action-refusal",
+        "@eskais/avatar",
+        "@eskais/dropdown-menu",
+        "@eskais/sidebar-rail",
+        "@eskais/eskais-app-sdk-skill"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/nav-tenant-switcher-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/nav-tenant-switcher.tsx",
           "type": "registry:ui"
         }
       ]

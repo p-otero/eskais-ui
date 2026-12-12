@@ -25,7 +25,7 @@ import { warnInDevelopment } from "../../navigation/shortcuts.ts"
 import { sessionScope, type SessionScope } from "../../session/scope.ts"
 import type { View, ViewState } from "../../view/view.ts"
 import { useDataLayer } from "../data-layer.tsx"
-import { resourceDetailKey, resourceDetailWithKey, resourcePageKey, resourceRecordKey } from "../keys.ts"
+import { isStaleScope, resourceDetailKey, resourceDetailWithKey, resourcePageKey, resourceRecordKey } from "../keys.ts"
 import { heldRead, markOwnChange } from "../new-rows.ts"
 import { changeCachedRows, restoreCache } from "../optimistic.ts"
 import { politeInterval, politeRead } from "../polling.ts"
@@ -269,8 +269,19 @@ export function writeRow<T, Id, F>(
   client: QueryClient,
   resource: Resource<T, Id, F>,
   row: T,
-  { own = true, scope }: { own?: boolean; scope?: SessionScope | undefined } = {},
+  {
+    own = true,
+    scope,
+    from = scope,
+  }: {
+    own?: boolean
+    /** Also caches the row as this scope's copy of its record. */
+    scope?: SessionScope | undefined
+    /** The scope the row was read in (`scope` by default): dropped once the `DataLayer` reads in another. */
+    from?: SessionScope | undefined
+  } = {},
 ) {
+  if (from !== undefined && isStaleScope(client, from)) return
   const id = resource.idKey(resource.idOf(row))
   if (own) markOwnChange(client, resource.key)
   const merged = (old: unknown) => (isRecord(old) && isRecord(row) ? { ...old, ...row } : row)

@@ -99,6 +99,22 @@ export function resourceSourceKey(
   return include.length === 0 ? [...base, scope] : [...base, "with", include.toSorted().join(","), scope]
 }
 
+const activeScopes = new WeakMap<object, SessionScope>()
+
+/** The `DataLayer` records the scope its session reads in, once its children use it. */
+export function setActiveScope(client: object, scope: SessionScope): void {
+  activeScopes.set(client, scope)
+}
+
+/**
+ * Whether `scope` is no longer the one the client's `DataLayer` reads in: a write that comes back from a request the
+ * previous user or tenant started is dropped rather than shown in this one.
+ */
+export function isStaleScope(client: object, scope: SessionScope): boolean {
+  const active = activeScopes.get(client)
+  return active !== undefined && (active[0] !== scope[0] || active[1] !== scope[1])
+}
+
 /** Whether a query key belongs to the session `scope`: it holds that scope as one of its parts. */
 export function inSessionScope(key: readonly unknown[], scope: SessionScope): boolean {
   return key.some(

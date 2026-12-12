@@ -443,6 +443,18 @@
     "unsupported": "Esta aplicación no tiene traducción para {code}.",
     "onServer": "En el servidor, cada petición decide su idioma; cámbialo en el navegador."
   },
+  "tenant": {
+    "label": "Espacio de trabajo",
+    "current": "Espacio de trabajo: {name}",
+    "create": "Nuevo espacio de trabajo",
+    "loading": "Cargando espacios de trabajo…",
+    "unknown": "ningún espacio de trabajo se llama {name}",
+    "cantSwitch": "no puedes cambiar a {name}",
+    "cantCreate": "no puedes crear un espacio de trabajo",
+    "noCreate": "esta aplicación no crea espacios de trabajo",
+    "none": "No hay ningún espacio de trabajo activo.",
+    "failed": "No se pudieron cargar los espacios de trabajo."
+  },
   "refusals": {
     "readOnly": "este recurso es de solo lectura",
     "noSoftDelete": "este recurso no guarda lo eliminado para restaurarlo",

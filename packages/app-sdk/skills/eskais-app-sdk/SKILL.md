@@ -232,6 +232,7 @@ export function App() {
 | Texts, languages, dates and money                                       | `defineLocale`, `msg`, `useFormat`, `plainDate`, `fromNextIntl`         |                                                        | `references/i18n-and-formatting.md`   |
 | The app's languages, a switcher, words without a `DataLayer`            | `defineLocales`, `LocaleProvider`, `useText`, `nextLocale`, `NavLocale` |                                                        | `references/i18n-and-formatting.md`   |
 | Next.js pages, handlers, server sessions                                | `navPage`, `resourcePage`, `resourceHandler`, `nextPermissionSession`   |                                                        | `references/nextjs.md`                |
+| Workspaces or organizations: switch, isolate, per-tenant roles          | `defineTenant`, `useTenant`, `betterAuthTenants`, `claimTenants`        | `NavTenantSwitcher`, `InvitationPanel`                 | `references/multi-tenancy.md`         |
 | Test what an agent may and may not do (Vitest, Playwright)              | `expectAgentAllowed`, `expectAgentRefused`, `expectAgentNeedsApproval`  | every block's agent actions                            | `references/testing.md`               |
 
 ## A real backend
@@ -328,3 +329,5 @@ Read the backend's contract first (its error bodies, how it pages and sorts, how
 | `references/session-and-app-state.md` | backend-owned sessions, signing out, the idle timeout, settings, appearance, stores, dialogs                                           |
 | `references/i18n-and-formatting.md`   | catalogs, `defineLocales` and the app's language, `msg`, next-intl and i18next, `LocaleProvider`, time zones, `useFormat`              |
 | `references/nextjs.md`                | App Router: the shared definitions, handlers, the catch-all page, providers, and an external backend with a cookie session, end to end |
+| `references/multi-tenancy.md`         | tenants: `defineTenant`, where the tenant lives and how services send it, the switcher, invitations, Next, isolation, agents           |
+| `references/testing.md`               | agent permission tests in Vitest and Playwright: `expectAgentAllowed`, `expectAgentRefused`, `expectAgentNeedsApproval`                |

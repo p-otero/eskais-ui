@@ -43,6 +43,7 @@ import {
   notificationMatrixAgent,
   type NotificationMatrixHandle,
 } from "@/components/ui/nav-notification-matrix-primitive"
+import { navTenantSwitcher, type NavTenantSwitcherHandle } from "@/components/ui/nav-tenant-switcher-primitive"
 import { pairingCode } from "@/components/ui/pairing-code-primitive"
 import { prismPicker } from "@/components/ui/prism-picker-primitive"
 import { safeDial } from "@/components/ui/safe-dial-primitive"
@@ -1268,4 +1269,24 @@ test("App SDK list, draft and navigation: an unknown filter, a missing draft and
   )
   await failsWith("Pages", "navigate", "navigate isn't available: Admins only.", ["settings"])
   expect(navigate).toHaveBeenCalledWith("settings")
+})
+
+test("nav tenant switcher: a tenant the user can't reach, or creating where the app doesn't allow it, fails the step", async () => {
+  const switched = vi.fn()
+  const handle: NavTenantSwitcherHandle = {
+    tenants: () => [
+      { value: "acme", label: "Acme", active: true },
+      { value: "initech", label: "Initech", active: false },
+    ],
+    refuse: (tenant) => (tenant === "acme" ? undefined : "you can't switch to Initech."),
+    switch: switched,
+    refuseCreate: () => "this app doesn't create workspaces",
+    create: vi.fn(),
+  }
+  mounted(mount(navTenantSwitcher, { handle, active: "acme" }, `<root aria-label="Workspace"></root>`))
+  await failsWith("Workspace", "switch", "switch isn't available: you can't switch to Initech", ["Initech"])
+  await failsWith("Workspace", "create", "create isn't available: this app doesn't create workspaces", ["Hooli"])
+  expect(switched).not.toHaveBeenCalled()
+  const already = await agent.act({ steps: [{ ref: "Workspace", action: "switch", args: ["acme"] }] })
+  expect(already.ok, already.error?.message).toBe(true)
 })
