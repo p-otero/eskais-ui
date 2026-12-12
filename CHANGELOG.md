@@ -14,7 +14,7 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 
 ### Changed
 
-- `dialog`, `drawer`, `confirm-dialog`, `pill-dialog`: focus goes back to the opener after a React `autoFocus` field inside took it through UI SDK alone, which handles it since beta.25 (`node tooling/overlay-check.mjs` checks it; it failed without our markers up to beta.12). The two empty components that recorded the opener before and after the content's children are gone.
+- `dialog`, `drawer`, `confirm-dialog`, `pill-dialog`: focus goes back to the opener after a React `autoFocus` field inside took it through UI SDK alone, which handles it in beta.25 (`node tooling/overlay-check.mjs` checks it; it failed without our markers up to beta.12). The two empty components that recorded the opener before and after the content's children are gone.
 
 ## 0.2.37 (2026-12-12)
 

@@ -70,14 +70,23 @@ await withShowcaseDemo(async (page) => {
   const unmounted = await focusedName(page)
   check("a dialog unmounted while open returns focus", unmounted === "Open unmounting dialog", unmounted)
 
-  await page.getByRole("button", { name: "Open autofocus dialog" }).click()
-  await page.getByRole("dialog", { name: "Autofocus dialog" }).waitFor()
-  const autofocused = await focusedName(page)
-  check("autoFocus takes focus on open", autofocused === "Name", autofocused)
-  await page.keyboard.press("Escape")
-  await page.waitForTimeout(1600)
-  const returned = await focusedName(page)
-  check("closing after autoFocus returns focus to the opener", returned === "Open autofocus dialog", returned)
+  const autofocusCases = [
+    { kind: "dialog", first: "Name" },
+    { kind: "drawer", first: "Name" },
+    { kind: "confirm", first: "Keep" },
+  ]
+  await inTurn(autofocusCases, async ({ kind, first }) => {
+    const name = `Autofocus ${kind}`
+    const opener = `Open autofocus ${kind}`
+    await page.getByRole("button", { name: opener }).click()
+    await page.getByRole("dialog", { name }).or(page.getByRole("alertdialog", { name })).waitFor()
+    const autofocused = await focusedName(page)
+    check(`${name}: opens with focus on ${first}`, autofocused === first, autofocused)
+    await page.keyboard.press("Escape")
+    await page.waitForTimeout(1600)
+    const returned = await focusedName(page)
+    check(`${name}: closing after autoFocus returns focus to the opener`, returned === opener, returned)
+  })
 
   await inTurn(["", " by controller"], async (suffix) => {
     const opener = page.getByRole("button", { name: `Open handoff dialog${suffix}`, exact: true })
