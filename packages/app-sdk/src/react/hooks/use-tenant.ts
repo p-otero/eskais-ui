@@ -51,6 +51,11 @@ function call<Value>(layer: Layer, signal: AbortSignal, run: (context: CallConte
 }
 
 function go(layer: Layer, tenant: Pick<Tenant, "landing" | "location">, id: string) {
+  const switchTenant = layer.router?.switchTenant
+  if (switchTenant && tenant.location.kind === TenantLocation.path) {
+    switchTenant(id)
+    return
+  }
   const page = typeof window === ValueType.undefined ? undefined : window.location
   const current = layer.router?.location()
   const path = current ? `${current.pathname}${current.search}${current.hash}` : (page?.pathname ?? "/")

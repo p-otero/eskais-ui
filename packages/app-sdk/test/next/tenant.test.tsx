@@ -172,12 +172,13 @@ describe("the request's tenant on the server", () => {
   })
 })
 
-function page(client: QueryClient, signIn?: string) {
+function page(client: QueryClient, signIn?: string, base?: string) {
   const { orders } = setup()
   const nav = defineNav({ items: [navItem(orders)] })
   const rendered: NextScreen[] = []
   const built = navPage(nav, {
     tenant: tenants,
+    ...(base === undefined ? {} : { base }),
     ...(signIn === undefined ? {} : { signIn }),
     session: ({ tenant }) =>
       signIn === undefined ? permissions.session({ user: { id: "u1" }, claims, tenant }) : undefined,
@@ -216,6 +217,9 @@ describe("navPage in a tenant", () => {
     await expect(page(new QueryClient()).built.Page(props("acme", []))).rejects.toThrow("NEXT_REDIRECT /t/acme/orders")
     await expect(page(new QueryClient(), "/sign-in").built.Page(props("acme", ["orders"]))).rejects.toThrow(
       `NEXT_REDIRECT /sign-in?next=${encodeURIComponent("/t/acme/orders")}`,
+    )
+    await expect(page(new QueryClient(), undefined, "/app").built.Page(props("acme", []))).rejects.toThrow(
+      "NEXT_REDIRECT /app/t/acme/orders",
     )
   })
 

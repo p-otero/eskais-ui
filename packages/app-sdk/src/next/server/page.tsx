@@ -121,7 +121,7 @@ function screenPage(resolve: (params: RouteParams) => Resolved, options: NextPag
     const id = named ?? tenantOf(given)
     const at = (path: string) =>
       tenant?.location.kind === TenantLocation.path && id !== undefined
-        ? tenant.href(`${base}${path}`, id)
+        ? `${base}${tenant.href(path, id)}`
         : `${base}${path}`
     const screen = resolve(params)
     if (screen && "home" in screen && screen.home !== undefined) redirect(at(screen.home))

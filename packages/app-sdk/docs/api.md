@@ -3460,7 +3460,7 @@ export const orders = defineResource({ key: "orders", service: restService("/api
 - `list` reads the person's tenants, `switch` makes one active where the backend keeps it (required with `TenantLocation.session`), `create` makes one. `member` answers, on the server, whether the session belongs to a tenant; `list` decides it without one. `betterAuthTenants(authClient.organization)` and `claimTenants(read)` fill `list`, `switch`, `create` and `member` from better-auth's organization plugin or a JWT's claims.
 - `definePermissions`' `roles(claims, tenant)` and `grants(claims, tenant)` get the active tenant, and every rule's context carries `tenant`, so roles differ per tenant. `permissions.session({ user, claims, tenant })` builds the session.
 - `useTenant(tenants)` gives the tenants, the active one, `checkSwitch`, `switchTo`, `checkCreate` and `create`; `useTenantInvitations(tenants)` gives `InvitationPanel` the active tenant's invitations. `NavTenantSwitcher` (registry item `nav-tenant-switcher`) renders them, and agents switch through it.
-- On the server, `requestTenant(tenants, { params, request })` reads the request's tenant and `tenantSession(tenants, session, id)` returns the session in it, or `null` when the session doesn't belong to it. `navPage`, `resourcePage` and `resourceHandler` take `tenant`: another tenant's page is `notFound()`, its route a 404, redirects stay in the tenant, and with `field` a route filters reads by it, writes it into creates and refuses to move it. `tenants.safeNextPath(next, { active })` keeps a sign-in's `next` in a tenant the person belongs to.
+- On the server, `requestTenant(tenants, { params, request })` reads the request's tenant and `tenantSession(tenants, session, id)` returns the session in it, or `null` when the session doesn't belong to it. `navPage`, `resourcePage` and `resourceHandler` take `tenant`: another tenant's page is `notFound()`, its route a 404, redirects stay in the tenant, and with `field` a route filters reads by it, writes it into creates and refuses to move it. In the browser, `useNextRouter({ base, tenant: tenants })` keeps the path tenant's segment: the screens' paths are inside the tenant, links and navigations stay in it, and a switch changes only the segment. `tenants.safeNextPath(next, { active })` keeps a sign-in's `next` in a tenant the person belongs to.
 
 <!-- reference . tenant -->
 
@@ -4107,6 +4107,11 @@ interface RouterAdapter {
   href(to: string): string
   /** Asks before leaving while `when()` holds; `ask` resolves to true to leave. */
   block?(when: () => boolean, ask: () => Promise<boolean>): () => void
+  /**
+   * Set by a router that keeps a path tenant's segment itself (`useNextRouter({ tenant })`), whose paths are inside
+   * the tenant: goes where a switch to tenant `id` lands, the tenant's `landing`. `useTenant` switches through it.
+   */
+  switchTenant?: ((id: string) => void) | undefined
 }
 
 declare function splitPath(path: string): RouterLocation
@@ -12685,6 +12690,7 @@ export function AdminProviders({ payload, children }: { payload: SessionPayload<
 - The location comes from `usePathname` and `useSearchParams`, so the server render and the first client render read the same one.
 - A new path goes through `useRouter().push` or `replace`. A change of the query alone (a view's filter, sort or page) goes through the History API, which Next keeps in step with its hooks, without a server round trip.
 - `block` guards only the navigations that go through the adapter (a Next `<Link>` doesn't), plus `beforeunload`.
+- With a path tenant, give it the tenant model: `useNextRouter({ base: "/app", tenant: tenants })`. It reads the tenant from the pathname (`/app/t/acme/orders`), so its paths are inside the tenant (`/orders`): nav links, breadcrumbs, `view.url` and every navigation keep `/app/t/acme`, and `useTenant`'s switch changes only the segment, landing on the tenant's `home` or the same page as `landing` says. A path outside any tenant (`/app/sign-in`) is only below the base. A subdomain or in-session tenant changes nothing.
 - Render it in a dynamic layout (one that reads cookies, headers or `connection()`), not under a `<Suspense>` above the page: a stream that starts before the page's `notFound()` answers 200 instead of 404.
 
 ### 16.2 Pages: `navPage` and `resourcePage`
@@ -12732,7 +12738,7 @@ Each page, a server component:
 - `services`, by resource key, are the services that answer on the server (your backend, called directly); each resource's own service otherwise. `view` must match the client screen's, so both ask for the same page.
 - `generateMetadata` shares the page's fetch: the title is the resource's label, "New …", the record's title or "Edit …", or what `title(screen, row)` returns.
 - `locale` takes a `Locale` or a function read once per request; `labels` is deprecated in its favour.
-- `base` is the mount path, as given to `useNextRouter`.
+- `base` is the mount path, as given to `useNextRouter`. With a path tenant the tenant's segment comes after it: `app/app/t/[tenant]/[[...path]]/page.tsx` with `base: "/app"` redirects to `/app/t/acme/orders`.
 
 ### 16.3 Route handlers: `resourceHandler`
 
@@ -12837,9 +12843,18 @@ type NextAppRouter = {
   ): void
 }
 
+/** The tenant model's parts the router reads. */
+type NextRouterTenant = Pick<Tenant, "location" | "fromUrl" | "within" | "href" | "landing">
+
 type NextRouterOptions = {
   /** Where the app is mounted: `/admin` for `app/admin/[[...path]]`. */
   base?: string
+  /**
+   * The app's `defineTenant(…)`. With `TenantLocation.path` the router reads the tenant from the pathname
+   * (`/admin/t/acme/orders`): its paths are inside the tenant (`/orders`), its links and navigations keep the segment,
+   * and a switch changes only the segment. Other locations leave the router as it is without one.
+   */
+  tenant?: NextRouterTenant | undefined
 }
 
 /**

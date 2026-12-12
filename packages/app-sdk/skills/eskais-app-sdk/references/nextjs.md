@@ -284,7 +284,7 @@ export function AdminScreen() {
 }
 ```
 
-- `useNextRouter()` is a hook, never a module-level adapter, since a module-level one would mix people's requests on the server. A query-only change (a filter, the page) goes through the History API without a server round trip.
+- `useNextRouter()` is a hook, never a module-level adapter, since a module-level one would mix people's requests on the server. A query-only change (a filter, the page) goes through the History API without a server round trip. With a path tenant, pass the model: `useNextRouter({ tenant: tenants })` keeps the `/t/acme` segment in links and navigations (see `multi-tenancy.md`).
 - `documentTitle={false}`: Next.js titles pages through `generateMetadata`.
 - `NavScreen lists` replaces a resource's list screen with yours. The create, record and edit screens stay the blocks'.
 - A Next `<Link>` doesn't go through the router adapter, so a draft's `guard` doesn't see it. Navigate with `router.navigate` (or `NavShell`'s links) inside forms that guard.

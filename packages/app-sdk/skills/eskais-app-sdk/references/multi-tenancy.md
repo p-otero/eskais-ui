@@ -94,7 +94,7 @@ export const tenantOrders = defineResource<Order>()({
 
 ## Switching and creating
 
-`useTenant(tenants)` gives `tenants`, `active`, `activeId`, `isLoading`, `error`, `checkSwitch(id)`, `switchTo(id)`, `checkCreate()` and `create({ name }, { switch: true })`. `switchTo` takes an id or a name, cancels every read of the old tenant, runs `switch`, and navigates (`router.navigate`, or a full load for a subdomain). `create` throws with why when the app doesn't create or `canCreate` refuses.
+`useTenant(tenants)` gives `tenants`, `active`, `activeId`, `isLoading`, `error`, `checkSwitch(id)`, `switchTo(id)`, `checkCreate()` and `create({ name }, { switch: true })`. `switchTo` takes an id or a name, cancels every read of the old tenant, runs `switch`, and navigates (`router.navigate`, the router's `switchTenant` when it keeps a path tenant's segment, or a full load for a subdomain). `create` throws with why when the app doesn't create or `canCreate` refuses.
 
 The UI is `NavTenantSwitcher`:
 
@@ -199,6 +199,23 @@ export const { GET, POST, PATCH, PUT, DELETE } = resourceHandler(tenantOrders, {
   session: getSession,
 })
 ```
+
+Give the browser's router the tenant model, so its paths are inside the tenant:
+
+```tsx
+// admin/tenant-router.ts
+"use client"
+
+import { useNextRouter } from "@eskais/app-sdk/next"
+
+import { tenants } from "./tenants"
+
+export function useAdminRouter() {
+  return useNextRouter({ base: "/", tenant: tenants })
+}
+```
+
+Pass it to the `DataLayer` in `admin/providers.tsx` in place of `useNextRouter()`. It reads the tenant from the pathname (`/t/acme/orders`): nav links, breadcrumbs, `view.url` and every navigation keep `/t/acme`, the nav finds the screen from the path inside it (`/orders`), and a switch changes only the segment, landing on the tenant's `home` or the same page as `landing` says. With the app under a folder (`app/admin/t/[tenant]/[[...path]]`), give both the router and `navPage` `base: "/admin"`: the URLs are `/admin/t/acme/…`. Without `tenant`, the router's paths would carry the segment and the nav's links would leave the tenant.
 
 `session` may also take the tenant, `session: ({ tenant }) => …`, to build a session whose roles are the tenant's (`permissions.session({ user, claims, tenant })`).
 
