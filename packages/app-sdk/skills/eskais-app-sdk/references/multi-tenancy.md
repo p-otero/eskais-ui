@@ -2,6 +2,8 @@
 
 A tenant is the workspace, organization or account a person acts in. Declare it once with `defineTenant`; the session's `tenant` then keys every cached read, draft, local saved view, live subscription and job run, so a switch never shows another tenant's rows, not even for one frame.
 
+Most apps have none: leave it out unless the same person works in several of them and their data must stay apart. Everything in App SDK works without a tenant.
+
 ## Declare the tenant
 
 ```ts
@@ -223,7 +225,7 @@ Pass it to the `DataLayer` in `admin/providers.tsx` in place of `useNextRouter()
 - In your own server code, `requestTenant(tenants, { params, request })` reads the request's tenant and `tenantSession(tenants, session, id)` returns the session in it, or `null` when the person doesn't belong to it.
 - After sign-in, `tenants.safeNextPath(searchParams.next, { active })` keeps `next` inside a tenant the person belongs to; a link into another tenant's page lands on the active tenant's home.
 
-`npx shadcn@latest add @eskais/app-next-backend` writes this wiring over a backend you don't own: `admin/tenant.ts` reads the memberships from `GET /api/tenants`, the pages live in `app/(app)/t/[tenant]/[[...path]]`, every call sends `X-Tenant-Id` through the `/api` proxy, and `NavTenantSwitcher` sits in the topbar.
+`@eskais/app-next-backend` writes an app without tenants. `references/starter-tenants.md` adds this wiring to it: the memberships from `GET /api/tenants`, the pages under `app/(app)/t/[tenant]/[[...path]]`, `X-Tenant-Id` on every call through the `/api` proxy, and `NavTenantSwitcher` in the topbar.
 
 ## A tenant's own words
 

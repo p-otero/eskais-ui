@@ -361,7 +361,7 @@ function ScheduleGantt({
               className="start-(--gantt-resource)! end-(--surface-radius)!"
             />
           </ScrollArea>
-          <ScheduleGanttTooltip controller={tooltip} locale={locale} />
+          <ScheduleGanttTooltip controller={tooltip} tasks={shown} locale={locale} />
         </>
       ),
     },

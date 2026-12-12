@@ -4,6 +4,28 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Breaking changes` when it has any, `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## 0.3.1 (2026-12-13)
+
+### Changed
+
+- `app-next-backend`: the Next.js starter writes an app without tenants, which is what most apps need. It wrote them since 0.3.0, so an app with one set of data had to take them out: no `admin/tenant.ts`, no pages under `/t/[tenant]`, no `GET /api/tenants` in the backend and no `nav-tenant-switcher`. To add them, follow `references/starter-tenants.md` in the `eskais-app-sdk` skill: the files to add and change, whole. An app already made with tenants keeps working as it is: don't add the item again with `--overwrite`, which would write the version without them over your files.
+- `eskais-app-sdk-skill`: a new `references/starter-tenants.md`, and the multi-tenancy and Next.js references say when an app needs tenants. `@eskais/app-sdk` 0.10.1 ships the same skill; its code doesn't change.
+
+### Fixed
+
+- `document-viewer`: a Word document's text no longer shows over the grey loading placeholder, hard to read in dark mode, before its white pages do.
+- `schedule-gantt`: a bar's tooltip shows its new days while it's dragged or resized and after the drop. It kept the old ones until the pointer left the bar.
+- Docs: in the App SDK demo in Spanish, the dialog that asks a person to approve an agent's action is all in Spanish.
+
+### Removed files
+
+shadcn never deletes files, so adding this item again leaves the files below behind: it no longer installs them. Paths are under the default aliases (`components/ui`, `lib`, `hooks`).
+
+`app-next-backend` (keep both if your app has tenants):
+
+- `admin/tenant.ts`: no item ships it any more; delete it.
+- `app/(app)/t/[tenant]/[[...path]]/page.tsx`: no item ships it any more; delete it.
+
 ## 0.3.0 (2026-12-12)
 
 ### Breaking changes

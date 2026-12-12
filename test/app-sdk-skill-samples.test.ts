@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process"
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { basename, dirname, join, posix, resolve } from "node:path"
 
@@ -10,6 +10,9 @@ const skill = join(repo, "packages", "app-sdk", "skills", "eskais-app-sdk")
 const samplesRoot = join(repo, "apps", "next-example", `.skill-samples-${String(process.pid)}`)
 
 type Sample = { file: string; markdown: string; line: number; code: string }
+
+const starter = join(repo, "registry", "blocks", "app-next-backend")
+const starterRecipe = "references/starter-tenants.md"
 
 const pathLine = /^\/\/ ([\w@()[\]./-]+\.tsx?)$/
 
@@ -33,7 +36,8 @@ function samplesOf(markdown: string): Sample[] {
     if (text.startsWith("```")) {
       const named = pathLine.exec(open.body[0] ?? "")?.[1]
       const anonymous = `${posix.basename(markdown, ".md")}-${String(samples.length + 1)}.${open.language}`
-      const file = named ?? posix.join("samples", posix.dirname(markdown), anonymous)
+      const path = named ?? posix.join("samples", posix.dirname(markdown), anonymous)
+      const file = markdown === starterRecipe ? posix.join("starter", path) : path
       samples.push({ file, markdown, line: open.line, code: open.body.join("\n") })
       open = undefined
       continue
@@ -85,6 +89,7 @@ export declare function createAccessControl<const S extends Statements>(statemen
 
 function compile(samples: Sample[]) {
   rmSync(samplesRoot, { recursive: true, force: true })
+  cpSync(starter, join(samplesRoot, "starter"), { recursive: true })
   for (const sample of samples) {
     const target = join(samplesRoot, sample.file)
     mkdirSync(dirname(target), { recursive: true })

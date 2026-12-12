@@ -152,6 +152,18 @@ async function scenario(page, tools, via) {
   check(`${via}: switch the shop to Spanish`, spanish.ok === true, errorOf(spanish))
   await page.getByRole("button", { name: "Nuevo pedido" }).waitFor()
   check(`${via}: the list speaks Spanish`, (await page.getByRole("button", { name: "Nuevo pedido" }).count()) === 1)
+  const denied = act("orders.approve", "run", { target: { id } })
+  const approval = page.getByRole("alertdialog", { name: "Un agente necesita tu aprobación" })
+  await approval.waitFor()
+  const words = (await approval.innerText()).replace(/\s+/g, " ").trim()
+  check(
+    `${via}: in Spanish the approval dialog is all in Spanish`,
+    words ===
+      `Un agente necesita tu aprobación Qué va a hacer: aprobar el pedido ${number}, que lo marca como pagado y listo para enviar Denegar Aprobar`,
+    words,
+  )
+  await approval.getByRole("button", { name: "Denegar" }).click()
+  check(`${via}: denied in Spanish, the step fails`, (await denied).ok === false)
   const english = await act("Idioma", "setValue", "en")
   check(`${via}: and back to English`, english.ok === true, errorOf(english))
 

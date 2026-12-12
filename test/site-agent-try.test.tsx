@@ -65,7 +65,7 @@ test("a step an app asks a person about waits for the approval dialog, though it
       <AgentApproval />
     </>,
   )
-  const stop = askPersonFor((step) => (step.label === "Ship the order" ? "ship the order" : undefined))
+  const stop = askPersonFor((step) => (step.label === "Ship the order" ? { sentence: "ship the order" } : undefined))
   try {
     const denied = agent.act({ steps: [{ ref: "Ship the order", action: "press" }] })
     const prompt = await screen.findByRole("alertdialog", { name: "An agent needs your approval" })
@@ -79,4 +79,34 @@ test("a step an app asks a person about waits for the approval dialog, though it
   const free = await agent.act({ steps: [{ ref: "Ship the order", action: "press" }] })
   expect(free.ok, free.error?.message).toBe(true)
   expect(pressed).toBe(1)
+})
+
+test("the approval dialog speaks the language of the app that asks", async () => {
+  const user = userEvent.setup({ delay: null })
+  render(
+    <>
+      <Button>Enviar el pedido</Button>
+      <AgentApproval />
+    </>,
+  )
+  const stop = askPersonFor(() => ({
+    sentence: "enviar el pedido",
+    words: {
+      lang: "es",
+      title: "Un agente necesita tu aprobación",
+      does: (sentence) => `Qué va a hacer: ${sentence}`,
+      deny: "Denegar",
+      approve: "Aprobar",
+    },
+  }))
+  try {
+    const approved = agent.act({ steps: [{ ref: "Enviar el pedido", action: "press" }] })
+    const prompt = await screen.findByRole("alertdialog", { name: "Un agente necesita tu aprobación" })
+    expect(prompt.textContent).toBe("Un agente necesita tu aprobaciónQué va a hacer: enviar el pedidoDenegarAprobar")
+    expect(within(prompt).getByText("Aprobar").closest("[lang]")?.getAttribute("lang")).toBe("es")
+    await user.click(within(prompt).getByRole("button", { name: "Aprobar" }))
+    expect((await approved).ok).toBe(true)
+  } finally {
+    stop()
+  }
 })

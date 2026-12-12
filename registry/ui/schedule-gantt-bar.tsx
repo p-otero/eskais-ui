@@ -113,8 +113,15 @@ function ScheduleGanttBar({ bar, context }: { bar: GanttBar; context: GanttBarCo
 const isTask = (payload: unknown): payload is GanttTask =>
   isRecord(payload) && typeof payload.title === "string" && isPlainDay(payload.start) && isPlainDay(payload.end)
 
+type ScheduleGanttTooltipProps = {
+  controller: GanttTooltipController
+  /** The tasks as the chart shows them, so the days follow a bar while it's dragged and after it moves. */
+  tasks: readonly GanttTask[]
+  locale?: string
+}
+
 /** One tooltip for every bar: its whole title and its days, on hover, and on focus when the bar cuts the title. */
-function ScheduleGanttTooltip({ controller, locale }: { controller: GanttTooltipController; locale?: string }) {
+function ScheduleGanttTooltip({ controller, tasks, locale }: ScheduleGanttTooltipProps) {
   return (
     <Tooltip
       controller={controller}
@@ -125,14 +132,17 @@ function ScheduleGanttTooltip({ controller, locale }: { controller: GanttTooltip
       }}
     >
       <TooltipContent data-agent-hidden="">
-        {({ payload }) =>
-          isTask(payload) && (
-            <span className="flex flex-col">
-              <span className="font-medium">{payload.title}</span>
-              <span className="tabular-nums opacity-80">{formatDays(payload.start, payload.end, locale)}</span>
-            </span>
+        {({ payload }) => {
+          const task = isTask(payload) ? (tasks.find(({ id }) => id === payload.id) ?? payload) : undefined
+          return (
+            task && (
+              <span className="flex flex-col">
+                <span className="font-medium">{task.title}</span>
+                <span className="tabular-nums opacity-80">{formatDays(task.start, task.end, locale)}</span>
+              </span>
+            )
           )
-        }
+        }}
       </TooltipContent>
     </Tooltip>
   )

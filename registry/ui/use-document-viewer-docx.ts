@@ -48,11 +48,12 @@ function sanitize(root: ShadowRoot) {
   for (const style of root.querySelectorAll("style")) style.textContent = cleanCss(style.textContent)
 }
 
-type DocxView = { root: ShadowRoot; wrapper: HTMLElement; sections: HTMLElement[]; width: number }
+type DocxView = { root: ShadowRoot; body: HTMLElement; wrapper: HTMLElement; sections: HTMLElement[]; width: number }
 
 /**
  * Renders the document into a shadow root of `host`: its styles can't reach the page and the page's can't reach it.
- * The pages stay hidden until links, sources and styles are cleaned.
+ * The pages stay hidden until links, sources and styles are cleaned, and show in the commit that takes the loading
+ * placeholder away: shown earlier, their text painted over it.
  */
 function useDocxRender(loaded: LoadedDocument, host: HTMLElement | null) {
   const [state, setState] = useState<{ host: HTMLElement; view: DocxView } | { host: HTMLElement; error: Error }>()
@@ -90,11 +91,10 @@ function useDocxRender(loaded: LoadedDocument, host: HTMLElement | null) {
       () => {
         if (cancelled) return
         sanitize(root)
-        body.style.visibility = ""
         const wrapper = body.querySelector<HTMLElement>(".docx-wrapper") ?? body
         const sections = [...wrapper.querySelectorAll<HTMLElement>(":scope > section.docx")]
         const width = Math.max(1, ...sections.map((section) => section.offsetWidth))
-        setState({ host, view: { root, wrapper, sections, width } })
+        setState({ host, view: { root, body, wrapper, sections, width } })
       },
       (reason: unknown) => {
         if (cancelled) return
@@ -107,7 +107,15 @@ function useDocxRender(loaded: LoadedDocument, host: HTMLElement | null) {
       root.removeEventListener("click", onClick)
     }
   }, [loaded, host])
+  const view = state?.host === host && "view" in state ? state.view : undefined
+  useLayoutEffect(() => {
+    if (view) showPages(view)
+  }, [view])
   return state?.host === host ? state : undefined
+}
+
+function showPages(view: DocxView) {
+  view.body.style.visibility = ""
 }
 
 function zoomPages(view: DocxView, scale: number) {
