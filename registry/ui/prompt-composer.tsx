@@ -3,7 +3,7 @@
 import { createFileInputController } from "@ui-sdk/react/file-input"
 import { usePart, usePrimitive } from "@ui-sdk/react/primitive"
 import { toText, type TokenInputValue } from "@ui-sdk/react/token-input"
-import { ArrowUpIcon, AtSignIcon, MicIcon, PaperclipIcon, SlashIcon, SquareIcon } from "lucide-react"
+import { ArrowUpIcon, MicIcon, PaperclipIcon, SquareIcon } from "lucide-react"
 import { useId, useMemo, useState, type ReactNode, type SyntheticEvent } from "react"
 
 import { Button } from "@/components/ui/button"
@@ -14,14 +14,17 @@ import {
   FileInputTrigger,
   fileInputLabels,
 } from "@/components/ui/file-input"
+import { PromptToken } from "@/components/ui/prompt-composer-mention"
 import { PromptComposerMenu } from "@/components/ui/prompt-composer-menu"
 import {
+  PromptMentionKind,
   PromptTokenType,
+  createMentionDirectory,
   createPromptBridge,
   hasContent,
+  mentionOf,
   noteRejection,
   promptComposerLabels,
-  promptDescriptions,
   promptTriggers,
   settle,
   tokensOf,
@@ -29,17 +32,12 @@ import {
   type PromptComposerLabels,
   type PromptMention,
   type PromptMentionLoader,
+  type PromptMentions,
   type PromptSubmission,
 } from "@/components/ui/prompt-composer-model"
 import { PromptComposerStatus, promptComposer } from "@/components/ui/prompt-composer-primitive"
 import { Select, type SelectOptions } from "@/components/ui/select"
-import {
-  TokenInput,
-  TokenInputEditor,
-  TokenInputToken,
-  TokenInputTokenRemove,
-  createTokenInputController,
-} from "@/components/ui/token-input"
+import { TokenInput, TokenInputEditor, createTokenInputController } from "@/components/ui/token-input"
 import { cn } from "@/lib/utils"
 
 type PromptComposerProps = {
@@ -52,7 +50,7 @@ type PromptComposerProps = {
   /** Stops the reply. Only Stop calls it. */
   onStop?: () => unknown
   /** Who `@` lists, or a loader given what's typed after it. */
-  mentions?: readonly PromptMention[] | PromptMentionLoader
+  mentions?: PromptMentions
   /** What `/` lists at the start of the message. */
   commands?: readonly PromptCommand[]
   /** Runs when a command is chosen, with its arguments by name. */
@@ -119,6 +117,7 @@ function PromptComposer({
   const labels = { ...promptComposerLabels, ...labelOverrides }
   const [tokens] = useState(createTokenInputController)
   const [files] = useState(createFileInputController)
+  const [directory] = useState(createMentionDirectory)
   const [text, setText] = useState(() => (defaultValue ? toText(defaultValue) : ""))
   const [attached, setAttached] = useState<File[]>([])
   const [ownModel, setOwnModel] = useState(defaultModel)
@@ -134,8 +133,7 @@ function PromptComposer({
   const hasText = text.trim() !== "" || attached.length > 0
   const shown = failure && errorText ? errorText(failure.error, failure.action) : null
 
-  const triggers = useMemo(() => promptTriggers(mentions, commands), [mentions, commands])
-  const descriptions = useMemo(() => promptDescriptions(mentions, commands), [mentions, commands])
+  const triggers = useMemo(() => promptTriggers(mentions, commands, directory), [mentions, commands, directory])
 
   const send = async () => {
     const value = tokens.getValue()
@@ -185,6 +183,7 @@ function PromptComposer({
     tokens,
     files: takesFiles ? files : undefined,
     mentions,
+    directory,
     commands,
     onCommand,
     send: () => {
@@ -223,17 +222,7 @@ function PromptComposer({
       onSubmit={(_value, details) => {
         if (!busy) api.send({ event: details.event })
       }}
-      renderToken={(token) => (
-        <TokenInputToken tone={token.type === PromptTokenType.command ? "info" : "neutral"}>
-          {token.type === PromptTokenType.command ? (
-            <SlashIcon aria-hidden="true" />
-          ) : (
-            <AtSignIcon aria-hidden="true" />
-          )}
-          {token.type === PromptTokenType.command ? token.label.replace(/^\//, "") : token.label}
-          <TokenInputTokenRemove />
-        </TokenInputToken>
-      )}
+      renderToken={(token) => <PromptToken token={token} icon={mentionOf(mentions, directory, token.value)?.icon} />}
       className={editorFrameClassName}
     >
       <TokenInputEditor
@@ -246,9 +235,10 @@ function PromptComposer({
       {triggers.length > 0 && (
         <PromptComposerMenu
           triggers={triggers}
-          descriptions={descriptions}
+          mentionFor={(value) => mentionOf(mentions, directory, value)}
+          commands={commands}
           onCommand={onCommand}
-          empty={labels.noMatches}
+          labels={labels}
         />
       )}
     </TokenInput>
@@ -385,7 +375,7 @@ function PromptComposer({
   )
 }
 
-export { PromptComposer, PromptComposerStatus, promptComposerLabels }
+export { PromptComposer, PromptComposerStatus, PromptMentionKind, promptComposerLabels }
 export type {
   PromptCommand,
   PromptComposerLabels,

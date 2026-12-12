@@ -6,10 +6,11 @@ import { toast } from "@/components/ui/toast"
 import { Section } from "../section"
 
 const teammates: PromptMention[] = [
-  { value: "ines", label: "Inès Moreau", description: "Research" },
-  { value: "kofi", label: "Kofi Mensah", description: "Infrastructure" },
-  { value: "wren", label: "Wren Takahashi", description: "Design" },
-  { value: "roadmap", label: "roadmap.md", description: "File" },
+  { value: "ines", label: "Inès Moreau", description: "Research", kind: "person" },
+  { value: "kofi", label: "Kofi Mensah", description: "Infrastructure", kind: "person" },
+  { value: "wren", label: "Wren Takahashi", description: "Design", kind: "person" },
+  { value: "roadmap", label: "roadmap.md", description: "Edited yesterday", kind: "file" },
+  { value: "launch", label: "launch", description: "14 members", kind: "channel" },
 ]
 
 const commands: PromptCommand[] = [

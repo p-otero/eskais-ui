@@ -1,8 +1,13 @@
 import type { FileInputController } from "@ui-sdk/react/file-input"
 import type { Token, TokenInputController, TokenInputValue } from "@ui-sdk/react/token-input"
 import type { TriggerArgument, TriggerDefinition, TriggerMenuDataItem } from "@ui-sdk/react/trigger-menu"
+import type { ReactNode } from "react"
 
 import type { PromptComposerBridge } from "@/components/ui/prompt-composer-primitive"
+
+/** What a mention is, which picks its picture in the suggestions and its icon in the message. */
+const PromptMentionKind = { person: "person", file: "file", folder: "folder", channel: "channel" } as const
+type PromptMentionKind = (typeof PromptMentionKind)[keyof typeof PromptMentionKind]
 
 type PromptComposerLabels = {
   /** Names the text field. */
@@ -17,6 +22,8 @@ type PromptComposerLabels = {
   /** Names the list of attached files. */
   attachments: string
   removeAttachment: (name: string) => string
+  /** Read after a mention's name in the suggestions: "person". */
+  mentionKind: (kind: PromptMentionKind) => string
   /** Shown in the suggestions when nothing matches what's typed after `@` or `/`. */
   noMatches: string
 }
@@ -30,11 +37,20 @@ const promptComposerLabels: PromptComposerLabels = {
   model: "Model",
   attachments: "Attachments",
   removeAttachment: (name) => `Remove ${name}`,
+  mentionKind: (kind) => kind,
   noMatches: "No matches",
 }
 
 /** Someone or something `@` mentions: a person, a file, a channel. */
-type PromptMention = { value: string; label: string; description?: string; keywords?: string[] }
+type PromptMention = {
+  value: string
+  label: string
+  description?: string
+  keywords?: string[]
+  kind?: PromptMentionKind
+  /** A picture instead of the kind's: an `Avatar`, an `<img>` or an icon. It fills the tile, and the token's icon. */
+  icon?: ReactNode
+}
 
 type PromptMentionLoader = (query: string, options: { signal: AbortSignal }) => Promise<readonly PromptMention[]>
 
@@ -90,13 +106,54 @@ const mentionItem = (mention: PromptMention): TriggerMenuDataItem => ({
   keywords: mention.keywords,
 })
 
-const mentionLoader = (load: PromptMentionLoader) => async (query: string, options: { signal: AbortSignal }) =>
-  (await load(query, options)).map(mentionItem)
+const mentionToken = (mention: PromptMention): Token => ({
+  type: PromptTokenType.mention,
+  value: mention.value,
+  label: mention.label,
+  data: { trigger: "@", kind: mention.kind },
+})
+
+type PromptMentionDirectory = {
+  remember: (mentions: readonly PromptMention[]) => void
+  get: (value: string) => PromptMention | undefined
+}
+
+/** What a loader has returned, by value: the suggestions and the tokens read a mention's picture from it. */
+function createMentionDirectory(): PromptMentionDirectory {
+  const known = new Map<string, PromptMention>()
+  return {
+    remember: (mentions) => {
+      for (const mention of mentions) known.set(mention.value, mention)
+    },
+    get: (value) => known.get(value),
+  }
+}
+
+type PromptMentions = readonly PromptMention[] | PromptMentionLoader
+
+function mentionOf(mentions: PromptMentions | undefined, directory: PromptMentionDirectory, value: string) {
+  const listed = typeof mentions === "function" ? undefined : mentions?.find((mention) => mention.value === value)
+  return listed ?? directory.get(value)
+}
+
+const remembering =
+  (load: PromptMentionLoader, directory: PromptMentionDirectory): PromptMentionLoader =>
+  async (query, options) => {
+    const found = await load(query, options)
+    directory.remember(found)
+    return found
+  }
+
+const mentionLoader =
+  (load: PromptMentionLoader, directory: PromptMentionDirectory) =>
+  async (query: string, options: { signal: AbortSignal }) =>
+    (await remembering(load, directory)(query, options)).map(mentionItem)
 
 /** `@` for mentions and `/` at the start for commands, which become command tokens with their arguments. */
 function promptTriggers(
-  mentions?: readonly PromptMention[] | PromptMentionLoader,
-  commands?: readonly PromptCommand[],
+  mentions: PromptMentions | undefined,
+  commands: readonly PromptCommand[] | undefined,
+  directory: PromptMentionDirectory,
 ) {
   const list: TriggerDefinition[] = []
   if (mentions) {
@@ -104,7 +161,11 @@ function promptTriggers(
       char: "@",
       type: PromptTokenType.mention,
       maxVisible: 8,
-      items: typeof mentions === "function" ? mentionLoader(mentions) : mentions.map(mentionItem),
+      items: typeof mentions === "function" ? mentionLoader(mentions, directory) : mentions.map(mentionItem),
+      insert: (item) =>
+        mentionToken(
+          mentionOf(mentions, directory, String(item.value)) ?? { value: String(item.value), label: item.label },
+        ),
     })
   }
   if (commands && commands.length > 0) {
@@ -128,23 +189,12 @@ function promptTriggers(
   return list
 }
 
-/** The line under a suggestion, by trigger and value: `@ada`, `/summarize`. */
-function promptDescriptions(
-  mentions?: readonly PromptMention[] | PromptMentionLoader,
-  commands?: readonly PromptCommand[],
-) {
-  const map = new Map<string, string>()
-  if (mentions && typeof mentions !== "function")
-    for (const entry of mentions) if (entry.description) map.set(`@${entry.value}`, entry.description)
-  for (const entry of commands ?? []) if (entry.description) map.set(`/${entry.value}`, entry.description)
-  return map
-}
-
 type BridgeParts = {
   tokens: TokenInputController
   /** Only while the composer takes attachments: the controller works once its file input renders. */
   files: FileInputController | undefined
-  mentions?: readonly PromptMention[] | PromptMentionLoader
+  mentions?: PromptMentions
+  directory: PromptMentionDirectory
   commands?: readonly PromptCommand[]
   onCommand?: (command: string, args: Record<string, string>) => void
   send: () => void
@@ -161,17 +211,18 @@ function noteRejection(files: FileInputController, why: string) {
 const hasContent = (tokens: TokenInputController, files: FileInputController | undefined) =>
   tokens.getLabel().trim() !== "" || (files?.getValue().length ?? 0) > 0
 
-function insertMention(tokens: TokenInputController, mentions: BridgeParts["mentions"], who: string) {
+function insertMention({ tokens, mentions, directory }: BridgeParts, who: string) {
   if (typeof mentions === "function") {
     const lookup = new AbortController()
     tokens.insert(
       { type: PromptTokenType.mention, value: who, label: who },
       {
         at: "end",
-        resolve: mentions(who, { signal: lookup.signal }).then((found) => {
+        resolve: remembering(mentions, directory)(who, { signal: lookup.signal }).then((found) => {
           const match = matchOf(found, who)
           if (!match) throw new RangeError(`No one called "${who}" to mention.`)
-          return { value: match.value, label: match.label }
+          const { value, label, data } = mentionToken(match)
+          return { value, label, data }
         }),
       },
     )
@@ -183,26 +234,19 @@ function insertMention(tokens: TokenInputController, mentions: BridgeParts["ment
     const names = listed.map((entry) => entry.label).join(", ")
     throw new RangeError(`No one called "${who}" to mention. Listed: ${names}.`)
   }
-  tokens.insert({ type: PromptTokenType.mention, value: match.value, label: match.label }, { at: "end" })
+  tokens.insert(mentionToken(match), { at: "end" })
 }
 
 /** What the composer's actions do, through its token and file controllers. */
-function createPromptBridge({
-  tokens,
-  files,
-  mentions,
-  commands,
-  onCommand,
-  send,
-  stop,
-}: BridgeParts): PromptComposerBridge {
+function createPromptBridge(parts: BridgeParts): PromptComposerBridge {
+  const { tokens, files, commands, onCommand, send, stop } = parts
   return {
     hasText: () => hasContent(tokens, files),
     setText: (next) => {
       tokens.setValue(next === "" ? [] : [next])
     },
     mention: (who) => {
-      insertMention(tokens, mentions, who)
+      insertMention(parts, who)
     },
     runCommand: (name, args) => {
       const command = matchOf(commands ?? [], name)
@@ -234,14 +278,24 @@ function createPromptBridge({
 }
 
 export {
+  PromptMentionKind,
   PromptTokenType,
+  createMentionDirectory,
   createPromptBridge,
   hasContent,
+  mentionOf,
   noteRejection,
   promptComposerLabels,
-  promptDescriptions,
   promptTriggers,
   settle,
   tokensOf,
 }
-export type { PromptCommand, PromptComposerLabels, PromptMention, PromptMentionLoader, PromptSubmission }
+export type {
+  PromptCommand,
+  PromptComposerLabels,
+  PromptMention,
+  PromptMentionDirectory,
+  PromptMentionLoader,
+  PromptMentions,
+  PromptSubmission,
+}

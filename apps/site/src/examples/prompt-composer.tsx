@@ -2,9 +2,10 @@ import { useState } from "react"
 
 import { PromptComposer, type PromptCommand, type PromptMention } from "@/components/ui/prompt-composer"
 
-const people: PromptMention[] = [
-  { value: "amara", label: "Amara Osei", description: "Support lead" },
-  { value: "jonas", label: "Jonas Lind", description: "Billing" },
+const mentions: PromptMention[] = [
+  { value: "amara", label: "Amara Osei", description: "Support lead", kind: "person" },
+  { value: "jonas", label: "Jonas Lind", description: "Billing", kind: "person" },
+  { value: "refunds", label: "refund-policy.md", description: "Help centre", kind: "file" },
 ]
 
 const commands: PromptCommand[] = [
@@ -23,7 +24,7 @@ export default function PromptComposerDemo() {
     <div className="flex w-full max-w-xl flex-col gap-items">
       <PromptComposer
         placeholder="Type @ to mention, / for commands"
-        mentions={people}
+        mentions={mentions}
         commands={commands}
         attachments
         models={[

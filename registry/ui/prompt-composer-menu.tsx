@@ -6,13 +6,16 @@ import {
   TriggerMenuEmpty,
   TriggerMenuHint,
   TriggerMenuItem,
+  TriggerMenuItemIcon,
   TriggerMenuList,
   TriggerMenuStatus,
   type TriggerDefinition,
   type TriggerMenuData,
   type TriggerMenuDataItem,
 } from "@ui-sdk/react/trigger-menu"
-import type { ReactNode } from "react"
+
+import { PromptMentionTile, pictured } from "@/components/ui/prompt-composer-mention"
+import type { PromptCommand, PromptComposerLabels, PromptMention } from "@/components/ui/prompt-composer-model"
 
 // Workaround: the visible entries' type also allows groups, separators and plain strings, which these triggers never return.
 const isDataItem = (entry: TriggerMenuData<unknown>[number]): entry is TriggerMenuDataItem<unknown> =>
@@ -20,14 +23,14 @@ const isDataItem = (entry: TriggerMenuData<unknown>[number]): entry is TriggerMe
 
 type PromptComposerMenuProps = {
   triggers: TriggerDefinition[]
-  /** The line under a suggestion, keyed by trigger and value. */
-  descriptions: ReadonlyMap<string, string>
+  mentionFor: (value: string) => PromptMention | undefined
+  commands: readonly PromptCommand[] | undefined
   onCommand?: (command: string, args: Record<string, string>) => void
-  empty: ReactNode
+  labels: PromptComposerLabels
 }
 
 /** The suggestions `@` and `/` open at the caret, inside the composer's token input. */
-function PromptComposerMenu({ triggers, descriptions, onCommand, empty }: PromptComposerMenuProps) {
+function PromptComposerMenu({ triggers, mentionFor, commands, onCommand, labels }: PromptComposerMenuProps) {
   return (
     <TriggerMenu
       triggers={triggers}
@@ -45,26 +48,38 @@ function PromptComposerMenu({ triggers, descriptions, onCommand, empty }: Prompt
       >
         <TriggerMenuStatus className="sr-only" />
         <TriggerMenuEmpty className="px-inset-item py-inset-item text-body-sm text-muted-foreground not-data-empty:hidden">
-          {empty}
+          {labels.noMatches}
         </TriggerMenuEmpty>
         <TriggerMenuList className="flex flex-col aria-busy:opacity-60">
-          {(state) =>
-            state.items.filter(isDataItem).map((item) => {
+          {(state) => {
+            const items = state.items.filter(isDataItem)
+            const isCommand = state.trigger === "/"
+            const withPictures = !isCommand && items.some((item) => pictured(mentionFor(String(item.value))))
+            return items.map((item) => {
               const value = String(item.value)
-              const hint = descriptions.get(`${state.trigger ?? ""}${value}`)
+              const mention = isCommand ? undefined : mentionFor(value)
+              const hint = (isCommand ? commands?.find((command) => command.value === value) : mention)?.description
               return (
                 <TriggerMenuItem
                   key={value}
                   value={item.value}
                   label={item.label}
-                  className="flex min-h-control-sm cursor-default flex-col justify-center rounded-control px-inset-item py-inset-chip text-body-sm outline-none select-none data-disabled:opacity-50 data-highlighted:item-highlight"
+                  className="flex min-h-control-sm cursor-default items-center gap-items rounded-control px-inset-item py-inset-chip text-body-sm outline-none select-none data-disabled:opacity-50 data-highlighted:item-highlight"
                 >
-                  <span className="truncate">{state.trigger === "/" ? `/${item.label}` : item.label}</span>
-                  {hint && <span className="truncate text-caption text-muted-foreground">{hint}</span>}
+                  {withPictures && (
+                    <TriggerMenuItemIcon className="shrink-0">
+                      <PromptMentionTile mention={mention} />
+                    </TriggerMenuItemIcon>
+                  )}
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate">{isCommand ? `/${item.label}` : item.label}</span>
+                    {mention?.kind && <span className="sr-only">, {labels.mentionKind(mention.kind)}</span>}
+                    {hint && <span className="truncate text-caption text-muted-foreground">{hint}</span>}
+                  </span>
                 </TriggerMenuItem>
               )
             })
-          }
+          }}
         </TriggerMenuList>
       </TriggerMenuContent>
     </TriggerMenu>
