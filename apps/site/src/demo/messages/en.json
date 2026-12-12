@@ -106,6 +106,7 @@
       "cancelDescription": "The customer gets an email saying so.",
       "cancelled": "{count, plural, one {Order cancelled} other {# orders cancelled}}",
       "approveTitle": "Approve the order?",
+      "agentApprove": "approve order {number}, which marks it as paid and ready to ship",
       "approveDescription": "Marks the order as paid, ready to ship.",
       "onlyPendingApproval": "Only pending orders can be approved.",
       "approved": "{count, plural, one {Order approved} other {# orders approved}}",

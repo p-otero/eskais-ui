@@ -159,6 +159,90 @@ async function scenario(page, tools, via) {
   check(`${via}: navigate to the customers`, toCustomers.ok === true, errorOf(toCustomers))
 }
 
+async function isPending(tools) {
+  await tools.call("act", { steps: [{ ref: "Pages", action: "navigate", args: ["orders"] }] })
+  const until = Date.now() + 10_000
+  while (Date.now() < until) {
+    const filters = (await tools.call("snapshot", {})).find((entry) => entry.component === "server-filters")
+    if (filters) {
+      await tools.call("act", { steps: [{ ref: filters.ref, action: "filter", args: ["status", ["pending"]] }] })
+      break
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  }
+  for (let tries = 0; tries < 20; tries += 1) {
+    const found = await tools.call("query", { text: "SO-1158" })
+    if (Array.isArray(found) && found.some((entry) => entry.items?.some((item) => item.label === "SO-1158")))
+      return true
+    await new Promise((resolve) => setTimeout(resolve, 250))
+  }
+  return false
+}
+
+const lastStep = (runner) => runner.locator("li[data-status]").last()
+
+async function finished(page) {
+  await page.waitForFunction(() => !document.querySelector("[data-slot=agent-runner] [aria-busy=true]"), undefined, {
+    timeout: 30_000,
+  })
+}
+
+async function runnerScenario(page, tools, width) {
+  const via = `runner at ${String(width)}px`
+  const runner = page.locator("[data-slot=agent-runner]")
+  await runner.getByRole("button", { name: "Try it with an agent" }).click()
+  const approval = page.getByRole("alertdialog", { name: "An agent needs your approval" })
+
+  await runner.getByRole("button", { name: /approve SO-1158/ }).click()
+  await approval.waitFor({ timeout: 30_000 })
+  check(`${via}: orders.approve waits for the person`, (await approval.innerText()).includes("approve order SO-1158"))
+  check(
+    `${via}: the waiting step says so`,
+    (await lastStep(runner).getAttribute("data-status")) === "waiting",
+    await lastStep(runner).innerText(),
+  )
+  await approval.getByRole("button", { name: "Deny" }).click()
+  await finished(page)
+  check(`${via}: a denied approval fails the step`, (await lastStep(runner).getAttribute("data-status")) === "failed")
+  check(`${via}: and SO-1158 stays pending`, await isPending(tools))
+
+  await runner.getByRole("button", { name: /approve SO-1158/ }).click()
+  await approval.waitFor({ timeout: 30_000 })
+  await approval.getByRole("button", { name: "Approve" }).click()
+  await finished(page)
+  const approved = await lastStep(runner).innerText()
+  check(`${via}: an approved step runs`, (await lastStep(runner).getAttribute("data-status")) === "done", approved)
+  check(`${via}: and shows the response`, approved.includes('"ok": true'), approved)
+
+  await runner.getByRole("button", { name: /markPaid as a viewer/ }).click()
+  await finished(page)
+  const refused = await lastStep(runner).innerText()
+  check(`${via}: a viewer's markPaid fails with the reason`, refused.includes("Your role can only look."), refused)
+  check(
+    `${via}: the refusal is announced`,
+    (await runner.locator("output").innerText()).includes("Your role can only look."),
+  )
+
+  await runner.getByRole("button", { name: /Switch to Spanish/ }).click()
+  await finished(page)
+  const names = await lastStep(runner).innerText()
+  check(
+    `${via}: in Spanish the labels change and the action ids stay`,
+    names.includes("Páginas") && names.includes('"navigate"') && (width < 760 || names.includes("orders.markPaid")),
+    names,
+  )
+
+  await runner.getByRole("button", { name: "Reset the demo" }).click()
+  await page.getByRole("button", { name: "New order" }).or(page.getByText("Latest orders")).first().waitFor()
+  const snapshot = await tools.call("snapshot", {})
+  const role = snapshot.find((entry) => entry.label === "Signed in as")
+  const language = snapshot.find((entry) => entry.label === "Language")
+  check(`${via}: reset signs in as an administrator again`, role?.value === "admin", JSON.stringify(role))
+  check(`${via}: reset speaks English again`, language?.value === "en", JSON.stringify(language))
+  check(`${via}: reset puts SO-1158 back to pending`, await isPending(tools))
+  check(`${via}: reset clears the log`, (await runner.locator("li[data-status]").count()) === 0)
+}
+
 async function toolsReady(tools) {
   const until = Date.now() + 20_000
   while (Date.now() < until) {
@@ -168,8 +252,8 @@ async function toolsReady(tools) {
   throw new Error("The demo never published its WebMCP tools.")
 }
 
-async function openDemo(browser, { args } = {}) {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+async function openDemo(browser, { args, width = 1440 } = {}) {
+  const context = await browser.newContext({ viewport: { width, height: 900 } })
   if (!args) await context.addInitScript(standInModelContext)
   const page = await context.newPage()
   page.setDefaultTimeout(15_000)
@@ -188,6 +272,18 @@ await withSite(async ({ browser, origin }) => {
   check("the demo logs no errors", errors.length === 0, errors.join(" | "))
   await context.close()
 })
+
+for (const width of [1440, 390]) {
+  await withSite(async ({ browser, origin }) => {
+    const { page, context, errors } = await openDemo(browser, { width })
+    await page.goto(origin + route)
+    const tools = pageTools(page)
+    await toolsReady(tools)
+    await runnerScenario(page, tools, width)
+    check(`the runner at ${String(width)}px logs no errors`, errors.length === 0, errors.join(" | "))
+    await context.close()
+  })
+}
 
 let native = true
 await withSite(

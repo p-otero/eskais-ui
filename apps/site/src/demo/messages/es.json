@@ -114,6 +114,7 @@
       "cancelDescription": "El cliente recibe un email que se lo dice.",
       "cancelled": "{count, plural, one {Pedido cancelado} other {# pedidos cancelados}}",
       "approveTitle": "¿Aprobar el pedido?",
+      "agentApprove": "aprobar el pedido {number}, que lo marca como pagado y listo para enviar",
       "approveDescription": "Lo marca como pagado, listo para enviar.",
       "onlyPendingApproval": "Solo se pueden aprobar los pedidos pendientes.",
       "approved": "{count, plural, one {Pedido aprobado} other {# pedidos aprobados}}",
