@@ -70,7 +70,7 @@ describe("forms in React", () => {
     await waitFor(() => expect(seen).toHaveLength(1))
     expect(seen[0]).toMatchObject({
       kind: DialogKind.confirm,
-      request: { title: "Discard your unsaved changes?", confirmLabel: "Discard", destructive: true },
+      request: { title: "Discard your unsaved changes?", confirmLabel: "Discard", tone: "destructive" },
     })
     expect(router.location().pathname).toBe("/orders/7/edit")
   })

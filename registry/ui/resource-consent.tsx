@@ -20,7 +20,7 @@ function ConsentCheckbox({ consent, checked, onCheckedChange, ...props }: Consen
   return (
     <Checkbox
       {...props}
-      data-consent={consent.document}
+      data-consent={consent.id}
       data-consent-version={consent.version}
       checked={consent.isAccepted(checked)}
       onCheckedChange={(next) => onCheckedChange?.(next === true ? consent.accept() : null)}

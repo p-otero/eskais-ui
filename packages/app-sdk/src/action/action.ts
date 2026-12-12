@@ -60,7 +60,7 @@ export type ActionConfirm = {
 /**
  * A string, a message, or a function of the row it's shown for (and the locale it's worded in) that returns one:
  * `(row) => (row?.active ? msg("…deactivate") : msg("…activate"))`. A target with no row (a bulk or global one) calls
- * it with `undefined`. A `Text` function, `(t, locale) => t("…")`, still runs as before.
+ * it with `undefined`.
  */
 export type ActionText<T> = string | MessageRef | ((row: T | undefined, locale: Locale) => string | MessageRef)
 

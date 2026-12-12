@@ -168,7 +168,7 @@ export const dialogExamples: readonly Example[] = [
   title: msg("members.removeTitle"),
   description: msg("members.removeDescription", { name: member.name }),
   confirmLabel: msg("members.remove"),
-  destructive: true,
+  tone: "destructive",
 })
 if (sure) await remove(member.id)`,
   },

@@ -44,7 +44,6 @@ describe("definitions mirror their options and name themselves by id", () => {
     const grammar = { prefix: "c." }
     const codec = defineQueryCodec(grammar)
     expect(codec.options).toBe(grammar)
-    expect(codec.grammar).toBe(grammar)
   })
 
   test("a consent's id is its document", () => {

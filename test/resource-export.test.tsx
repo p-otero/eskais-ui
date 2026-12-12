@@ -92,8 +92,8 @@ describe("ResourceTable with a defineExport", () => {
     )
     await user.click(await screen.findByRole("button", { name: "Exportar CSV" }))
     await waitFor(() => expect(queryToast("Exportación iniciada")).not.toBeNull())
-    expect(job.runs()).toHaveLength(1)
-    job.dismiss(job.runs()[0]!.key)
+    expect(job.getSnapshot().runs).toHaveLength(1)
+    job.dismiss(job.getSnapshot().runs[0]!.key)
   })
 
   test("an agent's export writes the filter it asks for, and an unknown format fails its step", async () => {

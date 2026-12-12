@@ -404,16 +404,16 @@ describe("what outlives a switch stays in its tenant", () => {
     const reloaded = defineJob(options)
     reloaded.resume({ session: globex })
     await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(reloaded.runs()).toEqual([])
+    expect(reloaded.getSnapshot().runs).toEqual([])
     reloaded.resume({ session: acme })
-    await vi.waitFor(() => expect(reloaded.runs()).toHaveLength(1))
-    expect(reloaded.runs()[0]!.tenant).toBe("acme")
-    await expect(reloaded.cancel(reloaded.runs()[0]!.key, { session: globex })).rejects.toThrow(
+    await vi.waitFor(() => expect(reloaded.getSnapshot().runs).toHaveLength(1))
+    expect(reloaded.getSnapshot().runs[0]!.tenant).toBe("acme")
+    await expect(reloaded.cancel(reloaded.getSnapshot().runs[0]!.key, { session: globex })).rejects.toThrow(
       "cancel isn't available: it belongs to another organisation.",
     )
     await vi.waitFor(() => expect(status).toHaveBeenCalled())
     expect(status.mock.calls.every(([, context]) => context.session?.tenant === "acme")).toBe(true)
-    await reloaded.cancel(reloaded.runs()[0]!.key, { session: acme })
-    expect(reloaded.runs()[0]!.status).toBe(JobState.cancelled)
+    await reloaded.cancel(reloaded.getSnapshot().runs[0]!.key, { session: acme })
+    expect(reloaded.getSnapshot().runs[0]!.status).toBe(JobState.cancelled)
   })
 })

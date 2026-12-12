@@ -191,7 +191,7 @@ test("a send that returns false keeps the text", async () => {
 test("a streaming message is busy, so screen readers wait for all of it", () => {
   render(
     <Conversation label="Thread">
-      <ConversationMessage from="assistant" author="Atlas" streaming>
+      <ConversationMessage from="assistant" author="Atlas" status="streaming">
         Thinking
       </ConversationMessage>
     </Conversation>,

@@ -199,8 +199,6 @@ type ConversationMessageProps = Omit<ComponentProps<"article">, "role"> &
     status?: ConversationMessageStatus
     /** A line under the message about its status, like why it failed. */
     statusText?: ReactNode
-    /** The same as `status="streaming"`. */
-    streaming?: boolean
     /** Buttons under the message, like Copy. */
     actions?: ReactNode
     /** Identifies it to agents reading the log. */
@@ -257,9 +255,8 @@ function ConversationMessage({
   time,
   now,
   locale,
-  status: statusProp,
+  status,
   statusText,
-  streaming,
   onRetry,
   actions,
   messageId,
@@ -270,7 +267,6 @@ function ConversationMessage({
 }: ConversationMessageProps) {
   const headerId = useId()
   const labels: ConversationMessageLabels & { retry?: string } = { ...conversationMessageLabels, ...labelsProp }
-  const status = statusProp ?? (streaming ? "streaming" : undefined)
   const [retrying, setRetrying] = useState(false)
   const retryable = onRetry !== undefined && (retrying || status === "interrupted" || status === "failed")
   const retry = () => {

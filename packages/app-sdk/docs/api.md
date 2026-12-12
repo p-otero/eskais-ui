@@ -2274,8 +2274,6 @@ type QueryEncodeOptions<F> = {
 type QueryCodec<F = Record<string, unknown>> = {
   /** What `defineQueryCodec` was given. */
   readonly options: QueryGrammar<F>
-  /** The same as `options`. */
-  readonly grammar: QueryGrammar<F>
   /** With the prefix. */
   readonly names: QueryNames
   /** A filter's param, with the prefix. */
@@ -8434,7 +8432,7 @@ type ActionConfirm = {
 /**
  * A string, a message, or a function of the row it's shown for (and the locale it's worded in) that returns one:
  * `(row) => (row?.active ? msg("…deactivate") : msg("…activate"))`. A target with no row (a bulk or global one) calls
- * it with `undefined`. A `Text` function, `(t, locale) => t("…")`, still runs as before.
+ * it with `undefined`.
  */
 type ActionText<T> = string | MessageRef | ((row: T | undefined, locale: Locale) => string | MessageRef)
 
@@ -11282,9 +11280,8 @@ type ConsentCheckOptions = {
 }
 
 type Consent = {
-  /** The document's id: the same as `document`. */
+  /** The document's id. */
   readonly id: string
-  readonly document: string
   readonly version: string
   readonly required: boolean
   readonly href: string
@@ -12244,8 +12241,6 @@ type Job<I = void, R = unknown> = {
   dismiss(key: string): void
   /** The same object until a run changes. */
   getSnapshot(): JobSnapshot<R>
-  /** The same as `getSnapshot().runs`. */
-  runs(): readonly JobRun<R>[]
   subscribe(listener: () => void): () => void
 }
 
@@ -14516,7 +14511,7 @@ function VoidInvoiceButton({ invoice }: { invoice: Invoice }) {
     const confirmed = await dialogs.confirm({
       title: msg("invoices.voidTitle"),
       description: msg("invoices.voidDescription", { number: invoice.number }),
-      destructive: true,
+      tone: "destructive",
     })
     if (!confirmed) return
     const reason = await dialogs.prompt({ title: msg("invoices.voidReason"), required: true })
@@ -14551,8 +14546,8 @@ type DialogTexts = {
 }
 
 type ConfirmRequest = DialogTexts & {
-  /** Red, and the confirm button carries `data-agent-confirm`, so an agent shows a person before pressing it. */
-  destructive?: boolean
+  /** `destructive`: red, and the confirm button carries `data-agent-confirm`, so an agent asks a person first. */
+  tone?: ToneName
   /** The sentence an agent shows before confirming a destructive one: its description, or its title, by default. */
   agentConfirm?: Text
   cancelLabel?: Text

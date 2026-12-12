@@ -113,26 +113,12 @@ function createFormMessages(
 
 const translationKey = /^[A-Za-z_$][\w$-]*(\.[\w$-]+)+$/
 
-const builtInCodes = new Set<string>([
-  "required",
-  "minLength",
-  "maxLength",
-  "minItems",
-  "maxItems",
-  "min",
-  "max",
-  "email",
-  "url",
-  "pattern",
-  "invalid",
-])
-
 const codedPrefix = "@@form:"
 
 /**
  * A schema message that carries its code and params, for schemas whose issues have no codes, like Effect Schema:
  * `@@form:<code>` or `@@form:<code>|<JSON params>`. Any code round-trips, built-in or a dotted key. A plain dotted
- * key (`"form.name.taken"`) and the earlier `<code>|<JSON params>` still read as coded.
+ * key (`"form.name.taken"`), alone or with its `|<JSON params>` as App SDK's schemas write it, reads as coded too.
  */
 function formIssueMessage(code: string, params?: Record<string, unknown>) {
   const head = `${codedPrefix}${code}`
@@ -154,14 +140,10 @@ function codedMessage(message: string): Pick<FormIssue, "code" | "params"> | und
   const body = prefixed ? message.slice(codedPrefix.length) : message
   const split = body.indexOf("|")
   const code = split < 0 ? body : body.slice(0, split)
-  if (prefixed) {
-    if (!code) return undefined
-    return { code, params: split < 0 ? {} : (paramsFrom(body.slice(split + 1)) ?? {}) }
-  }
-  if (!translationKey.test(code) && !(split >= 0 && builtInCodes.has(code))) return undefined
-  if (split < 0) return { code, params: {} }
-  const params = paramsFrom(body.slice(split + 1))
-  return params && { code, params }
+  if (prefixed ? !code : !translationKey.test(code)) return undefined
+  const params = split < 0 ? {} : paramsFrom(body.slice(split + 1))
+  if (params) return { code, params }
+  return prefixed ? { code, params: {} } : undefined
 }
 
 function isEmptyValue(value: unknown) {

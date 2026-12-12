@@ -105,8 +105,6 @@ export type Job<I = void, R = unknown> = {
   dismiss(key: string): void
   /** The same object until a run changes. */
   getSnapshot(): JobSnapshot<R>
-  /** The same as `getSnapshot().runs`. */
-  runs(): readonly JobRun<R>[]
   subscribe(listener: () => void): () => void
 }
 
@@ -373,7 +371,6 @@ export function defineJob<I = void, R = unknown>(options: JobOptions<I, R>): Job
       notify()
     },
     getSnapshot: () => snapshot,
-    runs: () => runs,
     subscribe(listener) {
       listeners.add(listener)
       return () => {

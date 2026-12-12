@@ -6,15 +6,7 @@ import { cn } from "@/lib/utils"
 const theme = readFileSync("registry/styles/theme.css", "utf8")
 
 test("every spacing role is a Tailwind spacing value or a utility in the theme", () => {
-  for (const role of [
-    "inline",
-    "items",
-    "group",
-    "section",
-    "inset-surface",
-    "control-x",
-    "control-inset",
-  ]) {
+  for (const role of ["inline", "items", "group", "section", "inset-surface", "control-x", "control-inset"]) {
     expect(theme).toContain(`--spacing-${role}:`)
   }
   for (const utility of ["px-inset-chip", "py-inset-chip", "px-inset-item", "py-inset-item"]) {

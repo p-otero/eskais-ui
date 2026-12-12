@@ -147,7 +147,7 @@ function AgentWorkspace() {
               }
               time={message.at}
               now={now}
-              streaming={message.streaming}
+              status={message.streaming ? "streaming" : undefined}
             >
               {message.text}
             </ConversationMessage>

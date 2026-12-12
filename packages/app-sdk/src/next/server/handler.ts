@@ -184,7 +184,7 @@ function queryOfCodec(
 }
 
 function offsetOf(params: URLSearchParams, codec: QueryCodec<unknown> | undefined) {
-  if (codec?.grammar.page?.style !== PageStyle.offset) return undefined
+  if (codec?.options.page?.style !== PageStyle.offset) return undefined
   const value = Number(params.get(codec.names.page) ?? "")
   return Number.isInteger(value) && value > 0 ? value : 0
 }

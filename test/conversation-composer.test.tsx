@@ -285,7 +285,7 @@ test("message status: interrupted keeps its text, retry stays busy until it sett
 
 test("streaming stays an alias of status streaming", () => {
   render(
-    <ConversationMessage from="assistant" author="Agent" streaming>
+    <ConversationMessage from="assistant" author="Agent" status="streaming">
       Typing
     </ConversationMessage>,
   )

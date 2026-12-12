@@ -193,7 +193,7 @@ function RefundButton({ order }) {
   const refund = async () => {
     const reason = await dialogs.prompt({ title: msg("orders.refundReason"), required: true })
     if (reason === null) return // Cancel or Escape
-    const sure = await dialogs.confirm({ title: msg("orders.refundTitle"), destructive: true }) // false on Escape
+    const sure = await dialogs.confirm({ title: msg("orders.refundTitle"), tone: "destructive" }) // false on Escape
     if (sure) await api.refund(order.id, reason)
   }
   return <Button onClick={refund}>{t("refund")}</Button>

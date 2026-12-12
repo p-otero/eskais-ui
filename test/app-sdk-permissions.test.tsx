@@ -356,7 +356,7 @@ function Asker({ onAnswer }: { onAnswer: (answer: unknown) => void }) {
         type="button"
         onClick={() =>
           void dialogs
-            .confirm({ title: "¿Borrar el pedido?", description: "No se puede deshacer.", destructive: true })
+            .confirm({ title: "¿Borrar el pedido?", description: "No se puede deshacer.", tone: "destructive" })
             .then(onAnswer)
         }
       >

@@ -18,7 +18,7 @@ export function leaveConfirm(dialogs: Dialogs, labels: DataLabels): () => Promis
         title: labels.unsavedChanges,
         confirmLabel: labels.discard,
         cancelLabel: labels.keepEditing,
-        destructive: true,
+        tone: "destructive",
       })
       .catch(() => globalThis.confirm(labels.unsavedChanges))
 }

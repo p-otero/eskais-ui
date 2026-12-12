@@ -482,7 +482,7 @@ export function VoidInvoiceButton({ number, onVoid }: { number: string; onVoid: 
     const confirmed = await dialogs.confirm({
       title: msg("invoices.voidTitle"),
       description: msg("invoices.voidDescription", { number }),
-      destructive: true,
+      tone: "destructive",
     })
     if (!confirmed) return
     const reason = await dialogs.prompt({ title: msg("invoices.voidReason"), required: true })

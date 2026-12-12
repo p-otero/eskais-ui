@@ -148,7 +148,7 @@ export const consentExamples: readonly Example[] = [
   {
     title: "terms-update.ts",
     lead: "New terms: anyone whose stored acceptance is for an older version is asked again.",
-    code: `const accepted = customer.consents.find((record) => record.document === terms.document)
+    code: `const accepted = customer.consents.find((record) => record.document === terms.id)
 const mustAccept = !terms.isAccepted(accepted) || accepted.version !== terms.version
 
 // After they accept
