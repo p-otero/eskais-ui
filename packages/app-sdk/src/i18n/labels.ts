@@ -184,6 +184,11 @@ function build(given: Locale, gender: string, resource: string | undefined): Dat
     actionNotOffered: t("actionNotOffered"),
     forbiddenPage: t("forbiddenPage"),
     notFoundPage: t("notFoundPage"),
+    refusal: {
+      unavailable: (action, reason) => t("refusal.unavailable", { action, reason }),
+      refused: (action) => t("refusal.refused", { action }),
+      refusedBecause: (action, reason) => t("refusal.refusedBecause", { action, reason }),
+    },
     newRows: (count) => t("newRows", { count }),
     confirm: t("confirm"),
     ok: t("ok"),

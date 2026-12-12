@@ -34,6 +34,11 @@ export const catalogEn: Catalog = {
   actionNotOffered: "This action doesn't apply to this record",
   forbiddenPage: "You don't have access to this page.",
   notFoundPage: "Page not found",
+  refusal: {
+    unavailable: "{action} isn't available: {reason}.",
+    refused: "{action} was refused.",
+    refusedBecause: "{action} was refused: {reason}.",
+  },
   newRows: "Show {count} new {count, plural, one {row} other {rows}}",
   confirm: "Confirm",
   ok: "OK",

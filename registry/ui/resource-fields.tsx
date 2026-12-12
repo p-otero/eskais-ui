@@ -3,6 +3,7 @@
 import {
   checkField,
   FieldKind,
+  RelationKind,
   valueAt,
   type DataLabels,
   type Option,
@@ -102,11 +103,34 @@ function withBlur(control: ReactElement<BlurProps>, onBlur: (() => void) | undef
   })
 }
 
+function embeddedTitles<T>(field: ResolvedField<T>, row: T | undefined): Record<string, string> | undefined {
+  const relation = field.relation
+  if (relation === undefined || !isRecord(row)) return undefined
+  const target = relation.target()
+  const titleOf = (record: unknown) => {
+    const title: unknown = isRecord(record) ? target.title(record) : undefined
+    return typeof title === "string" && title !== "" ? title : undefined
+  }
+  const held = row[relation.name]
+  if (relation.kind === RelationKind.belongsTo) {
+    const id = row[relation.key]
+    const title = titleOf(held)
+    return id === undefined || id === null || title === undefined ? undefined : { [target.idKey(id)]: title }
+  }
+  if (relation.kind !== RelationKind.manyToMany || !Array.isArray(held)) return undefined
+  const entries = held.flatMap((record: unknown): [string, string][] => {
+    const title = titleOf(record)
+    return title === undefined ? [] : [[target.idKey(target.idOf(record)), title]]
+  })
+  return entries.length === 0 ? undefined : Object.fromEntries(entries)
+}
+
 function controlFor<T>(
   field: ResolvedField<T>,
   readOnly: boolean,
   labels: DataLabels,
   options: readonly Option[],
+  row?: T,
 ): ReactElement<BlurProps> {
   const placeholder = field.placeholder
   switch (field.kind) {
@@ -173,6 +197,7 @@ function controlFor<T>(
           resource={target}
           create={field.create}
           multiple={field.multiple || undefined}
+          valueLabels={embeddedTitles(field, row)}
           placeholder={placeholder}
           disabled={readOnly}
         />
@@ -259,7 +284,7 @@ function ResourceField<T>({ field, context }: { field: ResolvedField<T>; context
       className={span}
       {...(choosesNumbers(field) ? { bind: numberChoice } : {})}
     >
-      {withBlur(controlFor(field, readOnly, labels, options), onBlur)}
+      {withBlur(controlFor(field, readOnly, labels, options, context.row), onBlur)}
     </FormField>
   )
 }

@@ -165,7 +165,7 @@ export function useAction<T, I, R>(source: Action<T, I, R>, target?: ActionTarge
       if (permitted !== true) {
         const refusal = { ...serviceError(ServiceErrorKind.forbidden, permitted.reason), reason: ErrorReason.forbidden }
         setState({ status: ActionStatus.error, result: undefined, error: refusal })
-        return Promise.reject(unavailableError(action.id, permitted.reason))
+        return Promise.reject(unavailableError(action.id, permitted.reason, labels.refusal))
       }
       const { key, print } = keyFor(chosen, input, options.idempotencyKey)
       setState({ status: ActionStatus.pending, result: undefined, error: undefined })
@@ -183,7 +183,7 @@ export function useAction<T, I, R>(source: Action<T, I, R>, target?: ActionTarge
       inFlight.current = running
       return running
     },
-    [action, client, errors, fixed, guarded, keyFor, labels.notAllowed, session],
+    [action, client, errors, fixed, guarded, keyFor, labels.notAllowed, labels.refusal, session],
   )
 
   const reset = useCallback(() => setState(idle), [])

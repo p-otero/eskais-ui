@@ -1,3 +1,4 @@
+import { AppActionRefusedError, dataLabelsEn, dataLabelsEs, unavailableError } from "@eskais/app-sdk"
 import { mount } from "@ui-sdk/core/testing"
 import { createAgent } from "@ui-sdk/react/agent"
 import { afterEach, expect, test, vi } from "vitest"
@@ -1165,6 +1166,68 @@ test("App SDK action: run with its row outside target fails with the shape, and 
   const done = await agent.act({ steps: [{ ref: "orders.ship", action: "run", args: [{ target: { id: 1 } }] }] })
   expect(done.ok).toBe(true)
   expect(ran).toEqual([{ id: 1 }])
+})
+
+test("App SDK action: a refusal is worded in the layer's language and carries its parts in fields", async () => {
+  const run = vi.fn(async () => "paid")
+  const handle = { refusal: dataLabelsEs.refusal, gate: () => "Tu rol solo puede consultar.", run }
+  const view = mounted(
+    mount(resourceAction, { handle, actionId: "orders.markPaid" }, `<root aria-label="orders.markPaid"></root>`),
+  )
+  const result = await agent.act({
+    steps: [{ ref: "orders.markPaid", action: "run", args: [{ target: { id: 7 } }] }],
+  })
+  expect(result.ok).toBe(false)
+  expect(result.error?.message).toBe(
+    "orders.markPaid no está disponible: Tu rol solo puede consultar. [unavailable:orders.markPaid]",
+  )
+  expect(parseActionRefusal(result.error)).toEqual({
+    action: "orders.markPaid",
+    kind: "unavailable",
+    text: "orders.markPaid no está disponible: Tu rol solo puede consultar.",
+    reason: undefined,
+  })
+  expect(run).not.toHaveBeenCalled()
+  let thrown: unknown
+  try {
+    view.api.run({ target: { id: 7 } })
+  } catch (error) {
+    thrown = error
+  }
+  expect(thrown).toBeInstanceOf(ActionRefusedError)
+  const refused = thrown instanceof ActionRefusedError ? thrown : undefined
+  expect(refused?.refusal).toEqual({
+    action: "orders.markPaid",
+    code: "unavailable",
+    reason: "Tu rol solo puede consultar",
+  })
+  expect(JSON.parse(JSON.stringify(refused))).toMatchObject({
+    code: "unavailable",
+    reason: "Tu rol solo puede consultar",
+  })
+  expect(parseActionRefusal(thrown)?.reason).toBe("Tu rol solo puede consultar")
+})
+
+test("App SDK refusals: the sentence comes from the given wording, and parseActionRefusal reads their fields", () => {
+  const spanish = unavailableError("orders.markPaid", "Tu rol solo puede consultar.", dataLabelsEs.refusal)
+  expect(spanish).toBeInstanceOf(AppActionRefusedError)
+  expect(spanish.message).toBe(
+    "orders.markPaid no está disponible: Tu rol solo puede consultar. [unavailable:orders.markPaid]",
+  )
+  expect(spanish.refusal).toEqual({
+    action: "orders.markPaid",
+    code: "unavailable",
+    reason: "Tu rol solo puede consultar",
+  })
+  expect(parseActionRefusal(spanish)).toEqual({
+    action: "orders.markPaid",
+    kind: "unavailable",
+    text: "orders.markPaid no está disponible: Tu rol solo puede consultar.",
+    reason: "Tu rol solo puede consultar",
+  })
+  expect(unavailableError("archive", "read only", dataLabelsEn.refusal).message).toBe(
+    "archive isn't available: read only. [unavailable:archive]",
+  )
 })
 
 test("App SDK list, draft and navigation: an unknown filter, a missing draft and a forbidden page fail with why", async () => {

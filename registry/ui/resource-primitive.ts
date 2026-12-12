@@ -1,11 +1,13 @@
 import { definePrimitive } from "@ui-sdk/core"
 
-import { unavailable } from "@/lib/action-refusal"
+import { unavailable, unavailableBecause, type UnavailableWording } from "@/lib/action-refusal"
 import { isRecord } from "@/lib/narrow"
 
 type Gate = string | undefined
 
-type ResourceAgentHandle = {
+type Worded = { refusal?: UnavailableWording | undefined }
+
+type ResourceAgentHandle = Worded & {
   gate(action: string): Gate
   list(args: unknown): Promise<unknown>
   get(args: unknown): Promise<unknown>
@@ -16,15 +18,13 @@ type ResourceAgentHandle = {
   openRelated(args: unknown): Promise<unknown>
 }
 
-type ResourceRemoveHandle = {
+type ResourceRemoveHandle = Worded & {
   gate(): Gate
   remove(args: unknown): Promise<unknown>
 }
 
-const sentence = (why: string) => why.trim().replace(/[.!?…]\s*$/u, "")
-
-function gated<Result>(action: string, gate: Gate, run: () => Result): Result {
-  if (gate !== undefined) return unavailable(action, `isn't available: ${sentence(gate)}`)
+function gated<Result>(action: string, gate: Gate, run: () => Result, wording?: UnavailableWording): Result {
+  if (gate !== undefined) return unavailableBecause(action, gate, wording)
   return run()
 }
 
@@ -38,10 +38,10 @@ const resourceAgent = definePrimitive({
   sync: (options) => ({ key: options.resourceKey ?? "" }),
   api: (context) => {
     const handle = () => context.options().handle
-    const call = (action: keyof Omit<ResourceAgentHandle, "gate">, args: unknown) => {
+    const call = (action: keyof Omit<ResourceAgentHandle, "gate" | "refusal">, args: unknown) => {
       const current = handle()
       if (!current) return unavailable(action, notReady)
-      return gated(action, current.gate(action), () => current[action](args))
+      return gated(action, current.gate(action), () => current[action](args), current.refusal)
     }
     return {
       list: (args?: unknown) => call("list", args),
@@ -67,14 +67,14 @@ const resourceRemove = definePrimitive({
     remove(args?: unknown) {
       const handle = context.options().handle
       if (!handle) return unavailable("remove", notReady)
-      return gated("remove", handle.gate(), () => handle.remove(args))
+      return gated("remove", handle.gate(), () => handle.remove(args), handle.refusal)
     },
   }),
   slots: (slot) => ({ root: slot({ role: "group" }) }),
   agent: { actions: ["remove"] },
 })
 
-type ResourceViewHandle = {
+type ResourceViewHandle = Worded & {
   filter(field: unknown, value: unknown): Gate
   search(text: unknown): Gate
   sort(field: unknown, direction: unknown): Gate
@@ -91,8 +91,8 @@ type ResourceViewHandle = {
   clearSelection(): Gate
 }
 
-function settle(action: string, gate: Gate) {
-  if (gate !== undefined) return unavailable(action, `isn't available: ${sentence(gate)}`)
+function settle(action: string, gate: Gate, wording?: UnavailableWording) {
+  if (gate !== undefined) return unavailableBecause(action, gate, wording)
   return true
 }
 
@@ -105,7 +105,7 @@ const resourceView = definePrimitive({
     const run = (action: string, step: (current: ResourceViewHandle) => Gate) => {
       const current = handle()
       if (!current) return unavailable(action, notReady)
-      return settle(action, step(current))
+      return settle(action, step(current), current.refusal)
     }
     return {
       filter: (field?: unknown, value?: unknown) => run("filter", (current) => current.filter(field, value)),
@@ -121,20 +121,20 @@ const resourceView = definePrimitive({
       updateView(id?: unknown) {
         const current = handle()
         if (!current) return unavailable("updateView", notReady)
-        return gated("updateView", current.checkSaved(id), () => current.updateView(id))
+        return gated("updateView", current.checkSaved(id), () => current.updateView(id), current.refusal)
       },
       renameView(id?: unknown, label?: unknown) {
         const current = handle()
         if (!current) return unavailable("renameView", notReady)
         if (typeof label !== "string" || label.trim() === "")
           return unavailable("renameView", "isn't available: a view needs a name")
-        return gated("renameView", current.checkSaved(id), () => current.renameView(id, label))
+        return gated("renameView", current.checkSaved(id), () => current.renameView(id, label), current.refusal)
       },
       setDefaultView(id?: unknown) {
         const current = handle()
         if (!current) return unavailable("setDefaultView", notReady)
         const gate = id === undefined || id === null ? undefined : current.checkSaved(id)
-        return gated("setDefaultView", gate, () => current.setDefaultView(id))
+        return gated("setDefaultView", gate, () => current.setDefaultView(id), current.refusal)
       },
       select: (ids?: unknown) => run("select", (current) => current.select(ids)),
       selectAllMatching: () => run("selectAllMatching", (current) => current.selectAllMatching()),
@@ -160,7 +160,7 @@ const resourceView = definePrimitive({
   },
 })
 
-type ResourceViewRemoveHandle = {
+type ResourceViewRemoveHandle = Worded & {
   gate(id: unknown): Gate
   removeView(id: unknown): Promise<unknown>
 }
@@ -173,14 +173,14 @@ const resourceViewRemove = definePrimitive({
     removeView(id?: unknown) {
       const handle = context.options().handle
       if (!handle) return unavailable("removeView", notReady)
-      return gated("removeView", handle.gate(id), () => handle.removeView(id))
+      return gated("removeView", handle.gate(id), () => handle.removeView(id), handle.refusal)
     },
   }),
   slots: (slot) => ({ root: slot({ role: "group" }) }),
   agent: { actions: ["removeView"] },
 })
 
-type ResourceQuickCreateHandle = {
+type ResourceQuickCreateHandle = Worded & {
   gate(): Gate
   create(args: unknown): Promise<unknown>
 }
@@ -193,14 +193,14 @@ const resourceQuickCreate = definePrimitive({
     create(args?: unknown) {
       const handle = context.options().handle
       if (!handle) return unavailable("create", notReady)
-      return gated("create", handle.gate(), () => handle.create(args))
+      return gated("create", handle.gate(), () => handle.create(args), handle.refusal)
     },
   }),
   slots: (slot) => ({ root: slot({ role: "group" }) }),
   agent: { actions: ["create"] },
 })
 
-type ResourceActionHandle = {
+type ResourceActionHandle = Worded & {
   /** Why the action can't run on this target (its shape, a missing row, a refusal), or nothing. */
   gate(target: unknown): Gate
   run(target: unknown, input: unknown): Promise<unknown>
@@ -248,10 +248,10 @@ const resourceAction = definePrimitive({
         const { handle, actionId: id = "run" } = context.options()
         if (!handle) return unavailable(id, notReady)
         const problem = argumentsProblem(args)
-        if (problem !== undefined) return unavailable(id, `isn't available: ${problem}`)
+        if (problem !== undefined) return unavailableBecause(id, problem, handle.refusal)
         const target = isRecord(args) ? args.target : undefined
         const input = isRecord(args) ? args.input : undefined
-        return gated(id, handle.gate(target), () => track(handle.run(target, input)))
+        return gated(id, handle.gate(target), () => track(handle.run(target, input)), handle.refusal)
       },
     }
   },
@@ -293,7 +293,7 @@ const resourceActionPress = definePrimitive({
   agent: { actions: [], shown: () => false },
 })
 
-type ResourceDraftHandle = {
+type ResourceDraftHandle = Worded & {
   discard(): Gate
   restore(): Gate
 }
@@ -306,7 +306,7 @@ const resourceDraft = definePrimitive({
     const run = (action: string, step: (handle: ResourceDraftHandle) => Gate) => {
       const handle = context.options().handle
       if (!handle) return unavailable(action, notReady)
-      return settle(action, step(handle))
+      return settle(action, step(handle), handle.refusal)
     }
     return {
       discard: () => run("discard", (handle) => handle.discard()),

@@ -433,7 +433,7 @@ export async function reprice(order: Order, total: number, context: CallContext)
 
 ## Agents
 
-An action an agent calls that can't run throws an `AppActionRefusedError` with the reason, so the agent's step fails saying why. It never returns `false` silently. A block's agent tool:
+An action an agent calls that can't run throws an `AppActionRefusedError` with the reason, so the agent's step fails saying why. It never returns `false` silently. The sentence around the reason is the catalog's `refusal` group in the app's language (`refusal.unavailable`: "{action} no está disponible: {reason}." in `es`), and the error holds the parts in fields, `error.refusal` as `{ action, code, reason }`. Your own `unavailableError(action, why)` and `refusedError(action, why)` word the same way; pass the layer's `labels.refusal` last to follow labels the `DataLayer` overrides. A block's agent tool:
 
 - runs an action through the group named by its id: `run({ target: { id } | { ids } | "selection", input })`;
 - asks a person first when the action carries `data-agent-confirm`.

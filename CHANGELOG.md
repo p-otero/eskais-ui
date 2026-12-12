@@ -4,6 +4,24 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Added
+
+- App SDK 0.10.0: `definePermissions` takes `rules.otherwise`, by role, the answer for every operation that role's `rules.roles` entry doesn't name: `otherwise: { viewer: () => readOnly }` gives a viewer's `write`, `approve` and any operation added later the same "read-only" reason, where an omitted operation refused with the generic `notAllowed`. Names still win, so `configure: () => adminOnly` keeps its own reason. The blocks pin it.
+- App SDK: the catalogs have a `refusal` group (`unavailable`, `refused`, `refusedBecause`) for the sentence an agent or code reads when an action doesn't run, in English and Spanish, and `DataLabels.refusal` overrides it. `unavailableError` and `refusedError` word with it in the app's language and take a layer's `labels.refusal` last. `AppActionRefusedError` holds the refusal in fields, `refusal` (`{ action, code, reason }`) and `reason`, also in its `toJSON()`.
+- `action-refusal`: `ActionRefusedError` has `reason` and `refusal` (`{ action, code, reason }`, also in `toJSON()`), and `unavailableBecause(action, reason, wording, call)` words "isn't available" with a `{ unavailable(action, reason) }` such as App SDK's `labels.refusal`. `parseActionRefusal` reads App SDK's `AppActionRefusedError` by its fields too and returns `reason` when it has the error itself; over the agent bridge, which keeps only the message, `reason` is `undefined`.
+- `resource-combobox`: `valueLabels`, the titles of chosen ids already at hand. A form field over a `belongsTo` or `manyToMany` relation passes what the edited row holds under the relation (an include or a snapshot).
+
+### Changed
+
+- App SDK blocks word an agent's refusal in the layer's language: with the Spanish catalog, a viewer's `orders.markPaid` fails with "orders.markPaid no está disponible: Tu rol solo puede consultar. [unavailable:orders.markPaid]" rather than an English sentence around a Spanish reason. The resource, view, action, quick-create and draft primitives take the wording from their handle's `refusal`; without one they keep the English sentence. The tag, the synchronous throw and `ok: false` are unchanged.
+
+### Fixed
+
+- `resource-combobox`: a chosen record no longer shows its id while its title loads. Editing an order showed the required customer as `29` until the list was opened, since the title arrived after the input had taken the id and UI SDK's Combobox puts a later label in the input only while it shows the raw value. The title now comes from `valueLabels`, a record already in the query cache, or one read through the service; meanwhile the field is disabled and empty, `aria-busy`, with the catalog's `loading` as its placeholder, so neither people nor agents read the id. `server-combobox` takes `valuesPending` for the same. Multiple choices show `loading` in their chips meanwhile.
+- App SDK demo: the viewer role refuses Approve with "Tu rol solo puede consultar." like Mark as paid and Cancel order, through `rules.otherwise`, instead of the generic "No tienes permiso".
+
 ## 0.2.35 (2026-12-11)
 
 ### Added

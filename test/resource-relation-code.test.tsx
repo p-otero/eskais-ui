@@ -121,8 +121,8 @@ describe("a relation keyed by a code", () => {
       </Layer>,
     )
     const form = await screen.findByRole("form", { name: "Editar Ana" })
-    const combobox = await within(form).findByRole("combobox", { name: /Rol/u })
-    await waitFor(() => expect(combobox).toHaveProperty("value", "Agente"))
+    await waitFor(() => expect(within(form).getByRole("combobox", { name: /Rol/u })).toHaveProperty("value", "Agente"))
+    const combobox = within(form).getByRole("combobox", { name: /Rol/u })
     await press.clear(combobox)
     await press.type(combobox, "Edi")
     await press.click(await screen.findByRole("option", { name: "Edición" }))
