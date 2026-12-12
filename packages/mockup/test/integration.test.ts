@@ -257,10 +257,11 @@ describe.skipIf(findBrowser() === null)("the agent check", () => {
     expect(result.stdout, result.stderr).toMatch(/^agent /m)
     expect(result.code).toBe(1)
     const agentLines = problemLines(result.stdout).filter((line) => line.includes(" agent "))
-    expect(agentLines.map((line) => line.replace(/^\S+ agent /, "").split(/[:,] /)[0])).toEqual([
+    const messages = agentLines.map((line) => line.replace(/^\S+ agent /, "").split(/[:,] /)[0])
+    expect(messages.map((message) => message?.replace(/^The input c\d+ /, "The input <id> "))).toEqual([
       '<button data-slot="button"> "Delete project" is destructive and has no data-agent-confirm',
       '<button> "Bare" isn\'t in the agent tree',
-      "The input c6 has no accessible name",
+      "The input <id> has no accessible name",
     ])
     expect(agentLines.every((line) => line.startsWith(".mockups/zz-test-agent/screen.tsx:1:1 agent "))).toBe(true)
     expect(result.stdout).toMatch(/^agent \d+ components, \d+ controls \(1 page\)$/m)
