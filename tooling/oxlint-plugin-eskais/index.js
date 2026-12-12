@@ -1,6 +1,7 @@
 import {
   actionLabel,
   actionOrder,
+  dataThroughResource,
   floatingElevation,
   iconButtonNeedsLabel,
   imageSize,
@@ -22,6 +23,7 @@ export default {
     "action-label": actionLabel,
     "action-order": actionOrder,
     "comment-tags": commentTags,
+    "data-through-resource": dataThroughResource,
     "floating-elevation": floatingElevation,
     "icon-button-needs-label": iconButtonNeedsLabel,
     "image-size": imageSize,

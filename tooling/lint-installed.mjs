@@ -24,10 +24,19 @@ const installedDirectory = {
 }
 
 const registry = JSON.parse(readFileSync("registry.json", "utf8"))
-const shippedFiles = registry.items
-  .flatMap((item) => item.files ?? [])
+const ownFiles = registry.items.flatMap((item) => item.files ?? [])
+// Spec: shadcn writes a file's own `target` under `src/` in a project that has one, and `~/` targets at the root.
+const targetedFiles = ownFiles
+  .filter((file) => file.target !== undefined && !file.target.startsWith("~/") && /\.[jt]sx?$/.test(file.path))
+  .map((file) => ({ path: file.path, installedAt: `src/${file.target}` }))
+const shippedFiles = ownFiles
   .filter((file) => file.type in installedDirectory)
-  .map((file) => ({ path: file.path, installedAt: `${installedDirectory[file.type]}/${basename(file.path)}` }))
+  .map((file) => ({
+    path: file.path,
+    installedAt: `${installedDirectory[file.type]}/${basename(file.path)}`,
+  }))
+  .concat(targetedFiles)
+const appSdkVersion = JSON.parse(readFileSync("packages/app-sdk/package.json", "utf8")).version
 
 const consumer = mkdtempSync(join(tmpdir(), "eskais-lint-installed-"))
 
@@ -42,12 +51,24 @@ function installLikeShadcn() {
   for (const file of readdirSync("registry/rules").filter((name) => name.endsWith(".js"))) {
     copyFileSync(`registry/rules/${file}`, join(consumer, file))
   }
-  writeFileSync(join(consumer, "package.json"), JSON.stringify({ type: "module" }))
+  // Spec: a project with App SDK, so the rules that run only there (eskais/data-through-resource) check every file.
+  writeFileSync(
+    join(consumer, "package.json"),
+    JSON.stringify({
+      type: "module",
+      dependencies: { "@eskais/app-sdk": appSdkVersion },
+    }),
+  )
   writeFileSync(
     join(consumer, "components.json"),
     JSON.stringify({
       tailwind: { config: "", css: "src/index.css", cssVariables: true },
-      aliases: { components: "@/components", ui: "@/components/ui", utils: "@/lib/utils", lib: "@/lib" },
+      aliases: {
+        components: "@/components",
+        ui: "@/components/ui",
+        utils: "@/lib/utils",
+        lib: "@/lib",
+      },
     }),
   )
   writeFileSync(
@@ -56,7 +77,10 @@ function installLikeShadcn() {
   )
   writeFileSync(
     join(consumer, ".oxlintrc.json"),
-    JSON.stringify({ extends: ["./eskais-ui.oxlintrc.json"], options: { reportUnusedDisableDirectives: "error" } }),
+    JSON.stringify({
+      extends: ["./eskais-ui.oxlintrc.json"],
+      options: { reportUnusedDisableDirectives: "error" },
+    }),
   )
   writeFileSync(
     join(consumer, "strict.oxlintrc.json"),
@@ -124,7 +148,10 @@ try {
   installLikeShadcn()
   const runs = [
     { preset: presetPath, args: [] },
-    { preset: `${presetPath} with ${strictPresetPath}`, args: ["--type-aware", "-c", "strict.oxlintrc.json"] },
+    {
+      preset: `${presetPath} with ${strictPresetPath}`,
+      args: ["--type-aware", "-c", "strict.oxlintrc.json"],
+    },
   ]
   for (const { preset, args } of runs) {
     const { output, problems } = lintInstalled(args)

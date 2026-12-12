@@ -54,7 +54,7 @@
     "perf:vitals": "node tooling/perf/vitals.mjs",
     "perf:ci": "node tooling/perf/ci.mjs",
     "verify": "bun run lint && bun run format:check && bun run typecheck && bun run test && bun run registry:build",
-    "lint:app-sdk": "oxlint --type-aware --deny-warnings -c tooling/oxlint-type-aware-app-sdk.json packages/app-sdk registry/ui/resource-*.ts registry/ui/resource-*.tsx registry/ui/nav-*.ts registry/ui/nav-*.tsx registry/ui/use-resource-draft.ts"
+    "lint:app-sdk": "oxlint --type-aware --deny-warnings -c tooling/oxlint-type-aware-app-sdk.json packages/app-sdk registry/ui/resource-*.ts registry/ui/resource-*.tsx registry/ui/nav-*.ts registry/ui/nav-*.tsx registry/ui/use-resource-draft.ts registry/blocks/app-next-backend"
   },
   "dependencies": {
     "@codemirror/commands": "6.11.1",

@@ -20,7 +20,11 @@ const APP_SDK_ROOT_IMPORT = /\bfrom\s+["']@eskais\/app-sdk["']/
 const DEFINE_RESOURCE_IMPORT = /import\s*\{[^}]*\bdefineResource\b[^}]*\}\s*from\s*["']@eskais\/app-sdk["']/
 const RESOURCE_DECLARATION = /\b(?:const|let)\s+([A-Za-z_$][\w$]*)(?:\s*:[^=]+)?\s*=\s*defineResource\s*[<(]/g
 const RESOURCE_CALL = /\bdefineResource\s*[<(]/g
-const RAW_API_FETCH = /\bfetch\s*\(\s*["'`]\/api\b/
+const API_PATH_START = String.raw`(?:["'\`]\/api\b|\`\$\{[^}\`]*\}\/api\b)`
+const RAW_API_FETCH = new RegExp(String.raw`\bfetch\s*\(\s*${API_PATH_START}`)
+const API_PATH_CONSTANT = new RegExp(String.raw`\b(?:const|let)\s+([A-Za-z_$][\w$]*)\s*=\s*${API_PATH_START}`, "g")
+const OWN_QUERY_CLIENT = /\bnew\s+QueryClient\s*\(/
+const DATA_CLIENT_FACTORY = /\bfunction\s+createDataClient\b|\bcreateDataClient\s*=/
 const ROUTE_HANDLER = /(?:^|\/)(?:app|pages)\/api\//
 
 export type AppSdkState = {
@@ -30,6 +34,14 @@ export type AppSdkState = {
   resourceFiles: string[]
   dataLayer: string[]
   rawFetches: string[]
+  queryClients: string[]
+}
+
+function fetchesTheApi(source: string): boolean {
+  if (RAW_API_FETCH.test(source)) return true
+  return [...source.matchAll(API_PATH_CONSTANT)].some((match) =>
+    new RegExp(String.raw`\bfetch\s*\(\s*${(match[1] ?? "").replaceAll("$", String.raw`\$`)}\b`).test(source),
+  )
 }
 
 function read(file: string): string {
@@ -90,6 +102,7 @@ export function appSdkState(project: MockupProject, cwd: string): AppSdkState {
   const resourceFiles: string[] = []
   const dataLayer: string[] = []
   const rawFetches: string[] = []
+  const queryClients: string[] = []
   for (const file of projectSourceFiles(project)) {
     const source = read(file)
     const shown = displayPath(file, cwd)
@@ -101,11 +114,20 @@ export function appSdkState(project: MockupProject, cwd: string): AppSdkState {
       resources.push(...declared.filter((name) => name !== ""))
     }
     if (/<DataLayer\b/.test(source)) dataLayer.push(shown)
-    if (RAW_API_FETCH.test(source) && !APP_SDK_ROOT_IMPORT.test(source) && !ROUTE_HANDLER.test(toPosix(file))) {
+    if (fetchesTheApi(source) && !APP_SDK_ROOT_IMPORT.test(source) && !ROUTE_HANDLER.test(toPosix(file))) {
       rawFetches.push(shown)
     }
+    if (OWN_QUERY_CLIENT.test(source) && !DATA_CLIENT_FACTORY.test(source)) queryClients.push(shown)
   }
-  return { version: installedVersion(project), resourceCount, resources, resourceFiles, dataLayer, rawFetches }
+  return {
+    version: installedVersion(project),
+    resourceCount,
+    resources,
+    resourceFiles,
+    dataLayer,
+    rawFetches,
+    queryClients,
+  }
 }
 
 export function appSdkWarnings(state: AppSdkState): string[] {
@@ -120,7 +142,12 @@ export function appSdkWarnings(state: AppSdkState): string[] {
   }
   if (state.rawFetches.length > 0) {
     warnings.push(
-      `raw fetch("/api…") outside a resource in ${state.rawFetches.join(", ")}: move it onto an App SDK resource (eskais-app-sdk skill)`,
+      `raw fetch("/api…") outside a resource in ${state.rawFetches.join(", ")}: in a component, a server component or a page, read these records through an App SDK resource (resourcePage and navPage fetch the first page on the server as the person; eskais-app-sdk skill)`,
+    )
+  }
+  if (state.queryClients.length > 0) {
+    warnings.push(
+      `a QueryClient of its own in ${state.queryClients.join(", ")}: pass DataLayer client={createDataClient()} once, so resources and blocks share one cache`,
     )
   }
   return warnings

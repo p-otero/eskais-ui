@@ -1,5 +1,6 @@
 import { actionLabel, actionOrder } from "./eskais-action-rules.js"
 import { attribute, CLASS_FUNCTIONS, elementName, inClassContext, splitVariants } from "./eskais-class-context.js"
+import { dataThroughResource } from "./eskais-data-through-resource.js"
 import { floatingElevation } from "./eskais-floating-elevation.js"
 import { noIgnoredProps } from "./eskais-ignored-props.js"
 import {
@@ -104,7 +105,9 @@ const OVERFLOW = /(?:^|[\s"'`:!])(overflow-(?:[xy]-)?(?:auto|scroll))(?=$|[\s"'`
 const scrollArea = {
   meta: {
     type: "suggestion",
-    docs: { description: "A component that scrolls its own content does it in a ScrollArea from scroll-area." },
+    docs: {
+      description: "A component that scrolls its own content does it in a ScrollArea from scroll-area.",
+    },
     messages: {
       bare: 'Bare {{token}}: scroll in a ScrollArea from "scroll-area" (its viewport sets the overflow and draws the scrollbar), or disable this rule on the line before with the reason.',
     },
@@ -168,7 +171,11 @@ function themeUtilityIndex(table) {
   const roots = new Set(table.roots)
   const tokens = new Map()
   for (const group of table.groups) {
-    const entry = { roots: new Set(group.roots), negative: new Set(group.negative), list: group.roots.toSorted(byUse) }
+    const entry = {
+      roots: new Set(group.roots),
+      negative: new Set(group.negative),
+      list: group.roots.toSorted(byUse),
+    }
     for (const token of group.tokens) tokens.set(token, entry)
   }
   const names = [...tokens.keys()].toSorted((a, b) => b.length - a.length)
@@ -252,7 +259,12 @@ const themeUtilities = {
         context.report({
           node,
           messageId: found.replacement ? "replace" : "unknown",
-          data: { className, token: found.token, known, replacement: found.replacement ?? "" },
+          data: {
+            className,
+            token: found.token,
+            known,
+            replacement: found.replacement ?? "",
+          },
           fix: found.replacement && at ? (fixer) => fixer.replaceTextRange(at, found.replacement) : undefined,
         })
       }
@@ -293,6 +305,7 @@ const noInlineIcons = {
 export {
   actionLabel,
   actionOrder,
+  dataThroughResource,
   floatingElevation,
   iconButtonNeedsLabel,
   imageSize,
@@ -312,6 +325,7 @@ export default {
   rules: {
     "action-label": actionLabel,
     "action-order": actionOrder,
+    "data-through-resource": dataThroughResource,
     "floating-elevation": floatingElevation,
     "icon-button-needs-label": iconButtonNeedsLabel,
     "image-size": imageSize,
