@@ -17,6 +17,11 @@ function isOneOf<const T>(list: readonly T[], value: unknown): value is T {
   return members.includes(value)
 }
 
+/** A promise, or anything else with a `then`: what a callback of the app's may return. */
+function isThenable(value: unknown): value is PromiseLike<unknown> {
+  return isRecord(value) && typeof value.then === "function"
+}
+
 /** A string array, as an action's untyped argument or a filter's value arrives. */
 function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === "string")
@@ -83,5 +88,5 @@ function assumeType<T>(value: unknown): T {
   return unchecked
 }
 
-export { assumeType, isElementOf, isOneOf, isRecord, isStringArray, keysOf, recordOf, stringOf }
+export { assumeType, isElementOf, isOneOf, isRecord, isStringArray, isThenable, keysOf, recordOf, stringOf }
 export type { ElementTypes }

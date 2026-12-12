@@ -23,7 +23,8 @@
     "@eskais/url-state",
     "@eskais/filter-schema",
     "@eskais/page-source",
-    "@eskais/locale"
+    "@eskais/locale",
+    "@eskais/use-media-query"
   ],
   "files": [
     {

@@ -1,8 +1,10 @@
 import { resolve } from "node:path"
 import { parseArgs } from "node:util"
 
-import { checkI18n, referenceCode, Severity, type Problem } from "./i18n-check.ts"
+import { ProblemSeverity } from "../app/check-app.ts"
+import { checkI18n, referenceCode, type Problem } from "./i18n-check.ts"
 import { findCatalogDirs, readCatalogSet, scanKeys, shippedCatalogs } from "./i18n-files.ts"
+import { counted } from "./words.ts"
 
 export const i18nUsage = `app-sdk i18n check [--messages <dir>]… [--src <dir>]… [--default <code>] [--max-action-words <n>] [--strict] [--json]
 
@@ -17,8 +19,6 @@ const parsePositive = (value: string | undefined) => {
   const count = Number(value)
   return Number.isInteger(count) && count > 0 ? count : Number.NaN
 }
-
-const count = (value: number, one: string, other: string) => `${String(value)} ${value === 1 ? one : other}`
 
 function line(problem: Problem) {
   const where = problem.line === undefined ? (problem.file ?? "") : `${problem.file ?? ""}:${String(problem.line)}`
@@ -65,7 +65,7 @@ export function checkProject(args: CheckArgs, cwd: string): I18nReport | undefin
       },
     }),
   )
-  const errors = problems.filter((problem) => problem.severity === Severity.error).length
+  const errors = problems.filter((problem) => problem.severity === ProblemSeverity.error).length
   const warnings = problems.length - errors
   const catalogs = sets.map((set) => ({
     dir: set.dir,
@@ -115,7 +115,7 @@ export function i18nCheck(args: readonly string[], cwd: string, log: (line: stri
   for (const set of report.catalogs) log(`${set.dir}/ (${set.locales.join(", ")})`)
   for (const problem of report.problems) log(line(problem))
   log(
-    `${count(errors, "error", "errors")}, ${count(warnings, "warning", "warnings")}, ${String(report.keysInCode)} keys in code`,
+    `${counted(errors, "error", "errors")}, ${counted(warnings, "warning", "warnings")}, ${String(report.keysInCode)} keys in code`,
   )
   return report.ok ? 0 : 1
 }

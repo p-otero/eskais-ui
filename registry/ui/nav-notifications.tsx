@@ -26,7 +26,7 @@ import {
   navNotifications,
   type NavNotificationsHandle,
 } from "@/components/ui/nav-notifications-primitive"
-import { NotificationList, pressed, presets, RemoveAllButton } from "@/components/ui/nav-notifications-parts"
+import { isBox, NotificationList, presets, pressed, RemoveAllButton } from "@/components/ui/nav-notifications-parts"
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover"
 import { runActionNow } from "@/components/ui/resource-actions"
 import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
@@ -64,9 +64,6 @@ type NavNotificationsProps<Kind extends string> = {
 }
 
 const BADGE_LIMIT = 99
-
-const isBox = (value: unknown): value is NotificationBox =>
-  value === NotificationBox.inbox || value === NotificationBox.archived
 
 const isPreset = (value: unknown): value is SnoozePreset => presets.some((preset) => preset === value)
 

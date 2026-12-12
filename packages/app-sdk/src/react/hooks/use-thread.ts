@@ -3,8 +3,8 @@
 import { useInfiniteQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query"
 import { useMemo, useState } from "react"
 
-import { CursorDirection } from "../../core/constants.ts"
 import type { Page, PagePosition } from "../../core/contracts.ts"
+import { firstPosition, nextPosition } from "../../core/feed-position.ts"
 import { toServiceError, type ServiceError } from "../../core/errors.ts"
 import type { Allowed } from "../../core/refusal.ts"
 import type { Thread, ThreadMessage, ThreadMessageKind, ThreadPost, ThreadPosted } from "../../thread/thread.ts"
@@ -45,25 +45,10 @@ export type ThreadState<P> = {
 
 type Pages = InfiniteData<Page<ThreadMessage>, PagePosition>
 
-const firstPosition = (cursor: boolean): PagePosition =>
-  cursor ? { cursor: null, direction: CursorDirection.forward } : { page: 1 }
-
-function nextPosition(page: Page<ThreadMessage>, pages: readonly Page<ThreadMessage>[], size: number, cursor: boolean) {
-  if (cursor) {
-    if (page.nextCursor === undefined || page.nextCursor === null || page.hasMore === false) return undefined
-    return { cursor: page.nextCursor, direction: CursorDirection.forward }
-  }
-  const read = pages.reduce((sum, entry) => sum + entry.items.length, 0)
-  const more = page.hasMore ?? (page.total === undefined ? page.items.length >= size : read < page.total)
-  return more ? { page: pages.length + 1 } : undefined
-}
-
-const timeOf = (message: ThreadMessage) => new Date(message.at).getTime()
-
 function inOrder(pages: readonly Page<ThreadMessage>[]): ThreadMessage[] {
   const seen = new Map<string, ThreadMessage>()
   for (const page of pages) for (const message of page.items) if (!seen.has(message.id)) seen.set(message.id, message)
-  return [...seen.values()].toReversed().toSorted((a, b) => timeOf(a) - timeOf(b))
+  return [...seen.values()].toReversed().toSorted((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime())
 }
 
 /**

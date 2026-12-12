@@ -17,6 +17,7 @@ import {
 import { sdkDuplicateWarnings } from "./parts"
 import { mockupTsconfigPath } from "./registry"
 import { sdkPublicSpecifiers } from "./sdk"
+import { plural } from "./words"
 
 export type ValidateOutcome = {
   build: BuildOutcome
@@ -130,10 +131,6 @@ async function smokeRender(
     return { problems: [], warnings: [`the server render needs a browser (${message}); skipped`] }
   }
   return { problems: located("render", message), warnings: [] }
-}
-
-function plural(count: number, word: string): string {
-  return `${count} ${word}${count === 1 ? "" : "s"}`
 }
 
 async function agentCheck(

@@ -4,6 +4,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 
 import { mapAliases, mappedDirectory, mapPrefixes, SOURCE_CONDITIONS } from "./package-map"
 import { findWorkspace, packageRootOf, storePackages } from "./workspace"
+import { isRecord } from "./narrow"
 
 export class EnvironmentError extends Error {
   constructor(message: string) {
@@ -79,9 +80,6 @@ export type TsconfigPaths = {
 }
 
 const JSONC = /("(?:\\[\s\S]|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\/|,(\s*[}\]])/g
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
 
 export function parseJsonc(text: string): unknown {
   return JSON.parse(text.replace(JSONC, (_match: string, quoted?: string, tail?: string) => quoted ?? tail ?? ""))

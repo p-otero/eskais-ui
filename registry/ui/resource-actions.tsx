@@ -7,6 +7,7 @@ import {
   Feedback,
   isBulkResult,
   isRefusal,
+  isStandardSchema,
   Operation,
   refusalReason,
   ServiceFailure,
@@ -31,13 +32,11 @@ import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { ResourceActionAgent } from "@/components/ui/resource-action-agent"
 import { LoadingState } from "@/components/ui/loading-state"
-import { targetRow } from "@/components/ui/resource-action-entry"
 import { ActionFormDialog } from "@/components/ui/resource-action-form"
+import { targetRow } from "@/components/ui/resource-kit"
 import { ShortcutHint } from "@/components/ui/shortcuts"
 import { useAppShortcut, useShortcutOwner } from "@/components/ui/use-app-shortcut"
 import { toast } from "@/components/ui/toast"
-import { isRecord } from "@/lib/narrow"
-import type { StandardSchemaV1 } from "@standard-schema/spec"
 
 type ActionDialogProps = {
   action: AnyAction
@@ -61,10 +60,6 @@ type ActionDialogProps = {
 const ActionPreviewPanel = lazy(() =>
   import("@/components/ui/resource-action-preview").then((module) => ({ default: module.ActionPreviewPanel })),
 )
-
-function isStandard(value: unknown): value is StandardSchemaV1 {
-  return isRecord(value) && isRecord(value["~standard"])
-}
 
 type Layer = Pick<DataLayerValue, "labels" | "session" | "i18n" | "errors" | "approvals" | "audit">
 
@@ -311,7 +306,7 @@ function ResourceActionButton({
         {content}
       </Button>
     )
-  if (input && isStandard(input))
+  if (input && isStandardSchema(input))
     return (
       <ActionFormDialog
         action={action}

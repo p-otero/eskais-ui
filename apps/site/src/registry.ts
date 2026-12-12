@@ -58,6 +58,7 @@ const guideItems = [
   "app-next-backend",
   "elapsed-seconds",
   "announce-change",
+  "use-media-query",
   "sidebar-rail",
   "sheet-reader",
 ]

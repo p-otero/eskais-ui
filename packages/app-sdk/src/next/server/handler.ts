@@ -19,7 +19,7 @@ import { searchKey, type AnyResource } from "../../resource/resource.ts"
 import { valueAt } from "../../services/memory-query.ts"
 import type { Session } from "../../session/session.ts"
 import type { RouteParams } from "../screen.ts"
-import { restErrorResponse, springErrorResponse } from "./error-responses.ts"
+import { restErrorResponse, restStatus, springErrorResponse } from "./error-responses.ts"
 import { etagOf, filterableKeys, inRoute, matchesVersion, routeOf } from "./handler-route.ts"
 import { withLocale } from "./locale-scope.ts"
 import type { AnyService } from "./prefetch.ts"
@@ -86,16 +86,6 @@ export type ResourceHandlerOptions = {
   locale?: () => string | Promise<string>
 }
 
-const statusOf = {
-  [ServiceErrorKind.validation]: 422,
-  [ServiceErrorKind.conflict]: 409,
-  [ServiceErrorKind.forbidden]: 403,
-  [ServiceErrorKind.notFound]: 404,
-  [ServiceErrorKind.network]: 502,
-  [ServiceErrorKind.server]: 500,
-  [ServiceErrorKind.aborted]: 499,
-} as const satisfies Record<ServiceErrorKind, number>
-
 const reserved = new Set(["page", "size", "sort", searchKey, "except", "ids", "include"])
 const sortDirections = valuesOf(SortDirection)
 
@@ -110,7 +100,7 @@ function fail(kind: ServiceErrorKind, message: string): never {
  * reads it back into the same error.
  */
 export function problemResponse(error: ServiceError): Response {
-  const status = error.status ?? statusOf[error.kind]
+  const status = error.status ?? restStatus[error.kind]
   const body = {
     type: "about:blank",
     title: error.kind,

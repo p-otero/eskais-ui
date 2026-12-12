@@ -11,7 +11,7 @@ import {
   normalizePairingCode,
   type PairingCodeFormat,
 } from "@/components/ui/pairing-code-format"
-import { cn } from "@/lib/utils"
+import { cn, hasContent } from "@/lib/utils"
 
 type PairingCodeSize = "default" | "lg"
 
@@ -59,10 +59,6 @@ function deletionDirection(event: Event | undefined) {
   if (inputType.startsWith("deleteContentBackward") || inputType === "deleteWordBackward") return "backward"
   if (inputType.startsWith("deleteContentForward") || inputType === "deleteWordForward") return "forward"
   return undefined
-}
-
-function hasContent(node: ReactNode) {
-  return node !== undefined && node !== null && node !== false
 }
 
 function PairingCodeInput({

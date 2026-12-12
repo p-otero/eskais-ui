@@ -1,6 +1,7 @@
 import { FileFormat } from "../core/constants.ts"
 import { isString } from "../core/guards.ts"
 import { bytesOf, FileReadError, isZip } from "../files/bytes.ts"
+import { xlsxMediaType } from "../files/media-type.ts"
 import { parseCsv, type CsvTable } from "./csv-parse.ts"
 import type { XlsxBook } from "./xlsx-read.ts"
 
@@ -18,12 +19,10 @@ export type ReadFileOptions = {
   sheet?: string | number
 }
 
-const xlsxType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-
 /** `undefined` when neither the name nor the type says. */
 export function fileFormatOf(file: { name?: string; type?: string }): FileFormat | undefined {
   const name = file.name?.toLowerCase() ?? ""
-  if (name.endsWith(".xlsx") || file.type === xlsxType) return FileFormat.xlsx
+  if (name.endsWith(".xlsx") || file.type === xlsxMediaType) return FileFormat.xlsx
   if (
     name.endsWith(".csv") ||
     name.endsWith(".tsv") ||

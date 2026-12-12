@@ -35,6 +35,7 @@ import type { ExporterOption } from "@/components/ui/resource-export"
 import { ResourceTable, type SelectionBarVisibility } from "@/components/ui/resource-table"
 import type { ServerDataTableFilterUi, ServerDataTableFooter } from "@/components/ui/server-data-table"
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs"
+import { narrowQuery, useMediaQuery } from "@/components/ui/use-media-query"
 
 /** What the page shows below 47.5rem: a card list (`cards`, the default) or the table, scrolling sideways (`table`). */
 const NarrowLayout = { cards: "cards", table: "table" } as const
@@ -93,24 +94,9 @@ type ResourcePageProps<T, Id, F> = {
   onCreated?: (row: T) => void
 }
 
-const narrowQuery = "(width <= 47.5rem)"
-
 function ShortcutOwner({ keys, id }: { keys: string | undefined; id: string }) {
   useShortcutOwner(keys, { id, tracker: appShortcuts })
   return null
-}
-
-function subscribeNarrow(notify: () => void) {
-  if (typeof matchMedia !== "function") return () => {}
-  const list = matchMedia(narrowQuery)
-  list.addEventListener("change", notify)
-  return () => {
-    list.removeEventListener("change", notify)
-  }
-}
-
-function isNarrow() {
-  return typeof matchMedia === "function" && matchMedia(narrowQuery).matches
 }
 
 function isView<T, F, Id>(value: View<T, F, Id> | ViewOptions<F> | undefined): value is View<T, F, Id> {
@@ -186,7 +172,7 @@ function ResourcePage<T, Id, F>({
   )
   const { view } = useView(resource, own)
   const snapshot = view.getSnapshot()
-  const narrow = useSyncExternalStore(subscribeNarrow, isNarrow, () => false)
+  const narrow = useMediaQuery(narrowQuery)
   const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState<T | null>(null)
   const location = useSyncExternalStore(

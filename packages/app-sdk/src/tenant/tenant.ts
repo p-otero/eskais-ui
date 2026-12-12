@@ -1,7 +1,7 @@
 import { safeNextPath } from "../backend/next-path.ts"
 import type { CallContext } from "../core/contracts.ts"
 import { refuse, toAllowed, type Allowed, type Refusal } from "../core/refusal.ts"
-import { isString } from "../core/guards.ts"
+import { hasControlCharacter, isString } from "../core/guards.ts"
 import { packageText } from "../i18n/app-locale.ts"
 import { refusalIn, type Locale, type TextRefusal } from "../i18n/locale.ts"
 import {
@@ -185,12 +185,6 @@ export type Tenant<T extends TenantRecord = TenantRecord, Values = undefined> = 
 }
 
 const defaultSend: TenantSend = { transport: TenantTransport.header, name: "X-Tenant-Id" }
-const hasControlCharacter = (text: string) =>
-  Array.from(text).some((character) => {
-    const code = character.charCodeAt(0)
-    return code < 0x20 || code === 0x7f
-  })
-
 /** A tenant id that can stand in a URL segment or a host label. */
 export function isTenantId(value: unknown): value is string {
   if (!isString(value) || value === "" || value === "." || value === "..") return false

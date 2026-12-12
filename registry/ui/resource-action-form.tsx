@@ -5,6 +5,7 @@ import {
   ActionTargetKind,
   FormOutcome,
   isRefusal,
+  isStandardSchema,
   withoutTransientSchema,
   type ActionTarget,
   type AnyAction,
@@ -19,7 +20,6 @@ import {
   type ActionFormState,
   type ActionFormSubmit,
 } from "@eskais/app-sdk/react"
-import type { StandardSchemaV1 } from "@standard-schema/spec"
 import { createParts } from "@ui-sdk/react/primitive"
 import { useMemo, useRef, useState, type ReactNode } from "react"
 
@@ -36,6 +36,7 @@ import {
 } from "@/components/ui/form"
 import { FormDialog } from "@/components/ui/form-dialog"
 import { ResourceFields } from "@/components/ui/resource-fields"
+import { targetRow } from "@/components/ui/resource-kit"
 import { toast } from "@/components/ui/toast"
 import { isRecord } from "@/lib/narrow"
 import { cn } from "@/lib/utils"
@@ -86,15 +87,7 @@ type ActionFormDialogProps = ActionFormBaseProps & {
   description?: string
 }
 
-function isStandard(value: unknown): value is StandardSchemaV1 {
-  return isRecord(value) && isRecord(value["~standard"])
-}
-
 const noTarget: ActionTarget<unknown> = { kind: ActionTargetKind.none }
-
-function rowOf(target: ActionTarget<unknown>) {
-  return target.kind === ActionTargetKind.row ? target.row : undefined
-}
 
 function useInputFields(
   action: AnyAction,
@@ -102,7 +95,7 @@ function useInputFields(
   target: ActionTarget<unknown>,
 ): ResolvedField<Values>[] {
   const { session } = useDataLayer()
-  const row = rowOf(target)
+  const row = targetRow(target)
   const all = useMemo(() => actionFields(action, { row, session }), [action, row, session])
   return picked === undefined ? all : all.filter((field) => picked.includes(field.key))
 }
@@ -177,10 +170,10 @@ function ActionFormAgent({ action, target, form, reason, run, retry }: AgentProp
   return (
     <ActionFormRoot
       handle={handle}
-      aria-label={action.labelFor(rowOf(target))}
+      aria-label={action.labelFor(targetRow(target))}
       className="sr-only"
       {...(action.destructive
-        ? { "data-agent-confirm": action.confirmFor(target)?.description ?? action.labelFor(rowOf(target)) }
+        ? { "data-agent-confirm": action.confirmFor(target)?.description ?? action.labelFor(targetRow(target)) }
         : {})}
     />
   )
@@ -217,8 +210,8 @@ function ActionForm({
   const input = action.options.input
   const reason = isRefusal(form.allowed) ? form.allowed.reason : undefined
   const confirm = action.confirmFor(target)
-  const actionLabel = action.labelFor(rowOf(target))
-  if (!isStandard(input)) return null
+  const actionLabel = action.labelFor(targetRow(target))
+  if (!isStandardSchema(input)) return null
 
   const finish = (outcome: ActionFormSubmit<unknown>) => {
     if (outcome.outcome === FormOutcome.done) {
@@ -311,8 +304,8 @@ function ActionFormDialog({
   const input = action.options.input
   const reason = isRefusal(form.allowed) ? form.allowed.reason : undefined
   const confirm = action.confirmFor(target)
-  const actionLabel = action.labelFor(rowOf(target))
-  if (!isStandard(input)) return null
+  const actionLabel = action.labelFor(targetRow(target))
+  if (!isStandardSchema(input)) return null
 
   const setOpen = (next: boolean) => {
     if (!next) form.reset()

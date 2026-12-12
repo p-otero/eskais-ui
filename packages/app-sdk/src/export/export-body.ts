@@ -1,7 +1,8 @@
 import { ExportFormat } from "../core/constants.ts"
 import { isBoolean, isNumber } from "../core/guards.ts"
 import { csvLine } from "./csv.ts"
-import { toXlsx, xlsxMediaType } from "./xlsx.ts"
+import { xlsxMediaType } from "../files/media-type.ts"
+import { toXlsx } from "./xlsx.ts"
 
 /** The params a list URL names an export with: `?export=csv&columns=number,total`. */
 export const exportParams: { readonly format: string; readonly columns: string } = {

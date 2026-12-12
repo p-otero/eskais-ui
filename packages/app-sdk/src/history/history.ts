@@ -3,6 +3,7 @@ import { assumeType } from "../core/assume.ts"
 import { FieldKind, FormStage, JsonFormat, Operation, ResourceAction } from "../core/constants.ts"
 import { callWith, type CallContext, type Page, type Query, type RunOptions } from "../core/contracts.ts"
 import { isNumber, isOneOf, isRecord, isString, valuesOf } from "../core/guards.ts"
+import { timeOf } from "../core/instant.ts"
 import { refusedError } from "../core/refusal.ts"
 import { packageText } from "../i18n/app-locale.ts"
 import type { DateInput } from "../i18n/fmt.ts"
@@ -119,15 +120,6 @@ function same(left: unknown, right: unknown): boolean {
     return [...keys].every((key) => same(left[key], right[key]))
   }
   return false
-}
-
-function timeOf(value: unknown): number | undefined {
-  if (value instanceof Date) return value.getTime()
-  if (isString(value) || isNumber(value)) {
-    const time = new Date(value).getTime()
-    return Number.isNaN(time) ? undefined : time
-  }
-  return undefined
 }
 
 /**

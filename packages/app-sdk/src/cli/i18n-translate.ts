@@ -6,6 +6,7 @@ import { messageArguments } from "../i18n/format.ts"
 import { referenceCode, type CatalogSet, type LocaleCatalog, type MachineMark, type Problem } from "./i18n-check.ts"
 import { addMessages, findCatalogDirs, readCatalogSet, writeMachineMarks } from "./i18n-files.ts"
 import { askProvider, providerLabel, ProviderTask, type AuditRequest, type TranslateRequest } from "./provider.ts"
+import { onlySomeLanguages, wordCount } from "./words.ts"
 
 export const translateUsage = `app-sdk i18n translate --to <code,…> --provider <command|url> [--messages <dir>]… [--default <code>] [--batch <n>] [--timeout <ms>] [--dry-run] [--json]
 
@@ -21,8 +22,6 @@ export const auditUsage = `app-sdk i18n audit [--to <code,…>] [--ai --provider
 Prints suggestions on the translations, and never writes: texts much longer than the default language's where a
 button or label may cut them and, with --ai, what the provider finds in tone, register or length. A suggestion that
 breaks the placeholders is marked. Exits 1 only when the provider failed.`
-
-const onlySomeLanguages = (key: string) => key === "gender" || key.endsWith(".gender")
 
 function argumentsOf(message: string): readonly string[] | undefined {
   try {
@@ -240,11 +239,9 @@ export type AuditSuggestion = {
   breaks?: string
 }
 
-const words = (text: string) => text.split(/\s+/u).filter((word) => /[\p{L}\p{N}]/u.test(word)).length
-
 /** Spec: a short label (three words or fewer) half again as long as the source may not fit where the source does. */
 function tooLong(source: string, translation: string) {
-  if (words(source) > 3 || source.includes("{")) return undefined
+  if (wordCount(source) > 3 || source.includes("{")) return undefined
   const ratio = translation.length / Math.max(source.length, 1)
   return ratio >= 1.5 && translation.length - source.length >= 6 ? ratio : undefined
 }

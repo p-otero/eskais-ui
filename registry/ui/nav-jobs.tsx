@@ -8,6 +8,7 @@ import { useMemo, type MouseEvent } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Link } from "@/components/ui/link"
+import { isPlainClick } from "@/components/ui/link-primitive"
 import { navJobs, type NavJobsHandle } from "@/components/ui/nav-jobs-primitive"
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover"
 import { Progress, ProgressLabel, ProgressTrack, ProgressValue } from "@/components/ui/progress"
@@ -33,9 +34,6 @@ function useJobLabels(jobs: readonly AnyJob[]) {
   return useMemo(() => new Map(jobs.map((job) => [job.id, job.label(i18n)])), [jobs, i18n])
 }
 
-const plainClick = (event: MouseEvent) =>
-  event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
-
 function RunRow({ run, label, job }: { run: JobRun; label: string; job: AnyJob | undefined }) {
   const { labels, errors, localeCode: locale } = useDataLayer()
   const errorText = useErrorText()
@@ -46,7 +44,7 @@ function RunRow({ run, label, job }: { run: JobRun; label: string; job: AnyJob |
   const status =
     going && total !== undefined ? work.jobProgress(run.progress?.done ?? 0, total, locale) : work.jobStates[run.status]
   const save = (event: MouseEvent, url: string) => {
-    if (!plainClick(event)) return
+    if (!isPlainClick(event.nativeEvent)) return
     event.preventDefault()
     saveDownload(url).catch((error: unknown) => {
       toast.error(labels.failed, { description: errorText(errors.classify(error)) })

@@ -2,7 +2,8 @@ import { ErrorReason, ServiceErrorKind } from "../../core/constants.ts"
 import type { ServiceError } from "../../core/errors.ts"
 import { HttpErrorCode } from "../../errors/formats.ts"
 
-const restStatus = {
+/** The status each kind of error answers with when the service gave none. */
+export const restStatus = {
   [ServiceErrorKind.validation]: 422,
   [ServiceErrorKind.conflict]: 409,
   [ServiceErrorKind.forbidden]: 403,

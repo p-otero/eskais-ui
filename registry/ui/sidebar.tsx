@@ -25,7 +25,6 @@ import {
   setSidebarDrawerOpen,
   SidebarTrigger,
   sidebarLabels,
-  useNarrow,
   useSidebarDrawerOpen,
   type SidebarLabels,
   type SidebarTriggerProps,
@@ -39,6 +38,7 @@ import {
 } from "@/components/ui/scroll-area"
 import { SidebarBrand, type SidebarBrandProps } from "@/components/ui/sidebar-brand"
 import { ControlTooltip } from "@/components/ui/tooltip"
+import { useMediaQuery } from "@/components/ui/use-media-query"
 import { cn, cssVars } from "@/lib/utils"
 import { useSidebarState, type SidebarState, type SidebarStateOptions } from "@/components/ui/use-sidebar-state"
 
@@ -153,7 +153,7 @@ function Sidebar({
   children,
 }: SidebarProps) {
   const labels = { ...sidebarLabels, ...labelOverrides }
-  const narrow = useNarrow(narrowQuery)
+  const narrow = useMediaQuery(narrowQuery)
   const [ownCollapsed, setOwnCollapsed] = useState(defaultCollapsed)
   const [ownDrawerOpen, setOwnDrawerOpen] = useState(false)
   const sharedDrawerOpen = useSidebarDrawerOpen(controller, narrowQuery)

@@ -1,5 +1,5 @@
 import type { CheckContext } from "../core/contracts.ts"
-import { isRecord, isText, valuesOf, isOneOf } from "../core/guards.ts"
+import { isRecord, isText } from "../core/guards.ts"
 import { refuse, toAllowed, type Allowed, type Refusal } from "../core/refusal.ts"
 import { packageText } from "../i18n/app-locale.ts"
 import { refusalIn, type Locale, type TextRefusal } from "../i18n/locale.ts"
@@ -10,8 +10,6 @@ import type { SavedView } from "./saved-views.ts"
 /** Who a shared view reaches inside the tenant: everyone in it, a role, or a team. */
 export const ViewAudience = { tenant: "tenant", role: "role", team: "team" } as const
 export type ViewAudience = (typeof ViewAudience)[keyof typeof ViewAudience]
-
-const audienceKinds = valuesOf(ViewAudience)
 
 /** One group a view is shared with; `id` is the role's or team's id, and the tenant's for `ViewAudience.tenant`. */
 export type ViewAudienceEntry = {
@@ -74,11 +72,6 @@ function fromSession(session: Session | undefined, names: readonly string[]): re
     }
   }
   return []
-}
-
-/** Whether `value` is an audience entry, as a body or a store reads it back. */
-export function isViewAudienceEntry(value: unknown): value is ViewAudienceEntry {
-  return isRecord(value) && isOneOf(audienceKinds, value.kind) && isText(value.id)
 }
 
 /** The view's audience; a view saved with `shared: true` and none reaches the whole tenant. */

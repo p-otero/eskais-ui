@@ -19,7 +19,8 @@
     "@eskais/filter-field",
     "@eskais/filter-search",
     "@eskais/filter-schema",
-    "@eskais/page-source"
+    "@eskais/page-source",
+    "@eskais/use-media-query"
   ],
   "files": [
     {

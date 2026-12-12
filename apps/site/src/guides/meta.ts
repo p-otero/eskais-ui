@@ -35,6 +35,7 @@ const guides: GuideMeta[] = [
       "mobile-nav-height",
       "elapsed-seconds",
       "announce-change",
+      "use-media-query",
       "sidebar-rail",
       "sheet-reader",
     ],

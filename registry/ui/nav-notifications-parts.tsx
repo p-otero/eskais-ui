@@ -3,6 +3,7 @@
 import {
   ActionTargetKind,
   NotificationAct,
+  NotificationBox,
   refusalReason,
   SnoozePreset,
   type AnyAction,
@@ -395,5 +396,8 @@ function ListRows<Kind extends string>({
   )
 }
 
-export { NotificationList, NotificationRow, pressed, presets, RemoveAllButton, RemoveConfirm }
+const isBox = (value: unknown): value is NotificationBox =>
+  value === NotificationBox.inbox || value === NotificationBox.archived
+
+export { isBox, NotificationList, NotificationRow, pressed, presets, RemoveAllButton, RemoveConfirm }
 export type { NotificationSelection }

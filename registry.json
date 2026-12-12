@@ -2573,7 +2573,8 @@
         "@eskais/toggle",
         "@eskais/spinner",
         "@eskais/action-refusal",
-        "@eskais/elapsed-seconds"
+        "@eskais/elapsed-seconds",
+        "@eskais/use-media-query"
       ],
       "files": [
         {
@@ -2752,7 +2753,8 @@
         "@eskais/tooltip",
         "@eskais/scroll-area",
         "@eskais/visual-viewport",
-        "@eskais/action-refusal"
+        "@eskais/action-refusal",
+        "@eskais/use-media-query"
       ],
       "files": [
         {
@@ -2781,6 +2783,18 @@
       "files": [
         {
           "path": "registry/ui/use-dialog-viewport.ts",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "use-media-query",
+      "type": "registry:ui",
+      "title": "Media Query",
+      "description": "useMediaQuery(query): whether a media query matches, followed as it changes and false on the server and first render so hydration matches. With narrowQuery, the theme's `narrow:` breakpoint, prefersReducedMotion() for scripts that start a movement, and mediaQueryStore(query) for a server answer of your own.",
+      "files": [
+        {
+          "path": "registry/ui/use-media-query.ts",
           "type": "registry:ui"
         }
       ]
@@ -3054,7 +3068,8 @@
         "@eskais/narrow",
         "@eskais/utils",
         "@eskais/theme",
-        "@eskais/button"
+        "@eskais/button",
+        "@eskais/use-media-query"
       ],
       "files": [
         {
@@ -3101,7 +3116,8 @@
       "registryDependencies": [
         "@eskais/narrow",
         "@eskais/utils",
-        "@eskais/theme"
+        "@eskais/theme",
+        "@eskais/use-media-query"
       ],
       "files": [
         {
@@ -5307,7 +5323,8 @@
         "@eskais/utils",
         "@eskais/theme",
         "@eskais/tooltip",
-        "@eskais/action-refusal"
+        "@eskais/action-refusal",
+        "@eskais/use-media-query"
       ],
       "files": [
         {
@@ -6064,7 +6081,8 @@
         "@eskais/theme",
         "@eskais/action-refusal",
         "@eskais/narrow",
-        "@eskais/toggle"
+        "@eskais/toggle",
+        "@eskais/use-media-query"
       ],
       "files": [
         {
@@ -6177,7 +6195,8 @@
       "registryDependencies": [
         "@eskais/utils",
         "@eskais/theme",
-        "@eskais/action-refusal"
+        "@eskais/action-refusal",
+        "@eskais/use-media-query"
       ],
       "files": [
         {
@@ -6746,7 +6765,8 @@
         "@eskais/theme",
         "@eskais/action-refusal",
         "@eskais/narrow",
-        "@eskais/locale"
+        "@eskais/locale",
+        "@eskais/use-media-query"
       ],
       "files": [
         {
@@ -8720,7 +8740,8 @@
         "@eskais/safe-dial",
         "@eskais/button",
         "@eskais/scroll-area",
-        "@eskais/three-stage"
+        "@eskais/three-stage",
+        "@eskais/use-media-query"
       ],
       "files": [
         {
@@ -9082,7 +9103,8 @@
         "@eskais/action-refusal",
         "@eskais/theme-compact",
         "@eskais/dropdown-menu",
-        "@eskais/sidebar-rail"
+        "@eskais/sidebar-rail",
+        "@eskais/use-media-query"
       ],
       "files": [
         {
@@ -9729,7 +9751,8 @@
         "@eskais/url-state",
         "@eskais/filter-schema",
         "@eskais/page-source",
-        "@eskais/locale"
+        "@eskais/locale",
+        "@eskais/use-media-query"
       ],
       "files": [
         {
@@ -10058,7 +10081,8 @@
         "@eskais/filter-field",
         "@eskais/filter-search",
         "@eskais/filter-schema",
-        "@eskais/page-source"
+        "@eskais/page-source",
+        "@eskais/use-media-query"
       ],
       "files": [
         {
@@ -10873,15 +10897,12 @@
         "@eskais/button",
         "@eskais/shortcuts",
         "@eskais/drawer",
-        "@eskais/scroll-area"
+        "@eskais/scroll-area",
+        "@eskais/use-media-query"
       ],
       "files": [
         {
           "path": "registry/ui/side-panel.tsx",
-          "type": "registry:ui"
-        },
-        {
-          "path": "registry/ui/use-media-query.ts",
           "type": "registry:ui"
         }
       ]
@@ -11638,7 +11659,8 @@
         "@eskais/sidebar",
         "@eskais/skip-link",
         "@eskais/topbar",
-        "@eskais/shortcuts"
+        "@eskais/shortcuts",
+        "@eskais/use-media-query"
       ],
       "files": [
         {
@@ -11736,7 +11758,8 @@
         "@eskais/spinner",
         "@eskais/duration-text",
         "@eskais/elapsed-seconds",
-        "@eskais/announce-change"
+        "@eskais/announce-change",
+        "@eskais/use-media-query"
       ],
       "files": [
         {
@@ -12307,7 +12330,8 @@
         "@eskais/link",
         "@eskais/select",
         "@eskais/url-param",
-        "@eskais/scroll-area"
+        "@eskais/scroll-area",
+        "@eskais/use-media-query"
       ],
       "files": [
         {
@@ -12899,6 +12923,16 @@
           "path": "packages/mockup/src/workspace.ts",
           "type": "registry:file",
           "target": "~/.agents/tools/eskais-mockup/workspace.ts"
+        },
+        {
+          "path": "packages/mockup/src/narrow.ts",
+          "type": "registry:file",
+          "target": "~/.agents/tools/eskais-mockup/narrow.ts"
+        },
+        {
+          "path": "packages/mockup/src/words.ts",
+          "type": "registry:file",
+          "target": "~/.agents/tools/eskais-mockup/words.ts"
         },
         {
           "path": "packages/mockup/src/version.ts",
@@ -13997,7 +14031,7 @@
       "type": "registry:ui",
       "title": "Resource Dashboard",
       "description": "An App SDK defineDashboard as stat tiles and chart cards: each metric's value, its change against the period before and its target, bars per group and lines per day, week or month, each titled by a link to the list it counts, and agents' value and open.",
-      "docs": "`const revenue = defineMetric(orders, { id: \"revenue\", aggregate: Aggregate.sum, field: \"total\", filter: { status: \"paid\" }, period: { field: \"createdAt\", days: 30 }, compare: Compare.previousPeriod, format: MetricFormat.currency, target: 50_000 })`, `defineDashboard({ id: \"sales\", label: \"Sales\", metrics: [revenue, byStatus, daily] })`, then `<ResourceDashboard dashboard={sales} />`. The service computes each metric where it has `aggregate` (`restService({ aggregate: true })` asks `resourceHandler`, scoped to the session's permissions and tenant); otherwise the browser reads the rows. Tiles of a resource the session can't list leave the dashboard. Lines and bars use `--chart-1`, a target is a dashed `--series-target` line, and a change reads up or down in words, its tone flipped by the metric's `invert`; each chart has a table for screen readers. Agents get \"Sales metrics\" with `value(metric)` and `open(metric)`. Pass `now` so a server render and the browser count the same period.",
+      "docs": "`const revenue = defineMetric(orders, { id: \"revenue\", aggregate: Aggregate.sum, field: \"total\", filter: { status: \"paid\" }, period: { field: \"createdAt\", days: 30 }, compare: Compare.previousPeriod, format: MetricFormat.currency, target: 50_000 })`, `defineDashboard({ id: \"sales\", label: \"Sales\", metrics: [revenue, byStatus, daily] })`, then `<ResourceDashboard dashboard={sales} />`. The service computes each metric where it has `aggregate` (`restService({ aggregate: true })` asks your backend, over the rows the session may list; the OpenAPI contract describes it); otherwise the browser reads the rows. Tiles of a resource the session can't list leave the dashboard. Lines and bars use `--chart-1`, a target is a dashed `--series-target` line, and a change reads up or down in words, its tone flipped by the metric's `invert`; each chart has a table for screen readers. Agents get \"Sales metrics\" with `value(metric)` and `open(metric)`. Pass `now` so a server render and the browser count the same period.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
@@ -14184,7 +14218,8 @@
         "@eskais/tabs",
         "@eskais/badge",
         "@eskais/button",
-        "@eskais/eskais-app-sdk-skill"
+        "@eskais/eskais-app-sdk-skill",
+        "@eskais/use-media-query"
       ],
       "files": [
         {

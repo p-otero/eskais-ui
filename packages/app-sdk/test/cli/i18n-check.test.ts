@@ -4,9 +4,10 @@ import { dirname, join } from "node:path"
 
 import { describe, expect, test } from "vitest"
 
+import { ProblemSeverity } from "../../src/app/check-app.ts"
 import { main } from "../../src/cli/cli.ts"
 import { isString } from "../../src/core/guards.ts"
-import { checkI18n, ProblemCode, Severity } from "../../src/cli/i18n-check.ts"
+import { checkI18n, ProblemCode } from "../../src/cli/i18n-check.ts"
 import { checkProject, type CheckArgs } from "../../src/cli/i18n.ts"
 import { findCatalogDirs, keysIn, shippedCatalogs } from "../../src/cli/i18n-files.ts"
 
@@ -139,7 +140,7 @@ describe("app-sdk i18n check", () => {
     const { code, found, problems } = printedReport(dir, ["--max-action-words", "3"], { maxActionWords: 3 })
     expect(code).toBe(1)
     expect(found).toEqual([[ProblemCode.longAction, "resources.orders.actions.remind"]])
-    expect(problems[0]).toMatchObject({ severity: Severity.error, locale: "es" })
+    expect(problems[0]).toMatchObject({ severity: ProblemSeverity.error, locale: "es" })
     expect(run(dir, ["--max-action-words", "none"]).code).toBe(2)
   })
 

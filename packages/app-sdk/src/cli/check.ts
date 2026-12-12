@@ -9,6 +9,7 @@ import type { Problem } from "./i18n-check.ts"
 import { checkProject } from "./i18n.ts"
 import { loadModule } from "./load-module.ts"
 import { rawFetches } from "./source-scan.ts"
+import { counted } from "./words.ts"
 
 export const checkUsage = `app-sdk check [--app <module>] [--export <name>] [--src <dir>]… [--messages <dir>]… [--default <code>] [--strict] [--json]
 
@@ -135,8 +136,6 @@ function line(problem: CheckProblem) {
   ].join("\n")
 }
 
-const count = (value: number, one: string, other: string) => `${String(value)} ${value === 1 ? one : other}`
-
 export async function appCheck(args: readonly string[], cwd: string, log: (line: string) => void): Promise<number> {
   const { values } = parseArgs({
     args: [...args],
@@ -165,7 +164,7 @@ export async function appCheck(args: readonly string[], cwd: string, log: (line:
   else {
     if (report.app !== undefined) log(report.app)
     for (const problem of report.problems) log(line(problem))
-    log(`${count(report.errors, "error", "errors")}, ${count(report.warnings, "warning", "warnings")}`)
+    log(`${counted(report.errors, "error", "errors")}, ${counted(report.warnings, "warning", "warnings")}`)
   }
   return report.ok ? 0 : 1
 }

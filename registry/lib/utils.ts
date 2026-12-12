@@ -1,5 +1,5 @@
 import { clsx, type ClassValue } from "clsx"
-import type { CSSProperties } from "react"
+import type { CSSProperties, ReactNode } from "react"
 import { extendTailwindMerge } from "tailwind-merge"
 
 const twMerge = extendTailwindMerge({
@@ -63,5 +63,10 @@ function mergeStyleVars<State>(
   return { ...style, ...cssVars(variables) }
 }
 
-export { cn, cnState, cssVars, mergeStyleVars }
+/** Whether an optional slot was given something to show: `0` and `""` count, `null`, `undefined` and `false` don't. */
+function hasContent(node: ReactNode) {
+  return node !== undefined && node !== null && node !== false
+}
+
+export { cn, cnState, cssVars, hasContent, mergeStyleVars }
 export type { StateClassName, StateStyle }

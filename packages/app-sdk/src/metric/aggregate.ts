@@ -1,6 +1,7 @@
 import { ServiceErrorKind } from "../core/constants.ts"
 import { ServiceFailure, serviceError } from "../core/errors.ts"
 import { isBoolean, isNumber, isOneOf, isRecord, isString, valuesOf } from "../core/guards.ts"
+import { timeOf } from "../core/instant.ts"
 import { isActive, matchesFilter, matchesSearch, valueAt } from "../services/memory-query.ts"
 
 /** What a metric computes over the matching rows' `field`; `count` counts rows (or, with a field, its set values). */
@@ -49,13 +50,6 @@ export type AggregateResult = {
 const aggregates = valuesOf(Aggregate)
 const buckets = valuesOf(TimeBucket)
 const day = 86_400_000
-
-function timeOf(value: unknown): number | undefined {
-  if (value instanceof Date) return value.getTime()
-  if (!isString(value) && !isNumber(value)) return undefined
-  const time = new Date(value).getTime()
-  return Number.isNaN(time) ? undefined : time
-}
 
 function numberOf(value: unknown): number | undefined {
   if (isNumber(value)) return Number.isFinite(value) ? value : undefined

@@ -13141,8 +13141,6 @@ type XlsxExportOptions<T> = Omit<CsvExportOptions<T>, "columns"> & {
   sheet?: string
 }
 
-declare const xlsxMediaType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-
 /**
  * Text cells are inline strings, never formulas. The writer loads on the first call. A `Date` is written as its
  * wall-clock time here.
@@ -13162,6 +13160,8 @@ declare function exportXlsx<T, Id, F>(
   options: XlsxExportOptions<T>,
   tooLarge: (count: number, limit: number) => string,
 ): Promise<Blob | Refusal>
+
+declare const xlsxMediaType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 ```
 
 <!-- /reference -->

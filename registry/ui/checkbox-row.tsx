@@ -8,7 +8,7 @@ import {
 import type { ComponentProps, ReactNode } from "react"
 
 import { Checkbox, CheckboxIndicator } from "@/components/ui/checkbox"
-import { cnState } from "@/lib/utils"
+import { cnState, hasContent } from "@/lib/utils"
 
 /** `true` turns the row off; `{ reason }` also says why, under the label, and describes the checkbox with it. */
 type CheckboxRowDisabled = boolean | { reason: ReactNode }
@@ -23,10 +23,6 @@ type CheckboxRowProps = Omit<ComponentProps<typeof Checkbox>, "children" | "disa
   disabled?: CheckboxRowDisabled
   /** On the row, or a function of the row's state; the checkbox's own props go to the checkbox. */
   className?: ComponentProps<typeof FieldPrimitive>["className"]
-}
-
-function hasContent(node: ReactNode) {
-  return node !== undefined && node !== null && node !== false
 }
 
 function disabledReason(disabled: CheckboxRowDisabled | undefined): ReactNode {

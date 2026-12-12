@@ -3,8 +3,9 @@
 import { useInfiniteQuery, type InfiniteData } from "@tanstack/react-query"
 import { useMemo } from "react"
 
-import { CursorDirection, ResourceAction } from "../../core/constants.ts"
+import { ResourceAction } from "../../core/constants.ts"
 import type { Page, PagePosition } from "../../core/contracts.ts"
+import { firstPosition, nextPosition } from "../../core/feed-position.ts"
 import { toServiceError, type ServiceError } from "../../core/errors.ts"
 import type { Allowed } from "../../core/refusal.ts"
 import { historyEntries, readHistory, type HistoryEntry, type Revision } from "../../history/history.ts"
@@ -33,19 +34,6 @@ export type ResourceHistoryState<T> = {
   isLoadingMore: boolean
   error: ServiceError | undefined
   refetch(): void
-}
-
-const firstPosition = (cursor: boolean): PagePosition =>
-  cursor ? { cursor: null, direction: CursorDirection.forward } : { page: 1 }
-
-function nextPosition<T>(page: Page<T>, pages: readonly Page<T>[], size: number, cursor: boolean) {
-  if (cursor) {
-    if (page.nextCursor === undefined || page.nextCursor === null || page.hasMore === false) return undefined
-    return { cursor: page.nextCursor, direction: CursorDirection.forward }
-  }
-  const read = pages.reduce((sum, entry) => sum + entry.items.length, 0)
-  const more = page.hasMore ?? (page.total === undefined ? page.items.length >= size : read < page.total)
-  return more ? { page: pages.length + 1 } : undefined
 }
 
 /**

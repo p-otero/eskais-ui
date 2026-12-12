@@ -1,17 +1,18 @@
 "use client"
 
 import {
+  ActionTargetKind,
   includeOf,
   RelationKind,
   resolveText,
   ResourceAction,
   searchKey,
   sessionScope,
+  type ActionTarget,
   type AnyResource,
   type DataLabels,
   type ResolvedField,
   type Resource,
-  type RouterAdapter,
   type Session,
   type Text,
   type View,
@@ -33,7 +34,6 @@ import {
   type SortSpec,
 } from "@/lib/page-source"
 import { Tone, tones } from "@/lib/tone"
-import type { UrlLocation, UrlRouter } from "@/lib/url-router"
 
 function sourceOf<T, Id, F>(
   resource: Resource<T, Id, F>,
@@ -174,26 +174,6 @@ function useCanRead() {
 
 function toneOf(name: string | undefined): Tone {
   return isOneOf(tones, name) ? name : Tone.neutral
-}
-
-function pathOf(to: UrlLocation) {
-  const query = to.params.toString()
-  return `${to.path || "/"}${query === "" ? "" : `?${query}`}`
-}
-
-function toUrlRouter(router: RouterAdapter): UrlRouter {
-  const read = (): UrlLocation => {
-    const location = router.location()
-    return { path: location.pathname, params: new URLSearchParams(location.search) }
-  }
-  return {
-    read,
-    navigate: (to, options) => {
-      router.navigate(pathOf(to), options)
-    },
-    href: (to) => router.href(pathOf(to)),
-    subscribe: (listener) => router.subscribe(listener),
-  }
 }
 
 type ShownRange = {
@@ -407,6 +387,11 @@ function isScreen<Props>(value: unknown): value is ComponentType<Props> {
   return typeof value === "function"
 }
 
+/** The row of a one-row target: what a row-dependent label is worded for. */
+function targetRow(target: ActionTarget<unknown>): unknown {
+  return target.kind === ActionTargetKind.row ? target.row : undefined
+}
+
 export {
   dateLabels,
   embeddedTitles,
@@ -417,7 +402,7 @@ export {
   isIcon,
   isScreen,
   toneOf,
-  toUrlRouter,
+  targetRow,
   useCanRead,
   useRecordLink,
   useRelationLink,
