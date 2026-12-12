@@ -42,6 +42,12 @@ function windowScroller(view: Window) {
     get clientWidth() {
       return view.innerWidth
     },
+    get scrollHeight() {
+      return view.document.documentElement.scrollHeight
+    },
+    get scrollWidth() {
+      return view.document.documentElement.scrollWidth
+    },
     scrollTo: (options: ScrollToOptions) => {
       view.scrollTo(options)
     },
@@ -61,7 +67,9 @@ function windowScroller(view: Window) {
       view.removeEventListener(type, listener)
     },
     ownerDocument: {
-      defaultView: {},
+      defaultView: {
+        getComputedStyle: () => view.getComputedStyle(view.document.documentElement),
+      },
       createElement: (tag: string) => view.document.createElement(tag),
       createTextNode: (text: string) => view.document.createTextNode(text),
     },

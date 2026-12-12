@@ -4,8 +4,8 @@
   "title": "Document Viewer",
   "description": "Shows a PDF, Word document, spreadsheet or CSV file from a URL, a Blob or bytes, with one toolbar: page n of N or sheet tabs, zoom and fit width, find, download and full screen. Each format's renderer loads on demand; PDF pages and spreadsheet cells are virtualized. Agents page, zoom, switch sheets, search and download.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "docx-preview@0.3.7",
     "pdfjs-dist@5.4.624",
     "lucide-react"

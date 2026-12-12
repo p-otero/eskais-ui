@@ -90,7 +90,9 @@ test("an agent finds the number input and sets it", async () => {
   const onValueChange = vi.fn()
   render(<SeatsField onValueChange={onValueChange} />)
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const entry = components.find((component) => component.label === "Seats")
   expect(entry?.actions).toEqual(expect.arrayContaining(["setValue", "increment", "decrement"]))

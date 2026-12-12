@@ -4,8 +4,8 @@
   "title": "Nav Settings",
   "description": "A settings screen drawn from an App SDK defineSettings schema with the resource form's fields: the catalog words each field and value, saving shows at once and rolls back with the error if the store fails, and agents read and set the values through it. Notification preferences with channels show as a table of kinds by channel, with a muted column.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "@eskais/app-sdk@0.9.1",
     "@tanstack/react-query@5.107.1"
   ],

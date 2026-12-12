@@ -257,7 +257,8 @@ test("an agent can turn, zoom, choose a view and a clip, pause and reset", async
   const onViewChange = vi.fn()
   const { unmount } = render(<Viewer onViewChange={onViewChange} />)
   await tick()
-  const entries = () => agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const entries = () =>
+    agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of entries()) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const viewer = entries().find((entry) => entry.component === "model-viewer")
   expect(viewer?.label).toBe("A stylised figure")

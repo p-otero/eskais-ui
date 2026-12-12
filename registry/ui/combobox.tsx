@@ -45,7 +45,7 @@ type ComboboxProps<T = string, Multiple extends boolean | undefined = false> = W
 
 /** UI SDK's Combobox, taking `items` as a readonly array too. */
 function Combobox<T = string, Multiple extends boolean | undefined = false>(props: ComboboxProps<T, Multiple>) {
-  // Workaround: UI SDK 0.1.0-beta.10 types `items` as a mutable array, though it only reads it.
+  // Workaround: UI SDK 0.1.0-beta.25 types `items` as a mutable array, though it only reads it.
   return <ComboboxPrimitive<T, Multiple> {...assumeType<ComboboxPrimitiveProps<T, Multiple>>(props)} />
 }
 

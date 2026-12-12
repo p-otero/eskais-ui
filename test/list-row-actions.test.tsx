@@ -202,7 +202,9 @@ test("groups are row groups named by their label", async () => {
 test("agents run each action by its label with the row's id; destructive ones need a person", async () => {
   const log: Log[] = []
   render(<Envs log={log} />)
-  const snapshot = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const snapshot = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of snapshot) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const labels = snapshot.map((entry) => entry.label)
   for (const label of ["Copy URL", "Stop", "Start"]) expect(labels).toContain(label)

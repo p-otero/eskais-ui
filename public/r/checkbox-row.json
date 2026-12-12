@@ -4,8 +4,8 @@
   "title": "Checkbox Row",
   "description": "CheckboxRow: a UI SDK Checkbox with its label, an optional description and a trailing slot (a badge, a fingerprint, a menu), wired by a UI SDK Field. The whole label toggles it; disabled takes a reason, shown under the label and describing the checkbox. 44px rows on touch, at both densities.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12"
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25"
   ],
   "registryDependencies": [
     "@eskais/utils",

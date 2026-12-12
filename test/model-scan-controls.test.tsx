@@ -184,7 +184,7 @@ describe("controls", () => {
     expect(await axeViolations(document.body)).toEqual([])
   })
 
-  test("ready: the views are one tab stop with their own arrows, then the toolbar's buttons", async () => {
+  test("ready: the toolbar is one tab stop, the arrows move through the views and buttons, Space picks a view", async () => {
     const user = userEvent.setup({ delay: null })
     render(<Scan stage="ready" model="figure.glb" onDownload={() => {}} onStartOver={() => {}} />)
     const toolbar = await screen.findByRole("toolbar", { name: "3D model controls" })
@@ -192,12 +192,16 @@ describe("controls", () => {
       [...toolbar.querySelectorAll<HTMLElement>("button")]
         .filter((element) => element.tabIndex === 0)
         .map((element) => element.getAttribute("aria-label") ?? element.textContent)
-    expect(tabbable()).toEqual(["Front", "Play animation"])
+    expect(tabbable()).toEqual(["Front"])
     within(toolbar).getByRole("radio", { name: "Front" }).focus()
     await user.keyboard("{ArrowRight}")
-    expect(document.activeElement).toBe(within(toolbar).getByRole("radio", { name: "¾" }))
-    expect(within(toolbar).getByRole("radio", { name: "¾" }).getAttribute("aria-checked")).toBe("true")
-    within(toolbar).getByRole("button", { name: "Play animation" }).focus()
+    const threeQuarter = within(toolbar).getByRole("radio", { name: "¾" })
+    expect(document.activeElement).toBe(threeQuarter)
+    expect(threeQuarter.getAttribute("aria-checked")).toBe("false")
+    await user.keyboard(" ")
+    expect(threeQuarter.getAttribute("aria-checked")).toBe("true")
+    await user.keyboard("{ArrowRight}{ArrowRight}")
+    expect(document.activeElement).toBe(within(toolbar).getByRole("button", { name: "Play animation" }))
     await user.keyboard("{ArrowRight}")
     expect(document.activeElement).toBe(within(toolbar).getByRole("button", { name: "Download 3D model" }))
     await user.keyboard("{End}")
@@ -247,7 +251,9 @@ describe("agents", () => {
     const ref = "A front photo of a figure"
     expect((await agent.act({ steps: [{ ref, action: "start" }] })).ok).toBe(true)
     await tick()
-    for (const entry of agent.snapshot().filter((each) => !each.offPage && each.component !== "more")) {
+    for (const entry of agent
+      .snapshot()
+      .filter((each) => !each.offPage && each.component !== "more" && each.component !== "closed")) {
       expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
     }
     const scan = () => screen.getByRole("group", { name: ref })

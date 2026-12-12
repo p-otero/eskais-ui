@@ -235,7 +235,9 @@ test("an agent finds the player and seeks, plays and pauses; a seek past the end
   act(() => {
     element.currentTime = 0
   })
-  const entries = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const entries = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   expect(entries.find((entry) => entry.label === "Track")?.actions).toEqual(
     expect.arrayContaining(["seek", "play", "pause"]),

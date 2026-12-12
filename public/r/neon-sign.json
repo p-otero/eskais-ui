@@ -4,8 +4,8 @@
   "title": "Neon Sign",
   "description": "A neon tube sign on a brick or dark wall, for a status read at a glance: on air, open, recording. Each letter is a tube of tinted glass that strikes with a flicker when the sign turns on, then glows steady, casting its colour on the wall, with a rare buzz on one letter; reduced motion fades it on and never buzzes. A status named by its label, with turnOn and turnOff for agents. Tilt Neon from npm (OFL-1.1).",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "@fontsource-variable/tilt-neon@5.3.0"
   ],
   "registryDependencies": [

@@ -4,7 +4,7 @@
   "title": "Relative Time",
   "description": "formatRelative(), formatInstant() and formatTimeSpan() on Date + Intl, a RelativeTime <time> with the absolute instant in its title, TimeLeft that counts down to a deadline and turns overdue, and a useNow hook that pauses while the page is hidden.",
   "dependencies": [
-    "@ui-sdk/react@0.1.0-beta.12"
+    "@ui-sdk/react@0.1.0-beta.25"
   ],
   "registryDependencies": [
     "@eskais/utils",

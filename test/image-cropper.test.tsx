@@ -98,7 +98,9 @@ test("an agent finds the cropper by its label", async () => {
   render(<ImageCropper aria-label="Cover photo" src={src} alt="Mountains" />)
   load()
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const entry = components.find((component) => component.label === "Cover photo")
   expect(entry?.actions.length).toBeGreaterThan(0)

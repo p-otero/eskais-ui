@@ -4,8 +4,8 @@
   "title": "Device Code Prompt",
   "description": "DeviceCodePrompt: the \"go to this address and enter this code\" step of a sign-in by device code (OAuth device authorization, RFC 8628) at a third-party provider. The code through PairingCode (grouped, monospaced, spelled out for screen readers, with copy), the verification page as an external link that opens in a new tab, an Open button that prefers the address with the code filled in, an optional copy of the link, and a countdown that announces itself sparingly and switches to expired. Agents never read the code or the link by default.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "lucide-react"
   ],
   "registryDependencies": [

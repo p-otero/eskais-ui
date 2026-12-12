@@ -177,7 +177,9 @@ test("has no axe violations sorted, selected and paginated", async () => {
 test("an agent sorts the table, selects rows and changes page", async () => {
   render(<Deployments selectable pageSize={2} />)
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }
@@ -190,24 +192,20 @@ test("an agent sorts the table, selects rows and changes page", async () => {
   }
   expect(components.some((entry) => entry.component === "pagination")).toBe(true)
 
-  const result = await act(() =>
-    agent.act({
-      steps: [
-        { ref: table?.ref ?? "Deployments", action: "sortBy", args: ["builds", "descending"] },
-        { ref: table?.ref ?? "Deployments", action: "setSelection", args: [["d4", "d5"]] },
-        { ref: "Select Atlas", action: "setChecked", args: [true] },
-      ],
-    }),
-  )
+  const result = await agent.act({
+    steps: [
+      { ref: table?.ref ?? "Deployments", action: "sortBy", args: ["builds", "descending"] },
+      { ref: table?.ref ?? "Deployments", action: "setSelection", args: [["d4", "d5"]] },
+      { ref: "Select Atlas", action: "setChecked", args: [true] },
+    ],
+  })
   expect(result.ok, result.error?.message).toBe(true)
   expect(screen.getByRole("columnheader", { name: /Builds/ }).getAttribute("aria-sort")).toBe("descending")
   expect(names()).toEqual(["Draco", "Atlas"])
   expect(screen.getByRole("checkbox", { name: "Select Draco" }).getAttribute("aria-checked")).toBe("true")
   expect(screen.getByRole("checkbox", { name: "Select Atlas" }).getAttribute("aria-checked")).toBe("true")
 
-  const paged = await act(() =>
-    agent.act({ steps: [{ ref: table?.ref ?? "Deployments", action: "setPage", args: [2] }] }),
-  )
+  const paged = await agent.act({ steps: [{ ref: table?.ref ?? "Deployments", action: "setPage", args: [2] }] })
   expect(paged.ok, paged.error?.message).toBe(true)
   expect(names()).toEqual(["Eridanus", "Borealis"])
 })

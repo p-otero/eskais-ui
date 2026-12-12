@@ -124,7 +124,9 @@ test("no axe violations", async () => {
 test("an agent finds the tree by name and expands and selects an item", async () => {
   render(<Tree aria-label="Project" paths={paths} />)
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const tree = components.find((entry) => entry.label === "Project")
   expect(tree?.actions.length).toBeGreaterThan(0)

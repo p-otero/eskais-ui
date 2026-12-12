@@ -243,7 +243,9 @@ describe("NavNotifications", () => {
       </Layer>,
     )
     await screen.findByRole("button", { name: "Notificaciones, 2 nuevas" })
-    const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+    const components = agent
+      .snapshot()
+      .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
     for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
     const inbox = components.find((entry) => entry.component === "nav-notifications")
     expect(inbox?.label).toBe("Notificaciones")

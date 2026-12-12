@@ -4,8 +4,8 @@
   "title": "Resource History",
   "description": "A record's revisions from an App SDK resource's audit.history, newest first: who, what kind and when, each opening to a table of the fields it changed in the resource's labels and values, with Load more, an empty state and the refusal's reason. Agents list the entries, show one and load more.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "@eskais/app-sdk@0.9.1",
     "@tanstack/react-query@5.107.1"
   ],

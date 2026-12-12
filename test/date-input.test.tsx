@@ -74,7 +74,9 @@ test("an agent finds the date input by its label and sets a date", async () => {
   const onValueChange = vi.fn()
   render(<StartField onValueChange={onValueChange} />)
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const entry = components.find((component) => component.label === "Start date")
   expect(entry?.actions).toEqual(expect.arrayContaining(["setValue"]))

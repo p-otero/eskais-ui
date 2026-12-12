@@ -429,7 +429,9 @@ test("every control is named, and there are no axe violations in each mode", asy
       <CodeInput error="Not found" />
     </>,
   )
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   expect(within(container).getAllByRole("group").length).toBeGreaterThanOrEqual(3)
   expect(await axeViolations(container)).toEqual([])

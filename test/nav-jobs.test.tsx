@@ -105,7 +105,9 @@ describe("NavJobs", () => {
     )
     await act(() => server.exportOrders.start())
     await act(() => server.report.start())
-    const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+    const components = agent
+      .snapshot()
+      .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
     for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
     const jobs = components.find((entry) => entry.component === "nav-jobs")
     expect(jobs?.label).toBe("Tareas en segundo plano")

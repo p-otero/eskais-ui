@@ -101,7 +101,9 @@ test("it has no axe violations", async () => {
 
 test("an agent finds the sign, sets its messages, pauses and resumes it", async () => {
   render(<LedMatrix label="Pharmacy" defaultMessages={["Open"]} />)
-  const entries = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const entries = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   expect(entries.find((entry) => entry.label === "Pharmacy")?.actions).toEqual(
     expect.arrayContaining(["setMessages", "pause", "resume"]),

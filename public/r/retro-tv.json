@@ -4,8 +4,8 @@
   "title": "Retro TV",
   "description": "A 1980s tube TV in perspective, as a dashboard widget: any children render on its screen in green, amber or white phosphor, behind curved glass with scanlines, a vignette, a flickering glare and glow, in a wood cabinet with knobs, a speaker grille, an LED and a power button (UI SDK's toggle). Switching off collapses the picture to a line, then to a dot that fades; TvPowerOff plays it over the whole page, for logging out.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12"
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25"
   ],
   "registryDependencies": [
     "@eskais/utils",

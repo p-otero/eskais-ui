@@ -90,7 +90,9 @@ test("a filter bar is one toolbar tab stop, and its reset shows only while filte
 test("an agent searches and resets the filters", async () => {
   render(<Filters />)
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }

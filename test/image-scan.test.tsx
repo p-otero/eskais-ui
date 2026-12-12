@@ -356,7 +356,8 @@ test("an agent can scan, cancel, select a region and retry", async () => {
   const { rerender, unmount } = render(<Scan {...handlers} />)
   await tick()
 
-  const entries = () => agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const entries = () =>
+    agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of entries()) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const scan = entries().find((entry) => entry.component === "image-scan")
   expect(scan?.label).toBe("A potted plant")

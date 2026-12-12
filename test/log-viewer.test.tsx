@@ -200,7 +200,9 @@ test("an agent reads the shown lines and filters, searches, steps through errors
   const { container } = render(<Viewer store={environment()} />)
   await settle()
 
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const log = components.find((entry) => entry.label === "Environment")
   expect(log?.actions).toEqual(

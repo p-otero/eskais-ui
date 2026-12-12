@@ -96,7 +96,7 @@ test("primitive: a scroller inside the viewport doesn't make it measure again", 
 test("primitive: an overflowing viewport with nothing focusable is a tab stop, until something focusable arrives", async () => {
   const { viewport } = mountArea()
   const { scrollTo } = layOut(viewport, { client: 100, scroll: 400 })
-  expect(viewport.hasAttribute("tabindex")).toBe(false)
+  expect(viewport.getAttribute("tabindex")).toBe("-1")
   scrollTo(0)
   expect(viewport.getAttribute("tabindex")).toBe("0")
   const button = document.createElement("button")
@@ -157,6 +157,25 @@ test("primitive: inert content holds no focus, and an authored tabindex is left 
   const own = authored.part("viewport")!
   layOut(own, { client: 100, scroll: 400 }).scrollTo(0)
   expect(own.getAttribute("tabindex")).toBe("-1")
+})
+
+test("primitive: content a modal made inert still holds focus, and keeps the viewport out of the tab order", async () => {
+  // Spec: UI SDK records what its modals make inert in this registry, shared by every copy of core on a page.
+  const registry: { inert?: WeakMap<Element, number> } = Reflect.get(globalThis, Symbol.for("ui-sdk.modal@2")) ?? {}
+  Reflect.set(globalThis, Symbol.for("ui-sdk.modal@2"), registry)
+  registry.inert ??= new WeakMap()
+  const { viewport } = mountArea(`<div role="log">Deployed</div><div><button type="button">Retry</button></div>`)
+  layOut(viewport, { client: 100, scroll: 400 }).scrollTo(0)
+  expect(viewport.hasAttribute("tabindex")).toBe(false)
+  const behind = viewport.querySelector("div:not([role])")!
+  registry.inert.set(behind, 1)
+  behind.setAttribute("inert", "")
+  await tick()
+  expect(viewport.getAttribute("tabindex")).toBe("-1")
+  registry.inert.delete(behind)
+  behind.removeAttribute("inert")
+  await tick()
+  expect(viewport.hasAttribute("tabindex")).toBe(false)
 })
 
 test("primitive: a tabindex another behaviour writes after binding wins, so the two never take turns", async () => {

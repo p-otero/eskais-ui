@@ -4,8 +4,8 @@
   "title": "Live Sky",
   "description": "The sky over a place right now, seen looking up between buildings: real weather from Open-Meteo (or your fetcher) drawn with WebGL over a ray-traced street (granite, render with blinds, balconies, A Coruña's glazed galleries) lit by the sun's direction, wet in rain and with windows lit at night; clouds from the cloud cover, and rain that falls toward the viewer with depth, slants with the wind and runs down a pane of glass. Drizzle, rain and downpour, snow and fog look different; reduced motion shows stills with a slow crossfade. A place search, a geolocation button, and setLocation, geolocate and refresh for agents.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "lucide-react"
   ],
   "registryDependencies": [

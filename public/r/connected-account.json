@@ -4,8 +4,8 @@
   "title": "Connected Account",
   "description": "ConnectedAccount: one account linked at a third-party provider, in a card with the provider's name and logo, a status (connected, pending, expired, disconnected) as a toned StatusPill, facts in a description list, and Connect, Reconnect, Disconnect and Cancel by status, each with pending and error states. While a sign-in waits for approval on the provider it shows your waiting content, like a DeviceCodePrompt, with a Cancel it can also call. Disconnect asks first, and its confirm waits for a person when an agent presses it.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "lucide-react"
   ],
   "registryDependencies": [
