@@ -141,7 +141,7 @@ function TreeItemIndicator({ className, children, ...props }: ComponentProps<typ
   return (
     <TreeItemIndicatorPrimitive
       className={cnState(
-        "inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground transition-transform duration-micro ease-standard data-expanded:rotate-90 rtl:-scale-x-100 rtl:data-expanded:rotate-90 [&_svg]:size-4",
+        "inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground transition-transform duration-micro ease-standard data-expanded:rotate-90 rtl:-scale-x-100 rtl:data-expanded:-rotate-90 [&_svg]:size-4",
         className,
       )}
       {...props}
