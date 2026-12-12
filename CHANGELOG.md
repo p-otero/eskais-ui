@@ -9,6 +9,7 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 ### Added
 
 - `signature-pad`: `SignaturePad`, a signature drawn with a mouse, pen or finger on a canvas, where a pen's pressure sets each curve's width, or typed as a name for anyone who can't draw (the Draw/Type switch; `typeable={false}` hides it). Undo and Clear, a `Field` label and `required`, the SVG data URL submitted under `name`, and `signatureToPng`, `signatureToSvg` and `signatureToSvgDataUrl` to make an image. The value is `null`, `{ kind: "drawn", strokes, aspect }` or `{ kind: "typed", text }`. Agents `type` a name and `undo`, refused with why on an empty or read-only pad; `clear` is on "Clear signature", with `data-agent-confirm`.
+- `json-viewer`: `JsonViewer`, a JSON value as a collapsible tree on UI SDK's Tree, with keys and values in the syntax tones, Find in JSON across keys and values (it opens the branches around each match; Enter and Shift+Enter step), Copy path and Copy value for the selected row, and rows that virtualize past 200 through `virtual-rows`. Paths read like JSONPath (`$.lines[0].sku`). Agents `expand`, `collapse`, `select`, `find` and `copy` by path, refused with why for a path that isn't there, a value that doesn't open or a search with no match.
 
 ## 0.2.37 (2026-12-12)
 

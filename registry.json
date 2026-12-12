@@ -11182,6 +11182,43 @@
       ]
     },
     {
+      "name": "json-viewer",
+      "type": "registry:ui",
+      "title": "JSON Viewer",
+      "description": "A JSON value as a collapsible tree on UI SDK's Tree: keys and values in syntax tones, a search across keys and values that opens the way to each match, Copy path and Copy value, and rows that virtualize past 200. Agents expand, collapse, select, find and copy by path.",
+      "docs": "`<JsonViewer aria-label value />`. `value` is any JSON value (what `JSON.parse` returns); paths read like JSONPath (`$.lines[0].sku`, `$.customer[\"e-mail\"]`), and agents may leave out the `$`. The top level's own branches start open (`expandDepth`, default 1, or `defaultExpanded`); `expanded`/`onExpandedChange` and `selected`/`onSelectedChange` control them. Strings, numbers, booleans and null take the `--syntax-*` tones, keys `--syntax-property`, array indexes the muted foreground, and a branch shows its size (`{3}`, `[12]`); each row also reads its type. Find in JSON matches keys and values (case and accents aside), opens the branches around each match and selects it; Enter and Shift+Enter step, Escape clears. Copy path and Copy value write the selected row (Copy value the whole value when nothing is selected; a string as it is, anything else as indented JSON) and call `onCopy(text, { path, target })`. `toolbar={false}` hides search and copy. The tree scrolls in a `ScrollArea` capped at `max-h-96` (override with `className`), and past 200 rows only those in view render, through `virtual-rows`. Agents get `expand(path)`, `collapse(path)`, `select(path)`, `find(text)` and `copy(path, \"path\" | \"value\")`; an unknown path, a value that doesn't open, a search with no match or a page without clipboard access fails with why.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.25",
+        "@ui-sdk/react@0.1.0-beta.25",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "@eskais/utils",
+        "@eskais/theme",
+        "@eskais/narrow",
+        "@eskais/action-refusal",
+        "@eskais/button",
+        "@eskais/input",
+        "@eskais/scroll-area",
+        "@eskais/trail-rows",
+        "@eskais/virtual-rows"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/json-viewer.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/json-viewer-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/json-viewer-model.ts",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
       "name": "diff",
       "type": "registry:lib",
       "title": "Diff engine",

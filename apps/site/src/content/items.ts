@@ -529,6 +529,18 @@ const itemNotes: Record<string, ItemNotes> = {
       "Agents call type with a name and undo on the pad, refused with why on an empty or read-only one; clear sits on Clear signature, which waits for a person.",
     related: ["field", "input", "form"],
   },
+  "json-viewer": {
+    usage:
+      "Reach for it to show an API response, a config or an event payload someone needs to read and copy from. For code to read as text, use CodeBlock instead.",
+    a11y: [
+      "UI SDK's Tree: arrows move and open, Home and End jump, typing finds a key, and each row reads its key, value and type.",
+      "Find in JSON is a search field: Enter and Shift+Enter step through matches, Escape clears, and the count is announced.",
+      "Copy path and Copy value are buttons for the selected row; colour is never the only sign of a type, which each row also reads.",
+    ],
+    agent:
+      "Agents expand and collapse a path, select one, find text and copy a path or value; an unknown path, a value that doesn't open or a search with no match fails with why.",
+    related: ["code-block", "git-tree", "log-viewer"],
+  },
   "search-field": {
     a11y: [
       "A search landmark: Enter runs onSearch, Escape clears.",

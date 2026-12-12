@@ -260,6 +260,7 @@ const categories = [
     name: "Editor",
     items: [
       "code-block",
+      "json-viewer",
       "log-viewer",
       "terminal",
       "ansi",

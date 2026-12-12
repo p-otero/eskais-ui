@@ -20,8 +20,15 @@ import {
 import {
   SignatureKind,
   isEmptySignature,
+  signatureToPng,
+  signatureToSvg,
   signatureToSvgDataUrl,
+  type DrawnSignature,
+  type SignatureImageOptions,
+  type SignaturePoint,
+  type SignatureStroke,
   type SignatureValue,
+  type TypedSignature,
 } from "@/components/ui/signature-pad-strokes"
 import { cn } from "@/lib/utils"
 
@@ -302,18 +309,5 @@ formControlAdapters.set(SignaturePad, {
 
 export { SignaturePad, SignaturePadClearRoot, SignaturePadReason, SignatureMode, signaturePadLabels }
 export type { SignaturePadLabels, SignaturePadProps }
-export {
-  SignatureKind,
-  isEmptySignature,
-  signatureToPng,
-  signatureToSvg,
-  signatureToSvgDataUrl,
-} from "@/components/ui/signature-pad-strokes"
-export type {
-  DrawnSignature,
-  SignatureImageOptions,
-  SignaturePoint,
-  SignatureStroke,
-  SignatureValue,
-  TypedSignature,
-} from "@/components/ui/signature-pad-strokes"
+export { SignatureKind, isEmptySignature, signatureToPng, signatureToSvg, signatureToSvgDataUrl }
+export type { DrawnSignature, SignatureImageOptions, SignaturePoint, SignatureStroke, SignatureValue, TypedSignature }
