@@ -1,0 +1,25 @@
+{
+ "snap": [
+  {
+   "ref": "c1",
+   "component": "alert-dialog",
+   "actions": [
+    "setOpen",
+    "press"
+   ],
+   "label": "Delete project",
+   "open": false
+  }
+ ],
+ "result": {
+  "ok": false,
+  "error": {
+   "step": 0,
+   "message": "Pressed \"Delete project\", and its action failed: setOpen isn't available while the trigger is pending. [unavailable:setOpen]"
+  },
+  "steps": [],
+  "appeared": [],
+  "values": {}
+ },
+ "seen": []
+}

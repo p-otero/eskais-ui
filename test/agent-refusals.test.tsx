@@ -1,4 +1,5 @@
 import { AppActionRefusedError, dataLabelsEn, dataLabelsEs, unavailableError } from "@eskais/app-sdk"
+import { act, render, screen } from "@testing-library/react"
 import { mount } from "@ui-sdk/core/testing"
 import { createAgent } from "@ui-sdk/react/agent"
 import { afterEach, expect, test, vi } from "vitest"
@@ -13,6 +14,7 @@ import { chalkboard } from "@/components/ui/chalkboard-primitive"
 import { codeBlock } from "@/components/ui/code-block-primitive"
 import { commitHistory, type CommitLookup } from "@/components/ui/commit-history-primitive"
 import { confirmButton } from "@/components/ui/confirm-button-primitive"
+import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { connectedAccount } from "@/components/ui/connected-account-primitive"
 import { conversation } from "@/components/ui/conversation-primitive"
 import { dataTable } from "@/components/ui/data-table-primitive"
@@ -267,6 +269,33 @@ test("confirm button: confirm from code while its confirmation runs throws", () 
   expect(() => view.api.confirm()).toThrow("confirm isn't available while its confirmation runs.")
   expect(view.api.confirm(new MouseEvent("click"), "trigger-press")).toBe(false)
   expect(onConfirm).toHaveBeenCalledOnce()
+})
+
+test("confirm dialog: pressing a pending trigger fails the step with why, and the dialog stays closed", async () => {
+  const onConfirm = vi.fn()
+  mounted(
+    render(
+      <ConfirmDialog
+        trigger="Delete project"
+        triggerPending
+        title="Delete Apollo?"
+        confirmLabel="Delete forever"
+        tone="destructive"
+        agentConfirm="Deletes the project and its files"
+        onConfirm={onConfirm}
+      />,
+    ),
+  )
+  for (const args of [undefined, ["Delete forever"]]) {
+    const result = await act(() =>
+      agent.act({ steps: [{ ref: "Delete project", action: "press", ...(args ? { args } : {}) }] }),
+    )
+    expect(result.ok).toBe(false)
+    expect(result.error?.message).toContain("setOpen isn't available while the trigger is pending.")
+    expect(parseActionRefusal(result.error)).toMatchObject({ action: "setOpen", kind: "unavailable" })
+  }
+  expect(screen.queryByRole("alertdialog")).toBeNull()
+  expect(onConfirm).not.toHaveBeenCalled()
 })
 
 test("conversation: loading older messages with none to load fails the step", async () => {

@@ -84,15 +84,42 @@ test("source: the server's snippet shows and marks the query", async () => {
   await waitFor(() => expect(marks(option)).toEqual(["beta"]))
 })
 
-test("agents read each item by the label its data gives, the one a step takes", async () => {
-  render(<Workspace quickOpen={<DocumentQuickOpen items={notes.map(toItem)} filter={false} onOpen={vi.fn()} />} />)
+test("agents read the label, the folder and the snippet as the item, and open it by its value", async () => {
+  const onOpen = vi.fn()
+  render(<Workspace quickOpen={<DocumentQuickOpen items={notes.map(toItem)} filter={false} onOpen={onOpen} />} />)
   const agent = createAgent({ allow: () => true })
   await agent.act({ steps: [{ ref: "Quick open", action: "press" }] })
   const dialog = await screen.findByRole("dialog", { name: "Quick open" })
   await waitFor(() => expect(within(dialog).getAllByRole("option")).toHaveLength(3))
   const command = agent.snapshot().find((entry) => entry.component === "command" && !entry.offPage)
-  expect(command?.items?.[0]).toEqual({ value: "plan", label: "Launch plan" })
-  expect(command?.items?.[1]).toEqual({ value: "goals", label: "Goals" })
+  expect(command?.items?.[0]).toEqual({
+    value: "plan",
+    label: "Launch plan, Projects, The budget for the launch, and the Budget review",
+  })
+  expect(command?.items?.[1]).toEqual({ value: "goals", label: "Goals, Ship the beta" })
+  const result = await agent.act({ steps: [{ ref: command?.ref ?? "", action: "run", args: ["goals"] }] })
+  expect(result.ok).toBe(true)
+  expect(onOpen).toHaveBeenCalledWith("goals")
+})
+
+test("typing matches and marks the title and keywords, not the folder or the snippet", async () => {
+  const items = notes.map((note) => ({ ...toItem(note), keywords: note.slug === "goals" ? ["roadmap"] : [] }))
+  render(<Workspace quickOpen={<DocumentQuickOpen items={items} onOpen={vi.fn()} />} />)
+  const { dialog, input } = await openQuickOpen()
+  fireEvent.change(input, { target: { value: "launch" } })
+  await waitFor(() =>
+    expect(
+      within(dialog)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toHaveLength(1),
+  )
+  const option = within(dialog).getByRole("option", { name: /^Launch plan/ })
+  expect(option.querySelector("[data-slot=command-item-text] mark")?.textContent).toBe("Launch")
+  fireEvent.change(input, { target: { value: "Projects" } })
+  await waitFor(() => expect(within(dialog).queryAllByRole("option")).toHaveLength(0))
+  fireEvent.change(input, { target: { value: "roadmap" } })
+  await waitFor(() => expect(within(dialog).getByRole("option", { name: /^Goals/ })).toBeTruthy())
 })
 
 test("long lists with snippets stay virtualized", async () => {

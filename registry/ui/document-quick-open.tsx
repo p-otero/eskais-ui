@@ -2,14 +2,13 @@
 
 import { useAsyncOptions, type AsyncOptionsStatus } from "@ui-sdk/react/async-options"
 import type { SearchFilter } from "@ui-sdk/react/command"
-import { matchRanges, matchSegments, type MatchRange } from "@ui-sdk/react/text-match"
+import { fuzzyScore, matchRanges, matchSegments, type MatchRange } from "@ui-sdk/react/text-match"
 import { useMemo, useRef, useState, type ReactNode } from "react"
 
 import {
   Command,
   CommandEmpty,
   CommandInput,
-  CommandItemText,
   CommandList,
   CommandRows,
   CommandStatus,
@@ -28,7 +27,7 @@ type DocumentQuickOpenItem = {
   description?: string
   /**
    * A passage of the note, like the one a search matched: a muted second line under the label, cut at two lines,
-   * with the query's words marked. Plain text; screen readers read it with the label, and agents read the label.
+   * with the query's words marked. Plain text; agents and screen readers read it with the label.
    */
   snippet?: string
   keywords?: readonly string[]
@@ -102,7 +101,7 @@ type QuickOpenListProps = {
   onLoadMore?: () => void
 }
 
-type QuickOpenCommand = CommandDataItem & { description?: string; snippet?: string }
+type QuickOpenCommand = CommandDataItem & { title: string; description?: string; snippet?: string }
 
 function rangesOfEachQueryWord(text: string, query: string) {
   const ranges: MatchRange[] = []
@@ -123,6 +122,31 @@ function rangesOfEachQueryWord(text: string, query: string) {
     else merged.push({ ...range })
   }
   return merged
+}
+
+type MatchMode = "fuzzy" | "contains" | "startsWith"
+
+function matchModeOf(filter: SearchFilter | undefined): MatchMode | undefined {
+  return filter === undefined ? "fuzzy" : typeof filter === "string" ? filter : undefined
+}
+
+function Marked({ segments }: { segments: readonly { text: string; match: boolean }[] }) {
+  return segments.map((segment, at) =>
+    // oxlint-disable-next-line react/no-array-index-key -- the text's pieces have no identity beyond their place
+    segment.match ? <mark key={at}>{segment.text}</mark> : segment.text,
+  )
+}
+
+function QuickOpenTitle({ text, query, mode }: { text: string; query: string; mode: MatchMode | undefined }) {
+  const segments = useMemo(
+    () => matchSegments(text, mode && query.trim() ? matchRanges(text, query, mode) : []),
+    [text, query, mode],
+  )
+  return (
+    <span data-slot="command-item-text" className="truncate">
+      <Marked segments={segments} />
+    </span>
+  )
 }
 
 function QuickOpenSnippet({ text, query }: { text: string; query: string }) {
@@ -150,10 +174,19 @@ const LABEL_LINE_AND_TWO_CAPTION_LINES_PX = 52
 const estimateSnippetRowSize = (item: QuickOpenCommand) =>
   item.snippet ? LABEL_LINE_AND_TWO_CAPTION_LINES_PX : undefined
 
+// Spec: UI SDK names a listed command by its data's `label`, for agents, and searches and shows that label. The label
+// is what a screen reader reads in the row (the title, the folder and the snippet), while the row shows the title and
+// the search matches the title and the keywords, as before.
 function groupInOrderOfFirstItem(items: readonly DocumentQuickOpenItem[]): CommandData {
   const groups = new Map<string, QuickOpenCommand[]>()
-  for (const { group = "", keywords, ...item } of items) {
-    const command: QuickOpenCommand = { ...item, ...(keywords && { keywords: [...keywords] }) }
+  for (const { group = "", keywords, label, ...item } of items) {
+    const spoken = [label, item.description, item.snippet].filter(Boolean).join(", ")
+    const command: QuickOpenCommand = {
+      ...item,
+      label: spoken,
+      title: label,
+      ...(keywords && { keywords: [...keywords] }),
+    }
     groups.set(group, [...(groups.get(group) ?? []), command])
   }
   return [...groups].flatMap(([group, entries]): CommandData =>
@@ -161,22 +194,45 @@ function groupInOrderOfFirstItem(items: readonly DocumentQuickOpenItem[]): Comma
   )
 }
 
+const KEYWORD_WEIGHT = 0.95
+const titleOf = (item: { label: string }) =>
+  "title" in item && typeof item.title === "string" ? item.title : item.label
+
+function searchByTitle(filter: SearchFilter | undefined): SearchFilter {
+  if (filter === false) return false
+  if (typeof filter === "function") return (item, query) => filter({ ...item, label: titleOf(item) }, query)
+  if (filter === "contains" || filter === "startsWith") {
+    const mode = filter
+    return (item, query) =>
+      [titleOf(item), ...(item.keywords ?? [])].some((text) => {
+        const [range] = matchRanges(text, query, mode)
+        return range !== undefined && (mode === "contains" || range.start === 0)
+      })
+  }
+  return (item, query) =>
+    Math.max(
+      fuzzyScore(titleOf(item), query),
+      ...(item.keywords ?? []).map((keyword) => fuzzyScore(keyword, query) * KEYWORD_WEIGHT),
+    )
+}
+
 // Perf: items go to Command as data through CommandRows, so past 50 only the rows in view mount and a vault of notes
 // opens on the next frame, while typing, the arrows and agents still reach every one.
 function QuickOpenList({ items, labels, onOpen, status, onQueryChange, filter, onLoadMore }: QuickOpenListProps) {
   const workspace = useDocumentWorkspace()
   const data = useMemo(() => groupInOrderOfFirstItem(items), [items])
-  const [typedQueryForSnippets, setTypedQueryForSnippets] = useState("")
+  const search = useMemo(() => searchByTitle(filter), [filter])
+  const [typedQuery, setTypedQuery] = useState("")
   const reportsSearchState = status !== undefined
   const empty = (text: string) => (typeof labels.empty === "function" ? labels.empty(text) : labels.empty)
   return (
     <Command
       items={data}
       status={status}
-      filter={filter}
+      filter={search}
       onLoadMore={onLoadMore}
       onQueryChange={(next) => {
-        setTypedQueryForSnippets(next)
+        setTypedQuery(next)
         onQueryChange?.(next)
       }}
       onAction={(value) => {
@@ -203,7 +259,7 @@ function QuickOpenList({ items, labels, onOpen, status, onQueryChange, filter, o
             {(item) => {
               const title = (
                 <>
-                  <CommandItemText className="truncate" />
+                  <QuickOpenTitle text={item.title} query={typedQuery} mode={matchModeOf(filter)} />
                   {item.description && (
                     <span className="ms-auto shrink-0 truncate text-caption text-muted-foreground">
                       <span className="sr-only">, </span>
@@ -216,7 +272,7 @@ function QuickOpenList({ items, labels, onOpen, status, onQueryChange, filter, o
               return (
                 <>
                   <span className="flex min-w-0 items-center gap-inline">{title}</span>
-                  <QuickOpenSnippet text={item.snippet} query={typedQueryForSnippets} />
+                  <QuickOpenSnippet text={item.snippet} query={typedQuery} />
                 </>
               )
             }}

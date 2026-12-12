@@ -160,7 +160,7 @@ test("triggerDisabled and triggerPending stop the trigger, and agents can't open
   trigger = screen.getByRole("button", { name: "Delete project" })
   expect(trigger.hasAttribute("data-pending")).toBe(true)
   expect(trigger.getAttribute("aria-busy")).toBe("true")
-  expect(trigger.getAttribute("aria-disabled")).toBe("true")
+  expect(trigger.hasAttribute("disabled")).toBe(false)
   expect(trigger.querySelector('[data-slot="spinner"]')).toBeTruthy()
   trigger.focus()
   expect(document.activeElement).toBe(trigger)
@@ -170,11 +170,11 @@ test("triggerDisabled and triggerPending stop the trigger, and agents can't open
   expect(await axeViolations(container)).toEqual([])
 
   approve = true
-  let result = await agent.act({ steps: [{ ref: "Delete project", action: "press" }] })
+  let result = await act(() => agent.act({ steps: [{ ref: "Delete project", action: "press" }] }))
   expect(result.ok).toBe(false)
-  expect(result.error?.message).toContain("nothing to press")
-  result = await agent.act({ steps: [{ ref: "Delete project", action: "press", args: ["Delete forever"] }] })
-  expect(result.error?.message).toContain("nothing to press")
+  expect(result.error?.message).toContain("isn't available while the trigger is pending")
+  result = await act(() => agent.act({ steps: [{ ref: "Delete project", action: "press", args: ["Delete forever"] }] }))
+  expect(result.error?.message).toContain("isn't available while the trigger is pending")
   result = await act(() => agent.act({ steps: [{ ref: "Delete project", action: "setOpen", args: [true] }] }))
   expect(result.ok).toBe(false)
   approve = false
