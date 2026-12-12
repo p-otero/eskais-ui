@@ -51,7 +51,7 @@ The selector builds the repository's import graph (`graph.mjs`): static and dyna
 - **Perf** (`tooling/perf/ci.mjs --select=…`): the key scenarios, layer counts and vitals targets whose fixture reaches a
   changed file, and the gzip size of every affected item. A change under `tooling/perf/` runs all of it.
 - **Jobs**: `consumer` for the registry, `public/r`, skills and packages; `mockup` (Linux and Windows) for the packages
-  and their checks; `site` for the site, the registry, the packages and docs; `next` for App SDK and the Next example.
+  and their checks; `site` for the site, the registry, the packages and docs (the built pages, then the App SDK demo's agent check); `next` for App SDK and the Next example.
   Docs alone run the site and the formatter.
 
 ## Shards

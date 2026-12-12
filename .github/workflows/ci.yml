@@ -274,6 +274,8 @@ jobs:
       - uses: ./.github/actions/setup
       - name: The built docs site (head tags, prerendered content, links, hydration, 404, first paint)
         run: bun run test:site:pages
+      - name: The App SDK demo on the built site (its agent tools, refusals, approvals and the agent runner)
+        run: node tooling/app-sdk-demo-check.mjs
 
   next:
     needs: plan
