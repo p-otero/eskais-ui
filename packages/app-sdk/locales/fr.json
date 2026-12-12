@@ -302,6 +302,8 @@
   "sheet": "Feuille",
   "exportXlsx": "Exporter en Excel",
   "exportFile": "Exporter",
+  "exportJson": "Exporter en JSON",
+  "exportStarted": "Export lancé",
   "upload": {
     "tool": "Téléversements pour {label}",
     "waiting": "En attente",
@@ -459,7 +461,9 @@
     "readOnly": "cette ressource est en lecture seule",
     "noSoftDelete": "cette ressource ne conserve pas les éléments supprimés",
     "noHistory": "cette ressource ne conserve pas d'historique",
-    "importFormats": "cet import accepte les fichiers {formats}"
+    "importFormats": "cet import accepte les fichiers {formats}",
+    "exportFormats": "cet export accepte les fichiers {formats}",
+    "exportTooLarge": "{count} lignes dépassent la limite de {limit} de cet export"
   },
   "handler": {
     "noPath": "Ce chemin n'existe pas.",
@@ -474,6 +478,7 @@
     "updateNeedsId": "Une mise à jour nécessite un identifiant.",
     "createOnCollection": "Pour créer, envoyez un POST à la collection.",
     "removeById": "Cette route supprime uniquement par identifiant.",
+    "noExport": "Cette ressource n'a pas d'export.",
     "failed": "Une erreur s'est produite."
   },
   "settingsScreen": {
@@ -573,5 +578,15 @@
       "notKinds": "Choisissez des types dans la liste.",
       "notBoolean": "Choisissez activé ou désactivé."
     }
+  },
+  "palette": {
+    "title": "Rechercher",
+    "placeholder": "Rechercher des pages, des commandes et des fiches…",
+    "commands": "Commandes",
+    "searching": "Recherche…",
+    "noResults": "Rien ne correspond à « {text} »",
+    "searchFailed": "Certains résultats n'ont pas pu être chargés.",
+    "tool": "Palette de commandes",
+    "confirmTool": "Commandes à approuver"
   }
 }

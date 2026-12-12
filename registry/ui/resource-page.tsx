@@ -5,7 +5,6 @@ import {
   ActionScope,
   actionsOf,
   defineView,
-  FileFormat,
   ResourceAction,
   ResourceDetailMode,
   ResourceFormMode,
@@ -31,6 +30,7 @@ import { ResourceDetail } from "@/components/ui/resource-detail"
 import { ResourceForm } from "@/components/ui/resource-form"
 import { isScreen, reasonOf, useResolveText } from "@/components/ui/resource-kit"
 import { ResourceList } from "@/components/ui/resource-list"
+import type { ExporterOption } from "@/components/ui/resource-export"
 import { ResourceTable, type SelectionBarVisibility } from "@/components/ui/resource-table"
 import type { ServerDataTableFilterUi, ServerDataTableFooter } from "@/components/ui/server-data-table"
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs"
@@ -61,8 +61,8 @@ type ResourcePageProps<T, Id, F> = {
   headerActions?: ReactNode
   /** A `defineImport` of this resource: an "Import CSV" button in the header. */
   importer?: Import<T, Id, F>
-  /** "Export CSV" (`true`, the default), a menu of `formats` (`{ formats: [FileFormat.csv, FileFormat.xlsx] }`), or `false`. */
-  exporter?: boolean | { formats: readonly FileFormat[] }
+  /** "Export CSV" (`true`, the default), a menu of `formats`, a `defineExport` of the resource, or `false`. */
+  exporter?: ExporterOption<T, Id, F>
   title?: ReactNode
   description?: ReactNode
   eyebrow?: ReactNode

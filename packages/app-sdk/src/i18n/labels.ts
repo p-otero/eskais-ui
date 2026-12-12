@@ -1,4 +1,6 @@
 import { tenantLabelsOf } from "./tenant-labels.ts"
+import { paletteLabelsOf } from "./palette-messages.ts"
+import { handlerLabelsOf } from "./handler-messages.ts"
 import { ConflictChoice } from "../concurrency/concurrency.ts"
 import { ErrorReason, JobState } from "../core/constants.ts"
 import type { ControlLabels, DataLabels, UploadLabels, WorkLabels } from "../core/data-labels.ts"
@@ -330,6 +332,9 @@ function build(given: Locale, gender: string, resource: string | undefined): Dat
     sheet: t("sheet"),
     exportXlsx: t("exportXlsx"),
     exportFile: t("exportFile"),
+    exportJson: t("exportJson"),
+    exportStarted: t("exportStarted"),
+    palette: paletteLabelsOf(t),
     upload: uploadOf(t),
     lines: linesLabelsOf(t),
     schedule: scheduleLabelsOf(t),
@@ -362,22 +367,10 @@ function build(given: Locale, gender: string, resource: string | undefined): Dat
       noSoftDelete: t("refusals.noSoftDelete"),
       noHistory: t("refusals.noHistory"),
       importFormats: (formats) => t("refusals.importFormats", { formats }),
+      exportFormats: (formats) => t("refusals.exportFormats", { formats }),
+      exportTooLarge: (count, limit) => t("refusals.exportTooLarge", { count, limit }),
     },
-    handler: {
-      noPath: t("handler.noPath"),
-      noRecord: t("handler.noRecord"),
-      signedOut: t("handler.signedOut"),
-      notAllowed: t("handler.notAllowed"),
-      notJson: t("handler.notJson"),
-      idChanged: t("handler.idChanged"),
-      keyChanged: (key) => t("handler.keyChanged", { key }),
-      notAFilter: (key) => t("handler.notAFilter", { key }),
-      changed: t("handler.changed"),
-      updateNeedsId: t("handler.updateNeedsId"),
-      createOnCollection: t("handler.createOnCollection"),
-      removeById: t("handler.removeById"),
-      failed: t("handler.failed"),
-    },
+    handler: handlerLabelsOf(t),
     settingsScreen: {
       title: t("settingsScreen.title"),
       saved: t("settingsScreen.saved"),

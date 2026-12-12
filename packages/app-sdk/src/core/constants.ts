@@ -125,6 +125,10 @@ export type FlowPersist = (typeof FlowPersist)[keyof typeof FlowPersist]
 export const FileFormat = { csv: "csv", xlsx: "xlsx" } as const
 export type FileFormat = (typeof FileFormat)[keyof typeof FileFormat]
 
+/** What `defineExport` writes: `FileFormat` and JSON. */
+export const ExportFormat = { ...FileFormat, json: "json" } as const
+export type ExportFormat = (typeof ExportFormat)[keyof typeof ExportFormat]
+
 export const ImportMode = { create: "create", upsert: "upsert" } as const
 export type ImportMode = (typeof ImportMode)[keyof typeof ImportMode]
 

@@ -302,6 +302,8 @@
   "sheet": "Tabellenblatt",
   "exportXlsx": "Als Excel exportieren",
   "exportFile": "Exportieren",
+  "exportJson": "Als JSON exportieren",
+  "exportStarted": "Export gestartet",
   "upload": {
     "tool": "Uploads für {label}",
     "waiting": "Wartet",
@@ -459,7 +461,9 @@
     "readOnly": "diese Ressource ist schreibgeschützt",
     "noSoftDelete": "diese Ressource bewahrt Gelöschtes nicht zum Wiederherstellen auf",
     "noHistory": "diese Ressource führt keinen Verlauf",
-    "importFormats": "dieser Import akzeptiert Dateien im Format {formats}"
+    "importFormats": "dieser Import akzeptiert Dateien im Format {formats}",
+    "exportFormats": "dieser Export akzeptiert Dateien im Format {formats}",
+    "exportTooLarge": "{count} Zeilen überschreiten das Limit dieses Exports von {limit}"
   },
   "handler": {
     "noPath": "Diesen Pfad gibt es nicht.",
@@ -474,6 +478,7 @@
     "updateNeedsId": "Aktualisierungen brauchen eine ID.",
     "createOnCollection": "Zum Anlegen per POST an die Sammlung senden.",
     "removeById": "Diese Route löscht nur nach ID.",
+    "noExport": "Diese Ressource hat keinen Export.",
     "failed": "Etwas ist schiefgelaufen."
   },
   "settingsScreen": {
@@ -573,5 +578,15 @@
       "notKinds": "Wählen Sie Arten aus der Liste.",
       "notBoolean": "Wählen Sie Ein oder Aus."
     }
+  },
+  "palette": {
+    "title": "Suchen",
+    "placeholder": "Seiten, Befehle und Datensätze suchen…",
+    "commands": "Befehle",
+    "searching": "Suche läuft…",
+    "noResults": "Nichts passt zu „{text}“",
+    "searchFailed": "Einige Ergebnisse konnten nicht geladen werden.",
+    "tool": "Befehlspalette",
+    "confirmTool": "Befehle, die eine Freigabe brauchen"
   }
 }

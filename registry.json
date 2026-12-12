@@ -13039,8 +13039,8 @@
       "name": "resource-kit",
       "type": "registry:ui",
       "title": "Resource kit",
-      "description": "What the App SDK's resource blocks share: a resource's PageSource with the DataLayer's session, its filters as a defineFilters schema, a view as the PageController ServerDataTable takes, cells by column kind (status pills, badges, dates, money, tags), and ResourceAgent, the group agents use to list, read, create, update, restore and export records, with remove behind a person's approval.",
-      "docs": "Installed with the resource blocks. `ResourceAgent resource` wraps a block in a group named by `labels.records` (\"Customer records\"); agents call `list({ filter, search, sort, page })`, `get({ id })`, `create({ values })`, `update({ id, values })`, `restore({ ids })` and `export({ format })`, each checked against the resource's `can` and the session's first, and `remove({ id | ids | query })` on the \"Remove customers\" group, which carries `data-agent-confirm`. A refusal fails the step with why (`create isn't available: Read only.`), tagged for `parseActionRefusal`. `useAppShortcut(keys, handler, { id, tracker: appShortcuts })` runs and tracks a shortcut so two owners of one key in the same screen are reported. Relations: a source with `paths` (the columns shown) reads their related records in one request per relation through the query cache; `renderCell` shows a related record as a link with a preview, named \"Customer: Acme\"; agents `openRelated({ id, relation })` and `get` returns `related` titles.",
+      "description": "What the App SDK's resource blocks share: a resource's PageSource with the DataLayer's session, its filters as a defineFilters schema, a view as the PageController ServerDataTable takes, cells by column kind (status pills, badges, dates, money, tags), and ResourceAgent, the group agents use to list, read, create, update, restore and export records (a file, a link or a background job), with remove behind a person's approval.",
+      "docs": "Installed with the resource blocks. `ResourceAgent resource` wraps a block in a group named by `labels.records` (\"Customer records\"); agents call `list({ filter, search, sort, page })`, `get({ id })`, `create({ values })`, `update({ id, values })`, `restore({ ids })` and `export({ format, filter, search, sort, columns })`, which returns `{ url, filename, mediaType, rows, content }` (`content` for CSV and JSON) or `{ job }` when a `defineExport` runs it in the background, each checked against the resource's `can` and the session's first, and `remove({ id | ids | query })` on the \"Remove customers\" group, which carries `data-agent-confirm`. A refusal fails the step with why (`create isn't available: Read only.`), tagged for `parseActionRefusal`. `useAppShortcut(keys, handler, { id, tracker: appShortcuts })` runs and tracks a shortcut so two owners of one key in the same screen are reported. Relations: a source with `paths` (the columns shown) reads their related records in one request per relation through the query cache; `renderCell` shows a related record as a link with a preview, named \"Customer: Acme\"; agents `openRelated({ id, relation })` and `get` returns `related` titles.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
@@ -13097,6 +13097,10 @@
         },
         {
           "path": "registry/ui/use-app-shortcut.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-export.ts",
           "type": "registry:ui"
         }
       ]
@@ -13592,8 +13596,8 @@
       "name": "resource-table",
       "type": "registry:ui",
       "title": "Resource Table",
-      "description": "An App SDK resource as a ServerDataTable: its columns, search and filters, a view kept in the URL, saved views (in this browser or a ViewStore), a column picker, CSV export, a menu per row (open, edit, the row's actions, delete) and a selection bar whose bulk actions reach every row that matches. Agents get the records, the list and every action.",
-      "docs": "`<ResourceTable resource={orders} filter={{ customerId }} columns={[\"number\", \"total\"]} actions={[cancelOrder]} />`. `view` takes a `defineView` controller (scopes, presets, store); without one it makes its own. `toolbar={false}` hides views, columns and export; `exporter={{ formats: [FileFormat.csv, FileFormat.xlsx] }}` offers an Excel workbook too, with numbers, booleans and dates as typed cells. Agents use \"Customers list\" (`filter`, `search`, `sort`, `page`, `applyView`, `saveView`, `select`, `selectAllMatching`, `clearSelection`), refused with why: `filter isn't available: no filter named \"x\".`, `page isn't available: there are 4 pages.` The views bar picks a preset or saved view (the default and the browser-only ones say so), shows \"Modified\" when the state moves away from the applied view, and saves changes, saves a new view, renames, deletes or makes it the default, which applies when the list opens untouched. Agents also `updateView`, `renameView` and `setDefaultView`; `removeView` is on \"Delete customers views\", which needs a person. Relation columns (`customer`, `customer.country.name`, `tags`) are read with one request per relation per page, never one per row; one whose resource the session can't read shows the id, or hides with `denied: RelationDenied.hide`.",
+      "description": "An App SDK resource as a ServerDataTable: its columns, search and filters, a view kept in the URL, saved views (in this browser or a ViewStore), a column picker, export (CSV, Excel, JSON or a defineExport), a menu per row (open, edit, the row's actions, delete) and a selection bar whose bulk actions reach every row that matches. Agents get the records, the list and every action.",
+      "docs": "`<ResourceTable resource={orders} filter={{ customerId }} columns={[\"number\", \"total\"]} actions={[cancelOrder]} />`. `view` takes a `defineView` controller (scopes, presets, store); without one it makes its own. `toolbar={false}` hides views, columns and export; `exporter={{ formats: [FileFormat.csv, FileFormat.xlsx] }}` offers an Excel workbook too, with numbers, booleans and dates as typed cells; `exporter={defineExport(customers, { formats, columns, filename, limit, background: { job } })}` exports the view through it: a file, a link from the service or a background job, refused past its `limit`. Agents use \"Customers list\" (`filter`, `search`, `sort`, `page`, `applyView`, `saveView`, `select`, `selectAllMatching`, `clearSelection`), refused with why: `filter isn't available: no filter named \"x\".`, `page isn't available: there are 4 pages.` The views bar picks a preset or saved view (the default and the browser-only ones say so), shows \"Modified\" when the state moves away from the applied view, and saves changes, saves a new view, renames, deletes or makes it the default, which applies when the list opens untouched. Agents also `updateView`, `renameView` and `setDefaultView`; `removeView` is on \"Delete customers views\", which needs a person. Relation columns (`customer`, `customer.country.name`, `tags`) are read with one request per relation per page, never one per row; one whose resource the session can't read shows the id, or hides with `denied: RelationDenied.hide`.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
@@ -13868,7 +13872,7 @@
       "name": "nav-command",
       "type": "registry:ui",
       "title": "Nav Command",
-      "description": "A ⌘K palette from an App SDK navigation manifest: favourites, recent pages, every page, the global actions (one that confirms or takes input opens its dialog) and the defineShortcuts commands by group; NavCommandGroups puts the same groups in Shell's palette.",
+      "description": "A ⌘K palette from an App SDK navigation manifest: favourites, recent pages, every page, the global actions (one that confirms or takes input opens its dialog) and the defineShortcuts commands by group; NavCommandGroups puts the same groups in Shell's palette, and navCommandValue names their entries.",
       "docs": "`<NavCommand nav={nav} actions={[newCustomer]} trigger=\"Search\" shortcut=\"mod+k\" />`. `NavShell` uses `NavCommandGroups` in the Shell's palette instead. It registers `nav.shortcuts()` (each page's `shortcut`, then `defineNav({ shortcuts: defineShortcuts([...]) })`) and the actions' shortcuts, lists them in `ShortcutsDialog` under their `group` and shows them beside each entry; a shortcut whose `when` refuses lets the key through and leaves the palette. Pass `shortcuts={false}` beside a `NavShell`, which does it already. `closeButton={false}`, `maximizable` and `dialogLabels` change the palette's close and maximize buttons, which a `DialogLabelsProvider` names too.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
@@ -13884,6 +13888,46 @@
       "files": [
         {
           "path": "registry/ui/nav-command.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "app-command-palette",
+      "type": "registry:ui",
+      "title": "App Command Palette",
+      "description": "An app-wide ⌘K palette from App SDK: the navigation's pages, the global actions (disabled with the reason), defineCommand commands by group (one that confirms opens a dialog) and the records a defineSearch finds through each resource's search, debounced, cancelled and scoped to the session. Agents search and run through a group of their own.",
+      "docs": "`const archive = defineCommand({ id: \"orders.archive\", label: msg(\"commands.archive\"), destructive: true, confirm: true, run })` and `const search = defineSearch({ resources: [{ resource: customers, fields: [\"name\", \"email\"] }, { resource: orders }] })` from `@eskais/app-sdk`, then `<AppCommandPalette nav={nav} actions={[newCustomer]} commands={[archive]} search={search} trigger=\"Search\" />`. `shortcut` (`mod+k`) opens it; pass `shortcuts={false}` beside a `NavShell` or a `NavCommand`, which register the same keys. A command whose `when` refuses is disabled with the reason, or hidden under `refused: CommandRefused.hide`. Agents use \"Command palette\": `search(\"acme\")` lists the entries and records that match (`entries` in the snapshot), and `run(value)` runs one or fails with why when it is disabled; a destructive command or one that confirms needs \"Commands that need approval\", which carries `data-agent-confirm`.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.25",
+        "@ui-sdk/react@0.1.0-beta.25",
+        "@eskais/app-sdk@0.10.0",
+        "@tanstack/react-query@5.107.1"
+      ],
+      "registryDependencies": [
+        "@eskais/narrow",
+        "@eskais/action-refusal",
+        "@eskais/command",
+        "@eskais/dialog",
+        "@eskais/confirm-dialog",
+        "@eskais/shortcuts",
+        "@eskais/toast",
+        "@eskais/nav-command",
+        "@eskais/resource-actions",
+        "@eskais/resource-kit",
+        "@eskais/eskais-app-sdk-skill"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/app-command-palette-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/use-app-command.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/app-command-palette.tsx",
           "type": "registry:ui"
         }
       ]

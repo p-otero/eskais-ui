@@ -14,6 +14,9 @@ export const allowedViolations: Readonly<Record<string, string>> = {
   "Assignee.fieldOptions: locale": "locale pass: in(locale)",
   "Assignee.filterOptions: locale": "locale pass: in(locale)",
   "Assignee.text: locale": "locale pass: in(locale)",
+  "Command.confirm: locale": "locale pass: in(locale)",
+  "Command.group: locale": "locale pass: in(locale)",
+  "Command.label: locale": "locale pass: in(locale)",
   "Consent.title: locale": "locale pass: in(locale)",
   "Errors.codeText: locale": "locale pass: in(locale)",
   "Errors.fieldText: locale": "locale pass: in(locale)",
@@ -37,6 +40,7 @@ export const allowedViolations: Readonly<Record<string, string>> = {
   "ResolvedScope.key: identity": "the field that holds the parent's id",
   "ResourceParent.key: identity": "the field that holds the parent's id",
   "Resource.key: identity": "names catalogs, query keys and URLs",
+  "SearchHit.key: identity": "the hit's key in the palette, resource and id together",
   "Values.definition: options": "`options(choice)` is already the method that lists the values as options",
 }
 
@@ -57,6 +61,7 @@ export const misuseThrows: Readonly<Record<string, number>> = {
   "cli/routes.ts": 2,
   "core/assume.ts": 1,
   "dialogs/dialogs.ts": 1,
+  "export/define-export.ts": 1,
   "i18n/fmt.ts": 1,
   "i18n/format.ts": 1,
   "i18n/plain-date.ts": 1,

@@ -302,6 +302,8 @@
   "sheet": "Folha",
   "exportXlsx": "Exportar Excel",
   "exportFile": "Exportar",
+  "exportJson": "Exportar JSON",
+  "exportStarted": "Exportação iniciada",
   "upload": {
     "tool": "Carregamentos de {label}",
     "waiting": "Em espera",
@@ -459,7 +461,9 @@
     "readOnly": "este recurso é só de leitura",
     "noSoftDelete": "este recurso não guarda os elementos eliminados para os restaurar",
     "noHistory": "este recurso não guarda histórico",
-    "importFormats": "esta importação aceita ficheiros {formats}"
+    "importFormats": "esta importação aceita ficheiros {formats}",
+    "exportFormats": "esta exportação aceita ficheiros {formats}",
+    "exportTooLarge": "{count} linhas excedem o limite de {limit} desta exportação"
   },
   "handler": {
     "noPath": "Esse caminho não existe.",
@@ -474,6 +478,7 @@
     "updateNeedsId": "Para atualizar é preciso um id.",
     "createOnCollection": "Para criar, envie um POST para a coleção.",
     "removeById": "Esta rota só elimina por id.",
+    "noExport": "Este recurso não tem exportação.",
     "failed": "Algo correu mal."
   },
   "settingsScreen": {
@@ -573,5 +578,15 @@
       "notKinds": "Escolha tipos da lista.",
       "notBoolean": "Escolha sim ou não."
     }
+  },
+  "palette": {
+    "title": "Pesquisar",
+    "placeholder": "Pesquise páginas, comandos e registos…",
+    "commands": "Comandos",
+    "searching": "A pesquisar…",
+    "noResults": "Nada corresponde a «{text}»",
+    "searchFailed": "Alguns resultados não puderam ser carregados.",
+    "tool": "Paleta de comandos",
+    "confirmTool": "Comandos que precisam de aprovação"
   }
 }

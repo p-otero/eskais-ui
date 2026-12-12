@@ -4,6 +4,22 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Added
+
+- App SDK: `defineExport(resource, { formats, columns, filename, limit, background })` declares how a resource exports, for the browser, agents and the server alike. `ExportFormat` adds `json` to CSV and Excel. `run(query, options)` exports the view a list shows (filter, search, sort, scope) and answers with a file, a link from the service (`server: true`) or a `defineJob` run once the count is over `background.over`; it refuses with why, before reading, when `can` refuses `export`, the format isn't offered or the count is over `limit` (`refusals.exportTooLarge`, `refusals.exportFormats`). Headers come from the catalogs in the session's language, and a column whose `requires` the session lacks is left out. `stream(query, options)` writes the file a page at a time.
+- App SDK: `resourceHandler` takes `export`, a `defineExport`, and answers a list's `GET` with `?export=csv|xlsx|json` (and `columns`) with the file, streamed as an attachment under the list's session, tenant scope, filter rules and `can`; a refused export is a 403, a format it doesn't offer or a count over the limit a 422, a resource without one a 404 (`handler.noExport`). `restService` implements `export(query, format, context)` with that URL.
+- App SDK: `defineCommand({ id, label, run, when, shortcut, confirm, destructive, refused })` and `defineSearch({ resources, limit, rank })`, with `useSearch(search, text)`: the palette's commands, disabled with the reason or hidden when `when` refuses, and a search over each resource's own search endpoint under the session, ranked by field, grouped by resource, debounced and cancelled by a newer text. The catalogs gain a `palette` group, `exportJson` and `exportStarted`, in every shipped language.
+- `app-command-palette`: `AppCommandPalette`, the app's ⌘K palette: the manifest's pages, the global actions (disabled with their reason), `defineCommand` commands by group (a destructive one or one that confirms asks first) and the records a `defineSearch` finds, which open their page. Agents `search` and `run` through "Command palette"; a command that needs approval runs through "Commands that need approval", which carries `data-agent-confirm`.
+- `resource-table`, `resource-page`: `exporter` takes a `defineExport` too, and `{ formats }` may name `ExportFormat.json`. A link downloads from the service, and a background export says it started in a toast.
+
+### Changed
+
+- `resource-kit`: the agents' `export` returns `{ url, filename, mediaType, rows, content }` (`content` holds the text of a CSV or JSON file) or `{ job, status }` for a background export, instead of the CSV text, and takes `filter`, `search`, `sort` and `columns` beside `format`. A format the list doesn't offer fails the step with why. The export goes through the table's `defineExport` when it has one. The item gains `resource-export.ts`.
+- App SDK: `ResourceService.export` takes an `ExportFormat` and, in its context, the `columns` to write.
+- `nav-command`: exports `navCommandValue`, the values of its page and action entries.
+
 ## 0.2.37 (2026-12-12)
 
 ### Added

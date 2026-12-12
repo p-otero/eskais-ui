@@ -27,6 +27,9 @@ import { isSignedIn } from "./session-guard.ts"
 import { requestTenant, tenantSession } from "./tenant.ts"
 import { tenantOf } from "../../session/scope.ts"
 import type { AnyTenant } from "../../tenant/tenant.ts"
+import type { AnyExport } from "../../export/define-export.ts"
+import { exportParams } from "../../export/export-body.ts"
+import { exportResponse } from "./handler-export.ts"
 
 export type NextRouteContext = { params: Promise<RouteParams> }
 
@@ -78,6 +81,11 @@ export type ResourceHandlerOptions = {
   locales?: AppLocales
   /** The request's language code when the profile decides it too: the app's `nextLocale(…)`. */
   locale?: () => string | Promise<string>
+  /**
+   * The resource's `defineExport(…)`: a list `GET` with `?export=csv` (or `xlsx`, `json`) and `columns=a,b` streams that
+   * file of the filtered, sorted list, checked against `can` for `export` and each row, in the request's language.
+   */
+  export?: AnyExport
 }
 
 const statusOf = {
@@ -90,7 +98,17 @@ const statusOf = {
   [ServiceErrorKind.aborted]: 499,
 } as const satisfies Record<ServiceErrorKind, number>
 
-const reserved = new Set(["page", "size", "sort", searchKey, "except", "ids", "include"])
+const reserved = new Set([
+  "page",
+  "size",
+  "sort",
+  searchKey,
+  "except",
+  "ids",
+  "include",
+  exportParams.format,
+  exportParams.columns,
+])
 const sortDirections = valuesOf(SortDirection)
 
 const said = (key: string, values?: MessageValues) => packageText(`handler.${key}`, values)
@@ -156,7 +174,7 @@ function byKind(kind: FilterKind | undefined, values: readonly string[]): unknow
   return values.length > 1 ? values : first
 }
 
-const listReserved = new Set(["except", "ids", "include"])
+const listReserved = new Set(["except", "ids", "include", exportParams.format, exportParams.columns])
 
 function queryOfCodec(
   resource: AnyResource,
@@ -285,6 +303,11 @@ export function resourceHandler(resource: AnyResource, options: ResourceHandlerO
 
   const readable = (row: unknown, session: Session | undefined) =>
     resource.check(ResourceAction.get, row, { session }) === true
+  // Security: a row rule in `can` hides rows the list query returned; the service's total still counts them.
+  const readablePage = (page: Page<unknown>, session: Session | undefined) => ({
+    ...page,
+    items: page.items.filter((row) => readable(row, session)),
+  })
 
   function handle(
     run: (
@@ -391,6 +414,15 @@ export function resourceHandler(resource: AnyResource, options: ResourceHandlerO
 
   const filterable = (fixed: Readonly<Record<string, unknown>>) => filterableKeys(resource, fixed, options.filterable)
 
+  function listQuery(params: URLSearchParams, fixed: Readonly<Record<string, unknown>>) {
+    const query = queryOfSearch(resource, params, maxPageSize, options.query)
+    const filter = isRecord(query.filter) ? query.filter : {}
+    const allowed = filterable(fixed)
+    const refused = Object.keys(filter).find((key) => !allowed.has(key))
+    if (refused !== undefined) fail(ServiceErrorKind.validation, said("notAFilter", { key: refused }))
+    return { ...query, filter: { ...filter, ...fixed } }
+  }
+
   return {
     GET: handle(async (request, id, session, fixed) => {
       if (id === undefined) {
@@ -407,20 +439,19 @@ export function resourceHandler(resource: AnyResource, options: ResourceHandlerO
           for (const row of rows) demand(ResourceAction.get, row, session)
           return Response.json(rows)
         }
-        const query = queryOfSearch(resource, params, maxPageSize, options.query)
-        const filter = isRecord(query.filter) ? query.filter : {}
-        const allowed = filterable(fixed)
-        const refused = Object.keys(filter).find((key) => !allowed.has(key))
-        if (refused !== undefined) fail(ServiceErrorKind.validation, said("notAFilter", { key: refused }))
+        if (params.has(exportParams.format)) {
+          if (!options.export) fail(ServiceErrorKind.notFound, said("noExport"))
+          demand(ResourceAction.export, undefined, session)
+          const { filter, search, sort } = listQuery(params, fixed)
+          const list = async (query: Query<unknown>, context: CallContext) =>
+            readablePage(await service.list(query, context), session)
+          const exporter = options.export
+          return exportResponse({ exporter, request, params, session, query: { filter, search, sort }, list })
+        }
+        const query = listQuery(params, fixed)
         const skip = (offsetOf(params, options.query) ?? 0) % query.size
-        const page: Page<unknown> = await listFromOffset(
-          service,
-          { ...query, filter: { ...filter, ...fixed } },
-          skip,
-          ctx(request, session),
-        )
-        // Security: a row rule in `can` hides rows the list query returned; the service's total still counts them.
-        return Response.json({ ...page, items: page.items.filter((row) => readable(row, session)) })
+        const page: Page<unknown> = await listFromOffset(service, query, skip, ctx(request, session))
+        return Response.json(readablePage(page, session))
       }
       const row = await existing(id, request, session, fixed)
       demand(ResourceAction.get, row, session)

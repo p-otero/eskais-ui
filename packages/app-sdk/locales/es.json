@@ -302,6 +302,8 @@
   "sheet": "Hoja",
   "exportXlsx": "Exportar Excel",
   "exportFile": "Exportar",
+  "exportJson": "Exportar JSON",
+  "exportStarted": "Exportación iniciada",
   "upload": {
     "tool": "Subidas de {label}",
     "waiting": "En espera",
@@ -459,7 +461,9 @@
     "readOnly": "este recurso es de solo lectura",
     "noSoftDelete": "este recurso no guarda lo eliminado para restaurarlo",
     "noHistory": "este recurso no guarda historial",
-    "importFormats": "esta importación admite archivos {formats}"
+    "importFormats": "esta importación admite archivos {formats}",
+    "exportFormats": "esta exportación admite archivos {formats}",
+    "exportTooLarge": "{count} filas superan el límite de {limit} de esta exportación"
   },
   "handler": {
     "noPath": "Esa ruta no existe.",
@@ -474,6 +478,7 @@
     "updateNeedsId": "Para actualizar hace falta un id.",
     "createOnCollection": "Para crear, envía un POST a la colección.",
     "removeById": "Esta ruta solo elimina por id.",
+    "noExport": "Este recurso no tiene exportación.",
     "failed": "Algo ha salido mal."
   },
   "settingsScreen": {
@@ -573,5 +578,15 @@
       "notKinds": "Elige tipos de la lista.",
       "notBoolean": "Elige sí o no."
     }
+  },
+  "palette": {
+    "title": "Buscar",
+    "placeholder": "Busca páginas, comandos y registros…",
+    "commands": "Comandos",
+    "searching": "Buscando…",
+    "noResults": "Nada coincide con «{text}»",
+    "searchFailed": "Algunos resultados no se pudieron cargar.",
+    "tool": "Paleta de comandos",
+    "confirmTool": "Comandos que necesitan aprobación"
   }
 }

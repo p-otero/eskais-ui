@@ -131,7 +131,7 @@ export const productImport = defineImport(products, { server })
 - A number column keeps a cell that isn't a number as its text (`"n/a"`), so the server says what's wrong with it.
 - A page instead of the dialog: `readFile`, `match`, `recordsOf`, `check`, `dryRun` and `run` are the steps `ResourceImport` takes; call them from your own screen with the same import.
 
-## Export CSV and Excel
+## Export CSV, Excel and JSON
 
 `ResourcePage` and `ResourceTable` have an Export button: `exporter` is `true` (CSV, the default), `false`, or `{ formats: [FileFormat.csv, FileFormat.xlsx] }` for a menu. It writes the visible columns with their labels, for the current filter and sort.
 
@@ -164,6 +164,83 @@ export async function exportPaidOrders(signal: AbortSignal, locale: Locale) {
 ```
 
 A browser export reads at most the resource's `exportLimit` (10 000 rows by default) and refuses with your message above it. Bigger exports belong on the server: give the service an `export` method, or run a job (`references/async-and-live.md`).
+
+### `defineExport`: one definition for the button, agents and the server
+
+When an export needs its own columns, a name, a limit, JSON, or a job past some size, declare it once and pass it to the table and the route handler:
+
+```ts
+// admin/exports.ts
+import { defineExport, defineJob, ExportFormat, JobState, type ExportJobInput } from "@eskais/app-sdk"
+import { z } from "zod"
+
+import { callJson } from "./http"
+import { orders } from "./resources"
+
+const exportStatus = z.union([
+  z.object({ state: z.enum([JobState.queued, JobState.running]) }),
+  z.object({ state: z.literal(JobState.done), result: z.object({ rows: z.number() }), download: z.string() }),
+  z.object({ state: z.literal(JobState.failed), message: z.string().optional() }),
+])
+
+const exportJob = defineJob<ExportJobInput<Record<string, unknown>>, { rows: number }>({
+  id: "orders.export",
+  start: (input, { signal }) =>
+    callJson(z.object({ id: z.string() }), "/api/jobs/export", {
+      method: "POST",
+      body: JSON.stringify(input),
+      headers: { "content-type": "application/json" },
+      signal,
+    }),
+  status: (id, { signal }) => callJson(exportStatus, `/api/jobs/export/${id}`, { signal }),
+})
+
+export const ordersExport = defineExport(orders, {
+  formats: [ExportFormat.csv, ExportFormat.xlsx, ExportFormat.json],
+  columns: [
+    { key: "number" },
+    { key: "total", value: (row) => row.total },
+    { key: "status", requires: "orders.audit" },
+  ],
+  limit: 50_000,
+  background: { job: exportJob, over: 5_000 },
+})
+```
+
+```tsx
+// admin/orders-list.tsx
+"use client"
+
+import { ResourceTable } from "@/components/ui/resource-table"
+
+import { ordersExport } from "./exports"
+import { orders } from "./resources"
+
+export function OrdersList() {
+  return <ResourceTable resource={orders} exporter={ordersExport} />
+}
+```
+
+```ts
+// app/api/orders/[[...id]]/route.ts
+import { resourceHandler } from "@eskais/app-sdk/next/server"
+
+import { backend } from "@/admin/backend"
+import { ordersExport } from "@/admin/exports"
+import { orders } from "@/admin/resources"
+import { getSession } from "@/admin/session"
+
+export const { GET, POST, PATCH, PUT, DELETE } = resourceHandler(orders, {
+  service: backend.orders,
+  session: getSession,
+  export: ordersExport,
+})
+```
+
+- It exports the view the list shows: filter, search, sort and scope. Headers come from the catalogs in the person's language; a column whose `requires` the session lacks is left out.
+- It refuses with why before reading anything: `can` refuses `export`, the format isn't offered, or the count is over `limit`. Over `background.over` rows (2 000 by default) it starts the job instead, and `NavJobs` shows its progress and Download.
+- The handler answers `GET /api/orders?export=csv&columns=number,total` with the file, streamed a page at a time, under the same session, tenant scope and `can` as the list. `defineExport({ server: true })` makes the button download from it (`restService` builds the URL) instead of building the file in the browser.
+- Agents call `export({ format, filter, search, sort, columns })` on the records group; it returns `{ url, filename, mediaType, rows, content }` (`content` for CSV and JSON) or `{ job }`.
 
 ## Uploads: `defineUpload`
 

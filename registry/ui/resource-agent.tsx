@@ -1,14 +1,15 @@
 "use client"
 
 import {
-  FileFormat,
+  ExportFormat,
+  ExportOutcomeKind,
   FormStage,
   permitted,
   RelationKind,
   ResourceAction,
+  SortDirection,
   isEditConflictError,
   TargetKind,
-  exportCsv,
   failedError,
   formSchemaOf,
   issueText,
@@ -20,6 +21,8 @@ import {
   validate,
   valueAt,
   type DataLabels,
+  type Export,
+  type Locale,
   type Resource,
   type Target,
 } from "@eskais/app-sdk"
@@ -41,9 +44,9 @@ import {
   type ResourceAgentHandle,
   type ResourceRemoveHandle,
 } from "@/components/ui/resource-primitive"
-import { exportText } from "@/components/ui/resource-cell"
-import { reasonOf } from "@/components/ui/resource-kit"
-import { isOneOf, isRecord, stringOf } from "@/lib/narrow"
+import { exporterOf, isExportFormat, tableCells, type ExporterOption } from "@/components/ui/resource-export"
+import { reasonOf, relationContext } from "@/components/ui/resource-kit"
+import { isOneOf, isRecord, isStringArray, stringOf } from "@/lib/narrow"
 import { cn } from "@/lib/utils"
 
 const { Root: AgentRoot } = createParts(resourceAgent, { root: "div" })
@@ -64,7 +67,8 @@ type Context = {
   session: ReturnType<typeof useDataLayer>["session"]
   notAllowed: string
   refusal: DataLabels["refusal"]
-  tooLarge: (count: number, limit: number) => string
+  i18n: Locale
+  localeCode: string
 }
 
 const signal = () => new AbortController().signal
@@ -123,7 +127,60 @@ async function withTitles<T, Id, F>(resource: Resource<T, Id, F>, row: T, contex
   return { ...(isRecord(row) ? row : {}), related }
 }
 
-function resourceHandle<T, Id, F>(resource: Resource<T, Id, F>, context: Context): ResourceAgentHandle {
+const textFormats = [ExportFormat.csv, ExportFormat.json]
+const sortDirections = [SortDirection.asc, SortDirection.desc] as const
+
+function exportOptions(args: unknown, context: Context) {
+  const options = isRecord(args) ? args : {}
+  if (options.format !== undefined && !isExportFormat(options.format))
+    throw unavailableError("export", `no format named "${stringOf(options.format)}"`, context.refusal)
+  return options
+}
+
+async function exportFile<T, Id, F>(exporter: Export<T, Id, F>, options: Record<string, unknown>, context: Context) {
+  const { resource } = exporter
+  const outcome = await exporter.run(
+    {
+      filter: resource.filterOf(options.filter),
+      search: typeof options.search === "string" ? options.search : undefined,
+      sort: Array.isArray(options.sort) ? options.sort.filter(isSort) : resource.defaultSort,
+    },
+    {
+      ...(isExportFormat(options.format) ? { format: options.format } : {}),
+      ...(isStringArray(options.columns) ? { columns: options.columns } : {}),
+      cell: tableCells(resource.columns(), context.localeCode),
+      context: relationContext(context.client, context.session),
+      session: context.session,
+      locale: context.i18n,
+      notAllowed: context.notAllowed,
+    },
+  )
+  if (outcome.kind === ExportOutcomeKind.job) return { job: outcome.id, status: outcome.run?.status }
+  if (outcome.kind === ExportOutcomeKind.link)
+    return {
+      url: new URL(outcome.url, document.baseURI).href,
+      filename: outcome.filename,
+      mediaType: outcome.mediaType,
+    }
+  const text = textFormats.some((format) => outcome.filename.endsWith(`.${format}`))
+  return {
+    url: URL.createObjectURL(outcome.file),
+    filename: outcome.filename,
+    mediaType: outcome.mediaType,
+    rows: outcome.rows,
+    ...(text ? { content: await outcome.file.text() } : {}),
+  }
+}
+
+function isSort(value: unknown): value is { field: string; direction: SortDirection } {
+  return isRecord(value) && typeof value.field === "string" && isOneOf(sortDirections, value.direction)
+}
+
+function resourceHandle<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  exporter: Export<T, Id, F> | undefined,
+  context: Context,
+): ResourceAgentHandle {
   const call = () => ({ signal: signal(), session: context.session })
   return {
     refusal: context.refusal,
@@ -217,27 +274,9 @@ function resourceHandle<T, Id, F>(resource: Resource<T, Id, F>, context: Context
       void invalidateResource(context.client, resource)
       return { restored: ids.length }
     },
-    async export(args) {
-      const options = isRecord(args) ? args : {}
-      if (options.format !== undefined && options.format !== FileFormat.csv)
-        throw unavailableError("export", "only CSV exports in the browser")
-      const csv = await exportCsv(
-        resource,
-        { filter: resource.filterOf(options.filter), sort: resource.defaultSort },
-        {
-          columns: permitted(resource.columns(), context.session, resource)
-            .filter((column) => !column.hidden)
-            .map((column) => ({
-              key: column.key,
-              label: column.label,
-              format: (row: T) => exportText(column, row, undefined),
-            })),
-          context: call(),
-        },
-        context.tooLarge,
-      )
-      if (typeof csv !== "string") throw unavailableError("export", csv.reason)
-      return csv
+    export(args) {
+      if (!exporter) throw unavailableError("export", "this list offers no export", context.refusal)
+      return exportFile(exporter, exportOptions(args, context), context)
     },
   }
 }
@@ -278,6 +317,11 @@ function removeHandle<T, Id, F>(resource: Resource<T, Id, F>, context: Context):
 
 type ResourceAgentProps<T, Id, F> = {
   resource: Resource<T, Id, F>
+  /**
+   * What `export` writes: a `defineExport` of the resource or the formats a table offers; CSV of the shown columns by
+   * default, also beside a table without an Export button.
+   */
+  exporter?: ExporterOption<T, Id, F>
   className?: string
   children?: ReactNode
 }
@@ -287,8 +331,14 @@ type ResourceAgentProps<T, Id, F> = {
  * export through the service, each checked against `can` first; and "Remove customers", whose `remove` needs a
  * person's approval (`data-agent-confirm`).
  */
-function ResourceAgent<T, Id, F>({ resource: resourceProp, className, children }: ResourceAgentProps<T, Id, F>) {
+function ResourceAgent<T, Id, F>({
+  resource: resourceProp,
+  exporter: exporterProp,
+  className,
+  children,
+}: ResourceAgentProps<T, Id, F>) {
   const { session, labels, localeCode: locale, router, resource } = useResourceLayer(resourceProp)
+  const { i18n } = useDataLayer()
   const client = useQueryClient()
   const other = resource.label(2)
   const context = useMemo<Context>(
@@ -298,11 +348,21 @@ function ResourceAgent<T, Id, F>({ resource: resourceProp, className, children }
       session,
       notAllowed: labels.notAllowed,
       refusal: labels.refusal,
-      tooLarge: (count, limit) => labels.exportTooLarge(count, limit, locale),
+      i18n,
+      localeCode: locale,
     }),
-    [client, router, session, labels, locale],
+    [client, router, session, labels, locale, i18n],
   )
-  const handle = useMemo(() => resourceHandle(resource, context), [resource, context])
+  const exporter = useMemo(
+    () =>
+      exporterOf(
+        resource,
+        exporterProp === undefined || exporterProp === false ? true : exporterProp,
+        permitted(resource.columns(), session, resource).filter((column) => !column.hidden),
+      ),
+    [resource, exporterProp, session],
+  )
+  const handle = useMemo(() => resourceHandle(resource, exporter, context), [resource, exporter, context])
   const remove = useMemo(() => removeHandle(resource, context), [resource, context])
   const canRemove =
     reasonOf(resource.check(ResourceAction.remove, undefined, { session, notAllowed: labels.notAllowed })) === undefined
