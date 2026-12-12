@@ -233,7 +233,7 @@ function measureInViewport() {
 // `innerHeight` what the page reads (iOS 26 can leave it stale; Android Chrome moves it with its toolbar).
 // `quick`: kept by `--quick`.
 const toolbarModels = [
-  { name: "toolbars collapsed", visible: 1, offsetTop: 0 },
+  { name: "toolbars collapsed", visible: 1, offsetTop: 0, quick: true },
   { name: "toolbars expanded", visible: 0.88, offsetTop: 0 },
   { name: "innerHeight stale", visible: 0.88, offsetTop: 0, innerHeight: 0.88, quick: true },
   { name: "visual viewport scrolled", visible: 0.84, offsetTop: 0.05, quick: true },
