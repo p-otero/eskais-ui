@@ -103,7 +103,7 @@ export type Metric<T, F = Record<string, unknown>, Id = unknown> = {
   /** Whether the session may read the resource's list. */
   check(context?: CheckContext): Allowed
   /**
-   * Through the service's `aggregate`, else by reading the rows (up to `metricRowsMax`) and computing it here. A
+   * Through the service's `aggregate`, else by reading the rows (up to `metricRowsLimit`) and computing it here. A
    * session that can't read the list rejects with the tagged refusal.
    */
   load(options?: MetricLoadOptions): Promise<MetricValue>
@@ -117,7 +117,7 @@ export type Metric<T, F = Record<string, unknown>, Id = unknown> = {
 export type AnyMetric = Metric<any, any, any>
 
 /** How many rows a metric reads to compute itself in the browser, without the service's `aggregate`. */
-export const metricRowsMax = 10_000
+export const metricRowsLimit = 10_000
 
 const day = 86_400_000
 const empty = "–"
@@ -177,7 +177,7 @@ export function defineMetric<T, Id, F>(
     const read = await listAll(resource, context, {
       filter: asked.filter,
       ...(asked.search === undefined ? {} : { search: asked.search }),
-      max: metricRowsMax,
+      limit: metricRowsLimit,
     })
     const result = aggregateRows(read.rows, asked)
     return read.truncated ? { ...result, truncated: true } : result

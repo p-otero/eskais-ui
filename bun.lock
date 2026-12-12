@@ -202,6 +202,9 @@
       "bin": {
         "app-sdk": "dist/cli/cli.js",
       },
+      "dependencies": {
+        "rolldown": "1.2.19",
+      },
       "peerDependencies": {
         "@playwright/test": ">=1.40.0",
         "@tanstack/react-query": "^5.0.0",

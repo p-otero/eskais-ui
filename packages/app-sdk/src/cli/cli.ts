@@ -15,28 +15,54 @@ Writes TanStack Router file routes for each resource: <base>/index.tsx, <base>/<
 <base>/$id/index.tsx and <base>/$id/<edit>.tsx, one line each with resourceRoute. Existing files stay
 unless --force.`
 
-const i18nUsages = [i18nUsage, translateUsage, auditUsage].join("\n\n")
-const usage = [checkUsage, openApiUsage, routesUsage, i18nUsages].join("\n\n")
+type Run = (args: readonly string[], cwd: string, log: (line: string) => void) => number | Promise<number>
+type Command = { usage: string; run: Run }
 
-/** Runs one command; the ones that import the app or ask a provider answer with a promise. */
+const i18nCommands = new Map<string, Command>([
+  ["check", { usage: i18nUsage, run: i18nCheck }],
+  ["translate", { usage: translateUsage, run: i18nTranslate }],
+  ["audit", { usage: auditUsage, run: i18nAudit }],
+])
+const commands = new Map<string, Command>([
+  ["check", { usage: checkUsage, run: appCheck }],
+  ["openapi", { usage: openApiUsage, run: appOpenApi }],
+  ["routes", { usage: routesUsage, run: writeRoutes }],
+  ["i18n", { usage: usageOf(i18nCommands), run: (args, cwd, log) => dispatch(i18nCommands, args, cwd, log) }],
+])
+
+const helpFlags = new Set(["--help", "-h"])
+
+function usageOf(known: ReadonlyMap<string, Command>): string {
+  return [...known.values()].map((command) => command.usage).join("\n\n")
+}
+
+function dispatch(
+  known: ReadonlyMap<string, Command>,
+  [name, ...rest]: readonly string[],
+  cwd: string,
+  log: (line: string) => void,
+): number | Promise<number> {
+  const command = known.get(name ?? "")
+  if (command === undefined) {
+    log(usageOf(known))
+    return name === undefined || helpFlags.has(name) ? 0 : 2
+  }
+  if (helpFlags.has(rest.at(-1) ?? "")) {
+    const nested = command === commands.get("i18n") ? i18nCommands.get(rest[0] ?? "") : undefined
+    log((nested ?? command).usage)
+    return 0
+  }
+  return command.run(rest, cwd, log)
+}
+
+/** Runs one command; the ones that import the app or ask a provider answer with a promise. `--help` after any command prints its usage. */
 export function main(argv: readonly string[], cwd: string, log: (line: string) => void): number | Promise<number> {
-  const [command, ...rest] = argv
-  if (command === "check") return appCheck(rest, cwd, log)
-  if (command === "openapi") return appOpenApi(rest, cwd, log)
-  if (command === "i18n") {
-    const [sub, ...options] = rest
-    if (sub === "check") return i18nCheck(options, cwd, log)
-    if (sub === "translate") return i18nTranslate(options, cwd, log)
-    if (sub === "audit") return i18nAudit(options, cwd, log)
-    log(i18nUsages)
-    return sub === undefined || sub === "--help" ? 0 : 2
-  }
-  if (command !== "routes") {
-    log(usage)
-    return command === undefined || command === "--help" ? 0 : 2
-  }
+  return dispatch(commands, argv, cwd, log)
+}
+
+function writeRoutes(args: readonly string[], cwd: string, log: (line: string) => void): number {
   const { values } = parseArgs({
-    args: [...rest],
+    args: [...args],
     options: {
       from: { type: "string" },
       resource: { type: "string", multiple: true },
@@ -69,5 +95,11 @@ export function main(argv: readonly string[], cwd: string, log: (line: string) =
   return 0
 }
 
-if (import.meta.main === true)
-  process.exitCode = await main(process.argv.slice(2), process.cwd(), (line) => process.stdout.write(`${line}\n`))
+if (import.meta.main === true) {
+  try {
+    process.exitCode = await main(process.argv.slice(2), process.cwd(), (line) => process.stdout.write(`${line}\n`))
+  } catch (error) {
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`)
+    process.exitCode = 2
+  }
+}

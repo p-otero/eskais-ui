@@ -28,6 +28,13 @@ const skillFiles = readdirSync(join(packageDir, "skills"), { recursive: true, en
 type Packed = { files: { path: string }[] }
 let packed: string[] = []
 
+function importsOf(file: string): string[] {
+  const source = readFileSync(join(packageDir, file), "utf8")
+  return [
+    ...source.matchAll(/^(?:(?:import|export)\b[^"=(]*?\bfrom |import )"([^"\n]+)"|\bimport\("([^"]+)"\)/gmu),
+  ].map((match) => match[1] ?? match[2] ?? "")
+}
+
 beforeAll(() => {
   execFileSync(process.execPath, [join(packageDir, "build.mjs")], { cwd: repo, stdio: "pipe" })
   const output = execFileSync("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], {
@@ -106,6 +113,26 @@ describe("the @eskais/app-sdk package", () => {
     for (const file of packed.filter((path) => path.endsWith(".d.ts"))) {
       expect(readFileSync(join(packageDir, file), "utf8"), file).not.toMatch(/from "\.{1,2}\/[^"]+\.tsx?"/)
     }
+  })
+
+  it("keeps the core free of React, Next and TanStack, and the bundler in the command line", () => {
+    const reached = new Map<string, string[]>()
+    const visit = (file: string) => {
+      if (reached.has(file)) return
+      const imports = importsOf(file)
+      reached.set(file, imports)
+      for (const specifier of imports.filter((path) => path.startsWith(".")))
+        visit(join(file, "..", specifier).replaceAll("\\", "/"))
+    }
+    for (const entry of ["dist/index.js", "dist/openapi/index.js"]) visit(entry)
+    expect(reached.size).toBeGreaterThan(50)
+    expect([...reached.values()].flat().filter((specifier) => !specifier.startsWith("."))).toEqual([])
+
+    expect(manifest.dependencies).toEqual({ rolldown: expect.stringMatching(/^\d+\.\d+\.\d+$/u) as string })
+    const bundlers = packed.filter((file) => file.endsWith(".js") && importsOf(file).includes("rolldown"))
+    expect(bundlers).toEqual(["dist/cli/load-module.js"])
+    const mockup = JSON.parse(readFileSync(join(repo, "packages", "mockup", "package.json"), "utf8")) as typeof manifest
+    expect(manifest.dependencies).toEqual(mockup.dependencies)
   })
 
   it("keeps the test runners optional: the testing entry imports neither", () => {

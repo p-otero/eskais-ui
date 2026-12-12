@@ -82,7 +82,7 @@ function TileChart({ tile, value, locale }: { tile: DashboardTileState; value: M
   const config = seriesConfig(metric)
   const format = (number: number) => metric.format(number)
   const target = value.target
-  if (tile.as === TileKind.bars) {
+  if (tile.kind === TileKind.bars) {
     const words = metric.resource.columns().find((column: { key: string }) => column.key === metric.options.groupBy)
     const data = (value.groups ?? []).map((group) => ({
       key: words?.options?.find((option: { value: string }) => option.value === group.group)?.label ?? group.group,
@@ -142,8 +142,8 @@ function ResourceDashboard({
   const agentSession = useAgentSession()
   const labels = { ...resourceDashboardLabels, ...labelsProp }
   const name = label ?? dashboard.label ?? dashboard.id
-  const stats = tiles.filter((tile) => tile.as === TileKind.stat)
-  const charts = tiles.filter((tile) => tile.as !== TileKind.stat)
+  const stats = tiles.filter((tile) => tile.kind === TileKind.stat)
+  const charts = tiles.filter((tile) => tile.kind !== TileKind.stat)
   const pathOf = (metric: AnyMetric) => metric.url({ now: state.now })
 
   const title = (metric: AnyMetric): ReactNode =>

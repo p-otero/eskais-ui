@@ -74,7 +74,7 @@ export function useBoard<T, Id, F>(
     queryFn: async ({ signal }): Promise<BoardPage<T>> => {
       const all = await errors.run(
         (context) =>
-          listAll(board.resource, context, { filter, ...(search === undefined ? {} : { search }), max: board.limit }),
+          listAll(board.resource, context, { filter, ...(search === undefined ? {} : { search }), limit: board.limit }),
         { operation: Operation.query, signal, session },
       )
       return { items: all.rows, truncated: all.truncated }

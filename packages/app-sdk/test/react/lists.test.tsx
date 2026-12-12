@@ -75,8 +75,8 @@ describe("listAll", () => {
       schema: userSchema,
       service: memoryService<User, number>(userSchema, { rows: people }),
     })
-    expect(await listAll(users, { signal: signal() }, { max: 10 })).toMatchObject({ truncated: true })
-    expect((await listAll(users, { signal: signal() }, { max: 10 })).rows).toHaveLength(10)
+    expect(await listAll(users, { signal: signal() }, { limit: 10 })).toMatchObject({ truncated: true })
+    expect((await listAll(users, { signal: signal() }, { limit: 10 })).rows).toHaveLength(10)
   })
 
   test("follows cursors on a cursor service", async () => {
@@ -125,7 +125,7 @@ describe("useResourceOptions", () => {
       service: memoryService<User, number>(userSchema, { rows: people }),
     })
     const { wrapper } = layer()
-    const { result } = renderHook(() => useResourceOptions(users, { max: 4, value: (row) => row.name }), { wrapper })
+    const { result } = renderHook(() => useResourceOptions(users, { limit: 4, value: (row) => row.name }), { wrapper })
     await waitFor(() => expect(result.current.truncated).toBe(true))
     expect(result.current.options.map((option) => option.value)).toHaveLength(4)
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("useResourceOptions(people) stopped at 4 rows"))

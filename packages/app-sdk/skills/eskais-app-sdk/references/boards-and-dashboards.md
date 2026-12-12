@@ -127,7 +127,7 @@ export function SalesScreen() {
 ```
 
 - `aggregate` is `Aggregate.count`, `sum`, `avg`, `min` or `max`; `field` is what's summed, and a count without one counts rows.
-- `groupBy` draws bars, `timeBucket` (`day`, `week`, `month`, needs `period`) a line, and anything else a stat tile. `layout: [{ metric: "perDay", as: TileKind.line, span: 2 }]` places them.
+- `groupBy` draws bars, `timeBucket` (`day`, `week`, `month`, needs `period`) a line, and anything else a stat tile. `layout: [{ metric: "perDay", kind: TileKind.line, span: 2 }]` places them.
 - `compare: Compare.previousPeriod` shows the change against the same days before; `invert: true` when lower is better. `target` shows the goal.
 - Each tile's title links to its list, filtered like the metric (`metric.url()`).
 - A metric needs the resource's `list` permission: a tile the session can't list isn't there.

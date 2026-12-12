@@ -185,6 +185,40 @@ export const client = [useNextRouter, ScreenHydration] as const
       },
       include: ["src"],
     },
+    // Spec: an app module as a Vite or Next.js app writes it, with the path alias of its tsconfig and JSX it imports.
+    "aliased/tsconfig.json": {
+      extends: "../tsconfig.json",
+      compilerOptions: { paths: { "@/*": ["./src/*"] } },
+      include: ["src"],
+    },
+    "aliased/src/app.ts": `import { defineApp, defineLocale, defineLocales, defineNav, definePermissions } from "@eskais/app-sdk"
+import { invoices } from "@/resources/invoices"
+
+const Op = { read: "invoices.read" } as const
+
+export const app = defineApp({
+  resources: [invoices],
+  nav: defineNav({ items: [] }),
+  permissions: definePermissions({
+    operations: Op,
+    uses: { list: Op.read },
+    rules: { resources: { invoices: { [Op.read]: true } } },
+  }),
+  i18n: defineLocales({ locales: [defineLocale("en", { messages: {} })], default: "en" }),
+})
+`,
+    "aliased/src/resources/invoices.tsx": `import { defineResource, memoryService } from "@eskais/app-sdk"
+import { z } from "zod"
+
+const invoice = z.object({ id: z.number(), number: z.string() })
+export const invoices = defineResource<z.infer<typeof invoice>>()({
+  key: "invoices",
+  label: { one: "Invoice", other: "Invoices" },
+  schema: invoice,
+  service: memoryService(invoice, { seed: 1, count: 3 }),
+  columns: [{ key: "number", render: (row) => <b>{row.number}</b> }],
+})
+`,
     "tsconfig.next.json": {
       extends: "./tsconfig.json",
       // Spec: as every Next.js app does; Next's own declarations don't check without it.
@@ -209,6 +243,8 @@ export const client = [useNextRouter, ScreenHydration] as const
   run(exec[0], [...exec.slice(1), "tsc", "-p", "tsconfig.next.json"], app)
   run(exec[0], [...exec.slice(1), "app-sdk", "routes", "--from", "@/resources", "--resource", "customers"], app)
   if (!existsSync(join(app, "src", "routes", "customers", "index.tsx"))) throw new Error("app-sdk routes wrote nothing")
+  const checked = run(exec[0], [...exec.slice(1), "app-sdk", "check"], join(app, "aliased"))
+  if (!/^0 errors/mu.test(checked)) throw new Error(`app-sdk check failed on an app with path aliases\n${checked}`)
   if (withNext) await nextApp(app, exec)
   console.log(`@eskais/app-sdk package check passed with ${manager} in ${app}`)
 }

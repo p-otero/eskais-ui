@@ -59,6 +59,7 @@ export const misuseThrows: Readonly<Record<string, number>> = {
   "async/lease.ts": 1,
   "board/board.ts": 1,
   "audit/audit.ts": 1,
+  "cli/load-module.ts": 2,
   "cli/routes.ts": 2,
   "core/assume.ts": 1,
   "dialogs/dialogs.ts": 1,
