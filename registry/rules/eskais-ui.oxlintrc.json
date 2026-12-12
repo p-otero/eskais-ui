@@ -51,6 +51,8 @@
     "eskais/theme-utilities": "error",
     "eskais/action-label": "warn",
     "eskais/action-order": "warn",
+    "eskais/no-bare-interactive": "warn",
+    "eskais/destructive-needs-confirm": "warn",
     "jsx-a11y/no-redundant-roles": "warn",
     "p-otero/no-callback-prop-in-effect-deps": "warn",
     "p-otero/no-latest-ref-effect": "warn",

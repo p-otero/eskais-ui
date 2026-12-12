@@ -32,7 +32,7 @@ const usage = (command: string) => `eskais-mockup ${version}: offline HTML mocku
 
   ${command} inspect [Names…] [--registry [@namespace…] | --sdk] [--json]
   ${command} build <name> [--state <name>|all] [--theme <name>] [--scheme light|dark|system] [--out <file>] [--gallery]
-  ${command} validate <name> [--state <name>|all] [--gallery]
+  ${command} validate <name> [--state <name>|all] [--gallery] [--no-agent]
   ${command} gallery [dir] [--json]
   ${command} clean [name]
   ${command} classes [paths…] [--allow <class,…>] [--json]
@@ -45,6 +45,9 @@ inspect lists the project's components; --registry lists the registry items it h
 --sdk the @ui-sdk subpaths it installs, and --sdk <name> one primitive's parts and props.
 classes compiles every class in the sources (class attributes, cn()/cva() arguments, variables named for
 classes) with the project's Tailwind and stylesheet, and lists each one that generates no CSS with its file:line.
+validate also opens each page in a headless Chrome, Chromium or Edge (ESKAIS_MOCKUP_BROWSER names one) with UI
+SDK's agent bridge, and reports controls agents can't see or find by name and destructive ones without
+data-agent-confirm; --no-agent skips it.
 A mockup lives in <project>/.mockups/<name>/ with screen.tsx, fixtures.ts, parts/ and an optional
 ../wrapper.tsx. fixtures.ts may export states = { empty: {…}, error: {…} }, the screen's props in each named
 state: --state <name> builds out-<name>-<theme>.html, --state all one page per state. Build each state and theme as out-<state>-<theme>.html, capture each as a PNG with the
@@ -56,6 +59,7 @@ type Options = {
   allow: string[]
   json: boolean
   gallery: boolean
+  agent: boolean
   registry: boolean
   sdk: boolean
   max: number
@@ -82,6 +86,7 @@ function parseArgs(argv: string[]): Options | "help" | "version" {
     allow: [],
     json: false,
     gallery: false,
+    agent: true,
     registry: false,
     sdk: false,
     max: DEFAULT_MAX_PROBLEMS,
@@ -98,6 +103,10 @@ function parseArgs(argv: string[]): Options | "help" | "version" {
     }
     if (flag === "--gallery") {
       options.gallery = true
+      continue
+    }
+    if (flag === "--no-agent") {
+      options.agent = false
       continue
     }
     if (flag === "--registry" || flag === "--sdk") {
@@ -185,6 +194,7 @@ async function run(options: Options, cwd: string): Promise<number> {
   if (options.gallery && options.command !== "build" && options.command !== "validate") {
     throw new EnvironmentError("--gallery works with build and validate; use the gallery command")
   }
+  if (!options.agent && options.command !== "validate") throw new EnvironmentError("--no-agent works with validate")
   if (options.state !== undefined && options.command !== "build" && options.command !== "validate") {
     throw new EnvironmentError("--state works with build and validate")
   }
@@ -282,11 +292,12 @@ async function run(options: Options, cwd: string): Promise<number> {
     if (options.gallery) printGallery(project, cwd)
     return 0
   }
-  const outcome = await validateMockup(project, settings, states)
+  const outcome = await validateMockup(project, settings, states, options.agent)
   for (const warning of outcome.warnings) console.error(`warning: ${warning}`)
   const summaryLines = [
     ...partsSummary(outcome.build.manifest),
     ...(await statesLine(project, mockup)),
+    ...(outcome.agent === undefined ? [] : [outcome.agent]),
     screenshotSummary(mockup),
   ]
   if (outcome.problems.length > 0) {

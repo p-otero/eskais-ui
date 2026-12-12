@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 
+import { auditPages, findBrowser, findingMessage } from "./agent-check"
 import { buildMockup, mockupSourceFiles, type BuildOutcome, type BuildSettings, type MockupManifest } from "./build"
 import { importRule, partStyleProblems, sdkImportProblems, sourceProblems, type Problem } from "./checks"
 import { engine } from "./engine"
@@ -22,7 +23,11 @@ export type ValidateOutcome = {
   builds: BuildOutcome[]
   problems: Problem[]
   warnings: string[]
+  /** What the agent check read, when it ran: "agent 3 components, 4 controls (2 pages)". */
+  agent?: string
 }
+
+type AgentCheck = { problems: Problem[]; warnings: string[]; summary?: string }
 
 const TYPE_ERROR = /^(.+)\((\d+),(\d+)\): error (TS\d+): (.*)$/
 const BROWSER_GLOBAL =
@@ -127,19 +132,65 @@ async function smokeRender(
   return { problems: located("render", message), warnings: [] }
 }
 
+function plural(count: number, word: string): string {
+  return `${count} ${word}${count === 1 ? "" : "s"}`
+}
+
+async function agentCheck(
+  builds: BuildOutcome[],
+  states: (string | undefined)[],
+  screen: string,
+  browser: string,
+): Promise<AgentCheck> {
+  const pages = builds.map((built) => built.agentPage)
+  const failed = pages.find((page) => page === undefined || "error" in page)
+  if (failed !== undefined) {
+    const why = "error" in failed ? failed.error.split(/\r?\n/).slice(0, 3).join(" ") : "no agent page was built"
+    return { problems: [], warnings: [`the agent check needs @ui-sdk/react/agent in the project (${why}); skipped`] }
+  }
+  const paths = pages.flatMap((page) => (page !== undefined && "path" in page ? [page.path] : []))
+  try {
+    // Workaround: a browser that a loaded machine starts too slowly gets one more try.
+    const audits = await auditPages(browser, paths).catch(() => auditPages(browser, paths))
+    const problems = audits.flatMap((audit, index) => {
+      const state = states[index]
+      const inState = state === undefined ? "" : ` in the ${state} state`
+      return audit.findings.map((finding) => ({
+        file: screen,
+        line: 1,
+        column: 1,
+        rule: "agent",
+        message: `${findingMessage(finding)}${inState}`,
+      }))
+    })
+    const most = (key: "components" | "controls") => Math.max(...audits.map((audit) => audit[key]))
+    const read = `${plural(most("components"), "component")}, ${plural(most("controls"), "control")}`
+    return { problems: dedupe(problems), warnings: [], summary: `agent ${read} (${plural(audits.length, "page")})` }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    return { problems: [], warnings: [`the agent check couldn't run the browser (${message}); skipped`] }
+  } finally {
+    for (const path of paths) rmSync(path, { force: true })
+  }
+}
+
 /**
  * Builds and server-renders each state (one undefined entry: the screen without props); the source rules
- * and the type check run once.
+ * and the type check run once. With a Chrome, Chromium or Edge on the machine, and unless `agent` is false, each
+ * state also goes through the agent check.
  */
 export async function validateMockup(
   project: MockupProject,
   settings: BuildSettings,
   states: (string | undefined)[] = [settings.state],
+  agent = true,
 ): Promise<ValidateOutcome> {
+  const browser = agent ? findBrowser() : null
   const builds: BuildOutcome[] = []
   for (const state of states) {
+    const out = outFor(settings.out, state, states)
     // oxlint-disable-next-line no-await-in-loop -- each build writes the same entry file and registry cache
-    builds.push(await buildMockup(project, { ...settings, state, out: outFor(settings.out, state, states) }))
+    builds.push(await buildMockup(project, { ...settings, state, out, agent: browser !== null }))
   }
   const build = builds[0]
   if (build === undefined) throw new EnvironmentError("validate needs a state to build")
@@ -163,15 +214,28 @@ export async function validateMockup(
     rendered.push(await smokeRender(project, mockup, settings.cwd, state))
   }
   problems.push(...rendered.flatMap((render) => render.problems))
+  const noBrowser = "the agent check needs Chrome, Chromium or Edge (or ESKAIS_MOCKUP_BROWSER set to one); skipped"
+  const checked: AgentCheck =
+    browser === null
+      ? { problems: [], warnings: agent ? [noBrowser] : [] }
+      : await agentCheck(builds, states, displayPath(join(mockup, "screen.tsx"), settings.cwd), browser)
+  problems.push(...checked.problems)
   const warnings = [
     ...builds.flatMap((built) => built.warnings),
     ...rendered.flatMap((render) => render.warnings),
+    ...checked.warnings,
     ...sdkDuplicateWarnings(build.parts.sdkParts, sourceBasenames(projectSourceFiles(project))),
   ]
   const sorted = problems.toSorted(
     (left, right) => left.file.localeCompare(right.file) || left.line - right.line || left.column - right.column,
   )
-  return { build, builds, problems: sorted, warnings }
+  return {
+    build,
+    builds,
+    problems: sorted,
+    warnings,
+    ...(checked.summary === undefined ? {} : { agent: checked.summary }),
+  }
 }
 
 function dedupe(problems: Problem[]): Problem[] {

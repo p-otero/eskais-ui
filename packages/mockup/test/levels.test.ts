@@ -234,7 +234,7 @@ beforeAll(() => {
   )
   write(
     ".mockups/levels/parts/label-token-input.tsx",
-    '// sdk-reason: Eskais has no multi-value token field\nimport { TokenInput, TokenInputEditor } from "@ui-sdk/react/token-input"\n\ntype LabelTokenInputProps = { label: string }\n\nexport function LabelTokenInput({ label }: LabelTokenInputProps) {\n  return (\n    <TokenInput aria-label={label}>\n      <TokenInputEditor placeholder="Add a tag" />\n    </TokenInput>\n  )\n}\n',
+    '// sdk-reason: Eskais has no multi-value token field\nimport { TokenInput, TokenInputEditor } from "@ui-sdk/react/token-input"\n\ntype LabelTokenInputProps = { label: string }\n\nexport function LabelTokenInput({ label }: LabelTokenInputProps) {\n  return (\n    <TokenInput>\n      <TokenInputEditor aria-label={label} placeholder="Add a tag" />\n    </TokenInput>\n  )\n}\n',
   )
   write(
     ".mockups/levels/gaps.ts",
@@ -322,7 +322,7 @@ describe("five levels", () => {
     () => {
       const result = run(["validate", "levels"])
       expect(result.stderr).not.toContain("error")
-      expect(result.code).toBe(0)
+      expect(result.code, result.stdout + result.stderr).toBe(0)
       expect(result.stdout).toContain("ok ")
       expect(result.stdout).toContain("install 2: gauge, gauge-face")
       expect(result.stdout).toContain("proposed 2: LabelTokenInput (1 prop), ReviewSummary (1 prop)")
