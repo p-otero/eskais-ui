@@ -4,22 +4,18 @@
     "countries": {
       "one": "País",
       "other": "Países",
-      "gender": "m",
-      "fields": { "code": "Código", "name": "Nombre" }
+      "gender": "m"
     },
     "customers": {
       "one": "Cliente",
       "other": "Clientes",
       "gender": "m",
       "fields": {
-        "name": "Nombre",
         "email": "Email",
         "countryId": "País",
         "country": { "name": "País" },
         "taxId": "NIF",
-        "status": "Estado",
-        "createdAt": "Alta",
-        "updatedAt": "Modificado"
+        "createdAt": "Alta"
       },
       "values": { "status": { "active": "Activo", "blocked": "Bloqueado" } },
       "actions": { "block": "Bloquear", "issueInvoice": "Emitir factura" }
@@ -32,10 +28,7 @@
         "number": "Número",
         "customerId": "Cliente",
         "customer": { "country": { "name": "País" } },
-        "total": "Total",
-        "status": "Estado",
-        "placedAt": "Fecha",
-        "updatedAt": "Modificado"
+        "placedAt": "Fecha"
       },
       "values": {
         "status": {
@@ -48,8 +41,7 @@
       "actions": {
         "markPaid": "Marcar como pagado",
         "approve": "Aprobar",
-        "cancel": "Cancelar pedido",
-        "export": "Exportar"
+        "cancel": "Cancelar pedido"
       }
     },
     "products": {
@@ -59,10 +51,8 @@
       "fields": {
         "sku": "Referencia",
         "name": "Producto",
-        "price": "Precio",
         "stock": "Existencias",
-        "image": "Foto",
-        "updatedAt": "Modificado"
+        "image": "Foto"
       }
     }
   },
@@ -164,7 +154,6 @@
       "dashboard": "Panel"
     },
     "shortcuts": {
-      "orders": "Pedidos",
       "newOrder": "Nuevo pedido",
       "pending": "Pedidos pendientes en el panel",
       "checkout": "Un cliente hace un pedido"
@@ -177,14 +166,11 @@
     },
     "presets": { "bigOrders": "Los más grandes primero" },
     "dashboard": {
-      "title": "Panel",
       "description": "La tienda de un vistazo. El estado y el periodo viven en la dirección.",
-      "status": "Estado",
       "all": "Todos los estados",
       "period": "Periodo",
       "periods": { "day": "Hoy", "week": "Esta semana", "month": "Este mes" },
       "summary": "Resumen",
-      "orders": "Pedidos",
       "revenue": "Ingresos",
       "pending": "Pendientes de pago",
       "latest": "Últimos pedidos"

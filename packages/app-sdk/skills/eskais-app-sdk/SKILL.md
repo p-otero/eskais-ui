@@ -57,6 +57,7 @@ These are checks, not advice. A step that touches a screen over data isn't done,
 5. **Blocks you install are used.** Add a block when the step renders it, and render it in that step. An installed `resource-page` or `nav-shell` that nothing imports is unfinished work, never "installed for later".
 6. **Lint passes.** With the `lint-rules` item, `eskais/data-through-resource` is an error in any project that depends on `@eskais/app-sdk` or has this skill: a `fetch` to `/api` or to `${backend}/api` (in a component, a server component or a page), a `QueryClient` of your own, or a `useEffect` + `fetch` + `useState` load. Fix the code, don't silence it; only a call that isn't records (sign-in with a provider, an upload, a third-party API) keeps its `fetch`, with `// oxlint-disable-next-line eskais/data-through-resource -- <why>` on the line before.
 7. **Run the check.** With the mockup CLI in the project, `npx eskais-mockup inspect` (`pnpm exec`, `bunx`) prints `app-sdk <version>  resources <count>  data-layer <files>`. Any `warning` line under it (App SDK installed with no resource, no `DataLayer`, a raw `fetch` to `/api` or `${backend}/api` outside a resource, a `QueryClient` of your own) is work to do before you report. Without the CLI, search the sources for `defineResource`, `fetch(` and `new QueryClient` yourself.
+8. **Check the words.** After a step that adds or changes texts, `npx app-sdk i18n check` (`pnpm exec`, `bunx`) exits with 0. It reports keys one language lacks, keys the code uses that no catalog has, ICU and placeholder mistakes, and keys that repeat a word the package ships. Fix its errors and its warnings before you report (`references/i18n-and-formatting.md`, "Check the catalogs before you report").
 
 ## The mental model
 
@@ -151,24 +152,24 @@ For file routes, `npx app-sdk routes --from @/admin/resources --resource custome
 
 ```tsx
 // app.tsx
-import en from "@eskais/app-sdk/locales/en.json"
-import { defineLocale, hashRouter } from "@eskais/app-sdk"
-import { DataLayer } from "@eskais/app-sdk/react"
+import en from "@eskais/app-sdk/locales/en.json";
+import { defineLocale, hashRouter } from "@eskais/app-sdk";
+import { DataLayer } from "@eskais/app-sdk/react";
 
-import { ResourcePage } from "@/components/ui/resource-page"
-import { createDataClient } from "@/components/ui/server-data"
-import { ToastStack } from "@/components/ui/toast"
+import { ResourcePage } from "@/components/ui/resource-page";
+import { createDataClient } from "@/components/ui/server-data";
+import { ToastStack } from "@/components/ui/toast";
 
-import { customers } from "@/admin/resources"
+import { customers } from "@/admin/resources";
 
 const locale = defineLocale("en", {
   base: en,
   messages: {
     resources: { customers: { one: "Customer", other: "Customers" } },
   },
-})
-const client = createDataClient()
-const router = hashRouter()
+});
+const client = createDataClient();
+const router = hashRouter();
 
 export function App() {
   return (
@@ -176,7 +177,7 @@ export function App() {
       <ResourcePage resource={customers} />
       <ToastStack />
     </DataLayer>
-  )
+  );
 }
 ```
 
@@ -255,7 +256,7 @@ Read the backend's contract first (its error bodies, how it pages and sorts, how
    - import, upload, wizards and conflict dialogs;
    - the shell, breadcrumb, palette, jobs, the idle warning and settings.
      Customise them through the definition (`columns`, `fields`, `detail`, `routes`), the block's props, or by editing the copied file. Search first: `npx shadcn@latest search @eskais -q "resource"`.
-3. **Every user-visible string goes through the catalog.** Resource names, fields and enum values live under `resources.<key>` in your `defineLocale` messages. Everything else (labels, confirmations, toasts, refusal reasons, nav groups) is `msg("key")`. Never hardcode a sentence in a definition. The language is the app's: `defineLocales` once, `locales={appLocales}` on the `LocaleProvider` or `DataLayer`, and no method or hook ever takes a locale from app code.
+3. **Every user-visible string goes through the catalog.** Resource names, fields and enum values live under `resources.<key>` in your `defineLocale` messages. Everything else (labels, confirmations, toasts, refusal reasons, nav groups) is `msg("key")`. Never hardcode a sentence in a definition. Reuse the shipped words instead of adding keys: `msg(std.save)`, `t(std.cancel)` for actions and answers (never a key of yours for them), and nothing at all for a field most resources have (`name`, `email`, `status`, `createdAt`, `updatedAt`…), which falls back to the shared `fields.<field>`. The language is the app's: `defineLocales` once, `locales={appLocales}` on the `LocaleProvider` or `DataLayer`, and no method or hook ever takes a locale from app code.
 4. **Actions refuse with reasons.** `can` returns `true` or `{ allowed: false, reason: msg("…") }`, never a bare `false`. The reason shows in the disabled button's tooltip and fails an agent's step. Don't hide a control to forbid it; let the block turn it off.
 5. **Permissions are deny by default.** With `definePermissions`, a use no rule grants is refused. Map every `ResourceAction` you use in `uses`. A custom action needs `requires: Op.x`, or its id granted. Check on the server too: `resourceHandler` asks the resource's `can` with the request's session.
 6. **No loose semantic literals.** Compare with the constants (`ResourceAction.remove`, `ErrorReason.conflict`, `ActionTargetKind.row`), and declare your own enums as `as const` objects (`OrderStatus.paid`).
@@ -273,6 +274,7 @@ Read the backend's contract first (its error bodies, how it pages and sorts, how
 | `toast.success("Saved")` after a call                                                                  | `defineAction({ success: msg("…") })`; `useResourceMutations` and the blocks toast per the error policy                                     |
 | `can: () => false`                                                                                     | `can: () => ({ allowed: false, reason: msg("orders.onlyPending") })`                                                                        |
 | `status === "paid"`                                                                                    | `const OrderStatus = { paid: "paid", … } as const` and `status === OrderStatus.paid`                                                        |
+| `dog.save`, `vehicle.save`, `orders.fields.name: "Name"` in the catalog                                | `msg(std.save)`; nothing for a shared field (`fields.name` words it); `npx app-sdk i18n check` finds them                                   |
 | -----------------------------------------------------------------------                                | ----------------------------------------------------------------------------------------------------------                                  |
 | `statusLabels`, `statusTones` and `statusOptions` maps per screen                                      | `defineValues(OrderStatus, { messages, tones })` on the column, the filter and the badge                                                    |
 | `order.status === OrderStatus.draft && <Button>Submit</Button>`                                        | `defineWorkflow` transitions and `ResourceStatus`; refusals say why                                                                         |

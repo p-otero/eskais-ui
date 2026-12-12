@@ -1,4 +1,4 @@
-import { messagesJson, nextIntl, plainLocale, shippedJson, strictLocale } from "../app-sdk-samples"
+import { i18nCheckCode, messagesJson, nextIntl, plainLocale, shippedJson, strictLocale } from "../app-sdk-samples"
 import { formatExamples, localeExamples } from "./examples/i18n"
 import { Gallery } from "./gallery"
 import { appLocalesCode, localeProviderCode, requestLocaleCode } from "./i18n-samples"
@@ -40,6 +40,21 @@ export function AppSdkI18n() {
       </P>
       <Pre code={messagesJson} language="json" title="messages/es.json" />
       <Pre code={plainLocale} />
+      <P>
+        Reuse the shipped words instead of adding keys. A field&apos;s label falls back from{" "}
+        <Code>resources.orders.fields.status</Code> to the schema&apos;s title, then to the shared{" "}
+        <Code>fields.status</Code>: the catalogs word the fields most resources have (<Code>name</Code>,{" "}
+        <Code>email</Code>, <Code>status</Code>, <Code>createdAt</Code>, <Code>updatedAt</Code>…, listed by{" "}
+        <Code>stdField</Code>), so a resource words only the ones that differ. Actions and answers have typed keys:{" "}
+        <Code>msg(std.save)</Code>, <Code>t(std.cancel)</Code>, <Code>std.retry</Code>, and <Code>stdState.open</Code>{" "}
+        where a state reads differently from its verb.
+      </P>
+      <P>
+        <Code>app-sdk i18n check</Code> keeps the catalogs in step, offline and the same on every run, for CI: it fails
+        on a key one language lacks, a key the code uses that no catalog has, ICU syntax and placeholders that differ,
+        and warns about keys that repeat a shipped word or a short text worded twice.
+      </P>
+      <Pre code={i18nCheckCode} language="bash" title="Terminal" />
       <P>
         With next-intl, put the shipped catalog under a namespace and yours over it, then hand <Code>fromNextIntl</Code>{" "}
         the translator, in the browser and on the server (titles from <Code>generateMetadata</Code>).{" "}

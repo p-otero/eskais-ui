@@ -131,9 +131,10 @@ export function resourceWords<T, Id, F, Key extends string>({
         const align = column.align ?? inherited.align
         const relatedOptions = inherited.options
         const currency = column.currency ?? texts.locale?.currency
+        const ownLabel = texts.text(column.label) ?? texts.field(column.key) ?? relatedLabel
         return {
           key: column.key,
-          label: texts.text(column.label) ?? texts.field(column.key) ?? relatedLabel ?? property?.title ?? column.key,
+          label: ownLabel ?? texts.fallback(column.key, property?.title),
           kind:
             column.as ??
             (reached
@@ -187,10 +188,10 @@ export function resourceWords<T, Id, F, Key extends string>({
         const empty = texts.text(column.empty)
         const currency = column.currency ?? texts.locale?.currency
         const typed = property ? columnKindOf(property, tones !== undefined) : ColumnKind.text
+        const ownLabel = texts.text(column.label) ?? texts.text(child?.label) ?? texts.field(path)
         return {
           key: column.key,
-          label:
-            texts.text(column.label) ?? texts.text(child?.label) ?? texts.field(path) ?? property?.title ?? column.key,
+          label: ownLabel ?? texts.fallback(column.key, property?.title),
           kind:
             column.as ??
             columnKindOfField(child?.as) ??
@@ -234,7 +235,7 @@ export function resourceWords<T, Id, F, Key extends string>({
       const groupDescription = texts.text(group?.description)
       return {
         key: field.key,
-        label: texts.text(field.label) ?? texts.field(field.key) ?? property?.title ?? field.key,
+        label: texts.text(field.label) ?? texts.field(field.key) ?? texts.fallback(field.key, property?.title),
         kind:
           field.as ??
           (field.resource
@@ -356,7 +357,7 @@ export function resourceWords<T, Id, F, Key extends string>({
             : optionsOfEnum(property, valueLabel(filter.key))
         return {
           key: filter.key,
-          label: ownLabel ?? texts.field(filter.key) ?? property?.title ?? filter.key,
+          label: ownLabel ?? texts.fallback(filter.key, property?.title),
           kind,
           ...(filterOptions ? { options: filterOptions } : {}),
           ...(filter.resource ? { resource: filter.resource } : {}),
@@ -393,7 +394,7 @@ export function resourceWords<T, Id, F, Key extends string>({
       return declared.map((entry) => (isAction(entry) ? entry.in(texts.locale) : entry))
     }
 
-    const fieldLabel = (path: string) => texts.field(path) ?? propertyAt(properties(), path)?.title
+    const fieldLabel = (path: string) => texts.field(path) ?? texts.shared(path, propertyAt(properties(), path)?.title)
 
     const { submitLabel, successText } = resourceFormTexts(options.form, texts, title)
 

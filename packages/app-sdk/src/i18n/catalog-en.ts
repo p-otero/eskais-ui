@@ -1,3 +1,4 @@
+import { fieldsEn, statesEn } from "./catalog-en-fields.ts"
 import { historyEn } from "./catalog-en-history.ts"
 import { notificationsScreenEn } from "./catalog-en-notifications.ts"
 import { appearanceScreenEn } from "./catalog-en-appearance.ts"
@@ -145,6 +146,8 @@ export const catalogEn: Catalog = {
     updatedAt: "Updated",
     updatedBy: "Updated by",
   },
+  fields: fieldsEn,
+  states: statesEn,
   yes: "Yes",
   no: "No",
   notSet: "Not set",

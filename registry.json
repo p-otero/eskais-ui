@@ -10814,6 +10814,11 @@
           "target": "~/eskais-class-context.js"
         },
         {
+          "path": "registry/rules/eskais-message-catalogs.js",
+          "type": "registry:file",
+          "target": "~/eskais-message-catalogs.js"
+        },
+        {
           "path": "registry/rules/eskais-layout-rules.js",
           "type": "registry:file",
           "target": "~/eskais-layout-rules.js"

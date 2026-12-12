@@ -76,7 +76,7 @@ App SDK sits between your application and Eskais UI. UI SDK solves accessible be
 | `@eskais/app-sdk/locales/*.json` | The English and Spanish catalogs                                                                                                                                                                                 |
 | Registry blocks                  | `resource-*` and `nav-*` items, copied into the project with `shadcn add`: see [Registry blocks](#17-registry-blocks)                                                                                            |
 
-The package also has a bin, `app-sdk routes`, which writes one-line TanStack Router file routes for each resource (`resourceRoute.list`, `create`, `detail`, `edit`) and keeps existing files unless given `--force`.
+The package also has a bin. `app-sdk routes` writes one-line TanStack Router file routes for each resource (`resourceRoute.list`, `create`, `detail`, `edit`) and keeps existing files unless given `--force`. `app-sdk i18n check` checks the app's catalogs and the keys its code uses ([7.8](#78-checking-the-catalogs-app-sdk-i18n-check)).
 
 The core changes rarely per project (contracts, cache keys, queries, errors) and updates with a version; the blocks are UI that every app ends up adjusting, so they're copied like the rest of Eskais UI.
 
@@ -3895,6 +3895,17 @@ A resource's key and field names are its message keys, under `resources.<key>`:
 | `success.create`, `success.edit` | the sentence after a save, with `{title}` and the record's plain fields           |
 | `errors.<field>.<code>`          | a backend code worded for that field, with `{field}` and the error's `params`     |
 
+A column, field or filter label falls back from `resources.<key>.fields.<field>` to the schema's title, then to the shared `fields.<field>`, then to the key. The shipped catalogs word the fields most resources have (`name`, `email`, `status`, `createdAt`, `updatedAt`, `country`…; `stdField` lists them), so a resource words only the fields whose word differs, and an app words its own shared fields once at the top level (`fields: { sku: "SKU" }`).
+
+The words for common actions and answers are shipped too: `std` names their keys (`std.save`, `std.cancel`, `std.edit`, `std.remove`, `std.open`, `std.back`, `std.retry`, `std.close`, `std.confirm`…), for `msg(std.save)` in a definition and `t(std.cancel)` in a component. Never add a key of your own for one of them. Where a state reads differently from the action in some language, `stdState` has it: `std.open` is "Abrir", `stdState.open` is "Abierto".
+
+```ts
+import { defineAction, msg, std, stdField } from "@eskais/app-sdk"
+
+export const exportOrders = defineAction<Order>({ id: "orders.export", label: msg(std.export), run: startExport })
+export const statusLabel = msg(stdField.status)
+```
+
 Any generic text of the catalog under `resources.<key>` words it for that resource's blocks, with the same values. When a block's sentence isn't the one the app needs, set it there rather than writing the screen by hand:
 
 | Key under `resources.<key>`                                     | Words                                                                   |
@@ -4395,6 +4406,10 @@ type Messages = Words<Omit<DataLabels, "issues" | "errors">> & {
 type ResourceMessages = DeepPartial<Omit<Messages, keyof ResourceOwnMessages>> & ResourceOwnMessages
 
 type MessagesInput = DeepPartial<Messages> & {
+  /** A field's word for every resource that doesn't word it under `resources.<key>.fields` (`stdField`). */
+  readonly fields?: Readonly<Record<string, string>>
+  /** A state's word where it differs from the action's (`stdState`). */
+  readonly states?: Readonly<Record<string, string>>
   readonly resources?: Readonly<Record<string, ResourceMessages>>
   readonly [key: string]: unknown
 }
@@ -4465,6 +4480,86 @@ type RichPart =
 declare function richParts(text: string, tags: readonly string[]): RichPart[]
 
 declare function plainText(parts: readonly RichPart[]): string
+
+/**
+ * The shipped catalog's words for common actions and answers, by meaning: `msg(std.save)`, `t(std.cancel)`. Every
+ * shipped locale has them, so an app reuses these keys instead of adding its own "Save" or "Cancel".
+ */
+declare const std: Readonly<{
+  save: "save"
+  cancel: "cancel"
+  edit: "edit"
+  remove: "remove"
+  delete: "remove"
+  restore: "restore"
+  undo: "undo"
+  open: "open"
+  close: "close"
+  back: "back"
+  next: "next"
+  retry: "retry"
+  confirm: "confirm"
+  ok: "ok"
+  stop: "stop"
+  discard: "discard"
+  yes: "yes"
+  no: "no"
+  loading: "loading"
+  notSet: "notSet"
+  actions: "actions"
+  columns: "columns"
+  export: "exportFile"
+  import: "importFile"
+  loadMore: "loadMore"
+  clearSelection: "clearSelection"
+  signIn: "session.signIn"
+  signOut: "session.signOut"
+}>
+
+type StdKey = (typeof std)[keyof typeof std]
+
+/**
+ * The shipped catalog's words for fields most resources have, under `fields.<field>`. A resource's column, field and
+ * filter take `resources.<key>.fields.<field>`, then its schema's title, then this, so a resource sets only the
+ * fields whose word differs.
+ */
+declare const stdField: Readonly<{
+  name: "fields.name"
+  title: "fields.title"
+  description: "fields.description"
+  email: "fields.email"
+  phone: "fields.phone"
+  address: "fields.address"
+  city: "fields.city"
+  country: "fields.country"
+  status: "fields.status"
+  type: "fields.type"
+  category: "fields.category"
+  tags: "fields.tags"
+  notes: "fields.notes"
+  owner: "fields.owner"
+  code: "fields.code"
+  date: "fields.date"
+  amount: "fields.amount"
+  price: "fields.price"
+  quantity: "fields.quantity"
+  total: "fields.total"
+  currency: "fields.currency"
+  createdAt: "fields.createdAt"
+  createdBy: "fields.createdBy"
+  updatedAt: "fields.updatedAt"
+  updatedBy: "fields.updatedBy"
+}>
+
+type StdFieldKey = (typeof stdField)[keyof typeof stdField]
+
+/** A state whose word differs from the action's in some language: "Open" is `std.open` (Abrir) or this (Abierto). */
+declare const stdState: Readonly<{
+  open: "states.open"
+  closed: "states.closed"
+}>
+
+type StdStateKey = (typeof stdState)[keyof typeof stdState]
 ```
 
 <!-- /reference -->
@@ -4571,6 +4666,34 @@ declare function useText(): (key: string | MessageRef, values?: MessageValues) =
 ```
 
 <!-- /reference -->
+
+### 7.8 Checking the catalogs: `app-sdk i18n check`
+
+`npx app-sdk i18n check` reads the app's catalogs (one `<code>.json` per language in every `messages/`, `locales/` or `i18n/` folder of the project, or the `--messages` folders) and the literal `msg("…")` and `t("…")` keys of its sources (`--src`, the project by default, without tests). It is deterministic and offline, for CI. Errors exit with 1:
+
+| Code              | Means                                                                                    |
+| ----------------- | ---------------------------------------------------------------------------------------- |
+| `missing`         | a key the default language (`--default`, `en` when there is one) has and another lacks   |
+| `orphan`          | a key another language has and the default lacks (`gender` may be in some languages)     |
+| `unknown-key`     | a key the code uses that no catalog has, the shipped ones included                       |
+| `syntax`          | a message that isn't valid ICU MessageFormat                                             |
+| `placeholders`    | a message whose arguments differ from the default language's                             |
+| `invalid-catalog` | a file that isn't JSON, or a value that isn't a message or a group of them               |
+| `long-action`     | with `--max-action-words <n>`, a `resources.<key>.actions.*` or `.submit.*` label longer |
+
+Warnings exit with 0, or 1 with `--strict`:
+
+| Code                 | Means                                                                                                                      |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `standard-duplicate` | a key of the app whose words are, in every language, the package's for a `std`, `stdField` or `stdState` key: use that key |
+| `repeated`           | a short text (three words or fewer) worded the same in every language under two or more namespaces: keep one key for it    |
+
+```sh
+npx app-sdk i18n check
+npx app-sdk i18n check --messages src/messages --src src --max-action-words 3 --strict --json
+```
+
+`--json` prints `{ ok, errors, warnings, keysInCode, catalogs, problems }`, each problem with its `severity`, `code`, `message`, `key` (or `keys`), `locale`, `file`, `line` and `suggestion`.
 
 ## 8. Resources and relations
 
@@ -5093,7 +5216,7 @@ type OptionDef = {
 type ColumnDef<T, Key extends string = Path<T> | (string & {})> = {
   /** Through relations too (`"customer.country.name"`); `defineResource` checks it. */
   key: Key
-  /** Default `resources.<key>.fields.<column>` in the locale, the schema's title, or the key. */
+  /** Default `resources.<key>.fields.<column>` in the locale, the schema's title, the shared `fields.<column>`, or the key. */
   label?: Text
   as?: ColumnKind
   tones?: Partial<Record<string, ToneName>>
@@ -5124,7 +5247,7 @@ type ColumnDef<T, Key extends string = Path<T> | (string & {})> = {
 
 type FieldDef<T> = {
   key: Path<T> | (string & {})
-  /** Default `resources.<key>.fields.<field>` in the locale, the schema's title, or the key. */
+  /** Default `resources.<key>.fields.<field>` in the locale, the schema's title, the shared `fields.<field>`, or the key. */
   label?: Text
   /** Default `resources.<key>.descriptions.<field>` in the locale, or the schema's description. */
   description?: Text
