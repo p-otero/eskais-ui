@@ -3,6 +3,7 @@ import {
   ActorKind,
   actorsOf,
   AgentAccess,
+  ApprovalStatus,
   AuditOutcome,
   createSession,
   defineAction,
@@ -252,6 +253,27 @@ describe("ResourceApprovals", () => {
     await screen.findByText("Nothing is waiting for approval.")
     expect(runs).toHaveBeenCalledTimes(1)
     expect((await service.get(1, { signal: new AbortController().signal })).state).toBe(OrderState.refunded)
+  })
+
+  test("a run that fails after the approval says why, at once and in the approved ones", async () => {
+    const { refund, orders, runs, approvals } = governed()
+    runs.mockImplementation(() => {
+      throw new Error("The bank is closed")
+    })
+    const row = { id: 2, number: "A-2", state: OrderState.open, pin: "2222" }
+    const asking = { session: person("Ana Ruiz").actAs!({ id: "assistant", name: "Assistant" }) }
+    await approvals.execute(refund, { kind: ActionTargetKind.row, row }, undefined, asking).catch(() => undefined)
+    render(
+      <Layer approvals={approvals}>
+        <ResourceApprovals resources={[orders]} />
+        <ResourceApprovals resources={[orders]} status={ApprovalStatus.approved} />
+        <ToastRegion />
+      </Layer>,
+    )
+    fireEvent.click(await screen.findByRole("button", { name: "Approve Refund" }))
+    expect(await screen.findByText(/^Something went wrong: The bank is closed/u)).toBeTruthy()
+    expect((await screen.findAllByText(/The bank is closed/u)).length).toBe(2)
+    expect(runs).toHaveBeenCalledTimes(1)
   })
 
   test("Reject needs no say-so; a person the rule doesn't name sees why on disabled buttons", async () => {

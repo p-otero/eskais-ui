@@ -3,7 +3,15 @@ import { assumeType } from "../core/assume.ts"
 import { ActionTargetKind } from "../core/constants.ts"
 import type { CallContext, CheckContext } from "../core/contracts.ts"
 import { isFunction, isString } from "../core/guards.ts"
-import { clause, refuse, toAllowed, unavailableError, type Allowed, type Refusal } from "../core/refusal.ts"
+import {
+  AppActionRefusedError,
+  clause,
+  refuse,
+  toAllowed,
+  unavailableError,
+  type Allowed,
+  type Refusal,
+} from "../core/refusal.ts"
 import { idempotencyKey } from "../errors/idempotency.ts"
 import { packageText } from "../i18n/app-locale.ts"
 import { refusalIn, resolveText, type Locale, type MessageValues, type Text, type TextRefusal } from "../i18n/locale.ts"
@@ -320,7 +328,12 @@ export function defineApprovals(options: ApprovalsOptions): Approvals {
       (result): ApprovalOutcome => (result === undefined ? { ok: true } : { ok: true, result }),
       (error: unknown): ApprovalOutcome => ({
         ok: false,
-        message: error instanceof Error ? error.message : String(error),
+        message:
+          error instanceof AppActionRefusedError
+            ? (error.reason ?? error.text)
+            : error instanceof Error
+              ? error.message
+              : String(error),
       }),
     )
     const ran: Approval = { ...decided, outcome }

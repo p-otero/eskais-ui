@@ -115,6 +115,11 @@ function ResourceApprovals({ source, status, resources = noResources, className 
               {approval.preview ? (
                 <ActionPreviewView preview={approval.preview} resource={resourceOf(approval)} />
               ) : null}
+              {approval.outcome?.ok === false ? (
+                <p data-slot="approval-failure" className="text-body-sm text-destructive">
+                  {labels.failed}: {approval.outcome.message}
+                </p>
+              ) : null}
               {approval.note === undefined ? null : <p className="text-body-sm italic">{approval.note}</p>}
               {open ? (
                 <div className="flex flex-wrap gap-items">

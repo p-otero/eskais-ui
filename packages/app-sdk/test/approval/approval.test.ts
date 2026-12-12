@@ -19,6 +19,7 @@ import {
   type Approval,
   type ApprovalRequest,
   type ApprovalsOptions,
+  unavailableError,
 } from "../../src/index.ts"
 import { governance, OrderState, person, seed } from "./governance-fixtures.ts"
 
@@ -132,6 +133,20 @@ describe("defineApprovals", () => {
     await expect(approvals.execute(refund, row(1), { reason: "big" }, { session: person() })).rejects.toThrow(
       "waiting for a person's approval",
     )
+  })
+
+  test("an approved call the action itself refuses keeps the reason alone, without the sentence around it", async () => {
+    const { approvals, refund, runs, store } = setup()
+    runs.mockImplementation(() => {
+      throw unavailableError("orders.refund", "the order is closed")
+    })
+    const agent = person().actAs!(assistant)
+    await caught(approvals.execute(refund, row(0), { reason: "late" }, { session: agent }))
+    const [pending] = await store.list({}, background)
+    const decided = await approvals.decide(pending!.id, ApprovalDecision.approve, { session: person("Bea Gil") })
+    expect(decided.outcome).toEqual({ ok: false, message: "the order is closed" })
+    const told = await caught(approvals.execute(refund, row(0), { reason: "late" }, { session: agent }))
+    expect(String(told)).toContain("orders.refund isn't available: the order is closed.")
   })
 
   test("approving runs the call once, even approved twice at once; the requester's next call gets its result", async () => {
