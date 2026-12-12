@@ -165,6 +165,8 @@ const metaDescriptions: Record<string, string> = {
     "An accessible React calendar: full keyboard support, single, multiple or range selection, several months, limits, locale and time zone.",
   "day-schedule":
     "An accessible React day schedule: time slots by room or person, bookings by start and end, keyboard grid, agent actions and locale times.",
+  "schedule-gantt":
+    "A React gantt schedule: tasks by person across days or weeks, drag or keyboard to move and resize, lanes, a today line and agent actions.",
   "date-picker":
     "A React date picker: type a date in the locale's format or pick one or a range from a calendar, with ISO values.",
   "date-input":

@@ -5013,6 +5013,47 @@
       ]
     },
     {
+      "name": "schedule-gantt",
+      "type": "registry:ui",
+      "title": "Schedule Gantt",
+      "description": "Several days of work by resource, the multi-day side of DaySchedule: a row per person or team, a bar per task, lanes where tasks overlap, Day and Week zoom and a line on today. Bars drag to move and resize, Alt and Shift with the arrows do it from the keyboard, rows render only in view, and agents move, resize and select tasks.",
+      "docs": "`<ScheduleGantt label=\"Release plan\" resources={[{ id: \"ana\", label: \"Ana Ruiz\" }]} tasks={[{ id: \"t1\", title: \"Wireframes\", resource: \"ana\", start: \"2026-12-07\", end: \"2026-12-09\" }]} start=\"2026-12-07\" days={28} today=\"2026-12-12\" onTaskChange={({ task, start, end, resource }, details) => …} />`. A task's `start` and `end` are its first and last days (plain days like `2026-12-07`); `locked` keeps it in place and `tone` colours it. `onTaskChange` gets the task and where it would go, from a drag, a key or an agent; `details.cancel()` refuses it, and without `onTaskChange` the chart is read-only. Dragging a bar moves it by whole days and to the row under the pointer; dragging its first or last edge resizes it. The grid has one tab stop: arrows move between bars (Left and Right follow the text direction), Home and End to a row's ends, Ctrl/⌘ with them to the first and last bar; Alt with Left or Right moves a bar by a day (a week in the week zoom), Alt with Up or Down to the next resource, Shift with Left or Right changes its end, Enter (or a double press) calls `onOpen`, Space selects. `zoom`/`defaultZoom`/`onZoomChange` switch a column per day or per week (`weekStart`, Monday by default). Pass `today` and `locale` so a server render matches. Rows virtualize past 200; the chart scrolls both ways in a `ScrollArea` capped at `max-h-128`, with the dates and the resources sticky. Agents get `move(task, start, resource?)`, `resize(task, end, start?)`, `select(task)` and `setZoom(\"day\" | \"week\")`, naming a task by id or title and a resource by id or label. It reuses `day-schedule-time` (now with `daysBetween`). Dependencies between tasks aren't drawn.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.25",
+        "@ui-sdk/react@0.1.0-beta.25"
+      ],
+      "registryDependencies": [
+        "@eskais/utils",
+        "@eskais/theme",
+        "@eskais/action-refusal",
+        "@eskais/narrow",
+        "@eskais/tone",
+        "@eskais/day-schedule",
+        "@eskais/scroll-area",
+        "@eskais/segmented-control",
+        "@eskais/trail-rows",
+        "@eskais/virtual-rows"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/schedule-gantt.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/schedule-gantt-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/schedule-gantt-model.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/schedule-gantt-drag.ts",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
       "name": "date-picker",
       "type": "registry:ui",
       "title": "Date Picker",

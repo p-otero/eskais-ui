@@ -47,6 +47,7 @@ const categories = [
       "segmented-control",
       "calendar",
       "day-schedule",
+      "schedule-gantt",
       "date-picker",
       "date-input",
       "date-time-picker",

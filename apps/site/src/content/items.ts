@@ -529,6 +529,18 @@ const itemNotes: Record<string, ItemNotes> = {
       "Agents call type with a name and undo on the pad, refused with why on an empty or read-only one; clear sits on Clear signature, which waits for a person.",
     related: ["field", "input", "form"],
   },
+  "schedule-gantt": {
+    usage:
+      "Reach for it to plan work over days or weeks by person, team or machine: a release, a shoot, a rota. For one day by the hour, use DaySchedule.",
+    a11y: [
+      "A grid with one tab stop: a row per resource, a cell per task, named with its title, resource and days; arrows move between tasks, Home and End to a row's ends.",
+      "Alt with Left or Right moves a task by a day (a week when zoomed out), Alt with Up or Down to the next resource, Shift with Left or Right changes its end; each task says so once.",
+      "Locked tasks read Locked and don't move; the date header and the today line are drawn for the eye, since every task names its days.",
+    ],
+    agent:
+      "Agents call move(task, start, resource), resize(task, end, start), select(task) and setZoom; a locked task, a read-only chart, an end before the start or a change the app cancels fails with why.",
+    related: ["day-schedule", "calendar", "agent-task-board"],
+  },
   "prompt-composer": {
     usage:
       "Reach for it as the input of an assistant or a team chat where people point at someone or something with @, start a command with /, attach files and pick a model. For a plain text box, ConversationComposer is lighter.",
