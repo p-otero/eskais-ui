@@ -55,6 +55,10 @@
       "types": "./dist/testing/index.d.ts",
       "default": "./dist/testing/index.js"
     },
+    "./drizzle": {
+      "types": "./dist/drizzle/index.d.ts",
+      "default": "./dist/drizzle/index.js"
+    },
     "./locales/en.json": "./locales/en.json",
     "./locales/es.json": "./locales/es.json",
     "./locales/fr.json": "./locales/fr.json",
@@ -73,6 +77,7 @@
     "@playwright/test": ">=1.40.0",
     "@tanstack/react-query": "^5.0.0",
     "@tanstack/react-router": "^1.0.0",
+    "drizzle-orm": ">=0.40.0 <2",
     "next": "^15.0.0 || ^16.0.0",
     "react": "^19.0.0",
     "vitest": ">=2.0.0",
@@ -86,6 +91,9 @@
       "optional": true
     },
     "@tanstack/react-router": {
+      "optional": true
+    },
+    "drizzle-orm": {
       "optional": true
     },
     "next": {

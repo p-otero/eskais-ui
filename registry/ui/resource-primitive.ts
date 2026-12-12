@@ -86,6 +86,9 @@ type ResourceViewHandle = Worded & {
   updateView(id: unknown): Promise<unknown>
   renameView(id: unknown, label: unknown): Promise<unknown>
   setDefaultView(id: unknown): Promise<unknown>
+  /** Why the saved view can't be shared with `audience` (the groups' ids or names), or nothing. */
+  checkShare(id: unknown, audience: unknown): Gate
+  shareView(id: unknown, audience: unknown): Promise<unknown>
   select(ids: unknown): Gate
   selectAllMatching(): Gate
   clearSelection(): Gate
@@ -140,6 +143,16 @@ const resourceView = definePrimitive({
         const gate = id === undefined || id === null ? undefined : current.checkSaved(id)
         return gated("setDefaultView", gate, () => current.setDefaultView(id), current.refusal)
       },
+      shareView(id?: unknown, audience?: unknown) {
+        const current = handle()
+        if (!current) return unavailable("shareView", notReady)
+        return gated(
+          "shareView",
+          current.checkShare(id, audience),
+          () => current.shareView(id, audience),
+          current.refusal,
+        )
+      },
       select: (ids?: unknown) => run("select", (current) => current.select(ids)),
       selectAllMatching: () => run("selectAllMatching", (current) => current.selectAllMatching()),
       clearSelection: () => run("clearSelection", (current) => current.clearSelection()),
@@ -162,6 +175,7 @@ const resourceView = definePrimitive({
       "updateView",
       "renameView",
       "setDefaultView",
+      "shareView",
       "select",
       "selectAllMatching",
       "clearSelection",

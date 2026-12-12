@@ -13,6 +13,7 @@ export default defineConfig({
       "@eskais/app-sdk/react": root("./packages/app-sdk/src/react/index.ts"),
       "@eskais/app-sdk/next/server": root("./packages/app-sdk/src/next/server/index.ts"),
       "@eskais/app-sdk/testing": root("./packages/app-sdk/src/testing/index.ts"),
+      "@eskais/app-sdk/drizzle": root("./packages/app-sdk/src/drizzle/index.ts"),
       "@eskais/app-sdk/next": root("./packages/app-sdk/src/next/index.ts"),
       "@eskais/app-sdk": root("./packages/app-sdk/src/index.ts"),
     },

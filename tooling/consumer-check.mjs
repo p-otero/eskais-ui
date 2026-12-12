@@ -1653,7 +1653,8 @@ const scenarios = {
     installedSkills: ["eskais-app-sdk-skill"],
   },
   // Spec: the one-step wiring of an App Router app over a backend it doesn't own: `shadcn add` writes it into a fresh
-  // Next.js project, `next build` compiles it untouched, and a person signs in and reads the first list.
+  // Next.js project, `next build` compiles it untouched, and a person signs in, reads the first list in their first
+  // tenant, can't open another tenant's page and switches tenants.
   "app-next": {
     next: true,
     items: ["theme", "app-next-backend"],
@@ -1663,7 +1664,10 @@ const scenarios = {
       "src/app/sign-in/page.tsx",
       "src/app/(app)/layout.tsx",
       "src/app/(app)/[...path]/page.tsx",
+      "src/app/(app)/t/[tenant]/[[...path]]/page.tsx",
+      "src/admin/tenant.ts",
       "src/app/api/[...path]/route.ts",
+      "src/components/ui/nav-tenant-switcher.tsx",
       "src/components/ui/nav-shell.tsx",
       "src/components/ui/resource-page.tsx",
     ],
@@ -1931,15 +1935,28 @@ const nextVersions = {
   "@types/node": "26.6.6",
   "@tailwindcss/postcss": "4.3.5",
 }
-const fakeProjects = Array.from({ length: 30 }, (_, index) => ({
-  id: index + 1,
-  name: `Project ${String(index + 1)}`,
-}))
+const fakeTenants = [
+  { id: "atlas", name: "Atlas", role: "Owner" },
+  { id: "birch", name: "Birch", role: "Member" },
+  { id: "cedar", name: "Cedar" },
+]
+// Spec: Ada belongs to Atlas and Birch; Cedar exists, so a check can ask for a tenant she isn't a member of.
+const adaTenants = fakeTenants.slice(0, 2)
+const fakeProjects = new Map(
+  fakeTenants.map((tenant) => [
+    tenant.id,
+    Array.from({ length: 30 }, (_, index) => ({
+      id: index + 1,
+      name: `${tenant.name} project ${String(index + 1)}`,
+    })),
+  ]),
+)
 
 const json = (response, status, body, headers = {}) =>
   response.writeHead(status, { "content-type": "application/json", ...headers }).end(JSON.stringify(body))
 
-// Spec: the backend's contract the wiring assumes: a cookie session at /api/session and a REST list at /api/projects.
+// Spec: the backend's contract the wiring assumes: a cookie session at /api/session, the person's tenants at
+// /api/tenants, and a REST list at /api/projects in the tenant `X-Tenant-Id` names.
 function fakeBackend() {
   const user = { id: 1, name: "Ada", email: "ada@example.com" }
   return createServer((request, response) => {
@@ -1982,14 +1999,18 @@ function fakeBackend() {
         message: "Not signed in.",
         code: "unauthenticated",
       })
+    if (url.pathname === "/api/tenants") return json(response, 200, adaTenants)
+    const tenant = adaTenants.find((entry) => entry.id === request.headers["x-tenant-id"])
+    if (!tenant) return json(response, 404, { message: "No such tenant.", code: "not_found" })
+    const projects = fakeProjects.get(tenant.id)
     if (url.pathname === "/api/projects") {
       const page = Number(url.searchParams.get("page") ?? "1")
       const size = Number(url.searchParams.get("size") ?? "25")
-      const items = fakeProjects.slice((page - 1) * size, page * size)
-      return json(response, 200, { items, total: fakeProjects.length })
+      const items = projects.slice((page - 1) * size, page * size)
+      return json(response, 200, { items, total: projects.length })
     }
     const one = /^\/api\/projects\/(\d+)$/.exec(url.pathname)
-    const project = one && fakeProjects.find((entry) => String(entry.id) === one[1])
+    const project = one && projects.find((entry) => String(entry.id) === one[1])
     return project ? json(response, 200, project) : json(response, 404, { message: "Not found.", code: "not_found" })
   })
 }
@@ -2041,16 +2062,30 @@ async function checkNextApp(app) {
       await page.waitForURL(/\/sign-in\?next=%2Fprojects/)
       await page.getByRole("textbox", { name: /email/i }).fill("ada@example.com")
       await page.getByRole("button", { name: /sign in/i }).click()
-      await page.waitForURL(/\/projects$/)
+      await page.waitForURL(/\/t\/atlas\/projects$/)
       const table = page.getByRole("table", { name: "Projects" })
       await table
-        .getByRole("row", { name: /Project 1\b/ })
+        .getByRole("row", { name: /Atlas project 1\b/ })
         .first()
         .waitFor()
       const html = await page.evaluate(async () => (await fetch(location.href)).text())
-      if (!html.includes("Project 25")) throw new Error("The first page of projects isn't in the server's HTML")
+      if (!html.includes("Atlas project 25"))
+        throw new Error("The tenant's first page of projects isn't in the server's HTML")
+      const outsider = await page.evaluate(async () => (await fetch("/t/cedar/projects")).status)
+      if (outsider !== 404) throw new Error(`A tenant Ada isn't a member of answered ${String(outsider)}, not 404`)
+      await page.getByRole("button", { name: "Workspace: Atlas" }).click()
+      await page.getByRole("menuitemradio", { name: "Birch" }).click()
+      await page.waitForURL(/\/t\/birch\/projects$/)
+      await table
+        .getByRole("row", { name: /Birch project 1\b/ })
+        .first()
+        .waitFor()
+      if (await table.getByRole("row", { name: /Atlas project/ }).count())
+        throw new Error("Atlas's projects still show after switching to Birch")
       if (errors.length > 0) throw new Error(`The page threw: ${errors.join("; ")}`)
-      console.log("app-next: signed in through NavSignIn and read the projects rendered on the server")
+      console.log(
+        "app-next: signed in through NavSignIn, read Atlas's projects rendered on the server, got a 404 for Cedar and switched to Birch",
+      )
     } finally {
       await browser.close()
     }

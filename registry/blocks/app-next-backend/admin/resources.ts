@@ -1,6 +1,8 @@
 import { defineQueryCodec, defineResource, ErrorFormat, QueryPreset, restService } from "@eskais/app-sdk"
 import { z } from "zod"
 
+import { tenants } from "./tenant"
+
 export const project = z.object({
   id: z.number(),
   name: z.string().min(1).max(120),
@@ -13,6 +15,7 @@ export function services(origin = "", headers?: RequestHeaders) {
   const contract = {
     errorFormat: ErrorFormat.rest,
     query: defineQueryCodec({ preset: QueryPreset.rest }),
+    tenant: tenants,
     ...(headers === undefined ? {} : { headers }),
   }
   return {

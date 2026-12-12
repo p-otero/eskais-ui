@@ -21,7 +21,7 @@ import type { Session } from "../../session/session.ts"
 import type { RouteParams } from "../screen.ts"
 import { restErrorResponse, springErrorResponse } from "./error-responses.ts"
 import { etagOf, filterableKeys, inRoute, matchesVersion, routeOf } from "./handler-route.ts"
-import { withLocale } from "./locale-scope.ts"
+import { scopedLocale, withLocale } from "./locale-scope.ts"
 import type { AnyService } from "./prefetch.ts"
 import { isSignedIn } from "./session-guard.ts"
 import { requestTenant, tenantSession } from "./tenant.ts"
@@ -314,7 +314,13 @@ export function resourceHandler(resource: AnyResource, options: ResourceHandlerO
           )
         const field = tenant?.options.field
         const scoped = field === undefined ? fixed : { ...fixed, [field]: tenantOf(session) }
-        return await run(request, id, session, scoped)
+        const words = tenant?.messages
+        const base = scopedLocale()
+        const active = tenantOf(session)
+        if (words === undefined || base === undefined || active === undefined)
+          return await run(request, id, session, scoped)
+        const tenantWords = await words.locale(active, base)
+        return await withLocale(tenantWords, () => run(request, id, session, scoped))
       } catch (error) {
         return errorResponse(safeError(error), request)
       }

@@ -1,10 +1,13 @@
 import { cookies, headers } from "next/headers"
 import { cache } from "react"
 
+import { isString } from "../../core/guards.ts"
 import { appLocale } from "../../i18n/app-locale.ts"
 import type { AppLocales } from "../../i18n/define-locales.ts"
 import type { Locale } from "../../i18n/locale.ts"
 import { pickLocale } from "../../i18n/negotiate.ts"
+import { isTenantMessages, type TenantLocale, type TenantMessages } from "../../i18n/tenant-messages.ts"
+import type { AnyTenant } from "../../tenant/tenant.ts"
 import { scopedLocale } from "./locale-scope.ts"
 import type { NextRequestScope } from "./session.ts"
 
@@ -62,4 +65,33 @@ export function nextLocale(options: NextLocalesOptions | NextLocaleOptions): () 
       acceptLanguage: request.headers.get("accept-language"),
     })
   })
+}
+
+export type NextTenantLocaleOptions = {
+  /** The app's `defineLocales(…)`. */
+  locales: AppLocales
+  /** The request's language code: the app's `nextLocale(…)`, called or awaited. */
+  locale: string | (() => string | Promise<string>)
+  /** The app's `defineTenant(…)` with `messages`, or a `tenantMessages(…)`. */
+  messages: AnyTenant | TenantMessages
+  /** The request's tenant (`requestTenant`); without one the base language is used. */
+  tenant: string | undefined
+}
+
+const overridesOf = (tenant: AnyTenant | TenantMessages): TenantMessages | undefined =>
+  isTenantMessages(tenant) ? tenant : tenant.messages
+
+/**
+ * The request's language with its tenant's overrides. From then on, this request's server components word with it;
+ * pass its `overrides` (plain data) to the browser's `useTenantLocale` as `initial`, so the first paint matches.
+ */
+export async function nextTenantLocale(options: NextTenantLocaleOptions): Promise<TenantLocale | Locale> {
+  const code = isString(options.locale) ? options.locale : await options.locale()
+  const base = options.locales.get(code) ?? options.locales.default
+  const messages = overridesOf(options.messages)
+  const tenant = options.tenant
+  const locale = messages === undefined || tenant === undefined ? base : await messages.locale(tenant, base)
+  install()
+  rendered().locale = locale
+  return locale
 }

@@ -4,6 +4,7 @@ import { notificationsScreenEn } from "./catalog-en-notifications.ts"
 import { appearanceScreenEn } from "./catalog-en-appearance.ts"
 import { seriesEn, threadEn } from "./catalog-en-records.ts"
 import { tenantEn } from "./catalog-en-tenant.ts"
+import { viewSharingEn } from "./catalog-en-views.ts"
 import type { Catalog } from "./locale.ts"
 
 /** `locales/en.json`, for the language an app falls back to; a test keeps the two equal. */
@@ -361,6 +362,7 @@ export const catalogEn: Catalog = {
     onServer: "On the server, each request decides its language; switch it in the browser.",
   },
   tenant: tenantEn,
+  viewSharing: viewSharingEn,
   refusals: {
     readOnly: "this resource is read-only",
     noSoftDelete: "this resource has no soft delete",
@@ -376,6 +378,8 @@ export const catalogEn: Catalog = {
     idChanged: "The id can't change.",
     keyChanged: '"{key}" can\'t change.',
     notAFilter: '"{key}" isn\'t a filter of this resource.',
+    notASort: '"{key}" isn\'t a sort of this resource.',
+    taken: "Another record already has this value.",
     changed: "The record changed since it was read.",
     updateNeedsId: "Updates need an id.",
     createOnCollection: "Create posts to the collection.",

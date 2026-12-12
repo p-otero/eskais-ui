@@ -455,6 +455,23 @@
     "none": "Kein Arbeitsbereich ist aktiv.",
     "failed": "Die Arbeitsbereiche konnten nicht geladen werden."
   },
+  "viewSharing": {
+    "share": "Teilen",
+    "shareView": "Ansicht {label} teilen",
+    "audience": "Wer sie sieht",
+    "onlyYou": "Nur Sie",
+    "everyone": "Der ganze Arbeitsbereich",
+    "role": "Alle mit der Rolle {name}",
+    "team": "Team {name}",
+    "shared": "Geteilt",
+    "sharedWith": "Geteilt mit {names}",
+    "notOwner": "nur wer {label} gespeichert hat, kann sie ändern",
+    "cantShare": "Sie können keine Ansichten teilen",
+    "cantShareWith": "Sie können nicht mit {name} teilen",
+    "signedOut": "melden Sie sich an, um Ansichten auf dem Server zu speichern",
+    "noView": "keine gespeicherte Ansicht heißt {id}",
+    "localOnly": "diese Ansicht ist nur in diesem Browser gespeichert"
+  },
   "refusals": {
     "readOnly": "diese Ressource ist schreibgeschützt",
     "noSoftDelete": "diese Ressource bewahrt Gelöschtes nicht zum Wiederherstellen auf",
@@ -470,6 +487,8 @@
     "idChanged": "Die ID kann nicht geändert werden.",
     "keyChanged": "\"{key}\" kann nicht geändert werden.",
     "notAFilter": "\"{key}\" ist kein Filter dieser Ressource.",
+    "notASort": "\"{key}\" ist keine Sortierung dieser Ressource.",
+    "taken": "Ein anderer Datensatz hat diesen Wert bereits.",
     "changed": "Der Datensatz wurde seit dem Lesen geändert.",
     "updateNeedsId": "Aktualisierungen brauchen eine ID.",
     "createOnCollection": "Zum Anlegen per POST an die Sammlung senden.",

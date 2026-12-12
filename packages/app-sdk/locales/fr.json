@@ -455,6 +455,23 @@
     "none": "Aucun espace de travail n'est actif.",
     "failed": "Les espaces de travail n'ont pas pu être chargés."
   },
+  "viewSharing": {
+    "share": "Partager",
+    "shareView": "Partager la vue {label}",
+    "audience": "Qui la voit",
+    "onlyYou": "Vous seul",
+    "everyone": "Tout l’espace de travail",
+    "role": "Toutes les personnes ayant le rôle {name}",
+    "team": "Équipe {name}",
+    "shared": "Partagée",
+    "sharedWith": "Partagée avec {names}",
+    "notOwner": "seule la personne qui a enregistré {label} peut la modifier",
+    "cantShare": "vous ne pouvez pas partager de vues",
+    "cantShareWith": "vous ne pouvez pas partager avec {name}",
+    "signedOut": "connectez-vous pour enregistrer les vues sur le serveur",
+    "noView": "aucune vue enregistrée ne s’appelle {id}",
+    "localOnly": "cette vue n’est enregistrée que dans ce navigateur"
+  },
   "refusals": {
     "readOnly": "cette ressource est en lecture seule",
     "noSoftDelete": "cette ressource ne conserve pas les éléments supprimés",
@@ -470,6 +487,8 @@
     "idChanged": "L'identifiant ne peut pas changer.",
     "keyChanged": "\"{key}\" ne peut pas changer.",
     "notAFilter": "\"{key}\" n'est pas un filtre de cette ressource.",
+    "notASort": "\"{key}\" n'est pas un tri de cette ressource.",
+    "taken": "Un autre enregistrement a déjà cette valeur.",
     "changed": "L'enregistrement a changé depuis sa lecture.",
     "updateNeedsId": "Une mise à jour nécessite un identifiant.",
     "createOnCollection": "Pour créer, envoyez un POST à la collection.",

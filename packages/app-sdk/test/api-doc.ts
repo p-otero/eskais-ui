@@ -16,6 +16,7 @@ const entryModules = {
   "/next": "next/index.d.ts",
   "/next/server": "next/server/index.d.ts",
   "/testing": "testing/index.d.ts",
+  "/drizzle": "drizzle/index.d.ts",
 } as const
 
 type Binding = { module: string; local: string }

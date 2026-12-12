@@ -22,7 +22,7 @@ Every `define…` and `create…` result, and every hook, takes its context and 
 | A check's context | One trailing optional `CheckContext`, `{ session?, notAllowed? }`: `resource.check(ResourceAction.update, row, { session, notAllowed })`, `action.check(target, { session })`, `workflow.steps(row, { session })`, `workflow.checkMove(row, to, { session })`, `nav.checkPath(path, { session })`, `granted.check(op, target, { notAllowed })`. `notAllowed` is the reason a rule's bare `false` refuses with. |
 | A run's context   | One trailing optional `RunOptions`, `{ session?, signal?, errors?, idempotencyKey? }`: `action.execute(target, input, { session })`, `view.views.save(label, { shared, session })`, `importer.run(rows, { signal })`, `account.read({ backend })`, `resource.sourceFor({ session, paths })`. Without a `signal` the call makes its own.                                                                        |
 | Checks            | A method named `check` or `check<Thing>` is synchronous and answers `Allowed`: `true`, or a `Refusal` with its reason.                                                                                                                                                                                                                                                                                         |
-| Refusals          | An act that can't run rejects (or throws) the tagged `AppActionRefusedError` (`unavailableError`, `refusedError`), whose message ends in `[unavailable:<action>]` for `parseActionRefusal`: `useAction().run`, `job.cancel`, the saved views' `update`, `rename` and `setDefault` for an unknown id, a workflow's `move`.                                                                                      |
+| Refusals          | An act that can't run rejects (or throws) the tagged `AppActionRefusedError` (`unavailableError`, `refusedError`), whose message ends in `[unavailable:<action>]` for `parseActionRefusal`: `useAction().run`, `job.cancel`, the saved views' `update`, `rename` and `setDefault` for an unknown id, and `share`, `remove` for a view the `sharing` rules refuse, a workflow's `move`.                         |
 | Failures          | A transport or service failure rejects with a `ServiceFailure` whose error has its `reason`; misuse and misconfiguration throw `TypeError` or `Error`.                                                                                                                                                                                                                                                         |
 | Definitions       | A definition keeps what its factory was given as `options` (`workflow.options`, `draft.options`, `errors.options`, `assignee.options`, `urlState.options`, `codec.options`) and names itself with `id` (`settings.id`, `consent.id`); `key` is a storage, cache or field key. Factories are `define…` (`defineAssignee`), runtime instances `create…`.                                                         |
 | Acts              | An act runs its own check: `action.execute(target, input, { session })` refuses what `check` refuses before it runs, `view.setPage` refuses a page out of range, `nav.setCollapsed` answers `Allowed`. One with a value throws the refusal: `draft.restore()` beside `draft.checkRestore()`.                                                                                                                   |
@@ -74,6 +74,7 @@ App SDK sits between your application and Eskais UI. UI SDK solves accessible be
 | `@eskais/app-sdk/react`          | `DataLayer` and the hooks, on TanStack Query (a peer dependency)                                                                                                                                                          |
 | `@eskais/app-sdk/next`           | Next.js App Router in client components: `useNextRouter`, `ScreenHydration`, `navScreen`, `resourceScreen`                                                                                                                |
 | `@eskais/app-sdk/next/server`    | Next.js server code: `navPage`, `resourcePage`, `nextSession`, `resourceHandler`, `prefetchScreen`, `readSettings`, and again `navScreen`, `resourceScreen`, `pathOfParams` and `sessionPayload` for server code          |
+| `@eskais/app-sdk/drizzle`        | Server code over a Drizzle table: `drizzleResource`, a service for `resourceHandler` ([3.8](#38-a-drizzle-table-on-the-server-drizzleresource)); drizzle-orm is an optional peer and the entry imports only its types     |
 | `@eskais/app-sdk/testing`        | Helpers for your tests: run an agent's steps and assert they're allowed, refused or wait for a person, and read its snapshot, with Vitest and Testing Library or Playwright ([Testing](#20-testing-what-an-agent-may-do)) |
 | `@eskais/app-sdk/locales/*.json` | The English, Spanish, French, German and Portuguese catalogs                                                                                                                                                              |
 | Registry blocks                  | `resource-*` and `nav-*` items, copied into the project with `shadcn add`: see [Registry blocks](#17-registry-blocks)                                                                                                     |
@@ -1051,6 +1052,10 @@ type DataLabels = {
     /** An update that moves a route param or the scope's key. */
     keyChanged: (key: string) => string
     notAFilter: (key: string) => string
+    /** A list sorted by a key the resource can't sort by. */
+    notASort: (key: string) => string
+    /** A value another record already holds where it must be unique. */
+    taken: string
     changed: string
     updateNeedsId: string
     createOnCollection: string
@@ -1077,6 +1082,24 @@ type DataLabels = {
     noCreate: string
     none: string
     failed: string
+  }
+  /** A saved view's sharing: who sees it, and why it can't be shared or changed. */
+  viewSharing: {
+    share: string
+    shareView: (label: string) => string
+    audience: string
+    onlyYou: string
+    everyone: string
+    role: (name: string) => string
+    team: (name: string) => string
+    shared: string
+    sharedWith: (names: string) => string
+    notOwner: (label: string) => string
+    cantShare: string
+    cantShareWith: (name: string) => string
+    signedOut: string
+    noView: (id: string) => string
+    localOnly: string
   }
   /** Why a resource refuses a use it doesn't offer, as an agent or a disabled control reads it. */
   refusals: {
@@ -2165,6 +2188,207 @@ type SortGrammar = {
    * instead of the first column only.
    */
   repeat?: boolean
+}
+```
+
+<!-- /reference -->
+
+### 3.8 A Drizzle table on the server: `drizzleResource`
+
+`drizzleResource(table, { db, orm })` from `@eskais/app-sdk/drizzle` is a `ResourceService` over a Drizzle table, for `resourceHandler` to serve. It answers the queries `restService` sends: filters by key (a value, a list, a boolean, a `{ from, to }` date range, a number operator `{ op, value }` or `{ op: "between", min, max }`, a URL's `"3"` or `"true"` read as the column stores it), a search where every word matches one of the `search` columns ignoring case, a sort over several columns with the id last, and either a page (with an exact `total`) or a keyset cursor (`nextCursor`, `prevCursor`, both directions). A filter or a sort on a key that isn't a column fails as a validation error, so a list never reads a column by a name the client made up.
+
+Pass Drizzle's operators as `orm` (`import * as orm from "drizzle-orm"`): the entry imports drizzle-orm's types only, so an app that doesn't use it never loads it, and drizzle-orm is an optional peer dependency. `db` is `drizzle(…)` of any dialect: inserts and updates use `returning()` where the dialect has it (SQLite, PostgreSQL) and read the row back otherwise (MySQL's `$returningId()`).
+
+| Option        | What it does                                                                                                                                                                                                                                                                                                                                                                     |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`          | The id column's key. Default `id`.                                                                                                                                                                                                                                                                                                                                               |
+| `search`      | The columns a search matches. Default every text column.                                                                                                                                                                                                                                                                                                                         |
+| `version`     | A column that changes on every update: an integer goes up by one, a date or text column takes the time. It is the `ETag` `resourceHandler` sends, and an update or delete with an older `If-Match` fails as an `ErrorReason.editConflict` with the current row. The write itself is guarded by the version, so a save that lands between the read and the write still conflicts. |
+| `softDelete`  | A date, number, text or boolean column marking a removed row: `remove` sets it, lists leave those rows out (the `deleted: true` filter lists them instead) and `restore` brings them back.                                                                                                                                                                                       |
+| `tenant`      | `{ column, of? }`: every read is filtered by the call's tenant (the session's by default), a create writes it, and a create or update that names another fails. A call without a tenant is forbidden.                                                                                                                                                                            |
+| `include`     | Relations a list embeds under their name when the query names them in `include`: `{ kind: RelationKind.belongsTo, table, foreignKey, references? }` (this table holds the key) or `RelationKind.hasMany` (the other table does), each read in one batch.                                                                                                                         |
+| `position`    | The `capabilities.position` the browser pages with: `PagePositionKind.page` by default; lists take a page or a cursor either way.                                                                                                                                                                                                                                                |
+| `maxPageSize` | Default 100.                                                                                                                                                                                                                                                                                                                                                                     |
+
+A unique-constraint violation answers as a validation error on the column it names (`code: "unique"`) where the driver says which (SQLite, PostgreSQL), else as a conflict; the SQL never reaches the client.
+
+```ts
+// db/schema.ts
+import { integer, real, sqliteTable, text } from "drizzle-orm/sqlite-core"
+
+export const orders = sqliteTable("orders", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  tenantId: text("tenant_id").notNull(),
+  customerId: integer("customer_id").notNull(),
+  number: text("number").notNull(),
+  total: real("total").notNull(),
+  version: integer("version").notNull().default(1),
+  deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+})
+
+export const customers = sqliteTable("customers", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+})
+```
+
+```ts
+// app/t/[tenant]/api/orders/[[...id]]/route.ts
+import { RelationKind } from "@eskais/app-sdk"
+import { drizzleResource } from "@eskais/app-sdk/drizzle"
+import { resourceHandler } from "@eskais/app-sdk/next/server"
+import * as orm from "drizzle-orm"
+
+import { orders as ordersResource } from "@/admin/resources"
+import { getSession } from "@/admin/session"
+import { tenant } from "@/admin/tenant"
+import { db } from "@/db"
+import { customers, orders } from "@/db/schema"
+
+const service = drizzleResource(orders, {
+  db,
+  orm,
+  search: ["number"],
+  version: "version",
+  softDelete: "deletedAt",
+  tenant: { column: "tenantId" },
+  include: { customer: { kind: RelationKind.belongsTo, table: customers, foreignKey: "customerId" } },
+})
+
+export const { GET, POST, PATCH, PUT, DELETE } = resourceHandler(ordersResource, {
+  service,
+  tenant,
+  session: ({ tenant: id }) => getSession(id),
+})
+```
+
+`resourceHandler` checks `can`, the route's scope and the tenant's membership before the service runs, and turns `If-Match` into the version the service checks. A keyset cursor needs sorted columns without nulls; `get` doesn't embed includes.
+
+<!-- reference /drizzle drizzle -->
+
+```ts
+type DrizzleService<R, Id> = ResourceService<R, Id, Filter, Partial<R>, Partial<R>>
+
+/**
+ * A `ResourceService` over a Drizzle table, for `resourceHandler` on the server: lists with the resource's filters,
+ * search, sort and either a page or a keyset cursor, reads, creates, updates and deletes with an optional version
+ * column (the `ETag`), soft delete and restore, a tenant column every call is scoped to, and `include`d relations.
+ * Filters and sorts take the table's columns only, so a list never reads a column by a name the client made up.
+ */
+declare function drizzleResource<T extends Table, Id = IdOf<T["$inferSelect"]>>(
+  table: T,
+  options: DrizzleResourceOptions<T["$inferSelect"]>,
+): DrizzleService<T["$inferSelect"], Id>
+
+/**
+ * What the adapter builds SQL with: pass `import * as orm from "drizzle-orm"`. The entry imports drizzle-orm's types
+ * only, so an app without Drizzle never loads it.
+ */
+type DrizzleOperators = {
+  readonly and: typeof DrizzleOrm.and
+  readonly or: typeof DrizzleOrm.or
+  readonly not: typeof DrizzleOrm.not
+  readonly eq: typeof DrizzleOrm.eq
+  readonly ne: typeof DrizzleOrm.ne
+  readonly gt: typeof DrizzleOrm.gt
+  readonly gte: typeof DrizzleOrm.gte
+  readonly lt: typeof DrizzleOrm.lt
+  readonly lte: typeof DrizzleOrm.lte
+  readonly inArray: typeof DrizzleOrm.inArray
+  readonly notInArray: typeof DrizzleOrm.notInArray
+  readonly isNull: typeof DrizzleOrm.isNull
+  readonly asc: typeof DrizzleOrm.asc
+  readonly desc: typeof DrizzleOrm.desc
+  readonly sql: typeof DrizzleOrm.sql
+  readonly count: typeof DrizzleOrm.count
+  readonly getTableColumns: typeof DrizzleOrm.getTableColumns
+}
+
+interface DrizzleLimited extends Rows {
+  offset(offset: number): Rows
+}
+
+interface DrizzleOrdered extends Rows {
+  limit(limit: number): DrizzleLimited
+}
+
+interface DrizzleFiltered extends Rows {
+  orderBy(...columns: SQL[]): DrizzleOrdered
+}
+
+interface DrizzleSelect extends Rows {
+  where(condition: SQL | undefined): DrizzleFiltered
+}
+
+interface DrizzleInsert extends PromiseLike<unknown> {
+  /** SQLite and PostgreSQL. */
+  returning?: () => Rows
+  /** MySQL. */
+  $returningId?: () => Rows
+}
+
+interface DrizzleUpdate extends PromiseLike<unknown> {
+  returning?: () => Rows
+}
+
+/** The part of a Drizzle database the adapter calls: `drizzle(…)` of any dialect fits it. */
+interface DrizzleDatabase {
+  select(fields?: Record<string, SQL>): {
+    from(table: Table): DrizzleSelect
+  }
+  insert(table: Table): {
+    values(values: Record<string, unknown>): DrizzleInsert
+  }
+  update(table: Table): {
+    set(values: Record<string, unknown>): {
+      where(condition: SQL | undefined): DrizzleUpdate
+    }
+  }
+  delete(table: Table): {
+    where(condition: SQL | undefined): PromiseLike<unknown>
+  }
+}
+
+/**
+ * A relation `include` embeds under its name. `belongsTo`: this table's `foreignKey` holds the other's `references`
+ * (`id` by default). `hasMany`: the other table's `foreignKey` holds this table's `references`.
+ */
+type DrizzleInclude = {
+  kind: typeof RelationKind.belongsTo | typeof RelationKind.hasMany
+  table: Table
+  foreignKey: string
+  references?: string | undefined
+}
+
+type DrizzleTenantScope = {
+  /** The column, by its key in the table, that holds each row's tenant. */
+  column: string
+  /** The tenant a call is for. Default the session's (`tenant`, else `organization`). */
+  of?: ((session: Session | undefined) => string | undefined) | undefined
+}
+
+type DrizzleResourceOptions<Row> = {
+  db: DrizzleDatabase
+  orm: DrizzleOperators
+  /** The id column's key. Default `id`. */
+  id?: (keyof Row & string) | undefined
+  /** The columns a search matches, every word in one of them, ignoring case. Default every text column. */
+  search?: readonly (keyof Row & string)[] | undefined
+  /**
+   * A column that changes on every update: an integer goes up by one, a date or text column takes the time. It is the
+   * `ETag`, and an update or delete from an older version fails as an edit conflict.
+   */
+  version?: (keyof Row & string) | undefined
+  /** A date, number, text or boolean column marking a removed row, which `restore` brings back. */
+  softDelete?: (keyof Row & string) | undefined
+  /** Every read is filtered by the call's tenant, every create writes it and no update moves it. */
+  tenant?: DrizzleTenantScope | undefined
+  /** Relations a list or a read embeds when the query names them in `include`. */
+  include?: Readonly<Record<string, DrizzleInclude>> | undefined
+  /** Default `PagePositionKind.page`; lists take a page or a cursor either way. */
+  position?: PagePositionKind | undefined
+  /** Default 100. */
+  maxPageSize?: number | undefined
 }
 ```
 
@@ -3461,6 +3685,7 @@ export const orders = defineResource({ key: "orders", service: restService("/api
 - `definePermissions`' `roles(claims, tenant)` and `grants(claims, tenant)` get the active tenant, and every rule's context carries `tenant`, so roles differ per tenant. `permissions.session({ user, claims, tenant })` builds the session.
 - `useTenant(tenants)` gives the tenants, the active one, `checkSwitch`, `switchTo`, `checkCreate` and `create`; `useTenantInvitations(tenants)` gives `InvitationPanel` the active tenant's invitations. `NavTenantSwitcher` (registry item `nav-tenant-switcher`) renders them, and agents switch through it.
 - On the server, `requestTenant(tenants, { params, request })` reads the request's tenant and `tenantSession(tenants, session, id)` returns the session in it, or `null` when the session doesn't belong to it. `navPage`, `resourcePage` and `resourceHandler` take `tenant`: another tenant's page is `notFound()`, its route a 404, redirects stay in the tenant, and with `field` a route filters reads by it, writes it into creates and refuses to move it. In the browser, `useNextRouter({ base, tenant: tenants })` keeps the path tenant's segment: the screens' paths are inside the tenant, links and navigations stay in it, and a switch changes only the segment. `tenants.safeNextPath(next, { active })` keeps a sign-in's `next` in a tenant the person belongs to.
+- `messages` loads a tenant's own words, overrides of catalog strings checked against the base messages' placeholders: see [7.9](#79-a-tenants-own-words-tenantmessages). Saved views are shared inside a tenant with `defineViewSharing` ([10.2](#102-shared-views-defineviewsharing-restviews-and-viewshandler)).
 
 <!-- reference . tenant -->
 
@@ -3659,6 +3884,12 @@ type TenantOptions<T extends TenantRecord = TenantRecord, Values = undefined> = 
   home?: string | undefined
   /** The active tenant's invitations, for `useTenantInvitations` and `InvitationPanel`. */
   invitations?: TenantInvitations<Values> | undefined
+  /**
+   * A tenant's overrides of catalog strings in a locale (`(tenant, locale) => db.messages(tenant, locale)`), or a
+   * `tenantMessages(…)` with its own options. Merged over the app's catalog, cached per tenant and locale, and checked
+   * against each base message's placeholders.
+   */
+  messages?: TenantMessagesLoader | TenantMessages | undefined
 }
 
 type TenantRequest = {
@@ -3714,6 +3945,10 @@ type Tenant<T extends TenantRecord = TenantRecord, Values = undefined> = {
     },
   ): Allowed
   checkCreate(context: { session: Session | undefined; locale?: Locale | undefined }): Allowed
+  /** The overrides of `options.messages`; `undefined` without them. */
+  readonly messages: TenantMessages | undefined
+  /** `base` with tenant `id`'s overrides; `base` itself without `options.messages`. */
+  locale(id: string, base: Locale): Promise<TenantLocale | Locale>
 }
 
 /** A tenant id that can stand in a URL segment or a host label. */
@@ -4542,6 +4777,8 @@ type Locale = {
   readonly code: string
   readonly t: Translate
   readonly has: (key: string) => boolean
+  /** The ICU message `t` formats for `key`, as written; `undefined` when no catalog has it. */
+  readonly source?: ((key: string) => string | undefined) | undefined
   /** `UTC` when left out. */
   readonly timeZone?: string | undefined
   /** The ISO 4217 code money shows in when a column or a call names none: `USD`. */
@@ -4977,6 +5214,94 @@ declare const stdState: Readonly<{
 }>
 
 type StdStateKey = (typeof stdState)[keyof typeof stdState]
+
+/**
+ * Why an override was left out: `unknownKey`, no base message has its key; `syntax`, it isn't valid ICU MessageFormat;
+ * `placeholders`, its arguments differ from the base message's; `notText`, its value isn't a string; `loadFailed`, the
+ * loader threw, so the whole catalog fell back to the base.
+ */
+declare const OverrideIssueCode: {
+  readonly unknownKey: "unknown-key"
+  readonly syntax: "invalid-syntax"
+  readonly placeholders: "placeholders"
+  readonly notText: "not-text"
+  readonly loadFailed: "load-failed"
+}
+type OverrideIssueCode = (typeof OverrideIssueCode)[keyof typeof OverrideIssueCode]
+
+type OverrideIssue = {
+  readonly tenant: string
+  /** The locale's code. */
+  readonly locale: string
+  /** Empty for `loadFailed`. */
+  readonly key: string
+  readonly code: OverrideIssueCode
+  /** The base message's arguments, sorted. */
+  readonly expected: readonly string[]
+  /** The override's arguments, sorted; empty when it couldn't be read. */
+  readonly found: readonly string[]
+  readonly message: string
+}
+
+/** A tenant's or app's overrides: `MessagesInput` nesting (`{ resources: { orders: { one: "Pedido" } } }`) or flat keys. */
+type TenantCatalog = MessagesInput | Catalog | Readonly<Record<string, unknown>>
+
+type TenantMessagesLoader = (
+  tenant: string,
+  locale: string,
+) => TenantCatalog | undefined | Promise<TenantCatalog | undefined>
+
+/** A `Locale` with a tenant's overrides over its base. */
+type TenantLocale = Locale & {
+  readonly tenant: string
+  /** The overrides it took, by flat key: plain data a server render passes to `useTenantLocale`'s `initial`. */
+  readonly overrides: Readonly<Record<string, string>>
+  /** The overrides it left out, and why. */
+  readonly issues: readonly OverrideIssue[]
+}
+
+type TenantMessagesOptions = {
+  /** A tenant's overrides in a locale: from a table, a CMS, a file per tenant. `undefined` for none. */
+  load: TenantMessagesLoader
+  /** In ms, how long a loaded catalog serves before the next `locale` loads it again. Default: until `invalidate`. */
+  ttl?: number | undefined
+  /** Throw an `OverrideError` on the first invalid override instead of leaving it out. */
+  strict?: boolean | undefined
+  /** Each override left out; a development build also warns in the console. */
+  onReject?: ((issue: OverrideIssue) => void) | undefined
+  /** Default `Date.now`. */
+  now?: (() => number) | undefined
+}
+
+type TenantMessages = {
+  /** `base` with `tenant`'s overrides in `base.code`, loaded once per tenant and code and shared by concurrent calls. */
+  locale(tenant: string, base: Locale): Promise<TenantLocale>
+  /** What `locale` resolves to, when the catalog is already loaded; `undefined` before. */
+  peek(tenant: string, base: Locale): TenantLocale | undefined
+  /** Uses `overrides` (a server render's `TenantLocale.overrides`) for `tenant` in locale `code` until it's loaded or invalidated. */
+  prime(tenant: string, code: string, overrides: TenantCatalog): void
+  /** Forgets the loaded catalogs: all of them, a tenant's, or a tenant's in one locale. */
+  invalidate(tenant?: string, code?: string): void
+  /** Called after a load, a prime or an invalidation. */
+  subscribe(listener: () => void): () => void
+}
+
+/** Thrown in `strict` mode for an invalid override. */
+declare class OverrideError extends Error {
+  readonly issue: OverrideIssue
+  constructor(issue: OverrideIssue)
+}
+
+/**
+ * Per-tenant overrides of catalog strings, merged over a base `Locale` (the shipped catalog and the app's messages).
+ * Each override must name a message the base has and keep its ICU arguments: one that drops or adds a placeholder, or
+ * doesn't parse, is left out (`issues`, `onReject`, a console warning in development) and the base message shows. A
+ * loader that throws serves the base and is asked again next time. Catalogs are cached per tenant and locale.
+ */
+declare function tenantMessages(options: TenantMessagesOptions): TenantMessages
+
+/** Whether `value` is a `tenantMessages(…)`, not its loader. */
+declare function isTenantMessages(value: unknown): value is TenantMessages
 ```
 
 <!-- /reference -->
@@ -5111,6 +5436,74 @@ npx app-sdk i18n check --messages src/messages --src src --max-action-words 3 --
 ```
 
 `--json` prints `{ ok, errors, warnings, keysInCode, catalogs, problems }`, each problem with its `severity`, `code`, `message`, `key` (or `keys`), `locale`, `file`, `line` and `suggestion`.
+
+### 7.9 A tenant's own words: `tenantMessages`
+
+A tenant can word the app its own way: "Ticket" where the app says "Order", its own "Save". `defineTenant`'s `messages` loads a tenant's overrides for a locale (from a table, a CMS, a file per tenant), and they are merged over the app's catalog (the shipped one and the app's `messages`), cached per tenant and locale code, with concurrent loads shared. `tenantMessages({ load, ttl, strict, onReject })` does the same without a tenant model.
+
+Every override is checked against the base message: its key must exist there, it must be valid ICU MessageFormat, and it must take exactly the base message's arguments. One that drops or adds a placeholder (`"Delete {target} from {place}?"` over `"Delete {target}?"`), names no base message, isn't text or doesn't parse is left out and the base message shows: it lands in the locale's `issues` (`{ tenant, locale, key, code, expected, found, message }`, `code` an `OverrideIssueCode`), goes to `onReject`, and a development build warns in the console. A loader that throws serves the base catalog (an `OverrideIssueCode.loadFailed` issue) and is asked again on the next call. `strict: true` throws an `OverrideError` instead. Keys are never renamed: an override uses the catalog's own keys, nested or flat.
+
+```ts
+import { defineTenant, TenantLocation } from "@eskais/app-sdk"
+
+export const tenant = defineTenant({
+  location: { kind: TenantLocation.path },
+  list: ({ session }) => listTenants(session),
+  // { save: "Store", resources: { orders: { one: "ticket", other: "tickets" } } }, or undefined for none
+  messages: (id, locale) => db.tenantMessages(id, locale),
+})
+
+const words = await tenant.locale("acme", locales.get("en")!)
+words.t("resources.orders.one") // "ticket"
+words.issues // what was left out, and why
+tenant.messages?.invalidate("acme") // after the tenant edits its words
+```
+
+On Next, `nextTenantLocale({ locales, locale, messages: tenant, tenant: id })` resolves the request's language with its tenant's overrides and makes it the language of the request's server components; `resourceHandler({ tenant })` answers in it when the tenant has `messages`. In the browser, `useTenantLocale(tenant, id, base, { initial })` starts from the overrides the server rendered with (`TenantLocale.overrides`, plain data) and follows a load or an `invalidate`; pass it to `DataLayer` as `locale`, inside the `LocaleProvider` that holds the app's languages.
+
+```tsx
+// app/t/[tenant]/layout.tsx
+const id = await requestTenant(tenant, { params: await params })
+const words = await nextTenantLocale({ locales, locale: await requestLocale(), messages: tenant, tenant: id })
+return (
+  <TenantWords id={id} initial={"overrides" in words ? words.overrides : undefined}>
+    {children}
+  </TenantWords>
+)
+
+// TenantWords, a client component
+const { i18n } = useLocale()
+const locale = useTenantLocale(tenant, id, i18n, { initial })
+return (
+  <DataLayer locale={locale} session={session}>
+    {children}
+  </DataLayer>
+)
+```
+
+`Locale.source(key)` returns the ICU message a key formats, as written: what the check compares against. `defineLocale` locales have it; a locale from `fromI18next`, `fromIntl` or `fromNextIntl` doesn't, and over one only the key and the syntax are checked.
+
+<!-- reference /react use-tenant-locale -->
+
+```ts
+type TenantLocaleOptions = {
+  /** The overrides the server rendered with (`nextTenantLocale(…).overrides`), so hydration matches. */
+  initial?: TenantCatalog | undefined
+}
+
+/**
+ * `base` with `tenant`'s overrides: `base` until they load, then the merged `Locale`; an `invalidate` loads them again.
+ * Pass it to `DataLayer` as `locale`, inside the `LocaleProvider` that holds the app's languages.
+ */
+declare function useTenantLocale(
+  source: AnyTenant | TenantMessages | undefined,
+  tenant: string | undefined,
+  base: Locale,
+  options?: TenantLocaleOptions,
+): Locale
+```
+
+<!-- /reference -->
 
 ## 8. Resources and relations
 
@@ -8051,13 +8444,53 @@ export const orderViews = defineView(orders, {
 - `checkFilter(key)` and `checkPage(page, pageCount)` refuse a filter the resource doesn't declare or a page out of range, with the reason, for agents.
 - Selection: `SelectionMode.multiple` by default (`single`, `none`). `selection.selectAllMatching()` selects every row matching the filter (`SelectionKind.query`, with the rows unticked since in `except`); `selection.actionTarget(rows)` turns it into an action's target.
 - Scopes are tabs over the list (`count: true` shows their count); presets are fixed states shipped with the app. Saved views are the person's: `views.load({ session })` reads them and applies the default view when the state is still the initial one; `save`, `update`, `rename`, `setDefault` (only one is the default), `remove`, `apply` and `modified()` manage them, and `checkSaved(id)` refuses a preset or an unknown id. Each takes an optional `RunOptions` last (`save(label, { shared, isDefault, session })`), and `update`, `rename` or `setDefault` with an unknown id rejects with the tagged `AppActionRefusedError`. The view stays applied when the state moves away from it; `modified()` tells.
-- `store` is a `ViewStore`; the default, `localViews()`, keeps them in this browser (`local` views no other device sees). A `ViewStore` over your server shares them (`shared`) between colleagues.
+- `store` is a `ViewStore`; the default, `localViews()`, keeps them in this browser (`local` views no other device sees, which `checkShare` refuses to share). `restViews({ base, tenant })` keeps them on the server through `viewsHandler`, so they follow the person and reach colleagues.
+- `sharing` (`defineViewSharing(…)`, 10.2) decides who changes, deletes and shares a saved view, the same rules the server checks. Given, a new view keeps the session's user as its `owner`; `update`, `rename`, `setDefault`, `remove` and `share` reject with the tagged refusal when `checkEdit` (`checkRemove`, `checkShare`) refuses, and `audiences({ session })` lists the groups a share menu offers.
 - With `preferences`, the chosen columns are remembered per resource (`columns:<key>`) when the URL doesn't say.
 - `attach({ router })` loads the stored columns and, with a router, follows the URL; call it from an effect. It returns the detach.
 
 `useView(resource, view?, options?)` makes or takes a view, attaches it to the `DataLayer`'s router, reads the `DataLayer`'s `preferences`, and loads the saved views after hydration, so the server render and the first client render agree. It returns the snapshot (`state`, `selection`, `views`) with `view`.
 
-### 10.2 Preference stores
+### 10.2 Shared views: `defineViewSharing`, `restViews` and `viewsHandler`
+
+A saved view is its owner's until it's shared with a group inside the tenant: everyone in it (`ViewAudience.tenant`), a role (`ViewAudience.role`) or a team (`ViewAudience.team`). The same `defineViewSharing` rules run in the browser, to show the menu and answer agents, and on the server, which decides.
+
+```ts
+// admin/views.ts, imported by the browser and the server
+import { defineView, defineViewSharing, restViews, ViewAudience, ViewUse } from "@eskais/app-sdk"
+
+export const viewSharing = defineViewSharing({
+  audiences: (session) => [
+    { kind: ViewAudience.tenant, id: session?.tenant ?? "" },
+    { kind: ViewAudience.role, id: "sales", label: "Sales" },
+    { kind: ViewAudience.team, id: "north", label: "North team" },
+  ],
+  canManage: (view, session) => session?.can(ViewUse.manage, { resource: view.resource }) ?? false,
+})
+
+export const orderViews = defineView(orders, { store: restViews({ tenant }), sharing: viewSharing })
+```
+
+```ts
+// app/api/views/[[...id]]/route.ts
+import { viewsHandler } from "@eskais/app-sdk/next/server"
+
+export const { GET, POST, PUT, PATCH, DELETE } = viewsHandler({
+  store: db.views, // a SharedViewStore: memoryViewStore() in tests and demos
+  sharing: viewSharing,
+  tenant,
+  session: ({ tenant }) => getSession(tenant),
+})
+```
+
+- `defineViewSharing(options)`: `roles(session)` and `teams(session)` read the session's groups in the active tenant (default `claims.roles`/`claims.role`, `user.roles`/`user.role`, `claims.teams`/`user.teams`); `audiences(session)` the groups the session may share with (default: the tenant and each of its own roles and teams); `canShare(view, session)` whether it may share at all (default `session.can(ViewUse.share, { resource, row })`: map `ViewUse.share` in `definePermissions`' `uses`); `canManage(view, session)` whether it may change or delete a colleague's view (default nobody).
+- The result's `sees(view, { session })`, `isOwn`, `owner`, `audiences`, `checkShare(view, audience, { session, locale })`, `checkEdit` and `checkRemove` answer `Allowed` with the reason ("only whoever saved Big deals can change it", "you can't share views", "you can't share with Support").
+- A view saved with `shared: true` and no `audience` reaches the whole tenant, as before. `isSharedView(view)` and `audienceOf(view, tenant)` read it.
+- `view.views.share(id, audience, run)` replaces the audience (`[]` keeps it to its owner); `checkShare(id, audience, { session })`, `checkEdit` and `checkRemove` say why not first.
+- `viewsHandler({ store, sharing, session, tenant, tenantParam, idParam, requireSignIn, locales })` serves `restViews`: `GET ?resource=orders` lists the session's own views and those shared with its tenant, role or team (a colleague's view comes without its owner's `isDefault`), `POST` and `PUT /:id` save, `PATCH /:id` changes the label, state, default or audience, `DELETE /:id` removes. A refused share or change answers 403 with the reason, a view the session doesn't see (or one in another tenant, or a tenant it isn't a member of) 404, and no signed-in session 401. Views live per tenant in the `SharedViewStore` (`list(resource, { tenant })`, `get`, `put`, `remove`), which holds no rule.
+- The `resource-table` views menu has a Share submenu with the groups `audiences` offers, says "Shared with …", and disables rename, default, delete and save-changes on a colleague's view; agents call `shareView(id, ["sales"])` on the list.
+
+### 10.3 Preference stores
 
 A `PreferencesStore` keeps small values by key: saved views, chosen columns, folded nav groups, drafts, settings, job ids. Every store has the same `get(key)` and `set(key, value)`, sync or async, so any of them goes wherever one is asked for.
 
@@ -8072,7 +8505,7 @@ A `PreferencesStore` keeps small values by key: saved views, chosen columns, fol
 
 `prefix` defaults to `app-sdk` everywhere. Give `DataLayer` one as `preferences` and `useView` and the blocks use it; `defineNav` takes its own. `isCookiePreferences(store)` tells a cookie store apart, as `defineSettings` does for `readSettings` ([Settings, idle timeout and dialogs](#14-settings-idle-timeout-and-dialogs)).
 
-### 10.3 New rows in a reloading list
+### 10.4 New rows in a reloading list
 
 Under `refresh.newRows: NewRows.hold` (the default, see [Refresh policy](#82-refresh-policy)), a background reload doesn't reshuffle the list. `useResourceList` and the blocks do this for you; these pieces bring it to a source of your own.
 
@@ -8089,7 +8522,12 @@ type SavedView<F> = {
   label: string
   resource: string
   state: Partial<ViewState<F>>
+  /** Seen by the whole tenant when it names no `audience`. */
   shared?: boolean
+  /** The groups inside the tenant that see it (`ViewAudience`); only its owner otherwise. */
+  audience?: readonly ViewAudienceEntry[]
+  /** The user id of whoever saved it, which a store that shares views keeps. */
+  owner?: string
   isDefault?: boolean
   /** No other device or colleague sees it. */
   local?: boolean
@@ -8102,6 +8540,114 @@ interface ViewStore<F> {
 }
 
 declare function localViews<F>(store?: PreferencesStore): ViewStore<F>
+
+/** The tenant a stored view belongs to; `undefined` in an app without tenants. */
+type ViewStoreScope = {
+  readonly tenant: string | undefined
+}
+
+/**
+ * Where a server keeps saved views, every person's and tenant's: `viewsHandler` reads and writes it after its own
+ * checks, so a store holds no rule. `memoryViewStore` for tests and demos; a table of your database otherwise.
+ */
+type SharedViewStore = {
+  list(resource: string, scope: ViewStoreScope): Promise<readonly SavedView<unknown>[]>
+  get(id: string, scope: ViewStoreScope): Promise<SavedView<unknown> | undefined>
+  put(view: SavedView<unknown>, scope: ViewStoreScope): Promise<SavedView<unknown>>
+  remove(id: string, scope: ViewStoreScope): Promise<void>
+}
+
+/** A `SharedViewStore` in memory, one shelf per tenant: a view saved in one tenant is never found in another. */
+declare function memoryViewStore(
+  views?: readonly (SavedView<unknown> & {
+    tenant?: string
+  })[],
+): SharedViewStore
+
+type RestViewsOptions = {
+  /** Where `viewsHandler` answers: `/api/views` by default. */
+  base?: string | undefined
+  /** The app's `defineTenant(…)`: each request carries the session's tenant as the tenant's `send` says. */
+  tenant?: AnyTenant | undefined
+  fetch?: ((input: string, init: RequestInit) => Promise<Response>) | undefined
+  /** How the server words its errors. Default RFC 9457 problems, as `viewsHandler` answers. */
+  errorFormat?: ErrorFormat | ErrorParser | undefined
+}
+
+/**
+ * A `ViewStore` over `viewsHandler`: the person's views and the ones shared with their role, team or tenant, kept on
+ * the server, so they follow the person to another device and reach colleagues.
+ */
+declare function restViews<F>(options?: RestViewsOptions): ViewStore<F>
+
+/** Who a shared view reaches inside the tenant: everyone in it, a role, or a team. */
+declare const ViewAudience: {
+  readonly tenant: "tenant"
+  readonly role: "role"
+  readonly team: "team"
+}
+type ViewAudience = (typeof ViewAudience)[keyof typeof ViewAudience]
+
+/** One group a view is shared with; `id` is the role's or team's id, and the tenant's for `ViewAudience.tenant`. */
+type ViewAudienceEntry = {
+  readonly kind: ViewAudience
+  readonly id: string
+  /** As the share menu shows it; the id without one. */
+  readonly label?: string | undefined
+}
+
+/** The `session.can` uses the default rules ask: map them in `definePermissions`' `uses`. */
+declare const ViewUse: {
+  readonly share: "shareView"
+  readonly manage: "manageViews"
+}
+type ViewUse = (typeof ViewUse)[keyof typeof ViewUse]
+
+type ViewSharingOptions = {
+  /** The session's roles in the active tenant. Default: `claims.roles`, `claims.role`, `user.roles` or `user.role`. */
+  roles?: ((session: Session | undefined) => readonly string[]) | undefined
+  /** The session's teams in the active tenant. Default: `claims.teams` or `user.teams`. */
+  teams?: ((session: Session | undefined) => readonly string[]) | undefined
+  /**
+   * The groups the session may share with, which the share menu offers. Default: the whole tenant, and each role and
+   * team the session has.
+   */
+  audiences?: ((session: Session | undefined) => readonly ViewAudienceEntry[]) | undefined
+  /** Whether the session may share `view` at all. Default `session.can(ViewUse.share, …)`. */
+  canShare?: ViewRule | undefined
+  /** Whether the session may change or delete a view someone else saved. Default: nobody may. */
+  canManage?: ViewRule | undefined
+}
+
+/** Whose rules apply: the session asking, and the language a refusal is worded in (the app's by default). */
+type ViewSharingContext = {
+  session?: Session | undefined
+  locale?: Locale | undefined
+}
+
+/** Who sees, changes and shares a saved view, the same in the browser and on the server. */
+type ViewSharing = {
+  readonly options: ViewSharingOptions
+  /** The session's user id, which a saved view keeps as its `owner`. */
+  owner(context: ViewSharingContext): string | undefined
+  /** Its owner's, or shared with a group the session is in; a view without an owner is the session's own. */
+  sees(view: SavedView<unknown>, context: ViewSharingContext): boolean
+  isOwn(view: SavedView<unknown>, context: ViewSharingContext): boolean
+  audiences(context: ViewSharingContext): readonly ViewAudienceEntry[]
+  /** Refuses a session that can't share, an audience outside `audiences`, and a view it can't change. */
+  checkShare(view: SavedView<unknown>, audience: readonly ViewAudienceEntry[], context: ViewSharingContext): Allowed
+  /** Its owner, or a session `canManage` allows. */
+  checkEdit(view: SavedView<unknown>, context: ViewSharingContext): Allowed
+  checkRemove(view: SavedView<unknown>, context: ViewSharingContext): Allowed
+}
+
+/** The view's audience; a view saved with `shared: true` and none reaches the whole tenant. */
+declare function audienceOf(view: SavedView<unknown>, tenant: string | undefined): readonly ViewAudienceEntry[]
+
+/** Whether anyone but its owner sees it. */
+declare function isSharedView(view: SavedView<unknown>): boolean
+
+declare function defineViewSharing(options?: ViewSharingOptions): ViewSharing
 
 type ViewState<F> = {
   filter: Partial<F>
@@ -8142,6 +8688,11 @@ type ViewOptions<F> = {
   presets?: readonly ViewPreset<F>[]
   /** Default `localViews`, in this browser. */
   store?: ViewStore<F>
+  /**
+   * Who changes, deletes and shares a saved view (`defineViewSharing`). Given, a new view keeps the session's user as
+   * its `owner`. Default `defineViewSharing()`: a view without an owner is everyone's own.
+   */
+  sharing?: ViewSharing
   preferences?: PreferencesStore
   /** Default 25. */
   size?: number
@@ -8252,7 +8803,17 @@ type View<T, F, Id = unknown> = {
     /** `undefined` clears it; only one view is the default. */
     setDefault(id: string | undefined, options?: RunOptions): Promise<void>
     defaultView(): SavedView<F> | undefined
+    /** An unknown id, or one `checkRemove` refuses, rejects with the tagged refusal. */
     remove(id: string, options?: RunOptions): Promise<void>
+    /** The groups the session may share with, for a share menu. */
+    audiences(context?: CheckContext): readonly ViewAudienceEntry[]
+    /** Refuses an unknown id, a view kept only in this browser, and what the `sharing` rules refuse. */
+    checkShare(id: string, audience: readonly ViewAudienceEntry[], context?: CheckContext): Allowed
+    /** Its owner, or a session the `sharing` rules' `canManage` allows; refuses an unknown id. */
+    checkEdit(id: string, context?: CheckContext): Allowed
+    checkRemove(id: string, context?: CheckContext): Allowed
+    /** Replaces the view's audience; an empty one keeps it to its owner. A refusal rejects with the tagged error. */
+    share(id: string, audience: readonly ViewAudienceEntry[], options?: RunOptions): Promise<SavedView<F>>
   }
   /**
    * Loads the stored columns and, with a `router`, keeps the state in the URL. Returns the detach; call it from an
@@ -12764,6 +13325,8 @@ export const { GET, POST, PATCH, PUT, DELETE } = resourceHandler(orders, {
 - It answers in the request's language: its words (`handler.*` in the catalogs) and the refusals `can` words run in `withLocale`, from `locales` (the app's `defineLocales`, by default the one it defined) read with the request's cookie and `Accept-Language`, or from `locale: requestLocale` (the app's `nextLocale`) when the profile decides it too.
 - `errorFormat: ErrorFormat.rest` or `ErrorFormat.spring` answers in that preset instead (`restErrorResponse`, `springErrorResponse`), for a service that reads it with the same `errorFormat`: a stale `If-Match` is then a 409 `version_conflict` with the record, or a Spring 412 without it.
 
+`viewsHandler` serves saved views the same way, for `restViews`: see [10.2](#102-shared-views-defineviewsharing-restviews-and-viewshandler). `drizzleResource` ([3.8](#38-a-drizzle-table-on-the-server-drizzleresource)) is a service for it over a Drizzle table.
+
 ### 16.4 Sessions and settings on the server
 
 - `nextSession(read)` gives a `getSession()` that runs `read({ cookies, headers })` once per request; `undefined` is nobody.
@@ -13102,6 +13665,23 @@ type NextLocaleOptions = {
  */
 declare function nextLocale(options: NextLocalesOptions | NextLocaleOptions): () => Promise<string>
 
+type NextTenantLocaleOptions = {
+  /** The app's `defineLocales(…)`. */
+  locales: AppLocales
+  /** The request's language code: the app's `nextLocale(…)`, called or awaited. */
+  locale: string | (() => string | Promise<string>)
+  /** The app's `defineTenant(…)` with `messages`, or a `tenantMessages(…)`. */
+  messages: AnyTenant | TenantMessages
+  /** The request's tenant (`requestTenant`); without one the base language is used. */
+  tenant: string | undefined
+}
+
+/**
+ * The request's language with its tenant's overrides. From then on, this request's server components word with it;
+ * pass its `overrides` (plain data) to the browser's `useTenantLocale` as `initial`, so the first paint matches.
+ */
+declare function nextTenantLocale(options: NextTenantLocaleOptions): Promise<TenantLocale | Locale>
+
 type NotificationsHandlerOptions<Kind extends string = string> = {
   /** Where the notifications live on the server; each call gets the request's session in its context. */
   store: NotificationStore<Kind>
@@ -13314,6 +13894,35 @@ declare function tenantSession<S extends Session>(
   id: string | undefined,
   signal?: AbortSignal,
 ): Promise<S | undefined | null>
+
+type ViewsHandlerOptions = {
+  /** Where every saved view lives; the handler checks the rules before it reads or writes. */
+  store: SharedViewStore
+  /** The same rules the browser's `defineView({ sharing })` checks. Default `defineViewSharing()`. */
+  sharing?: ViewSharing | undefined
+  /** With `tenant`, it gets the tenant the request names. */
+  session?:
+    | ((context: { tenant: string | undefined }) => Session | undefined | Promise<Session | undefined>)
+    | undefined
+  /** The app's `defineTenant(…)`: a tenant the session doesn't belong to answers 404, and views stay in their tenant. */
+  tenant?: AnyTenant | undefined
+  /** The route param that holds the tenant with a path location: `tenant` by default. */
+  tenantParam?: string | undefined
+  /** The route param that holds the id, for `[[...id]]`: `id` by default. */
+  idParam?: string | undefined
+  /** A request without a signed-in session answers 401. Default true: every view is someone's. */
+  requireSignIn?: boolean | undefined
+  /** The app's `defineLocales(…)`: refusals answer in the request's language. Default: the app's. */
+  locales?: AppLocales | undefined
+}
+
+/**
+ * Serves saved views the way `restViews` calls them: `GET ?resource=orders` lists the person's own views and those
+ * shared with their tenant, role or team; `POST` and `PUT /:id` save one, `PATCH /:id` changes its label, state or
+ * audience, `DELETE /:id` removes it. The `sharing` rules decide on the server: a share or a change they refuse
+ * answers 403 with the reason, and a view the session doesn't see, or one in another tenant, 404.
+ */
+declare function viewsHandler(options: ViewsHandlerOptions): ResourceHandler
 
 /** JSON, so a server component can pass it down. */
 type SessionPayload<User, Claims> = {
@@ -13728,7 +14337,7 @@ export function AdminScreen() {
 3. **Standard Schema for validation, Zod 4 for introspection.** Any Standard Schema library validates; reading a schema's fields takes an `Introspect` (`zodIntrospect` by default, `jsonSchemaProperties` for a JSON Schema).
 4. **No backend SDK.** App SDK is client code plus its Next.js entries. Sessions stay generic: `createSession` wraps any auth library (Firebase Auth among them), with adapters for Better Auth and CASL. There is no Refine adapter.
 5. **Real path segments, never search params, decide the screen.** With pages for forms, a resource's screens are `/customers`, `/customers/new`, `/customers/7` and `/customers/7/edit` (segments set in `routes`). Search params only carry a view's state ([Views and preferences](#10-views-and-preferences)); a form in a dialog or drawer doesn't change the URL. TanStack Router (code or file routes), hash and history routers, and the Next.js App Router all read the same paths ([Routers and navigation](#6-routers-and-navigation), [Next.js](#16-nextjs)).
-6. **Saved views live in the browser by default** (`localViews`, marked "this browser only") and on a server with a `ViewStore` of yours, which can share them with the team. Moving from one to the other only adds `store` to `defineView`.
+6. **Saved views live in the browser by default** (`localViews`, marked "this browser only") and on the server with `restViews` and `viewsHandler`, which share them with a role, a team or the whole tenant (`defineViewSharing`). Moving from one to the other only adds `store` to `defineView`.
 7. **Export in the browser up to a limit.** A browser export reads the current query's pages up to the resource's `exportLimit` (10 000 rows), with progress and cancel, and writes exactly the visible columns. Above that, `service.export` (or a job) runs it on the server, where `ResourceAction.export` can be permitted apart from `list`.
 8. **Errors classify by reason, never by message.** Every failure maps to an `ErrorReason`, the catalog words it, and writes never retry unless declared idempotent or keyed ([Errors and retries](#4-errors-and-retries)).
 9. **Every text comes from a catalog**, in ICU MessageFormat, with a strict variant that requires every key by type ([Languages and formatting](#7-languages-and-formatting)).

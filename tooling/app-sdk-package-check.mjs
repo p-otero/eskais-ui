@@ -74,6 +74,7 @@ import es from "@eskais/app-sdk/locales/es.json" with { type: "json" }
 import de from "@eskais/app-sdk/locales/de.json" with { type: "json" }
 import fr from "@eskais/app-sdk/locales/fr.json" with { type: "json" }
 import pt from "@eskais/app-sdk/locales/pt.json" with { type: "json" }
+import { drizzleResource } from "@eskais/app-sdk/drizzle"
 import { DataLayer, useResourceList } from "@eskais/app-sdk/react"
 import { AgentRefusalKind, expectAgentAllowed, expectAgentRefused } from "@eskais/app-sdk/testing"
 import { z } from "zod"
@@ -91,6 +92,7 @@ const page = await customers.service.list(query, { signal: new AbortController()
 if (page.items.length !== 5) throw new Error("memoryService listed " + String(page.items.length) + " rows")
 if (typeof DataLayer !== "function" || typeof useResourceList !== "function") throw new Error("react entry")
 if (ResourceAction.remove !== "remove") throw new Error("constants")
+if (typeof drizzleResource !== "function") throw new Error("the drizzle entry loads without drizzle-orm")
 const people = defineResource()({ key: "people", schema: customer, service: customers.service })
 const locale = defineLocale("es", { base: es, messages: { resources: { people: { one: "Persona", other: "Personas" } } } })
 if (people.in(locale).label(2) !== "Personas") throw new Error("a resource in a locale")

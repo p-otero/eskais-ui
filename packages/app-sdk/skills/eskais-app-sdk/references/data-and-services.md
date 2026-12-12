@@ -536,6 +536,54 @@ export const customerApi = springService<Customer, number>("/api/customers", {
 - `paths` takes `list`, `count`, `create`, `get`, `update` and `remove`; an item path is a base the id goes after, or `(id) => string`. One service, not one for reading and one for writing.
 - A 428 (a write without its version) is a `conflict` with the code `precondition_required`, never an edit conflict.
 
+### A Drizzle table behind `resourceHandler`
+
+When the app owns its database through Drizzle, serve each resource with `drizzleResource` from `@eskais/app-sdk/drizzle` instead of writing list, filter and paging code in a route:
+
+```ts
+// app/api/orders/[[...id]]/route.ts
+import { drizzleResource } from "@eskais/app-sdk/drizzle"
+import { resourceHandler } from "@eskais/app-sdk/next/server"
+import { createClient } from "@libsql/client"
+import * as orm from "drizzle-orm"
+import { drizzle } from "drizzle-orm/libsql"
+import { integer, real, sqliteTable, text } from "drizzle-orm/sqlite-core"
+
+import { orders } from "@/admin/resources"
+import { getSession } from "@/admin/session"
+import { tenants } from "@/admin/tenants"
+
+const orderRows = sqliteTable("orders", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  tenantId: text("tenant_id").notNull(),
+  number: text("number").notNull(),
+  total: real("total").notNull(),
+  version: integer("version").notNull().default(1),
+})
+
+const db = drizzle(createClient({ url: "file:local.db" }))
+
+const service = drizzleResource(orderRows, {
+  db,
+  orm,
+  search: ["number"],
+  version: "version",
+  tenant: { column: "tenantId" },
+})
+
+export const { GET, POST, PATCH, PUT, DELETE } = resourceHandler(orders, {
+  service,
+  tenant: tenants,
+  session: getSession,
+})
+```
+
+- Pass `orm` (`import * as orm from "drizzle-orm"`); the entry imports no Drizzle code of its own, and drizzle-orm is an optional peer.
+- The browser keeps `restService` for the resource; filters, search, sort, page or cursor and `include` arrive as `restService` writes them.
+- Give a `version` column so edits conflict instead of overwriting (`ETag`/`If-Match`), a `softDelete` column for undo and restore, and `tenant` whenever rows belong to a tenant, with the same field as `defineTenant`'s `field`.
+- Filters and sorts work on the table's columns only; an unknown key is a 422, not a silent full list. Sorting by a related field (`customer.name`) isn't supported: add the column or a view.
+- Unique violations come back as a field error (`code: "unique"`) that the form shows under that field.
+
 ## Screens
 
 `ResourcePage` is a whole screen. It has:
@@ -662,7 +710,9 @@ export const orderViews = defineView(orders, {
 })
 ```
 
-Pass it as `ResourcePage view={orderViews}`. Saved views stay in this browser with `localViews()`. A `ViewStore` over your server shares them with the team.
+Pass it as `ResourcePage view={orderViews}`. Saved views stay in this browser with `localViews()`.
+
+To share views with the team, keep them on the server: `defineView(orders, { store: restViews({ tenant }), sharing: viewSharing })` in the browser, and `export const { GET, POST, PUT, PATCH, DELETE } = viewsHandler({ store, sharing: viewSharing, tenant, session })` in `app/api/views/[[...id]]/route.ts`. `viewSharing = defineViewSharing({ roles, teams, audiences, canShare, canManage })` is one object both sides import: only a view's owner changes, shares or deletes it (or whoever `canManage` allows), a share needs `ViewUse.share` (map it in `definePermissions`' `uses`) and reaches only groups `audiences` offers. The table's views menu gets a Share submenu, says "Shared with …", and agents call `shareView(id, ["sales"])` on the list; a refusal fails with why. Store the views in a table with a `SharedViewStore` (`list(resource, { tenant })`, `get`, `put`, `remove`); `memoryViewStore()` serves tests and demos.
 
 ### Links to a view
 

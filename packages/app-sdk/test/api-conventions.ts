@@ -231,7 +231,7 @@ export function violations(dist: string): string[] {
 
 const constructorLine = /(?:throw|reject\()\s*new (Error|TypeError|RangeError|SyntaxError)\(/gu
 const forbiddenFailure = /new ServiceFailure\(\s*serviceError\(\s*ServiceErrorKind\.forbidden/gu
-const serverSideFile = /^(?:services|next\/server)\//u
+const serverSideFile = /^(?:services|next\/server|drizzle)\//u
 
 /** Per source file: misuse throws (`Error`, `TypeError`…) by count, and refusals thrown as a forbidden `ServiceFailure`. */
 export function thrownClasses(src: string) {

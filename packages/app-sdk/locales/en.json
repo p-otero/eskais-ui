@@ -455,6 +455,23 @@
     "none": "No workspace is active.",
     "failed": "The workspaces couldn't load."
   },
+  "viewSharing": {
+    "share": "Share",
+    "shareView": "Share view {label}",
+    "audience": "Who sees it",
+    "onlyYou": "Only you",
+    "everyone": "Everyone in this workspace",
+    "role": "Everyone with the role {name}",
+    "team": "Team {name}",
+    "shared": "Shared",
+    "sharedWith": "Shared with {names}",
+    "notOwner": "only whoever saved {label} can change it",
+    "cantShare": "you can't share views",
+    "cantShareWith": "you can't share with {name}",
+    "signedOut": "sign in to keep views on the server",
+    "noView": "there is no saved view named {id}",
+    "localOnly": "this view is kept only in this browser"
+  },
   "refusals": {
     "readOnly": "this resource is read-only",
     "noSoftDelete": "this resource has no soft delete",
@@ -470,6 +487,8 @@
     "idChanged": "The id can't change.",
     "keyChanged": "\"{key}\" can't change.",
     "notAFilter": "\"{key}\" isn't a filter of this resource.",
+    "notASort": "\"{key}\" isn't a sort of this resource.",
+    "taken": "Another record already has this value.",
     "changed": "The record changed since it was read.",
     "updateNeedsId": "Updates need an id.",
     "createOnCollection": "Create posts to the collection.",

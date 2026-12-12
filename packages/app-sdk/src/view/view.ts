@@ -5,7 +5,10 @@ import { isString } from "../core/guards.ts"
 import { localViews, type SavedView } from "./saved-views.ts"
 import { compact, same } from "./view-url.ts"
 import { viewParams } from "./view-params.ts"
-import { firstRefusal, refuse, unavailableError, type Allowed } from "../core/refusal.ts"
+import { firstRefusal, refuse, refusedError, unavailableError, type Allowed } from "../core/refusal.ts"
+import { packageText } from "../i18n/app-locale.ts"
+import type { Session } from "../session/session.ts"
+import { defineViewSharing, type ViewAudienceEntry } from "./view-sharing.ts"
 import type { Resource } from "../resource/resource.ts"
 import { joinPath, type RouterAdapter } from "../navigation/router.ts"
 import type { SaveViewOptions, View, ViewOptions, ViewSnapshot, ViewState, ViewUrlOptions } from "./view-types.ts"
@@ -19,6 +22,10 @@ function checkPage(page: number, pageCount?: number): Allowed {
   return true
 }
 
+function demand(action: string, allowed: Allowed) {
+  if (allowed !== true) throw refusedError(action, allowed.reason)
+}
+
 export function defineView<T, Id, F>(
   resource: Resource<T, Id, F>,
   options: ViewOptions<NoInfer<F>> = {},
@@ -28,6 +35,7 @@ export function defineView<T, Id, F>(
   const presets = options.presets ?? []
   const selectionMode = options.selection ?? SelectionMode.multiple
   const store = options.store ?? localViews<F>()
+  const sharing = options.sharing ?? defineViewSharing()
   const preferences = options.preferences
   const defaultFilter = (): Partial<F> => {
     const entries = resource
@@ -211,6 +219,22 @@ export function defineView<T, Id, F>(
     return found
   }
 
+  const lookup = (id: string): Allowed | SavedView<F> =>
+    snapshot.views.find((view) => view.id === id) ?? refuse(packageText("viewSharing.noView", { id }))
+  const isFound = (found: Allowed | SavedView<F>): found is SavedView<F> => found !== true && !("allowed" in found)
+
+  function checkShare(id: string, audience: readonly ViewAudienceEntry[], session: Session | undefined): Allowed {
+    const found = lookup(id)
+    if (!isFound(found)) return found
+    if (found.local === true && audience.length > 0) return refuse(packageText("viewSharing.localOnly"))
+    return sharing.checkShare(found, audience, { session })
+  }
+
+  function checkEdit(id: string, session: Session | undefined): Allowed {
+    const found = lookup(id)
+    return isFound(found) ? sharing.checkEdit(found, { session }) : found
+  }
+
   const views: View<T, F, Id>["views"] = {
     list: () => snapshot.views,
     async load(run = {}) {
@@ -222,11 +246,13 @@ export function defineView<T, Id, F>(
     },
     async save(label: string, given: SaveViewOptions = {}, legacyExtra: SaveViewOptions = {}) {
       const { shared, isDefault, ...run } = { ...given, ...legacyExtra }
+      const owner = options.sharing ? sharing.owner(run) : undefined
       const next: SavedView<F> = {
         id: `${resource.key}-${Date.now().toString(36)}${(saves++).toString(36)}`,
         label,
         resource: resource.key,
         state: savedState(),
+        ...(owner === undefined ? {} : { owner }),
         ...(shared === undefined ? {} : { shared }),
         ...(isDefault === undefined ? {} : { isDefault }),
       }
@@ -253,21 +279,44 @@ export function defineView<T, Id, F>(
       return refuse(`no view named "${id}"`)
     },
     async update(id, run = {}) {
+      savedView(id, "update")
+      demand("update", checkEdit(id, run.session))
       const saved = await storeView({ ...savedView(id, "update"), state: savedState() }, run)
       setState({ view: saved.id })
       return saved
     },
-    rename: async (id, label, run = {}) => storeView({ ...savedView(id, "rename"), label }, run),
+    async rename(id, label, run = {}) {
+      const found = savedView(id, "rename")
+      demand("rename", checkEdit(id, run.session))
+      return storeView({ ...found, label }, run)
+    },
     async setDefault(id, run = {}) {
-      if (id !== undefined) savedView(id, "setDefault")
-      const changed = snapshot.views.filter((view) => (view.isDefault === true) !== (view.id === id))
+      if (id !== undefined) {
+        savedView(id, "setDefault")
+        demand("setDefault", checkEdit(id, run.session))
+      }
+      const changed = snapshot.views.filter(
+        (view) =>
+          (view.isDefault === true) !== (view.id === id) && sharing.checkEdit(view, { session: run.session }) === true,
+      )
       for (const view of changed) {
         // oxlint-disable-next-line no-await-in-loop -- a store may keep one file per resource, so writes go one by one
         await storeView({ ...view, isDefault: view.id === id }, run)
       }
     },
     defaultView: () => snapshot.views.find((view) => view.isDefault === true),
+    audiences: (context = {}) => sharing.audiences(context),
+    checkShare: (id, audience, context = {}) => checkShare(id, audience, context.session),
+    checkEdit: (id, context = {}) => checkEdit(id, context.session),
+    checkRemove: (id, context = {}) => checkEdit(id, context.session),
+    async share(id, audience, run = {}) {
+      const found = savedView(id, "share")
+      demand("share", checkShare(id, audience, run.session))
+      const { shared: _shared, audience: _audience, ...rest } = found
+      return storeView({ ...rest, audience: [...audience] }, run)
+    },
     async remove(id, run = {}) {
+      if (snapshot.views.some((view) => view.id === id)) demand("remove", checkEdit(id, run.session))
       await callWith(run, Operation.mutation, (context) => store.remove(id, context))
       write({ views: snapshot.views.filter((view) => view.id !== id) })
       if (snapshot.state.view === id) setState({ view: undefined })

@@ -1,11 +1,18 @@
 import {
+  createSession,
   dataLabelsEs,
   defineView,
+  defineViewSharing,
   localViews,
   memoryPreferences,
+  memoryViewStore,
+  restViews,
+  ViewAudience,
+  ViewUse,
   type RouterAdapter,
   type Session,
 } from "@eskais/app-sdk"
+import { viewsHandler } from "@eskais/app-sdk/next/server"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react"
@@ -159,5 +166,120 @@ describe("saved views", () => {
     expect(unknown.error?.message).toContain('no view named "nope"')
     expect((await agentStep(remover, "removeView", id)).ok).toBe(true)
     expect(view.views.list()).toHaveLength(0)
+  })
+})
+
+type Member = { id: string; roles: string[]; teams: string[] }
+
+const member = (id: string, roles: string[], share = true) =>
+  createSession<Member>({
+    user: { id, roles, teams: [] },
+    tenant: "acme",
+    can: (use) => use !== ViewUse.share || share,
+  })
+
+function sharedSetup(session: Session, store = memoryViewStore()) {
+  const office = backoffice({ count: 3 })
+  const handler = viewsHandler({ store, session: () => session })
+  const fetch = async (input: string, init: RequestInit) => {
+    const url = new URL(input, "https://app.test")
+    const id = url.pathname.replace(/^\/api\/views\/?/u, "")
+    const request = new Request(url, init)
+    const context = { params: Promise.resolve(id === "" ? {} : { id: [decodeURIComponent(id)] }) }
+    const method = init.method ?? "GET"
+    if (method === "PUT") return handler.PUT(request, context)
+    if (method === "DELETE") return handler.DELETE(request, context)
+    return handler.GET(request, context)
+  }
+  const view = defineView(office.customers, { store: restViews({ fetch }), sharing: defineViewSharing() })
+  render(
+    <Layer router={office.router} session={session}>
+      <ResourceTable resource={office.customers} view={view} />
+    </Layer>,
+  )
+  return { view, store }
+}
+
+const salesView = {
+  id: "big",
+  label: "Big deals",
+  resource: "customers",
+  state: { search: "big" },
+  owner: "ana",
+  audience: [{ kind: ViewAudience.role, id: "sales" }],
+  tenant: "acme",
+}
+
+describe("shared views", () => {
+  test("the owner shares a view with a role from its menu, and the bar says with whom", async () => {
+    const user = userEvent.setup({ delay: null })
+    const ana = member("ana", ["sales"])
+    const { view } = sharedSetup(ana)
+    await screen.findByRole("table", { name: "Clientes" })
+    const saved = await act(() => view.views.save("Mine", { session: ana }))
+    expect(saved.owner).toBe("ana")
+    await user.click(screen.getByRole("button", { name: "Opciones de la vista Mine" }))
+    await user.click(await screen.findByRole("menuitem", { name: "Compartir" }))
+    await user.click(await screen.findByRole("menuitemcheckbox", { name: "Quienes tienen el rol sales" }))
+    await waitFor(() => expect(view.views.list()[0]?.audience).toEqual([{ kind: ViewAudience.role, id: "sales" }]))
+    expect(await screen.findByText("Compartida con Quienes tienen el rol sales")).toBeTruthy()
+  })
+
+  test("a colleague sees a view shared with their role, and can't rename, share or delete it", async () => {
+    const user = userEvent.setup({ delay: null })
+    const luis = member("luis", ["sales"])
+    const { view, store } = sharedSetup(luis, memoryViewStore([salesView]))
+    await screen.findByRole("table", { name: "Clientes" })
+    await act(() => view.views.load({ session: luis }))
+    act(() => {
+      view.views.apply("big")
+    })
+    expect(await screen.findByText("Compartida con Quienes tienen el rol sales")).toBeTruthy()
+    await user.click(screen.getByRole("button", { name: "Opciones de la vista Big deals" }))
+    const rename = await screen.findByRole("menuitem", { name: "Cambiar nombre" })
+    expect(rename.getAttribute("aria-disabled")).toBe("true")
+    expect(screen.getByRole("menuitem", { name: "Eliminar" }).getAttribute("aria-disabled")).toBe("true")
+    await user.keyboard("{Escape}")
+
+    const list = refOf("resource-view")
+    const shared = await agentStep(list, "shareView", "big", [])
+    expect(parseActionRefusal(shared.error)).toMatchObject({ action: "shareView", kind: "unavailable" })
+    expect(shared.error?.message).toContain("Big deals")
+    approve = true
+    const remover = refOf("resource-view-remove")
+    const removed = await agentStep(remover, "removeView", "big")
+    expect(parseActionRefusal(removed.error)).toMatchObject({ action: "removeView", kind: "unavailable" })
+    expect(view.views.list()).toHaveLength(1)
+    expect(await store.get("big", { tenant: "acme" })).toMatchObject({ label: "Big deals" })
+  })
+
+  test("agents share a view with a group by name and fail with why outside the person's groups", async () => {
+    const ana = member("ana", ["sales"])
+    const { view } = sharedSetup(ana)
+    await screen.findByRole("table", { name: "Clientes" })
+    const saved = await act(() => view.views.save("Mine", { session: ana }))
+    const list = refOf("resource-view")
+    const outside = await agentStep(list, "shareView", saved.id, "support")
+    expect(parseActionRefusal(outside.error)).toMatchObject({ action: "shareView", kind: "unavailable" })
+    expect(outside.error?.message).toContain("support")
+    expect(view.views.list()[0]?.audience).toBeUndefined()
+    expect((await agentStep(list, "shareView", saved.id, ["sales"])).ok).toBe(true)
+    expect(view.views.list()[0]?.audience).toEqual([{ kind: ViewAudience.role, id: "sales" }])
+    const remover = refOf("resource-view-remove")
+    expect((await agentStep(remover, "removeView", saved.id)).ok).toBe(false)
+    expect(view.views.list()).toHaveLength(1)
+    approve = true
+    expect((await agentStep(remover, "removeView", saved.id)).ok).toBe(true)
+    expect(view.views.list()).toHaveLength(0)
+  })
+
+  test("someone who may not share gets why from the agent", async () => {
+    const ivo = member("ivo", ["sales"], false)
+    const { view } = sharedSetup(ivo)
+    await screen.findByRole("table", { name: "Clientes" })
+    const saved = await act(() => view.views.save("Mine", { session: ivo }))
+    const refused = await agentStep(refOf("resource-view"), "shareView", saved.id, "sales")
+    expect(parseActionRefusal(refused.error)).toMatchObject({ action: "shareView", kind: "unavailable" })
+    expect(view.views.list()[0]?.audience).toBeUndefined()
   })
 })

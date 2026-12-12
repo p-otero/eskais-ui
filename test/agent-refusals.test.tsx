@@ -1272,6 +1272,9 @@ test("App SDK list, draft and navigation: an unknown filter, a missing draft and
     updateView: async () => undefined,
     renameView: async () => undefined,
     setDefaultView: async () => undefined,
+    checkShare: (_id: unknown, audience: unknown) =>
+      audience === "support" ? "you can't share with support" : undefined,
+    shareView: vi.fn(async () => undefined),
     select: () => undefined,
     selectAllMatching: () => undefined,
     clearSelection: () => undefined,
@@ -1282,6 +1285,11 @@ test("App SDK list, draft and navigation: an unknown filter, a missing draft and
   await failsWith("Customers list", "filter", `filter isn't available: no filter named "color".`, ["color", "red"])
   await failsWith("Customers list", "page", "page isn't available: there are 4 pages.", [9])
   await failsWith("Customers list", "updateView", `updateView isn't available: "es" is a preset from the code.`, ["es"])
+  await failsWith("Customers list", "shareView", "shareView isn't available: you can't share with support.", [
+    "v1",
+    "support",
+  ])
+  expect(view.shareView).not.toHaveBeenCalled()
   await failsWith("Customers list", "link", `link isn't available: no filter named "color".`, [
     { filter: { color: "red" } },
   ])

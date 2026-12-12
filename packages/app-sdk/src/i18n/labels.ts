@@ -1,4 +1,6 @@
+import { handlerLabelsOf } from "./handler-labels.ts"
 import { tenantLabelsOf } from "./tenant-labels.ts"
+import { viewSharingLabelsOf } from "./view-sharing-labels.ts"
 import { ConflictChoice } from "../concurrency/concurrency.ts"
 import { ErrorReason, JobState } from "../core/constants.ts"
 import type { ControlLabels, DataLabels, UploadLabels, WorkLabels } from "../core/data-labels.ts"
@@ -147,6 +149,7 @@ function scopedTo(locale: Locale, resource: string | undefined): Locale {
     ...locale,
     has: (key) => locale.has(own(key)) || locale.has(key),
     t: (key, values) => (locale.has(own(key)) ? locale.t(own(key), values) : locale.t(key, values)),
+    source: (key) => locale.source?.(own(key)) ?? locale.source?.(key),
   }
 }
 
@@ -357,27 +360,14 @@ function build(given: Locale, gender: string, resource: string | undefined): Dat
       onServer: t("language.onServer"),
     },
     tenant: tenantLabelsOf(t),
+    viewSharing: viewSharingLabelsOf(t),
     refusals: {
       readOnly: t("refusals.readOnly"),
       noSoftDelete: t("refusals.noSoftDelete"),
       noHistory: t("refusals.noHistory"),
       importFormats: (formats) => t("refusals.importFormats", { formats }),
     },
-    handler: {
-      noPath: t("handler.noPath"),
-      noRecord: t("handler.noRecord"),
-      signedOut: t("handler.signedOut"),
-      notAllowed: t("handler.notAllowed"),
-      notJson: t("handler.notJson"),
-      idChanged: t("handler.idChanged"),
-      keyChanged: (key) => t("handler.keyChanged", { key }),
-      notAFilter: (key) => t("handler.notAFilter", { key }),
-      changed: t("handler.changed"),
-      updateNeedsId: t("handler.updateNeedsId"),
-      createOnCollection: t("handler.createOnCollection"),
-      removeById: t("handler.removeById"),
-      failed: t("handler.failed"),
-    },
+    handler: handlerLabelsOf(t),
     settingsScreen: {
       title: t("settingsScreen.title"),
       saved: t("settingsScreen.saved"),

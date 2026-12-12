@@ -455,6 +455,23 @@
     "none": "Nenhum espaço de trabalho está ativo.",
     "failed": "Não foi possível carregar os espaços de trabalho."
   },
+  "viewSharing": {
+    "share": "Partilhar",
+    "shareView": "Partilhar a vista {label}",
+    "audience": "Quem a vê",
+    "onlyYou": "Só você",
+    "everyone": "Todo o espaço de trabalho",
+    "role": "Quem tem a função {name}",
+    "team": "Equipa {name}",
+    "shared": "Partilhada",
+    "sharedWith": "Partilhada com {names}",
+    "notOwner": "só quem guardou {label} a pode alterar",
+    "cantShare": "não pode partilhar vistas",
+    "cantShareWith": "não pode partilhar com {name}",
+    "signedOut": "inicie sessão para guardar vistas no servidor",
+    "noView": "não há nenhuma vista guardada chamada {id}",
+    "localOnly": "esta vista só está guardada neste navegador"
+  },
   "refusals": {
     "readOnly": "este recurso é só de leitura",
     "noSoftDelete": "este recurso não guarda os elementos eliminados para os restaurar",
@@ -470,6 +487,8 @@
     "idChanged": "O id não pode mudar.",
     "keyChanged": "\"{key}\" não pode mudar.",
     "notAFilter": "\"{key}\" não é um filtro deste recurso.",
+    "notASort": "\"{key}\" não é uma ordenação deste recurso.",
+    "taken": "Outro registo já tem este valor.",
     "changed": "O registo mudou desde que foi lido.",
     "updateNeedsId": "Para atualizar é preciso um id.",
     "createOnCollection": "Para criar, envie um POST para a coleção.",

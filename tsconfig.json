@@ -27,6 +27,7 @@
       "@eskais/app-sdk/next": ["./packages/app-sdk/src/next/index.ts"],
       "@eskais/app-sdk/next/server": ["./packages/app-sdk/src/next/server/index.ts"],
       "@eskais/app-sdk/testing": ["./packages/app-sdk/src/testing/index.ts"],
+      "@eskais/app-sdk/drizzle": ["./packages/app-sdk/src/drizzle/index.ts"],
       "@eskais/app-sdk/locales/*": ["./packages/app-sdk/locales/*"]
     }
   },

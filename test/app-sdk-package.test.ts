@@ -55,6 +55,8 @@ describe("the @eskais/app-sdk package", () => {
       "dist/next/server/index.d.ts",
       "dist/testing/index.js",
       "dist/testing/index.d.ts",
+      "dist/drizzle/index.js",
+      "dist/drizzle/index.d.ts",
       "dist/cli/cli.js",
       "locales/en.json",
       "locales/es.json",
@@ -90,6 +92,7 @@ describe("the @eskais/app-sdk package", () => {
       "./next",
       "./next/server",
       "./testing",
+      "./drizzle",
       "./locales/en.json",
       "./locales/es.json",
       "./locales/fr.json",
@@ -114,6 +117,13 @@ describe("the @eskais/app-sdk package", () => {
       expect(readFileSync(join(packageDir, file), "utf8"), file).not.toMatch(
         /from "(?:vitest|@playwright\/test|playwright|@ui-sdk\/[^"]+)"/,
       )
+  })
+
+  it("keeps Drizzle optional: the drizzle entry imports drizzle-orm's types only", () => {
+    expect(manifest.dependencies?.["drizzle-orm"]).toBeUndefined()
+    expect(manifest.peerDependenciesMeta["drizzle-orm"]?.optional).toBe(true)
+    for (const file of packed.filter((path) => path.startsWith("dist/drizzle/") && path.endsWith(".js")))
+      expect(readFileSync(join(packageDir, file), "utf8"), file).not.toMatch(/(?:from|import\()\s*"drizzle-orm/)
   })
 
   it("is public, tree-shakeable and published with provenance", () => {

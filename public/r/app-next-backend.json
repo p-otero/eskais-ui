@@ -2,7 +2,7 @@
   "$schema": "https://ui.shadcn.com/schema/registry-item.json",
   "name": "app-next-backend",
   "title": "App on Next.js over a Backend",
-  "description": "The whole App SDK wiring of a Next.js App Router app against a backend you don't write, in one step: sign-in against the backend's cookie session, the shell with its sidebar and palette, the first list with its record and form pages fetched on the server as the person, and the same-origin /api proxy. You then edit one resource file, admin/resources.ts.",
+  "description": "The whole App SDK wiring of a Next.js App Router app against a backend you don't write, in one step: sign-in against the backend's cookie session, the shell with its sidebar and palette, the person's tenants under /t/<tenant>/ with a switcher, the first list with its record and form pages fetched on the server as the person in that tenant, and the same-origin /api proxy. You then edit one resource file, admin/resources.ts.",
   "dependencies": [
     "@eskais/app-sdk@0.10.0",
     "@tanstack/react-query@5.107.1",
@@ -12,6 +12,7 @@
     "@eskais/nav-shell",
     "@eskais/nav-sign-in",
     "@eskais/nav-screen",
+    "@eskais/nav-tenant-switcher",
     "@eskais/resource-page",
     "@eskais/server-data",
     "@eskais/toast",
@@ -20,7 +21,7 @@
   "files": [
     {
       "path": "registry/blocks/app-next-backend/admin/resources.ts",
-      "content": "import { defineQueryCodec, defineResource, ErrorFormat, QueryPreset, restService } from \"@eskais/app-sdk\"\nimport { z } from \"zod\"\n\nexport const project = z.object({\n  id: z.number(),\n  name: z.string().min(1).max(120),\n})\nexport type Project = z.infer<typeof project>\n\ntype RequestHeaders = () => Promise<Record<string, string>>\n\nexport function services(origin = \"\", headers?: RequestHeaders) {\n  const contract = {\n    errorFormat: ErrorFormat.rest,\n    query: defineQueryCodec({ preset: QueryPreset.rest }),\n    ...(headers === undefined ? {} : { headers }),\n  }\n  return {\n    projects: restService<Project, number>(`${origin}/api/projects`, contract),\n  }\n}\n\nconst browserServices = services()\n\nexport const projects = defineResource<Project>()({\n  key: \"projects\",\n  label: { one: \"Project\", other: \"Projects\" },\n  schema: project,\n  service: browserServices.projects,\n  title: (row) => row.name,\n  columns: [{ key: \"name\", sortable: true }],\n  fields: [{ key: \"name\" }],\n})\n\nexport const resources = [projects] as const\n",
+      "content": "import { defineQueryCodec, defineResource, ErrorFormat, QueryPreset, restService } from \"@eskais/app-sdk\"\nimport { z } from \"zod\"\n\nimport { tenants } from \"./tenant\"\n\nexport const project = z.object({\n  id: z.number(),\n  name: z.string().min(1).max(120),\n})\nexport type Project = z.infer<typeof project>\n\ntype RequestHeaders = () => Promise<Record<string, string>>\n\nexport function services(origin = \"\", headers?: RequestHeaders) {\n  const contract = {\n    errorFormat: ErrorFormat.rest,\n    query: defineQueryCodec({ preset: QueryPreset.rest }),\n    tenant: tenants,\n    ...(headers === undefined ? {} : { headers }),\n  }\n  return {\n    projects: restService<Project, number>(`${origin}/api/projects`, contract),\n  }\n}\n\nconst browserServices = services()\n\nexport const projects = defineResource<Project>()({\n  key: \"projects\",\n  label: { one: \"Project\", other: \"Projects\" },\n  schema: project,\n  service: browserServices.projects,\n  title: (row) => row.name,\n  columns: [{ key: \"name\", sortable: true }],\n  fields: [{ key: \"name\" }],\n})\n\nexport const resources = [projects] as const\n",
       "type": "registry:file",
       "target": "admin/resources.ts"
     },
@@ -31,8 +32,14 @@
       "target": "admin/account.ts"
     },
     {
+      "path": "registry/blocks/app-next-backend/admin/tenant.ts",
+      "content": "import { createBackendClient, defineTenant, TenantLocation, TenantTransport, type Backend } from \"@eskais/app-sdk\"\nimport { z } from \"zod\"\n\nconst memberships = z.array(\n  z.object({\n    id: z.string(),\n    name: z.string(),\n    role: z.string().optional(),\n  }),\n)\n\n/** The person's tenants, from `GET /api/tenants`; pages live under `/t/<id>/…` and requests carry `X-Tenant-Id`. */\nexport function tenantModel(backend: Backend) {\n  return defineTenant({\n    location: { kind: TenantLocation.path },\n    send: { transport: TenantTransport.header },\n    list: async ({ signal }) => memberships.parse(await backend.get(\"/api/tenants\", { signal })),\n  })\n}\n\nexport const tenants = tenantModel(createBackendClient())\n",
+      "type": "registry:file",
+      "target": "admin/tenant.ts"
+    },
+    {
       "path": "registry/blocks/app-next-backend/admin/server-backend.ts",
-      "content": "import { createBackend } from \"@eskais/app-sdk/next/server\"\n\nexport const backendUrl = process.env.BACKEND_URL ?? \"http://localhost:4010\"\n\nexport const serverBackend = createBackend({ baseUrl: backendUrl })\n",
+      "content": "import { createBackend } from \"@eskais/app-sdk/next/server\"\n\nimport { tenantModel } from \"./tenant\"\n\nexport const backendUrl = process.env.BACKEND_URL ?? \"http://localhost:4010\"\n\nexport const serverBackend = createBackend({ baseUrl: backendUrl })\n\n/** The same tenants read on the server as the person, so pages check membership before anything loads. */\nexport const serverTenants = tenantModel(serverBackend)\n",
       "type": "registry:file",
       "target": "admin/server-backend.ts"
     },
@@ -68,7 +75,7 @@
     },
     {
       "path": "registry/blocks/app-next-backend/admin/providers.tsx",
-      "content": "\"use client\"\n\nimport { createSession } from \"@eskais/app-sdk\"\nimport { useNextRouter } from \"@eskais/app-sdk/next\"\nimport { DataLayer, useRoutedNav } from \"@eskais/app-sdk/react\"\nimport { useState, type ReactNode } from \"react\"\n\nimport { NavShell } from \"@/components/ui/nav-shell\"\nimport { NavSignOut } from \"@/components/ui/nav-sign-in\"\nimport { createDataClient } from \"@/components/ui/server-data\"\nimport { ToastStack } from \"@/components/ui/toast\"\n\nimport { account, type Account } from \"./account\"\nimport { errors } from \"./backend-errors\"\nimport { appName, locale } from \"./messages\"\nimport { nav } from \"./nav\"\n\nfunction AppShell({ children }: { children: ReactNode }) {\n  const routed = useRoutedNav(nav)\n  return (\n    <NavShell\n      nav={routed}\n      brand={<span className=\"text-title-sm\">{appName}</span>}\n      actions={<NavSignOut session={account} size=\"sm\" />}\n      documentTitle={false}\n    >\n      <div className=\"flex flex-col gap-group p-inset-surface\">{children}</div>\n    </NavShell>\n  )\n}\n\nexport function AppProviders({ user, children }: { user: Account; children: ReactNode }) {\n  const router = useNextRouter()\n  const [client] = useState(() => createDataClient())\n  const [session] = useState(() => createSession({ user }))\n  return (\n    <DataLayer client={client} session={session} router={router} locale={locale} errors={errors}>\n      <AppShell>{children}</AppShell>\n      <ToastStack />\n    </DataLayer>\n  )\n}\n",
+      "content": "\"use client\"\n\nimport { createSession, withTenant } from \"@eskais/app-sdk\"\nimport { useNextRouter } from \"@eskais/app-sdk/next\"\nimport { DataLayer, useRoutedNav } from \"@eskais/app-sdk/react\"\nimport { usePathname } from \"next/navigation\"\nimport { useMemo, useState, type ReactNode } from \"react\"\n\nimport { NavShell } from \"@/components/ui/nav-shell\"\nimport { NavSignOut } from \"@/components/ui/nav-sign-in\"\nimport { NavTenantSwitcher } from \"@/components/ui/nav-tenant-switcher\"\nimport { createDataClient } from \"@/components/ui/server-data\"\nimport { ToastStack } from \"@/components/ui/toast\"\n\nimport { account, type Account } from \"./account\"\nimport { errors } from \"./backend-errors\"\nimport { appName, locale } from \"./messages\"\nimport { nav } from \"./nav\"\nimport { tenants } from \"./tenant\"\n\nfunction AppShell({ children }: { children: ReactNode }) {\n  const routed = useRoutedNav(nav)\n  return (\n    <NavShell\n      nav={routed}\n      brand={<span className=\"text-title-sm\">{appName}</span>}\n      actions={\n        <>\n          <NavTenantSwitcher tenant={tenants} />\n          <NavSignOut session={account} size=\"sm\" />\n        </>\n      }\n      documentTitle={false}\n    >\n      <div className=\"flex flex-col gap-group p-inset-surface\">{children}</div>\n    </NavShell>\n  )\n}\n\nexport function AppProviders({ user, children }: { user: Account; children: ReactNode }) {\n  const router = useNextRouter({ tenant: tenants })\n  const [client] = useState(() => createDataClient())\n  const [signedIn] = useState(() => createSession({ user }))\n  const tenant = tenants.fromUrl(usePathname())\n  const session = useMemo(() => withTenant(signedIn, tenant), [signedIn, tenant])\n  return (\n    <DataLayer client={client} session={session} router={router} locale={locale} errors={errors}>\n      <AppShell>{children}</AppShell>\n      <ToastStack />\n    </DataLayer>\n  )\n}\n",
       "type": "registry:file",
       "target": "admin/providers.tsx"
     },
@@ -98,9 +105,15 @@
     },
     {
       "path": "registry/blocks/app-next-backend/app/(app)/[...path]/page.tsx",
-      "content": "import { navPage } from \"@eskais/app-sdk/next/server\"\n\nimport { locale } from \"../../../admin/messages\"\nimport { nav } from \"../../../admin/nav\"\nimport { AppScreen } from \"../../../admin/screen\"\nimport { serverServices } from \"../../../admin/server-services\"\nimport { getSession, signInPath } from \"../../../admin/session\"\n\nconst page = navPage(nav, {\n  render: () => <AppScreen />,\n  session: getSession,\n  signIn: signInPath,\n  services: serverServices,\n  locale,\n})\n\nexport default page.Page\nexport const generateMetadata = page.generateMetadata\n",
+      "content": "import { notFound, redirect } from \"next/navigation\"\n\nimport { serverTenants } from \"../../../admin/server-backend\"\nimport { sessionGuard } from \"../../../admin/session\"\n\n/** A page outside any tenant, like the home sign-in lands on, opens in the person's first tenant. */\nexport default async function IntoTenant({ params }: { params: Promise<{ path: string[] }> }) {\n  const path = `/${(await params).path.map((segment) => encodeURIComponent(segment)).join(\"/\")}`\n  const session = await sessionGuard.requireSession(path)\n  const [first] = await serverTenants.options.list({ signal: new AbortController().signal, session })\n  if (first === undefined) notFound()\n  redirect(serverTenants.safeNextPath(serverTenants.href(path, first.id), { active: first.id }))\n}\n",
       "type": "registry:file",
       "target": "app/(app)/[...path]/page.tsx"
+    },
+    {
+      "path": "registry/blocks/app-next-backend/app/(app)/t/[tenant]/[[...path]]/page.tsx",
+      "content": "import { navPage } from \"@eskais/app-sdk/next/server\"\n\nimport { locale } from \"../../../../../admin/messages\"\nimport { nav } from \"../../../../../admin/nav\"\nimport { AppScreen } from \"../../../../../admin/screen\"\nimport { serverTenants } from \"../../../../../admin/server-backend\"\nimport { serverServices } from \"../../../../../admin/server-services\"\nimport { getSession, signInPath } from \"../../../../../admin/session\"\n\nconst page = navPage(nav, {\n  tenant: serverTenants,\n  render: () => <AppScreen />,\n  session: getSession,\n  signIn: signInPath,\n  services: serverServices,\n  locale,\n})\n\nexport default page.Page\nexport const generateMetadata = page.generateMetadata\n",
+      "type": "registry:file",
+      "target": "app/(app)/t/[tenant]/[[...path]]/page.tsx"
     },
     {
       "path": "registry/blocks/app-next-backend/app/api/[...path]/route.ts",
@@ -109,6 +122,6 @@
       "target": "app/api/[...path]/route.ts"
     }
   ],
-  "docs": "`npx shadcn@latest add @eskais/app-next-backend` writes 15 files under `src/` (or the project root without one): `admin/` (the resource, session, server backend, nav, providers, screens) and `app/` (`sign-in/page.tsx`, the `(app)` layout, the `[...path]` catch-all page and the `api/[...path]` proxy). Set `BACKEND_URL` (`http://localhost:4010` by default), then edit `admin/resources.ts`: rename `projects` to your first resource, its schema to the backend's record and `/api/projects` to its path; `springService` and `ErrorFormat.spring` for Spring. The session reads `GET /api/session` (`{ user }` or 401), signs in with `POST` and out with `DELETE`; change `account.ts` for another shape. `/` stays your `app/page.tsx`; signing in goes to the first resource's list. Every list renders on the server as the person and hydrates. Each further resource is one `defineResource` in `admin/resources.ts` and its service in `services()`. The eskais-app-sdk skill's `references/nextjs.md` explains each file.",
+  "docs": "`npx shadcn@latest add @eskais/app-next-backend` writes 17 files under `src/` (or the project root without one): `admin/` (the resource, session, tenant model, server backend, nav, providers, screens) and `app/` (`sign-in/page.tsx`, the `(app)` layout, the `t/[tenant]/[[...path]]` page, the `[...path]` page that opens the first tenant and the `api/[...path]` proxy). Set `BACKEND_URL` (`http://localhost:4010` by default), then edit `admin/resources.ts`: rename `projects` to your first resource, its schema to the backend's record and `/api/projects` to its path; `springService` and `ErrorFormat.spring` for Spring. The session reads `GET /api/session` (`{ user }` or 401), signs in with `POST` and out with `DELETE`; change `account.ts` for another shape. The tenants come from `GET /api/tenants` (`[{ id, name, role? }]`, the person's memberships) in `admin/tenant.ts`, and every service call sends `X-Tenant-Id`. Pages live under `/t/<tenant>/`: a tenant the person isn't a member of answers 404, `NavTenantSwitcher` in the topbar switches, and a page outside a tenant (signing in goes to the first resource's list) opens in the person's first tenant. `/` stays your `app/page.tsx`. Every list renders on the server as the person and hydrates. Each further resource is one `defineResource` in `admin/resources.ts` and its service in `services()`. The eskais-app-sdk skill's `references/nextjs.md` explains each file.",
   "type": "registry:block"
 }

@@ -312,6 +312,8 @@ export function BookingTitle({ startsAt }: { startsAt: string }) {
 - To word one text in another language, pass the locale: `errors.text(error, english)`, `action.in(english).label`. That's an override for one call (an English log line), never how the app's language arrives.
 - `pickLocale`, `negotiateLocale` and `appLocales.fromRequest(headers)` are the same rules without Next.js.
 
+Per-tenant overrides of catalog strings: see multi-tenancy.md, `messages`.
+
 ## Time zone
 
 `defineLocale(code, { timeZone })`, the adapters' `timeZone` or `DataLayer timeZone` set the IANA zone dates show in. Without one it's `UTC`, never the runtime's zone, which differs between server and browser.

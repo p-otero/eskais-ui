@@ -287,6 +287,10 @@ export type DataLabels = {
     /** An update that moves a route param or the scope's key. */
     keyChanged: (key: string) => string
     notAFilter: (key: string) => string
+    /** A list sorted by a key the resource can't sort by. */
+    notASort: (key: string) => string
+    /** A value another record already holds where it must be unique. */
+    taken: string
     changed: string
     updateNeedsId: string
     createOnCollection: string
@@ -313,6 +317,24 @@ export type DataLabels = {
     noCreate: string
     none: string
     failed: string
+  }
+  /** A saved view's sharing: who sees it, and why it can't be shared or changed. */
+  viewSharing: {
+    share: string
+    shareView: (label: string) => string
+    audience: string
+    onlyYou: string
+    everyone: string
+    role: (name: string) => string
+    team: (name: string) => string
+    shared: string
+    sharedWith: (names: string) => string
+    notOwner: (label: string) => string
+    cantShare: string
+    cantShareWith: (name: string) => string
+    signedOut: string
+    noView: (id: string) => string
+    localOnly: string
   }
   /** Why a resource refuses a use it doesn't offer, as an agent or a disabled control reads it. */
   refusals: {
@@ -683,6 +705,23 @@ export const dataLabelsEn: DataLabels = {
     none: "No workspace is active.",
     failed: "The workspaces couldn't load.",
   },
+  viewSharing: {
+    share: "Share",
+    shareView: (label) => `Share view ${label}`,
+    audience: "Who sees it",
+    onlyYou: "Only you",
+    everyone: "Everyone in this workspace",
+    role: (name) => `Everyone with the role ${name}`,
+    team: (name) => `Team ${name}`,
+    shared: "Shared",
+    sharedWith: (names) => `Shared with ${names}`,
+    notOwner: (label) => `only whoever saved ${label} can change it`,
+    cantShare: "you can't share views",
+    cantShareWith: (name) => `you can't share with ${name}`,
+    signedOut: "sign in to keep views on the server",
+    noView: (id) => `there is no saved view named ${id}`,
+    localOnly: "this view is kept only in this browser",
+  },
   refusals: {
     readOnly: "this resource is read-only",
     noSoftDelete: "this resource has no soft delete",
@@ -698,6 +737,8 @@ export const dataLabelsEn: DataLabels = {
     idChanged: "The id can't change.",
     keyChanged: (key) => `"${key}" can't change.`,
     notAFilter: (key) => `"${key}" isn't a filter of this resource.`,
+    notASort: (key) => `"${key}" isn't a sort of this resource.`,
+    taken: "Another record already has this value.",
     changed: "The record changed since it was read.",
     updateNeedsId: "Updates need an id.",
     createOnCollection: "Create posts to the collection.",
@@ -1052,6 +1093,23 @@ export const dataLabelsEs: DataLabels = {
     none: "No hay ningún espacio de trabajo activo.",
     failed: "No se pudieron cargar los espacios de trabajo.",
   },
+  viewSharing: {
+    share: "Compartir",
+    shareView: (label) => `Compartir la vista ${label}`,
+    audience: "Quién la ve",
+    onlyYou: "Solo tú",
+    everyone: "Todo el espacio de trabajo",
+    role: (name) => `Quienes tienen el rol ${name}`,
+    team: (name) => `Equipo ${name}`,
+    shared: "Compartida",
+    sharedWith: (names) => `Compartida con ${names}`,
+    notOwner: (label) => `solo quien guardó ${label} puede cambiarla`,
+    cantShare: "no puedes compartir vistas",
+    cantShareWith: (name) => `no puedes compartir con ${name}`,
+    signedOut: "inicia sesión para guardar vistas en el servidor",
+    noView: (id) => `no hay ninguna vista guardada llamada ${id}`,
+    localOnly: "esta vista solo se guarda en este navegador",
+  },
   refusals: {
     readOnly: "este recurso es de solo lectura",
     noSoftDelete: "este recurso no guarda lo eliminado para restaurarlo",
@@ -1067,6 +1125,8 @@ export const dataLabelsEs: DataLabels = {
     idChanged: "El id no puede cambiar.",
     keyChanged: (key) => `"${key}" no puede cambiar.`,
     notAFilter: (key) => `"${key}" no es un filtro de este recurso.`,
+    notASort: (key) => `"${key}" no es un orden de este recurso.`,
+    taken: "Otro registro ya tiene este valor.",
     changed: "El registro ha cambiado desde que se leyó.",
     updateNeedsId: "Para actualizar hace falta un id.",
     createOnCollection: "Para crear, envía un POST a la colección.",
