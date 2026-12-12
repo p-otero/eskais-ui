@@ -61,7 +61,7 @@ type ScheduleGanttProps = Omit<ComponentProps<"div">, "children" | "defaultValue
   start: PlainDay
   /** How many days it shows. @defaultValue 28 */
   days?: number
-  /** Draws a line on this day; pass it from the app so a server render matches. */
+  /** Draws a line on this day, and opens the chart on it; pass it from the app so a server render matches. */
   today?: PlainDay
   zoom?: GanttZoom
   defaultZoom?: GanttZoom

@@ -5081,6 +5081,10 @@
         {
           "path": "registry/ui/use-gantt-reveal.ts",
           "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/use-gantt-today.ts",
+          "type": "registry:ui"
         }
       ]
     },

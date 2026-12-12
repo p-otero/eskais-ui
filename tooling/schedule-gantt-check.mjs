@@ -50,8 +50,8 @@ async function press(page, keys, expected, label) {
   return focus
 }
 
-async function openCheck(page, direction) {
-  await page.goto(`${new URL(page.url()).origin}/?demo=schedule-gantt-check`)
+async function openCheck(page, direction, query = "") {
+  await page.goto(`${new URL(page.url()).origin}/?demo=schedule-gantt-check${query}`)
   await page.evaluate((dir) => {
     document.documentElement.dir = dir
   }, direction)
@@ -156,11 +156,41 @@ async function checkLayout(page) {
   )
 }
 
+function readToday() {
+  const chart = document.querySelector("[data-slot=schedule-gantt]")
+  const view = chart.querySelector("[data-slot=scroll-area-viewport]").getBoundingClientRect()
+  const resource = chart.querySelector("[role=rowheader]").getBoundingClientRect()
+  const line = chart.querySelector("[data-slot=schedule-gantt-today]").getBoundingClientRect().left
+  const rtl = getComputedStyle(chart).direction === "rtl"
+  return {
+    past: rtl ? resource.left - line : line - resource.right,
+    ahead: rtl ? line - view.left : view.right - line,
+  }
+}
+
+async function checkToday(page) {
+  const desktop = page.viewportSize()
+  await page.setViewportSize({ width: 390, height: 844 })
+  for (const direction of ["ltr", "rtl"]) {
+    // oxlint-disable-next-line no-await-in-loop -- one direction at a time, in the same page
+    await openCheck(page, direction, `&today=2026-12-30&dir=${direction}`)
+    // oxlint-disable-next-line no-await-in-loop -- the same
+    const { past, ahead } = await page.evaluate(readToday)
+    check(
+      `${direction}: a phone opens on today, with some of the past before it`,
+      past > 20 && ahead > past,
+      `${past.toFixed(0)}px before, ${ahead.toFixed(0)}px after`,
+    )
+  }
+  await page.setViewportSize(desktop)
+}
+
 await withShowcaseDemo(async (page) => {
   await checkKeys(page, "ltr")
   await checkKeys(page, "rtl")
   await checkDrag(page)
   await checkLayout(page)
+  await checkToday(page)
 })
 
 if (failures.length > 0) {

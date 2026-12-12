@@ -2,6 +2,7 @@ import { memo, useMemo, type Ref } from "react"
 
 import { addDays, formatDay, type PlainDay } from "@/components/ui/day-schedule-time"
 import { GanttZoom, monthColumns, type GanttColumn } from "@/components/ui/schedule-gantt-model"
+import { useGanttToday } from "@/components/ui/use-gantt-today"
 import { cn, cssVars } from "@/lib/utils"
 
 type ScheduleGanttTimeProps = {
@@ -123,6 +124,7 @@ const ScheduleGanttBackdrop = memo(function ScheduleGanttBackdrop({
   today,
 }: Omit<ScheduleGanttTimeProps, "first" | "days" | "dayWidth">) {
   const week = zoom === GanttZoom.week
+  const todayRef = useGanttToday()
   const offset = week ? (columns[0]?.days ?? 7) % 7 : 0
   return (
     <div
@@ -151,6 +153,7 @@ const ScheduleGanttBackdrop = memo(function ScheduleGanttBackdrop({
       />
       {today !== null && (
         <div
+          ref={todayRef}
           data-slot="schedule-gantt-today"
           style={startOf(today + 0.5)}
           className="absolute inset-y-0 start-(--gantt-from) w-px bg-primary"
