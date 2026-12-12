@@ -27,6 +27,7 @@ import { isSignedIn } from "./session-guard.ts"
 import { requestTenant, tenantSession } from "./tenant.ts"
 import { tenantOf } from "../../session/scope.ts"
 import type { AnyTenant } from "../../tenant/tenant.ts"
+import type { AnyApp } from "../../app/define-app.ts"
 
 export type NextRouteContext = { params: Promise<RouteParams> }
 
@@ -41,6 +42,11 @@ export type ResourceHandler = {
 }
 
 export type ResourceHandlerOptions = {
+  /**
+   * The app's `defineApp(…)`: its service for the resource (`services[key]`), its tenant unless `shared` lists the
+   * resource, and its languages, when these options leave them out.
+   */
+  app?: AnyApp
   /** The resource's own by default. */
   service?: AnyService
   /** With `tenant`, it gets the tenant the request names, for a session whose roles follow it. */
@@ -259,7 +265,9 @@ async function inTenant(tenant: AnyTenant, session: Session | undefined, id: str
  * resource shows or declares. With `concurrency`, a stale `If-Match` fails with a 412 that carries the record.
  */
 export function resourceHandler(resource: AnyResource, options: ResourceHandlerOptions = {}): ResourceHandler {
-  const service: AnyService = options.service ?? resource.service
+  const { app } = options
+  const service: AnyService = options.service ?? app?.serviceOf(resource) ?? resource.service
+  const ownTenant = options.tenant ?? (app?.tenantScoped(resource) === true ? app.tenant : undefined)
   const maxPageSize = options.maxPageSize ?? service.capabilities.maxPageSize ?? 100
   const errorResponse = (error: ServiceError, request: Request) =>
     options.errorFormat === ErrorFormat.rest
@@ -269,7 +277,7 @@ export function resourceHandler(resource: AnyResource, options: ResourceHandlerO
         : problemResponse(error)
 
   async function localeOf(request: Request): Promise<Locale | undefined> {
-    const locales = options.locales ?? definedLocales()
+    const locales = options.locales ?? app?.i18n ?? definedLocales()
     if (options.locale) {
       const code = await options.locale()
       return locales?.get(code) ?? localeOfCode(code)
@@ -296,7 +304,7 @@ export function resourceHandler(resource: AnyResource, options: ResourceHandlerO
   ) {
     const answer = async (request: Request, context: NextRouteContext) => {
       try {
-        const tenant = options.tenant
+        const tenant = ownTenant
         const param = options.tenantParam ?? "tenant"
         const params = await context.params
         const route = tenant ? Object.fromEntries(Object.entries(params).filter(([key]) => key !== param)) : params

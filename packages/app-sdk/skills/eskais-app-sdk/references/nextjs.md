@@ -155,6 +155,8 @@ export default page.Page
 export const generateMetadata = page.generateMetadata
 ```
 
+With the definitions in one `defineApp` (`references/permissions-and-nav.md`), pass the app instead of the nav: `navPage(app, { render, session: getSession, signIn: "/sign-in", locale })` takes the app's nav, `tenant` and `services`, and `resourceHandler(orders, { app, session: getSession })` takes its server service, tenant and languages.
+
 | Path                  | Screen                                 |
 | --------------------- | -------------------------------------- |
 | `/customers`          | the list, its first page prefetched    |

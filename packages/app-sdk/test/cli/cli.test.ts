@@ -31,16 +31,16 @@ describe("app-sdk routes", () => {
     expect(() => parseResource("customers:../x")).toThrow(/route segment/u)
   })
 
-  test("keeps existing files unless --force", () => {
+  test("keeps existing files unless --force", async () => {
     const dir = mkdtempSync(join(tmpdir(), "app-sdk-routes-"))
     const lines: string[] = []
     const args = ["routes", "--from", "@/resources", "--resource", "orders", "--dir", "routes"]
     expect(main(args, dir, (line) => lines.push(line))).toBe(0)
     const edit = join(dir, "routes", "orders", "$id", "edit.tsx")
     writeFileSync(edit, "mine")
-    main(args, dir, (line) => lines.push(line))
+    await main(args, dir, (line) => lines.push(line))
     expect(readFileSync(edit, "utf8")).toBe("mine")
-    main([...args, "--force"], dir, (line) => lines.push(line))
+    await main([...args, "--force"], dir, (line) => lines.push(line))
     expect(readFileSync(edit, "utf8")).toContain("resourceRoute.edit(orders)")
     expect(main(["routes"], dir, (line) => lines.push(line))).toBe(2)
   })

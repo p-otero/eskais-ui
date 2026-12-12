@@ -9,6 +9,7 @@ import type { DataLabels } from "../../core/data-labels.ts"
 import { localeOr } from "../../i18n/app-locale.ts"
 import { dataLabelsOf } from "../../i18n/labels.ts"
 import type { Locale } from "../../i18n/locale.ts"
+import { isApp, type AnyApp } from "../../app/define-app.ts"
 import { screenUse, type Nav } from "../../navigation/nav.ts"
 import type { AnyResource } from "../../resource/resource.ts"
 import type { Session } from "../../session/session.ts"
@@ -32,6 +33,8 @@ export type NextMetadata = { title?: string }
 
 export type NextPageOptions = {
   render: (screen: NextScreen) => ReactNode
+  /** The app's `defineApp(…)`: its `tenant` and `services` when these options leave them out. */
+  app?: AnyApp
   /** Services get it in their `CallContext`. With `tenant`, it gets the tenant the request names. */
   session?: (context: { tenant: string | undefined }) => Session | undefined | Promise<Session | undefined>
   /**
@@ -113,8 +116,10 @@ function screenPage(resolve: (params: RouteParams) => Resolved, options: NextPag
     return loading
   }
 
+  const tenant = options.tenant ?? options.app?.tenant
+  const services = options.services ?? options.app?.services
+
   async function loadScreen(params: RouteParams, search: string) {
-    const { tenant } = options
     const param = options.tenantParam ?? "tenant"
     const named = tenant ? await requestTenant(tenant, { params, param }) : undefined
     const given = await options.session?.({ tenant: named })
@@ -139,7 +144,7 @@ function screenPage(resolve: (params: RouteParams) => Resolved, options: NextPag
     const result = await prefetchScreen(client, screen, {
       session,
       tenant,
-      services: options.services,
+      services,
       search,
       view: options.view?.(screen.resource),
     })
@@ -161,8 +166,15 @@ function screenPage(resolve: (params: RouteParams) => Resolved, options: NextPag
   }
 }
 
-/** For an optional catch-all. An unknown path or record is `notFound()`; the bare root redirects to the first page. */
-export function navPage<Route>(nav: Nav<Route>, options: NextPageOptions): NextPage {
+/**
+ * For an optional catch-all. An unknown path or record is `notFound()`; the bare root redirects to the first page. Given
+ * the app (`defineApp`), it reads the app's nav, and its tenant and services unless `options` name their own.
+ */
+export function navPage<Route>(source: Nav<Route> | AnyApp, options: NextPageOptions): NextPage {
+  return isApp(source) ? navScreenPage(source.nav, { app: source, ...options }) : navScreenPage(source, options)
+}
+
+function navScreenPage<Route>(nav: Nav<Route>, options: NextPageOptions): NextPage {
   return screenPage((params) => {
     const pathname = pathOfParams(params)
     return pathname === "/" ? { home: nav.visibleItems()[0]?.to } : navScreen(nav, pathname)

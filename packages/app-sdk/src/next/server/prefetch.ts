@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query"
 
 import { RelationKind, ResourceAction, ResourceScreen, ServiceErrorKind } from "../../core/constants.ts"
-import type { Page, ResourceService } from "../../core/contracts.ts"
+import type { AnyService, Page } from "../../core/contracts.ts"
 import { toServiceError } from "../../core/errors.ts"
 import type { AnyResource } from "../../resource/resource.ts"
 import { sessionScope, tenantOf } from "../../session/scope.ts"
@@ -19,8 +19,7 @@ import {
 import { includeOf, resolveRelations, type RelationContext } from "../../resource/relations.ts"
 import type { NextScreen } from "../screen.ts"
 
-// oxlint-disable-next-line typescript/no-explicit-any -- Spec: a service of any resource, as `AnyResource` holds one.
-export type AnyService = ResourceService<any, any, any, any, any>
+export type { AnyService }
 
 export type PrefetchOptions = {
   session?: Session | undefined

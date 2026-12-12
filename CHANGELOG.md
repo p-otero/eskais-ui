@@ -4,6 +4,15 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Added
+
+- App SDK: `defineApp({ resources, actions, nav, permissions, tenant, shared, i18n, services })` gathers an app's definitions in one object. It's declarative and optional: every definition keeps working on its own. `navPage(app, options)` takes the app's nav, tenant and services, `resourcePage(resource, { app })` its tenant and services, and `resourceHandler(resource, { app })` its server service by key, its tenant unless `shared` lists the resource, and its languages. `checkApp(app)` returns what the definitions leave open, with no I/O, for a test.
+- App SDK: `app-sdk check`, a deterministic, offline CLI command for CI. It imports the module that exports `defineApp` (`--app`; `app.ts`, `src/app.ts`, `lib/app.ts` or `src/lib/app.ts` by default) and reports resources nothing permits, action labels some language lacks or that are written as text, a `can` that refuses without a reason, nav items for resources the app lacks, destructive actions without a confirmation or an undo, field labels some language lacks, and tenant resources whose service sends no tenant; then everything `app-sdk i18n check` finds, and each hand `fetch("/api…")` in the sources, as `eskais/data-through-resource` reports it. `--json` prints the report, `--strict` fails on warnings.
+- App SDK: `app-sdk i18n translate --to fr,de --provider <command|url>` fills the keys the default language has and those catalogs lack, by asking a command of yours (JSON on its standard input and output) or an `http(s)` endpoint (a POST). It bundles no AI SDK, sends nothing without a provider and holds no key. A translation that isn't valid ICU, changes the placeholders or drops a rich-text tag is rejected, and each one written is listed in a `<code>.meta.json` sidecar until a person reviews it; `i18n check` warns with `machine-translation` while one is left. `app-sdk i18n audit` prints short labels whose translation is much longer than the default language's and, with `--ai --provider`, the provider's notes on tone and length; it never writes.
+- App SDK: `restService` (and `springService`) given a `tenant` says how it sends it in `capabilities.tenant`. `AnyService` and `AnyPermissions` are exported from the root entry.
+
 ## 0.2.37 (2026-12-12)
 
 ### Added

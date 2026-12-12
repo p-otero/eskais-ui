@@ -15,6 +15,7 @@ export const ProblemCode = {
   standardDuplicate: "standard-duplicate",
   repeated: "repeated",
   longAction: "long-action",
+  machineTranslation: "machine-translation",
 } as const
 export type ProblemCode = (typeof ProblemCode)[keyof typeof ProblemCode]
 
@@ -30,8 +31,16 @@ export type Problem = {
   suggestion?: string
 }
 
-/** One locale's messages, flattened to dotted keys. */
-export type LocaleCatalog = { code: string; file: string; messages: Readonly<Record<string, string>> }
+/** A message a provider translated (`app-sdk i18n translate`), from `source`, the default language's text then. */
+export type MachineMark = { source: string; provider: string }
+
+/** One locale's messages, flattened to dotted keys, and the machine translations nobody reviewed yet. */
+export type LocaleCatalog = {
+  code: string
+  file: string
+  messages: Readonly<Record<string, string>>
+  machine?: Readonly<Record<string, MachineMark>>
+}
 
 export type CatalogSet = { dir: string; locales: readonly LocaleCatalog[] }
 
@@ -283,6 +292,23 @@ function longActions(set: CatalogSet, max: number, problems: Problem[]) {
   }
 }
 
+function machineTranslations(set: CatalogSet, reference: LocaleCatalog, problems: Problem[]) {
+  for (const locale of set.locales) {
+    const keys = Object.keys(locale.machine ?? {}).filter((key) => key in locale.messages)
+    if (keys.length === 0) continue
+    const changed = keys.filter((key) => locale.machine?.[key]?.source !== reference.messages[key])
+    problems.push({
+      severity: Severity.warning,
+      code: ProblemCode.machineTranslation,
+      keys,
+      locale: locale.code,
+      file: locale.file,
+      message: `${String(keys.length)} machine translation${keys.length === 1 ? "" : "s"} in ${locale.code} nobody reviewed: ${keys.join(", ")}${changed.length === 0 ? "" : `; ${reference.code} changed since for ${changed.join(", ")}`}`,
+      suggestion: `review each one, then delete its entry from ${locale.code}.meta.json`,
+    })
+  }
+}
+
 function unknownKeys(input: CheckInput, problems: Problem[]) {
   const known = (key: string) =>
     input.sets.some((set) => set.locales.some((locale) => key in locale.messages)) ||
@@ -311,6 +337,7 @@ export function checkI18n(input: CheckInput): Problem[] {
     const duplicates = standardDuplicates(set, input, problems)
     repeats(set, reference, input, duplicates, problems)
     if (input.options?.maxActionWords !== undefined) longActions(set, input.options.maxActionWords, problems)
+    machineTranslations(set, reference, problems)
   }
   unknownKeys(input, problems)
   return problems

@@ -1,0 +1,7 @@
+{
+  "resources": {
+    "orders": { "one": "Commande", "other": "Commandes", "fields": { "number": "Numéro" } },
+    "invoices": { "one": "Facture", "other": "Factures", "fields": { "amount": "Montant dû" } }
+  },
+  "nav": { "reports": "Rapports" }
+}
