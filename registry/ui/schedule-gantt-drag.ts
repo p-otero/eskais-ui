@@ -41,45 +41,62 @@ function previewOf(el: HTMLElement, task: GanttTask, mode: DragMode, days: numbe
 
 /**
  * Follows a pointer from a press on a bar: whole days along the track (and the row under the pointer, for a move),
- * shown through `preview` and committed on release. A release without movement leaves the press to select.
+ * shown through `preview` and committed on release; Escape gives up. A release without movement leaves the press to
+ * select.
  */
 function startGanttDrag(el: HTMLElement, task: GanttTask, down: PointerEvent, host: DragHost) {
   const track = el.closest<HTMLElement>("[data-slot=schedule-gantt-track]")
+  const grid = el.closest<HTMLElement>("[data-slot=schedule-gantt-grid]")
   const dayWidth = track ? track.getBoundingClientRect().width / Math.max(1, host.days()) : 0
-  if (dayWidth <= 0 || down.button !== 0) return
+  if (!grid || dayWidth <= 0 || down.button !== 0) return
   const mode = dragModeOf(down.target)
   const rtl = getComputedStyle(el).direction === "rtl"
   const originX = down.clientX
+  const originY = down.clientY
+  const { ownerDocument: page } = el
   let moved = false
-  el.setPointerCapture(down.pointerId)
   const onMove = (event: PointerEvent) => {
     if (event.pointerId !== down.pointerId) return
-    if (!moved && Math.abs(event.clientX - originX) < DRAG_THRESHOLD_PX) return
-    moved = true
+    if (!moved) {
+      const distance = Math.max(Math.abs(event.clientX - originX), Math.abs(event.clientY - originY))
+      if (distance < DRAG_THRESHOLD_PX) return
+      moved = true
+      grid.setPointerCapture(down.pointerId)
+    }
     const days = Math.round(((event.clientX - originX) / dayWidth) * (rtl ? -1 : 1))
     const next = previewOf(el, task, mode, days, event)
     const last = host.current()
     if (last?.start !== next.start || last.end !== next.end || last.resource !== next.resource) host.preview(next)
   }
-  const finish = (event: PointerEvent, cancel: boolean) => {
-    if (event.pointerId !== down.pointerId) return
-    el.removeEventListener("pointermove", onMove)
-    el.removeEventListener("pointerup", onUp)
-    el.removeEventListener("pointercancel", onCancel)
+  const stop = () => {
+    page.removeEventListener("pointermove", onMove)
+    page.removeEventListener("pointerup", onUp)
+    page.removeEventListener("pointercancel", onCancel)
+    page.removeEventListener("keydown", onKeyDown, true)
     const last = host.current()
     host.preview(null)
-    if (cancel || !moved || !last) return
-    host.commit(mode, { start: last.start, end: last.end, resource: last.resource }, event)
+    return moved ? last : null
   }
   const onUp = (event: PointerEvent) => {
-    finish(event, false)
+    if (event.pointerId !== down.pointerId) return
+    const last = stop()
+    if (last) host.commit(mode, { start: last.start, end: last.end, resource: last.resource }, event)
   }
   const onCancel = (event: PointerEvent) => {
-    finish(event, true)
+    if (event.pointerId === down.pointerId) stop()
   }
-  el.addEventListener("pointermove", onMove)
-  el.addEventListener("pointerup", onUp)
-  el.addEventListener("pointercancel", onCancel)
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== "Escape" || !moved) return
+    event.preventDefault()
+    event.stopPropagation()
+    stop()
+  }
+  // Workaround: a bar dragged to another row renders there as a new element, and the browser sends a removed one no more
+  // pointer events, so the page hears them and the grid, which stays, captures the pointer.
+  page.addEventListener("pointermove", onMove)
+  page.addEventListener("pointerup", onUp)
+  page.addEventListener("pointercancel", onCancel)
+  page.addEventListener("keydown", onKeyDown, true)
 }
 
 export { DragMode, startGanttDrag }

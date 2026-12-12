@@ -19,6 +19,7 @@ import {
   type GanttResource,
   type GanttTask,
 } from "@/components/ui/schedule-gantt-model"
+import { barAfterKey } from "@/components/ui/schedule-gantt-navigation"
 import { DragMode, startGanttDrag, type GanttDrag } from "@/components/ui/schedule-gantt-drag"
 import { settled, unavailable, type ActionCall } from "@/lib/action-refusal"
 import { isElementOf, stringOf } from "@/lib/narrow"
@@ -71,7 +72,7 @@ const emptyLayout: GanttLayout = { first: "1970-01-01", days: 0, rows: [], colum
 
 /**
  * A multi-day schedule as an APG grid: a row per resource, a bar per task, one tab stop. Arrows move between bars,
- * Alt with arrows moves a bar by a day (a week when zoomed out) or to the next resource, Shift with Left or Right
+ * Page Up and Page Down by a page of rows, Alt with arrows moves a bar by a day (a week when zoomed out) or to the next resource, Shift with Left or Right
  * changes its end, Enter opens it; a drag moves it or, from an edge, resizes it. Agents move, resize and select tasks
  * and change the zoom.
  */
@@ -117,6 +118,7 @@ const scheduleGantt = definePrimitive({
       cached = { key, layout: next }
       return next
     }
+    let reveal: ((task: string, row: number) => void) | undefined
     const tasks = () => context.options().tasks ?? []
     const step = () => (context.store.get().zoom === GanttZoom.week ? 7 : 1)
     const labelOf = (task: GanttTask) => context.options().taskLabel?.(task) ?? task.title
@@ -162,40 +164,16 @@ const scheduleGantt = definePrimitive({
 
     const rowIndexOf = (id: string) => layout().rows.findIndex((row) => row.bars.some((bar) => bar.task.id === id))
 
-    const move = (event: KeyboardEvent, { from, rtl }: RovingFocusMoveContext) => {
-      if (event.altKey || event.shiftKey) return undefined
-      const { rows } = layout()
-      const at = rowIndexOf(from.key)
-      const row = rows[at]
-      if (!row) return undefined
-      const order = row.bars.toSorted((a, b) => a.from - b.from || a.lane - b.lane)
-      const index = order.findIndex((bar) => bar.task.id === from.key)
-      const current = order[index]
-      const mod = event.ctrlKey || event.metaKey
-      const all = rows.flatMap((entry) => entry.bars)
-      if (event.key === "Home") return (mod ? all[0] : order[0])?.task.id
-      if (event.key === "End") return (mod ? all.at(-1) : order.at(-1))?.task.id
-      if (mod) return undefined
-      const forward = rtl ? "ArrowLeft" : "ArrowRight"
-      const backward = rtl ? "ArrowRight" : "ArrowLeft"
-      if (event.key === forward) return order[index + 1]?.task.id
-      if (event.key === backward) return order[index - 1]?.task.id
-      const direction = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0
-      if (direction === 0 || !current) return undefined
-      for (let next = at + direction; next >= 0 && next < rows.length; next += direction) {
-        const bars = rows[next]?.bars ?? []
-        if (bars.length === 0) continue
-        const nearest = bars.reduce((best, bar) =>
-          Math.abs(bar.from - current.from) < Math.abs(best.from - current.from) ? bar : best,
-        )
-        return nearest.task.id
-      }
-      return undefined
+    const move = (event: KeyboardEvent, { from, items, rtl }: RovingFocusMoveContext) => {
+      const next = barAfterKey(event, { rows: layout().rows, id: from.key, rtl })
+      items.find((item) => item.key === next)?.el.scrollIntoView({ block: "nearest", inline: "nearest" })
+      return next
     }
     const roving = createRovingFocus(context, {
       slot: "bar",
       key: "active",
       move,
+      reveal: (id) => reveal?.(id, rowIndexOf(id)),
       preferred: (item) => item.key === context.store.get().selected,
       claims: (state, item) => state.selected === null || item.key === state.selected,
     })
@@ -219,6 +197,7 @@ const scheduleGantt = definePrimitive({
         const at = rows.findIndex((row) => row.resource.id === task.resource)
         const target = rows[at + (event.key === "ArrowDown" ? 1 : -1)]
         if (!target) return unavailable("move", "has no resource to move to that way", call)
+        reveal?.(task.id, rows.indexOf(target))
         return commit("move", task, shifted(task, 0, target.resource.id), call)
       }
       if (event.shiftKey && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
@@ -231,6 +210,13 @@ const scheduleGantt = definePrimitive({
 
     return {
       roving,
+      /** Sets what renders and scrolls to a bar about to take focus, for a chart that renders only the rows in view. */
+      revealWith(next: (task: string, row: number) => void) {
+        reveal = next
+        return () => {
+          if (reveal === next) reveal = undefined
+        }
+      },
       bindBar(el: HTMLElement, id: string) {
         const onDown = (event: PointerEvent) => {
           const task = taskAt(id)
@@ -261,11 +247,6 @@ const scheduleGantt = definePrimitive({
         if (event.defaultPrevented || event.target !== el) return
         const task = taskAt(id)
         if (!task) return
-        if (event.key === "Escape" && context.store.get().drag) {
-          context.store.set({ drag: null, dragging: null })
-          event.preventDefault()
-          return
-        }
         if (keyMove(event, task) !== undefined) {
           event.preventDefault()
           return
@@ -340,9 +321,10 @@ const scheduleGantt = definePrimitive({
         "alt+ArrowDown",
         "shift+ArrowLeft",
         "shift+ArrowRight",
+        "PageUp",
+        "PageDown",
         "Enter",
         " ",
-        "Escape",
       ],
       // Perf: a move re-renders only the bar losing the stop and the one taking it, and the one being dragged.
       selects: selects({

@@ -1,16 +1,35 @@
 "use client"
 
-import { usePart, usePrimitive, type PrimitiveHandle } from "@ui-sdk/react/primitive"
-import { memo, useCallback, useId, useMemo, type ComponentProps, type FocusEvent, type ReactNode } from "react"
+import { usePart, usePrimitive } from "@ui-sdk/react/primitive"
+import {
+  memo,
+  useCallback,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+  type FocusEvent,
+  type ReactNode,
+} from "react"
 
-import { daysBetween, formatDay, type PlainDay } from "@/components/ui/day-schedule-time"
+import { addDays, daysBetween, type PlainDay } from "@/components/ui/day-schedule-time"
 import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
 import {
+  ScheduleGanttBar,
+  ScheduleGanttTooltip,
+  createGanttTooltip,
+  type GanttBarContext,
+} from "@/components/ui/schedule-gantt-bar"
+import { ScheduleGanttBackdrop, ScheduleGanttHeader } from "@/components/ui/schedule-gantt-header"
+import {
   GanttZoom,
+  dayWidth,
+  formatDays,
   ganttLabels,
   layoutGantt,
   taskName,
-  type GanttBar,
+  weekendDays,
   type GanttLabels,
   type GanttResource,
   type GanttRow,
@@ -18,12 +37,11 @@ import {
 } from "@/components/ui/schedule-gantt-model"
 import { scheduleGantt, type ScheduleGanttOptions } from "@/components/ui/schedule-gantt-primitive"
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@/components/ui/segmented-control"
+import { useGanttReveal } from "@/components/ui/use-gantt-reveal"
+import { useGanttDayWidth } from "@/components/ui/use-gantt-day-width"
 import { useInstanceState } from "@/components/ui/use-instance-state"
 import { useVirtualRows } from "@/components/ui/virtual-rows"
-import type { Tone } from "@/lib/tone"
 import { cn, cssVars } from "@/lib/utils"
-
-type ScheduleGanttHandle = PrimitiveHandle<typeof scheduleGantt>
 
 type ScheduleGanttProps = Omit<ComponentProps<"div">, "children" | "defaultValue" | "onChange"> & {
   /** Names the schedule, like "Release plan". */
@@ -41,6 +59,8 @@ type ScheduleGanttProps = Omit<ComponentProps<"div">, "children" | "defaultValue
   onZoomChange?: ScheduleGanttOptions["onZoomChange"]
   /** The day weeks start on in the week zoom: 0 Sunday … 6 Saturday. @defaultValue 1 */
   weekStart?: number
+  /** The days shaded as time off, 0 Sunday … 6 Saturday; `[]` shades none. @defaultValue [0, 6] */
+  weekend?: readonly number[]
   /** For the days' names; pass it when the page renders on a server too. */
   locale?: string
   selected?: string | null
@@ -56,83 +76,16 @@ type ScheduleGanttProps = Omit<ComponentProps<"div">, "children" | "defaultValue
   labels?: Partial<GanttLabels>
 }
 
-const toneClassName: Record<Tone, string> = {
-  neutral: "border-neutral-border bg-neutral-soft text-neutral-soft-foreground",
-  info: "border-info-border bg-info-soft text-info-soft-foreground",
-  success: "border-success-border bg-success-soft text-success-soft-foreground",
-  warning: "border-warning-border bg-warning-soft text-warning-soft-foreground",
-  destructive: "border-destructive-border bg-destructive-soft text-destructive-soft-foreground",
-  violet: "border-violet-border bg-violet-soft text-violet-soft-foreground",
-}
-
 const rowData = (index: number, resource: string) => ({ "data-index": index, "data-resource": resource })
 const zoomData = (zoom: GanttZoom) => ({ "data-zoom": zoom })
 
-const LANE_PX = 32
-const ROW_PADDING_PX = 8
+const LANE_PX = 38
+const ROW_PADDING_PX = 7
+const WEEKEND: readonly number[] = [0, 6]
 
-// oxlint-disable-next-line shadcn/no-arbitrary-values -- a day's width at each zoom, the resource column's, and a lane's height
-const sizes = "[--gantt-day:2.75rem] data-[zoom=week]:[--gantt-day:1rem] [--gantt-resource:10rem] [--gantt-lane:2rem]"
-// oxlint-disable-next-line shadcn/no-arbitrary-values -- a line per column, a day or a week wide, from the first column's end
-const gridLines = "bg-[repeating-linear-gradient(to_right,var(--border)_0_1px,transparent_1px_var(--gantt-grid))]"
-
-type RowContext = {
-  handle: ScheduleGanttHandle
-  names: ReadonlyMap<string, string>
-  editable: boolean
-  hintId: string
-  today: number | null
-  days: number
-  gridStep: number
-  gridOffset: number
-  renderTask?: (task: GanttTask) => ReactNode
-  todayLabel: string
-}
-
-function Bar({ bar, context }: { bar: GanttBar; context: RowContext }) {
-  const { task } = bar
-  const movable = context.editable && !task.locked
-  return usePart(
-    context.handle,
-    "bar",
-    { value: task.id, locked: task.locked === true },
-    {
-      "aria-label": context.names.get(task.id) ?? task.title,
-      "aria-describedby": movable ? context.hintId : undefined,
-      style: cssVars({
-        "--bar-start": `calc(var(--gantt-day) * ${String(bar.from)})`,
-        "--bar-width": `calc(var(--gantt-day) * ${String(bar.to - bar.from)})`,
-        "--bar-top": `calc(var(--gantt-lane) * ${String(bar.lane)} + 4px)`,
-      }),
-      className: cn(
-        "group/bar absolute start-(--bar-start) top-(--bar-top) flex h-control-sm w-(--bar-width) min-w-0 items-center rounded-control border px-inset-chip text-body-sm outline-none select-none transition-shadow duration-micro ease-standard focus-visible:item-highlight data-selected:ring-2 data-selected:ring-ring data-dragging:shadow-floating data-dragging:z-10",
-        toneClassName[task.tone ?? "info"],
-        movable ? "cursor-grab data-dragging:cursor-grabbing" : "cursor-default",
-        bar.clippedStart && "rounded-s-none border-s-0",
-        bar.clippedEnd && "rounded-e-none border-e-0",
-      ),
-      children: (
-        <>
-          {movable && !bar.clippedStart && (
-            <span
-              aria-hidden="true"
-              data-gantt-handle="start"
-              className="absolute inset-y-0 start-0 w-2 cursor-ew-resize rounded-s-control opacity-0 group-hover/bar:opacity-100 group-hover/bar:bg-current/20"
-            />
-          )}
-          <span className="min-w-0 truncate">{context.renderTask ? context.renderTask(task) : task.title}</span>
-          {movable && !bar.clippedEnd && (
-            <span
-              aria-hidden="true"
-              data-gantt-handle="end"
-              className="absolute inset-y-0 end-0 w-2 cursor-ew-resize rounded-e-control opacity-0 group-hover/bar:opacity-100 group-hover/bar:bg-current/20"
-            />
-          )}
-        </>
-      ),
-    },
-  )
-}
+const sizes =
+  // oxlint-disable-next-line shadcn/no-arbitrary-values -- the resource column's width, and a lane's height, a bar plus the gap to the next (a touch target on a coarse pointer)
+  "[--gantt-resource:10rem] narrow:[--gantt-resource:7rem] [--gantt-header:4.5rem] data-[zoom=week]:[--gantt-header:3.5rem] [--gantt-inset:var(--gap-inline)] [--gantt-lane:calc(var(--control-height-sm)+var(--gap-inline))] pointer-coarse:[--gantt-lane:var(--control-height-touch)]"
 
 const GanttRowView = memo(function GanttRowView({
   row,
@@ -142,7 +95,7 @@ const GanttRowView = memo(function GanttRowView({
 }: {
   row: GanttRow
   index: number
-  context: RowContext
+  context: GanttBarContext
   measure?: (el: HTMLElement | null) => (() => void) | undefined
 }) {
   const header = usePart(
@@ -170,7 +123,9 @@ const GanttRowView = memo(function GanttRowView({
       ref: measure,
       ...rowData(index, row.resource.id),
       "aria-rowindex": index + 1,
-      style: cssVars({ "--gantt-track-height": `calc(var(--gantt-lane) * ${String(row.lanes)} + 8px)` }),
+      style: cssVars({
+        "--gantt-track-height": `calc(var(--gantt-lane) * ${String(row.lanes - 1)} + var(--control-height-sm) + 2 * var(--gantt-inset))`,
+      }),
       className: "flex border-b border-border last:border-b-0",
       children: (
         <>
@@ -179,23 +134,8 @@ const GanttRowView = memo(function GanttRowView({
             data-slot="schedule-gantt-track"
             className="relative h-(--gantt-track-height) w-(--gantt-track-width) shrink-0"
           >
-            <div
-              aria-hidden="true"
-              style={cssVars({
-                "--gantt-grid": `calc(var(--gantt-day) * ${String(context.gridStep)})`,
-                "--gantt-grid-offset": `calc(var(--gantt-day) * ${String(context.gridOffset)}) 0`,
-              })}
-              className={cn("absolute inset-0 bg-position-(--gantt-grid-offset) rtl:-scale-x-100", gridLines)}
-            />
-            {context.today !== null && (
-              <div
-                aria-hidden="true"
-                style={cssVars({ "--gantt-today": `calc(var(--gantt-day) * ${String(context.today)})` })}
-                className="absolute inset-y-0 start-(--gantt-today) w-0.5 bg-primary"
-              />
-            )}
             {row.bars.map((bar) => (
-              <Bar key={bar.task.id} bar={bar} context={context} />
+              <ScheduleGanttBar key={bar.task.id} bar={bar} context={context} />
             ))}
           </div>
         </>
@@ -206,8 +146,9 @@ const GanttRowView = memo(function GanttRowView({
 
 /**
  * Several days of work by resource: a row per person or team, a bar per task from its first to its last day, lanes
- * where tasks overlap, a column per day or week and a line on today. Bars drag to move (to another row too) and, from
- * an edge, to resize; Alt and Shift with the arrows do it from the keyboard. Rows render only in view.
+ * where tasks overlap, a column per day or week under its month, weekends shaded and a line on today. A title reads
+ * beside a bar too short for it. Bars drag to move (to another row too) and, from an edge, to resize; Alt and Shift with
+ * the arrows do it from the keyboard. Rows render only in view.
  */
 function ScheduleGantt({
   label,
@@ -220,6 +161,7 @@ function ScheduleGantt({
   defaultZoom,
   onZoomChange,
   weekStart = 1,
+  weekend = WEEKEND,
   locale,
   selected,
   defaultSelected,
@@ -235,6 +177,7 @@ function ScheduleGantt({
 }: ScheduleGanttProps) {
   const labels = useMemo(() => ({ ...ganttLabels, ...labelOverrides }), [labelOverrides])
   const hintId = useId()
+  const [tooltip] = useState(createGanttTooltip)
   const names = useMemo(() => {
     const resourceNames = new Map(resources.map((resource) => [resource.id, resource.label]))
     return new Map(
@@ -264,32 +207,42 @@ function ScheduleGantt({
     if (!drag) return tasks
     return tasks.map((task) => (task.id === drag.id ? { ...task, ...drag } : task))
   }, [tasks, state])
+  const track = useGanttDayWidth(days, dayWidth[state.zoom])
   const layout = useMemo(
-    () => layoutGantt({ resources, tasks: shown, first: start, days, zoom: state.zoom, weekStart }),
-    [resources, shown, start, days, state.zoom, weekStart],
+    () => layoutGantt({ resources, tasks: shown, first: start, days, zoom: state.zoom, weekStart, day: track.day }),
+    [resources, shown, start, days, state.zoom, weekStart, track.day],
   )
 
   const keyAt = useCallback((at: number) => layout.rows[at]?.resource.id ?? String(at), [layout])
   const estimate = useCallback((at: number) => (layout.rows[at]?.lanes ?? 1) * LANE_PX + ROW_PADDING_PX, [layout])
   const { anchor, ...virtual } = useVirtualRows({ count: layout.rows.length, estimateSize: estimate, getKey: keyAt })
+  const body = useRef<HTMLDivElement | null>(null)
+  const setBody = useCallback(
+    (node: HTMLDivElement | null) => {
+      body.current = node
+      anchor(node)
+    },
+    [anchor],
+  )
+  useGanttReveal(handle, (task, row) => {
+    virtual.renderNow(row)
+    const element = body.current?.querySelector(`[data-index="${String(row)}"]`)
+    const bar = element?.querySelector(`[data-task="${CSS.escape(task)}"]`)
+    ;(bar ?? element)?.scrollIntoView({ block: "nearest", inline: "nearest" })
+  })
 
-  const todayAt = today === undefined ? null : daysBetween(start, today)
-  const week = state.zoom === GanttZoom.week
-  const firstWeek = layout.columns[0]?.days ?? 7
-  const context = useMemo<RowContext>(
-    () => ({
-      handle,
-      names,
-      editable: onTaskChange !== undefined,
-      hintId,
-      today: todayAt !== null && todayAt >= 0 && todayAt < days ? todayAt : null,
-      days,
-      gridStep: week ? 7 : 1,
-      gridOffset: week ? firstWeek % 7 : 0,
-      renderTask,
-      todayLabel: labels.today,
-    }),
-    [handle, names, onTaskChange, hintId, todayAt, days, week, firstWeek, renderTask, labels.today],
+  const todayAt = today === undefined ? -1 : daysBetween(start, today)
+  const time = {
+    columns: layout.columns,
+    zoom: state.zoom,
+    dayWidth: track.day ?? dayWidth[state.zoom],
+    weekend: useMemo(() => weekendDays(start, days, weekend), [start, days, weekend]),
+    today: todayAt >= 0 && todayAt < days ? todayAt : null,
+  }
+  const editable = onTaskChange !== undefined
+  const context = useMemo<GanttBarContext>(
+    () => ({ handle, names, dayWidth: time.dayWidth, editable, hintId, tooltip, renderTask }),
+    [handle, names, time.dayWidth, editable, hintId, tooltip, renderTask],
   )
 
   const grid = usePart(
@@ -299,7 +252,7 @@ function ScheduleGantt({
     {
       "aria-label": label,
       "aria-rowcount": layout.rows.length,
-      className: "flex flex-col",
+      className: cn("flex flex-col", state.dragging !== null && "cursor-grabbing"),
       children: virtual.segments.map((segment) => {
         if (segment.type === "gap") return <div key={segment.key} aria-hidden="true" style={{ height: segment.size }} />
         const row = layout.rows[segment.index]
@@ -316,6 +269,7 @@ function ScheduleGantt({
       }),
     },
   )
+  const last = addDays(start, Math.max(0, days - 1))
 
   return usePart(
     handle,
@@ -334,7 +288,15 @@ function ScheduleGantt({
       },
       children: (
         <>
-          <div data-slot="schedule-gantt-toolbar" className="flex flex-wrap items-center justify-end gap-items">
+          <div data-slot="schedule-gantt-toolbar" className="flex flex-wrap items-center gap-items">
+            <p data-slot="schedule-gantt-range" className="me-auto text-body-sm font-medium tabular-nums">
+              {formatDays(start, last, locale, { month: "short", day: "numeric", year: "numeric" })}
+              {time.today !== null && today !== undefined && (
+                <span className="sr-only">
+                  , {labels.today}: {formatDays(today, today, locale)}
+                </span>
+              )}
+            </p>
             {toolbar}
             <SegmentedControl<GanttZoom>
               aria-label={labels.zoom}
@@ -351,50 +313,51 @@ function ScheduleGantt({
           <span id={hintId} className="sr-only">
             {labels.keyboard}
           </span>
-          <ScrollArea className="flex max-h-128 min-h-0 flex-1 flex-col rounded-surface border border-border bg-card">
-            <ScrollAreaViewport className="h-auto min-h-0 flex-1">
+          <ScrollArea
+            // oxlint-disable-next-line p-otero/spacing-tokens -- a lane of the horizontal scrollbar's height, so it never covers a bar: geometry, not spacing
+            className="flex max-h-128 min-h-0 flex-1 flex-col rounded-surface border border-border bg-card data-overflow-x:pb-2"
+          >
+            <ScrollAreaViewport className="@container h-auto min-h-0 flex-1 scroll-ps-(--gantt-resource) scroll-pt-(--gantt-header)">
               <div
-                style={cssVars({ "--gantt-track-width": `calc(var(--gantt-day) * ${String(days)})` })}
+                style={cssVars({
+                  "--gantt-day": `max(${String(dayWidth[state.zoom])}rem, (100cqi - var(--gantt-resource)) / ${String(Math.max(1, days))})`,
+                  "--gantt-track-width": `calc(var(--gantt-day) * ${String(days)})`,
+                })}
                 className="w-max min-w-full"
               >
-                <div
-                  aria-hidden="true"
-                  data-slot="schedule-gantt-header"
-                  className="sticky top-0 z-sticky flex border-b border-border bg-card text-caption text-muted-foreground"
-                >
-                  <div className="sticky start-0 z-10 flex w-(--gantt-resource) shrink-0 items-end border-e border-border bg-card px-inset-item py-inset-chip font-medium">
-                    {labels.resource}
+                <ScheduleGanttHeader
+                  {...time}
+                  trackRef={track.ref}
+                  first={start}
+                  days={days}
+                  resource={labels.resource}
+                  locale={locale}
+                />
+                {layout.rows.length === 0 ? (
+                  <p className="sticky start-0 w-[100cqi] px-inset-item py-inset-surface text-center text-body-sm text-muted-foreground">
+                    {labels.empty}
+                  </p>
+                ) : (
+                  <div ref={setBody} className="relative">
+                    <ScheduleGanttBackdrop
+                      columns={time.columns}
+                      zoom={time.zoom}
+                      weekend={time.weekend}
+                      today={time.today}
+                    />
+                    {grid}
                   </div>
-                  {layout.columns.map((column) => (
-                    <div
-                      key={column.key}
-                      style={cssVars({ "--gantt-span": `calc(var(--gantt-day) * ${String(column.days)})` })}
-                      data-today={
-                        context.today !== null &&
-                        column.from <= context.today &&
-                        context.today < column.from + column.days
-                          ? ""
-                          : undefined
-                      }
-                      className="flex w-(--gantt-span) shrink-0 flex-col items-center justify-end overflow-hidden border-s border-border py-inset-chip text-center whitespace-nowrap first:border-s-0 data-today:font-semibold data-today:text-foreground"
-                    >
-                      {week ? (
-                        formatDay(column.day, locale, { month: "short", day: "numeric" })
-                      ) : (
-                        <>
-                          <span>{formatDay(column.day, locale, { weekday: "narrow" })}</span>
-                          <span className="tabular-nums">{formatDay(column.day, locale, { day: "numeric" })}</span>
-                        </>
-                      )}
-                    </div>
-                  ))}
-                </div>
-                <div ref={anchor}>{grid}</div>
+                )}
               </div>
             </ScrollAreaViewport>
-            <ScrollAreaScrollbar data-agent-hidden="" />
-            <ScrollAreaScrollbar orientation="horizontal" data-agent-hidden="" />
+            <ScrollAreaScrollbar data-agent-hidden="" className="top-(--gantt-header)! bottom-(--surface-radius)!" />
+            <ScrollAreaScrollbar
+              orientation="horizontal"
+              data-agent-hidden=""
+              className="start-(--gantt-resource)! end-(--surface-radius)!"
+            />
           </ScrollArea>
+          <ScheduleGanttTooltip controller={tooltip} locale={locale} />
         </>
       ),
     },
