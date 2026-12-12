@@ -110,6 +110,8 @@ const pages: Record<string, Page> = {
   "popover-check": () => import("./checks/popover-check").then((module) => module.PopoverCheck),
   "popup-typography-check": () =>
     import("./checks/popup-typography-check").then((module) => module.PopupTypographyCheck),
+  "print-check": () => import("./checks/print-check").then((module) => module.PrintCheck),
+  "contrast-modes-check": () => import("./checks/contrast-modes-check").then((module) => module.ContrastModesCheck),
   "task-dialog": () =>
     import("./sections/task-dialog").then(({ TaskDialogPage }) => {
       return function TaskDialog() {

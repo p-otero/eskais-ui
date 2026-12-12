@@ -6,6 +6,12 @@ Each version lists `### Added`, `### Changed` and `### Fixed`, then `### Removed
 
 ## Unreleased
 
+### Added
+
+- `theme`: print styles. A printed page takes the light tokens in any scheme, theme (glass, liquid) or palette, with no shadow, backdrop or translucent fill; the app's chrome stays off the paper (Sidebar, the Shell topbar, MobileNav, `Floating` bars, the toast region, skip links, scroll area scrollbars, tooltips), and so does anything with the new `data-print-hidden` attribute. A `ScrollArea` prints its full content, table headers repeat on every page, rows, cards, stats and list items don't break across pages, an external link inside `<main>` prints its address after its text, and an open modal dialog prints alone, from the top of the page, at its full height. `node tooling/print-check.mjs` (in CI) prints a Shell page with a table, a detail card and a dialog over dark, glass and liquid and checks the hidden chrome, the light colours and that nothing clips.
+- `theme`: forced colours (`forced-colors: active`). Every control keeps a visible edge (Button in every variant, Toggle, tabs, segmented control, slider track; a link button is underlined in `LinkText`), a selected state takes `Highlight` (pressed toggles, the selected tab and segment, `nav-current`, checked checkboxes, radios and switches, whose thumb stays visible), `data-highlighted` items (`item-highlight`) keep a `Highlight` outline, focus is a 2px `Highlight` outline where the ring was a shadow the mode drops, disabled controls turn `GrayText`, and `StatusDot` and a `StatusPill`'s dot take a shape per tone (ring, disc, diamond, square), so status never rests on colour.
+- `theme`: more contrast (`prefers-contrast: more`): `--muted-foreground` reaches 7:1 on muted, background and card, `--input` and `--input-strong` reach 4.5:1, and `--border`, `--floating-border` and the nav-current and item-highlight hairlines get stronger, in light, dark and the no-JS dark fallback, in every palette. The default look is unchanged. `node tooling/contrast-modes-check.mjs` (in CI) emulates both modes over the controls.
+
 ### Changed
 
 - UI SDK goes from 0.1.0-beta.12 to 0.1.0-beta.25 (`@ui-sdk/core` and `@ui-sdk/react`, exact pins in every item that installs them). What changes for a project:

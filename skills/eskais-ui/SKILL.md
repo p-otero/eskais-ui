@@ -9,24 +9,24 @@ Eskais UI components are UI SDK parts styled with Tailwind v4 and semantic token
 
 Read a component's own file before you use it: its exported parts, props (with their JSDoc for units, defaults and when a callback fires) and variants are the API. This file says which component to reach for; the references say how the bigger ones work.
 
-| Read                                      | When                                                                                    |
-| ----------------------------------------- | --------------------------------------------------------------------------------------- |
-| `references/forms.md`                     | any form: fields, validation, server errors, dialogs, steps, floating labels            |
-| `references/live-entry.md`                | logging numbers on a phone: set tables, rest timers, durations, a bottom action bar     |
-| `references/lists-and-navigation.md`      | links, keyboard shortcuts, long lists and tables, reordering, a ⌘K search               |
-| `references/styling.md`                   | spacing, tone, elevation, layers, motion, touch targets, narrow screens, type and icons |
-| `references/toasts-and-testing.md`        | toasts, and testing toasts and alerts with Testing Library                              |
-| `references/data-display.md`              | description lists, stat deltas, ring meters and value formats, table cells, chart data  |
-| `references/agent-task-board.md`          | the AgentTaskBoard and its pieces                                                       |
-| `references/agent-chat.md`                | stop and drafts in the composer, agent Markdown, tool approvals, memory, a kill switch  |
-| `references/conversation-and-activity.md` | a chat or agent thread, and an activity log with undo                                   |
-| `references/voice-input.md`               | dictation: a mic toggle or bar that follows the microphone level                        |
-| `references/server-data.md`               | one table, list or combobox over a custom source, with no app around it (apps: below)   |
-| `references/diffs.md`                     | comparing texts, reviewing patches: TextDiff, GitDiff, DiffView and the diff engine     |
-| `references/git.md`                       | a branch's commit history, a repository's files at a commit                             |
-| `references/image-scan.md`                | an image under analysis: scan states, detected regions, pick → crop → scan              |
-| `references/3d.md`                        | a 3D model to turn (ModelViewer), a photo becoming a 3D character (ModelScan)           |
-| `references/agents.md`                    | what an agent sees when an action is refused, and driving agent actions from Playwright |
+| Read                                      | When                                                                                                              |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `references/forms.md`                     | any form: fields, validation, server errors, dialogs, steps, floating labels                                      |
+| `references/live-entry.md`                | logging numbers on a phone: set tables, rest timers, durations, a bottom action bar                               |
+| `references/lists-and-navigation.md`      | links, keyboard shortcuts, long lists and tables, reordering, a ⌘K search                                         |
+| `references/styling.md`                   | spacing, tone, elevation, print and contrast modes, layers, motion, touch targets, narrow screens, type and icons |
+| `references/toasts-and-testing.md`        | toasts, and testing toasts and alerts with Testing Library                                                        |
+| `references/data-display.md`              | description lists, stat deltas, ring meters and value formats, table cells, chart data                            |
+| `references/agent-task-board.md`          | the AgentTaskBoard and its pieces                                                                                 |
+| `references/agent-chat.md`                | stop and drafts in the composer, agent Markdown, tool approvals, memory, a kill switch                            |
+| `references/conversation-and-activity.md` | a chat or agent thread, and an activity log with undo                                                             |
+| `references/voice-input.md`               | dictation: a mic toggle or bar that follows the microphone level                                                  |
+| `references/server-data.md`               | one table, list or combobox over a custom source, with no app around it (apps: below)                             |
+| `references/diffs.md`                     | comparing texts, reviewing patches: TextDiff, GitDiff, DiffView and the diff engine                               |
+| `references/git.md`                       | a branch's commit history, a repository's files at a commit                                                       |
+| `references/image-scan.md`                | an image under analysis: scan states, detected regions, pick → crop → scan                                        |
+| `references/3d.md`                        | a 3D model to turn (ModelViewer), a photo becoming a 3D character (ModelScan)                                     |
+| `references/agents.md`                    | what an agent sees when an action is refused, and driving agent actions from Playwright                           |
 
 **Screens over data go to the `eskais-app-sdk` skill, before `server-data`.** An admin area or back office, CRUD, lists with filters against an API, records and forms, permissions, imports, wizards, settings, or sign-in against a backend: load that skill before writing any of it, even when nobody names App SDK and the first step is small (a shell with sign-in). Decide the data layer in the first step that touches data; later steps build on that choice. If the app has no resources yet, define them now, even when earlier code loads data with `fetch` + `useState`, and move that code onto resources as you touch it: don't extend a hand-written fetch pattern (the App SDK skill has the recipe). That is a check, not advice: a screen over data without a resource isn't done, so never report it as done or leave the move "for a follow-up"; sign-in alone isn't the data layer, so define the first resource in the same step; a block you install is used in that step, not kept for later; and a `shadcn add` that stalls is diagnosed and retried once (the App SDK skill says how), never replaced by hand-written code. `eskais-mockup inspect` prints the App SDK state and a `warning` line for each gap. App SDK sits on `server-data` (its tables are `ServerDataTable`s, one query cache); `server-data` alone is for one table, list or combobox over a custom source with no app around it. Don't mix the two for the same records. Mind the names: App SDK's `defineResource<T>()({ … })` declares a kind of record, while `server-data`'s `defineServerResource({ key, fetch })` declares one cached query (`defineResource` is its deprecated name). The App SDK skill comes with every App SDK block, or alone with `npx shadcn@latest add @eskais/eskais-app-sdk-skill`, and its copy for your installed version is in `node_modules/@eskais/app-sdk/skills/eskais-app-sdk`.
 
