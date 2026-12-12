@@ -83,7 +83,7 @@ type PromptComposerProps = {
 type ComposerFailure = { error: unknown; action: "send" | "stop" }
 
 const surfaceClassName =
-  "flex w-full min-w-0 flex-col gap-inline rounded-surface border border-input bg-field/(--glass-opacity) p-inline shadow-control transition-colors duration-micro ease-standard has-[[data-slot=token-input-editor]:focus-visible]:ring-2 has-[[data-slot=token-input-editor]:focus-visible]:ring-ring data-drag-accept:border-primary data-drag-reject:border-destructive-border data-disabled:opacity-50"
+  "flex w-full min-w-0 flex-col items-stretch justify-start gap-inline rounded-surface border border-solid border-input bg-field/(--glass-opacity) p-inline text-start text-body text-foreground shadow-control transition-colors duration-micro ease-standard has-[[data-slot=token-input-editor]:focus-visible]:ring-2 has-[[data-slot=token-input-editor]:focus-visible]:ring-ring data-drag-accept:border-primary data-drag-reject:border-destructive-border data-disabled:opacity-50"
 
 const editorFrameClassName =
   "min-h-control border-0 bg-transparent px-inline shadow-none has-[[data-slot=token-input-editor]:focus-visible]:ring-0"
