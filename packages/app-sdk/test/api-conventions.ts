@@ -168,8 +168,7 @@ function paramParts(param: string) {
 const isBag = (type: string) => type.startsWith("{") || declarationTypeName.test(type.replace(/<.*$/u, "").trim())
 
 /** A rule broken by a member, as `Type.member: rule`. */
-export function violations(dist: string): string[] {
-  const { types, functions } = readDeclarations(dist)
+export function violations({ types, functions }: ReturnType<typeof readDeclarations>): string[] {
   const found = new Set<string>()
   const seen = new Set<string>()
 
