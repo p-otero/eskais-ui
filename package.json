@@ -124,9 +124,12 @@
     "shadcn": "4.23.0",
     "tailwindcss": "4.3.5",
     "typescript": "7.0.2",
-    "valibot": "1.2.0",
+    "valibot": "1.5.0",
     "vitest": "5.1.0",
     "zod": "4.6.7"
+  },
+  "overrides": {
+    "minimatch": "11.0.10"
   },
   "packageManager": "bun@1.4.4"
 }

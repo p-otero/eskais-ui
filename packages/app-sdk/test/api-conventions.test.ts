@@ -9,11 +9,12 @@ import { buildDeclarations } from "./api-doc.ts"
 
 const packageRoot = resolve(import.meta.dirname, "..")
 const dist = buildDeclarations()
+const declarations = readDeclarations(dist)
 afterAll(() => rmSync(dist, { recursive: true, force: true }))
 
 describe("the public API keeps one way per convention (docs/api.md, API conventions)", () => {
   test("the guard reads the results' members", () => {
-    const { types } = readDeclarations(dist)
+    const { types } = declarations
     const members = (name: string) => types.get(name)?.members.map((member) => member.name) ?? []
     expect(members("Resource")).toContain("check")
     expect(members("Workflow")).toContain("checkMove")
@@ -26,7 +27,7 @@ describe("the public API keeps one way per convention (docs/api.md, API conventi
   })
 
   test("checks and runs take their context as a trailing bag, checks answer Allowed; only allowlisted members don't", () => {
-    const found = violations(dist)
+    const found = violations(declarations)
     expect(found.filter((entry) => !(entry in allowedViolations))).toEqual([])
     expect(Object.keys(allowedViolations).filter((entry) => !found.includes(entry))).toEqual([])
   })
