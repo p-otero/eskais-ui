@@ -340,7 +340,7 @@ function ResourceTable<T, Id, F>({
           emptyTitle: labels.empty(other),
           range: rangeLabel(labels),
           pageOf: pageOfLabel(labels),
-          noResults: labels.empty(other),
+          noResults: labels.noResults,
           loading: labels.loading,
           refreshing: labels.controls.refreshing,
           pageSize: labels.pageSize,

@@ -33,6 +33,7 @@ export const catalogEn: Catalog = {
   createOption: "Create “{text}”",
   creatingOption: "Creating “{text}”…",
   empty: "No {other}",
+  noResults: "0 results",
   errorTitle: "Couldn't load {other}",
   notFound: "This {one} doesn't exist.",
   forbidden: "You can't see this {one}.",

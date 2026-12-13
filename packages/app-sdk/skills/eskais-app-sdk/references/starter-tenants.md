@@ -46,6 +46,8 @@ export const tenants = tenantModel(createBackendClient())
 +    tenant: tenants,
 ```
 
+Then pass `tenant: tenants` to `defineApp` in `admin/app.ts`, so `npx app-sdk check` reports a resource whose service sends none.
+
 **3. The same tenants on the server**, read as the person, so a page checks membership before anything loads:
 
 ```ts
@@ -68,9 +70,9 @@ export const serverTenants = tenantModel(serverBackend)
 // admin/providers.tsx
 "use client"
 
-import { createSession, withTenant } from "@eskais/app-sdk"
+import type { SessionPayload } from "@eskais/app-sdk"
 import { useNextRouter } from "@eskais/app-sdk/next"
-import { DataLayer, useRoutedNav } from "@eskais/app-sdk/react"
+import { DataLayer, usePermissionSession, useRoutedNav } from "@eskais/app-sdk/react"
 import { usePathname } from "next/navigation"
 import { useMemo, useState, type ReactNode } from "react"
 
@@ -84,6 +86,7 @@ import { account, type Account } from "./account"
 import { errors } from "./backend-errors"
 import { appName, locale } from "./messages"
 import { nav } from "./nav"
+import { permissions } from "./permissions"
 import { tenants } from "./tenant"
 
 function AppShell({ children }: { children: ReactNode }) {
@@ -105,12 +108,14 @@ function AppShell({ children }: { children: ReactNode }) {
   )
 }
 
-export function AppProviders({ user, children }: { user: Account; children: ReactNode }) {
+type AppProvidersProps = { payload: SessionPayload<Account, Account>; children: ReactNode }
+
+export function AppProviders({ payload, children }: AppProvidersProps) {
   const router = useNextRouter({ tenant: tenants })
   const [client] = useState(() => createDataClient())
-  const [signedIn] = useState(() => createSession({ user }))
   const tenant = tenants.fromUrl(usePathname())
-  const session = useMemo(() => withTenant(signedIn, tenant), [signedIn, tenant])
+  const inTenant = useMemo(() => ({ ...payload, tenant }), [payload, tenant])
+  const session = usePermissionSession(permissions, inTenant, locale)
   return (
     <DataLayer client={client} session={session} router={router} locale={locale} errors={errors}>
       <AppShell>{children}</AppShell>

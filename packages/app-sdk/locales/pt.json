@@ -20,6 +20,7 @@
   "createOption": "Criar «{text}»",
   "creatingOption": "A criar «{text}»…",
   "empty": "Sem {other}",
+  "noResults": "0 resultados",
   "errorTitle": "{gender, select, f {Não foi possível carregar as {other}} other {Não foi possível carregar os {other}}}",
   "notFound": "{gender, select, f {Esta {one} não existe.} other {Este {one} não existe.}}",
   "forbidden": "{gender, select, f {Não tem permissão para ver esta {one}.} other {Não tem permissão para ver este {one}.}}",

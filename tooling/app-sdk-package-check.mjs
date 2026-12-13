@@ -191,7 +191,8 @@ export const client = [useNextRouter, ScreenHydration] as const
       compilerOptions: { paths: { "@/*": ["./src/*"] } },
       include: ["src"],
     },
-    "aliased/src/app.ts": `import { defineApp, defineLocale, defineLocales, defineNav, definePermissions } from "@eskais/app-sdk"
+    "aliased/src/app.ts": `import en from "@eskais/app-sdk/locales/en.json"
+import { defineApp, defineLocale, defineLocales, defineNav, definePermissions } from "@eskais/app-sdk"
 import { invoices } from "@/resources/invoices"
 
 const Op = { read: "invoices.read" } as const
@@ -204,7 +205,7 @@ export const app = defineApp({
     uses: { list: Op.read },
     rules: { resources: { invoices: { [Op.read]: true } } },
   }),
-  i18n: defineLocales({ locales: [defineLocale("en", { messages: {} })], default: "en" }),
+  i18n: defineLocales({ locales: [defineLocale("en", { base: en })], default: "en" }),
 })
 `,
     "aliased/src/resources/invoices.tsx": `import { defineResource, memoryService } from "@eskais/app-sdk"

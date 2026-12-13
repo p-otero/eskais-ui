@@ -41,8 +41,9 @@ async function bundle(cwd: string, entry: string): Promise<string> {
     cwd,
     platform: "node",
     tsconfig: true,
-    // Spec: the app and the command share one copy of the SDK, so the language the app sets words its labels.
-    external: /^@eskais\/app-sdk(?:$|\/)/u,
+    // Spec: the app and the command share one copy of the SDK, so the language the app sets words its labels. Its
+    // catalogs are bundled: Node refuses a JSON import without an attribute, which bundlers don't ask for.
+    external: /^@eskais\/app-sdk(?!.*\.json$)(?:$|\/)/u,
     onLog: (_level, log) => {
       if (log.code === "UNRESOLVED_IMPORT" && !inPackages(log.id ?? "")) unresolved.push(log.message)
     },

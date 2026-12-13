@@ -36,7 +36,13 @@ const Operation = { read: "orders.read", manage: "orders.manage" } as const
 
 const permissions = definePermissions({
   operations: Operation,
-  uses: { list: Operation.read, get: Operation.read, create: Operation.manage, update: Operation.manage },
+  uses: {
+    list: Operation.read,
+    get: Operation.read,
+    create: Operation.manage,
+    update: Operation.manage,
+    "orders.cancel": Operation.manage,
+  },
   roles: (claims: { roles: string[] }) => claims.roles,
   rules: { roles: { admin: { [Operation.read]: true, [Operation.manage]: true } } },
 })

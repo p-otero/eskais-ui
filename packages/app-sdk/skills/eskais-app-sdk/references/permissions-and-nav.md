@@ -497,18 +497,19 @@ export const app = defineApp({
 
 `actions` adds actions of no resource (each resource's own join them). With workspaces (`references/multi-tenancy.md`), `tenant: tenants` makes every resource the tenant's, and `shared: [countries]` lists those every tenant reads alike, whose requests carry none. `endpoints` and `threads` name what else the backend serves, for the contract. `services` are a Next.js server's, by resource key.
 
-Run `npx app-sdk check` (`pnpm exec`, `bunx`) after a step that adds a resource, an action, a nav item or a language, and in CI. It imports `app.ts`, `src/app.ts`, `lib/app.ts` or `src/lib/app.ts` (`--app <module>` for another), with its JSX and path aliases, then runs `i18n check` and reads the sources. Errors fail it; `--strict` fails on warnings too.
+Run `npx app-sdk check` (`pnpm exec`, `bunx`) after a step that adds a resource, an action, a nav item or a language, and in CI. It imports `app.ts`, `src/app.ts`, `lib/app.ts`, `src/lib/app.ts`, `admin/app.ts` or `src/admin/app.ts` (`--app <module>` for another), with its JSX and path aliases, then runs `i18n check` and reads the sources. Errors fail it; `--strict` fails on warnings too.
 
-| Code                           | Fix                                                                                                                        |
-| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| `resource-without-permissions` | give `definePermissions` role rules (`rules.roles`), a `rules.resources.<key>` entry, or the resource a `can`              |
-| `action-label`                 | add `resources.<resource>.actions.<id>` (or the `msg` key the label names) to every catalog; a global action needs `label` |
-| `literal-label`                | replace the text with a catalog key                                                                                        |
-| `refusal-without-reason`       | return `refuse(reason)` or `{ allowed: false, reason: msg("…") }` instead of a bare `false`                                |
-| `nav-missing-resource`         | add the resource to `defineApp`, or give the item its own `can`                                                            |
-| `destructive-without-confirm`  | `confirm: { tone: "destructive", … }` (its button carries `data-agent-confirm`), or an `undo`                              |
-| `field-label`                  | add `resources.<key>.fields.<field>` (or a shared `fields.<field>`) to the languages it names                              |
-| `tenant-transport`             | `restService(base, { tenant })`, or list the resource in `shared`                                                          |
-| `raw-fetch`                    | read the records through a resource; a call that isn't records keeps its escape-hatch comment                              |
+| Code                           | Fix                                                                                                                         |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| `resource-without-permissions` | give `definePermissions` role rules (`rules.roles`), a `rules.resources.<key>` entry, or the resource a `can`               |
+| `action-label`                 | add `resources.<resource>.actions.<id>` (or the `msg` key the label names) to every catalog; a global action needs `label`  |
+| `action-without-permission`    | add the action's id to `definePermissions`' `uses`, or give the action a `requires`: without either, everyone is refused it |
+| `literal-label`                | replace the text with a catalog key                                                                                         |
+| `refusal-without-reason`       | return `refuse(reason)` or `{ allowed: false, reason: msg("…") }` instead of a bare `false`                                 |
+| `nav-missing-resource`         | add the resource to `defineApp`, or give the item its own `can`                                                             |
+| `destructive-without-confirm`  | `confirm: { tone: "destructive", … }` (its button carries `data-agent-confirm`), or an `undo`                               |
+| `field-label`                  | add `resources.<key>.fields.<field>` (or a shared `fields.<field>`) to the languages it names                               |
+| `tenant-transport`             | `restService(base, { tenant })`, or list the resource in `shared`                                                           |
+| `raw-fetch`                    | read the records through a resource; a call that isn't records keeps its escape-hatch comment                               |
 
 A finding the check can't see through (a `can` that calls a helper returning a refusal) is a warning: read the code before you change it. In a test, `expect(checkApp(app)).toEqual([])` checks the definitions with no I/O.

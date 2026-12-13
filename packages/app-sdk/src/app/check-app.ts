@@ -12,6 +12,7 @@ export const AppProblemCode = {
   resourceWithoutPermissions: "resource-without-permissions",
   unknownRuleResource: "unknown-rule-resource",
   actionLabel: "action-label",
+  actionWithoutPermission: "action-without-permission",
   literalLabel: "literal-label",
   refusalWithoutReason: "refusal-without-reason",
   navMissingResource: "nav-missing-resource",
@@ -238,6 +239,19 @@ function permissions(app: AnyApp, problems: AppProblem[]) {
   }
 }
 
+function actionPermissions(app: AnyApp, problems: AppProblem[]) {
+  for (const action of app.actions) {
+    if (action.options.requires !== undefined || app.permissions.operationOf(action.id) !== undefined) continue
+    problems.push({
+      severity: ProblemSeverity.warning,
+      code: AppProblemCode.actionWithoutPermission,
+      action: action.id,
+      message: `definePermissions maps no operation to ${action.id}: its sessions refuse it to everyone`,
+      suggestion: `add "${action.id}" to definePermissions' uses, or give the action requires (an operation, or false to leave it to its can)`,
+    })
+  }
+}
+
 function nav(app: AnyApp, problems: AppProblem[]) {
   for (const item of app.nav.items()) {
     const resource = item.resource
@@ -310,6 +324,7 @@ export function checkApp(app: AnyApp): AppProblem[] {
   const problems: AppProblem[] = []
   const locales = app.i18n.available()
   permissions(app, problems)
+  actionPermissions(app, problems)
   for (const action of app.actions) actionLabel(action, locales, problems)
   refusalReasons(app, problems)
   nav(app, problems)
