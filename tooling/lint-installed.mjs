@@ -26,9 +26,12 @@ const installedDirectory = {
 const registry = JSON.parse(readFileSync("registry.json", "utf8"))
 const ownFiles = registry.items.flatMap((item) => item.files ?? [])
 // Spec: shadcn writes a file's own `target` under `src/` in a project that has one, and `~/` targets at the root.
-const targetedFiles = ownFiles
-  .filter((file) => file.target !== undefined && !file.target.startsWith("~/") && /\.[jt]sx?$/.test(file.path))
+const installedInSrc = ownFiles
+  .filter((file) => file.target !== undefined && !file.target.startsWith("~/"))
   .map((file) => ({ path: file.path, installedAt: `src/${file.target}` }))
+const isLinted = (file) => /\.[jt]sx?$/.test(file.path)
+const targetedFiles = installedInSrc.filter(isLinted)
+const importedData = installedInSrc.filter((file) => !isLinted(file))
 const shippedFiles = ownFiles
   .filter((file) => file.type in installedDirectory)
   .map((file) => ({
@@ -41,7 +44,7 @@ const appSdkVersion = JSON.parse(readFileSync("packages/app-sdk/package.json", "
 const consumer = mkdtempSync(join(tmpdir(), "eskais-lint-installed-"))
 
 function installLikeShadcn() {
-  for (const file of shippedFiles) {
+  for (const file of [...shippedFiles, ...importedData]) {
     mkdirSync(dirname(join(consumer, file.installedAt)), { recursive: true })
     copyFileSync(file.path, join(consumer, file.installedAt))
   }
@@ -103,6 +106,7 @@ function strictTsconfig() {
       module: "ESNext",
       moduleResolution: "Bundler",
       jsx: "react-jsx",
+      resolveJsonModule: true,
       strict: true,
       noUncheckedIndexedAccess: true,
       skipLibCheck: true,

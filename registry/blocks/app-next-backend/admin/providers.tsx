@@ -1,8 +1,8 @@
 "use client"
 
-import { createSession } from "@eskais/app-sdk"
+import type { SessionPayload } from "@eskais/app-sdk"
 import { useNextRouter } from "@eskais/app-sdk/next"
-import { DataLayer, useRoutedNav } from "@eskais/app-sdk/react"
+import { DataLayer, usePermissionSession, useRoutedNav } from "@eskais/app-sdk/react"
 import { useState, type ReactNode } from "react"
 
 import { NavShell } from "@/components/ui/nav-shell"
@@ -14,6 +14,7 @@ import { account, type Account } from "./account"
 import { errors } from "./backend-errors"
 import { appName, locale } from "./messages"
 import { nav } from "./nav"
+import { permissions } from "./permissions"
 
 function AppShell({ children }: { children: ReactNode }) {
   const routed = useRoutedNav(nav)
@@ -29,10 +30,12 @@ function AppShell({ children }: { children: ReactNode }) {
   )
 }
 
-export function AppProviders({ user, children }: { user: Account; children: ReactNode }) {
+type AppProvidersProps = { payload: SessionPayload<Account, Account>; children: ReactNode }
+
+export function AppProviders({ payload, children }: AppProvidersProps) {
   const router = useNextRouter()
   const [client] = useState(() => createDataClient())
-  const [session] = useState(() => createSession({ user }))
+  const session = usePermissionSession(permissions, payload, locale)
   return (
     <DataLayer client={client} session={session} router={router} locale={locale} errors={errors}>
       <AppShell>{children}</AppShell>

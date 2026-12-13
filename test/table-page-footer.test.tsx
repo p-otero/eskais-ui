@@ -96,3 +96,19 @@ test("ResourceTable footer=page says the page in the data layer's language", asy
   )
   expect(await screen.findByText("Página 1 de 2")).toBeTruthy()
 })
+
+test("a resource's list with no rows says its empty sentence once, and 0 results in the status", async () => {
+  const empty = defineResource<z.infer<typeof row>>()({
+    key: "tickets",
+    label: { one: "Ticket", other: "Tickets" },
+    schema: row,
+    service: memoryService(row, { rows: [] }),
+  })
+  render(
+    <DataLayer client={createDataClient()} router={memoryRouter("/tickets")}>
+      <ResourceTable resource={empty} />
+    </DataLayer>,
+  )
+  await waitFor(() => expect(status()).toBe("0 results"))
+  expect(screen.getAllByText("No tickets")).toHaveLength(1)
+})

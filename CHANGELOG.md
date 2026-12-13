@@ -4,6 +4,24 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Breaking changes` when it has any, `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## 0.3.2 (2026-12-13)
+
+### Added
+
+- `app-next-backend`: the Next.js starter writes the app's definition (`admin/app.ts`), its permissions (`admin/permissions.ts`: everyone signed in reads and writes until you name your roles) and its words (`admin/messages/en.json`), so `npx app-sdk check` and `npx app-sdk i18n check` pass on it untouched. Its first list has a checkbox filter and a link column. A new action needs its id in `uses` in `admin/permissions.ts`; without it, everyone is refused it. A starter you already added keeps working as it is.
+- App SDK: `app-sdk check` and `app-sdk openapi` also find the app in `admin/app.ts` and `src/admin/app.ts`, where the skill puts it. `app-sdk check` warns about an action that no permission covers (`action-without-permission`), which everyone is refused.
+- `lint-rules`: `eskais/data-through-resource` reports a server component that calls a service's `list()` and draws the rows itself, instead of `resourcePage` or `navPage`. It's an error, like the rule's other cases, so `lint` can fail on a page that passed before.
+- `eskais-app-sdk-skill`: "A list as its spec draws it", one example of a table with a checkbox filter, a note beside a value, a link column, "Page 2 of 5" and its own words.
+
+### Changed
+
+- Docs: the setup prompt proposes `@ui-sdk` along with `@eskais` when a release-age policy holds an install back. The components need the UI SDK version they were built with, so an install could stop a second time.
+
+### Fixed
+
+- App SDK: `app-sdk check` and `app-sdk openapi` load an app that imports the package's own catalogs (`@eskais/app-sdk/locales/en.json`), as the docs tell every app to. They stopped with "needs an import attribute of type: json".
+- `resource-table`, `resource-list`: a list with no rows says its empty sentence once. The status under it repeated the sentence and now says "0 results" (`noResults` in App SDK's catalogs, in its five languages).
+
 ## 0.3.1 (2026-12-13)
 
 ### Changed

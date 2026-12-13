@@ -1,15 +1,16 @@
-import { createSession } from "@eskais/app-sdk"
-import { nextSession, nextSessionGuard } from "@eskais/app-sdk/next/server"
+import { nextPermissionSession, nextSessionGuard } from "@eskais/app-sdk/next/server"
 
 import { account } from "./account"
+import { locale } from "./messages"
+import { permissions } from "./permissions"
 import { resources } from "./resources"
 import { serverBackend } from "./server-backend"
 
 export const signInPath = "/sign-in"
 
-export const getSession = nextSession(async () => {
+export const { getSession, payload } = nextPermissionSession(permissions, async () => {
   const user = await account.read({ backend: serverBackend })
-  return user === null ? undefined : createSession({ user })
+  return user === null ? undefined : { user, claims: user, locale }
 })
 
 export const sessionGuard = nextSessionGuard(getSession, {

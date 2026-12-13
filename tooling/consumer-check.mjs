@@ -1659,6 +1659,9 @@ const scenarios = {
     next: true,
     items: ["theme", "app-next-backend"],
     files: [
+      "src/admin/app.ts",
+      "src/admin/messages/en.json",
+      "src/admin/permissions.ts",
       "src/admin/resources.ts",
       "src/admin/providers.tsx",
       "src/app/sign-in/page.tsx",
@@ -1946,6 +1949,7 @@ const fakeProjects = new Map(
     Array.from({ length: 30 }, (_, index) => ({
       id: index + 1,
       name: `${tenant.name} project ${String(index + 1)}`,
+      archived: index === 1,
     })),
   ]),
 )
@@ -2202,6 +2206,9 @@ async function runNextScenario(name, scenario) {
   for (const file of ["src/admin/providers.tsx", "src/admin/screen.tsx", "src/admin/sign-in-screen.tsx"]) {
     if (!readFileSync(join(app, file), "utf8").startsWith('"use client"')) throw new Error(`${file} lost "use client"`)
   }
+  // Spec: the starter passes, untouched, the two checks its skill asks for before a step is done.
+  await exec(["app-sdk", "check", "--strict"])
+  await exec(["app-sdk", "i18n", "check", "--strict"])
   await exec(["next", "build"])
   await checkNextApp(app, { tenants: false })
   addTenants(app)

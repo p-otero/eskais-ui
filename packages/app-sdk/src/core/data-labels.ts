@@ -144,6 +144,8 @@ export type DataLabels = {
   createOption: (text: string) => string
   creatingOption: (text: string) => string
   empty: (other: string) => string
+  /** The live status of a list with no rows, beside `empty`: "0 results". */
+  noResults: string
   errorTitle: (other: string) => string
   notFound: (one: string) => string
   forbidden: (one: string) => string
@@ -461,6 +463,7 @@ export const dataLabelsEn: DataLabels = {
   createOption: (text) => `Create “${text}”`,
   creatingOption: (text) => `Creating “${text}”…`,
   empty: (other) => `No ${other.toLocaleLowerCase()}`,
+  noResults: "0 results",
   errorTitle: (other) => `Couldn't load ${other.toLocaleLowerCase()}`,
   notFound: (one) => `This ${one.toLocaleLowerCase()} doesn't exist.`,
   forbidden: (one) => `You can't see this ${one.toLocaleLowerCase()}.`,
@@ -862,6 +865,7 @@ export const dataLabelsEs: DataLabels = {
   createOption: (text) => `Crear «${text}»`,
   creatingOption: (text) => `Creando «${text}»…`,
   empty: (other) => `No hay ${other.toLocaleLowerCase()}`,
+  noResults: "0 resultados",
   errorTitle: (other) => `No se han podido cargar los ${other.toLocaleLowerCase()}`,
   notFound: (one) => `Este ${one.toLocaleLowerCase()} no existe.`,
   forbidden: (one) => `No tienes permiso para ver este ${one.toLocaleLowerCase()}.`,

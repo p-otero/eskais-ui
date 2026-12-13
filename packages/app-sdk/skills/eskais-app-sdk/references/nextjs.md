@@ -20,8 +20,11 @@ Against a backend you don't write, one command writes every file below: `npx sha
 | The resource and its service             | `admin/resources.ts`           | both    | the schema, columns and fields; `services(origin, headers)` builds the browser's and the server's service   |
 | The services as the person               | `admin/server-services.ts`     | server  | the same services against `BACKEND_URL`, with the request's cookie                                          |
 | The page                                 | `app/(app)/[...path]/page.tsx` | server  | `navPage(nav, { services, session, signIn })`: guards, fetches the screen's first query, hydrates it        |
-| The session                              | `admin/session.ts`             | server  | `nextSession` over `backendSession`'s `read`, and `nextSessionGuard` for the sign-in page                   |
+| The session                              | `admin/session.ts`             | server  | `nextPermissionSession` over `backendSession`'s `read`, and `nextSessionGuard` for the sign-in page         |
 | The providers: `DataLayer` and the shell | `admin/providers.tsx`          | browser | `DataLayer` (client, session, `useNextRouter`, locale, errors) and `NavShell`, rendered by the layout below |
+| Who may do what                          | `admin/permissions.ts`         | both    | `definePermissions`: everyone signed in reads and writes until you name roles; a new action joins `uses`    |
+| The words                                | `admin/messages/en.json`       | both    | the resources' and fields' names; `admin/messages.ts` builds the locale from them                           |
+| The app's definitions                    | `admin/app.ts`                 | both    | `defineApp`, what `npx app-sdk check` checks                                                                |
 | The layout                               | `app/(app)/layout.tsx`         | server  | reads the session and renders the providers around the page; signed out, the bare page, which redirects     |
 | The screen                               | `admin/screen.tsx`             | browser | `NavScreen`: the list, record and form blocks, hydrated from the server's first query                       |
 | Sign-in                                  | `app/sign-in/page.tsx`         | server  | `signInPage` and `NavSignIn`                                                                                |
@@ -342,7 +345,7 @@ export function DashboardScreen({ period }: { period: string }) {
 
 The whole app against a backend you don't write (Spring, Rails, Express, someone else's API) that keeps the session behind an httpOnly cookie: `POST /api/session { email }` signs in, `GET /api/session` answers `{ user }` or 401, `DELETE /api/session` signs out. The person signs in, opens `/projects`, a project's page and its edit form. This is all the code it takes; it replaces a hand-written cookie-forwarding fetch, session read, sign-in form, guard, error parser and URL-state code.
 
-`npx shadcn@latest add @eskais/app-next-backend` writes steps 1 to 6 as files (with `backendProxy` for step 1, so the address is read at run time, and `nextSession` without permissions); this section explains what it wrote, and step 7 is the edit that's left. It keeps the shape above with three changes: `admin/backend-session.ts` takes the place of `admin/session.ts` (the layout imports `payload` from it), the resources' services call the backend through the app's origin instead of route handlers of yours, and the server calls the backend as the person.
+`npx shadcn@latest add @eskais/app-next-backend` writes steps 1 to 6 as files (with `backendProxy` for step 1, so the address is read at run time); this section explains what it wrote, and step 7 is the edit that's left. It keeps the shape above with three changes: `admin/backend-session.ts` takes the place of `admin/session.ts` (the layout imports `payload` from it), the resources' services call the backend through the app's origin instead of route handlers of yours, and the server calls the backend as the person.
 
 **1. Proxy `/api/*` on the app's origin**, so the browser calls its own origin and the cookie stays first-party:
 
@@ -393,7 +396,7 @@ export const { requireSession, signInPage } = nextSessionGuard(getSession, {
 })
 ```
 
-Without `definePermissions`: `nextSession(async () => { const user = await account.read({ backend: serverBackend }); return user === null ? undefined : createSession({ user }) })`. That is what `app-next-backend` writes in `admin/session.ts`.
+Without `definePermissions`: `nextSession(async () => { const user = await account.read({ backend: serverBackend }); return user === null ? undefined : createSession({ user }) })`. `app-next-backend` writes the version with permissions: `admin/permissions.ts` lets everyone signed in read and write until you name your roles.
 
 **3. The resource, with the backend's contract declared once.** The contract says how it pages and sorts, what its errors look like and how it checks versions; each is an option, never code of yours (see "A real backend" in `SKILL.md`). One function builds the service for both sides: the browser calls `/api/projects` on its own origin, the server calls the backend with the person's cookie.
 

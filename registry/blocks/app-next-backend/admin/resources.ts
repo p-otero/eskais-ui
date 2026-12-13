@@ -1,9 +1,10 @@
-import { defineQueryCodec, defineResource, ErrorFormat, QueryPreset, restService } from "@eskais/app-sdk"
+import { defineQueryCodec, defineResource, ErrorFormat, FilterKind, QueryPreset, restService } from "@eskais/app-sdk"
 import { z } from "zod"
 
 export const project = z.object({
   id: z.number(),
   name: z.string().min(1).max(120),
+  archived: z.boolean().default(false),
 })
 export type Project = z.infer<typeof project>
 
@@ -24,12 +25,12 @@ const browserServices = services()
 
 export const projects = defineResource<Project>()({
   key: "projects",
-  label: { one: "Project", other: "Projects" },
   schema: project,
   service: browserServices.projects,
   title: (row) => row.name,
-  columns: [{ key: "name", sortable: true }],
-  fields: [{ key: "name" }],
+  columns: [{ key: "name", sortable: true, link: true }, { key: "archived" }],
+  fields: [{ key: "name" }, { key: "archived" }],
+  filters: [{ key: "archived", as: FilterKind.checkbox }],
 })
 
 export const resources = [projects] as const

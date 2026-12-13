@@ -1,0 +1,11 @@
+{
+  "resources": {
+    "projects": {
+      "one": "Project",
+      "other": "Projects",
+      "fields": {
+        "archived": "Archived"
+      }
+    }
+  }
+}

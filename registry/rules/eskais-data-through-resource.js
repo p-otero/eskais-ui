@@ -87,6 +87,44 @@ function insideFunctionNamed(node, name) {
   return false
 }
 
+function hasProperty(node, name) {
+  return (
+    node?.type === "ObjectExpression" &&
+    node.properties.some(
+      (property) =>
+        property.type === "Property" &&
+        !property.computed &&
+        property.key.type === "Identifier" &&
+        property.key.name === name,
+    )
+  )
+}
+
+function isServiceList(node) {
+  return (
+    node.callee.type === "MemberExpression" &&
+    calleeName(node.callee) === "list" &&
+    (hasProperty(node.arguments[0], "position") || hasProperty(node.arguments[1], "signal"))
+  )
+}
+
+function insideServerComponent(node) {
+  for (let parent = node.parent; parent; parent = parent.parent) {
+    if (parent.async !== true || parent.body === undefined) continue
+    if (someNode(parent.body, (child) => child.type === "JSXElement" || child.type === "JSXFragment")) return true
+  }
+  return false
+}
+
+function isClientModule(program) {
+  return program.body.some(
+    (statement) =>
+      statement.type === "ExpressionStatement" &&
+      statement.expression.type === "Literal" &&
+      statement.expression.value === "use client",
+  )
+}
+
 function importsAppSdkDefinitions(program) {
   return program.body.some(
     (statement) =>
@@ -153,6 +191,7 @@ const dataThroughResource = {
     ],
     messages: {
       apiFetch: `fetch("{{path}}") by hand. Read these records through an App SDK resource: \`defineResource<T>()({ key: "{{key}}", schema, service: restService("/api/{{key}}") })\` (\`springService\` for Spring), rendered with \`ResourcePage\`, \`ResourceTable\` or \`useResourceList\`; on the server, \`resourcePage\` or \`navPage\` fetch the first page as the person, and \`createBackend\` serves any other server call. See the eskais-app-sdk skill, references/data-and-services.md, "Moving fetch + useState onto a resource". ${escapeHatch}`,
+      serviceList: `A server component that calls a service's \`list()\` and draws the rows itself: no paging, sorting or filters in the URL, refreshes or forms unless you write them. Export \`resourcePage(resource, { render, session, signIn, services })\` (or \`navPage\`) from \`@eskais/app-sdk/next/server\` and render \`ResourceTable\` or \`ResourcePage\`: the first page still arrives as HTML, read as the person. Custom cells, a checkbox filter and the empty text are options: see the eskais-app-sdk skill, references/data-and-services.md, "A list as its spec draws it". A page that isn't a list of records keeps the call with \`// oxlint-disable-next-line eskais/data-through-resource -- <why>\` on the line before.`,
       queryClient:
         "A QueryClient of its own splits the cache from the resources and blocks. Pass `DataLayer client={createDataClient()}` (from server-data) once above the app, and read through resources (`useResourceList`, `useResource`) or `useServerQuery`.",
       effectFetch: `Records loaded with useEffect + fetch + useState. Declare an App SDK resource (\`defineResource\` with \`restService\` or \`springService\`) and read it with \`useResourceList\`, \`useResource\` or a block (\`ResourceTable\`, \`ResourcePage\`): they bring the cache, aborts, the session scope and refreshes. See the eskais-app-sdk skill, references/data-and-services.md, "Moving fetch + useState onto a resource". ${escapeHatch}`,
@@ -167,6 +206,7 @@ const dataThroughResource = {
     const constants = new Map()
     const setters = new Set()
     let definitions = false
+    let client = false
 
     function fetchedApiPath(argument) {
       if (argument?.type === "Identifier") return constants.get(argument.name)
@@ -176,6 +216,7 @@ const dataThroughResource = {
     return {
       Program(node) {
         definitions = importsAppSdkDefinitions(node)
+        client = isClientModule(node)
       },
       VariableDeclarator(node) {
         if (node.id.type === "Identifier") {
@@ -203,6 +244,10 @@ const dataThroughResource = {
               messageId: "apiFetch",
               data: { path, key: resourceKeyOf(path) },
             })
+          return
+        }
+        if (!client && isServiceList(node) && insideServerComponent(node)) {
+          context.report({ node, messageId: "serviceList" })
           return
         }
         if (!EFFECTS.has(calleeName(node.callee) ?? "")) return

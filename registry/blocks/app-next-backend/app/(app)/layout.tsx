@@ -1,10 +1,10 @@
 import type { ReactNode } from "react"
 
 import { AppProviders } from "../../admin/providers"
-import { getSession } from "../../admin/session"
+import { payload } from "../../admin/session"
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
-  const session = await getSession()
-  if (session?.user == null) return children
-  return <AppProviders user={session.user}>{children}</AppProviders>
+  const session = await payload()
+  if (session === null) return children
+  return <AppProviders payload={session}>{children}</AppProviders>
 }

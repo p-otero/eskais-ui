@@ -24,6 +24,7 @@ const publicEntries: Record<string, string[]> = {
   conversation: ["conversation-composer.tsx", "conversation-activity.tsx", "conversation-separator.tsx"],
   "relative-time": ["time-left.tsx"],
   "nav-notifications": ["nav-notifications-page.tsx"],
+  "app-next-backend": ["app.ts"],
 }
 
 function moduleOf(path: string) {

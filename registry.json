@@ -13300,7 +13300,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.1",
+        "@eskais/app-sdk@0.10.2",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13370,7 +13370,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.1",
+        "@eskais/app-sdk@0.10.2",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13395,7 +13395,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.1",
+        "@eskais/app-sdk@0.10.2",
         "react-hook-form@7.91.0",
         "lucide-react",
         "@tanstack/react-query@5.107.1"
@@ -13433,7 +13433,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.1",
+        "@eskais/app-sdk@0.10.2",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13460,7 +13460,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.1",
+        "@eskais/app-sdk@0.10.2",
         "@tanstack/react-query@5.107.1",
         "@standard-schema/spec@1.1.0",
         "react-hook-form@7.91.0",
@@ -13552,7 +13552,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.1",
+        "@eskais/app-sdk@0.10.2",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13578,7 +13578,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.1",
+        "@eskais/app-sdk@0.10.2",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13616,7 +13616,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.1",
+        "@eskais/app-sdk@0.10.2",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13655,7 +13655,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.1",
+        "@eskais/app-sdk@0.10.2",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13691,7 +13691,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.1",
+        "@eskais/app-sdk@0.10.2",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13716,7 +13716,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.1",
+        "@eskais/app-sdk@0.10.2",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13754,7 +13754,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.1",
+        "@eskais/app-sdk@0.10.2",
         "@standard-schema/spec@1.1.0",
         "@tanstack/react-query@5.107.1"
       ],
@@ -13791,7 +13791,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.1",
+        "@eskais/app-sdk@0.10.2",
         "@tanstack/react-query@5.107.1",
         "@standard-schema/spec@1.1.0"
       ],
@@ -13845,7 +13845,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.1",
+        "@eskais/app-sdk@0.10.2",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13876,7 +13876,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.1",
+        "@eskais/app-sdk@0.10.2",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13907,7 +13907,7 @@
       "docs": "`<ResourceStatus workflow={orderWorkflow} row={order} />` draws the state and one `ResourceActionButton` per transition leaving it (`transitions=\"menu\"` lists them in one menu, `\"none\"` shows the pill alone). A transition with `input` opens a dialog for it, one with a destructive `confirm` needs a person's approval for agents, and one the session refuses is off with the reason. Put the workflow's `all()` in the resource's `actions` so agents also get `move({ to })`. `<ValueBadge values={ticketStatus} value={row.status} />` shows any `defineValues` value with its label and tone.",
       "dependencies": [
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.1",
+        "@eskais/app-sdk@0.10.2",
         "@tanstack/react-query@5.107.1",
         "lucide-react"
       ],
@@ -13935,7 +13935,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.1",
+        "@eskais/app-sdk@0.10.2",
         "@tanstack/react-query@5.107.1",
         "@standard-schema/spec@1.1.0",
         "lucide-react"
@@ -14020,7 +14020,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.1",
+        "@eskais/app-sdk@0.10.2",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -14046,7 +14046,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.1",
+        "@eskais/app-sdk@0.10.2",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -14084,7 +14084,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.1",
+        "@eskais/app-sdk@0.10.2",
         "@tanstack/react-query@5.107.1",
         "recharts@3.10.1"
       ],
@@ -14117,7 +14117,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.1",
+        "@eskais/app-sdk@0.10.2",
         "@tanstack/react-query@5.107.1",
         "lucide-react"
       ],
@@ -14165,7 +14165,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.1",
+        "@eskais/app-sdk@0.10.2",
         "@tanstack/react-query@5.107.1",
         "lucide-react"
       ],
@@ -14211,7 +14211,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.1",
+        "@eskais/app-sdk@0.10.2",
         "lucide-react",
         "@tanstack/react-query@5.107.1"
       ],
@@ -14252,7 +14252,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.1",
+        "@eskais/app-sdk@0.10.2",
         "@tanstack/react-query@5.107.1",
         "lucide-react"
       ],
@@ -14286,7 +14286,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.1",
+        "@eskais/app-sdk@0.10.2",
         "@tanstack/react-query@5.107.1",
         "@tanstack/react-router@1.170.46"
       ],
@@ -14315,7 +14315,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.1",
+        "@eskais/app-sdk@0.10.2",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -14353,7 +14353,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.1",
+        "@eskais/app-sdk@0.10.2",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -14380,7 +14380,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.1",
+        "@eskais/app-sdk@0.10.2",
         "lucide-react",
         "@tanstack/react-query@5.107.1"
       ],
@@ -14415,7 +14415,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.1",
+        "@eskais/app-sdk@0.10.2",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -14440,7 +14440,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.1",
+        "@eskais/app-sdk@0.10.2",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -14467,7 +14467,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.1",
+        "@eskais/app-sdk@0.10.2",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -14512,7 +14512,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.1",
+        "@eskais/app-sdk@0.10.2",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -14555,7 +14555,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.1",
+        "@eskais/app-sdk@0.10.2",
         "@tanstack/react-query@5.107.1",
         "lucide-react"
       ],
@@ -14609,7 +14609,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.1",
+        "@eskais/app-sdk@0.10.2",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -14638,7 +14638,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.1",
+        "@eskais/app-sdk@0.10.2",
         "@tanstack/react-query@5.107.1",
         "lucide-react"
       ],
@@ -14671,7 +14671,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.1",
+        "@eskais/app-sdk@0.10.2",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -14702,7 +14702,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.1",
+        "@eskais/app-sdk@0.10.2",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -14725,7 +14725,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.1",
+        "@eskais/app-sdk@0.10.2",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -14745,9 +14745,9 @@
       "type": "registry:block",
       "title": "App on Next.js over a Backend",
       "description": "The whole App SDK wiring of a Next.js App Router app against a backend you don't write, in one step: sign-in against the backend's cookie session, the shell with its sidebar and palette, the first list with its record and form pages fetched on the server as the person, and the same-origin /api proxy. You then edit one resource file, admin/resources.ts.",
-      "docs": "`npx shadcn@latest add @eskais/app-next-backend` writes 15 files under `src/` (or the project root without one): `admin/` (the resource, session, server backend, nav, providers, screens) and `app/` (`sign-in/page.tsx`, the `(app)` layout, the `[...path]` catch-all page and the `api/[...path]` proxy). Set `BACKEND_URL` (`http://localhost:4010` by default), then edit `admin/resources.ts`: rename `projects` to your first resource, its schema to the backend's record and `/api/projects` to its path; `springService` and `ErrorFormat.spring` for Spring. The session reads `GET /api/session` (`{ user }` or 401), signs in with `POST` and out with `DELETE`; change `account.ts` for another shape. `/` stays your `app/page.tsx`; signing in goes to the first resource's list. Every list renders on the server as the person and hydrates. Each further resource is one `defineResource` in `admin/resources.ts` and its service in `services()`. The eskais-app-sdk skill's `references/nextjs.md` explains each file. The app has no tenants; the skill's `references/starter-tenants.md` adds them when a person works in several workspaces.",
+      "docs": "`npx shadcn@latest add @eskais/app-next-backend` writes 18 files under `src/` (or the project root without one): `admin/` (the resource and its words, permissions, session, server backend, nav, providers, screens and the `defineApp` that `npx app-sdk check` checks) and `app/` (`sign-in/page.tsx`, the `(app)` layout, the `[...path]` catch-all page and the `api/[...path]` proxy). Set `BACKEND_URL` (`http://localhost:4010` by default), then edit `admin/resources.ts`: rename `projects` to your first resource, its schema to the backend's record and `/api/projects` to its path; `springService` and `ErrorFormat.spring` for Spring. Its words are in `admin/messages/en.json`, and `admin/permissions.ts` lets everyone signed in read and write until you give it your roles. The session reads `GET /api/session` (`{ user }` or 401), signs in with `POST` and out with `DELETE`; change `account.ts` for another shape. `/` stays your `app/page.tsx`; signing in goes to the first resource's list. Every list renders on the server as the person and hydrates. Each further resource is one `defineResource` in `admin/resources.ts` and its service in `services()`. The eskais-app-sdk skill's `references/nextjs.md` explains each file. The app has no tenants; the skill's `references/starter-tenants.md` adds them when a person works in several workspaces.",
       "dependencies": [
-        "@eskais/app-sdk@0.10.1",
+        "@eskais/app-sdk@0.10.2",
         "@tanstack/react-query@5.107.1",
         "zod@4.6.7"
       ],
@@ -14795,6 +14795,21 @@
           "path": "registry/blocks/app-next-backend/admin/messages.ts",
           "type": "registry:file",
           "target": "admin/messages.ts"
+        },
+        {
+          "path": "registry/blocks/app-next-backend/admin/messages/en.json",
+          "type": "registry:file",
+          "target": "admin/messages/en.json"
+        },
+        {
+          "path": "registry/blocks/app-next-backend/admin/permissions.ts",
+          "type": "registry:file",
+          "target": "admin/permissions.ts"
+        },
+        {
+          "path": "registry/blocks/app-next-backend/admin/app.ts",
+          "type": "registry:file",
+          "target": "admin/app.ts"
         },
         {
           "path": "registry/blocks/app-next-backend/admin/backend-errors.ts",

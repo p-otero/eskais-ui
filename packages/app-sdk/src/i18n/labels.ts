@@ -185,6 +185,7 @@ function build(given: Locale, gender: string, resource: string | undefined): Dat
     createOption: (text) => t("createOption", { text, gender }),
     creatingOption: (text) => t("creatingOption", { text, gender }),
     empty: (name) => t("empty", other(name)),
+    noResults: t("noResults"),
     errorTitle: (name) => t("errorTitle", other(name)),
     notFound: (name) => t("notFound", one(name)),
     forbidden: (name) => t("forbidden", one(name)),

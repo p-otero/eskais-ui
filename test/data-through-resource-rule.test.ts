@@ -29,7 +29,9 @@ const flagged = (source: string, file = "src/fixture.tsx", beside: Record<string
           ? "query-client"
           : message.startsWith("Records loaded")
             ? "effect"
-            : message,
+            : message.startsWith("A server component")
+              ? "service-list"
+              : message,
     ])
 }
 
@@ -150,6 +152,55 @@ export default async function Page() {
 const flagsNextEntry = flagged(sdkPage, "src/app/orders/page.tsx")
 test("still flags a page that only imports App SDK's Next.js helpers", () => {
   expect(flagsNextEntry()).toEqual([[3, "fetch"]])
+})
+
+const listPage = `import { SortDirection } from "@eskais/app-sdk"
+import { productService } from "@/admin/products"
+export default async function ProductsPage({ searchParams }) {
+  const params = await searchParams
+  const service = productService(process.env.BACKEND_URL)
+  let result
+  try {
+    result = await service.list({ filter: {}, sort: [], size: 20, position: { page: Number(params.page ?? 1) } }, { signal: new AbortController().signal })
+  } catch {
+    return <p>Unable to load products.</p>
+  }
+  return <table><tbody>{result.items.map((product) => <tr key={product.id}><td>{product.name}</td></tr>)}</tbody></table>
+}
+`
+const flagsListPage = flagged(listPage, "src/app/products/page.tsx")
+test("flags a server page that calls a service's list and draws its own table", () => {
+  expect(flagsListPage()).toEqual([[8, "service-list"]])
+})
+
+const otherLists = [
+  flagged(
+    `"use client"
+export const isFree = async (email) => {
+  const found = await customers.service.list({ filter: { email }, sort: [], size: 1, position: { page: 1 } }, { signal })
+  return found.items.length === 0 ? null : <p>Taken</p>
+}
+`,
+    "src/admin/new-customer.tsx",
+  ),
+  flagged(
+    `export async function GET(request) {
+  return Response.json(await orders.list({ filter: {}, sort: [], size: 50, position: { page: 1 } }, { signal: request.signal }))
+}
+`,
+    "src/app/api/orders/route.ts",
+  ),
+  flagged(
+    `export default async function Page() {
+  const invoices = await billing.invoices.list({ limit: 3 })
+  return <p>{invoices.data.length}</p>
+}
+`,
+    "src/app/billing/page.tsx",
+  ),
+] as const
+test("leaves a client check, a route handler and another library's list alone", () => {
+  for (const diagnostics of otherLists) expect(diagnostics()).toEqual([])
 })
 
 const escapeHatch = `export async function signInWithProvider() {

@@ -139,7 +139,7 @@ function ResourceList<T, Id, F>({
           errorTitle: labels.errorTitle(other),
           retry: labels.retry,
           emptyTitle: labels.empty(other),
-          noResults: labels.empty(other),
+          noResults: labels.noResults,
           loading: labels.loading,
           refreshing: labels.controls.refreshing,
           range: rangeLabel(labels),

@@ -962,6 +962,8 @@ type DataLabels = {
   createOption: (text: string) => string
   creatingOption: (text: string) => string
   empty: (other: string) => string
+  /** The live status of a list with no rows, beside `empty`: "0 results". */
+  noResults: string
   errorTitle: (other: string) => string
   notFound: (one: string) => string
   forbidden: (one: string) => string
@@ -17031,6 +17033,7 @@ declare const AppProblemCode: {
   readonly resourceWithoutPermissions: "resource-without-permissions"
   readonly unknownRuleResource: "unknown-rule-resource"
   readonly actionLabel: "action-label"
+  readonly actionWithoutPermission: "action-without-permission"
   readonly literalLabel: "literal-label"
   readonly refusalWithoutReason: "refusal-without-reason"
   readonly navMissingResource: "nav-missing-resource"
@@ -17119,13 +17122,14 @@ declare function isApp(value: unknown): value is AnyApp
 
 ### 18.5 Checking the app: `app-sdk check`
 
-`npx app-sdk check` checks an app built on App SDK, offline and deterministically, for CI. It imports the module that exports `defineApp(…)`: `--app <module>`, or the first of `app.ts`, `src/app.ts`, `lib/app.ts` and `src/lib/app.ts`; its `app` export (`--export <name>` for another), its default one or the first app it exports. The module is bundled before it's imported, as your app's bundler would do it: TypeScript, JSX, JSON, extensionless imports and the `paths` of `tsconfig.json` work, and packages are read from `node_modules`. Nothing is written to the project. Then it runs every check of `app-sdk i18n check`, and reads the sources (`--src`, the project by default, without tests). Errors exit with 1, and warnings too with `--strict`:
+`npx app-sdk check` checks an app built on App SDK, offline and deterministically, for CI. It imports the module that exports `defineApp(…)`: `--app <module>`, or the first of `app.ts`, `src/app.ts`, `lib/app.ts`, `src/lib/app.ts`, `admin/app.ts` and `src/admin/app.ts`; its `app` export (`--export <name>` for another), its default one or the first app it exports. The module is bundled before it's imported, as your app's bundler would do it: TypeScript, JSX, JSON, extensionless imports and the `paths` of `tsconfig.json` work, and packages are read from `node_modules`. Nothing is written to the project. Then it runs every check of `app-sdk i18n check`, and reads the sources (`--src`, the project by default, without tests). Errors exit with 1, and warnings too with `--strict`:
 
 | Code                           | Severity      | Means                                                                                                                                                          |
 | ------------------------------ | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `resource-without-permissions` | error         | nothing decides who may use the resource: `permissions` has no `rules.roles`, `otherwise` or `grants`, no `rules.resources.<key>`, and the resource no `can`   |
 | `unknown-rule-resource`        | warning       | `rules.resources` names a key no resource has                                                                                                                  |
 | `action-label`                 | error         | an action's label key (`label: msg(…)`, or `resources.<resource>.actions.<id>`) some language lacks, or an action with neither: it shows its id                |
+| `action-without-permission`    | warning       | an action no operation covers: its id is in no `uses` and it has no `requires`, so `permissions.session` refuses it to everyone                                |
 | `literal-label`                | warning       | an action's label, or a field's in an app with several languages, written as text, the same in every language                                                  |
 | `refusal-without-reason`       | warning       | a resource's or an action's `can` whose source never names a reason (`refuse(…)`, `{ allowed: false, reason }`, `msg(…)`): its `false` refuses generically     |
 | `nav-missing-resource`         | error         | a nav item for a resource `resources` lacks, or one that asks for a `ResourceAction` at a path no resource has                                                 |

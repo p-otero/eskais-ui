@@ -20,6 +20,7 @@
   "createOption": "„{text}“ anlegen",
   "creatingOption": "„{text}“ wird angelegt…",
   "empty": "Keine {Other}",
+  "noResults": "0 Ergebnisse",
   "errorTitle": "{Other} konnten nicht geladen werden",
   "notFound": "{gender, select, f {Diese {One} existiert nicht.} n {Dieses {One} existiert nicht.} other {Dieser {One} existiert nicht.}}",
   "forbidden": "{gender, select, f {Sie dürfen diese {One} nicht sehen.} n {Sie dürfen dieses {One} nicht sehen.} other {Sie dürfen diesen {One} nicht sehen.}}",

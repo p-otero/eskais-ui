@@ -71,6 +71,19 @@ describe("the module app-sdk check and openapi load", () => {
     expect(readdirSync(join(root, "node_modules"))).toEqual(["react"])
   })
 
+  test("may import the package's own catalogs, as every app with a locale does", async () => {
+    const root = project({
+      "app.ts": `import en from "@eskais/app-sdk/locales/en.json"\nexport const saves = en.save`,
+      "node_modules/@eskais/app-sdk/package.json": JSON.stringify({
+        name: "@eskais/app-sdk",
+        type: "module",
+        exports: { "./locales/en.json": "./locales/en.json" },
+      }),
+      "node_modules/@eskais/app-sdk/locales/en.json": JSON.stringify({ save: "Save" }),
+    })
+    expect(await loadModule(root, join(root, "app.ts"))).toMatchObject({ saves: "Save" })
+  })
+
   test("an import that isn't there fails naming it, and so does a module that throws", async () => {
     const root = project({
       "gone.ts": `import { orders } from "@/gone"\nexport const app = orders`,

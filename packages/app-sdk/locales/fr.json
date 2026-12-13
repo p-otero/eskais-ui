@@ -20,6 +20,7 @@
   "createOption": "Créer « {text} »",
   "creatingOption": "Création de « {text} »…",
   "empty": "Aucun élément : {other}",
+  "noResults": "0 résultat",
   "errorTitle": "Impossible de charger les {other}",
   "notFound": "{gender, select, f {Cette {one} n'existe pas.} other {Ce {one} n'existe pas.}}",
   "forbidden": "{gender, select, f {Vous ne pouvez pas voir cette {one}.} other {Vous ne pouvez pas voir ce {one}.}}",

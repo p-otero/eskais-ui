@@ -135,6 +135,91 @@ export default page.Page
 
 `eskais/data-through-resource` (the `lint-rules` item) reports each of these shapes as an error in a project with App SDK, and `eskais-mockup inspect` warns about them.
 
+## A list as its spec draws it
+
+A spec that names its own columns, filters and words is still a `ResourcePage` or a `ResourceTable`: each of those is an option. Never draw a `<table>` with your own sort buttons, checkbox and pager because the default looks different.
+
+```tsx
+// admin/devices.tsx
+import { ColumnKind, defineQueryCodec, defineResource, FilterKind, flagParam, msg, restService } from "@eskais/app-sdk"
+import { z } from "zod"
+
+const device = z.object({
+  id: z.number(),
+  name: z.string(),
+  room: z.string().nullable(),
+  battery: z.number(),
+  price: z.number(),
+  offline: z.boolean(),
+})
+type Device = z.infer<typeof device>
+type DeviceFilter = { offline?: boolean }
+
+export const devicesUrl = defineQueryCodec<DeviceFilter>({ params: { offline: flagParam() } })
+
+export const devices = defineResource<Device>()({
+  key: "devices",
+  schema: device,
+  service: restService<Device, number, DeviceFilter>("/api/devices"),
+  title: (row) => row.name,
+  columns: [
+    { key: "name", sortable: true, link: true },
+    { key: "room" },
+    { key: "battery", sortable: true, cell: (row) => `${String(row.battery)}%${row.battery < 20 ? " · Low" : ""}` },
+    { key: "price", as: ColumnKind.currency, currency: "EUR" },
+  ],
+  filters: [{ key: "offline", as: FilterKind.checkbox, label: msg("devices.offlineOnly") }],
+})
+```
+
+```tsx
+// admin/devices-screen.tsx
+"use client"
+
+import { defineView } from "@eskais/app-sdk"
+import { useLocalized, useText } from "@eskais/app-sdk/react"
+
+import { PageHeader } from "@/components/ui/page-header"
+import { ResourceTable } from "@/components/ui/resource-table"
+import { ServerDataTableFilterUi, ServerDataTableFooter } from "@/components/ui/server-data-table"
+
+import { devices, devicesUrl } from "./devices"
+
+const view = defineView(devices, { codec: devicesUrl, size: 20 })
+
+export function DevicesScreen() {
+  const t = useText()
+  const resource = useLocalized(devices)
+  return (
+    <div className="flex flex-col gap-group">
+      <PageHeader title={resource.label(2)} actions={<a href="/devices/new">{t("devices.add")}</a>} />
+      <ResourceTable
+        resource={devices}
+        view={view}
+        toolbar={false}
+        filterUi={ServerDataTableFilterUi.bar}
+        footer={ServerDataTableFooter.page}
+        labels={{ emptyTitle: t("devices.noMatches"), searchPlaceholder: () => t("devices.search") }}
+      />
+    </div>
+  )
+}
+```
+
+| The spec asks for                                     | Option                                                                                            |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| a checkbox, "Offline only", `?offline=1`              | `filters: [{ key: "offline", as: FilterKind.checkbox }]` and `flagParam()` in the URL's codec     |
+| a note beside a value ("12% · Low"), or an element    | the column's `cell: (row) => …`: text or JSX                                                      |
+| the name as a link, a currency, a status pill         | `link: true`, `as: ColumnKind.currency`, `as: ColumnKind.status`                                  |
+| a column's heading                                    | `resources.devices.fields.battery` in the catalog                                                 |
+| filters always visible above the table, "Page 2 of 5" | `filterUi={ServerDataTableFilterUi.bar}`, `footer={ServerDataTableFooter.page}`                   |
+| no bar of views, columns and export                   | `toolbar={false}`                                                                                 |
+| its own sentence when nothing matches                 | `labels={{ emptyTitle }}`; the status under the table says "0 results" (`labels={{ noResults }}`) |
+| other links or buttons in the header                  | `ResourcePage headerActions`, or your own `PageHeader` over `ResourceTable`                       |
+| a screen of its own inside the Next.js starter        | `<NavScreen nav={nav} lists={{ devices: <DevicesScreen /> }} />` in `admin/screen.tsx`            |
+
+"Lists: options, nested resources, links and filters" and "Matching a backend's URL grammar" below have the rest. Draw your own markup over `useResourceList` only for something that isn't a table of records: a map, a feed, cards in a dashboard.
+
 ## Schemas and enums
 
 Enums are `as const` objects, never bare string unions, so code compares with `OrderStatus.paid`.

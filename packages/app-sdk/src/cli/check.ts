@@ -14,13 +14,13 @@ import { counted } from "./words.ts"
 export const checkUsage = `app-sdk check [--app <module>] [--export <name>] [--src <dir>]… [--messages <dir>]… [--default <code>] [--strict] [--json]
 
 Checks an app built on App SDK, offline: it loads, with its path aliases and JSX, the module that exports defineApp(…) (--app; by default the first
-of app.ts, src/app.ts, lib/app.ts, src/lib/app.ts; its \`app\` export, its default one or the first app it exports) and
+of app.ts, src/app.ts, lib/app.ts, src/lib/app.ts, admin/app.ts, src/admin/app.ts; its \`app\` export, its default one or the first app it exports) and
 reports resources nothing permits, action labels some language lacks, refusals without a reason, nav items for missing
 resources, destructive actions without a confirmation, field labels some language lacks, tenant resources whose
 service sends no tenant; then every problem of i18n check, and fetch("/api…") by hand in the sources (--src, the
 project by default). Exits 1 on an error, or on a warning with --strict.`
 
-const candidates = ["app.ts", "src/app.ts", "lib/app.ts", "src/lib/app.ts"]
+const candidates = ["", "src/", "lib/", "src/lib/", "admin/", "src/admin/"].map((folder) => `${folder}app.ts`)
 
 export type CheckProblem = AppProblem | Problem
 
@@ -60,7 +60,7 @@ export async function loadApp(cwd: string, given: string | undefined, name: stri
   const path = given === undefined ? candidates.map((file) => resolve(cwd, file)).find(existsSync) : resolve(cwd, given)
   if (path === undefined)
     return failure(
-      "no app module: none of app.ts, src/app.ts, lib/app.ts or src/lib/app.ts exists",
+      `no app module: none of ${candidates.join(", ")} exists`,
       "export const app = defineApp({ resources, nav, permissions, i18n }) from one of them, or pass --app <module>",
     )
   const file = relative(cwd, path).replaceAll("\\", "/")

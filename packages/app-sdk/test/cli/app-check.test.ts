@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
@@ -34,10 +34,13 @@ describe("app-sdk check", () => {
 
   test("reports the definitions, then the catalogs, then each hand fetch of the API", async () => {
     const { code, ok, errors, warnings, codes, problems } = await report(join(fixtures, "broken"))
-    expect({ code, ok, errors, warnings }).toEqual({ code: 1, ok: false, errors: 12, warnings: 3 })
+    expect({ code, ok, errors, warnings }).toEqual({ code: 1, ok: false, errors: 12, warnings: 6 })
     expect(codes).toEqual([
       AppProblemCode.resourceWithoutPermissions,
       AppProblemCode.unknownRuleResource,
+      AppProblemCode.actionWithoutPermission,
+      AppProblemCode.actionWithoutPermission,
+      AppProblemCode.actionWithoutPermission,
       AppProblemCode.actionLabel,
       AppProblemCode.actionLabel,
       AppProblemCode.literalLabel,
@@ -60,7 +63,7 @@ describe("app-sdk check", () => {
     expect(output).toContain("error   resource-without-permissions")
     expect(output).toContain("at resource orders")
     expect(output).toContain("at src/orders-screen.ts:4")
-    expect(output.split("\n").at(-1)).toBe("12 errors, 3 warnings")
+    expect(output.split("\n").at(-1)).toBe("12 errors, 6 warnings")
   })
 
   test("--strict fails on warnings; --app and --export pick the module and its export", async () => {
@@ -99,6 +102,16 @@ describe("app-sdk check", () => {
     })
     writeFileSync(join(dir, "app.ts"), "export const app = {}\n")
     expect((await report(dir)).problems[0]).toMatchObject({ code: AppProblemCode.appModule, file: "app.ts" })
+  })
+
+  test.each(["admin", "src/admin"])("finds the app beside its definitions, in %s/", async (folder) => {
+    const dir = mkdtempSync(join(tmpdir(), "app-sdk-check-"))
+    mkdirSync(join(dir, folder), { recursive: true })
+    writeFileSync(join(dir, folder, "app.ts"), "export const app = {}\n")
+    expect((await report(dir)).problems[0]).toMatchObject({
+      code: AppProblemCode.appModule,
+      file: `${folder}/app.ts`,
+    })
   })
 })
 

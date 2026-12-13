@@ -100,6 +100,9 @@ describe("checkApp", () => {
     expect(found(problems)).toEqual([
       [ProblemSeverity.error, AppProblemCode.resourceWithoutPermissions, "orders"],
       [ProblemSeverity.warning, AppProblemCode.unknownRuleResource, "ghosts"],
+      [ProblemSeverity.warning, AppProblemCode.actionWithoutPermission, "orders.delete"],
+      [ProblemSeverity.warning, AppProblemCode.actionWithoutPermission, "export"],
+      [ProblemSeverity.warning, AppProblemCode.actionWithoutPermission, "orders.archive"],
       [ProblemSeverity.error, AppProblemCode.actionLabel, "orders.delete"],
       [ProblemSeverity.error, AppProblemCode.actionLabel, "export"],
       [ProblemSeverity.warning, AppProblemCode.literalLabel, "orders.archive"],
@@ -114,7 +117,8 @@ describe("checkApp", () => {
       key: "resources.orders.fields.total",
       locales: ["fr"],
     })
-    expect(problems.find((problem) => problem.action === "orders.delete")).toMatchObject({
+    expect(problems.find((problem) => problem.code === AppProblemCode.actionLabel)).toMatchObject({
+      action: "orders.delete",
       key: "resources.orders.actions.delete",
       locales: ["fr"],
     })
