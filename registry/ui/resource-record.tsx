@@ -23,6 +23,12 @@ type ResourceRecordProps<T, Id, F> = {
   className?: string
 }
 
+const fieldsInOneColumn = 8
+
+function listLayout(fields: readonly string[] | undefined) {
+  return (fields?.length ?? 0) > fieldsInOneColumn ? "grid" : "inline"
+}
+
 function isNode(value: unknown): value is ReactNode {
   return (
     value === null ||
@@ -57,13 +63,12 @@ function ResourceRecord<T, Id, F>({
   const shown: readonly RecordSection<T>[] = sections ?? [
     { id: "main", fields: fields ?? columns.filter((column) => !column.hidden).map((column) => column.key) },
   ]
-  const columnOf = (key: string): ResolvedColumn<T> =>
-    columns.find((entry) => entry.key === key) ?? {
-      key,
-      label: resource.fieldLabel(key) ?? key,
-      kind: ColumnKind.text,
-      hidden: false,
-    }
+  const columnOf = (key: string): ResolvedColumn<T> => {
+    const column = columns.find((entry) => entry.key === key)
+    if (column === undefined)
+      return { key, label: resource.fieldLabel(key) ?? key, kind: ColumnKind.text, hidden: false }
+    return column.kind === ColumnKind.relativeTime ? { ...column, kind: ColumnKind.datetime } : column
+  }
   return (
     <div data-slot="resource-record" className={cn("flex min-w-0 flex-col gap-group", className)}>
       {shown.map((section) => (
@@ -77,7 +82,7 @@ function ResourceRecord<T, Id, F>({
             {section.content ? (
               nodeOf(section.content(row))
             ) : (
-              <DescriptionList layout="grid" labels={{ empty: labels.notSet }}>
+              <DescriptionList layout={listLayout(section.fields)} labels={{ empty: labels.notSet }}>
                 {(section.fields ?? []).map((key) => {
                   const column = columnOf(key)
                   return (

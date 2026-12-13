@@ -91,7 +91,7 @@ describe("defineValues", () => {
       { value: "closed", label: "Cerrado (recurso)" },
     ])
     const field = local.fields(FormStage.edit)[1]!
-    expect(field.kind).toBe(FieldKind.radio)
+    expect(field.kind).toBe(FieldKind.select)
     expect(field.options).toEqual([
       { value: "open", label: "Nuevo" },
       { value: "pending", label: "Pendiente" },

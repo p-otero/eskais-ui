@@ -42,9 +42,14 @@ const formatKinds = new Map<string, FieldKind>([
   [JsonFormat.password, FieldKind.password],
 ])
 
+/** Up to three choices fit beside each other in half a form's width, so they show as radio buttons; more, as a select. */
+export function hasFewChoices(choices: readonly unknown[]) {
+  return choices.length <= 3
+}
+
 export function fieldKindOf(property: SchemaProperty | undefined): FieldKind {
   if (!property) return FieldKind.text
-  if (property.enum) return property.enum.length <= 4 ? FieldKind.radio : FieldKind.select
+  if (property.enum) return hasFewChoices(property.enum) ? FieldKind.radio : FieldKind.select
   if (property.type === JsonType.boolean) return FieldKind.switch
   if (property.type === JsonType.number || property.type === JsonType.integer) return FieldKind.number
   if (property.type === JsonType.array) return property.items?.enum ? FieldKind.checkbox : FieldKind.tags

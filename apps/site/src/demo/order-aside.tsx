@@ -14,6 +14,7 @@ import { MailIcon } from "lucide-react"
 import { useMemo } from "react"
 
 import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { StatusPill } from "@/components/ui/status-pill"
 import { Tone } from "@/lib/tone"
 
@@ -171,10 +172,16 @@ function OrderReminder({ order }: { order: Order }) {
 
 /** The order page's side column: who's handling it, and the reminder with its cooldown and delivery. */
 export function OrderAside({ order }: { order: Order }) {
+  const text = useText()
   return (
-    <div className="flex flex-col gap-group">
-      <OrderLease order={order} />
-      <OrderReminder order={order} />
-    </div>
+    <Card>
+      <CardHeader>
+        <CardTitle>{text("demo.order.followUp")}</CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-items">
+        <OrderLease order={order} />
+        <OrderReminder order={order} />
+      </CardContent>
+    </Card>
   )
 }

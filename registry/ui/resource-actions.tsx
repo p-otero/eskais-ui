@@ -174,7 +174,13 @@ function runsAtOnce(action: AnyAction) {
   return action.confirm === undefined && action.options.input === undefined
 }
 
-function runActionNow(client: QueryClient, given: AnyAction, target: ActionTarget<unknown>, layer: Layer) {
+async function runActionNow(
+  client: QueryClient,
+  given: AnyAction,
+  target: ActionTarget<unknown>,
+  layer: Layer,
+  onDone?: (result: unknown) => void,
+) {
   const action = given.in(layer.locale)
   const run = async (_input?: unknown, options: { target?: ActionTarget<unknown>; idempotencyKey?: string } = {}) => {
     const chosen = options.target ?? target
@@ -189,7 +195,9 @@ function runActionNow(client: QueryClient, given: AnyAction, target: ActionTarge
       audit,
     })
   }
-  return runWithToast({ action, target, run, layer, client }, undefined)
+  const result = await runWithToast({ action, target, run, layer, client, ...(onDone ? { onDone } : {}) }, undefined)
+  onDone?.(result)
+  return result
 }
 
 function useRunAction(

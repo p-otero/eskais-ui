@@ -44,6 +44,7 @@
   "pageSize": "Rows per page",
   "addFilter": "Add filter",
   "resetFilters": "Reset filters",
+  "applyFilters": "Apply filters",
   "removeFilter": "Remove {field} filter",
   "previousPage": "Previous page",
   "nextPage": "Next page",
@@ -54,6 +55,7 @@
   "columns": "Columns",
   "views": "{Other} views",
   "allRows": "All",
+  "standardView": "Default view",
   "saveView": "Save view",
   "viewName": "View name",
   "removeView": "Delete view {label}",
@@ -131,6 +133,7 @@
   "goTo": "Go to",
   "pages": "Pages",
   "actions": "Actions",
+  "moreActions": "More actions",
   "breadcrumb": "Breadcrumb",
   "audit": {
     "createdAt": "Created",

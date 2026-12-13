@@ -19,7 +19,7 @@ import { FieldSet } from "@/components/ui/field"
 import { FormField, useFormInstance, type FormFieldState } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { NumberInput, NumberInputControl, NumberInputGroup } from "@/components/ui/number-input"
+import { NumberInput, NumberInputControl, NumberInputGroup, NumberInputUnit } from "@/components/ui/number-input"
 import { Radio, RadioGroup, RadioIndicator } from "@/components/ui/radio-group"
 import { ResourceCombobox } from "@/components/ui/resource-combobox"
 import { choosesNumbers, kindControl, numberChoice, timeControl } from "@/components/ui/resource-field-controls"
@@ -45,6 +45,14 @@ type FieldContext<T> = {
 }
 
 const checkType = "check"
+
+const fullRowKinds: ReadonlySet<FieldKind> = new Set([
+  FieldKind.textarea,
+  FieldKind.markdown,
+  FieldKind.tags,
+  FieldKind.file,
+  FieldKind.image,
+])
 
 type BlurProps = { onBlur?: (event: FocusEvent) => void }
 
@@ -94,14 +102,22 @@ function withBlur(control: ReactElement<BlurProps>, onBlur: (() => void) | undef
   })
 }
 
+function currencySymbol(currency: string, locale: string) {
+  const parts = new Intl.NumberFormat(locale, { style: "currency", currency }).formatToParts(1)
+  const at = parts.findIndex((part) => part.type === "currency")
+  return { text: parts[at]?.value ?? currency, beforeAmount: at < parts.findIndex((part) => part.type === "integer") }
+}
+
 function controlFor<T>(
   field: ResolvedField<T>,
   readOnly: boolean,
   labels: DataLabels,
   options: readonly Option[],
+  localeCode: string,
   row?: T,
 ): ReactElement<BlurProps> {
   const placeholder = field.placeholder
+  const symbol = field.kind === FieldKind.currency ? currencySymbol(field.currency ?? "EUR", localeCode) : undefined
   switch (field.kind) {
     case FieldKind.textarea:
     case FieldKind.markdown:
@@ -115,7 +131,14 @@ function controlFor<T>(
       return (
         <NumberInput min={field.min} max={field.max} readOnly={readOnly}>
           <NumberInputGroup>
-            <NumberInputControl placeholder={placeholder} />
+            {symbol?.beforeAmount === true ? (
+              <NumberInputUnit className="ps-control-x pe-0">{symbol.text}</NumberInputUnit>
+            ) : null}
+            <NumberInputControl
+              placeholder={placeholder}
+              className={cn("pe-control-x text-start", symbol?.beforeAmount === true ? "ps-inline" : "ps-control-x")}
+            />
+            {symbol?.beforeAmount === false ? <NumberInputUnit>{symbol.text}</NumberInputUnit> : null}
           </NumberInputGroup>
         </NumberInput>
       )
@@ -186,7 +209,7 @@ function renderOwn<T>(field: ResolvedField<T>, state: FormFieldState): ReactNode
 
 function ResourceField<T>({ field, context }: { field: ResolvedField<T>; context: FieldContext<T> }) {
   const canRead = useCanRead()
-  const { labels } = useDataLayer()
+  const { labels, localeCode } = useDataLayer()
   const { options } = useFieldOptions(field.options)
   const onBlur = useBlurCheck(field, context)
   const rules = useFieldRules(field, context)
@@ -195,10 +218,10 @@ function ResourceField<T>({ field, context }: { field: ResolvedField<T>; context
     field.relation !== undefined && field.kind === FieldKind.resource && !canRead(field.relation.target())
   const readOnly = rules.readOnly || context.disabled === true || unreadable
   const render = field.render
-  const span = field.colSpan === 2 ? "sm:col-span-2" : undefined
+  const span = field.colSpan === 2 || fullRowKinds.has(field.kind) ? "col-span-full" : undefined
   if (field.kind === FieldKind.object)
     return (
-      <FieldSet legend={field.label} description={field.description} className={cn("grid gap-group sm:col-span-2")}>
+      <FieldSet legend={field.label} description={field.description} className="col-span-full grid gap-group">
         {(field.fields ?? []).map((child) => (
           <ResourceField
             key={child.key}
@@ -226,7 +249,7 @@ function ResourceField<T>({ field, context }: { field: ResolvedField<T>; context
         name={field.key}
         label={field.label}
         description={field.description}
-        className={cn("sm:col-span-2", span)}
+        className="col-span-full"
         render={(state) => <RecurrenceControl field={field} state={state} readOnly={readOnly} />}
       />
     )
@@ -253,7 +276,7 @@ function ResourceField<T>({ field, context }: { field: ResolvedField<T>; context
       className={span}
       {...(choosesNumbers(field) ? { bind: numberChoice } : {})}
     >
-      {withBlur(controlFor(field, readOnly, labels, options, context.row), onBlur)}
+      {withBlur(controlFor(field, readOnly, labels, options, localeCode, context.row), onBlur)}
     </FormField>
   )
 }

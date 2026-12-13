@@ -4,6 +4,37 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Breaking changes` when it has any, `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+The pages the `resource-*` blocks draw are simpler by default: one toolbar, one main button, rows that open, and nothing said twice. You don't change any code to get it. Update the `resource-*` items with `@eskais/app-sdk` 0.11.0, and check the tests of yours that look for a button that moved (see "Changed").
+
+### Added
+
+- App SDK: `detail: { primary: "orders.markPaid" }` names the action a record's page highlights, and `ResourceDetail primary` does it for one page. While it can't run on the record, Edit is the highlighted button.
+- App SDK: a field whose column is `ColumnKind.currency` is an amount field without saying so, with the column's currency. `view.views.unsaved()` says whether a list has anything to save as a view.
+- `data-table`, `server-data-table`: a press anywhere on a row calls `onRowOpen`, like Enter. A press on a control, with a modifier, while selecting text or that only closes an open menu doesn't, and neither does one with `navigation="cells"`.
+- `server-data-table`: `toolbarEnd` adds controls at the end of the filters' row, and `selectionToolbar` takes that row's place without moving the table. `resource-table`: `createButton` puts a New there.
+- `page-header`: `status`, beside the title. `stat`: `<StatGroup narrow={StatGroupNarrow.rows}>` turns the cards into one compact card on a narrow screen. `filter-panel`: `iconLabel` on its trigger, and `children` above the fields.
+- `eskais-app-sdk-skill`: a new `references/page-design.md`, on how a list, a record, a form and a dashboard should look and what to check in a capture before finishing.
+
+### Changed
+
+- `resource-table`, `resource-page`: search, filters, views, columns and export share one row, with columns and export as icon buttons. The bulk actions take that row while rows are selected, the destructive ones and Delete in a "More actions" menu. The title column is a link to the record. The view picker shows once there's a preset or a saved view, and its first option is "Default view"; "Save view" shows once there's something to save. A list fixed by a filter, like the orders on a customer's page, no longer offers it.
+- `resource-detail`: one main button (`primary`, or Edit) and a "More actions" menu with the rest, the destructive ones last. A record without actions keeps its Delete button. The status is beside the title, the facts leave out what the heading says, and with tabs they go in the side column. A single tab is a section under its own heading, who created and changed the record is one line at the end, and dates show in full.
+- `resource-form` on a page of its own has two columns, with long fields across both; amounts show their currency's symbol.
+- `resource-list`: the filters and the view picker open in a sheet on a narrow screen, and each card's total and status go at its end.
+- `filter-chips`: up to three filters left to add each get a button, named "Add filter: Status"; more share the menu, as before.
+- `nav-breadcrumb`: the current page is left out, since its heading names it, and a trail of one step shows nothing. `<NavBreadcrumb currentPage />` puts it back.
+- `page-header`: on a narrow screen the actions stay beside the title while they fit, instead of always going below it.
+- App SDK: an enum of four values is a select in a form instead of radio buttons; up to three stay radio buttons. `as: FieldKind.radio` keeps them.
+- App SDK's catalogs have three more texts: `standardView`, `moreActions` and `applyFilters`, in its five languages. A catalog of your own for another language needs them; `app-sdk i18n check` lists them.
+
+### Fixed
+
+- `resource-page`: an action given in both `rowActions` and `bulkActions` no longer registers twice, which logged a duplicate key.
+- `resource-form`: a draft with nothing to restore no longer leaves a gap above the form.
+- `resource-table`: after saving a view, focus goes to the view picker instead of being lost.
+
 ## 0.3.2 (2026-12-13)
 
 ### Added

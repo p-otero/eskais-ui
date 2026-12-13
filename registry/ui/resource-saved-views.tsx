@@ -4,7 +4,7 @@ import { isSharedView, type SavedView, type View, type ViewAudienceEntry, type V
 import { useDataLayer } from "@eskais/app-sdk/react"
 import type { StandardSchemaV1 } from "@standard-schema/spec"
 import { MoreHorizontalIcon } from "lucide-react"
-import { useState } from "react"
+import { useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
@@ -55,13 +55,15 @@ type ResourceSavedViewsProps<T, Id, F> = {
 }
 
 /**
- * A table's presets and saved views, with "Modified" once the state moves away from the applied one. A view kept on
- * the server (`restViews`) shares from its menu with the groups `sharing.audiences` offers; one a colleague shared
- * says with whom, and only its owner (or whoever `canManage` allows) renames or deletes it.
+ * A table's presets and saved views, with "Save view" once the state has something to save and "Modified" once it moves
+ * away from the applied one. A view kept on the server (`restViews`) shares from its menu with the groups
+ * `sharing.audiences` offers; one a colleague shared says with whom, and only its owner (or whoever `canManage`
+ * allows) renames or deletes it.
  */
 function ResourceSavedViews<T, Id, F>({ view, snapshot }: ResourceSavedViewsProps<T, Id, F>) {
   const { labels, session } = useDataLayer()
   const [dialog, setDialog] = useState<{ kind: ViewDialog; view: SavedView<F> } | null>(null)
+  const root = useRef<HTMLDivElement>(null)
   const context = () => ({ session })
   const currentId = snapshot.state.view
   const saved = currentId === undefined ? undefined : snapshot.views.find((entry) => entry.id === currentId)
@@ -88,15 +90,14 @@ function ResourceSavedViews<T, Id, F>({ view, snapshot }: ResourceSavedViewsProp
       view.views.setDefault(saved.isDefault === true ? undefined : saved.id, context()).catch(fail)
   }
   return (
-    <div data-slot="resource-saved-views" className="flex flex-wrap items-center gap-items">
-      <ResourceViewSelect view={view} snapshot={snapshot} />
+    <div ref={root} data-slot="resource-saved-views" className="contents">
       {sharedWith === undefined ? null : (
         <span data-slot="resource-saved-views-audience" className="truncate text-caption text-muted-foreground">
           {words.sharedWith(sharedWith)}
         </span>
       )}
       {saved && modified && editable ? (
-        <Button variant="outline" size="sm" onClick={() => view.views.update(saved.id, context()).catch(fail)}>
+        <Button variant="ghost" onClick={() => view.views.update(saved.id, context()).catch(fail)}>
           {labels.saveViewChanges}
         </Button>
       ) : null}
@@ -105,8 +106,11 @@ function ResourceSavedViews<T, Id, F>({ view, snapshot }: ResourceSavedViewsProp
         schema={nameSchema(labels.viewName)}
         defaultValues={{ name: "" }}
         title={labels.saveView}
-        trigger={labels.saveView}
-        triggerVariant="outline"
+        trigger={view.views.unsaved() ? labels.saveView : undefined}
+        triggerVariant="ghost"
+        returnFocus={() =>
+          root.current?.querySelector<HTMLElement>("[data-slot=dialog-trigger], [role=combobox]") ?? null
+        }
         labels={{ submit: labels.save, cancel: labels.cancel }}
         onSubmit={async ({ name }) => {
           await view.views.save(name, context())
@@ -116,6 +120,7 @@ function ResourceSavedViews<T, Id, F>({ view, snapshot }: ResourceSavedViewsProp
           <Input autoComplete="off" />
         </FormField>
       </FormDialog>
+      <ResourceViewSelect view={view} snapshot={snapshot} />
       {saved ? (
         <>
           <DropdownMenu

@@ -135,7 +135,7 @@ test("a page header shows an eyebrow above the title and a tabs slot under the t
   expect(eyebrow.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(heading.className).toContain("text-display-sm")
   expect(header.lastElementChild?.firstElementChild?.getAttribute("data-slot")).toBe("page-header-tabs")
-  expect(header.querySelector("[data-slot=page-header-actions]")?.parentElement?.className).toContain("narrow:flex-col")
+  expect(header.querySelector("[data-slot=page-header-actions]")?.parentElement?.className).toContain("flex-wrap")
   expect(await axeViolations(container)).toEqual([])
 
   await user.click(screen.getByRole("tab", { name: "Settings" }))

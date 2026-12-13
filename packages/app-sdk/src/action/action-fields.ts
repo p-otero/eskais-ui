@@ -4,7 +4,7 @@ import type { FieldCheck } from "../forms/field-checks.ts"
 import { resolveText, type Locale, type Text } from "../i18n/locale.ts"
 import type { AnyResource, FieldDef, Option, ResolvedField } from "../resource/resource-types.ts"
 import type { Session } from "../session/session.ts"
-import { fieldReadOnly, schemaFields } from "../resource/resource-schema.ts"
+import { fieldReadOnly, hasFewChoices, schemaFields } from "../resource/resource-schema.ts"
 
 type Values = Record<string, unknown>
 
@@ -83,7 +83,7 @@ function optionsOf<T>(
 
 function kindOf<T>(def: ActionFieldDef<T>, base: ResolvedField<Values>) {
   if (def.as !== undefined) return def.as
-  if (def.values) return def.values.list.length <= 4 ? FieldKind.radio : FieldKind.select
+  if (def.values) return hasFewChoices(def.values.list) ? FieldKind.radio : FieldKind.select
   if (def.options !== undefined && base.kind === FieldKind.text) return FieldKind.select
   return base.kind
 }

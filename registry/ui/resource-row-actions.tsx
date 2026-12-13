@@ -10,23 +10,14 @@ import {
   type Resource,
 } from "@eskais/app-sdk"
 import { useResourceLayer, useResourceMutations } from "@eskais/app-sdk/react"
-import { useQueryClient } from "@tanstack/react-query"
-import { MoreHorizontalIcon } from "lucide-react"
 import { lazy, Suspense, useState, type ComponentType } from "react"
 
 import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuShortcut,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import { ResourceActionMenuItem } from "@/components/ui/resource-action-menu-item"
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { actionOf, formOf, type ActionEntry } from "@/components/ui/resource-action-entry"
-import { ResourceActionButton, runActionNow, runsAtOnce, type AnyAction } from "@/components/ui/resource-actions"
+import { ResourceActionButton } from "@/components/ui/resource-actions"
+import { ResourceActionsMenu } from "@/components/ui/resource-actions-menu"
 import { toast } from "@/components/ui/toast"
 
 const noActions: readonly ActionEntry[] = []
@@ -51,13 +42,6 @@ type ResourceRowActionsProps<T, Id, F> = {
   history?: boolean
 }
 
-const singleStep = (keys: string | undefined) => (keys === undefined || /\s/u.test(keys.trim()) ? undefined : keys)
-
-const openValue = "$open"
-const editValue = "$edit"
-const removeValue = "$remove"
-const historyValue = "$history"
-
 /**
  * A row's menu, named "Actions for <title>": open, edit, the actions for a row, and delete behind a destructive
  * confirmation. What the row can't do is left out or disabled with why. `inline` shows them as buttons in the row.
@@ -71,11 +55,8 @@ function ResourceRowActions<T, Id, F>({
   inline = false,
   history = true,
 }: ResourceRowActionsProps<T, Id, F>) {
-  const layer = useResourceLayer(resourceProp)
-  const { labels, session, locale, resource } = layer
+  const { labels, session, resource } = useResourceLayer(resourceProp)
   const mutations = useResourceMutations(resource)
-  const client = useQueryClient()
-  const [running, setRunning] = useState<{ action: AnyAction; entry: ActionEntry } | null>(null)
   const [removing, setRemoving] = useState(false)
   const [viewingHistory, setViewingHistory] = useState(false)
   const title = resource.title(row)
@@ -88,17 +69,7 @@ function ResourceRowActions<T, Id, F>({
     resource.check(ResourceAction.remove, row, { session, notAllowed: labels.notAllowed }),
   )
   const target = { kind: ActionTargetKind.row, row } as const
-  const rowActions = actions
-    .map((entry) => ({ entry, action: actionOf(entry).in(locale) }))
-    .filter(({ action }) => action.scopes.includes(ActionScope.row) && action.visibleFor(target, { session }))
-  const select = (value: string) => {
-    if (value === openValue) onOpen?.(row)
-    else if (value === editValue) onEdit?.(row)
-    else if (value === removeValue) setRemoving(true)
-    else if (value === historyValue) setViewingHistory(true)
-    else setRunning(rowActions.find(({ action }) => action.id === value) ?? null)
-  }
-  const runNow = (action: AnyAction) => () => runActionNow(client, action, target, layer)
+  const ownActions = actions.filter((entry) => actionOf(entry).scopes.includes(ActionScope.row))
   const confirmRemove = (
     <ConfirmDialog
       tone="destructive"
@@ -139,8 +110,8 @@ function ResourceRowActions<T, Id, F>({
             {labels.edit}
           </Button>
         ) : null}
-        {rowActions.map(({ action, entry }) => (
-          <ResourceActionButton key={action.id} action={action} target={target} {...formOf(entry)} />
+        {ownActions.map((entry) => (
+          <ResourceActionButton key={actionOf(entry).id} action={actionOf(entry)} target={target} {...formOf(entry)} />
         ))}
         {canViewHistory ? (
           <Button
@@ -173,59 +144,57 @@ function ResourceRowActions<T, Id, F>({
     )
   return (
     <>
-      <DropdownMenu
-        onAction={(value) => {
-          select(value)
-        }}
+      <ResourceActionsMenu
+        label={labels.rowActions(title)}
+        actions={ownActions}
+        target={target}
+        before={
+          <>
+            {onOpen ? (
+              <DropdownMenuItem
+                value="$open"
+                onSelect={() => {
+                  onOpen(row)
+                }}
+              >
+                {labels.open}
+              </DropdownMenuItem>
+            ) : null}
+            {onEdit && canUpdate === undefined ? (
+              <DropdownMenuItem
+                value="$edit"
+                onSelect={() => {
+                  onEdit(row)
+                }}
+              >
+                {labels.edit}
+              </DropdownMenuItem>
+            ) : null}
+          </>
+        }
+        after={
+          canViewHistory ? (
+            <DropdownMenuItem
+              value="$history"
+              onSelect={() => {
+                setViewingHistory(true)
+              }}
+            >
+              {labels.history.view}
+            </DropdownMenuItem>
+          ) : null
+        }
+        onRemove={
+          canRemove === undefined
+            ? () => {
+                setRemoving(true)
+              }
+            : undefined
+        }
         onOpenChange={(open) => {
           if (open && canViewHistory) void loadHistory()
         }}
-      >
-        <DropdownMenuTrigger variant="ghost" size="icon" aria-label={labels.rowActions(title)}>
-          <MoreHorizontalIcon />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent>
-          {onOpen ? <DropdownMenuItem value={openValue}>{labels.open}</DropdownMenuItem> : null}
-          {onEdit && canUpdate === undefined ? (
-            <DropdownMenuItem value={editValue}>{labels.edit}</DropdownMenuItem>
-          ) : null}
-          {rowActions.map(({ action }) => (
-            <ResourceActionMenuItem
-              key={action.id}
-              {...(runsAtOnce(action) ? { run: runNow(action) } : { value: action.id })}
-              shortcut={singleStep(action.options.shortcut)}
-              reason={refusalReason(action.check(target, { session, notAllowed: labels.notAllowed }))}
-            >
-              {action.labelFor(row)}
-              {singleStep(action.options.shortcut) === undefined ? null : <DropdownMenuShortcut />}
-            </ResourceActionMenuItem>
-          ))}
-          {canViewHistory ? <DropdownMenuItem value={historyValue}>{labels.history.view}</DropdownMenuItem> : null}
-          {canRemove === undefined ? (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem value={removeValue} destructive>
-                {labels.remove}
-              </DropdownMenuItem>
-            </>
-          ) : null}
-        </DropdownMenuContent>
-      </DropdownMenu>
-      {running ? (
-        <ResourceActionButton
-          action={running.action}
-          target={target}
-          {...formOf(running.entry)}
-          hideTrigger
-          open
-          onOpenChange={(open) => {
-            if (!open) setRunning(null)
-          }}
-          onDone={() => {
-            setRunning(null)
-          }}
-        />
-      ) : null}
+      />
       {confirmRemove}
       {historyDialog}
     </>

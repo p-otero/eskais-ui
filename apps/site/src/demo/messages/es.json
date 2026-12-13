@@ -131,6 +131,7 @@
       "onlyPendingReminder": "Solo los pedidos pendientes tienen un pago que recordar."
     },
     "order": {
+      "followUp": "Seguimiento",
       "handling": "Estás gestionando este pedido",
       "taken": "Otra persona está gestionando este pedido",
       "claiming": "Reservando el pedido…",
@@ -172,7 +173,8 @@
     },
     "presets": { "bigOrders": "Los más grandes primero" },
     "dashboard": {
-      "description": "La tienda de un vistazo. El estado y el periodo viven en la dirección.",
+      "comparison": "respecto al periodo anterior",
+      "viewAll": "Ver todos",
       "all": "Todos los estados",
       "period": "Periodo",
       "periods": { "day": "Hoy", "week": "Esta semana", "month": "Este mes" },

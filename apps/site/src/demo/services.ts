@@ -13,6 +13,7 @@ import {
 } from "./schemas"
 
 const minute = 60_000
+const day = 24 * 60 * minute
 const customerCount = 40
 const orderCount = 160
 const firstOrderNumber = 1000
@@ -41,6 +42,8 @@ export const customerService = memoryService(customer, {
     countryId: (rng) => rng.pick(seedCountries).id,
     taxId: (rng) => (rng.bool(0.6) ? `B${String(rng.int(10_000_000, 99_999_999))}` : undefined),
     status: (rng) => (rng.bool(0.9) ? CustomerStatus.active : CustomerStatus.blocked),
+    createdAt: (rng) => new Date(startedAt - rng.int(60, 460) * day).toISOString(),
+    updatedAt: (rng) => new Date(startedAt - rng.int(1, 59) * day).toISOString(),
   },
 })
 
@@ -61,6 +64,7 @@ export const orderService = memoryService(order, {
     total: (rng) => rng.int(25, 2_400),
     status: (rng) => rng.pick(statuses),
     placedAt: (rng, index) => new Date(startedAt - index * 3 * 60 * minute - rng.int(1, 150) * minute).toISOString(),
+    updatedAt: (rng, index) => new Date(startedAt - (index * 3 * 60 + rng.int(0, 1)) * minute).toISOString(),
   },
 })
 

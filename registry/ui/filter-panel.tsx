@@ -42,6 +42,8 @@ type FilterPanelProps<S extends FilterSchema> = {
   locale?: string
   schema?: S
   controller?: PageController<FilterValues<S>>
+  /** Above the fields, like a view picker. It applies by itself, without the Apply button. */
+  children?: ReactNode
   className?: string
 }
 
@@ -105,6 +107,7 @@ function FilterPanel<S extends FilterSchema>({
   returnFocus,
   labels: labelOverrides,
   locale,
+  children,
   className,
   ...props
 }: FilterPanelProps<S>) {
@@ -125,7 +128,7 @@ function FilterPanel<S extends FilterSchema>({
     if (narrow) onOpenChange(false)
   }
   const appliedValuesKey = JSON.stringify(keys.map((key) => values[key]))
-  const form = (
+  const form = keys.length > 0 && (
     <FilterPanelForm
       locale={locale}
       key={appliedValuesKey}
@@ -148,7 +151,10 @@ function FilterPanel<S extends FilterSchema>({
       labels={{ close: labels.close }}
       className={className}
     >
-      {form}
+      <div className="flex min-h-0 flex-1 flex-col gap-group">
+        {children}
+        {form}
+      </div>
     </SidePanel>
   )
 }
@@ -159,11 +165,40 @@ type FilterPanelTriggerProps = {
   /** How many filters apply, shown beside the label. */
   count?: number
   ref?: Ref<HTMLButtonElement>
+  /** Shows only the icon, with this name, and a mark while a filter applies: for a row with no room for the text. */
+  iconLabel?: string
   children?: ReactNode
   className?: string
 }
 
-function FilterPanelTrigger({ open, onOpenChange, count = 0, ref, children, className }: FilterPanelTriggerProps) {
+function FilterPanelTrigger({
+  open,
+  onOpenChange,
+  count = 0,
+  ref,
+  iconLabel,
+  children,
+  className,
+}: FilterPanelTriggerProps) {
+  if (iconLabel !== undefined)
+    return (
+      <Button
+        ref={ref}
+        variant="outline"
+        size="icon"
+        aria-label={count > 0 ? `${iconLabel} (${String(count)})` : iconLabel}
+        aria-expanded={open}
+        render={(part) => <button {...part} data-slot="filter-panel-trigger" />}
+        onClick={() => {
+          onOpenChange(!open)
+        }}
+        className={className}
+      >
+        <SlidersHorizontalIcon />
+        {/* oxlint-disable-next-line p-otero/spacing-tokens -- a mark inside the icon button's corner */}
+        {count > 0 && <span aria-hidden="true" className="absolute end-1 top-1 size-2 rounded-full bg-primary" />}
+      </Button>
+    )
   return (
     <Button
       ref={ref}

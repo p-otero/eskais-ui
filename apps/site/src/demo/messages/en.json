@@ -123,6 +123,7 @@
       "onlyPendingReminder": "Only pending orders have a payment to remind."
     },
     "order": {
+      "followUp": "Follow-up",
       "handling": "You're handling this order",
       "taken": "Someone else is handling this order",
       "claiming": "Claiming the order…",
@@ -164,7 +165,8 @@
     },
     "presets": { "bigOrders": "Biggest first" },
     "dashboard": {
-      "description": "The shop at a glance. The status and the period live in the address.",
+      "comparison": "vs. the period before",
+      "viewAll": "View all",
       "all": "All statuses",
       "period": "Period",
       "periods": { "day": "Today", "week": "This week", "month": "This month" },

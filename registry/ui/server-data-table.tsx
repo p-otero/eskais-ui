@@ -85,6 +85,10 @@ type ServerDataTableProps<T, S extends FilterSchema> = Pick<
   filterUi?: ServerDataTableFilterUi
   /** Filter UIs of your own, composed from the parts; they find the schema and controller from the table. */
   toolbar?: ReactNode
+  /** Controls at the end of the filters' row: a view picker, columns, an export. */
+  toolbarEnd?: ReactNode
+  /** What to do with the selected rows. It takes the place of the filters' row, so the table below doesn't move. */
+  selectionToolbar?: ReactNode
   defaultFilters?: FilterValues<S>
   defaultSort?: readonly SortSpec[]
   /** `"multi"`: Shift+click adds a column to the sort. Default `"single"`. */
@@ -155,6 +159,8 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
   filters,
   filterUi,
   toolbar,
+  toolbarEnd,
+  selectionToolbar,
   defaultFilters,
   defaultSort = noSort,
   sortMode = "single",
@@ -304,7 +310,7 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
     ) : ui === "chips" ? (
       <>
         {search}
-        <FilterChips labels={labels.chips} locale={locale} />
+        <FilterChips labels={labels.chips} locale={locale} className="w-auto" />
       </>
     ) : ui === "bar" ? (
       <FilterFields
@@ -325,18 +331,42 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
       </>
     ) : null
 
+  const filterScope = filters && filterContent && (
+    <FilterScope
+      schema={schema}
+      controller={controller}
+      label={labels.filters(label)}
+      searchPlaceholder={labels.searchPlaceholder(label)}
+      className={cn("flex min-w-0 grow basis-80 flex-wrap gap-items", ui === "bar" ? "items-end" : "items-center")}
+    >
+      {filterContent}
+    </FilterScope>
+  )
+  const bar = (filterScope || toolbarEnd) && (
+    <div
+      data-slot="server-data-table-toolbar"
+      className={cn(
+        "flex min-w-0 flex-wrap gap-items",
+        ui === "bar" ? "items-end" : "items-center",
+        selectionToolbar && "invisible",
+      )}
+    >
+      {filterScope}
+      {toolbarEnd && (
+        <div data-slot="server-data-table-toolbar-end" className="ms-auto flex flex-wrap items-center gap-items">
+          {toolbarEnd}
+        </div>
+      )}
+    </div>
+  )
+
   return (
     <div data-slot="server-data-table" className={cn("flex w-full min-w-0 flex-col gap-items", className)}>
-      {filters && filterContent && (
-        <FilterScope
-          schema={schema}
-          controller={controller}
-          label={labels.filters(label)}
-          searchPlaceholder={labels.searchPlaceholder(label)}
-          className={cn("flex flex-wrap gap-items", ui === "bar" ? "items-end" : "items-center")}
-        >
-          {filterContent}
-        </FilterScope>
+      {(bar || selectionToolbar) && (
+        <div className="grid min-w-0 items-center *:col-start-1 *:row-start-1">
+          {bar}
+          {selectionToolbar}
+        </div>
       )}
       <div className="flex min-w-0 items-start gap-section">
         <div className="flex min-w-0 flex-1 flex-col gap-items">

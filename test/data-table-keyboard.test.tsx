@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { createAgent } from "@ui-sdk/react/agent"
 import { useState } from "react"
@@ -174,4 +174,30 @@ test("cells reach rows a virtualized table hasn't rendered", async () => {
   expect(focusedCell()).toBe("INV-1000:3")
   Object.defineProperty(globalThis, "scrollY", { configurable: true, value: 0 })
   Reflect.deleteProperty(document.documentElement, "scrollHeight")
+})
+
+test("a press on a row opens it, except on a control, with a modifier or while selecting text", async () => {
+  const user = userEvent.setup({ delay: null })
+  const onOpen = vi.fn()
+  render(<Invoices onOpen={onOpen} />)
+  await user.click(screen.getByRole("checkbox", { name: /INV-3/ }))
+  expect(onOpen).not.toHaveBeenCalled()
+  await user.keyboard("{Control>}")
+  await user.click(screen.getByText("Customer 2"))
+  await user.keyboard("{/Control}")
+  expect(onOpen).not.toHaveBeenCalled()
+  document.getSelection()?.selectAllChildren(screen.getByText("Customer 3"))
+  fireEvent.click(screen.getByText("Customer 2"))
+  expect(onOpen).not.toHaveBeenCalled()
+  document.getSelection()?.removeAllRanges()
+  await user.click(screen.getByText("Customer 2"))
+  expect(onOpen).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: "INV-2" }))
+})
+
+test("cell navigation keeps a press for the cell", async () => {
+  const user = userEvent.setup({ delay: null })
+  const onOpen = vi.fn()
+  render(<Invoices onOpen={onOpen} navigation="cells" />)
+  await user.click(screen.getByText("Customer 2"))
+  expect(onOpen).not.toHaveBeenCalled()
 })

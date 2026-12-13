@@ -90,7 +90,10 @@ export default function Keyboard() {
           [<Code key="k">↑ or k</Code>, "Previous row"],
           [<Code key="k">Home / End</Code>, "First and last row, rendered or not"],
           [<Code key="k">PageDown / PageUp</Code>, "A screen of rows down or up"],
-          [<Code key="k">Enter</Code>, "Opens the row: its link or button, or the table's onRowOpen"],
+          [
+            <Code key="k">Enter</Code>,
+            "Opens the row: its link or button, or the table's onRowOpen, which a press on the row calls too",
+          ],
           [<Code key="k">Space or x</Code>, "Toggles the row's selection, where the list or table has one"],
           [<Code key="k">Tab</Code>, "Leaves the rows; coming back lands on the row focused last"],
         ]}

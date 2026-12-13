@@ -52,6 +52,10 @@ const filterChipsLabels: FilterChipsLabels = {
   no: "No",
 }
 
+const maxAddButtons = 3
+
+const menuKey = "$menu"
+
 const symbols = { eq: "=", neq: "≠", lt: "<", lte: "≤", gt: ">", gte: "≥" }
 
 const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/
@@ -135,7 +139,9 @@ type FilterChipsProps<S extends FilterSchema> = {
   className?: string
 }
 
-/** Picks apply at once; typed values on Enter or when the chip's editor closes. */
+/**
+ * The filters that apply as chips, and what's left to add: a button each while there are three or fewer, an "Add
+ * filter" menu past that. Picks apply at once; typed values on Enter or when the chip's editor closes. */
 function FilterChips<S extends FilterSchema>({
   fields,
   valueLabels: knownLabels,
@@ -154,7 +160,7 @@ function FilterChips<S extends FilterSchema>({
   const [chosenLabels, setValueLabels] = useState<Record<string, string>>({})
   const valueLabels = { ...knownLabels, ...chosenLabels }
   const [orderAddedHere, setOrderAddedHere] = useState<readonly string[]>([])
-  const addButton = useRef<HTMLButtonElement>(null)
+  const addButtons = useRef(new Map<string, HTMLButtonElement>())
 
   const active = activeFilterKeys(schema, state.filter).filter((key) => offered.includes(key))
   const shown = [...new Set([...orderAddedHere, ...Object.keys(values), ...(editing ? [editing.key] : [])])].filter(
@@ -167,11 +173,22 @@ function FilterChips<S extends FilterSchema>({
     assumeType<PageController<Record<string, unknown>>>(controller).setFilterValue(key, value)
   }
 
-  // Spec: a removed chip sends focus to Add filter on the next frame, unless an editor opens first: taking focus from
+  // Spec: a removed chip sends focus to the button that adds it back on the next frame, unless an editor opens first: taking focus from
   // it would close it.
   const refocus = useRef<number | undefined>(undefined)
-  const refocusAddLater = () => {
-    refocus.current = requestAnimationFrame(() => addButton.current?.focus())
+  const refocusAddLater = (key: string) => {
+    refocus.current = requestAnimationFrame(() => {
+      const button = addButtons.current.get(key) ?? addButtons.current.get(menuKey)
+      button?.focus()
+    })
+  }
+  const keepAddButton = (key: string) => (button: HTMLButtonElement | null) => {
+    if (button) addButtons.current.set(key, button)
+    else addButtons.current.delete(key)
+  }
+  const add = (key: string) => {
+    setOrderAddedHere([...shown, key])
+    startEditing(key, undefined)
   }
   const startEditing = (key: string, draft: unknown) => {
     if (refocus.current !== undefined) cancelAnimationFrame(refocus.current)
@@ -183,7 +200,7 @@ function FilterChips<S extends FilterSchema>({
     apply(key, editing.draft)
     setEditing(null)
     const chipGoesAway = !isActiveValue(editing.draft)
-    if (chipGoesAway) refocusAddLater()
+    if (chipGoesAway) refocusAddLater(key)
   }
 
   return (
@@ -215,7 +232,6 @@ function FilterChips<S extends FilterSchema>({
             >
               <FilterBarButton
                 render={<PopoverTrigger />}
-                size="sm"
                 data-active={isActiveValue(values[key]) ? "" : undefined}
                 className="max-w-64 rounded-e-none border-e-0 data-active:border-input-strong"
               >
@@ -244,12 +260,12 @@ function FilterChips<S extends FilterSchema>({
             <FilterBarButton
               size="icon"
               aria-label={labels.remove(field.label)}
-              className="size-control-sm rounded-s-none"
+              className="rounded-s-none"
               onClick={() => {
                 if (open) setEditing(null)
                 setOrderAddedHere(shown.filter((other) => other !== key))
                 apply(key, undefined)
-                refocusAddLater()
+                refocusAddLater(key)
               }}
             >
               <XIcon />
@@ -257,15 +273,25 @@ function FilterChips<S extends FilterSchema>({
           </span>
         )
       })}
-      {available.length > 0 && (
-        <DropdownMenu
-          onAction={(value) => {
-            const key = value
-            setOrderAddedHere([...shown, key])
-            startEditing(key, undefined)
-          }}
-        >
-          <FilterBarButton ref={addButton} render={<MenuTrigger />} variant="ghost" size="sm">
+      {offered.length <= maxAddButtons &&
+        available.map((key) => (
+          <FilterBarButton
+            key={key}
+            ref={keepAddButton(key)}
+            variant="ghost"
+            aria-haspopup="dialog"
+            aria-label={`${labels.addFilter}: ${schema[key]?.label ?? key}`}
+            onClick={() => {
+              add(key)
+            }}
+          >
+            <PlusIcon />
+            {schema[key]?.label}
+          </FilterBarButton>
+        ))}
+      {offered.length > maxAddButtons && available.length > 0 && (
+        <DropdownMenu onAction={add}>
+          <FilterBarButton ref={keepAddButton(menuKey)} render={<MenuTrigger />} variant="ghost">
             <PlusIcon />
             {labels.addFilter}
           </FilterBarButton>

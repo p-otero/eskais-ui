@@ -227,6 +227,10 @@ export function defineView<T, Id, F>(
     return found
   }
 
+  const appliedState = (otherwise: ViewState<F>) => {
+    const found = snapshot.state.view === undefined ? undefined : findView(snapshot.state.view)
+    return found === undefined ? otherwise : viewState(found.state)
+  }
   const lookup = (id: string): Allowed | SavedView<F> =>
     snapshot.views.find((view) => view.id === id) ?? refuse(packageText("viewSharing.noView", { id }))
   const isFound = (found: Allowed | SavedView<F>): found is SavedView<F> => found !== true && !("allowed" in found)
@@ -275,10 +279,10 @@ export function defineView<T, Id, F>(
       return true
     },
     current: () => snapshot.state.view,
-    modified() {
-      const id = snapshot.state.view
-      const found = id === undefined ? undefined : findView(id)
-      return found !== undefined && differs(snapshot.state, viewState(found.state))
+    modified: () => differs(snapshot.state, appliedState(snapshot.state)),
+    unsaved() {
+      const from = appliedState(initial)
+      return differs({ ...snapshot.state, scope: from.scope }, from)
     },
     checkSaved(id) {
       if (snapshot.views.some((view) => view.id === id)) return true
@@ -383,7 +387,6 @@ export function defineView<T, Id, F>(
     selection,
     views,
     attach({ router } = {}) {
-      const cleanups: (() => void)[] = []
       if (preferences && snapshot.state.columns === undefined) {
         void Promise.resolve(preferences.get(`columns:${resource.key}`)).then((stored) => {
           if (Array.isArray(stored) && stored.every(isString) && snapshot.state.columns === undefined)
@@ -398,11 +401,9 @@ export function defineView<T, Id, F>(
       }
       readUrl()
       let writing = false
-      cleanups.push(
-        router.subscribe(() => {
-          if (!writing) readUrl()
-        }),
-      )
+      const unsubscribe = router.subscribe(() => {
+        if (!writing) readUrl()
+      })
       const writeUrl = () => {
         const current = location()
         const params = toParams(snapshot.state, new URLSearchParams(current.search))
@@ -414,11 +415,9 @@ export function defineView<T, Id, F>(
         writing = false
       }
       listeners.add(writeUrl)
-      cleanups.push(() => {
-        listeners.delete(writeUrl)
-      })
       return () => {
-        for (const cleanup of cleanups) cleanup()
+        unsubscribe()
+        listeners.delete(writeUrl)
       }
     },
   }

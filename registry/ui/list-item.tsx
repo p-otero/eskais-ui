@@ -255,7 +255,7 @@ function ListItem({
 
   const main = (
     <>
-      <div className="flex min-w-0 grow basis-60 items-start gap-items">
+      <div className={cn("flex min-w-0 grow items-start gap-items", trailing ? "basis-40" : "basis-60")}>
         {handle}
         {checkbox}
         {control && !option && <span className="relative z-10 flex min-h-lh shrink-0 items-center">{control}</span>}

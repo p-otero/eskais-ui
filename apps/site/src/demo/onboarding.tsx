@@ -94,38 +94,41 @@ function Created() {
 export function NewCustomerScreen() {
   const text = useText()
   return (
-    <PageLayout header={<PageHeader title={text("demo.newCustomer.title")} />}>
-      <ResourceFlow
-        flow={newCustomerFlow}
-        label={text("demo.newCustomer.title")}
-        completed={<Created />}
-        steps={{
-          details: (
-            <>
-              <FormField name="name" label={text(stdField.name)}>
-                <Input autoComplete="organization" />
-              </FormField>
-              <FormField name="email" label={text("resources.customers.fields.email")}>
-                <Input type="email" autoComplete="email" />
-              </FormField>
-            </>
-          ),
-          billing: (
-            <>
-              <FormField name="countryId" label={text("resources.customers.fields.countryId")}>
-                <NativeSelect options={countryOptions} placeholder={text("demo.newCustomer.chooseCountry")} />
-              </FormField>
-              <FormField
-                name="taxId"
-                label={text("resources.customers.fields.taxId")}
-                description={text("demo.newCustomer.taxIdHint")}
-              >
-                <Input />
-              </FormField>
-            </>
-          ),
-        }}
-      />
+    <PageLayout variant="workspace" className="max-w-2xl">
+      <div className="flex flex-col gap-section">
+        <PageHeader title={text("demo.newCustomer.title")} />
+        <ResourceFlow
+          flow={newCustomerFlow}
+          label={text("demo.newCustomer.title")}
+          completed={<Created />}
+          steps={{
+            details: (
+              <>
+                <FormField name="name" label={text(stdField.name)}>
+                  <Input autoComplete="organization" />
+                </FormField>
+                <FormField name="email" label={text("resources.customers.fields.email")}>
+                  <Input type="email" autoComplete="email" />
+                </FormField>
+              </>
+            ),
+            billing: (
+              <>
+                <FormField name="countryId" label={text("resources.customers.fields.countryId")}>
+                  <NativeSelect options={countryOptions} placeholder={text("demo.newCustomer.chooseCountry")} />
+                </FormField>
+                <FormField
+                  name="taxId"
+                  label={text("resources.customers.fields.taxId")}
+                  description={text("demo.newCustomer.taxIdHint")}
+                >
+                  <Input />
+                </FormField>
+              </>
+            ),
+          }}
+        />
+      </div>
     </PageLayout>
   )
 }

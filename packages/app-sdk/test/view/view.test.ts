@@ -96,6 +96,24 @@ describe("defineView", () => {
     expect(() => view.url({ page: 0 })).toThrow("pages start at 1")
   })
 
+  test("a view has something to save once its filter, search, sort or columns move, not its page", () => {
+    const { customers } = backoffice()
+    const view = defineView(customers, {
+      presets: [{ id: "es", label: "España", state: { filter: { countryId: 34 } } }],
+    })
+    expect(view.views.unsaved()).toBe(false)
+    view.setPage(2)
+    expect(view.views.unsaved()).toBe(false)
+    view.setSearch("ana")
+    expect(view.views.unsaved()).toBe(true)
+    view.setSearch("")
+    expect(view.views.unsaved()).toBe(false)
+    view.views.apply("es")
+    expect(view.views.unsaved()).toBe(false)
+    view.setFilter("status", CustomerStatus.blocked)
+    expect(view.views.unsaved()).toBe(true)
+  })
+
   test("two views on one page keep their params apart with a prefix", () => {
     const router = memoryRouter("/")
     const first = defineView(backoffice().customers, { urlPrefix: "a." })

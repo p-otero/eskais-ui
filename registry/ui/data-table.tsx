@@ -15,6 +15,7 @@ import {
   type DataTableProps,
 } from "@/components/ui/data-table-parts"
 import { createDataTableController, dataTable } from "@/components/ui/data-table-primitive"
+import { useRowPress } from "@/components/ui/data-table-press"
 import { DataTableEmptyRow, DataTableGapRow, DataTableLoadingRows, DataTableRow } from "@/components/ui/data-table-row"
 import { CellNavigationProvider, useCellNavigation } from "@/components/ui/cell-navigation"
 import { RowNavigationProvider, useRowNavigation } from "@/components/ui/row-navigation"
@@ -127,14 +128,17 @@ function DataTable<Row>({
     (id: string, checked?: boolean, event?: Event) => controller.toggleRows([id], checked, { reason: "press", event }),
     [controller],
   )
+  const openRow = onRowOpen
+    ? (id: string) => {
+        const index = indexOf.get(id)
+        if (index !== undefined && visible[index] !== undefined) onRowOpen(visible[index])
+      }
+    : undefined
+  const pressOpens = openRow !== undefined && keys === "rows"
+  const press = useRowPress(pressOpens ? openRow : undefined)
   const navigation = useRowNavigation({
     ids: visibleIds,
-    onOpen: onRowOpen
-      ? (id) => {
-          const index = indexOf.get(id)
-          if (index !== undefined && visible[index] !== undefined) onRowOpen(visible[index])
-        }
-      : undefined,
+    onOpen: openRow,
     onToggle: selectable ? (id, event) => toggleRow(id, undefined, event) : undefined,
     reveal: (id) => {
       const index = indexOf.get(id)
@@ -246,7 +250,7 @@ function DataTable<Row>({
             })}
           </TableRow>
         </TableHeader>
-        <TableBody ref={anchor} className={cn(virtual.enabled && "relative")}>
+        <TableBody ref={anchor} {...press} className={cn(virtual.enabled && "relative")}>
           {loading ? (
             <DataTableLoadingRows rows={loadingRows} columns={columnCount} />
           ) : visible.length === 0 ? (
@@ -272,6 +276,7 @@ function DataTable<Row>({
                       measure={virtual.measureElement}
                       selectLabel={selectable ? labels.selectRow(getRowLabel(row)) : undefined}
                       selected={selected.has(id)}
+                      pressable={pressOpens}
                       onToggle={selectable ? toggleRow : undefined}
                     />
                   )

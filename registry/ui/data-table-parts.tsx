@@ -227,7 +227,9 @@ type DataTableProps<Row> = {
   empty?: ReactNode
   labels?: Partial<DataTableLabels>
   controller?: DataTableController
-  /** Enter on a focused row, or on a cell with `navigation="cells"`. */
+  /**
+   * A press on a row outside its controls, or Enter on a focused one; only Enter on a cell with `navigation="cells"`.
+   */
   onRowOpen?: (row: Row) => void
   /**
    * What the keys move between. `"rows"` (default): rows are one tab stop, the arrows or j/k move, Home/End and the

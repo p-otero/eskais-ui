@@ -8,10 +8,12 @@ import {
   ResourceAction,
   searchKey,
   sessionScope,
+  valueAt,
   type ActionTarget,
   type AnyResource,
   type DataLabels,
   type ResolvedField,
+  type ResolvedColumn,
   type Resource,
   type Session,
   type Text,
@@ -164,6 +166,20 @@ function useRecordLink(resource: AnyResource) {
   )
 }
 
+/**
+ * The column whose value is the record's title, which links to its page when no column says `link`. A column that
+ * draws its own cell is left alone: it may hold a link or a button already.
+ */
+function titleColumnKey<T>(
+  resource: { title: (row: T) => string },
+  columns: readonly ResolvedColumn<T>[],
+  row: T | undefined,
+) {
+  if (row === undefined || columns.some((column) => column.link === true)) return undefined
+  const title = resource.title(row)
+  return columns.find((column) => column.cell === undefined && valueAt(row, column.key) === title)?.key
+}
+
 function useCanRead() {
   const { session } = useDataLayer()
   return useCallback(
@@ -227,6 +243,11 @@ function chipLabels(labels: DataLabels, other: string) {
       operators: filters.operators,
     },
   }
+}
+
+function panelLabels(labels: DataLabels, other: string) {
+  const { toolbar, reset, field } = chipLabels(labels, other)
+  return { title: toolbar, apply: labels.applyFilters, reset, close: labels.close, field }
 }
 
 type Values = FilterValues<FilterSchema>
@@ -397,12 +418,14 @@ export {
   embeddedTitles,
   chipLabels,
   pageOfLabel,
+  panelLabels,
   rangeLabel,
   recordOwner,
   isIcon,
   isScreen,
   toneOf,
   targetRow,
+  titleColumnKey,
   useCanRead,
   useRecordLink,
   useRelationLink,

@@ -14,15 +14,17 @@ type ResourceViewSelectProps<T, Id, F> = {
 }
 
 /**
- * Picks a view: all rows, a preset or a saved view (the default and the browser-only ones say so), with "Modified"
- * beside it once the state moves away. The views bar uses it, and `ResourceList` alone on narrow screens. Saved
- * views load after mount, so the server and the first render show "All" and the applied one from the URL.
+ * Picks a view: the list as it starts, a preset or a saved view (the default and the browser-only ones say so), with
+ * "Modified" beside it once the state moves away. Nothing while there are no presets or saved views to pick. Saved
+ * views load after mount, so the server and the first render show the presets and the one applied from the URL.
  */
 function ResourceViewSelect<T, Id, F>({ view, snapshot }: ResourceViewSelectProps<T, Id, F>) {
   const { labels, locale } = useDataLayer()
   const currentId = snapshot.state.view
+  if (view.presets.length === 0 && snapshot.views.length === 0) return null
+  const hasOwnDefault = snapshot.views.some((entry) => entry.isDefault === true)
   const options = [
-    { value: allViews, label: labels.allRows },
+    { value: allViews, label: hasOwnDefault ? labels.allRows : labels.standardView },
     ...view.presets.map((preset) => ({ value: preset.id, label: resolveText(preset.label, locale) })),
     ...snapshot.views.map((entry) => {
       const notes = [
@@ -36,7 +38,6 @@ function ResourceViewSelect<T, Id, F>({ view, snapshot }: ResourceViewSelectProp
     <>
       <Select
         aria-label={labels.views(view.resource.in(locale).label(2))}
-        size="sm"
         options={options}
         value={currentId ?? allViews}
         onValueChange={(id) => {

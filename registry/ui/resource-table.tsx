@@ -34,8 +34,10 @@ import { editableCell } from "@/components/ui/resource-cell-edit"
 import {
   chipLabels,
   pageOfLabel,
+  panelLabels,
   rangeLabel,
   recordOwner,
+  titleColumnKey,
   useCanRead,
   useRecordLink,
   useRelationLink,
@@ -44,12 +46,8 @@ import {
 } from "@/components/ui/resource-kit"
 import { useFilterSchema } from "@/components/ui/resource-filter-schema"
 import { ResourceRowActions, type ResourceRowActionsProps } from "@/components/ui/resource-row-actions"
-import {
-  countedTarget,
-  ResourceSelectionBar,
-  ResourceTableToolbar,
-  SelectionBarVisibility,
-} from "@/components/ui/resource-table-toolbar"
+import { countedTarget, ResourceSelectionBar, SelectionBarVisibility } from "@/components/ui/resource-selection-bar"
+import { ResourceTableToolbar } from "@/components/ui/resource-table-toolbar"
 import type { ExporterOption } from "@/components/ui/resource-export"
 import { ResourceViewAgent } from "@/components/ui/resource-view-agent"
 import {
@@ -79,7 +77,10 @@ type ResourceTableProps<T, Id, F> = {
   /** Each an action, or `{ action, fields, form }` to open its input form with those fields. */
   actions?: readonly ActionEntry[] | false
   selection?: SelectionMode
-  /** Opening a row (Enter, a double press): the record's page by default; `false` for a resource with no page per record. */
+  /**
+   * Opening a row (a press on it, or Enter): the record's page by default, which the title's column links to; `false`
+   * for a resource with no page per record.
+   */
   onRowOpen?: ((row: T) => void) | false
   onRowEdit?: (row: T) => void
   /** Each row's actions as buttons in the row, not behind a menu: for a resource with no page per record. */
@@ -88,8 +89,13 @@ type ResourceTableProps<T, Id, F> = {
   history?: boolean
   /** Each row's "Edit", to the record's edit page or `onRowEdit`. Default true; `false` leaves it out. */
   edit?: boolean
-  /** The bar of views, columns and export: `true` (default) the bar, `false` none, or a node of your own in its place. */
+  /**
+   * The views, columns and export at the end of the filters' row: `true` (default) shows them, `false` doesn't, and a
+   * node of your own goes above the table in their place.
+   */
   toolbar?: ReactNode
+  /** The last control of the filters' row, like a New button in a list inside a record's page. */
+  createButton?: ReactNode
   /**
    * How the filters show: `ServerDataTableFilterUi.chips` (default with filters besides the search), `search`,
    * `panel`, `bar` (each filter a labelled control, always visible) or `none`. Each stays in the view, in the URL.
@@ -98,8 +104,8 @@ type ResourceTableProps<T, Id, F> = {
   /** A filter UI of your own in place of the built-in one, composed from `FilterSearch`, `FilterChips`, `FilterFields`. */
   filterToolbar?: ReactNode
   /**
-   * The bar of bulk actions above the table: `SelectionBarVisibility.whenSelected` (default) while rows are selected,
-   * `SelectionBarVisibility.always` also with none, its actions off and "0 selected".
+   * The bar of bulk actions: `SelectionBarVisibility.whenSelected` (default) takes the place of the filters' row while
+   * rows are selected, `SelectionBarVisibility.always` has a row of its own, its actions off with "0 selected".
    */
   selectionBar?: SelectionBarVisibility
   /**
@@ -148,6 +154,7 @@ function ResourceTable<T, Id, F>({
   history = true,
   edit = true,
   toolbar = true,
+  createButton,
   filterUi,
   filterToolbar,
   selectionBar,
@@ -168,6 +175,10 @@ function ResourceTable<T, Id, F>({
     () => ({ ...parentFilter(resource), ...view.options.baseFilter, ...scopeFilter, ...filter }),
     [resource, view, scopeFilter, filter],
   )
+  const fixedKeys = useMemo(
+    () => Object.keys({ ...parentFilter(resource), ...view.options.baseFilter, ...filter }),
+    [resource, view, filter],
+  )
   const canRead = useCanRead()
   const link = useRelationLink()
   const record = useRecordLink(resource)
@@ -182,7 +193,7 @@ function ResourceTable<T, Id, F>({
   const editor = useResourceCellEdit(resource, all)
   const policy = refreshPolicy(resource, refresh)
   const source = useHeldSource(resource, useResourceSource(resource, fixed, visible), policy.newRows)
-  const schema = useFilterSchema(resource)
+  const schema = useFilterSchema(resource, fixedKeys)
   const [controller] = useState(() => viewPageController(view, source))
   const controllerState = useSyncExternalStore(controller.subscribe, controller.getState, controller.getState)
   const client = useQueryClient()
@@ -226,6 +237,7 @@ function ResourceTable<T, Id, F>({
     resource.check(ResourceAction.remove, undefined, { session, notAllowed: labels.notAllowed }) === true
   const selectable = mode !== SelectionMode.none && (selectionProp !== undefined || removable || rowActions.length > 0)
 
+  const titleKey = onRowOpen === undefined ? titleColumnKey(resource, all, rows[0]) : undefined
   const tableColumns: DataTableColumn<T>[] = all
     .filter((column) => visible.includes(column.key))
     .map((column) => ({
@@ -233,7 +245,13 @@ function ResourceTable<T, Id, F>({
       header: column.label,
       cell: (row: T) =>
         editableCell({ editor, column, row, title: resource.title(row), hint: labels.editCell }, (links) =>
-          renderCell(column, row, { labels, locale: localeCode, now, canRead, ...(links ? { link, record } : {}) }),
+          renderCell(column.key === titleKey ? { ...column, link: true } : column, row, {
+            labels,
+            locale: localeCode,
+            now,
+            canRead,
+            ...(links ? { link, record } : {}),
+          }),
         ),
       ...(column.sortField === undefined ? {} : { sortField: column.sortField }),
       ...(column.align === Align.end ? { align: "end" as const } : {}),
@@ -260,6 +278,36 @@ function ResourceTable<T, Id, F>({
   const pageCount = total === undefined ? undefined : Math.max(1, Math.ceil(total / snapshot.state.size))
   const bulkTarget = () => countedTarget(view.selection.actionTarget(rows), view.selection.count(total))
 
+  const keepsBar = selectable && selectionBar === SelectionBarVisibility.always
+  const hasCreateButton = createButton !== undefined && createButton !== null
+  const toolbarEnd = (
+    <>
+      {toolbar === true ? (
+        <ResourceTableToolbar
+          resource={resource}
+          view={view}
+          snapshot={snapshot}
+          columns={all}
+          visible={visible}
+          exporter={exporter}
+        />
+      ) : null}
+      {createButton}
+    </>
+  )
+  const selectionToolbar =
+    keepsBar || view.selection.count(total) !== 0 ? (
+      <ResourceSelectionBar
+        resource={resource}
+        view={view}
+        snapshot={snapshot}
+        rows={rows}
+        total={total}
+        actions={rowActions}
+        {...(selectionBar === undefined ? {} : { visibility: selectionBar })}
+      />
+    ) : undefined
+
   return (
     <ResourceAgent resource={resource} exporter={exporter} className={cn("gap-items", className)}>
       <ResourceViewAgent
@@ -278,27 +326,8 @@ function ResourceTable<T, Id, F>({
       {rowActions.map(actionOf).map((action) => (
         <ResourceActionAgent key={action.id} action={action} resource={resource} selection={bulkTarget} />
       ))}
-      {toolbar === true ? (
-        <ResourceTableToolbar
-          resource={resource}
-          view={view}
-          snapshot={snapshot}
-          columns={all}
-          visible={visible}
-          exporter={exporter}
-        />
-      ) : toolbar === false ? null : (
-        toolbar
-      )}
-      <ResourceSelectionBar
-        resource={resource}
-        view={view}
-        snapshot={snapshot}
-        rows={rows}
-        total={total}
-        actions={rowActions}
-        {...(selectionBar === undefined || !selectable ? {} : { visibility: selectionBar })}
-      />
+      {toolbar === true || toolbar === false ? null : toolbar}
+      {keepsBar ? selectionToolbar : null}
       <ResourceNewRows
         count={newRows}
         label={counted.label(newRows) ?? labels.newRows(newRows, localeCode)}
@@ -317,6 +346,8 @@ function ResourceTable<T, Id, F>({
           filterUi ?? (Object.keys(schema).length > 1 ? ServerDataTableFilterUi.chips : ServerDataTableFilterUi.search)
         }
         {...(filterToolbar === undefined ? {} : { toolbar: filterToolbar })}
+        toolbarEnd={toolbar === true || hasCreateButton ? toolbarEnd : undefined}
+        selectionToolbar={keepsBar ? undefined : selectionToolbar}
         footer={footer}
         controller={controller}
         getRowLabel={(row) => resource.title(row)}
@@ -352,6 +383,7 @@ function ResourceTable<T, Id, F>({
           filters: () => labels.filters(other),
           searchPlaceholder: () => `${labels.search(other)}…`,
           chips: chipLabels(labels, other),
+          panel: panelLabels(labels, other),
           selectRow: labels.selectRow,
           selectAll: labels.selectPage,
           ...labelOverrides,

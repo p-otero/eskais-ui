@@ -213,7 +213,7 @@ export function DevicesScreen() {
 | the name as a link, a currency, a status pill         | `link: true`, `as: ColumnKind.currency`, `as: ColumnKind.status`                                  |
 | a column's heading                                    | `resources.devices.fields.battery` in the catalog                                                 |
 | filters always visible above the table, "Page 2 of 5" | `filterUi={ServerDataTableFilterUi.bar}`, `footer={ServerDataTableFooter.page}`                   |
-| no bar of views, columns and export                   | `toolbar={false}`                                                                                 |
+| no views, columns or export                           | `toolbar={false}`                                                                                 |
 | its own sentence when nothing matches                 | `labels={{ emptyTitle }}`; the status under the table says "0 results" (`labels={{ noResults }}`) |
 | other links or buttons in the header                  | `ResourcePage headerActions`, or your own `PageHeader` over `ResourceTable`                       |
 | a screen of its own inside the Next.js starter        | `<NavScreen nav={nav} lists={{ devices: <DevicesScreen /> }} />` in `admin/screen.tsx`            |
@@ -435,7 +435,7 @@ export const orders = defineResource<Order>()({
   - `hasMany` is a tab on the record page (`/customers/7/orders`), or a sub-table with `RowsMode.inline`;
   - `manyToMany` is chips;
   - `embeds(schema)` is a subdocument (`shipping.city`), or a list of them. On the record page each shows formatted like a table's column, with the kind its form field (`FieldKind.currency`) or its type gives; `embeds(z.array(line), { columns: [{ key: "price", as: ColumnKind.currency, currency: "USD" }, { key: "quantity" }] })` picks, orders and words the columns (`resource.embeddedColumns("lines")` reads them).
-- `detail: { tabs, sections, aside }` adds to the record page. `detail: { editable: true }` makes `/products/7` the record's edit form, with its actions, delete, conflict alert, history and tabs around it, for a session that may update it; one that can't sees the values. `<ResourceDetail editable>` does it for one page. `routes: { base, create, edit, list, detail }` renames segments or replaces a screen with your component.
+- `detail: { tabs, sections, aside }` adds to the record page. `detail: { primary: "orders.markPaid" }` names the action it highlights; while that can't run on the record, Edit is the highlighted button, and the other actions go in a "More actions" menu. `detail: { editable: true }` makes `/products/7` the record's edit form, with its actions, delete, conflict alert, history and tabs around it, for a session that may update it; one that can't sees the values. `<ResourceDetail editable>` does it for one page. `routes: { base, create, edit, list, detail }` renames segments or replaces a screen with your component.
 - `refresh` reloads lists on an interval or on focus. With the default `NewRows.hold`, new rows wait behind "Show N new rows" instead of moving the table.
 
 ## Assignment
@@ -629,7 +629,7 @@ export const customerApi = springService<Customer, number>("/api/customers", {
 
 - a header with New, Import and Export;
 - scopes as tabs;
-- the table, which becomes a card list on narrow screens (`narrow={NarrowLayout.table}` keeps the table, scrolling sideways), with its bar of views, columns and export (`toolbar`: `false` hides it, a node replaces it);
+- the table, which becomes a card list on narrow screens (`narrow={NarrowLayout.table}` keeps the table, scrolling sideways), under one row with search, filters, views, columns and export (`toolbar`: `false` leaves out the last three, a node replaces them), which the bulk actions take while rows are selected;
 - search, filters and saved views in the URL;
 - row and bulk actions;
 - create and edit forms. A saved create goes back to the list; `afterCreate={AfterCreate.detail}` (or `AfterCreate.edit`, from `@/components/ui/resource-page`) opens the new record instead, and `onCreated(row)` runs after it.
@@ -1081,7 +1081,7 @@ export const launchTasks = tasks.at(7).paths.list() // "/projects/7/tasks"
 
 A column with `editable: true` edits in the table, with the editor of the form's field of the same key: Enter or F2 opens it, Enter or Tab saves, Escape puts the value back. Text, textarea, email, number, currency, select, radio, date and `belongsTo` fields do; a field that is `readOnly`, or a session without `update`, keeps the value and says why. The save is the resource's update, optimistic, with the record's version. Agents call `editCell(id, column, value)` on the list.
 
-A column with `link: true` shows its value as a link to the row's page. A resource with no page per record gets `ResourceTable onRowOpen={false} inlineActions` (or `ResourcePage detail={false} form={false} inlineActions`): rows don't open, and edit, the row's actions and Delete are buttons in a group named "Actions for <title>". `edit={false}` on `ResourceTable` leaves Edit out (`ResourcePage form={false}` does too). `filterUi={ServerDataTableFilterUi.bar}` on either shows every declared filter (checkbox, tokens, `allLabel` included) as a labelled control above the table, kept in the view and the URL like the chips, with a reset button while one is set; `filterToolbar` puts a filter UI of your own in its place, and `footer={ServerDataTableFooter.page}` says "Page 1 of 3". `selectionBar={SelectionBarVisibility.always}` keeps the bar of bulk actions with no row selected ("0 selected", its actions off), for a screen whose bulk actions stay in view. A currency column shows `currency: "USD"` on the column, or the locale's (`defineLocale(code, { currency: "USD" })`).
+A press on a row opens its record, except on a control in it. The title's column is a link to the same page by itself (the column of `titleField`, or the first whose value is the title); `link: true` puts the link on another column. A resource with no page per record gets `ResourceTable onRowOpen={false} inlineActions` (or `ResourcePage detail={false} form={false} inlineActions`): rows don't open, and edit, the row's actions and Delete are buttons in a group named "Actions for <title>". `edit={false}` on `ResourceTable` leaves Edit out (`ResourcePage form={false}` does too). `filterUi={ServerDataTableFilterUi.bar}` on either shows every declared filter (checkbox, tokens, `allLabel` included) as a labelled control above the table, kept in the view and the URL like the chips, with a reset button while one is set; `filterToolbar` puts a filter UI of your own in its place, and `footer={ServerDataTableFooter.page}` says "Page 1 of 3". `selectionBar={SelectionBarVisibility.always}` keeps the bar of bulk actions with no row selected ("0 selected", its actions off), for a screen whose bulk actions stay in view. A currency column shows `currency: "USD"` on the column, or the locale's (`defineLocale(code, { currency: "USD" })`).
 
 Filters the blocks draw besides selects and ranges:
 

@@ -1,39 +1,24 @@
 "use client"
 
 import {
-  ActionScope,
-  ActionTargetKind,
   ExportFormat,
   ExportOutcomeKind,
-  isBulkResult,
   refusalReason,
   ResourceAction,
   saveDownload,
   saveFile,
-  SelectionKind,
-  TargetKind,
-  type ActionTarget,
-  type AnyAction,
   type ExportOutcome,
   type ResolvedColumn,
   type Resource,
-  type Target,
   type View,
   type ViewSnapshot,
 } from "@eskais/app-sdk"
-import {
-  relationContext,
-  useErrorText,
-  useLocalized,
-  useResourceLayer,
-  useResourceMutations,
-} from "@eskais/app-sdk/react"
+import { relationContext, useErrorText, useResourceLayer } from "@eskais/app-sdk/react"
 import { useQueryClient } from "@tanstack/react-query"
-import { ChevronDownIcon, Columns3Icon, DownloadIcon } from "lucide-react"
+import { Columns3Icon, DownloadIcon } from "lucide-react"
 import { useState } from "react"
 
 import { Button } from "@/components/ui/button"
-import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -42,27 +27,9 @@ import {
   DropdownMenuItemIndicator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { actionOf, formOf, type ActionEntry } from "@/components/ui/resource-action-entry"
-import { ResourceActionButton } from "@/components/ui/resource-actions"
 import { exporterOf, tableCells, type ExporterOption } from "@/components/ui/resource-export"
 import { ResourceSavedViews } from "@/components/ui/resource-saved-views"
 import { toast } from "@/components/ui/toast"
-
-/** A "select all that match" target with the count the list knows, for a confirmation's `{count}`. */
-function countedTarget<T>(target: ActionTarget<T>, count: number | undefined): ActionTarget<T> {
-  return target.kind === ActionTargetKind.query && count !== undefined ? { ...target, count } : target
-}
-
-function removalOf<T, Id, F>(resource: Resource<T, Id, F>, selected: Target<string, Partial<F>>): Target<Id, F> {
-  if (selected.kind === TargetKind.ids)
-    return { kind: TargetKind.ids, ids: selected.ids.map((id) => resource.parseId(id)) }
-  return {
-    kind: TargetKind.query,
-    filter: resource.filterOf(selected.filter),
-    search: selected.search,
-    except: selected.except.map((id) => resource.parseId(id)),
-  }
-}
 
 type ToolbarProps<T, Id, F> = {
   resource: Resource<T, Id, F>
@@ -73,6 +40,7 @@ type ToolbarProps<T, Id, F> = {
   exporter: ExporterOption<T, Id, F>
 }
 
+/** The end of a table's toolbar: its views, and its columns and export as icon buttons. */
 function ResourceTableToolbar<T, Id, F>({
   resource: resourceProp,
   view,
@@ -127,12 +95,11 @@ function ResourceTableToolbar<T, Id, F>({
         ? labels.exportJson
         : labels.exportCsv
   return (
-    <div data-slot="resource-table-toolbar" className="flex flex-wrap items-center gap-items">
+    <div data-slot="resource-table-toolbar" className="contents">
       <ResourceSavedViews view={view} snapshot={snapshot} />
       <DropdownMenu>
-        <DropdownMenuTrigger variant="outline" size="sm" aria-label={labels.columns} tooltip={false}>
+        <DropdownMenuTrigger variant="outline" size="icon" aria-label={labels.columns}>
           <Columns3Icon />
-          {labels.columns}
         </DropdownMenuTrigger>
         <DropdownMenuContent>
           {columns.map((column) => (
@@ -157,7 +124,8 @@ function ResourceTableToolbar<T, Id, F>({
       {formats.length === 1 ? (
         <Button
           variant="outline"
-          size="sm"
+          size="icon"
+          aria-label={exportLabel(formats[0]!)}
           loading={exporting}
           disabled={exportAllowed !== undefined}
           focusableWhenDisabled={exportAllowed !== undefined}
@@ -167,21 +135,19 @@ function ResourceTableToolbar<T, Id, F>({
           }}
         >
           <DownloadIcon />
-          {exportLabel(formats[0]!)}
         </Button>
       ) : null}
       {formats.length > 1 ? (
         <DropdownMenu>
           <DropdownMenuTrigger
             variant="outline"
-            size="sm"
+            size="icon"
+            aria-label={labels.exportFile}
             disabled={exportAllowed !== undefined || exporting}
             focusableWhenDisabled={exportAllowed !== undefined}
-            tooltip={exportAllowed ?? false}
+            tooltip={exportAllowed}
           >
             <DownloadIcon />
-            {labels.exportFile}
-            <ChevronDownIcon />
           </DropdownMenuTrigger>
           <DropdownMenuContent>
             {formats.map((format) => (
@@ -201,125 +167,4 @@ function ResourceTableToolbar<T, Id, F>({
   )
 }
 
-function OffAction({ action: given }: { action: AnyAction }) {
-  const action = useLocalized(given)
-  return (
-    <Button variant={action.destructive ? "destructive" : "outline"} size="sm" disabled>
-      {action.labelFor(undefined)}
-    </Button>
-  )
-}
-
-type SelectionBarProps<T, Id, F> = {
-  resource: Resource<T, Id, F>
-  view: View<T, F, Id>
-  snapshot: ViewSnapshot<F>
-  rows: readonly T[]
-  total: number | undefined
-  actions: readonly ActionEntry[]
-  visibility?: SelectionBarVisibility
-}
-
-/**
- * When a `ResourceTable`'s selection bar shows: `whenSelected` (default) while rows are selected, or `always`, with
- * "0 selected" and its actions off while none are.
- */
-const SelectionBarVisibility = { whenSelected: "whenSelected", always: "always" } as const
-type SelectionBarVisibility = (typeof SelectionBarVisibility)[keyof typeof SelectionBarVisibility]
-
-function ResourceSelectionBar<T, Id, F>({
-  resource: resourceProp,
-  view,
-  snapshot,
-  rows,
-  total,
-  actions,
-  visibility = SelectionBarVisibility.whenSelected,
-}: SelectionBarProps<T, Id, F>) {
-  const { labels, session, localeCode, resource } = useResourceLayer(resourceProp)
-  const mutations = useResourceMutations(resource)
-  const count = view.selection.count(total)
-  const none = count === 0
-  if (none && visibility !== SelectionBarVisibility.always) return null
-  const other = resource.label(2)
-  const allOnPage = rows.length > 0 && rows.every((row) => view.selection.has(resource.idKey(resource.idOf(row))))
-  const byQuery = snapshot.selection.kind === SelectionKind.query
-  const canRemove = refusalReason(
-    resource.check(ResourceAction.remove, undefined, { session, notAllowed: labels.notAllowed }),
-  )
-  const shown = count ?? total ?? 0
-  const target = countedTarget(view.selection.actionTarget(rows), count)
-  const bulk = actions.filter((entry) => actionOf(entry).scopes.includes(ActionScope.bulk))
-  return (
-    <div
-      data-slot="resource-selection-bar"
-      className="flex flex-wrap items-center gap-items rounded-surface border bg-muted px-inset-item py-inset-item text-body-sm"
-    >
-      <span>
-        {byQuery && total !== undefined
-          ? labels.allMatchingSelected(shown, other, localeCode)
-          : labels.selected(shown, localeCode)}
-      </span>
-      {!byQuery && allOnPage && total !== undefined && total > rows.length ? (
-        <Button
-          variant="link"
-          size="sm"
-          onClick={() => {
-            view.selection.selectAllMatching()
-          }}
-        >
-          {labels.selectAllMatching(total, other, localeCode)}
-        </Button>
-      ) : null}
-      <Button
-        variant="ghost"
-        size="sm"
-        disabled={none}
-        onClick={() => {
-          view.selection.clear()
-        }}
-      >
-        {labels.clearSelection}
-      </Button>
-      {bulk.map((item) =>
-        none ? (
-          <OffAction key={actionOf(item).id} action={actionOf(item)} />
-        ) : (
-          <ResourceActionButton
-            key={actionOf(item).id}
-            action={actionOf(item)}
-            target={target}
-            {...formOf(item)}
-            onDone={(result) => {
-              if (!isBulkResult(result) || result.failed.length === 0) {
-                view.selection.clear()
-                return
-              }
-              const failed = new Set(result.failed.map((entry) => entry.row))
-              const ids = rows.filter((row) => failed.has(row)).map((row) => resource.idKey(resource.idOf(row)))
-              view.selection.select(ids)
-            }}
-          />
-        ),
-      )}
-      {canRemove === undefined ? (
-        <ConfirmDialog
-          tone="destructive"
-          agentConfirm={labels.removeAgentConfirm(labels.selected(shown, localeCode))}
-          title={labels.confirmRemove(labels.selected(shown, localeCode), shown)}
-          description={labels.confirmRemoveDescription}
-          labels={{ confirm: labels.remove, cancel: labels.cancel }}
-          trigger={labels.remove}
-          triggerDisabled={none}
-          onConfirm={async () => {
-            await mutations.remove(removalOf(resource, view.selection.target()))
-            view.selection.clear()
-            toast.success(labels.removed(shown, other, localeCode))
-          }}
-        />
-      ) : null}
-    </div>
-  )
-}
-
-export { countedTarget, ResourceSelectionBar, ResourceTableToolbar, SelectionBarVisibility }
+export { ResourceTableToolbar }

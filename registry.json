@@ -3896,7 +3896,7 @@
           "type": "registry:ui"
         }
       ],
-      "docs": "`<StatDelta value comparison invert direction tone format locale labels>` shows a change beside a value: an arrow (mirrored in right to left) and the size of the change in a soft tone chip, then `comparison` (\"vs. last week\", your words). `value` is a ratio by default (0.12 reads \"12%\"); `format` takes `Intl.NumberFormat` options or a function. Its sign gives the direction (zero is flat) and the direction the tone: up is success, down destructive, flat neutral; `invert` swaps them for a metric where down is good, like cost. The arrow and colour are hidden from screen readers, which hear `labels.up/down/flat(formatted)` (\"up 12%\") and then the comparison, so the meaning never rests on colour or the icon. Override the labels in the page's language. `<StatMedia tone label>` is an icon (or a small chart) in a chip at the end of a `Stat`, top-aligned beside the label, value and hint, wherever it is written among them, with no wrapper: the chip is `--control-height` tall with the choice radius, the icon 20px, and `tone` (neutral by default) gives it the tone's soft fill and text. It is decorative (`aria-hidden`) unless `label` names it, which makes it `role=\"img\"`."
+      "docs": "`<StatDelta value comparison invert direction tone format locale labels>` shows a change beside a value: an arrow (mirrored in right to left) and the size of the change in a soft tone chip, then `comparison` (\"vs. last week\", your words). `value` is a ratio by default (0.12 reads \"12%\"); `format` takes `Intl.NumberFormat` options or a function. Its sign gives the direction (zero is flat) and the direction the tone: up is success, down destructive, flat neutral; `invert` swaps them for a metric where down is good, like cost. The arrow and colour are hidden from screen readers, which hear `labels.up/down/flat(formatted)` (\"up 12%\") and then the comparison, so the meaning never rests on colour or the icon. Override the labels in the page's language. `<StatGroup narrow={StatGroupNarrow.rows}>` turns the cards into one card of rows at 760px and below. `<StatMedia tone label>` is an icon (or a small chart) in a chip at the end of a `Stat`, top-aligned beside the label, value and hint, wherever it is written among them, with no wrapper: the chip is `--control-height` tall with the choice radius, the icon 20px, and `tone` (neutral by default) gives it the tone's soft fill and text. It is decorative (`aria-hidden`) unless `label` names it, which makes it `role=\"img\"`."
     },
     {
       "name": "description-list",
@@ -9211,6 +9211,10 @@
           "type": "registry:ui"
         },
         {
+          "path": "registry/ui/data-table-press.ts",
+          "type": "registry:ui"
+        },
+        {
           "path": "registry/ui/data-table.tsx",
           "type": "registry:ui"
         },
@@ -9223,7 +9227,7 @@
           "type": "registry:ui"
         }
       ],
-      "docs": "Rows are one tab stop: arrows or j/k move, Home/End and PageUp/PageDown jump, Enter calls `onRowOpen(row)`, and with `selectable` Space or x toggles the focused row; a checkbox or button inside a row keeps its own keys. Past 200 rows (`virtualize=\"auto\"`, `estimateSize`, default 41) only the rows in view render, in `tbody` between gap rows, with `aria-rowcount` and `aria-rowindex`, a sticky header and find in page through hidden stubs. Bound its height (`className=\"max-h-96\"`) so it scrolls inside; otherwise it scrolls with the page. A column takes `wrap` (its cells wrap onto more lines instead of truncating), `cellClassName` (classes on every body cell, such as a width) and `headerClassName` (classes on its header cell). `manual` hands sorting and paging to a server: `rows` is the current page as given, sort and page changes are only reported (`onSortChange`, `onPageChange`), `pageCount` or `total` with `pageSize` sets the pages, and a column with `sortField` sorts without a `sortValue`. `busy` keeps the rows while marking the table `aria-busy`; `secondarySorts` shows the place of each sort after the first. `ServerDataTable` (from `server-data-table`) builds on it."
+      "docs": "Rows are one tab stop: arrows or j/k move, Home/End and PageUp/PageDown jump, Enter or a press on the row (not on a control in it, nor while selecting text) calls `onRowOpen(row)`, and with `selectable` Space or x toggles the focused row; a checkbox or button inside a row keeps its own keys. Past 200 rows (`virtualize=\"auto\"`, `estimateSize`, default 41) only the rows in view render, in `tbody` between gap rows, with `aria-rowcount` and `aria-rowindex`, a sticky header and find in page through hidden stubs. Bound its height (`className=\"max-h-96\"`) so it scrolls inside; otherwise it scrolls with the page. A column takes `wrap` (its cells wrap onto more lines instead of truncating), `cellClassName` (classes on every body cell, such as a width) and `headerClassName` (classes on its header cell). `manual` hands sorting and paging to a server: `rows` is the current page as given, sort and page changes are only reported (`onSortChange`, `onPageChange`), `pageCount` or `total` with `pageSize` sets the pages, and a column with `sortField` sorts without a `sortValue`. `busy` keeps the rows while marking the table `aria-busy`; `secondarySorts` shows the place of each sort after the first. `ServerDataTable` (from `server-data-table`) builds on it."
     },
     {
       "name": "skip-link",
@@ -9278,7 +9282,7 @@
           "type": "registry:ui"
         }
       ],
-      "docs": "The title is an `h1` by default (`headingLevel` changes it) with a generated id, or `titleId`, for `aria-labelledby`. `eyebrow` is a small uppercase kicker above it. `tabs` takes a `TabsList` under the title row: wrap the page in `Tabs` so the list and its `TabsPanel`s share a root, and name the list with `aria-label`."
+      "docs": "The title is an `h1` by default (`headingLevel` changes it) with a generated id, or `titleId`, for `aria-labelledby`. `eyebrow` is a small uppercase kicker above it, and `status` goes beside it, like a StatusPill. The actions stay on the title's row while they fit. `tabs` takes a `TabsList` under the title row: wrap the page in `Tabs` so the list and its `TabsPanel`s share a root, and name the list with `aria-label`."
     },
     {
       "name": "site-header",
@@ -10067,7 +10071,7 @@
       "type": "registry:ui",
       "title": "Filter Chips",
       "description": "Filters as chips in a FilterBar: one chip per active filter that opens an editor for its field, a button that removes it, Add filter for the others, and reset. Picks apply at once; typed values on Enter or when the editor closes.",
-      "docs": "Inside a `ServerDataTable` with `filterUi=\"chips\"`, or a `FilterScope`, it reads the schema and controller (or pass `schema` and `controller`). Each chip's text is its name, \"Status: Open, Blocked\" (`labels.chip`, with `summarizeFilter` for the value), and opens a popover with the field's `FilterField`; a choice applies at once, a typed text or number on Enter or when the popover closes. Its remove button, \"Remove Status filter\", clears the field and returns focus to Add filter, a menu of the fields without a value: choosing one opens its editor, and leaving it empty adds nothing. The toolbar is one tab stop with arrow keys (UI SDK Toolbar), named by `labels.toolbar`, and Reset filters shows while any chip applies. `fields` limits and orders the fields offered (every field but the search field by default); `valueLabels` names remote option ids it hasn't loaded. Labels default to English and can be overridden. Numbers and dates in the chips (\"Jan 1, 2026 – Jan 31, 2026\", a date-only value read as the day it names) and in the editors follow `<html lang>` through `useLocale`; `locale` overrides it.",
+      "docs": "Inside a `ServerDataTable` with `filterUi=\"chips\"`, or a `FilterScope`, it reads the schema and controller (or pass `schema` and `controller`). Each chip's text is its name, \"Status: Open, Blocked\" (`labels.chip`, with `summarizeFilter` for the value), and opens a popover with the field's `FilterField`; a choice applies at once, a typed text or number on Enter or when the popover closes. Up to three fields without a value each get a button (\"Status\", named \"Add filter: Status\"); more share an Add filter menu. Either opens the field's editor, and leaving it empty adds nothing. A chip's remove button, \"Remove Status filter\", clears the field and returns focus to the button that adds it. The toolbar is one tab stop with arrow keys (UI SDK Toolbar), named by `labels.toolbar`, and Reset filters shows while any chip applies. `fields` limits and orders the fields offered (every field but the search field by default); `valueLabels` names remote option ids it hasn't loaded. Labels default to English and can be overridden. Numbers and dates in the chips (\"Jan 1, 2026 – Jan 31, 2026\", a date-only value read as the day it names) and in the editors follow `<html lang>` through `useLocale`; `locale` overrides it.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
@@ -10098,7 +10102,7 @@
       "type": "registry:ui",
       "title": "Filter Panel",
       "description": "Every filter of a schema in one form, applied together: a SidePanel beside the results on wide screens, a bottom Drawer sheet on narrow ones; Apply and Reset.",
-      "docs": "`<FilterPanel open onOpenChange />` inside a `FilterScope` (or with `schema` and `controller`), toggled by `<FilterPanelTrigger open onOpenChange count />`, which shows how many filters apply (`countActiveFilters`). `ServerDataTable filterUi=\"panel\"` puts both in place. Each field is a `FilterField` editing a draft; Apply (a submit button, so Enter works) sends it, Reset clears the fields the panel shows and applies at once. It is a `SidePanel` with `narrow=\"sheet\"`: at 760px and below a modal bottom sheet that Apply closes; wider, non-modal beside the results, staying open, closing on Escape and returning focus to `returnFocus`. The draft starts again whenever the applied filters change elsewhere, like a chip or the URL. `labels` names the title, Apply, Reset and Close, in English by default. `<FilterFields />` instead shows every field always, each a labelled control in a row (`ServerDataTable filterUi=\"bar\"`): a choice applies as it changes, a typed text or number on Enter or when focus leaves it.",
+      "docs": "`<FilterPanel open onOpenChange />` inside a `FilterScope` (or with `schema` and `controller`), toggled by `<FilterPanelTrigger open onOpenChange count />`, which shows how many filters apply (`countActiveFilters`); `iconLabel` makes it an icon button with that name. `children` go above the fields. `ServerDataTable filterUi=\"panel\"` puts both in place. Each field is a `FilterField` editing a draft; Apply (a submit button, so Enter works) sends it, Reset clears the fields the panel shows and applies at once. It is a `SidePanel` with `narrow=\"sheet\"`: at 760px and below a modal bottom sheet that Apply closes; wider, non-modal beside the results, staying open, closing on Escape and returning focus to `returnFocus`. The draft starts again whenever the applied filters change elsewhere, like a chip or the URL. `labels` names the title, Apply, Reset and Close, in English by default. `<FilterFields />` instead shows every field always, each a labelled control in a row (`ServerDataTable filterUi=\"bar\"`): a choice applies as it changes, a typed text or number on Enter or when focus leaves it.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
@@ -13077,6 +13081,11 @@
           "target": "~/.agents/skills/eskais-app-sdk/references/boards-and-dashboards.md"
         },
         {
+          "path": "packages/app-sdk/skills/eskais-app-sdk/references/page-design.md",
+          "type": "registry:file",
+          "target": "~/.agents/skills/eskais-app-sdk/references/page-design.md"
+        },
+        {
           "path": "packages/app-sdk/skills/eskais-app-sdk/references/history.md",
           "type": "registry:file",
           "target": "~/.agents/skills/eskais-app-sdk/references/history.md"
@@ -13300,7 +13309,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.2",
+        "@eskais/app-sdk@0.11.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13370,7 +13379,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.2",
+        "@eskais/app-sdk@0.11.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13395,7 +13404,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.2",
+        "@eskais/app-sdk@0.11.0",
         "react-hook-form@7.91.0",
         "lucide-react",
         "@tanstack/react-query@5.107.1"
@@ -13433,7 +13442,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.2",
+        "@eskais/app-sdk@0.11.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13460,7 +13469,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.2",
+        "@eskais/app-sdk@0.11.0",
         "@tanstack/react-query@5.107.1",
         "@standard-schema/spec@1.1.0",
         "react-hook-form@7.91.0",
@@ -13552,7 +13561,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.2",
+        "@eskais/app-sdk@0.11.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13578,7 +13587,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.2",
+        "@eskais/app-sdk@0.11.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13616,7 +13625,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.2",
+        "@eskais/app-sdk@0.11.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13655,7 +13664,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.2",
+        "@eskais/app-sdk@0.11.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13691,7 +13700,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.2",
+        "@eskais/app-sdk@0.11.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13716,7 +13725,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.2",
+        "@eskais/app-sdk@0.11.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13754,7 +13763,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.2",
+        "@eskais/app-sdk@0.11.0",
         "@standard-schema/spec@1.1.0",
         "@tanstack/react-query@5.107.1"
       ],
@@ -13791,9 +13800,10 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.2",
+        "@eskais/app-sdk@0.11.0",
         "@tanstack/react-query@5.107.1",
-        "@standard-schema/spec@1.1.0"
+        "@standard-schema/spec@1.1.0",
+        "lucide-react"
       ],
       "registryDependencies": [
         "@eskais/resource-kit",
@@ -13827,6 +13837,10 @@
           "type": "registry:ui"
         },
         {
+          "path": "registry/ui/resource-actions-menu.tsx",
+          "type": "registry:ui"
+        },
+        {
           "path": "registry/ui/resource-action-target.ts",
           "type": "registry:ui"
         },
@@ -13845,7 +13859,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.2",
+        "@eskais/app-sdk@0.11.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13876,7 +13890,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.2",
+        "@eskais/app-sdk@0.11.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -13907,7 +13921,7 @@
       "docs": "`<ResourceStatus workflow={orderWorkflow} row={order} />` draws the state and one `ResourceActionButton` per transition leaving it (`transitions=\"menu\"` lists them in one menu, `\"none\"` shows the pill alone). A transition with `input` opens a dialog for it, one with a destructive `confirm` needs a person's approval for agents, and one the session refuses is off with the reason. Put the workflow's `all()` in the resource's `actions` so agents also get `move({ to })`. `<ValueBadge values={ticketStatus} value={row.status} />` shows any `defineValues` value with its label and tone.",
       "dependencies": [
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.2",
+        "@eskais/app-sdk@0.11.0",
         "@tanstack/react-query@5.107.1",
         "lucide-react"
       ],
@@ -13931,11 +13945,11 @@
       "type": "registry:ui",
       "title": "Resource Table",
       "description": "An App SDK resource as a ServerDataTable: its columns, search and filters, a view kept in the URL, saved views (in this browser or a ViewStore), a column picker, export (CSV, Excel, JSON or a defineExport), a menu per row (open, edit, the row's actions, delete) and a selection bar whose bulk actions reach every row that matches. Agents get the records, the list and every action.",
-      "docs": "`<ResourceTable resource={orders} filter={{ customerId }} columns={[\"number\", \"total\"]} actions={[cancelOrder]} />`. `view` takes a `defineView` controller (scopes, presets, store); without one it makes its own. `toolbar={false}` hides views, columns and export; `exporter={{ formats: [FileFormat.csv, FileFormat.xlsx] }}` offers an Excel workbook too, with numbers, booleans and dates as typed cells; `exporter={defineExport(customers, { formats, columns, filename, limit, background: { job } })}` exports the view through it: a file, a link from the service or a background job, refused past its `limit`. Agents use \"Customers list\" (`filter`, `search`, `sort`, `page`, `applyView`, `saveView`, `select`, `selectAllMatching`, `clearSelection`), refused with why: `filter isn't available: no filter named \"x\".`, `page isn't available: there are 4 pages.` The views bar picks a preset or saved view (the default and the browser-only ones say so), shows \"Modified\" when the state moves away from the applied view, and saves changes, saves a new view, renames, deletes or makes it the default, which applies when the list opens untouched. Agents also `updateView`, `renameView`, `setDefaultView` and `shareView(id, [\"sales\"])`; `removeView` is on \"Delete customers views\", which needs a person. With `defineView({ store: restViews(\"/api/views\"), sharing: defineViewSharing() })`, a view's menu shares it with the tenant, a role or a team, the bar says with whom, and only its owner renames, shares or deletes it; a refused share fails with why. The backend keeps the views, as App SDK's OpenAPI contract describes. Relation columns (`customer`, `customer.country.name`, `tags`) are read with one request per relation per page, never one per row; one whose resource the session can't read shows the id, or hides with `denied: RelationDenied.hide`. A column with `editable: true` edits in place: Enter or F2 opens it and Escape puts it back. A text, textarea, email, number or currency field saves with Enter, and with Tab on the way to the next editable cell; an enum (`Select`), a date (`DatePicker`) and a belongsTo relation (`ResourceCombobox`) open their field's own picker and save what is chosen. The value is checked against the field and the schema, shows at once through the update op and goes back with a toast if the service refuses it; a session that can't update gets the cell disabled with the reason. Agents call `editCell(id, column, value)` on the list, with the same checks.",
+      "docs": "`<ResourceTable resource={orders} filter={{ customerId }} columns={[\"number\", \"total\"]} actions={[cancelOrder]} />`. `view` takes a `defineView` controller (scopes, presets, store); without one it makes its own. Search, filters, views, columns and export share one row, which the bulk actions take while rows are selected. A press on a row opens it, except on a control, and the title column is a link to it. `toolbar={false}` leaves out views, columns and export; `exporter={{ formats: [FileFormat.csv, FileFormat.xlsx] }}` offers an Excel workbook too, with numbers, booleans and dates as typed cells; `exporter={defineExport(customers, { formats, columns, filename, limit, background: { job } })}` exports the view through it: a file, a link from the service or a background job, refused past its `limit`. Agents use \"Customers list\" (`filter`, `search`, `sort`, `page`, `applyView`, `saveView`, `select`, `selectAllMatching`, `clearSelection`), refused with why: `filter isn't available: no filter named \"x\".`, `page isn't available: there are 4 pages.` Once there is a preset or a saved view, a picker offers them (the default and the browser-only ones say so); it shows \"Modified\" when the state moves away from the applied view, and saves changes, saves a new view, renames, deletes or makes it the default, which applies when the list opens untouched. Agents also `updateView`, `renameView`, `setDefaultView` and `shareView(id, [\"sales\"])`; `removeView` is on \"Delete customers views\", which needs a person. With `defineView({ store: restViews(\"/api/views\"), sharing: defineViewSharing() })`, a view's menu shares it with the tenant, a role or a team, the bar says with whom, and only its owner renames, shares or deletes it; a refused share fails with why. The backend keeps the views, as App SDK's OpenAPI contract describes. Relation columns (`customer`, `customer.country.name`, `tags`) are read with one request per relation per page, never one per row; one whose resource the session can't read shows the id, or hides with `denied: RelationDenied.hide`. A column with `editable: true` edits in place: Enter or F2 opens it and Escape puts it back. A text, textarea, email, number or currency field saves with Enter, and with Tab on the way to the next editable cell; an enum (`Select`), a date (`DatePicker`) and a belongsTo relation (`ResourceCombobox`) open their field's own picker and save what is chosen. The value is checked against the field and the schema, shows at once through the update op and goes back with a toast if the service refuses it; a session that can't update gets the cell disabled with the reason. Agents call `editCell(id, column, value)` on the list, with the same checks.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.2",
+        "@eskais/app-sdk@0.11.0",
         "@tanstack/react-query@5.107.1",
         "@standard-schema/spec@1.1.0",
         "lucide-react"
@@ -13990,6 +14004,10 @@
           "type": "registry:ui"
         },
         {
+          "path": "registry/ui/resource-selection-bar.tsx",
+          "type": "registry:ui"
+        },
+        {
           "path": "registry/ui/resource-cell-editor.ts",
           "type": "registry:ui"
         },
@@ -14016,11 +14034,11 @@
       "type": "registry:ui",
       "title": "Resource List",
       "description": "An App SDK resource as a ServerList of ListItem cards that loads as it scrolls, each from the columns' mobile slots (title, description, meta) and its status, for narrow screens and side panels.",
-      "docs": "`<ResourceList resource={customers} item={(c) => ({ title: c.name, description: c.email, meta: c.country })} onItemOpen={(c) => nav.navigate(customers.paths.detail(c.id))} />`. Without `item`, the card comes from the columns with `mobile`. `ResourcePage` shows it on narrow screens. A compact picker of saved views and presets sits above the cards (`views={false}` hides it); saved views load after mount.",
+      "docs": "`<ResourceList resource={customers} item={(c) => ({ title: c.name, description: c.email, meta: c.country })} onItemOpen={(c) => nav.navigate(customers.paths.detail(c.id))} />`. Without `item`, the card comes from the columns with `mobile`. `ResourcePage` shows it on narrow screens. Search and filters sit above the cards; on a narrow screen the filters, and the picker of presets and saved views when there are any (`views={false}` hides it), open in a sheet. Saved views load after mount.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.2",
+        "@eskais/app-sdk@0.11.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -14028,11 +14046,21 @@
         "@eskais/server-list",
         "@eskais/list-item",
         "@eskais/relative-time",
+        "@eskais/filter-search",
+        "@eskais/filter-chips",
+        "@eskais/filter-panel",
+        "@eskais/filter-schema",
+        "@eskais/use-media-query",
+        "@eskais/utils",
         "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {
           "path": "registry/ui/resource-list.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-list-toolbar.tsx",
           "type": "registry:ui"
         }
       ]
@@ -14046,7 +14074,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.2",
+        "@eskais/app-sdk@0.11.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -14084,7 +14112,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.2",
+        "@eskais/app-sdk@0.11.0",
         "@tanstack/react-query@5.107.1",
         "recharts@3.10.1"
       ],
@@ -14113,11 +14141,11 @@
       "type": "registry:ui",
       "title": "Resource Detail",
       "description": "An App SDK record's page: its title and status, edit, its own actions and delete behind a destructive confirmation, its properties in DescriptionLists by section, tabs, and when it was created and changed; a missing record and a forbidden one get states of their own.",
-      "docs": "`<ResourceDetail resource={customers} id={id} actions={[blockCustomer]} sections={[{ id: \"main\", fields: [\"email\", \"status\"] }]} tabs={[{ id: \"orders\", label: \"Orders\", content: (c) => <ResourceTable resource={orders} filter={{ customerId: c.id }} /> }]} />`. Each `hasMany` (not inline) is a tab on a real path, `/orders/12/lines`, with a table of its records and New, whose form starts with the parent's id. A `belongsTo` shows as a link to the related record with a preview on hover. An `embeds` list is a table whose columns format their values as the resource's `embeddedColumns` say (`embeds(schema, { columns: [{ key: \"price\", as: ColumnKind.currency }] })`). `editable` (or the resource's `detail.editable`) makes the page the record's edit form, with its actions, delete and tabs around it, for a session that may update it; one that can't sees the values.",
+      "docs": "`<ResourceDetail resource={customers} id={id} actions={[blockCustomer]} sections={[{ id: \"main\", fields: [\"email\", \"status\"] }]} tabs={[{ id: \"orders\", label: \"Orders\", content: (c) => <ResourceTable resource={orders} filter={{ customerId: c.id }} /> }]} />`. `primary` (the resource's `detail.primary` by default) is the id of the action it highlights; without one, or while it can't run, Edit is, and the other actions go in a More actions menu, the destructive ones last. The status is beside the title, and with tabs the facts go in the side column. Each `hasMany` (not inline) is a tab on a real path, `/orders/12/lines`, with a table of its records and New, whose form starts with the parent's id. A `belongsTo` shows as a link to the related record with a preview on hover. An `embeds` list is a table whose columns format their values as the resource's `embeddedColumns` say (`embeds(schema, { columns: [{ key: \"price\", as: ColumnKind.currency }] })`). `editable` (or the resource's `detail.editable`) makes the page the record's edit form, with its actions, delete and tabs around it, for a session that may update it; one that can't sees the values.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.2",
+        "@eskais/app-sdk@0.11.0",
         "@tanstack/react-query@5.107.1",
         "lucide-react"
       ],
@@ -14147,6 +14175,14 @@
           "type": "registry:ui"
         },
         {
+          "path": "registry/ui/resource-detail-tabs.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-detail-parts.tsx",
+          "type": "registry:ui"
+        },
+        {
           "path": "registry/ui/resource-embedded.tsx",
           "type": "registry:ui"
         },
@@ -14165,7 +14201,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.2",
+        "@eskais/app-sdk@0.11.0",
         "@tanstack/react-query@5.107.1",
         "lucide-react"
       ],
@@ -14211,7 +14247,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.2",
+        "@eskais/app-sdk@0.11.0",
         "lucide-react",
         "@tanstack/react-query@5.107.1"
       ],
@@ -14252,7 +14288,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.2",
+        "@eskais/app-sdk@0.11.0",
         "@tanstack/react-query@5.107.1",
         "lucide-react"
       ],
@@ -14286,7 +14322,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.2",
+        "@eskais/app-sdk@0.11.0",
         "@tanstack/react-query@5.107.1",
         "@tanstack/react-router@1.170.46"
       ],
@@ -14315,7 +14351,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.2",
+        "@eskais/app-sdk@0.11.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -14353,7 +14389,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.2",
+        "@eskais/app-sdk@0.11.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -14380,7 +14416,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.2",
+        "@eskais/app-sdk@0.11.0",
         "lucide-react",
         "@tanstack/react-query@5.107.1"
       ],
@@ -14415,7 +14451,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.2",
+        "@eskais/app-sdk@0.11.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -14440,7 +14476,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.2",
+        "@eskais/app-sdk@0.11.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -14467,7 +14503,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.2",
+        "@eskais/app-sdk@0.11.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -14512,7 +14548,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.2",
+        "@eskais/app-sdk@0.11.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -14555,7 +14591,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.2",
+        "@eskais/app-sdk@0.11.0",
         "@tanstack/react-query@5.107.1",
         "lucide-react"
       ],
@@ -14609,7 +14645,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.2",
+        "@eskais/app-sdk@0.11.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -14638,7 +14674,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.2",
+        "@eskais/app-sdk@0.11.0",
         "@tanstack/react-query@5.107.1",
         "lucide-react"
       ],
@@ -14671,7 +14707,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.2",
+        "@eskais/app-sdk@0.11.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -14698,11 +14734,11 @@
       "type": "registry:ui",
       "title": "Nav Breadcrumb",
       "description": "The breadcrumb to the current page from an App SDK navigation manifest, with a record's name where the path has its id: Customers › Acme S.L. › Edit.",
-      "docs": "`<NavBreadcrumb nav={nav} />`. Each step but the last is a link that goes through the manifest's router; a record's title loads through the resource's cache.",
+      "docs": "`<NavBreadcrumb nav={nav} />`. Each step is a link that goes through the manifest's router; a record's title loads through the resource's cache. The current page is left out, since its heading names it (`currentPage` adds it), and a trail of one step shows nothing.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.2",
+        "@eskais/app-sdk@0.11.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -14725,7 +14761,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.10.2",
+        "@eskais/app-sdk@0.11.0",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -14747,7 +14783,7 @@
       "description": "The whole App SDK wiring of a Next.js App Router app against a backend you don't write, in one step: sign-in against the backend's cookie session, the shell with its sidebar and palette, the first list with its record and form pages fetched on the server as the person, and the same-origin /api proxy. You then edit one resource file, admin/resources.ts.",
       "docs": "`npx shadcn@latest add @eskais/app-next-backend` writes 18 files under `src/` (or the project root without one): `admin/` (the resource and its words, permissions, session, server backend, nav, providers, screens and the `defineApp` that `npx app-sdk check` checks) and `app/` (`sign-in/page.tsx`, the `(app)` layout, the `[...path]` catch-all page and the `api/[...path]` proxy). Set `BACKEND_URL` (`http://localhost:4010` by default), then edit `admin/resources.ts`: rename `projects` to your first resource, its schema to the backend's record and `/api/projects` to its path; `springService` and `ErrorFormat.spring` for Spring. Its words are in `admin/messages/en.json`, and `admin/permissions.ts` lets everyone signed in read and write until you give it your roles. The session reads `GET /api/session` (`{ user }` or 401), signs in with `POST` and out with `DELETE`; change `account.ts` for another shape. `/` stays your `app/page.tsx`; signing in goes to the first resource's list. Every list renders on the server as the person and hydrates. Each further resource is one `defineResource` in `admin/resources.ts` and its service in `services()`. The eskais-app-sdk skill's `references/nextjs.md` explains each file. The app has no tenants; the skill's `references/starter-tenants.md` adds them when a person works in several workspaces.",
       "dependencies": [
-        "@eskais/app-sdk@0.10.2",
+        "@eskais/app-sdk@0.11.0",
         "@tanstack/react-query@5.107.1",
         "zod@4.6.7"
       ],
