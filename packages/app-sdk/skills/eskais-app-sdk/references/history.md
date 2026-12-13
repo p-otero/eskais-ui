@@ -294,4 +294,4 @@ export function LastChange({ id }: { id: number }) {
 }
 ```
 
-`entries` are `HistoryEntry`s (`at` as a `Date`, `kind`, `actor`, `changes`, `reason`); `allowed` is the check's answer, `hasMore` and `loadMore()` page older ones, and `refetch()` reads again. `historyWords` gives `field`, `value`, `change`, `kind` and `actor` in the resource's language; `historyEntries` and `diffSnapshots` work without React.
+`entries` are `HistoryEntry`s (`at` as a `Date`, `kind`, `actor`, `changes`, `reason`); `allowed` is the check's answer, `hasMore` and `loadMore()` page older ones, and `refetch()` reads again. `historyWords` gives `entry` ("Ana Ruiz changed Status and Total"), `field`, `value`, `change`, `kind` and `actor` in the resource's language; `historyEntries` and `diffSnapshots` work without React.

@@ -361,6 +361,7 @@
     "updated": "Modificación",
     "removed": "Eliminación",
     "someone": "Alguien",
+    "entry": "{kind, select, created {{actor} creó el registro} removed {{actor} eliminó el registro} other {{actor} cambió {fields}}}",
     "change": "{field}: {before} → {after}",
     "hidden": "{field}: cambiado (oculto)",
     "field": "Campo",

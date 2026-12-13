@@ -140,6 +140,11 @@ const samples: Record<string, readonly (readonly unknown[])[]> = {
   "governance.noApproval": [["a1"]],
   "governance.decided": [["approved"], ["rejected"], ["expired"]],
   "history.of": [["Acme"]],
+  "history.entry": [
+    ["created", "Ana", ""],
+    ["removed", "Ana", ""],
+    ["updated", "Ana", "Estado"],
+  ],
   "history.change": [["Estado", "Borrador", "Pagado"]],
   "history.hidden": [["Contraseña"]],
   "history.row": [["Líneas", "7"]],

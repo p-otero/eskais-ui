@@ -9,6 +9,8 @@ export const historyEn = {
   updated: "Updated",
   removed: "Deleted",
   someone: "Someone",
+  entry:
+    "{kind, select, created {{actor} created the record} removed {{actor} deleted the record} other {{actor} changed {fields}}}",
   change: "{field}: {before} → {after}",
   hidden: "{field}: changed (hidden)",
   field: "Field",

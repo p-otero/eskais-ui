@@ -88,15 +88,18 @@ function ResourceAuditLog({ audit, resource, size, className }: ResourceAuditLog
         data-outcome={entry.outcome}
         className="flex flex-col gap-inline border-b px-inset-item py-inset-item last:border-b-0"
       >
-        <div className="flex flex-wrap items-baseline justify-between gap-inline">
+        <div className="flex flex-wrap items-center gap-x-items gap-y-inline">
           <span className="text-body font-medium">{entry.label ?? entry.operation}</span>
-          <StatusPill tone={toneOf[entry.outcome]}>{text.outcome(entry.outcome)}</StatusPill>
+          <span className="min-w-0 flex-1 text-body-sm text-muted-foreground narrow:order-1 narrow:basis-full">
+            {[actorsName(entry.actors, locale), entry.resource, entry.tenant]
+              .filter((part) => part !== undefined)
+              .join(" · ")}
+          </span>
+          <span className="text-caption text-muted-foreground narrow:order-1">{fmt.dateTime(entry.at)}</span>
+          <StatusPill tone={toneOf[entry.outcome]} className="ms-auto">
+            {text.outcome(entry.outcome)}
+          </StatusPill>
         </div>
-        <p className="text-body-sm text-muted-foreground">
-          {[actorsName(entry.actors, locale), entry.resource, entry.tenant, fmt.dateTime(entry.at)]
-            .filter((part) => part !== undefined)
-            .join(" · ")}
-        </p>
         {entry.detail === undefined ? null : <p className="text-body-sm">{entry.detail}</p>}
         {input === undefined ? null : (
           <p className="font-mono text-caption break-all text-muted-foreground">
@@ -143,25 +146,27 @@ function ResourceAuditLog({ audit, resource, size, className }: ResourceAuditLog
       className={cn("flex min-w-0 flex-col gap-items", className)}
     >
       {log.listable ? (
-        <fieldset aria-label={text.auditLog} className="flex min-w-0 flex-wrap items-end gap-items">
+        <fieldset aria-label={text.auditLog} className="flex min-w-0 flex-wrap items-center gap-items">
           <SearchField
             label={text.searchLog}
+            placeholder={text.searchLog}
             labels={{ clear: labels.controls.combobox.clear }}
             value={search}
             onValueChange={setSearch}
             className="min-w-48 flex-1"
           />
-          <Select
-            aria-label={text.outcomeFilter}
-            size="sm"
-            emptyOption={text.anyOutcome}
-            placeholder={text.anyOutcome}
-            value={outcome}
-            onValueChange={(next) => {
-              setOutcome(isOneOf(outcomes, next) ? next : null)
-            }}
-            options={outcomes.map((value) => ({ value, label: text.outcome(value) }))}
-          />
+          <div className="w-44">
+            <Select
+              aria-label={text.outcomeFilter}
+              emptyOption={text.anyOutcome}
+              placeholder={text.anyOutcome}
+              value={outcome}
+              onValueChange={(next) => {
+                setOutcome(isOneOf(outcomes, next) ? next : null)
+              }}
+              options={outcomes.map((value) => ({ value, label: text.outcome(value) }))}
+            />
+          </div>
           <SegmentedControl<Anyone>
             aria-label={text.actorFilter}
             value={actor}
