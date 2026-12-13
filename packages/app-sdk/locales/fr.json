@@ -177,6 +177,9 @@
   "notSet": "Non défini",
   "dropFile": "Déposez un fichier ici",
   "browseFiles": "Parcourir les fichiers",
+  "fileColumns": "Colonnes : {names}",
+  "fileUpTo": "jusqu’à {size}",
+  "imageFiles": "images",
   "controls": {
     "refreshing": "Actualisation",
     "filters": {

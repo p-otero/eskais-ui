@@ -55,11 +55,15 @@ function seriesConfig(metric: AnyMetric): ChartConfig {
   }
 }
 
+const wholeNumbers = (value: MetricValue) =>
+  [...(value.groups ?? []), ...(value.series ?? [])].every((point) => Number.isInteger(point.value ?? 0))
+
 function TileChart({ tile, value, locale }: { tile: DashboardTileState; value: MetricValue; locale: string }) {
   const { metric } = tile
   const config = seriesConfig(metric)
   const format = (number: number) => metric.format(number)
   const target = value.target
+  const decimals = !wholeNumbers(value)
   if (tile.kind === TileKind.bars) {
     const words = metric.resource.columns().find((column: { key: string }) => column.key === metric.options.groupBy)
     const data = (value.groups ?? []).map((group) => ({
@@ -72,9 +76,9 @@ function TileChart({ tile, value, locale }: { tile: DashboardTileState; value: M
           <BarChart accessibilityLayer data={data}>
             <CartesianGrid vertical={false} />
             <XAxis dataKey="key" tickLine={false} axisLine={false} />
-            <YAxis tickLine={false} axisLine={false} width="auto" tickFormatter={format} />
+            <YAxis tickLine={false} axisLine={false} width="auto" allowDecimals={decimals} tickFormatter={format} />
             <ChartTooltip content={<ChartTooltipContent />} />
-            <Bar dataKey="value" fill="var(--color-value)" radius={4} />
+            <Bar dataKey="value" fill="var(--color-value)" radius={4} maxBarSize={72} />
             {target === undefined ? null : (
               <ReferenceLine y={target} stroke="var(--color-target)" strokeDasharray="4 4" />
             )}
@@ -91,9 +95,9 @@ function TileChart({ tile, value, locale }: { tile: DashboardTileState; value: M
         <LineChart accessibilityLayer data={data}>
           <CartesianGrid vertical={false} />
           <XAxis dataKey="key" tickLine={false} axisLine={false} minTickGap={24} />
-          <YAxis tickLine={false} axisLine={false} width="auto" tickFormatter={format} />
+          <YAxis tickLine={false} axisLine={false} width="auto" allowDecimals={decimals} tickFormatter={format} />
           <ChartTooltip content={<ChartTooltipContent />} />
-          <Line dataKey="value" type="monotone" stroke="var(--color-value)" strokeWidth={2} dot={false} />
+          <Line dataKey="value" type="linear" stroke="var(--color-value)" strokeWidth={2} dot={false} />
         </LineChart>
       </DashboardChart>
       <ChartDataTable aria-label={metric.label} className="sr-only" data={data} labelKey="key" keys={["value"]} />
@@ -132,6 +136,7 @@ function ResourceDashboard({
           router.navigate(pathOf(metric))
         }}
         variant="nav"
+        className="text-foreground"
       >
         {metric.label}
       </Link>
@@ -231,7 +236,11 @@ function ResourceDashboard({
             key={tile.metric.id}
             data-slot="resource-dashboard-card"
             title={title(tile.metric)}
-            description={tile.value?.formatted}
+            description={
+              tile.value === undefined ? undefined : (
+                <span className="text-title text-foreground tabular-nums">{tile.value.formatted}</span>
+              )
+            }
             span={tile.span}
             status={tile.isLoading ? "pending" : tile.error ? "error" : "success"}
             data={tile.value}

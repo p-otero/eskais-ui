@@ -1,3 +1,4 @@
+import { readable } from "../core/readable.ts"
 import { lookup, resolveText, type Locale, type MessageValues, type Text } from "../i18n/locale.ts"
 import type { AnyResource } from "./resource-types.ts"
 
@@ -24,7 +25,7 @@ export function resourceTexts(key: string, locale: Locale | undefined): Resource
     own,
     field: (path) => own(`fields.${path}`) ?? own(`fields.${path}.label`),
     shared: (path, title) => title ?? common(path),
-    fallback: (path, title) => title ?? common(path) ?? path,
+    fallback: (path, title) => title ?? common(path) ?? readable(path),
     related: (resource) => resource.in(locale),
     valueLabel: (field, labels) => (value) => text(labels?.[value]) ?? own(`values.${field}.${value}`),
   }

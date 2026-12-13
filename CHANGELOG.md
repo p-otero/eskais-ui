@@ -4,7 +4,7 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Breaking changes` when it has any, `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
-## Unreleased
+## 0.4.0 (2026-12-13)
 
 The pages the `resource-*` blocks draw are simpler by default: one toolbar, one main button, rows that open, and nothing said twice. You don't change any code to get it. Update the `resource-*` items with `@eskais/app-sdk` 0.11.0, and check the tests of yours that look for a button that moved (see "Changed").
 
@@ -27,10 +27,20 @@ The pages the `resource-*` blocks draw are simpler by default: one toolbar, one 
 - `nav-breadcrumb`: the current page is left out, since its heading names it, and a trail of one step shows nothing. `<NavBreadcrumb currentPage />` puts it back.
 - `page-header`: on a narrow screen the actions stay beside the title while they fit, instead of always going below it.
 - App SDK: an enum of four values is a select in a form instead of radio buttons; up to three stay radio buttons. `as: FieldKind.radio` keeps them.
-- App SDK's catalogs have three more texts: `standardView`, `moreActions` and `applyFilters`, in its five languages. A catalog of your own for another language needs them; `app-sdk i18n check` lists them.
+- App SDK: a field or an enum value without a label of its own reads as words: "In progress" for `inProgress`, "Unit price" for `unitPrice`. Short codes stay as they are (`kg`, `EUR`, `en-US`). It also changes the headers and values an export writes for them, so check whatever reads that file; `label` and `options` still decide.
+- `server-data-table`: when all the rows fit on the smallest page size, the footer keeps only the count, without page size or page buttons. `footer={ServerDataTableFooter.page}` still shows them.
+- `data-table`: an amount column (`align="end"`) keeps space before the next one, so the figures no longer touch it.
+- `resource-dashboard`: each chart has its figure in large, its name in the foreground colour, whole numbers on a count's axis and bars of a sensible width. `dashboard-grid`: four stats go two by two when a row doesn't fit them.
+- `resource-board`: filters and views share one row.
+- `resource-lines`: amounts are right-aligned, with the total under them, and the product's name keeps its width.
+- `resource-upload`: the drop zone takes the field's width and says what it accepts and up to what size. `resource-import`: the first step lists the columns the file can have, the required ones with an asterisk.
+- `nav-jobs`, `nav-notifications`: "Cancel" is a visible button, and dismissing, marking all as read and deleting all are icon buttons with their tooltip.
+- `list-item`, `inbox`: a status stays on one line, and a conversation's label sits beside its date.
+- App SDK's catalogs have six more texts: `standardView`, `moreActions`, `applyFilters`, `fileColumns`, `fileUpTo` and `imageFiles`, in its five languages. A catalog of your own for another language needs them; `app-sdk i18n check` lists them.
 
 ### Fixed
 
+- App SDK: an import takes a choice by its label as well as its value, so a file the app exported can be imported again. "In review" was an invalid row before.
 - `resource-page`: an action given in both `rowActions` and `bulkActions` no longer registers twice, which logged a duplicate key.
 - `resource-form`: a draft with nothing to restore no longer leaves a gap above the form.
 - `resource-table`: after saving a view, focus goes to the view picker instead of being lost.

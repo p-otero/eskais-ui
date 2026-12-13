@@ -1,6 +1,7 @@
 "use client"
 
 import {
+  fileSizeText,
   JobState,
   RefusalSubject,
   refuseUnknown,
@@ -27,6 +28,20 @@ import { cn } from "@/lib/utils"
 const { Root: UploadRoot } = createParts(resourceUpload, { root: "div" })
 
 const noFiles: File[] = []
+
+const shortType = /^(?:\.|[a-z]+\/)([a-z0-9]{2,5})$/iu
+
+function acceptedNames(accept: readonly string[], images: string) {
+  const names = accept.flatMap((type) =>
+    type === "image/*"
+      ? [images]
+      : (shortType
+          .exec(type)
+          ?.slice(1)
+          .map((name) => name.toUpperCase()) ?? []),
+  )
+  return [...new Set(names)]
+}
 
 type ResourceUploadProps<Ref> = {
   upload: Upload<Ref>
@@ -113,6 +128,12 @@ function ResourceUpload<Ref>({
     retry: (name) => ownLabels?.retry?.(name) ?? own(UploadLabel.retry, name) ?? text.retry(name),
     cancel: (name) => ownLabels?.cancel?.(name) ?? own(UploadLabel.cancel, name) ?? text.cancel(name),
   }
+  const limits = [
+    ...acceptedNames(upload.accept, labels.imageFiles),
+    ...(upload.options.maxSize === undefined
+      ? []
+      : [labels.fileUpTo(fileSizeText(upload.options.maxSize, localeCode))]),
+  ].join(", ")
   const altOf = (file: UploadedFile) =>
     typeof alt === "string" ? alt : (alt?.(file) ?? upload.altOf(file, { locale }) ?? file.name)
   const stored = storedOf<Ref>(value, multiple)
@@ -181,7 +202,11 @@ function ResourceUpload<Ref>({
   }
 
   return (
-    <UploadRoot handle={handle} aria-label={text.tool(label)} className={cn("flex flex-col gap-items", className)}>
+    <UploadRoot
+      handle={handle}
+      aria-label={text.tool(label)}
+      className={cn("flex w-full min-w-0 flex-col gap-items", className)}
+    >
       {files.length > 0 ? (
         <ul data-slot="resource-upload-files" className="flex flex-wrap gap-items">
           {files.map((entry) => (
@@ -294,9 +319,12 @@ function ResourceUpload<Ref>({
         onValueChange={(_value, details) => state.add(details.added)}
         onReject={(rejected) => state.add(rejected.map((entry) => entry.file))}
       >
-        <FileInputDropzone data-invalid={state.rejected.length > 0 ? "" : undefined}>
+        <FileInputDropzone className="w-full" data-invalid={state.rejected.length > 0 ? "" : undefined}>
           <UploadIcon aria-hidden className="size-5" />
-          <span className="text-body font-medium text-foreground">{words.drop}</span>
+          <span className="flex flex-col">
+            <span className="text-body font-medium text-foreground">{words.drop}</span>
+            {limits === "" ? null : <span data-slot="resource-upload-limits">{limits}</span>}
+          </span>
           <FileInputTrigger>{words.browse}</FileInputTrigger>
         </FileInputDropzone>
       </FileInput>

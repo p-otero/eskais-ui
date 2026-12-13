@@ -58,12 +58,14 @@ type ResourceLinesProps = {
 
 const focusable = 'input:not([type="hidden"]), select, textarea, [role="combobox"]'
 
+const isAmount = (column: Column) => column.kind === FieldKind.number || column.kind === FieldKind.currency
+
 function cellControl(column: Column, readOnly: boolean): ReactElement {
-  if (column.kind === FieldKind.number || column.kind === FieldKind.currency)
+  if (isAmount(column))
     return (
       <NumberInput min={column.min} max={column.max} readOnly={readOnly}>
         <NumberInputGroup>
-          <NumberInputControl />
+          <NumberInputControl className="w-0 text-end" />
         </NumberInputGroup>
       </NumberInput>
     )
@@ -348,7 +350,9 @@ function ResourceLines({
             <TableHeader>
               <TableRow>
                 {shown.map((column) => (
-                  <TableHead key={column.key}>{column.label}</TableHead>
+                  <TableHead key={column.key} className={cn(isAmount(column) && "text-end")}>
+                    {column.label}
+                  </TableHead>
                 ))}
                 <TableHead>
                   <span className="sr-only">{labels.actions}</span>
@@ -366,7 +370,10 @@ function ResourceLines({
               {lines.fields.map((field, index) => (
                 <TableRow key={field.fieldKey} data-slot="resource-lines-line" data-line={index + 1}>
                   {shown.map((column) => (
-                    <TableCell key={column.key} className="align-top">
+                    <TableCell
+                      key={column.key}
+                      className={cn("align-top", isAmount(column) ? "w-32 min-w-28" : "min-w-48")}
+                    >
                       {cell(column, index, `${column.label} ${String(index + 1)}`, true)}
                     </TableCell>
                   ))}
@@ -378,11 +385,12 @@ function ResourceLines({
               <TableFooter>
                 <TableRow>
                   <TableCell colSpan={shown.length} className="text-end font-medium">
-                    {text.total}
+                    {text.total}{" "}
+                    <output data-slot="resource-lines-total" aria-live="polite" className="ms-group tabular-nums">
+                      {sumText}
+                    </output>
                   </TableCell>
-                  <TableCell data-slot="resource-lines-total" className="font-medium tabular-nums">
-                    <output aria-live="polite">{sumText}</output>
-                  </TableCell>
+                  <TableCell />
                 </TableRow>
               </TableFooter>
             )}

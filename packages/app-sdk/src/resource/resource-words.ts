@@ -1,4 +1,5 @@
 import { ColumnKind, FieldKind, FilterKind, FormStage, JsonType, RelationKind, RowsMode } from "../core/constants.ts"
+import { readable } from "../core/readable.ts"
 import { isFunction, isString } from "../core/guards.ts"
 import { isAction } from "../action/action.ts"
 import { localeOr } from "../i18n/app-locale.ts"
@@ -87,7 +88,8 @@ export function resourceWords<T, Id, F, Key extends string>({
       const local = values.in(texts.locale)
       return local.list.map((value: string) => ({
         value,
-        label: texts.text(labels?.[value]) ?? local.ownLabel(value) ?? valueLabel(key, labels)(value) ?? value,
+        label:
+          texts.text(labels?.[value]) ?? local.ownLabel(value) ?? valueLabel(key, labels)(value) ?? readable(value),
       }))
     }
 
@@ -123,7 +125,7 @@ export function resourceWords<T, Id, F, Key extends string>({
           ? reached.rest === undefined
             ? related?.label(reached.relation.kind === RelationKind.belongsTo ? 1 : 2)
             : `${related?.label(1) ?? reached.relation.name} · ${
-                propertyAt(related?.properties() ?? [], reached.rest)?.title ?? reached.rest
+                propertyAt(related?.properties() ?? [], reached.rest)?.title ?? readable(reached.rest)
               }`
           : undefined
         const sortable =

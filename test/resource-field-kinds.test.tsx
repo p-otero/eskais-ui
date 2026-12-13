@@ -146,9 +146,9 @@ describe("field kinds", () => {
       kind: FieldKind.checkbox,
       multiple: true,
       options: [
-        { value: "vip", label: "vip" },
-        { value: "press", label: "press" },
-        { value: "crew", label: "crew" },
+        { value: "vip", label: "Vip" },
+        { value: "press", label: "Press" },
+        { value: "crew", label: "Crew" },
       ],
     })
     render(
@@ -158,10 +158,10 @@ describe("field kinds", () => {
     )
     const group = await screen.findByRole("group", { name: "Passes" })
     await waitFor(() =>
-      expect(within(group).getByRole("checkbox", { name: "press" }).getAttribute("aria-checked")).toBe("true"),
+      expect(within(group).getByRole("checkbox", { name: "Press" }).getAttribute("aria-checked")).toBe("true"),
     )
-    fireEvent.click(within(group).getByRole("checkbox", { name: "crew" }))
-    expect(within(group).getByRole("checkbox", { name: "crew" }).getAttribute("aria-checked")).toBe("true")
+    fireEvent.click(within(group).getByRole("checkbox", { name: "Crew" }))
+    expect(within(group).getByRole("checkbox", { name: "Crew" }).getAttribute("aria-checked")).toBe("true")
   })
 
   test("datetime and duration values round-trip between the schema and the controls", () => {

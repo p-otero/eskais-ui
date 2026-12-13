@@ -11,7 +11,7 @@ import {
   type Notifications,
 } from "@eskais/app-sdk"
 import { useDataLayer, useFormat, useResource, type NotificationsState } from "@eskais/app-sdk/react"
-import { BellIcon, EllipsisIcon } from "lucide-react"
+import { BellIcon, EllipsisIcon, Trash2Icon } from "lucide-react"
 import { isValidElement, useState } from "react"
 
 import { Button } from "@/components/ui/button"
@@ -80,11 +80,13 @@ type RemoveAllProps<Kind extends string> = {
   inbox: NotificationsState<Kind>
   /** The box's name, for the confirmation: "Delete everything in Archived?". */
   box: string
+  /** A bin with the name in its tooltip, for a row with no room for the text. */
+  iconOnly?: boolean
   className?: string
 }
 
 /** Delete all, behind a confirmation; nothing when the backend can't. */
-function RemoveAllButton<Kind extends string>({ inbox, box, className }: RemoveAllProps<Kind>) {
+function RemoveAllButton<Kind extends string>({ inbox, box, iconOnly = false, className }: RemoveAllProps<Kind>) {
   const { labels } = useDataLayer()
   const words = labels.notificationsScreen
   const [open, setOpen] = useState(false)
@@ -93,14 +95,14 @@ function RemoveAllButton<Kind extends string>({ inbox, box, className }: RemoveA
     <>
       <Button
         variant="ghost"
-        size="sm"
+        {...(iconOnly ? { size: "icon" as const, "aria-label": words.removeAll } : { size: "sm" as const })}
         disabled={inbox.rows.length === 0}
         className={className}
         onClick={() => {
           setOpen(true)
         }}
       >
-        {words.removeAll}
+        {iconOnly ? <Trash2Icon /> : words.removeAll}
       </Button>
       <RemoveConfirm
         open={open}

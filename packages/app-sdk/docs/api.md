@@ -1089,6 +1089,12 @@ type DataLabels = {
   notSet: string
   dropFile: string
   browseFiles: string
+  /** Under an import's drop zone, the columns it can fill: "Columns: Name, Email". */
+  fileColumns: (names: string) => string
+  /** Under an upload's drop zone, after the types it takes: "up to 5 MB". */
+  fileUpTo: (size: string) => string
+  /** `image/*` in words, under an upload's drop zone. */
+  imageFiles: string
   controls: ControlLabels
   /** `undefined` keeps the form's own English text. */
   issues: (issue: IssueText) => string | undefined

@@ -1,12 +1,13 @@
 import { ColumnKind, FieldKind, JsonFormat, JsonType } from "../core/constants.ts"
 import { isFunction } from "../core/guards.ts"
+import { readable } from "../core/readable.ts"
 import type { FieldDef, FieldGroup, Option, ResolvedField } from "./resource-types.ts"
 import { zodIntrospect, type Introspect, type SchemaProperty } from "./schema.ts"
 
 export const optionsOfEnum = (
   property: SchemaProperty | undefined,
   labelOf?: (value: string) => string | undefined,
-): Option[] | undefined => property?.enum?.map((value) => ({ value, label: labelOf?.(value) ?? value }))
+): Option[] | undefined => property?.enum?.map((value) => ({ value, label: labelOf?.(value) ?? readable(value) }))
 
 export function columnKindOf(property: SchemaProperty, tones: boolean): ColumnKind {
   if (property.enum) return tones ? ColumnKind.status : ColumnKind.badge
@@ -92,7 +93,7 @@ export function schemaFields(
     const options = optionsOfEnum(property) ?? optionsOfEnum(property.items)
     return {
       key: property.key,
-      label: property.title ?? property.key,
+      label: property.title ?? readable(property.key),
       kind: fieldKindOf(property),
       required: property.required,
       multiple: property.type === JsonType.array,

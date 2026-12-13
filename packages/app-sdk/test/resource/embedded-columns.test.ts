@@ -24,7 +24,7 @@ describe("embeddedColumns", () => {
       { key: "sku", label: "SKU", kind: ColumnKind.text },
       { key: "price", label: "Price", kind: ColumnKind.currency },
       { key: "quantity", label: "Quantity", kind: ColumnKind.number },
-      { key: "due", label: "due", kind: ColumnKind.date },
+      { key: "due", label: "Due", kind: ColumnKind.date },
     ])
     expect(orders.embeddedColumns("missing")).toEqual([])
   })

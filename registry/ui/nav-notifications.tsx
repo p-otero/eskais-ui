@@ -16,7 +16,7 @@ import {
 import { useDataLayer, useLocalized, useNotifications, type NotificationsState } from "@eskais/app-sdk/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { createParts } from "@ui-sdk/react/primitive"
-import { BellIcon } from "lucide-react"
+import { BellIcon, CheckCheckIcon } from "lucide-react"
 import { useState } from "react"
 
 import { Button } from "@/components/ui/button"
@@ -243,16 +243,17 @@ function NavNotifications<Kind extends string>({
             <div className="flex items-center gap-inline">
               <Button
                 variant="ghost"
-                size="sm"
+                size="icon"
+                aria-label={words.markAllRead}
                 disabled={(inbox.unread ?? 0) === 0}
                 onClick={() => pressed(() => inbox.markAllRead())}
               >
-                {words.markAllRead}
+                <CheckCheckIcon />
               </Button>
               {shown === NotificationBox.archived ? (
-                <RemoveAllButton inbox={archived} box={words.archived} />
+                <RemoveAllButton inbox={archived} box={words.archived} iconOnly />
               ) : (
-                <RemoveAllButton inbox={inbox} box={words.inbox} />
+                <RemoveAllButton inbox={inbox} box={words.inbox} iconOnly />
               )}
             </div>
           </div>

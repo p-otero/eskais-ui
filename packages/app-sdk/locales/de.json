@@ -177,6 +177,9 @@
   "notSet": "Nicht festgelegt",
   "dropFile": "Datei hier ablegen",
   "browseFiles": "Dateien auswählen",
+  "fileColumns": "Spalten: {names}",
+  "fileUpTo": "bis {size}",
+  "imageFiles": "Bilder",
   "controls": {
     "refreshing": "Wird aktualisiert",
     "filters": {

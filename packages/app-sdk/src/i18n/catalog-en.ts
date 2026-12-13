@@ -162,6 +162,9 @@ export const catalogEn: Catalog = {
   notSet: "Not set",
   dropFile: "Drop a file here",
   browseFiles: "Browse files",
+  fileColumns: "Columns: {names}",
+  fileUpTo: "up to {size}",
+  imageFiles: "images",
   controls: {
     refreshing: "Refreshing",
     filters: {

@@ -78,6 +78,8 @@ function SortIcon({ direction }: { direction?: SortDirection }) {
 /** A sort after the first: its header shows the direction and its place; only the first sets `aria-sort`. */
 type DataTableSecondarySort = { direction: SortDirection; rank: number }
 
+const headerAlignment = "data-[align=center]:text-center data-[align=end]:text-end not-last:data-[align=end]:pe-section"
+
 function DataTableHeaderCell<Row>({
   column,
   sort,
@@ -96,7 +98,7 @@ function DataTableHeaderCell<Row>({
   const primary = sort?.columnId === column.id ? sort.direction : undefined
   const header = typeof column.header === "string" ? column.header : column.id
   // oxlint-disable-next-line shadcn/require-static-classes -- the column's own classes, passed through like className
-  const headerClassName = cn("data-[align=center]:text-center data-[align=end]:text-end", column.headerClassName)
+  const headerClassName = cn(headerAlignment, column.headerClassName)
   const name = secondary ? `${labels.sortBy(header)}, ${labels.sortRank(secondary.rank)}` : labels.sortBy(header)
   return (
     <TableHead

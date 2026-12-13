@@ -177,6 +177,9 @@
   "notSet": "Sin valor",
   "dropFile": "Suelta un archivo aquí",
   "browseFiles": "Elegir archivos",
+  "fileColumns": "Columnas: {names}",
+  "fileUpTo": "hasta {size}",
+  "imageFiles": "imágenes",
   "controls": {
     "refreshing": "Actualizando",
     "filters": {

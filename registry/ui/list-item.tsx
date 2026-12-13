@@ -269,7 +269,7 @@ function ListItem({
         )}
         <div className="flex min-w-0 flex-1 flex-col gap-inline">
           <div className="flex flex-wrap items-start gap-x-items gap-y-inline">
-            <div className="flex min-w-0 grow basis-48">{heading}</div>
+            <div className="flex min-w-0 grow basis-32">{heading}</div>
             {status && <div className="relative z-10 flex shrink-0 items-center">{status}</div>}
           </div>
           {subtitle && <div className="line-clamp-1 text-body-sm text-muted-foreground">{subtitle}</div>}

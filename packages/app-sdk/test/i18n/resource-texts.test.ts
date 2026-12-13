@@ -122,12 +122,12 @@ describe("a resource in a locale", () => {
         },
       }),
     )
-    const labels = ["Producto", "Estado", "Referencia", "Última edición", "sku"]
+    const labels = ["Producto", "Estado", "Referencia", "Última edición", "Sku"]
     expect(shown.columns().map((column) => column.label)).toEqual(labels)
     expect(shown.fields(FormStage.create).map((field) => field.label)).toEqual(labels)
     expect(shown.filters().map((filter) => filter.label)).toEqual(["Estado", "Referencia"])
     expect(shown.fieldLabel("status")).toBe("Estado")
-    expect(products.in(defineLocale("es", { messages: {} })).columns()[1]?.label).toBe("status")
+    expect(products.in(defineLocale("es", { messages: {} })).columns()[1]?.label).toBe("Status")
   })
 
   test("is cached per locale, keeps the definition's data and goes back with in(undefined)", () => {
@@ -136,7 +136,7 @@ describe("a resource in a locale", () => {
     expect(orders.in(locale).queryKey).toBe(orders.queryKey)
     expect(orders.in(locale).in(undefined)).toBe(orders)
     expect(orders.label(1)).toBe("orders")
-    expect(orders.columns()[0]?.label).toBe("number")
+    expect(orders.columns()[0]?.label).toBe("Number")
   })
 
   test("lets the definition's own text win, as a string, a message or a function of t", () => {

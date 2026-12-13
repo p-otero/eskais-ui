@@ -177,6 +177,9 @@
   "notSet": "Sem valor",
   "dropFile": "Largue um ficheiro aqui",
   "browseFiles": "Procurar ficheiros",
+  "fileColumns": "Colunas: {names}",
+  "fileUpTo": "até {size}",
+  "imageFiles": "imagens",
   "controls": {
     "refreshing": "A atualizar",
     "filters": {

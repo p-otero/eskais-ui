@@ -303,6 +303,9 @@ function build(given: Locale, gender: string, resource: string | undefined): Dat
     notSet: t("notSet"),
     dropFile: t("dropFile"),
     browseFiles: t("browseFiles"),
+    fileColumns: (names) => t("fileColumns", { names }),
+    fileUpTo: (size) => t("fileUpTo", { size }),
+    imageFiles: t("imageFiles"),
     controls: controlsOf(t),
     issues: ({ code: issue, params, label }) =>
       lookup(locale, `issues.${issue}`, { ...params, ...(label === undefined ? {} : { label }) }),

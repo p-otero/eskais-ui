@@ -117,7 +117,7 @@ function DataTableRowElement<Row>({
             data-align={column.align}
             wrap={column.wrap}
             className={cn(
-              "data-[align=center]:text-center data-[align=end]:text-end",
+              "data-[align=center]:text-center data-[align=end]:text-end not-last:data-[align=end]:pe-section",
               cells && cellClassName,
               column.cellClassName,
             )}

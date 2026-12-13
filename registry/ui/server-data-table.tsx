@@ -230,6 +230,11 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
     navigation === "pages" && view.total.kind === "exact"
       ? pageCountOf(view.total.value, state.size)
       : index + (paged.result?.hasMore ? 1 : 0)
+  const fitsOnePage =
+    footer !== ServerDataTableFooter.page &&
+    view.total.kind === "exact" &&
+    pageCount <= 1 &&
+    view.total.value <= Math.min(...controller.pageSizes)
   const offset = accumulating ? 0 : (index - 1) * state.size
   const range = pageRange(offset, view.items.length, view.total, accumulating ? undefined : state.size)
   const slow = useDelayedFlag(view.isFetching && !view.isPolling, JSON.stringify(state.request))
@@ -390,7 +395,7 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
               {statusText}
             </output>
             <div className="flex flex-wrap items-center gap-items narrow:justify-between">
-              {!accumulating && (
+              {!accumulating && !fitsOnePage && (
                 <ServerTablePageSize
                   locale={locale}
                   size={state.size}
@@ -407,7 +412,7 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
                 page={index}
                 pageCount={pageCount}
                 onPageChange={goToPage}
-                empty={view.status === "error" || (view.status === "success" && view.items.length === 0)}
+                empty={fitsOnePage || view.status === "error" || (view.status === "success" && view.items.length === 0)}
                 hasMore={more.hasMore}
                 loadingMore={more.isLoadingMore}
                 onLoadMore={more.loadMore}

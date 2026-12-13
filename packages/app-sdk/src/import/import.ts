@@ -14,7 +14,7 @@ import type { CallContext } from "../core/contracts.ts"
 import { packageText } from "../i18n/app-locale.ts"
 import type { Locale } from "../i18n/locale.ts"
 import { toServiceError, type ServiceError } from "../core/errors.ts"
-import { isNumber, isObject, isRecord, isString } from "../core/guards.ts"
+import { isFunction, isNumber, isObject, isRecord, isString } from "../core/guards.ts"
 import { FileReadError } from "../files/bytes.ts"
 import { refuse, type Allowed } from "../core/refusal.ts"
 import { toCsv } from "../export/csv.ts"
@@ -156,6 +156,12 @@ const acceptOf: Readonly<Record<FileFormat, readonly string[]>> = {
 const truthy = new Set(["true", "1", "yes", "y", "si", "x", "on"])
 const falsy = new Set(["false", "0", "no", "n", "off"])
 
+const optionValue = <T>(field: ResolvedField<T>, text: string) => {
+  const options = isFunction(field.options) ? [] : (field.options ?? [])
+  if (options.some((option) => option.value === text)) return text
+  return options.find((option) => plain(option.label) === plain(text))?.value ?? text
+}
+
 function convert<T>(field: ResolvedField<T>, text: string): unknown {
   const value = text.trim()
   if (value === "") return undefined
@@ -165,6 +171,7 @@ function convert<T>(field: ResolvedField<T>, text: string): unknown {
       .split(/[;|,]/u)
       .map((entry) => entry.trim())
       .filter((entry) => entry !== "")
+      .map((entry) => optionValue(field, entry))
   const numeric =
     field.valueType === JsonType.number ||
     (field.kind === FieldKind.resource && /^-?\d+$/u.test(value)) ||
@@ -179,7 +186,7 @@ function convert<T>(field: ResolvedField<T>, text: string): unknown {
     const word = plain(value)
     return truthy.has(word) ? true : falsy.has(word) ? false : value
   }
-  return value
+  return optionValue(field, value)
 }
 
 async function settleChunk<T>(rows: readonly ImportRow<T>[], save: (row: ImportRow<T>) => Promise<Saved>) {
