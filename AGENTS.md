@@ -284,6 +284,7 @@ shadcn installs an item's npm `dependencies` before it writes any file. A consum
 3. A pin that can't wait goes in `youngDependencyExceptions` in that script, at its exact version and with the reason (UI SDK: its first release is from 2026-11-12). The check says when an exception is old enough to remove.
 4. `node tooling/consumer-check.mjs <pnpm|bun> release-age` adds `dialog` (and with it `lucide-react`) under a 7-day `minimumReleaseAge` (pnpm's `pnpm-workspace.yaml`, bun's `bunfig.toml`) that excludes only those exceptions and the test app's own build tools.
 5. A dependency the consumer is likely to have already (`lucide-react`) goes in without a version. shadcn 4.23 skips a versionless dependency that `package.json` already lists, and installs any spec with a version: an exact pin rewrites the consumer's spec and downgrades a newer install, and npm rewrites a range to `^<latest>`. Without a version a new project gets the newest release its package manager allows. What `add` writes for an exact pin (measured with shadcn 4.23, npm 11, pnpm 12 and Bun 1.4): npm writes `^<pin>`, so its users set the UI SDK pins back by hand; pnpm writes the pin, and over a range the consumer already had it either keeps the range or writes the pin (`^0.7.1` of class-variance-authority stayed on Windows and became `0.7.1` on the Linux CI, so the check accepts both); bun writes the pin, also over that range (`^0.7.1` becomes `0.7.1`). Every `consumer-check` scenario asserts the `lucide-react` spec and installed version and every pin's spec in `package.json` after `add`, and `existing-lucide` starts from lucide-react 1.70.0 and class-variance-authority `^0.7.1` with npm, pnpm and bun. CI runs npm and pnpm; the `consumer` job installs the repository with Bun only to build App SDK (and runs the mockup CLI with it), so run the bun scenarios by hand.
+6. `bun audit` finds no known vulnerability in `bun.lock`, the development tools included. CI's `audit` job runs it in full runs: a dependency change, the nightly run, a release. To fix one, bump the package that brings it, or run `bun install --minimum-release-age 604800`, which keeps every transitive release 7 days old. If its range doesn't reach the fix, add an exact version to `overrides` in `package.json`, and remove it once the range does. Today that is `minimatch` (through `shadcn`'s `ts-morph`).
 
 ## Lint
 
@@ -336,27 +337,28 @@ Two packages publish to npm from `.github/workflows/npm.yml` when a release is p
 
 ## Commands
 
-| Task           | Command                                                                                |
-| -------------- | -------------------------------------------------------------------------------------- |
-| Lint           | `bun run lint`                                                                         |
-| CI plan        | `node tooling/ci/select.mjs`: what this branch runs in CI, and why                     |
-| Format         | `bun run format`                                                                       |
-| Typecheck      | `bun run typecheck`                                                                    |
-| Tests          | `bun run test`                                                                         |
-| Registry       | `bun run registry:build`, then commit `public/r`                                       |
-| Everything     | `bun run verify`                                                                       |
-| Showcase       | `bun run dev`                                                                          |
-| Docs site      | `bun run test:site:pages` (in CI), `bun run test:site`                                 |
-| Clean consumer | `node tooling/consumer-check.mjs npm` (or `pnpm`, `bun`)                               |
-| Dependency age | `node tooling/check-dependency-age.mjs`: 7 days or older                               |
-| Removed files  | `node tooling/removed-files.mjs <previous tag>`: the CHANGELOG's `### Removed files`   |
-| Contrast (CI)  | `bun run test:browser`: axe and pixel contrast in Chrome                               |
-| Contrast glass | `bun run test:browser:glass`: by hand, not in CI                                       |
-| React Compiler | `bun run test:compiler`: compiler build, then the browser checks                       |
-| Dialog matrix  | `node tooling/dialog-mobile-check.mjs`: every device and viewport model, by hand       |
-| Diff benchmark | `node tooling/diff-bench.mjs [--cpu=1,4]`; `--ci` runs in `test:browser`               |
-| 3D posters     | `node tooling/three-posters.mjs` after `bun run build:showcase`: the loading posters   |
-| Mockup package | `node tooling/mockup-package-check.mjs npm` (or `pnpm`, `yarn`, `bun`)                 |
-| Perf budgets   | `bun run perf:ci`: renders, forced layouts, layers, gzip per item                      |
-| Web Vitals     | `bun run perf:vitals`: TTFB, FCP, LCP, CLS, INP on cold loads (showcase blocks, site)  |
-| Perf benchmark | `bun run perf`: key-to-paint, held keys, overlays, mount; see `tooling/perf/README.md` |
+| Task            | Command                                                                                |
+| --------------- | -------------------------------------------------------------------------------------- |
+| Lint            | `bun run lint`                                                                         |
+| CI plan         | `node tooling/ci/select.mjs`: what this branch runs in CI, and why                     |
+| Format          | `bun run format`                                                                       |
+| Typecheck       | `bun run typecheck`                                                                    |
+| Tests           | `bun run test`                                                                         |
+| Registry        | `bun run registry:build`, then commit `public/r`                                       |
+| Everything      | `bun run verify`                                                                       |
+| Showcase        | `bun run dev`                                                                          |
+| Docs site       | `bun run test:site:pages` (in CI), `bun run test:site`                                 |
+| Clean consumer  | `node tooling/consumer-check.mjs npm` (or `pnpm`, `bun`)                               |
+| Dependency age  | `node tooling/check-dependency-age.mjs`: 7 days or older                               |
+| Vulnerabilities | `bun audit`: known advisories in `bun.lock`                                            |
+| Removed files   | `node tooling/removed-files.mjs <previous tag>`: the CHANGELOG's `### Removed files`   |
+| Contrast (CI)   | `bun run test:browser`: axe and pixel contrast in Chrome                               |
+| Contrast glass  | `bun run test:browser:glass`: by hand, not in CI                                       |
+| React Compiler  | `bun run test:compiler`: compiler build, then the browser checks                       |
+| Dialog matrix   | `node tooling/dialog-mobile-check.mjs`: every device and viewport model, by hand       |
+| Diff benchmark  | `node tooling/diff-bench.mjs [--cpu=1,4]`; `--ci` runs in `test:browser`               |
+| 3D posters      | `node tooling/three-posters.mjs` after `bun run build:showcase`: the loading posters   |
+| Mockup package  | `node tooling/mockup-package-check.mjs npm` (or `pnpm`, `yarn`, `bun`)                 |
+| Perf budgets    | `bun run perf:ci`: renders, forced layouts, layers, gzip per item                      |
+| Web Vitals      | `bun run perf:vitals`: TTFB, FCP, LCP, CLS, INP on cold loads (showcase blocks, site)  |
+| Perf benchmark  | `bun run perf`: key-to-paint, held keys, overlays, mount; see `tooling/perf/README.md` |

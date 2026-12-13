@@ -106,6 +106,23 @@ jobs:
       - name: No branch is named like a tag, which raw.githubusercontent.com would serve instead of the tag
         run: node tooling/check-ref-names.mjs
 
+  # Every dependency of the repository, its development tools and example apps included, direct or not. Only in full
+  # runs (a dependency changed, nightly, a release), so a new advisory doesn't fail unrelated changes.
+  audit:
+    needs: plan
+    if: needs.plan.outputs.full == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          install: "false"
+      - name: No dependency in bun.lock has a known vulnerability
+        run: bun audit
+
   consumer:
     needs: plan
     if: needs.plan.outputs.consumer == 'true'
@@ -294,7 +311,7 @@ jobs:
   # needs failed does not.
   passed:
     if: always()
-    needs: [plan, lint, unit, registry, consumer, mockup, build, browser, perf, site, next]
+    needs: [plan, lint, unit, registry, audit, consumer, mockup, build, browser, perf, site, next]
     runs-on: ubuntu-latest
     steps:
       - name: All required jobs passed or weren't needed
