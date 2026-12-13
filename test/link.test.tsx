@@ -31,7 +31,7 @@ test("external links get rel and an icon; only newTab opens a new tab and says s
       <Link href="https://example.com" external>
         Example
       </Link>
-      <Link href="https://example.org" external newTab newTabLabel="(new tab)">
+      <Link href="https://example.org" external newTab labels={{ newTab: "(new tab)" }}>
         Elsewhere
       </Link>
     </>,
@@ -124,7 +124,7 @@ test("primitive: renders on the server", () => {
 })
 
 test("onNavigate routes a plain click and Enter on the client; a modified click stays the browser's", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onNavigate = vi.fn()
   render(
     <Link href="/docs/list" onNavigate={onNavigate}>
@@ -142,6 +142,26 @@ test("onNavigate routes a plain click and Enter on the client; a modified click 
   expect(onNavigate).toHaveBeenCalledTimes(2)
   expect(native.defaultPrevented).toBe(false)
   expect(agent.snapshot().some((entry) => entry.label === "List")).toBe(false)
+})
+
+test("a hover cut short by unmounting runs no onIntent", () => {
+  vi.useFakeTimers()
+  try {
+    const onIntent = vi.fn()
+    const { unmount } = render(
+      <Link href="/docs/table" onIntent={onIntent}>
+        Table
+      </Link>,
+    )
+    const anchor = screen.getByRole("link", { name: "Table" })
+    anchor.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }))
+    anchor.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }))
+    unmount()
+    vi.advanceTimersByTime(100)
+    expect(onIntent).not.toHaveBeenCalled()
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 test("onIntent runs after a 65 ms hover, on focus and on a mouse press, not on a touch press", async () => {

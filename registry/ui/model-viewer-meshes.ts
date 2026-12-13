@@ -14,6 +14,8 @@ type MorphMesh = Mesh & { morphTargetDictionary: Record<string, number>; morphTa
 
 const isMesh = (object: Object3D): object is Mesh => "isMesh" in object && object.isMesh === true
 
+const isTexture = (value: unknown): value is Texture =>
+  typeof value === "object" && value !== null && "isTexture" in value && value.isTexture === true
 const isMorphMesh = (mesh: Mesh): mesh is MorphMesh =>
   mesh.morphTargetDictionary !== undefined && mesh.morphTargetInfluences !== undefined
 
@@ -80,8 +82,8 @@ function signatureOf(surfaces: readonly Mesh[]) {
     .map((mesh) => {
       const parts = [mesh.name]
       for (const name of ["position", "color"]) {
+        if (!mesh.geometry.hasAttribute(name)) continue
         const attribute = mesh.geometry.getAttribute(name)
-        if (!attribute) continue
         let sum = 0
         const values = attribute.array
         for (let i = 0; i < values.length; i += 97) sum += values[i] ?? 0
@@ -97,5 +99,5 @@ function signatureOf(surfaces: readonly Mesh[]) {
     .join(";")
 }
 
-export { isMesh, isMorphMesh, signatureOf, targetNamesOf, targetScalesOf, toonGradient, toonOf }
+export { isMesh, isMorphMesh, isTexture, signatureOf, targetNamesOf, targetScalesOf, toonGradient, toonOf }
 export type { MorphMesh }

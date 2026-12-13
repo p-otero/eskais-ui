@@ -1,0 +1,17470 @@
+# App SDK API reference
+
+`@eskais/app-sdk` is a declarative application layer over Eskais UI. You describe what data the app has and what can be done with it (resources, actions, views, navigation, permissions), and the package gives you the behaviour every back office ends up writing by hand: loading, filtering, saving, confirming, undoing, retrying, languages and navigation. The screens that draw it are registry blocks (`ResourcePage`, `NavShell` and the rest), copied into the app with `shadcn add`.
+
+It is a frontend library. The core has no framework in it, `/react` binds it to React, and it works over any backend that answers HTTP: [`app-sdk openapi`](#38-the-backend-contract-app-sdk-openapi) writes what that backend implements. Next.js is an optional adapter ([16](#16-nextjs)).
+
+| Entry                            | What it holds                                                                                                     |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `@eskais/app-sdk`                | The headless core: every `define…`, contracts, services, errors, sessions, permissions, languages and formatting. |
+| `@eskais/app-sdk/react`          | `DataLayer` and the hooks, on TanStack Query.                                                                     |
+| `@eskais/app-sdk/openapi`        | `openApiDocument`: the contract the backend implements, from the app's definitions.                               |
+| `@eskais/app-sdk/testing`        | Test helpers: what an agent may and may not do in your app, with Vitest or Playwright.                            |
+| `@eskais/app-sdk/locales/*.json` | The English, Spanish, French, German and Portuguese message catalogs.                                             |
+| `@eskais/app-sdk/next`           | Next.js App Router, client side: the router adapter and screen hydration.                                         |
+| `@eskais/app-sdk/next/server`    | Next.js App Router, server side: pages, metadata, sessions, prefetching, settings and route handlers.             |
+
+Each section explains one area with samples, then lists its exports in a reference block. The reference blocks are generated from the type declarations of each entry: every exported function, constant and type appears in one of them with its real signature. `test/api-doc.test.ts` fails when they drift from the code; `node test/api-doc.ts --write` (from `packages/app-sdk`) updates them.
+
+## API conventions
+
+Every `define…` and `create…` result, and every hook, takes its context and refuses the same way:
+
+| Dimension         | Convention                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A check's context | One trailing optional `CheckContext`, `{ session?, notAllowed? }`: `resource.check(ResourceAction.update, row, { session, notAllowed })`, `action.check(target, { session })`, `workflow.steps(row, { session })`, `workflow.checkMove(row, to, { session })`, `nav.checkPath(path, { session })`, `granted.check(op, target, { notAllowed })`. `notAllowed` is the reason a rule's bare `false` refuses with.                             |
+| A run's context   | One trailing optional `RunOptions`, `{ session?, signal?, errors?, idempotencyKey? }`: `action.execute(target, input, { session })`, `view.views.save(label, { shared, session })`, `importer.run(rows, { signal })`, `account.read({ backend })`, `resource.sourceFor({ session, paths })`. Without a `signal` the call makes its own.                                                                                                    |
+| Checks            | A method named `check` or `check<Thing>` is synchronous and answers `Allowed`: `true`, or a `Refusal` with its reason.                                                                                                                                                                                                                                                                                                                     |
+| Refusals          | An act that can't run rejects (or throws) the tagged `AppActionRefusedError` (`unavailableError`, `refusedError`), whose message ends in `[unavailable:<action>]` for `parseActionRefusal`: `useAction().run`, `job.cancel`, the saved views' `update`, `rename` and `setDefault` for an unknown id, and `share`, `remove` for a view the `sharing` rules refuse, a workflow's `move`.                                                     |
+| Failures          | A transport or service failure rejects with a `ServiceFailure` whose error has its `reason`; misuse and misconfiguration throw `TypeError` or `Error`.                                                                                                                                                                                                                                                                                     |
+| Definitions       | A definition keeps what its factory was given as `options` (`workflow.options`, `draft.options`, `errors.options`, `assignee.options`, `urlState.options`, `codec.options`) and names itself with `id` (`settings.id`, `consent.id`); `key` is a storage, cache or field key. Factories are `define…` (`defineAssignee`), runtime instances `create…`.                                                                                     |
+| Acts              | An act runs its own check: `action.execute(target, input, { session })` refuses what `check` refuses before it runs, `view.setPage` refuses a page out of range, `nav.setCollapsed` answers `Allowed`. One with a value throws the refusal: `draft.restore()` beside `draft.checkRestore()`.                                                                                                                                               |
+| Predicates        | A rule in a definition gets its subject, then the session, and answers `boolean`, a `Refusal` or a refusal worded by a message: `can` on an action, a resource, a nav item, a shortcut, a command and a capability. `requires` names an operation to ask the session (`requires: Op.update`), `when` is a condition on the data or the call (a workflow transition, an approval rule), and `visible` is whether a thing is offered at all. |
+| Limits            | The most rows, cards or hits something reads is `limit` (`listAll`, `useResourceOptions`, `defineBoard`, `defineSearch`), and `truncated` says there were more.                                                                                                                                                                                                                                                                            |
+| Refusal texts     | A reason about state, permission, identity or data comes from the catalogs, in the app's language. A malformed argument from an agent or code is a developer error, in English.                                                                                                                                                                                                                                                            |
+| Agents            | A typed agent tool runs under `useAgentSession()`, so the grant, the approvals and the audit see the agent. Pressing a visible button is the person's.                                                                                                                                                                                                                                                                                     |
+| Page effects      | A side effect on the page is `attach(context)`, one `AttachContext` (`{ router, session, target, ask }`), returning the detach: `nav.attach({ router, session })`, `draft.attach(…)`, `view.attach({ router })`.                                                                                                                                                                                                                           |
+| Hooks             | A hook takes `(definition, target?, options?)`, with booleans in options as `enabled`: `useActionDialog(action, target, { onSuccess })`, `useCapability(capability, subject, { target })`, `useDocumentTitle(nav, path, { enabled })`, `useIdleHold(name, { enabled })`. Listeners: `onSuccess` for a success, `on<Event>` for an event with a payload (`channel.onMessage`), `subscribe` only for state.                                  |
+
+`test/api-conventions.test.ts` reads the built declarations and fails on a member that breaks a convention unless `test/api-conventions.allow.ts` lists it with why, and on an entry there that no longer breaks it.
+
+## 1. Layers and rules
+
+App SDK sits between your application and Eskais UI. UI SDK solves accessible behaviour once (focus, keyboard, ARIA, agent actions) and Eskais UI styles it; App SDK solves application behaviour once (loading, filtering, saving, confirming, permissions, navigation) and Eskais UI draws it.
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│ Your application                                             │
+├──────────────────────────────────────────────────────────────┤
+│ App SDK            what data there is and what to do with it │
+│   core (npm)       define…, contracts, services, errors      │
+│   React (npm)      DataLayer, useResourceList, useAction…    │
+│   blocks (shadcn)  Resource…, Nav…                           │
+│   contract (npm)   openApiDocument, app-sdk openapi          │
+│   adapter (npm)    Next.js: navPage, resourcePage            │
+├──────────────────────────────────────────────────────────────┤
+│ Eskais UI          how it looks: ServerDataTable, Shell…     │
+├──────────────────────────────────────────────────────────────┤
+│ UI SDK             how it behaves: focus, keyboard, ARIA,    │
+│                    actions for agents                        │
+└──────────────────────────────────────────────────────────────┘
+```
+
+### 1.1 Rules
+
+1. **Dependencies only point down.** Eskais UI never imports App SDK: `ServerDataTable` or `Shell` work without it, with a `PageSource` and their own props.
+2. **One prefix per layer.** `Server…` components (Eskais UI) take a `PageSource` and know nothing about resources. `Resource…` blocks take a resource, `Nav…` blocks take the navigation manifest, and a `define…` declares a behaviour: a headless controller, its agent actions and, in `/react`, a hook.
+3. **Every level is an exit.** A screen can use `ResourcePage`, single blocks (`ResourceTable`, `ResourceForm`), only the hooks (`useResourceList`), or the `ResourceService` contract directly. Nothing forces the level above.
+4. **No fixed backend.** The contract is generic; REST and Spring Data are adapters ([Services](#3-services)), and the app's definitions give the OpenAPI document a backend implements ([3.8](#38-the-backend-contract-app-sdk-openapi)).
+5. **No fixed schema library.** Validation goes through [Standard Schema](https://standardschema.dev) (Zod, Valibot, ArkType, Effect Schema). Reading a schema's fields (`introspect`) uses Zod 4 by default.
+6. **Agent-ready through the blocks.** The core has no agent bridge. A `define…` refuses with why, never with a silent `false`: its checks return `Allowed`, an act returns the refusal and stays put (`Nav.navigate`, `pin`, `View.setFilter`, `setPage`, `setScope`, `Settings.set`), and a run throws it (`Action.execute`: `AppActionRefusedError`). The registry blocks give agents actions through UI SDK primitives, and one that can't run throws why: resources and their views (`resource`, `resource-view`), actions and workflow transitions (`resource-action`, and their menu items), action forms, drafts, flows, imports, uploads, lines, edit conflicts, the navigation, jobs and settings. `defineValues`, `defineCapability`, `defineConsent`, `definePermissions`, `defineErrors`, `defineUrlState`, `defineQueryCodec`, `defineLive` and `defineShortcuts` have no agent actions of their own: agents reach them through the UI SDK parts that show them.
+7. **No loose semantic literals.** Every set of meaningful values is an `as const` object with a type of the same name (`ErrorReason`, `FieldKind`). Code, samples included, compares with `ErrorReason.conflict`, never `"conflict"`; union members are typed `typeof X.member`. `packages/app-sdk` lints this with `p-otero/no-loose-semantic-literals`.
+8. **Every visible string comes from a locale catalog** (`locales/en.json`, `es.json`, `fr.json`, `de.json`, `pt.json`, or your own through `defineLocale`): see [Languages and formatting](#7-languages-and-formatting).
+9. **Headless package.** The npm package draws no UI: its only components are providers and `RichText`. Screens, tables, forms and dialogs ship as registry blocks.
+10. **One lifecycle.** A definition's runtime instance opens with `open(options?)` (`flow.open`, `live.open`) and ends with `close()`. Every stateful handle has `getSnapshot()` and `subscribe()`, with its lifecycle in `status` and a failure in `error: AppError`. A side effect on the page is `attach(context?)`, with one `AttachContext` (`{ router, session, target, ask }`), called from an effect; it returns the detach. An act on a definition (`job.start(input)`, `action.execute`) is not an instance.
+
+### 1.2 Entries
+
+| Entry                            | What it holds                                                                                                                                                                                                             |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@eskais/app-sdk`                | The core, in TypeScript with no runtime dependency: every `define…`, the contracts and constants, services, errors, sessions, routers, languages, formats and preference stores                                           |
+| `@eskais/app-sdk/react`          | `DataLayer` and the hooks, on TanStack Query (a peer dependency)                                                                                                                                                          |
+| `@eskais/app-sdk/openapi`        | `openApiDocument`, the backend's contract as a pure function, and its types                                                                                                                                               |
+| `@eskais/app-sdk/testing`        | Helpers for your tests: run an agent's steps and assert they're allowed, refused or wait for a person, and read its snapshot, with Vitest and Testing Library or Playwright ([Testing](#20-testing-what-an-agent-may-do)) |
+| `@eskais/app-sdk/locales/*.json` | The English, Spanish, French, German and Portuguese catalogs                                                                                                                                                              |
+| `@eskais/app-sdk/next`           | Next.js App Router in client components: `useNextRouter`, `ScreenHydration`, `navScreen`, `resourceScreen`                                                                                                                |
+| `@eskais/app-sdk/next/server`    | Next.js server code: `navPage`, `resourcePage`, `nextSession`, `resourceHandler`, `prefetchScreen`, `readSettings`, and again `navScreen`, `resourceScreen`, `pathOfParams` and `sessionPayload` for server code          |
+| Registry blocks                  | `resource-*` and `nav-*` items, copied into the project with `shadcn add`: see [Registry blocks](#17-registry-blocks)                                                                                                     |
+
+The package also has a bin. `app-sdk routes` writes one-line TanStack Router file routes for each resource (`resourceRoute.list`, `create`, `detail`, `edit`) and keeps existing files unless given `--force`. `app-sdk i18n check` checks the app's catalogs and the keys its code uses ([7.8](#78-checking-the-catalogs-app-sdk-i18n-check)). `app-sdk openapi` writes the backend's contract ([3.8](#38-the-backend-contract-app-sdk-openapi)).
+
+The core changes rarely per project (contracts, cache keys, queries, errors) and updates with a version; the blocks are UI that every app ends up adjusting, so they're copied like the rest of Eskais UI.
+
+### 1.3 How to read this reference
+
+Each section explains an area and ends with its reference: the declarations of everything that entry exports for the area, generated from the package's own type declarations. `test/api-doc.test.ts` fails when a block drifts from the code; `node packages/app-sdk/test/api-doc.ts --write` rewrites them. JSDoc in the blocks states only what the types can't: defaults, units, what rejects and why.
+
+## 2. Contracts and core
+
+The types you implement, or an adapter implements for you. Every call is a promise that takes a `CallContext`.
+
+### 2.1 `CallContext`
+
+```ts
+type CallContext = { signal: AbortSignal; session?: Session; idempotencyKey?: string }
+```
+
+An explicit parameter of every service method, like Go's `context.Context` or `fetch`'s `signal`, never global state:
+
+- **`signal`** aborts a request that went stale: typing on in a filter, a page change before the last one arrived, a closed dialog. TanStack Query's own signal is passed through, so a service that hands it to `fetch` cancels the network request.
+- **`session`** gives the user, the tenant and the token without globals, so server rendering never mixes users and a test passes the session it wants. See [Sessions and permissions](#5-sessions-and-permissions).
+- **`idempotencyKey`** is set for an `Idempotency.key` write: one per submit, the same on every retry. Send it as `Idempotency-Key` (`restService` does).
+
+```ts
+import {
+  PagePositionKind,
+  problemDetailError,
+  type CallContext,
+  type Page,
+  type Query,
+  type ResourceService,
+} from "@eskais/app-sdk"
+
+type InvoiceFilter = { status?: string }
+
+export const invoices: ResourceService<Invoice, string, InvoiceFilter> = {
+  capabilities: { position: PagePositionKind.page },
+  async list(query: Query<InvoiceFilter>, { signal, session }: CallContext): Promise<Page<Invoice>> {
+    const response = await fetch(`/api/orgs/${session?.tenant ?? ""}/invoices?${toParams(query)}`, {
+      signal,
+      headers: { authorization: `Bearer ${(await session?.token?.()) ?? ""}` },
+    })
+    if (!response.ok) throw await problemDetailError(response)
+    return readPage(await response.json())
+  },
+  // get, create, update, remove…
+}
+```
+
+### 2.2 Queries and pages
+
+A `Query` is what a list asks for: the resource's typed `filter`, a free-text `search`, `sort`, `size`, and a `position` that is a page number or a cursor (`isPagePosition` tells them apart). `include` names the relations the screen shows, so a server that can embeds them; the rest are read in batches. A `Page` is `PageSource`'s page (`items`, `total` or `totalEstimate`, `hasMore`, cursors), so every `ResourceService` also feeds `ServerDataTable`, `ServerList` and `ServerCombobox`, and `PageSourceLike` is the shape an existing `PageSource` already has.
+
+`SourceCapabilities` tell the screens what the backend does: page or cursor positions (`PagePositionKind`), whether totals are exact, estimated or absent (`TotalKind`), the largest page, how many ids one `getMany` takes, and whether it sorts by a related field.
+
+### 2.3 `ResourceService`
+
+```ts
+interface ResourceService<T, Id = string, F = Record<string, unknown>, Create = Partial<T>, Update = Partial<T>>
+```
+
+- `list`, `get`, `create`, `update` and `remove` are required; `count`, `getMany`, `restore`, `export` and `versionOf` are optional, and the screens adapt to what's there.
+- `count(filter, context)` counts what `list` shows for the same filter and the context's `search` (`CountContext`), so a search's total and pages match its rows.
+- `remove` and `restore` take a `Target`: ids (`TargetKind.ids`) or "everything that matches this filter, except these" (`TargetKind.query`), which a backend with `capabilities.bulkByQuery` runs in one call.
+- `update` and `remove` get the record's `version` in their context when the resource is versioned ([edit conflicts](#8-resources-and-relations)); `versionOf` reads it from a row.
+- `export` answers with a `download` URL or a `job` id ([Files](#13-files-import-export-and-upload)).
+- A service that only reads is wrapped with `readOnlyService` rather than leaving writes out of the contract; `capabilities.readOnly` makes its resource refuse `create`, `update`, `remove`, `restore` and `import` with the reason.
+
+### 2.4 `ServiceError`
+
+Every failure becomes a `ServiceError`: a `kind` (`ServiceErrorKind`), a `message`, whether it's `retryable`, the field errors (`fields`, which forms place on their fields), the server's record in a conflict (`current`), the HTTP `status`, a `reason` (`ErrorReason`) when the transport says more than the kind, the backend's own `code`, and `retryAt`, an epoch in ms from `Retry-After` or a body's `retryAfter`.
+
+- Throw a `ServiceFailure` (an `Error` carrying `error`) from a service; `toServiceError` reads it back unchanged.
+- `toServiceError(anything)` normalizes the rest: an abort is `aborted` (also one its caller aborted with a reason of its own), a timeout or the `TypeError` `fetch` rejects with when no answer came is `network` (any other `TypeError` is a bug: `server`, not retried), an object with an HTTP `status` goes by `kindOfStatus`, anything else is `server` with the reason `unknown`.
+- `kindOfStatus`: 400 and 422 are `validation`, 401 and 403 `forbidden`, 404 and 410 `notFound`, 409 and 412 `conflict`, the rest `server`.
+- `problemDetailError(response)` reads an RFC 9457 problem (or Spring and JSON:API errors, through `fieldErrorsOf`) into a `ServiceFailure`, with its `Retry-After`. `httpServiceError` does the same from a status and a parsed body.
+- `reasonOf(error)` is the error's `reason`, else the one its status and kind tell (401 `unauthorized`, 429 `rateLimited`). [Errors and retries](#4-errors-and-retries) builds on it.
+
+### 2.5 Refusals
+
+`Allowed` is `true` or a `Refusal`, `{ allowed: false, reason }`, whose reason reaches both the person (a disabled button's tooltip) and an agent (the step's error). `refuse(reason)` makes one, `toAllowed(answer, fallback)` turns a `boolean | Refusal` into one, `firstRefusal(...answers)` keeps the first that refuses, and `isRefusal` checks.
+
+An action called from code or by an agent that doesn't run throws an `AppActionRefusedError` whose message ends with the `[refused:action]` or `[unavailable:action]` tag Eskais UI's `parseActionRefusal` reads: `unavailableError(action, why)` for a state that doesn't offer it, `refusedError(action, why)` for a change the app refused. `failedError(action, why, cause)` reports a step that ran and failed. The sentence around the reason is the catalog's `refusal` group, in the app's language ("orders.markPaid no está disponible: Tu rol solo puede consultar." in Spanish); pass a layer's `labels.refusal` as the last argument to follow labels it overrides. The error also carries the refusal in fields, `error.refusal` (`{ action, code, reason }`, also its `toJSON()`), so code reads it without parsing the message; over the agent bridge only the message travels.
+
+### 2.6 Constants
+
+Every constant is an `as const` object and a type of the same name. The core ones:
+
+| Constant                                                                                                              | Used by                                                |
+| --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `SortDirection`, `CursorDirection`, `PagePositionKind`, `TotalKind`                                                   | queries, pages and `SourceCapabilities`                |
+| `ServiceErrorKind`, `ErrorReason`, `Feedback`, `Operation`, `Idempotency`                                             | errors and retries                                     |
+| `TargetKind`, `ActionTargetKind`, `SelectionKind`, `SelectionMode`, `ActionScope`, `Concurrency`, `ActionStatus`      | actions and selection                                  |
+| `ResourceAction`, `ResourceScreen`, `RelationKind`, `RelationDenied`, `RowsMode`, `CreateMode`                        | resources and relations                                |
+| `ColumnKind`, `FieldKind`, `FilterKind`, `Align`, `MobileSlot`, `FormStage`, `ResourceFormMode`, `ResourceDetailMode` | columns, fields, filters and blocks                    |
+| `DraftPersist`, `FlowPersist`                                                                                         | drafts and flows                                       |
+| `FileFormat`, `ImportMode`, `JobState`, `LiveEventType`                                                               | files, jobs and live data                              |
+| `NavMatch`, `RouterKind`                                                                                              | navigation                                             |
+| `VersionRead`, `VersionSend`                                                                                          | `restService`'s `version` option                       |
+| `NewRows`                                                                                                             | what a background reload does with rows it didn't show |
+| `RefusalKind`                                                                                                         | `AppActionRefusedError.kind`                           |
+| `ValueType`, `JsonType`, `JsonFormat`                                                                                 | `typeof` checks and schema introspection               |
+
+The other areas export their own (`DraftStatus`, `PollStatus`, `IdleStatus`, `Gender`…) next to their defines. `isOneOf(values, value)` and `valuesOf(constant)` narrow and list them; `isRecord` narrows an object.
+
+The core also exports the shipped texts the blocks fall back to without a locale: `dataLabelsEn` and `dataLabelsEs` (`DataLabels`, with `ControlLabels`, `WorkLabels`, `UploadLabels`, `EditConflictLabels`), and `flowLabelsEn`/`Es` and `consentLabelsEn`/`Es`. A `defineLocale` catalog is the way to word them ([Languages and formatting](#7-languages-and-formatting)).
+
+<!-- reference . core -->
+
+```ts
+type BoardLabels = {
+  /** The board's name: "Tasks board". */
+  name: (resources: string) => string
+  /** The agents' group of moves: "Tasks cards". */
+  cards: (resources: string) => string
+  /** A column's count with its WIP limit: "2/3". */
+  wip: (count: number, limit: number) => string
+}
+
+type DashboardLabels = {
+  /** The row of figures: "Sales figures". */
+  figures: (dashboard: string) => string
+  /** The agents' group: "Sales metrics". */
+  metrics: (dashboard: string) => string
+  /** Under a value with a target: "Target $5,000". */
+  target: (target: string) => string
+  /** What the change compares with. */
+  comparison: string
+}
+
+declare const boardLabelsEn: BoardLabels
+
+declare const boardLabelsEs: BoardLabels
+
+declare const dashboardLabelsEn: DashboardLabels
+
+declare const dashboardLabelsEs: DashboardLabels
+
+declare const SortDirection: {
+  readonly asc: "asc"
+  readonly desc: "desc"
+}
+type SortDirection = (typeof SortDirection)[keyof typeof SortDirection]
+
+declare const CursorDirection: {
+  readonly forward: "forward"
+  readonly backward: "backward"
+}
+type CursorDirection = (typeof CursorDirection)[keyof typeof CursorDirection]
+
+declare const PagePositionKind: {
+  readonly page: "page"
+  readonly cursor: "cursor"
+}
+type PagePositionKind = (typeof PagePositionKind)[keyof typeof PagePositionKind]
+
+declare const TotalKind: {
+  readonly exact: "exact"
+  readonly estimate: "estimate"
+  readonly none: "none"
+}
+type TotalKind = (typeof TotalKind)[keyof typeof TotalKind]
+
+declare const ServiceErrorKind: {
+  readonly validation: "validation"
+  readonly conflict: "conflict"
+  readonly forbidden: "forbidden"
+  readonly notFound: "not-found"
+  readonly network: "network"
+  readonly server: "server"
+  readonly aborted: "aborted"
+}
+type ServiceErrorKind = (typeof ServiceErrorKind)[keyof typeof ServiceErrorKind]
+
+declare const TargetKind: {
+  readonly ids: "ids"
+  readonly query: "query"
+}
+type TargetKind = (typeof TargetKind)[keyof typeof TargetKind]
+
+declare const ActionTargetKind: {
+  readonly none: "none"
+  readonly row: "row"
+  readonly rows: "rows"
+  readonly query: "query"
+}
+type ActionTargetKind = (typeof ActionTargetKind)[keyof typeof ActionTargetKind]
+
+declare const ResourceAction: {
+  readonly list: "list"
+  readonly get: "get"
+  readonly create: "create"
+  readonly update: "update"
+  readonly remove: "remove"
+  readonly restore: "restore"
+  readonly export: "export"
+  readonly import: "import"
+  readonly history: "history"
+}
+type ResourceAction = (typeof ResourceAction)[keyof typeof ResourceAction]
+
+declare const ColumnKind: {
+  readonly text: "text"
+  readonly number: "number"
+  readonly currency: "currency"
+  readonly date: "date"
+  readonly datetime: "datetime"
+  readonly relativeTime: "relativeTime"
+  readonly boolean: "boolean"
+  readonly status: "status"
+  readonly badge: "badge"
+  readonly avatar: "avatar"
+  readonly link: "link"
+  readonly tags: "tags"
+}
+type ColumnKind = (typeof ColumnKind)[keyof typeof ColumnKind]
+
+declare const FieldKind: {
+  readonly text: "text"
+  readonly textarea: "textarea"
+  readonly email: "email"
+  readonly password: "password"
+  readonly number: "number"
+  readonly currency: "currency"
+  readonly date: "date"
+  readonly datetime: "datetime"
+  readonly time: "time"
+  readonly duration: "duration"
+  readonly select: "select"
+  readonly radio: "radio"
+  readonly checkbox: "checkbox"
+  readonly switch: "switch"
+  readonly tags: "tags"
+  readonly color: "color"
+  readonly file: "file"
+  readonly image: "image"
+  readonly markdown: "markdown"
+  readonly resource: "resource"
+  readonly rows: "rows"
+  readonly object: "object"
+  readonly recurrence: "recurrence"
+}
+type FieldKind = (typeof FieldKind)[keyof typeof FieldKind]
+
+declare const FilterKind: {
+  readonly select: "select"
+  readonly multiSelect: "multiSelect"
+  readonly resource: "resource"
+  readonly dateRange: "dateRange"
+  readonly numberRange: "numberRange"
+  readonly boolean: "boolean"
+  readonly search: "search"
+  readonly checkbox: "checkbox"
+}
+type FilterKind = (typeof FilterKind)[keyof typeof FilterKind]
+
+declare const Align: {
+  readonly start: "start"
+  readonly end: "end"
+}
+type Align = (typeof Align)[keyof typeof Align]
+
+declare const MobileSlot: {
+  readonly title: "title"
+  readonly description: "description"
+  readonly meta: "meta"
+}
+type MobileSlot = (typeof MobileSlot)[keyof typeof MobileSlot]
+
+declare const FormStage: {
+  readonly create: "create"
+  readonly edit: "edit"
+}
+type FormStage = (typeof FormStage)[keyof typeof FormStage]
+
+declare const ActionScope: {
+  readonly row: "row"
+  readonly bulk: "bulk"
+  readonly global: "global"
+}
+type ActionScope = (typeof ActionScope)[keyof typeof ActionScope]
+
+declare const Concurrency: {
+  readonly block: "block"
+  readonly switch: "switch"
+  readonly queue: "queue"
+}
+type Concurrency = (typeof Concurrency)[keyof typeof Concurrency]
+
+declare const SelectionMode: {
+  readonly none: "none"
+  readonly single: "single"
+  readonly multiple: "multiple"
+}
+type SelectionMode = (typeof SelectionMode)[keyof typeof SelectionMode]
+
+declare const SelectionKind: {
+  readonly ids: "ids"
+  readonly query: "query"
+}
+type SelectionKind = (typeof SelectionKind)[keyof typeof SelectionKind]
+
+declare const DraftPersist: {
+  readonly memory: "memory"
+  readonly local: "local"
+}
+type DraftPersist = (typeof DraftPersist)[keyof typeof DraftPersist]
+
+declare const FlowPersist: {
+  readonly url: "url"
+  readonly local: "local"
+}
+type FlowPersist = (typeof FlowPersist)[keyof typeof FlowPersist]
+
+declare const FileFormat: {
+  readonly csv: "csv"
+  readonly xlsx: "xlsx"
+}
+type FileFormat = (typeof FileFormat)[keyof typeof FileFormat]
+
+/** What `defineExport` writes: `FileFormat` and JSON. */
+declare const ExportFormat: {
+  readonly csv: "csv"
+  readonly xlsx: "xlsx"
+  readonly json: "json"
+}
+type ExportFormat = (typeof ExportFormat)[keyof typeof ExportFormat]
+
+declare const ImportMode: {
+  readonly create: "create"
+  readonly upsert: "upsert"
+}
+type ImportMode = (typeof ImportMode)[keyof typeof ImportMode]
+
+declare const JobState: {
+  readonly queued: "queued"
+  readonly running: "running"
+  readonly done: "done"
+  readonly failed: "failed"
+  readonly cancelled: "cancelled"
+}
+type JobState = (typeof JobState)[keyof typeof JobState]
+
+declare const LiveEventType: {
+  readonly created: "created"
+  readonly updated: "updated"
+  readonly removed: "removed"
+  readonly restored: "restored"
+  readonly invalidate: "invalidate"
+}
+type LiveEventType = (typeof LiveEventType)[keyof typeof LiveEventType]
+
+declare const NavMatch: {
+  readonly exact: "exact"
+  readonly prefix: "prefix"
+}
+type NavMatch = (typeof NavMatch)[keyof typeof NavMatch]
+
+declare const RouterKind: {
+  readonly tanstack: "tanstack"
+  readonly hash: "hash"
+  readonly history: "history"
+  readonly memory: "memory"
+  readonly react: "react"
+  readonly next: "next"
+}
+type RouterKind = (typeof RouterKind)[keyof typeof RouterKind]
+
+declare const VersionRead: {
+  readonly etag: "etag"
+  readonly field: "field"
+}
+type VersionRead = (typeof VersionRead)[keyof typeof VersionRead]
+
+declare const VersionSend: {
+  readonly ifMatch: "ifMatch"
+  readonly field: "field"
+}
+type VersionSend = (typeof VersionSend)[keyof typeof VersionSend]
+
+declare const ResourceFormMode: {
+  readonly inline: "inline"
+  readonly dialog: "dialog"
+  readonly drawer: "drawer"
+  readonly page: "page"
+}
+type ResourceFormMode = (typeof ResourceFormMode)[keyof typeof ResourceFormMode]
+
+declare const ResourceDetailMode: {
+  readonly page: "page"
+  readonly drawer: "drawer"
+}
+type ResourceDetailMode = (typeof ResourceDetailMode)[keyof typeof ResourceDetailMode]
+
+declare const RelationKind: {
+  readonly belongsTo: "belongsTo"
+  readonly hasMany: "hasMany"
+  readonly manyToMany: "manyToMany"
+  readonly embeds: "embeds"
+}
+type RelationKind = (typeof RelationKind)[keyof typeof RelationKind]
+
+/** What a relation shows when the session can't read the related resource. */
+declare const RelationDenied: {
+  readonly showId: "show-id"
+  readonly hide: "hide"
+}
+type RelationDenied = (typeof RelationDenied)[keyof typeof RelationDenied]
+
+declare const RowsMode: {
+  readonly tab: "tab"
+  readonly inline: "inline"
+}
+type RowsMode = (typeof RowsMode)[keyof typeof RowsMode]
+
+declare const CreateMode: {
+  readonly text: "text"
+  readonly form: "form"
+}
+type CreateMode = (typeof CreateMode)[keyof typeof CreateMode]
+
+declare const ResourceScreen: {
+  readonly list: "list"
+  readonly create: "create"
+  readonly detail: "detail"
+  readonly edit: "edit"
+}
+type ResourceScreen = (typeof ResourceScreen)[keyof typeof ResourceScreen]
+
+/** The record page's own tabs, each on its own path: `/contracts/7/history` for a resource with `audit.history`. */
+declare const ResourceTab: {
+  readonly history: "history"
+}
+type ResourceTab = (typeof ResourceTab)[keyof typeof ResourceTab]
+
+declare const ValueType: {
+  readonly string: "string"
+  readonly number: "number"
+  readonly boolean: "boolean"
+  readonly object: "object"
+  readonly function: "function"
+  readonly undefined: "undefined"
+  readonly bigint: "bigint"
+}
+type ValueType = (typeof ValueType)[keyof typeof ValueType]
+
+declare const JsonType: {
+  readonly string: "string"
+  readonly number: "number"
+  readonly integer: "integer"
+  readonly boolean: "boolean"
+  readonly array: "array"
+  readonly object: "object"
+  readonly null: "null"
+}
+type JsonType = (typeof JsonType)[keyof typeof JsonType]
+
+declare const JsonFormat: {
+  readonly email: "email"
+  readonly uri: "uri"
+  readonly url: "url"
+  readonly uuid: "uuid"
+  readonly date: "date"
+  readonly dateTime: "date-time"
+  readonly time: "time"
+  readonly duration: "duration"
+  readonly password: "password"
+}
+type JsonFormat = (typeof JsonFormat)[keyof typeof JsonFormat]
+
+declare const RefusalKind: {
+  readonly refused: "refused"
+  readonly unavailable: "unavailable"
+}
+type RefusalKind = (typeof RefusalKind)[keyof typeof RefusalKind]
+
+declare const ErrorReason: {
+  readonly network: "network"
+  readonly timeout: "timeout"
+  readonly unauthorized: "unauthorized"
+  readonly sessionExpired: "session-expired"
+  readonly forbidden: "forbidden"
+  readonly notFound: "not-found"
+  readonly conflict: "conflict"
+  readonly editConflict: "edit-conflict"
+  readonly validation: "validation"
+  readonly rateLimited: "rate-limited"
+  readonly server: "server"
+  readonly unknown: "unknown"
+  readonly aborted: "aborted"
+}
+type ErrorReason = (typeof ErrorReason)[keyof typeof ErrorReason]
+
+declare const Feedback: {
+  readonly toast: "toast"
+  readonly inline: "inline"
+  readonly dialog: "dialog"
+  readonly silent: "silent"
+}
+type Feedback = (typeof Feedback)[keyof typeof Feedback]
+
+/** A read retries on its own; a write only when repeating it can't do it twice. */
+declare const Operation: {
+  readonly query: "query"
+  readonly mutation: "mutation"
+}
+type Operation = (typeof Operation)[keyof typeof Operation]
+
+/**
+ * Whether a write may run again after a failure: `none` never retries, `idempotent` repeats safely (a PUT, a "set
+ * status"), `key` sends one idempotency key for the submit, the same on every retry, so the server runs it once.
+ */
+declare const Idempotency: {
+  readonly none: "none"
+  readonly idempotent: "idempotent"
+  readonly key: "key"
+}
+type Idempotency = (typeof Idempotency)[keyof typeof Idempotency]
+
+declare const ActionStatus: {
+  readonly idle: "idle"
+  readonly pending: "pending"
+  readonly success: "success"
+  readonly error: "error"
+}
+type ActionStatus = (typeof ActionStatus)[keyof typeof ActionStatus]
+
+/** `hold` keeps rows a background reload found behind a "N new rows" banner; `show` puts them in at once. */
+declare const NewRows: {
+  readonly hold: "hold"
+  readonly show: "show"
+}
+type NewRows = (typeof NewRows)[keyof typeof NewRows]
+
+declare const FormLayout: {
+  readonly stack: "stack"
+  readonly grid: "grid"
+}
+type FormLayout = (typeof FormLayout)[keyof typeof FormLayout]
+
+type CallContext = {
+  signal: AbortSignal
+  session?: Session | undefined
+  /** The same on every retry of one submit, for an `Idempotency.key` write: send it as `Idempotency-Key`. */
+  idempotencyKey?: string | undefined
+}
+
+/** What a synchronous check asks with: the last argument of every `check*` method. */
+type CheckContext = {
+  /** The signed-in person's; nothing asks a session without one. */
+  session?: Session | undefined
+  /** The reason a rule's bare `false` refuses with: the catalog's `notAllowed`. Empty by default. */
+  notAllowed?: string | undefined
+}
+
+/** What a run goes with: the last argument of `execute`, `start` and the other acts that call a service. */
+type RunOptions = {
+  session?: Session | undefined
+  signal?: AbortSignal | undefined
+  /** The `DataLayer` passes its own. */
+  errors?: Errors | undefined
+  /** A new one per run by default. */
+  idempotencyKey?: string | undefined
+}
+
+/** A count of the rows the list shows for the same filter and `search`. */
+type CountContext = CallContext & {
+  search?: string | undefined
+}
+
+type SortSpec = {
+  field: string
+  direction: SortDirection
+}
+
+type PagePosition =
+  | {
+      page: number
+    }
+  | {
+      cursor: string | null
+      direction: CursorDirection
+    }
+
+type Query<F = Record<string, unknown>> = {
+  filter: F
+  search?: string | undefined
+  sort: readonly SortSpec[]
+  size: number
+  position: PagePosition
+  /** Relations to embed in the page if the server can; a service may ignore it, and the rest is read in batches. */
+  include?: readonly string[] | undefined
+}
+
+type Page<T> = {
+  items: T[]
+  total?: number
+  totalEstimate?: number
+  hasMore?: boolean
+  hasPrevious?: boolean
+  nextCursor?: string | null
+  prevCursor?: string | null
+}
+
+type SourceCapabilities = {
+  position: PagePositionKind
+  total?: TotalKind
+  maxPageSize?: number
+  /** The most ids one `getMany` takes; unlimited by default. */
+  batchSize?: number
+  /** Sorts by a related record's field (`customer.name`); off by default. */
+  relationSort?: boolean
+}
+
+type Version = string | number
+
+type Target<Id, F> =
+  | {
+      kind: typeof TargetKind.ids
+      ids: readonly Id[]
+    }
+  | {
+      kind: typeof TargetKind.query
+      filter: F
+      search?: string | undefined
+      except: readonly Id[]
+    }
+
+type ResourceCapabilities = SourceCapabilities & {
+  /** `create`, `update`, `remove`, `restore` and `import` are refused. */
+  readOnly?: boolean
+  restore?: boolean
+  versioned?: boolean
+  /** `update` replaces the whole record (a `PUT`), so a form sends every field it shows, not only the changed ones. */
+  replaces?: boolean
+  bulkByQuery?: boolean
+  /** How each request carries the session's tenant (`restService`'s `tenant`); `undefined` when it carries none. */
+  tenant?: TenantTransport
+}
+
+/** The file, a link to it (storage's, which the browser opens itself), or the id of the job making it. */
+type ExportResult =
+  | {
+      file: Blob
+    }
+  | {
+      download: string
+    }
+  | {
+      job: string
+    }
+
+interface ResourceService<T, Id = string, F = Record<string, unknown>, Create = Partial<T>, Update = Partial<T>> {
+  capabilities: ResourceCapabilities
+  list(query: Query<F>, context: CallContext): Promise<Page<T>>
+  count?(filter: F, context: CountContext): Promise<number>
+  get(id: Id, context: CallContext): Promise<T>
+  getMany?(ids: readonly Id[], context: CallContext): Promise<T[]>
+  create(input: Create, context: CallContext): Promise<T>
+  update(
+    id: Id,
+    patch: Update,
+    context: CallContext & {
+      version?: Version | undefined
+    },
+  ): Promise<T>
+  /** `version` is given only when one record of a versioned resource is removed. */
+  remove(
+    target: Target<Id, F>,
+    context: CallContext & {
+      version?: Version | undefined
+    },
+  ): Promise<void>
+  restore?(target: Target<Id, F>, context: CallContext): Promise<void>
+  /**
+   * Exports on the server. `restService` reads the file from the contract's `?export=` query, with `columns` in their
+   * order and the headers of any other call, so an error rejects instead of reading as the file.
+   */
+  export?(
+    query: Omit<Query<F>, "position" | "size">,
+    format: ExportFormat,
+    context: CallContext & {
+      columns?: readonly string[] | undefined
+    },
+  ): Promise<ExportResult>
+  /**
+   * A metric's value computed where the rows are (`restService({ aggregate: true })` asks the backend's `?aggregate=`);
+   * without it `defineMetric` reads the rows and computes it in the browser.
+   */
+  aggregate?(query: AggregateQuery<F>, context: CallContext): Promise<AggregateResult>
+  /** The version of the copy it's given, as it was read, never the server's current one: a form sends it back. */
+  versionOf?(row: T): Version | undefined
+  /** Set by `restService`: how it calls the backend, for `app-sdk openapi`. */
+  readonly wire?: RestWire | undefined
+}
+
+type AnyService = ResourceService<any, any, any, any, any>
+
+type PageSourceLike<T, F> = {
+  key: readonly unknown[]
+  getId(item: T): string
+  capabilities: SourceCapabilities
+  fetchPage(
+    request: {
+      filter: F
+      sort: readonly SortSpec[]
+      size: number
+      position: PagePosition
+    },
+    context: {
+      signal: AbortSignal
+    },
+  ): Promise<Page<T>>
+  fetchTotal?(
+    filter: F,
+    context: {
+      signal: AbortSignal
+    },
+  ): Promise<number>
+}
+
+declare function isPagePosition(position: PagePosition): position is {
+  page: number
+}
+
+type ListenerTarget = Pick<EventTarget, "addEventListener" | "removeEventListener">
+
+/** What a browser side effect hooks into, for `attach`. Call it from an effect; it returns the detach. */
+type AttachContext = {
+  router?: RouterAdapter | undefined
+  session?: Session | undefined
+  /** Where it listens for browser events. Default the page's window. */
+  target?: ListenerTarget | undefined
+  /** Resolves true to leave unsaved changes. */
+  ask?: (() => Promise<boolean>) | undefined
+}
+
+type ImportCounts = {
+  created: number
+  updated: number
+  failed: number
+  cancelled: boolean
+}
+
+type ControlLabels = {
+  refreshing: string
+  filters: {
+    chip: (field: string, summary: string) => string
+    selected: (count: number, locale?: string) => string
+    any: string
+    from: string
+    to: string
+    min: string
+    max: string
+    value: string
+    comparison: string
+    operators: {
+      eq: string
+      neq: string
+      lt: string
+      lte: string
+      gt: string
+      gte: string
+      between: string
+    }
+  }
+  combobox: {
+    trigger: string
+    clear: string
+    remove: (label: string) => string
+    error: string
+    empty: (query: string) => string
+    count: (count: number, hasMore: boolean, locale?: string) => string
+  }
+  files: {
+    list: string
+    remove: (name: string) => string
+    rejected: (name: string) => string
+  }
+  date: {
+    clear: string
+    previousMonth: string
+    nextMonth: string
+    start: string
+    end: string
+  }
+  time: string
+  colorValue: string
+}
+
+type WorkLabels = {
+  pollTimedOut: string
+  liveReconnecting: string
+  jobs: string
+  /** "Background jobs, 2 running". */
+  jobsRunning: (count: number, locale?: string) => string
+  noJobs: string
+  jobStates: Readonly<Record<JobState, string>>
+  /** "3 of 10". */
+  jobProgress: (done: number, total: number, locale?: string) => string
+  cancelJob: (label: string) => string
+  dismissJob: (label: string) => string
+  download: (label: string) => string
+  jobDone: (label: string) => string
+  jobFailed: (label: string) => string
+  cantCancel: string
+  /** "Available again in 42 seconds". */
+  availableIn: (seconds: number, locale?: string) => string
+}
+
+type UploadLabels = {
+  /** "Invoice uploads": the group agents reach a field's uploads through. */
+  tool: (label: string) => string
+  waiting: string
+  uploading: (name: string) => string
+  done: (name: string) => string
+  cancelled: string
+  cancel: (name: string) => string
+  retry: (name: string) => string
+  remove: (name: string) => string
+  /** Beside a form's submit, held while a file is still being sent. */
+  busy: string
+  issues: {
+    type: (name: string) => string
+    /** `max` is already formatted: "5 MB". */
+    size: (name: string, max: string) => string
+    count: (name: string, max: number, locale?: string) => string
+    invalid: (name: string) => string
+  }
+}
+
+type IssueText = {
+  code: string
+  params: Record<string, unknown>
+  label?: string
+  message?: string
+}
+
+type RowRange = {
+  from: number
+  to: number
+  total?: number | undefined
+  estimate?: boolean | undefined
+  /** The page shown, 1-based. */
+  page?: number | undefined
+  /** How many pages there are, when the total is exact. */
+  pageCount?: number | undefined
+}
+
+/** `one` and `other` are the resource's label in the singular and the plural. */
+type DataLabels = {
+  create: (one: string) => string
+  edit: string
+  editRecord: (title: string) => string
+  remove: string
+  restore: string
+  save: string
+  cancel: string
+  undo: string
+  open: string
+  back: string
+  retry: string
+  records: (other: string) => string
+  listTool: (other: string) => string
+  removeRecords: (other: string) => string
+  rowActions: (title: string) => string
+  /** A row's selection checkbox: "Select Acme". */
+  selectRow: (title: string) => string
+  /** The header checkbox that selects every row on the page. */
+  selectPage: string
+  /** "Quick create country": the group agents create a record through from a combobox. */
+  quickCreate: (one: string) => string
+  createOption: (text: string) => string
+  creatingOption: (text: string) => string
+  empty: (other: string) => string
+  /** The live status of a list with no rows, beside `empty`: "0 results". */
+  noResults: string
+  errorTitle: (other: string) => string
+  notFound: (one: string) => string
+  forbidden: (one: string) => string
+  notAllowed: string
+  /** Why an action whose `visible` is false for a record refuses an agent's call on it. */
+  actionNotOffered: string
+  forbiddenPage: string
+  /** The heading of a path no screen has. */
+  notFoundPage: string
+  /**
+   * The sentence an agent's step or the calling code reads when an action doesn't run. `reason` comes without its
+   * full stop, in the app's language when it comes from a permission rule: "orders.markPaid isn't available: …".
+   */
+  refusal: {
+    unavailable: (action: string, reason: string) => string
+    /** "start was refused." */
+    refused: (action: string) => string
+    /** "update was refused: the record changed since it was read." */
+    refusedBecause: (action: string, reason: string) => string
+  }
+  newRows: (count: number, locale?: string) => string
+  /** Confirm's yes and alert's button. */
+  confirm: string
+  ok: string
+  range: (range: RowRange, locale?: string) => string
+  /** "Page 2 of 16", or "Page 2" without an exact total: a table's footer with `footer={ServerDataTableFooter.page}`. */
+  pageOf: (range: RowRange, locale?: string) => string
+  loading: string
+  search: (other: string) => string
+  filters: (other: string) => string
+  pageSize: string
+  addFilter: string
+  resetFilters: string
+  removeFilter: (field: string) => string
+  previousPage: string
+  nextPage: string
+  /** A page link's name; `pageCount` lets it say "Page 2 of 16". */
+  page: (page: number, pageCount?: number) => string
+  pagination: (other: string) => string
+  loadMore: string
+  showDeleted: string
+  columns: string
+  views: (other: string) => string
+  allRows: string
+  saveView: string
+  viewName: string
+  removeView: (label: string) => string
+  removeViews: (other: string) => string
+  confirmRemoveView: (label: string) => string
+  viewOptions: (label: string) => string
+  viewModified: string
+  saveViewChanges: string
+  renameView: string
+  defaultView: string
+  setDefaultView: string
+  unsetDefaultView: string
+  onlyThisBrowser: string
+  selected: (count: number, locale?: string) => string
+  selectAllMatching: (count: number, other: string, locale?: string) => string
+  allMatchingSelected: (count: number, other: string, locale?: string) => string
+  clearSelection: string
+  exportCsv: string
+  importCsv: string
+  importTitle: (other: string) => string
+  /** The group agents import rows through. */
+  importTool: (other: string) => string
+  importNoRows: string
+  columnField: (column: string) => string
+  skipColumn: string
+  next: string
+  close: string
+  importReady: (valid: number, invalid: number, locale?: string) => string
+  /** After a server's dry run: "2 to create, 1 to update". */
+  importPlanned: (created: number, updated: number, locale?: string) => string
+  importRows: (count: number, locale?: string) => string
+  downloadErrors: string
+  importing: (done: number, total: number, locale?: string) => string
+  stop: string
+  importSummary: (counts: ImportCounts, locale?: string) => string
+  line: string
+  errorColumn: string
+  exportTooLarge: (count: number, limit: number, locale?: string) => string
+  /** `count` is how many records it deletes: 1 for one record. */
+  confirmRemove: (target: string, count?: number) => string
+  confirmRemoveDescription: string
+  removeAgentConfirm: (target: string) => string
+  removed: (count: number, other: string, locale?: string) => string
+  created: (title: string) => string
+  saved: (title: string) => string
+  restored: (count: number, locale?: string) => string
+  failed: string
+  unsavedChanges: string
+  discard: string
+  keepEditing: string
+  draftFound: (date: Date, locale?: string) => string
+  draft: (title: string) => string
+  /** Why a draft can't be restored. */
+  noDraft: string
+  restoreDraft: string
+  discardDraft: string
+  flow: FlowLabels
+  consent: ConsentLabels
+  favorites: string
+  recents: string
+  pin: (label: string) => string
+  unpin: (label: string) => string
+  goTo: string
+  pages: string
+  actions: string
+  breadcrumb: string
+  audit: {
+    createdAt: string
+    createdBy: string
+    updatedAt: string
+    updatedBy: string
+  }
+  yes: string
+  no: string
+  notSet: string
+  dropFile: string
+  browseFiles: string
+  controls: ControlLabels
+  /** `undefined` keeps the form's own English text. */
+  issues: (issue: IssueText) => string | undefined
+  missingRecord: (id: string) => string
+  addRow: string
+  removeRow: (row: number) => string
+  invalidDuration: string
+  errors: Readonly<Record<ErrorReason, string>>
+  /** "3 done, 2 failed". */
+  bulkResult: (succeeded: number, failed: number, locale?: string) => string
+  retryFailed: (count: number, locale?: string) => string
+  session: {
+    idleTitle: string
+    /** `time` is what's left: "0:42". */
+    idleCountdown: (time: string) => string
+    staySignedIn: string
+    signOut: string
+    signIn: string
+    email: string
+    password: string
+    emailRequired: string
+    passwordRequired: string
+    unknownAccount: string
+    wrongCredentials: string
+  }
+  /** What `resourceHandler` answers a request it refuses or fails, in the request's language. */
+  handler: {
+    /** A path deeper than one id. */
+    noPath: string
+    noRecord: string
+    signedOut: string
+    notAllowed: string
+    notJson: string
+    idChanged: string
+    /** An update that moves a route param or the scope's key. */
+    keyChanged: (key: string) => string
+    notAFilter: (key: string) => string
+    changed: string
+    updateNeedsId: string
+    createOnCollection: string
+    removeById: string
+    /** An unexpected error, whose own message stays on the server. */
+    failed: string
+  }
+  /** Each settings' own texts go under `settings.<key>`: `title`, `fields`, `values`. */
+  /** The language switcher's name, and why a language can't be chosen. */
+  language: {
+    label: string
+    unsupported: (code: string) => string
+    onServer: string
+  }
+  /** The tenant switcher's name, and why a tenant can't be switched to or created. */
+  tenant: {
+    label: string
+    current: (name: string) => string
+    create: string
+    loading: string
+    unknown: (name: string) => string
+    cantSwitch: (name: string) => string
+    cantCreate: string
+    noCreate: string
+    none: string
+    failed: string
+  }
+  /** A saved view's sharing: who sees it, and why it can't be shared or changed. */
+  viewSharing: {
+    share: string
+    shareView: (label: string) => string
+    audience: string
+    onlyYou: string
+    everyone: string
+    role: (name: string) => string
+    team: (name: string) => string
+    shared: string
+    sharedWith: (names: string) => string
+    notOwner: (label: string) => string
+    cantShare: string
+    cantShareWith: (name: string) => string
+    signedOut: string
+    noView: (id: string) => string
+    localOnly: string
+  }
+  /** Why a resource refuses a use it doesn't offer, as an agent or a disabled control reads it. */
+  refusals: {
+    readOnly: string
+    noSoftDelete: string
+    noHistory: string
+    /** A file an import doesn't read: "this import takes csv, xlsx files". */
+    importFormats: (formats: string) => string
+    /** A format an export doesn't write: "this export takes csv, xlsx files". */
+    exportFormats: (formats: string) => string
+    exportTooLarge: (count: number, limit: number, locale?: string) => string
+    /** A board column that holds as many cards as its WIP limit. */
+    columnFull: (column: string, limit: number) => string
+    noSelection: string
+    nothingSelected: string
+    /** "the record has no invoice". */
+    recordLacks: (name: string) => string
+    noExport: string
+    emptyText: string
+    stillLoading: string
+    alreadyRunning: string
+    fieldReadOnly: string
+    recordChanged: string
+    noRecordPage: string
+    nothingToRetry: string
+  }
+  settingsScreen: {
+    title: string
+    saved: string
+    reset: string
+    /** A versioned save over a newer version. */
+    changed: string
+  }
+  notificationsScreen: NotificationsScreenLabels
+  appearanceScreen: AppearanceScreenLabels
+  /** The import button when it takes more than CSV. */
+  importFile: string
+  importUnreadable: string
+  sheet: string
+  exportXlsx: string
+  /** The export menu's button, when it offers more than one format. */
+  exportFile: string
+  exportJson: string
+  /** A large export that went to a background job. */
+  exportStarted: string
+  palette: PaletteLabels
+  upload: UploadLabels
+  lines: LinesLabels
+  board: BoardLabels
+  dashboard: DashboardLabels
+  /** Read by screen readers on a table's editable cell: how to start editing. */
+  editCell: string
+  schedule: ScheduleLabels
+  history: HistoryLabels
+  thread: ThreadLabels
+  series: SeriesLabels
+  workflow: WorkflowLabels
+  assignee: AssigneeLabels
+  governance: GovernanceLabels
+  work: WorkLabels
+  editConflict: EditConflictLabels
+  /** When an optimistic change failed and was put back. */
+  reverted: string
+}
+
+type EditConflictLabels = {
+  title: (title: string) => string
+  description: string
+  field: string
+  yours: string
+  theirs: string
+  original: string
+  keepMine: string
+  takeTheirs: string
+  merge: string
+  choice: (field: string) => string
+  /** The alert over a stale save: "This product was changed by someone else." */
+  changed: (one: string) => string
+  /** What Reload does to the edit. */
+  changedDescription: string
+  reload: string
+  saveAnyway: string
+  /** Why a save has no record to write. */
+  noRecord: string
+  /** Why Save anyway has nothing to settle. */
+  noConflict: string
+  /** Why a conflict can't be settled while it saves. */
+  saving: string
+  /** Why a field can't be chosen: none by that key differs. */
+  noField: (field: string) => string
+  /** Why a side can't be chosen: it's `mine` or `theirs`. */
+  noSide: (side: string) => string
+}
+
+declare const dataLabelsEn: DataLabels
+
+declare const dataLabelsEs: DataLabels
+
+/** `params` are the values a code's message takes: `{ min: 8 }` for `min_length`. */
+type ServiceFieldError = {
+  path: string
+  message: string
+  code?: string
+  params?: Readonly<Record<string, unknown>>
+}
+
+type ServiceError = {
+  kind: ServiceErrorKind
+  message: string
+  retryable: boolean
+  fields?: readonly ServiceFieldError[]
+  current?: unknown
+  status?: number
+  cause?: unknown
+  /** Set when the transport says more than `kind`. */
+  reason?: ErrorReason
+  /** The backend's own code, which `defineErrors({ codes })` words and classifies. */
+  code?: string
+  /**
+   * The backend's words for a person, from a response body's `detail`, `message` or `error.message`; never a status
+   * line or a transport's text. `defineErrors` shows it only where `messageSource` is `server`.
+   */
+  serverMessage?: string
+  /** When it may run again, as an epoch in ms, from `Retry-After` or a body's `retryAfter`. */
+  retryAt?: number
+}
+
+declare function isServiceError(value: unknown): value is ServiceError
+
+/** `toServiceError` reads its `error` back unchanged. */
+declare class ServiceFailure extends Error {
+  name: string
+  readonly error: ServiceError
+  readonly kind: ServiceErrorKind
+  readonly retryable: boolean
+  readonly status: number | undefined
+  readonly fields: readonly ServiceFieldError[] | undefined
+  constructor(error: ServiceError)
+}
+
+declare function serviceError(
+  kind: ServiceErrorKind,
+  message: string,
+  extra?: Partial<Omit<ServiceError, "kind" | "message">>,
+): ServiceError
+
+declare function kindOfStatus(status: number): ServiceErrorKind
+
+declare function isErrorReason(value: unknown): value is ErrorReason
+
+/** Its `reason`, else the one its status and kind tell (a 401 is `unauthorized`, a 429 `rate-limited`). */
+declare function reasonOf(error: ServiceError): ErrorReason
+
+/**
+ * Reads Spring's `errors`/`fieldErrors` and constraint violations, RFC 9457 `invalid-params` or `violations`, JSON:API
+ * `errors[].source.pointer` and `{ fieldErrors: { name: message } }`; `undefined` for any other body.
+ */
+declare function fieldErrorsOf(body: unknown): ServiceFieldError[] | undefined
+
+declare function httpServiceError(status: number, body: unknown, statusText?: string, headers?: Headers): ServiceError
+
+declare function problemDetailError(response: Response): Promise<ServiceFailure>
+
+/**
+ * A `ServiceFailure` or `ServiceError` as it is, an abort as `aborted`, a timeout and fetch's `TypeError` as `network`,
+ * an HTTP `status` by `kindOfStatus`, anything else as `server` with the `unknown` reason.
+ */
+declare function toServiceError(error: unknown): ServiceError
+
+type FlowLabels = {
+  /** "Step 2 of 3". */
+  progress: (step: number, total: number, locale?: string) => string
+  finish: string
+  restart: string
+  resumed: (date: Date, locale?: string) => string
+  firstStep: string
+  lastStep: string
+  busy: string
+  unknownStep: (step: string) => string
+  skippedStep: (step: string) => string
+  /** When a step's guard refuses without a reason. */
+  refused: string
+  completed: string
+}
+
+/** `accept` wraps the document's name in `<link>…</link>`. */
+type ConsentLabels = {
+  accept: (document: string) => string
+  required: (document: string) => string
+  version: (version: string) => string
+}
+
+declare const flowLabelsEn: FlowLabels
+
+declare const flowLabelsEs: FlowLabels
+
+declare const consentLabelsEn: ConsentLabels
+
+declare const consentLabelsEs: ConsentLabels
+
+declare const isRecord: (value: unknown) => value is Record<string, unknown>
+
+declare function isOneOf<const Value extends string>(values: readonly Value[], value: unknown): value is Value
+
+declare function valuesOf<const Values extends Record<string, string>>(values: Values): Values[keyof Values][]
+
+type HistoryLabels = {
+  /** The timeline's heading and the record page's tab. */
+  title: string
+  /** The row action that opens it. */
+  view: string
+  /** The dialog's title: "History of Acme". */
+  of: (title: string) => string
+  empty: string
+  loadMore: string
+  /** Why the session can't see it, when its rule refused with no reason. */
+  notAllowed: string
+  created: string
+  updated: string
+  removed: string
+  /** A revision with no actor. */
+  someone: string
+  /** "Status: Draft → Paid". */
+  change: (field: string, before: string, after: string) => string
+  /** A changed field whose values never show (a password). */
+  hidden: (field: string) => string
+  /** The change table's columns, and what stands for a hidden value in it. */
+  field: string
+  before: string
+  after: string
+  hiddenValue: string
+  /** A row of a list, by its id: "Lines #7". */
+  row: (field: string, id: string) => string
+  /** A field inside a row: "Quantity (Lines #7)". */
+  inRow: (field: string, row: string) => string
+  rowAdded: (row: string) => string
+  rowRemoved: (row: string) => string
+  /** The toggle that shows an entry's changes. */
+  changes: (count: number, locale?: string) => string
+  /** An entry that changed no field the page shows. */
+  noChanges: string
+  reason: (reason: string) => string
+  /** Why `show` can't open an entry. */
+  noEntry: (entry: string) => string
+  /** Why `loadMore` can't run. */
+  noMore: string
+}
+
+declare const historyLabelsEn: HistoryLabels
+
+declare const historyLabelsEs: HistoryLabels
+
+type LinesLabels = {
+  /** "Line 2". */
+  line: (line: number) => string
+  /** The button under the lines. */
+  add: string
+  remove: (line: number) => string
+  moveUp: (line: number) => string
+  moveDown: (line: number) => string
+  total: string
+  empty: string
+  /** Announced after a move. */
+  moved: (line: number, to: number) => string
+  readOnly: string
+  noLine: (line: string) => string
+  first: (line: number) => string
+  last: (line: number) => string
+}
+
+declare const linesLabelsEn: LinesLabels
+
+declare const linesLabelsEs: LinesLabels
+
+type Refusal = {
+  allowed: false
+  reason: string
+}
+
+type Allowed = true | Refusal
+
+declare function isRefusal(value: unknown): value is Refusal
+
+declare function refuse(reason: string): Refusal
+
+/** Why it's refused, or `undefined` when it's allowed: a disabled button's tooltip. */
+declare function refusalReason(answer: Allowed): string | undefined
+
+/** What a name that isn't there would be: `refuseUnknown(RefusalSubject.page, "billing")`. */
+declare const RefusalSubject: {
+  readonly page: "page"
+  readonly navGroup: "navGroup"
+  readonly shortcut: "shortcut"
+  readonly metric: "metric"
+  readonly filter: "filter"
+  readonly scope: "scope"
+  readonly view: "view"
+  readonly column: "column"
+  readonly sortableColumn: "sortableColumn"
+  readonly editableColumn: "editableColumn"
+  readonly format: "format"
+  readonly relation: "relation"
+  readonly record: "record"
+  readonly file: "file"
+  readonly notification: "notification"
+  readonly jobRun: "jobRun"
+}
+type RefusalSubject = (typeof RefusalSubject)[keyof typeof RefusalSubject]
+
+/** Refuses a name or an id nothing answers to, with the few that do: "no column named "x"; there are: To do, Done". */
+declare function refuseUnknown(
+  subject: RefusalSubject,
+  name: string,
+  locale?: Locale,
+  known?: readonly string[],
+): Refusal
+
+/** `true` and `undefined` allow, a `Refusal` keeps its reason, and `false` refuses with `fallback`. */
+declare function toAllowed(answer: boolean | Refusal | undefined, fallback: string): Allowed
+
+declare function firstRefusal(...answers: Allowed[]): Allowed
+
+declare function clause(reason: string): string
+
+/** What a refusal says without its sentence, for an agent or code to read without parsing the message. */
+type ActionRefusalDetail = {
+  readonly action: string
+  readonly code: RefusalKind
+  /** Why, without the full stop: the permission rule's reason or the state that doesn't offer it. */
+  readonly reason: string | undefined
+}
+
+/** How a refusal is worded: `DataLabels["refusal"]`. */
+type RefusalWording = DataLabels["refusal"]
+
+/**
+ * Thrown when an action called from code or by an agent doesn't run. Its message ends with the `[refused:action]` or
+ * `[unavailable:action]` tag that Eskais UI's `parseActionRefusal` reads; `refusal` holds the same in fields.
+ */
+declare class AppActionRefusedError extends Error {
+  name: string
+  readonly action: string
+  readonly kind: RefusalKind
+  /** The sentence without the tag, in the app's language. */
+  readonly text: string
+  readonly reason: string | undefined
+  constructor(action: string, kind: RefusalKind, text: string, reason?: string)
+  get refusal(): ActionRefusalDetail
+  toJSON(): ActionRefusalDetail & {
+    message: string
+  }
+}
+
+/** `wording` defaults to the package's catalog in the app's language; pass `labels.refusal` to follow a layer's labels. */
+declare function unavailableError(action: string, why: string, wording?: RefusalWording): AppActionRefusedError
+
+declare function refusedError(action: string, why?: string, wording?: RefusalWording): AppActionRefusedError
+
+declare function failedError(action: string, why: string, cause?: unknown): Error
+
+/** A slot or a booking as its name reads it: times in the locale's clock, the column's label if the day has columns. */
+type ScheduleCellText = {
+  start: string
+  end: string
+  column: string | undefined
+}
+
+type ScheduleLabels = {
+  previousDay: string
+  nextDay: string
+  /** Names the column of times. */
+  time: string
+  /** A free slot's name: "Room A, 9:00 to 9:30, free". */
+  free: (slot: ScheduleCellText) => string
+  /** A slot no one may take, like one in the past. */
+  unavailable: (slot: ScheduleCellText) => string
+  /** A booking's name: "Team sync, Room A, 9:00 to 10:00". */
+  booking: (
+    booking: ScheduleCellText & {
+      title: string
+    },
+  ) => string
+}
+
+declare const scheduleLabelsEn: ScheduleLabels
+
+declare const scheduleLabelsEs: ScheduleLabels
+
+type SeriesLabels = {
+  /** The recurrence field's frequency select, and its choices. */
+  frequency: string
+  never: string
+  daily: string
+  weekly: string
+  /** How the series ends, and its two ends. */
+  ends: string
+  until: string
+  count: string
+  /** The end day's and the number of dates' fields. */
+  untilDate: string
+  times: string
+  /** Under the field: "6 dates, the last on 30 Dec 2026". */
+  summary: (count: number, last: string, locale?: string) => string
+  /** Over the taken dates a create was refused for. */
+  conflicts: (count: number, locale?: string) => string
+  /** Retries without them. */
+  skip: string
+  /** After a series create: "4 saved; 2 dates skipped". */
+  created: (count: number, skipped: number, locale?: string) => string
+  /** `SeriesScope`'s words, for an act on one record of a series. */
+  scope: {
+    single: string
+    following: string
+    all: string
+  }
+}
+
+declare const seriesLabelsEn: SeriesLabels
+
+declare const seriesLabelsEs: SeriesLabels
+
+type ThreadLabels = {
+  /** The conversation's name. */
+  title: string
+  /** Its name beside a record: "Conversation on Order 1042". */
+  of: (title: string) => string
+  empty: string
+  /** Reads older messages. */
+  loadMore: string
+  /** The composer's kinds, and the switch between them. */
+  reply: string
+  note: string
+  kind: string
+  /** Names the text field. */
+  message: string
+  replyPlaceholder: string
+  notePlaceholder: string
+  /** The submit button, per kind. */
+  sendReply: string
+  addNote: string
+  /** Marks a note in the conversation. */
+  internal: string
+  /** A message with no author. */
+  someone: string
+  /** Why the session can't read the conversation, when its rule refused with no reason. */
+  notAllowedRead: string
+  /** Why the session can't post a kind, when its rule refused with no reason. */
+  notAllowed: string
+  /** Why a post can't run. */
+  emptyMessage: string
+  /** Why `loadMore` can't run. */
+  noMore: string
+}
+
+declare const threadLabelsEn: ThreadLabels
+
+declare const threadLabelsEs: ThreadLabels
+
+type WorkflowLabels = {
+  /** A transition's default label: "Move to Shipped". */
+  to: (state: string) => string
+  /** The parametrised move's label and the transitions menu's button. */
+  change: string
+  /** `from` is already joined: "Pending or Paid". */
+  notFrom: (transition: string, from: string, state: string) => string
+  same: (state: string) => string
+  final: (state: string) => string
+  noPath: (state: string, to: string) => string
+  unknown: (state: string) => string
+}
+
+type AssigneeLabels = {
+  me: string
+  unassigned: string
+  assignToMe: string
+  assigned: string
+  alreadyYours: string
+  signedOut: string
+}
+
+declare const workflowLabelsEn: WorkflowLabels
+
+declare const workflowLabelsEs: WorkflowLabels
+
+declare const assigneeLabelsEn: AssigneeLabels
+
+declare const assigneeLabelsEs: AssigneeLabels
+```
+
+<!-- /reference -->
+
+## 3. Services
+
+A service is a `ResourceService`. The package ships adapters for the common backends and one in memory; anything else is an object with the contract's methods.
+
+```ts
+import { memoryService, restService, springService } from "@eskais/app-sdk"
+
+export const orderService = restService<Order, number>("/api/orders", { batch: true })
+export const invoiceService = springService<Invoice, string>("/api/invoices", { springFilter: true })
+export const demoOrders = memoryService(orderSchema, { count: 200, latency: [80, 400], versioned: true })
+```
+
+### 3.1 `restService`
+
+`restService(base, options)` speaks plain REST: `GET /x?page=&size=&sort=`, `GET /x/:id`, `POST /x`, `PATCH /x/:id` (or `PUT`, `updateMethod`) and `DELETE /x/:id`.
+
+- Pages by number (from 1 by default, `pageBase: 0` for zero-based) or by cursor (`position: PagePositionKind.cursor`); every parameter name can change (`params`).
+- `session.token()` goes as `Authorization: Bearer …`, a body as `Content-Type: application/json` and a keyed write's `idempotencyKey` as `Idempotency-Key`, unless `headers` says otherwise: a header from `headers` replaces the built-in one whatever its case (`Authorization`, `Content-Type`). A custom `fetch` gets them as a `Headers`.
+- `include` goes as `?include=a,b` (`includeParams` changes or drops it); `filterParams` and `sortStyle` shape the rest of the query, `read` the answer.
+- `query` takes a `defineQueryCodec` for the whole list query: each filter's name and value, the search's name, the sort syntax and aliases, and the page's names and first number (3.7). `paths.list` reads lists from another path than the records and writes (`/api/products/search/filter`, 3.6).
+- `batch` reads `getMany` as `GET /x?ids=1&ids=2`, `size` ids per request; `bulkByQuery` deletes by filter in one call; `restore` posts `{ ids }` to `/x/restore`.
+- `version` sends a record's version back as `If-Match` or a body field (see [Version transport](#36-version-transport)). A version a resource's `concurrency` passes goes as `If-Match` without it, and a 412 to a write that sent one is an `ErrorReason.editConflict`.
+- RFC 9457 problems, Spring validation and JSON:API errors become `ServiceError`s with their fields; `errorFormat` picks a preset for a backend's own shape (see [Error formats](#35-error-formats)) and `mapError` adjusts the result.
+- `paths` gives an operation its own path when it isn't the base: `list`, `count`, `create`, and `get`, `update` and `remove`, each a base the id is appended to or a function of the id. `count` is only there when its path is: a `GET` with the filter's parameters and the search that answers a number, `{ count }`, `{ total }` or `{ totalElements }`.
+- A collection under a parent: a `{name}` in the base or a path is filled from the filter (`list`, `count`, a delete or restore by query) or from the body (`create`), and that value leaves the query and the body. `list`, `count` and `create` also take a function of the filter or the body, and `get`, `update` and `remove` a path with `{id}` in it. A path whose value is missing fails as an `ErrorReason.validation` that names it, before any request, and so does a value or an id that is `.` or `..`, which would climb out of the collection. A batch read and a restore by ids have no filter to fill a `{name}` from: give them `paths.getMany` and `paths.restore`. With a resource's `scope` ([8.1](#81-defineresource)), the filter always carries the parent's id.
+
+```ts
+export const taskService = restService<Task, number, TaskFilter, TaskInput>("/api/projects/{projectId}/tasks", {
+  batch: true,
+  paths: { get: "/api/tasks", update: "/api/tasks", remove: "/api/tasks", getMany: "/api/tasks" },
+})
+// list({ filter: { projectId: 7, status: "todo" } }) → GET /api/projects/7/tasks?status=todo
+// create({ projectId: 7, title: "Copy" })           → POST /api/projects/7/tasks { "title": "Copy" }
+// get(12)                                           → GET /api/tasks/12
+```
+
+```ts
+import { restService } from "@eskais/app-sdk"
+
+export const productService = restService<Product, number>("/api/products", {
+  paths: { list: "/api/products/search/filter", count: "/api/products/search/count" },
+})
+```
+
+### 3.2 `springService`
+
+`springService(base, options)` is `restService` for Spring Data: `Pageable` parameters (`?page=0&size=25&sort=name,asc`), a `Page<T>` or `PagedModel` answer, or `Slice<T>` with `slice: true` (no total, only whether more follow). The filter goes as data-binder parameters (`springParams`: a list repeats its parameter, a nested record goes by dotted path) or as one spring-filter expression in `?filter=` (`springFilter: true`, or your own function). Relations go as `?projection=`. `ProblemDetail` and Bean Validation errors become field errors, with a constraint violation's method and argument dropped (`create.arg0.email` is `email`, `fieldPath` changes it).
+
+### 3.3 `memoryService`
+
+`memoryService(schema, options)` keeps rows in memory, for tests, documentation, mockups and prototypes. Without `rows` it generates `count` rows (50) from the schema with a seeded `Rng` (`seed`, `generate` per field), so the same seed gives the same data. `latency` delays every call, `failRate` fails that share of calls with a retryable server error, `versioned` and `softDelete` turn on conflicts and restore, and `expand` adds computed fields on every read without storing them. It filters, searches, sorts and pages with `applyQuery` (also exported, with `matchesFilter`, `matchesSearch`, `sortRows` and `valueAt`). `rows()` reads what it holds and `reset()` starts over. `createRng(seed)` is the same generator on its own.
+
+### 3.4 `readOnlyService` and `fromPageSource`
+
+- `readOnlyService(service)` takes a `ReadService` (`capabilities`, `list`, `get`, and `count`, `getMany` or `export` if it has them): a third-party API, a report, a log. Its resource refuses every write with `capabilities.readOnly`'s reason, so the buttons don't show and an agent's step fails saying so; a write that reaches the service anyway throws a `forbidden` `ServiceError`.
+- `fromPageSource(source, crud)` turns an existing Eskais UI `PageSource` into a service, adding `get` and whichever writes `crud` has.
+
+### 3.5 Error formats
+
+`errorFormat` says how a backend writes its errors. The presets read these bodies, and keep `code`, `status`, `retryAt` and a conflict's `current` like the default:
+
+| `ErrorFormat` | Errors                                        | Validation                                                      | Stale write                                        | Missing version                            |
+| ------------- | --------------------------------------------- | --------------------------------------------------------------- | -------------------------------------------------- | ------------------------------------------ |
+| `auto`        | RFC 9457 problems, `{ message }`, JSON:API    | `errors`, `fieldErrors`, `invalid-params`, `violations`         | 412, or a 409 with `current`, to a versioned write | a `server` error                           |
+| `rest`        | `{ message, code }`; 429 with `Retry-After`   | 422 `{ message, code, errors: [{ field, code, message }] }`     | 409 `version_conflict` with `current`, or 412      | 428: a `conflict`, `precondition_required` |
+| `spring`      | `{ timestamp, status, error, message, path }` | 400 `{ errors: [{ entity, property, invalidValue, message }] }` | 412 (`precondition_failed`), read again            | 428: a `conflict`, `precondition_required` |
+
+- `auto` is the default and stays as it was. The presets also give every field its form path: `lines[2].quantity` is `lines.2.quantity`, the name of line 2's quantity in `ResourceForm` (`formPath` does it on its own).
+- A preset sets the `code` a status means when the body has none (`HttpErrorCode`), so the catalog can word it: `errors.codes.precondition_required`.
+- `restErrors`, `springErrors` and `autoErrors` are the parsers; `errorFormat` also takes your own `ErrorParser`, a function of `{ status, body, statusText, headers }` (`readHttpFailure(response)` reads one).
+
+```ts
+import { ErrorFormat, ifMatchVersion, springService } from "@eskais/app-sdk"
+
+export const products = springService<Product, number>("/api/products", {
+  errorFormat: ErrorFormat.spring,
+  version: ifMatchVersion(),
+  paths: { list: "/api/products/search/filter" },
+})
+```
+
+### 3.6 Version transport
+
+`version` is a `VersionTransport`: where the version is read (`read`: the response's `ETag` or the row's `field`), how it goes back (`send`: `If-Match` or the body `field`), and how a stale write comes back (`conflict`):
+
+- `ifMatchVersion(options)`: `If-Match` with the `ETag` a read answered, and a 412 (`VersionConflict.precondition`) that the form answers by reading the record again. `read: VersionRead.field` sends the row's `field` instead, and `quote: true` sends it as `"3"`, as Spring Data REST's `ETag`.
+- `bodyVersion(field, options)`: the row's `field` goes back in the body, and a 409 (`VersionConflict.current`) carries the server's record in `current` (`current` names another field).
+- Without `conflict`, a 412 or a 409 that carries the record is stale, as before.
+
+Either way the write rejects with an `EditConflict`, and `ResourceForm`'s conflict dialog shows it (see [Edit conflicts](#84-edit-conflicts)).
+
+```ts
+import { bodyVersion, ErrorFormat, restService } from "@eskais/app-sdk"
+
+export const tasks = restService<Task, number>("/api/tasks", {
+  errorFormat: ErrorFormat.rest,
+  version: bodyVersion("version"),
+})
+```
+
+| Backend                                 | Service         | `errorFormat` | `version`          | `paths`                                     |
+| --------------------------------------- | --------------- | ------------- | ------------------ | ------------------------------------------- |
+| Plain REST, `{ items, total }`, 1-based | `restService`   | `rest`        | `bodyVersion()`    | none, or a nested collection's (`create`)   |
+| Spring Data REST                        | `springService` | `spring`      | `ifMatchVersion()` | `list` at `/search/…` when it filters there |
+| An RFC 9457 API, `resourceHandler`      | `restService`   | `auto`        | `ifMatchVersion()` | none                                        |
+
+<!-- reference . services -->
+
+```ts
+/**
+ * How a create or update body goes: `json`, or `multipart` (`multipart/form-data`) with the record as a JSON part and
+ * each `File` or `Blob` value, or list of them, as a part under its field's key: Spring's `@RequestPart` DTO plus
+ * `MultipartFile` in one request.
+ */
+declare const BodyEncoding: {
+  readonly json: "json"
+  readonly multipart: "multipart"
+}
+type BodyEncoding = (typeof BodyEncoding)[keyof typeof BodyEncoding]
+
+type PageSourceCrud<T, Id, F> = {
+  get(id: Id, context: CallContext): Promise<T>
+  create?(input: Partial<T>, context: CallContext): Promise<T>
+  update?(
+    id: Id,
+    patch: Partial<T>,
+    context: CallContext & {
+      version?: Version | undefined
+    },
+  ): Promise<T>
+  remove?(target: Target<Id, F>, context: CallContext): Promise<void>
+  restore?(target: Target<Id, F>, context: CallContext): Promise<void>
+  getMany?(ids: readonly Id[], context: CallContext): Promise<T[]>
+  versionOf?(row: T): Version | undefined
+}
+
+declare function fromPageSource<T, Id = string, F = Record<string, unknown>>(
+  source: PageSourceLike<
+    T,
+    F & {
+      q?: string | undefined
+    }
+  >,
+  crud: PageSourceCrud<T, Id, F>,
+): ResourceService<T, Id, F>
+
+declare const HttpMethod: {
+  readonly get: "GET"
+  readonly post: "POST"
+  readonly put: "PUT"
+  readonly patch: "PATCH"
+  readonly delete: "DELETE"
+}
+type HttpMethod = (typeof HttpMethod)[keyof typeof HttpMethod]
+
+declare function valueAt(row: unknown, path: string): unknown
+
+declare function sortRows<T>(rows: readonly T[], sort: readonly SortSpec[]): T[]
+
+declare function matchesFilter(row: unknown, filter: unknown): boolean
+
+declare function matchesSearch(row: unknown, search: string | undefined): boolean
+
+declare function applyQuery<T>(rows: readonly T[], query: Query<unknown>): Page<T>
+
+type MemoryServiceOptions<T> = {
+  /** Default 1. */
+  seed?: number
+  /** Default 50. */
+  count?: number
+  rows?: readonly T[]
+  generate?: Partial<Record<string, (rng: Rng, index: number) => unknown>>
+  /** In ms, or a range to pick from. */
+  latency?: number | readonly [min: number, max: number]
+  /** From 0 to 1: the share of calls that fail with a retryable server error. */
+  failRate?: number
+  /**
+   * `versionOf` reads a version from the copy it's given, made from the record's content as it was read, so a write
+   * from a copy read before someone else's save is an `ErrorReason.editConflict`.
+   */
+  versioned?: boolean
+  softDelete?: boolean
+  /** Runs on every read; what it adds is never stored. */
+  expand?: (row: T) => T
+  introspect?: Introspect
+  /** A fixed date by default. */
+  now?: Date
+  /** The field with each record's id, `"id"` by default: `"code"` for records keyed by a code. */
+  idField?: string
+}
+
+type MemoryService<T, Id> = ResourceService<T, Id> & {
+  rows(): T[]
+  reset(): void
+}
+
+declare function memoryService<T, Id = IdOf<T>>(
+  resource:
+    | StandardSchema<unknown, T>
+    | {
+        schema: StandardSchema<unknown, T>
+      },
+  options?: MemoryServiceOptions<T>,
+): MemoryService<T, Id>
+
+type ReadService<T, Id = string, F = Record<string, unknown>> = {
+  capabilities: ResourceCapabilities
+  list(query: Query<F>, context: CallContext): Promise<Page<T>>
+  get(id: Id, context: CallContext): Promise<T>
+  count?(filter: F, context: CountContext): Promise<number>
+  getMany?(ids: readonly Id[], context: CallContext): Promise<T[]>
+  export?: ResourceService<T, Id, F>["export"]
+  aggregate?(query: AggregateQuery<F>, context: CallContext): Promise<AggregateResult>
+  versionOf?(row: T): Version | undefined
+  readonly wire?: RestWire | undefined
+}
+
+/**
+ * Its resource refuses `create`, `update`, `remove`, `restore` and `import` with `capabilities.readOnly`'s reason; a
+ * write that reaches the service anyway throws a `forbidden` `ServiceError`.
+ */
+declare function readOnlyService<T, Id = string, F = Record<string, unknown>>(
+  service: ReadService<T, Id, F>,
+): ResourceService<T, Id, F>
+
+/** How a REST adapter reaches the backend: the same in `restApprovals`, `restAuditSink`, `restViews` and the feeds. */
+type RestClientOptions = {
+  /** The app's backend client: its `baseUrl`, headers, credentials and error reading. `fetch` goes unused with one. */
+  backend?: Backend | undefined
+  fetch?: typeof fetch | undefined
+  /** Sent with every call; `session.token()` goes as `Authorization: Bearer …` unless set here. */
+  headers?: ((context: CallContext) => Record<string, string> | Promise<Record<string, string>>) | undefined
+  /** How the backend writes errors: `ErrorFormat.auto` by default. */
+  errorFormat?: ErrorFormat | ErrorParser | undefined
+  /**
+   * The app's `defineTenant(…)`: each request carries the session's tenant as its `send` says, and one without an
+   * active tenant fails as forbidden before it leaves.
+   */
+  tenant?: Pick<AnyTenant, "send"> | undefined
+}
+
+/** How a feed under one record (its revisions, its messages) reaches the backend, and how it pages. */
+type RestFeedOptions = RestClientOptions & {
+  /** Reads by cursor (`nextCursor`) rather than by page number. */
+  cursor?: boolean
+  /** Default 1. */
+  pageBase?: 0 | 1
+  params?: {
+    page?: string
+    size?: string
+    cursor?: string
+  }
+}
+
+/**
+ * A path per operation, over the service's base: a list read from a search endpoint, writes to the collection. A
+ * `{name}` in a path, or in the base, is filled from the filter (list, count, a delete by query) or the body
+ * (create) and leaves the query and the body: `"/api/projects/{projectId}/tasks"`.
+ */
+type OperationPaths<Id, F = Record<string, unknown>, Create = unknown> = {
+  list?: string | ((filter: F) => string)
+  /** `GET` with the filter's parameters, answering a number, or `{ count }`, `{ total }` or `{ totalElements }`. */
+  count?: string | ((filter: F) => string)
+  create?: string | ((input: Create) => string)
+  /**
+   * A base the id is appended to (`/api/products` → `/api/products/7`), a path with `{id}` in it, or the record's
+   * whole path.
+   */
+  get?: string | ((id: Id) => string)
+  update?: string | ((id: Id) => string)
+  remove?: string | ((id: Id) => string)
+  /** Where `batch` reads `?ids=`: a base with a `{name}` has no filter to fill it from, so it needs its own path. */
+  getMany?: string
+  /** The whole path `restore` posts to (`/x/restore` by default); a restore by ids fills no `{name}`. */
+  restore?: string
+}
+
+type RestServiceOptions<T, F, Id = unknown, Create = Partial<T>> = {
+  fetch?: typeof fetch
+  /**
+   * Each replaces the built-in header of the same name, whatever its case: `session.token()` is sent as
+   * `Authorization: Bearer …` unless set here, a body as `Content-Type: application/json`, and a write's
+   * `idempotencyKey` as `Idempotency-Key`. `fetch` gets them as a `Headers`.
+   */
+  headers?: (context: CallContext) => Record<string, string> | Promise<Record<string, string>>
+  position?: PagePositionKind
+  /** Default 1. */
+  pageBase?: 0 | 1
+  /** `include` carries the relations to embed: `?include=customer,tags`. */
+  params?: {
+    page?: string
+    size?: string
+    sort?: string
+    search?: string
+    cursor?: string
+    before?: string
+    include?: string
+  }
+  /** `?include=a,b` by default; `false` sends nothing. */
+  includeParams?: false | ((include: readonly string[]) => Record<string, string>)
+  filterParams?: (filter: F) => Record<string, unknown>
+  sortStyle?: (field: string, direction: SortDirection) => string
+  /**
+   * The list's query grammar (`defineQueryCodec`): each filter's name and value, the search, the sort syntax and
+   * aliases (a field and direction in two params with `SortSyntax.pair`), and the page's params and first number, or
+   * `offset` and `limit` with `PageStyle.offset`. It replaces `pageBase`, `sortStyle` and the page, size, sort and
+   * search names in `params`; `filterParams` runs before it.
+   */
+  query?: QueryCodec<F>
+  read?: (raw: unknown, response: Response) => Page<T>
+  /** Default `PATCH`. */
+  updateMethod?: typeof HttpMethod.patch | typeof HttpMethod.put
+  /**
+   * `BodyEncoding.json` by default, which refuses a body holding a file with a validation error on its field rather
+   * than send it as `{}`. `BodyEncoding.multipart` sends creates and updates as `multipart/form-data`.
+   */
+  body?: BodyEncoding
+  /** The JSON part's name with `BodyEncoding.multipart`: `data` by default. */
+  dataPart?: string
+  /**
+   * Sent back on updates and deletes as `If-Match`, or as `field` in the body (`ifMatchVersion`, `bodyVersion`). A
+   * version a resource's `concurrency` passes goes as `If-Match` without it. A 412, or a 409 carrying the record, to
+   * a write that sent one is an `ErrorReason.editConflict`. The version is the row's own `field`, or the `ETag` of the
+   * response it came in; a copy of that row (the cache makes them) has the last `ETag` read for its `id`.
+   */
+  version?: VersionTransport
+  /** How the backend writes errors: `ErrorFormat.auto` by default, a preset, or your own parser. */
+  errorFormat?: ErrorFormat | ErrorParser
+  /** Each operation's path when it isn't the base. */
+  paths?: OperationPaths<Id, F, Create>
+  total?: TotalKind
+  maxPageSize?: number
+  /** `DELETE /x?…` with the filter instead of one call per id. */
+  bulkByQuery?: boolean
+  /** `GET /x?ids=1&ids=2`; `size` is the most ids per request. */
+  batch?:
+    | boolean
+    | {
+        param?: string
+        size?: number
+      }
+  /** The server has `POST /x/restore` with `{ ids }`. */
+  restore?: boolean
+  /**
+   * The server computes metrics: `GET /x?aggregate={"fn":"sum","field":"total"}` with the filter's parameters answers
+   * `{ value, count, groups?, series? }`, as the OpenAPI contract says. Without it `defineMetric` reads the rows.
+   */
+  aggregate?: boolean
+  mapError?: (error: ServiceError) => ServiceError
+  /**
+   * The app's `defineTenant(…)`: every request carries the session's tenant as its `send` says (the `X-Tenant-Id`
+   * header by default, a `{tenant}` placeholder in the base and paths, or a query parameter), and a request without
+   * an active tenant fails as forbidden before it leaves.
+   */
+  tenant?: Pick<AnyTenant, "send"> | undefined
+}
+
+/**
+ * `GET /x?page=&size=&sort=`, `GET /x/:id`, `POST /x`, `PATCH /x/:id` and `DELETE /x/:id`. RFC 9457 problem details,
+ * Spring validation and JSON:API errors become `ServiceError`s with their fields. `Create` and `Update` are the
+ * bodies `POST` and `PATCH`/`PUT` send, partial rows by default.
+ */
+declare function restService<T, Id = string, F = Record<string, unknown>, Create = Partial<T>, Update = Partial<T>>(
+  base: string,
+  options?: RestServiceOptions<T, F, Id, Create>,
+): ResourceService<T, Id, F, Create, Update>
+
+/** How a service calls the backend: the base and options it was made with, which the OpenAPI contract describes. */
+type RestWire = {
+  readonly base: string
+  readonly options: AnyRestServiceOptions
+  /** Spring Data's page; `slice` has no total. */
+  readonly spring?:
+    | {
+        readonly slice: boolean
+      }
+    | undefined
+}
+
+/** The same for a feed under one record: its revisions, its messages. */
+type RestFeedWire = {
+  readonly url: (id: any) => string
+  readonly options: RestFeedOptions
+}
+
+type Rng = {
+  /** A number in [0, 1). */
+  next(): number
+  /** An integer in [min, max], both included. */
+  int(min: number, max: number): number
+  pick<T>(values: readonly T[]): T
+  bool(probability?: number): boolean
+}
+
+declare function createRng(seed?: number): Rng
+
+/** Spring Data's `Page<T>`, or the `PagedModel` that `VIA_DTO` serialization writes (`page: {…}`). */
+type SpringPage<T> = {
+  content: T[]
+  totalElements?: number
+  totalPages?: number
+  number?: number
+  size?: number
+  first?: boolean
+  last?: boolean
+  hasNext?: boolean
+  page?: {
+    size?: number
+    number?: number
+    totalElements?: number
+    totalPages?: number
+  }
+}
+
+type SpringServiceOptions<T, F, Id = unknown, Create = Partial<T>> = Omit<
+  RestServiceOptions<T, F, Id, Create>,
+  "pageBase" | "position" | "read" | "sortStyle" | "total" | "includeParams"
+> & {
+  /** A `Slice<T>` backend: no total, only whether another slice follows. */
+  slice?: boolean
+  select?: (raw: unknown) => unknown
+  /**
+   * One spring-filter expression in `?filter=` instead of a parameter per field; `true` writes it with `springFilter`.
+   */
+  springFilter?: boolean | ((filter: F) => string | undefined)
+  /** By default a constraint violation's method and argument are dropped: `create.arg0.email` is `email`. */
+  fieldPath?: (path: string) => string
+  /** `?projection=customer,tags` by default; `false` sends nothing. */
+  projection?: false | ((include: readonly string[]) => Record<string, string>)
+}
+
+/**
+ * A value is `field : 'x'`, a list `field in ['a', 'b']`, a range (`{ from, to }`, `{ min, max }`) `field >: a and
+ * field <: b`, a nested record `country.code : 'ES'`.
+ */
+declare function springFilter(filter: unknown): string | undefined
+
+/**
+ * A list repeats its parameter (`status=a&status=b`), a nested record goes by dotted path (`createdAt.from=…`), a date
+ * as ISO text.
+ */
+declare function springParams(filter: unknown, prefix?: string): Record<string, unknown>
+
+/**
+ * Spring Data's `Pageable` (`?page=0&size=25&sort=name,asc`), a `Page<T>`, `PagedModel` or (with `slice`) `Slice<T>`
+ * answer, and `ProblemDetail` and Bean Validation errors as `ServiceError`s with their field errors.
+ */
+declare function springService<T, Id = string, F = Record<string, unknown>, Create = Partial<T>, Update = Partial<T>>(
+  base: string,
+  options?: SpringServiceOptions<T, F, Id, Create>,
+): ResourceService<T, Id, F, Create, Update>
+```
+
+<!-- /reference -->
+
+### 3.7 Query grammars: `defineQueryCodec`
+
+A list's query has two directions: the browser's URL, which a spec fixes, and the backend's request, which a contract fixes. They rarely match (`assignee=me` against `assigneeId=me`, `sort=-sla` against `sort=slaDueAt,asc`, page 1 against page 0), and neither has to be App SDK's own. `defineQueryCodec(grammar)` declares one direction; the view takes the URL's as `codec`, the services and `resourceHandler` take the backend's as `query`, and the state in between stays the app's own.
+
+```ts
+import { defineQueryCodec, flagParam, QueryPreset, restService, SortSyntax, springService } from "@eskais/app-sdk"
+
+// Support tickets, plain REST: /tickets?assignee=me&sort=-sla&page=2
+export const ticketsUrl = defineQueryCodec<TicketFilter>({
+  sort: { syntax: SortSyntax.signed, aliases: { sla: "slaDueAt" } },
+})
+// asks /api/tickets?assigneeId=me&sort=slaDueAt,desc&size=20&page=2
+export const ticketService = restService<Ticket, number, TicketFilter>("/api/tickets", {
+  query: defineQueryCodec<TicketFilter>({ preset: QueryPreset.rest, params: { assignee: { name: "assigneeId" } } }),
+})
+
+// Inventory on Spring Data REST: /products?lowStock=1&sort=-price&page=3
+export const productsUrl = defineQueryCodec<ProductFilter>({
+  sort: { syntax: SortSyntax.signed },
+  params: { lowStock: flagParam() },
+})
+// asks /api/products/search/filter?lowStock=true&sort=unitPrice,desc&size=20&page=2 and reads { content, page }
+export const productService = springService<Product, number, ProductFilter>("/api/products", {
+  paths: { list: "/api/products/search/filter" },
+  query: defineQueryCodec<ProductFilter>({
+    preset: QueryPreset.spring,
+    sort: { aliases: { unitPrice: "price", stockOnHand: "onHand" } },
+  }),
+})
+```
+
+- `preset` sets the sort syntax and the first page: `QueryPreset.app` (the default, App SDK's own: `sort=name.asc,price.desc`, pages from 1), `QueryPreset.rest` (`sort=name,asc&sort=price,desc`, pages from 1) or `QueryPreset.spring` (the same, pages from 0, as `springService` always sent). Search is `q`, page `page` and size `size` in every preset; `search`, `page: { name, size, base }` and `sort: { name, syntax, aliases, repeat }` change them.
+- `SortSyntax.dotted` writes `name.asc`, `SortSyntax.signed` `-price` (and reads `+price`), `SortSyntax.comma` `name,asc` (and reads `name` alone as ascending, in either case). Dotted and signed join several fields with commas, or repeat the param with `repeat: true`; comma always repeats. `aliases` maps the query's name to the app's field: `{ sla: "slaDueAt" }`.
+- `params` is by filter key: `name`, `encode` (a list writes the param once per entry; `undefined` leaves it out), `decode` (gets every value; `undefined` reads as absent), `default` and `omitDefault` (true: a default stays out). A filter without one keeps its key and writes its value as text, a list as repeated params. `flagParam({ on, off })` writes `true` as `1`, `listParam({ join })` a list in one param (`assigneeId=a,b`; reading accepts both), `tokenParam({ unassigned: "none" })` maps app values to the query's tokens.
+- The app's page always starts at 1; the codec shifts it. `decode(encode(state))` gives the state back. A page or size that isn't a whole number, or a page before the first, takes the default.
+- The codec's parts serve other code: `encode(state, { defaults })` and `decode(params, { keys, defaults, decode })`, `merge(current, state)` (keeps the params it doesn't own), `owns`, `names`, `paramName`, `keyOf`, `encodeSort` and `decodeSort`, `encodePage` and `decodePage`, and `withPrefix`.
+- The registry's `createUrlCodec(schema, { grammar })`, and so `ServerDataTable`'s `urlState`, take a grammar of the same shape (`preset`, `prefix`, `params` with `name`, `encode` and `decode`, `search`, `sort`, `page`), so one object can describe a URL for both.
+
+<!-- reference . codec -->
+
+```ts
+type ParamCodec<V = unknown> = {
+  /** The param's name in the query. Default the key. */
+  name?: string
+  /** `undefined` leaves the param out; a list writes it once per entry. */
+  encode?(value: V): string | readonly string[] | undefined
+  /** Every value the param has, in order; `undefined` reads as if it were absent. */
+  decode?(values: readonly string[]): V | undefined
+  /** The value when the param is absent. */
+  default?: V
+  /** Leave the param out when it holds its default. Default true. */
+  omitDefault?: boolean
+}
+
+type ParamCodecs<Values> = {
+  readonly [Key in keyof Values]?: ParamCodec<Values[Key]>
+}
+
+type FlagParamOptions = {
+  /** What `true` writes. Default `1`. */
+  on?: string
+  /** What `false` writes; by default `false` leaves the param out. */
+  off?: string
+}
+
+/** `true` as `1` and back (`true` reads too), `false` left out unless `off` names it. */
+declare function flagParam(options?: FlagParamOptions): ParamCodec<boolean>
+
+type ListParamOptions = {
+  /** One param joined by this (`status=a,b`) instead of one param per value. */
+  join?: string
+}
+
+/** A list of strings, as repeated params or joined in one; reading accepts both. */
+declare function listParam(options?: ListParamOptions): ParamCodec<readonly string[]>
+
+/** Maps app values to the query's tokens and back: `{ unassigned: "none" }` writes `none`. Others pass through. */
+declare function tokenParam(tokens: Readonly<Record<string, string>>): ParamCodec<string>
+
+/**
+ * `app`: App SDK's own, `sort=name.asc,price.desc` and pages from 1. `rest`: `sort=name,asc&sort=price,desc` and pages
+ * from 1. `spring`: Spring Data's `Pageable`, the same sort and pages from 0. Search is `q`, page `page` and size
+ * `size` in all three.
+ */
+declare const QueryPreset: {
+  readonly app: "app"
+  readonly rest: "rest"
+  readonly spring: "spring"
+}
+type QueryPreset = (typeof QueryPreset)[keyof typeof QueryPreset]
+
+/**
+ * `number`: the page's number and size, `page=2&size=25`. `offset`: the rows to skip and the most to return,
+ * `offset=25&limit=25`; a query whose offset falls inside a page reads as that page.
+ */
+declare const PageStyle: {
+  readonly number: "number"
+  readonly offset: "offset"
+}
+type PageStyle = (typeof PageStyle)[keyof typeof PageStyle]
+
+type PageGrammar = {
+  /** Default `PageStyle.number`. */
+  style?: PageStyle
+  /** The first page's number in the query, with `PageStyle.number`. The app's own pages always start at 1. */
+  base?: 0 | 1
+  /** Default `page`, and `offset` with `PageStyle.offset`. */
+  name?: string
+  /** The page size's param. Default `size`, and `limit` with `PageStyle.offset`. */
+  size?: string
+}
+
+type QueryGrammar<F = Record<string, unknown>> = {
+  /** Sort, page and search as the preset writes them, before the sections below. Default `QueryPreset.app`. */
+  preset?: QueryPreset
+  /** Before every name: `orders.`, for two lists on one page. */
+  prefix?: string
+  /** By filter key. A filter without one keeps its key as the name and writes its value as text. */
+  params?: ParamCodecs<F>
+  /** The search text's param. Default `q`. */
+  search?: string
+  sort?: SortGrammar
+  page?: PageGrammar
+}
+
+type QueryState<F = Record<string, unknown>> = {
+  filter: Partial<F>
+  search: string
+  sort: readonly SortSpec[]
+  /** From 1, whatever the query's base. */
+  page: number
+  size: number
+}
+
+type QueryNames = {
+  readonly search: string
+  /** With `SortSyntax.pair`, the field's param. */
+  readonly sort: string
+  /** `SortSyntax.pair`'s direction param; absent with the other syntaxes. */
+  readonly order?: string
+  /** With `PageStyle.offset`, the offset's param. */
+  readonly page: string
+  readonly size: string
+}
+
+type QueryDecodeOptions<F> = {
+  /** Taken for what the query leaves out. */
+  defaults?: Partial<QueryState<F>>
+  /** The filters to read. Default the keys in `params`. */
+  keys?: readonly string[]
+  /** Reads a filter without its own `decode`. Default: one value as text, several as a list. */
+  decode?: (key: string, values: readonly string[]) => unknown
+}
+
+type QueryEncodeOptions<F> = {
+  /** What equals them is left out. Without them, page and size are always written. */
+  defaults?: Partial<QueryState<F>>
+  /** The filters `merge` replaces. Default the keys in `params` and in the state's filter. */
+  keys?: readonly string[]
+}
+
+type QueryCodec<F = Record<string, unknown>> = {
+  /** What `defineQueryCodec` was given. */
+  readonly options: QueryGrammar<F>
+  /** With the prefix. */
+  readonly names: QueryNames
+  /** A filter's param, with the prefix. */
+  paramName(key: string): string
+  /** The filter key a param holds, or `undefined` for one that isn't a filter's. */
+  keyOf(name: string): string | undefined
+  encodeValue(key: string, value: unknown): string[]
+  decodeValue(key: string, values: readonly string[], fallback?: (values: readonly string[]) => unknown): unknown
+  /** The sort param's values; with `SortSyntax.pair`, the field's only (`encodeSortParams` writes both). */
+  encodeSort(sort: readonly SortSpec[]): string[]
+  /** With `SortSyntax.pair`, every field ascends (`decodeSortParams` reads the directions). */
+  decodeSort(values: readonly string[]): SortSpec[] | undefined
+  /** Every sort param, in order, in every syntax. */
+  encodeSortParams(sort: readonly SortSpec[]): URLSearchParams
+  /** The sort in the query's params, in every syntax; `undefined` when it has none. */
+  decodeSortParams(params: URLSearchParams): SortSpec[] | undefined
+  /** The page param's value; `PageStyle.offset` counts rows with `size`, 25 when not given. */
+  encodePage(page: number, size?: number): string
+  /** `undefined` for a value that isn't a page; `PageStyle.offset` reads it with `size`, 25 when not given. */
+  decodePage(raw: string | null, size?: number): number | undefined
+  encode(state: Partial<QueryState<F>>, options?: QueryEncodeOptions<F>): URLSearchParams
+  decode(params: URLSearchParams, options?: QueryDecodeOptions<F>): QueryState<F>
+  /** `current` with the params this codec writes replaced by `state`'s; the others stay. */
+  merge(current: URLSearchParams, state: Partial<QueryState<F>>, options?: QueryEncodeOptions<F>): URLSearchParams
+  /** Search, sort, page, size and the filters in `params` or `keys`. */
+  owns(name: string, keys?: readonly string[]): boolean
+  /** The same grammar under another prefix, put before its own. */
+  withPrefix(prefix: string): QueryCodec<F>
+}
+
+/**
+ * One direction of a list's query: the browser's URL or the backend's request. `decode(encode(state))` gives the
+ * state back for every value the grammar can write.
+ */
+declare function defineQueryCodec<F = Record<string, unknown>>(grammar?: QueryGrammar<F>): QueryCodec<F>
+
+/**
+ * `dotted`: `sort=name.asc,price.desc`, App SDK's own. `signed`: `sort=-price,name`, a minus for descending.
+ * `comma`: `sort=name,asc&sort=price,desc`, Spring's `Pageable`, one param per field. `pair`:
+ * `sortField=name&sortOrder=asc`, the field and its direction in two params, for the first column only unless
+ * `repeat` sends a pair per column.
+ */
+declare const SortSyntax: {
+  readonly dotted: "dotted"
+  readonly signed: "signed"
+  readonly comma: "comma"
+  readonly pair: "pair"
+}
+type SortSyntax = (typeof SortSyntax)[keyof typeof SortSyntax]
+
+/** How a direction is written: `{ asc: "ASC", desc: "DESC" }`. */
+type SortWords = Readonly<Record<SortDirection, string>>
+
+type SortGrammar = {
+  /** Default `SortSyntax.dotted`. */
+  syntax?: SortSyntax
+  /** Default `sort`, and `sortField` with `SortSyntax.pair`. */
+  name?: string
+  /** `SortSyntax.pair`'s direction param. Default `sortOrder`. */
+  order?: string
+  /** `SortSyntax.pair`'s direction words, read in any case. Default `asc` and `desc`. */
+  directions?: SortWords
+  /** The name in the query for each field the app sorts by: `{ sla: "slaDueAt" }` reads `sla` as `slaDueAt`. */
+  aliases?: Readonly<Record<string, string>>
+  /**
+   * One param per field (`sort=-a&sort=b`) instead of one joined by commas; `SortSyntax.comma` always repeats. With
+   * `SortSyntax.pair`, a field and direction pair per column (`sortField=a&sortOrder=asc&sortField=b&sortOrder=desc`)
+   * instead of the first column only.
+   */
+  repeat?: boolean
+}
+```
+
+<!-- /reference -->
+
+### 3.8 The backend contract: `app-sdk openapi`
+
+What a backend answers is described by an OpenAPI 3.1 document made from the app's definitions. `npx app-sdk openapi --out openapi.json` loads the module that exports `defineApp(…)`, as `app-sdk check` does, and writes it; `openApiDocument(app, options)` from `@eskais/app-sdk/openapi` is the same as a pure function, for a test that holds the document. Neither calls the backend, and the backend needs nothing of App SDK.
+
+```bash
+npx app-sdk openapi --app src/admin/app.ts --with views,approvals=/v1/approvals --server https://api.example.com --out openapi.json
+```
+
+A resource is described as its service calls it. `restService` and `springService` keep what they were given as `service.wire`, and the document asks the service's own writers for each name: `paths`, `params`, `filterParams`, the `query` codec, `sortStyle`, `includeParams`, `pageBase`, `updateMethod`, `batch`, `version` and the tenant's `send`. A resource whose service isn't REST gets the default paths, `/api/<key>`, or `/api/<parent>/{<scope key>}/<key>` under a scope.
+
+| Endpoint                                               | Described when                                                         | Client                            |
+| ------------------------------------------------------ | ---------------------------------------------------------------------- | --------------------------------- |
+| a list, a record, create, update, delete               | always; the writes only when the service isn't read-only               | `restService`, `springService`    |
+| `?ids=`, `/count`, `/restore`, a delete by filter      | `batch`, `paths.count`, `restore` (or a soft delete), `bulkByQuery`    | the same                          |
+| `?export=csv\|xlsx\|json&columns=`                     | always, for `defineExport({ server: true })`                           | the same                          |
+| `?aggregate={"fn":"sum","field":"total"}`              | `aggregate: true`                                                      | `defineMetric`                    |
+| `POST /api/actions/<id>`                               | the app has actions                                                    | a `run` of yours that posts to it |
+| `GET /api/tenants`                                     | the app has a `tenant`                                                 | `defineTenant`'s `list`           |
+| `/api/approvals`, and a 202 on each write              | `endpoints.approvals`                                                  | `restApprovals`, every service    |
+| `/api/audit`                                           | `endpoints.audit`                                                      | `restAuditSink`                   |
+| `/api/views`                                           | `endpoints.views`                                                      | `restViews`                       |
+| `/api/notifications`, `/count`, `/stream` and its acts | `endpoints.notifications`                                              | `restNotifications`               |
+| `/api/session`                                         | `endpoints.session`                                                    | `backendSession`                  |
+| a record's revisions and messages                      | `audit.history` is a `restHistory`; `threads` lists the `defineThread` | `restHistory`, `restThread`       |
+
+`defineApp`'s `endpoints` takes `true` for the default path or the path the store was given; `false` takes `actions` or `tenants` out. `threads` takes the app's threads.
+
+Every operation answers `default` with an RFC 9457 problem: `detail` for a person, `reason` (an `ErrorReason`) or the backend's own `code`, `errors` by field, `current` when a conflict refused the write, and `retryAfter`. With `ErrorFormat.rest` or `ErrorFormat.spring` the body that format reads is there too. A refusal is a 403 whose `detail` says why. Operation ids are `<resource>_list`, `_get`, `_create`, `_update` and `_delete`, and an action's id with `_` for each dot; two definitions that would share one throw a `TypeError`.
+
+The document's description states what its operations can't say one by one, so a backend team needs nothing else to enforce it: every request is checked again against the session, with each operation's `x-permission`; 401, 403 and 404 and what `detail` says; that a tenant is checked for membership and another tenant's record is a 404; that counts, exports, searches and every aggregate cover only the rows the person could list; that a failed export isn't a file; what approving a call checks before it runs, and as whom it runs; and that an audit entry from the app is a claim.
+
+<!-- reference /openapi openapi -->
+
+```ts
+/** Where each endpoint is served; one that is off is left out. */
+declare function endpointsOf(
+  source: OpenApiSource,
+  options?: Pick<OpenApiOptions, "endpoints">,
+): Partial<Record<OpenApiEndpoint, string>>
+
+/**
+ * The backend's contract as an OpenAPI 3.1 document, from the app's definitions alone: what each resource's service
+ * calls as it writes it, the actions, and the endpoints the app's stores use. Same definitions, same document.
+ */
+declare function openApiDocument(source: OpenApiSource, options?: OpenApiOptions): OpenApiDocument
+
+type JsonSchema = Record<string, unknown>
+
+/** Where an OpenAPI parameter is read from. */
+declare const OpenApiParameterIn: {
+  readonly path: "path"
+  readonly query: "query"
+  readonly header: "header"
+}
+type OpenApiParameterIn = (typeof OpenApiParameterIn)[keyof typeof OpenApiParameterIn]
+
+/**
+ * What a backend may serve beside the resources, and where each is by default: `POST /api/actions/<id>` for a server's
+ * actions, and the paths `restApprovals`, `restAuditSink`, `restViews`, `restNotifications`, `defineTenant`'s `list`
+ * and `backendSession` call.
+ */
+declare const openApiEndpointPaths: {
+  readonly actions: "/api/actions"
+  readonly approvals: "/api/approvals"
+  readonly audit: "/api/audit"
+  readonly views: "/api/views"
+  readonly notifications: "/api/notifications"
+  readonly tenants: "/api/tenants"
+  readonly session: "/api/session"
+}
+
+type OpenApiEndpoint = keyof typeof openApiEndpointPaths
+
+/**
+ * Which of them the backend serves: `true` at its default path (`/api/views`), or the path the store was given.
+ * `actions` is on for an app with actions and `tenants` for one with a tenant; the others are off until named.
+ */
+type OpenApiEndpoints = Partial<Readonly<Record<OpenApiEndpoint, boolean | string>>>
+
+/** A `defineThread`, as far as the document reads it. */
+type OpenApiThread = {
+  readonly id: string
+  readonly resource: AnyResource
+  readonly options: {
+    readonly source: ThreadSource<any, any>
+  }
+}
+
+/** The definitions the document is made from: a `defineApp(…)`, or its parts. */
+type OpenApiSource = {
+  readonly resources: readonly AnyResource[]
+  readonly actions?: readonly AnyAction[] | undefined
+  readonly tenant?: AnyTenant | undefined
+  /** Whether requests for `resource` belong to the tenant: every one's by default. */
+  tenantScoped?: ((resource: { readonly key: string }) => boolean) | undefined
+  readonly endpoints?: OpenApiEndpoints | undefined
+  readonly threads?: readonly OpenApiThread[] | undefined
+}
+
+type OpenApiInfo = {
+  title?: string | undefined
+  version?: string | undefined
+  /** Before the contract's own rules: who checks permissions, tenants and approvals, and when. */
+  description?: string | undefined
+}
+
+type OpenApiServer = {
+  url: string
+  description?: string | undefined
+}
+
+type OpenApiOptions = {
+  /** `title` "API" and `version` "1.0.0" by default. */
+  info?: OpenApiInfo | undefined
+  servers?: readonly OpenApiServer[] | undefined
+  /** Over the app's own `endpoints`, one by one. */
+  endpoints?: OpenApiEndpoints | undefined
+}
+
+type OpenApiParameter = {
+  name: string
+  in: OpenApiParameterIn
+  required?: boolean
+  description?: string
+  schema?: JsonSchema
+  content?: JsonSchema
+  explode?: boolean
+  example?: unknown
+}
+
+type OpenApiOperation = {
+  operationId: string
+  summary?: string
+  description?: string
+  tags?: readonly string[]
+  parameters?: readonly OpenApiParameter[]
+  requestBody?: JsonSchema
+  responses: Record<string, JsonSchema>
+  /** What the app asks the session about before it calls: `session.can(use, { resource, row })`. */
+  "x-permission"?: {
+    use: string
+    resource?: string
+  }
+}
+
+/** A path's operations by method, with the path's own parameters, and its server when a service calls another origin. */
+type OpenApiPathItem = {
+  parameters?: readonly OpenApiParameter[]
+  servers?: readonly OpenApiServer[]
+  get?: OpenApiOperation
+  post?: OpenApiOperation
+  put?: OpenApiOperation
+  patch?: OpenApiOperation
+  delete?: OpenApiOperation
+}
+
+type OpenApiDocument = {
+  openapi: "3.1.0"
+  info: {
+    title: string
+    version: string
+    description: string
+  }
+  servers?: readonly OpenApiServer[]
+  security: readonly Record<string, readonly string[]>[]
+  paths: Record<string, OpenApiPathItem>
+  components: {
+    schemas: Record<string, JsonSchema>
+    responses: Record<string, JsonSchema>
+    securitySchemes: Record<string, JsonSchema>
+  }
+}
+```
+
+<!-- /reference -->
+
+## 4. Errors and retries
+
+`defineErrors` is the app's error policy: how failures classify into a stable `ErrorReason` (never by their message), how each reason is worded and where it shows, when calls retry, and how an expired session signs in again. Give it to `DataLayer` and every resource call, action, poll, lease, job and upload goes through it.
+
+```tsx
+import { defineErrors, ErrorReason, Feedback, firebaseErrors, msg } from "@eskais/app-sdk"
+import { DataLayer } from "@eskais/app-sdk/react"
+
+export const errors = defineErrors({
+  adapters: [firebaseErrors],
+  reasons: { [ErrorReason.conflict]: { feedback: Feedback.dialog } },
+  codes: { card_declined: { reason: ErrorReason.validation, message: msg("errors.cardDeclined") } },
+  mutations: { success: Feedback.toast },
+})
+
+export function Providers({ children }: { children: React.ReactNode }) {
+  return <DataLayer errors={errors}>{children}</DataLayer>
+}
+```
+
+### 4.1 Classifying
+
+`errors.classify(raw)` runs the `adapters` in order (the first that answers wins), then `toServiceError`, then `codes`, and returns an `AppError`: a `ServiceError` with its `reason`.
+
+- `firebaseErrors` reads callable `HttpsError`s, Auth and Firestore errors; a callable's `details.reason` wins when it's an `ErrorReason` and stays as the `code` otherwise.
+- `responseErrors` classifies a thrown `Response` by its status, without reading its body.
+- An `ErrorAdapter` of your own returns a `ServiceError`, or `undefined` to pass. `appError(reason, message)` makes one for a reason.
+- `codes` maps a backend's own codes (`card_declined`) to a reason, a message and a feedback.
+
+### 4.2 Wording and feedback
+
+`errors.text(error, locale)` is the sentence a person reads: the code's message, `errors.codes.<code>` from the catalog, the reason's, or `errors.<reason>` from the catalog; never the transport's raw message.
+
+A backend's codes are worded in the catalog under `errors.codes`, the field's label as `{field}`: `errors.fieldText(field, locale, label)` gives a field error's sentence (the code's, else the server's own message), `errors.fieldTexts(error, locale, label)` every field's by its form path, and `errors.codeText(code, locale)` a code's alone, or `undefined`. `ResourceForm` puts them on its fields, so a `required` or `unknown_email` from the server reads in the person's language. `errorCodeKey(code)` is the key.
+
+```ts
+const es = defineLocale("es", {
+  base: esCatalog,
+  messages: {
+    errors: { codes: { required: "{field} es obligatorio.", unknown_email: "No hay ninguna cuenta con este correo." } },
+  },
+})
+```
+
+A field error can carry the values its message needs. The presets read them from the entry's `params` (or `meta`): `{ field: "password", code: "min_length", params: { min: 8 } }` and `{ field: "end", code: "overlaps", params: { with: "Team sync" } }` are worded by `errors.codes.min_length` with `{min}` and `{field}`. A code that reads differently on one field goes under its resource, `resources.<key>.errors.<field>.<code>` (`fieldErrorKey(resource, path, code)`), which `fieldText` looks up first when its options name the `resource`; a line's index is left out of the path (`lines.quantity`). The options' `values` add what the server doesn't send, from the screen: a setting's maximum, by path and code. `ResourceForm` passes its resource, and `useActionForm` the action's.
+
+```ts
+errors.fieldTexts(error, locale, (path) => labels[path], {
+  resource: "bookings",
+  values: (path, code) => (path === "duration" && code === "too_long" ? { max: settings.maxDuration } : undefined),
+})
+// { password: "Password needs at least 8 characters.", end: "This booking ends inside Team sync." }
+```
+
+`formErrorTexts(error, errors, { locale, label, resource, values, fallback })` is what a form shows for a failure: `fields`, each field error worded by its form path, and `root`, the sentence for the rest, `undefined` for a validation failure whose fields say it all.
+
+`errors.feedback(error)` says where it shows (`Feedback.toast`, `inline`, `dialog` or `silent`): the action's own `feedback.error`, then the code's, the reason's and `mutations.error`. By default validation and conflicts are inline, an edit conflict is a dialog, an abort is silent and the rest are toasts; a write's success is a toast.
+
+### 4.3 Retries and idempotency
+
+`errors.run(call, { operation, signal, session, idempotency })` runs a call under the policy:
+
+- A query (`Operation.query`) retries on `network`, `timeout`, `rateLimited` and a retryable `server` error; a reason's `retry` changes that.
+- A write (`Operation.mutation`) never retries unless it's `Idempotency.idempotent`, or `Idempotency.key`, which sends one `idempotencyKey` (`idempotencyKey()`, a UUID) for every try. Pass `idempotencyKey` to keep one across calls: a dialog's next submit, a bulk retry of the failed rows.
+- `retry` defaults to 2 retries, waiting exponentially from 300 ms with jitter, at most 5 s. A retry waits at least as long as the error's `retryAt` (`Retry-After`); a `retryAt` more than 5 s away isn't retried, so a poll asks again later instead of holding the call. Leases, live sources and uploads take the same `RetryOptions` (`attempts`, `delay(attempt, error)`) with their own defaults.
+- Every wait stops when `signal` aborts. It rejects with a `ServiceFailure` whose error carries its `reason`.
+
+### 4.4 Signing in again
+
+An `unauthorized` or `sessionExpired` error pauses the call and asks the `reauthenticate` handler (or the one a dialog registers with `onReauthenticate`, which `useReauthenticate` does in React) once for every call failing meanwhile. Resolving `true` runs each call again once; `false` or a rejection fails them. A network error never asks to sign in.
+
+<!-- reference . errors -->
+
+```ts
+/** `undefined` passes `raw` on to the next adapter, then `toServiceError`. */
+type ErrorAdapter = (raw: unknown) => ServiceError | undefined
+
+declare function appError(
+  reason: ErrorReason,
+  message?: string,
+  extra?: Partial<Omit<ServiceError, "kind" | "message" | "reason">>,
+): ServiceError
+
+/** Classifies a thrown `Response` by its status, without reading its body. */
+declare const responseErrors: ErrorAdapter
+
+/**
+ * Callable `HttpsError`s, Auth and Firestore errors. A callable's `details.reason` wins when it's an `ErrorReason` and
+ * is kept as the `code` otherwise.
+ */
+declare const firebaseErrors: ErrorAdapter
+
+/** Where the locale words a backend code: `errors.codes.unknown_email`. */
+declare function errorCodeKey(code: string): string
+
+/** A field's label for `{field}` in a code's message; the path when it gives none. */
+type FieldLabel = (path: string) => string | undefined
+
+/** Where the locale words a code for one field: `resources.orders.errors.amount.exceeds_total`. */
+declare function fieldErrorKey(resource: string, path: string, code: string): string
+
+type FieldTextOptions = {
+  /** A resource's key: its `resources.<key>.errors.<path>.<code>` words the code for that field first. */
+  resource?: string | undefined
+  /** Values the server doesn't send, from the screen: a setting's maximum. Over the field error's `params`. */
+  values?: MessageValues | ((path: string, code: string) => MessageValues | undefined) | undefined
+}
+
+type AppError = ServiceError & {
+  reason: ErrorReason
+}
+
+/**
+ * Whose words `errors.text` shows. `catalog` (the default) shows the app's: the code's, the reason's, the locale's.
+ * `server` shows the backend's `serverMessage` when the error carries one (a body's `detail`, `message` or
+ * `error.message`), and the catalog's otherwise: for a backend that writes its business errors for people.
+ */
+declare const ErrorMessage: {
+  readonly catalog: "catalog"
+  readonly server: "server"
+}
+type ErrorMessage = (typeof ErrorMessage)[keyof typeof ErrorMessage]
+
+type ReasonPolicy = {
+  message?: Text
+  feedback?: Feedback
+  retry?: boolean
+  /** Over `messageSource` in the options, under a code's. */
+  messageSource?: ErrorMessage
+}
+
+type CodePolicy = {
+  reason?: ErrorReason
+  message?: Text
+  feedback?: Feedback
+  /** Over the reason's `messageSource` and the options'. */
+  messageSource?: ErrorMessage
+}
+
+/** `true` runs the failed call again; `false` or a rejection gives up. */
+type Reauthenticate = (error: AppError) => Promise<boolean> | boolean
+
+type RetryOptions = {
+  /** Retries after the first try. */
+  attempts?: number | undefined
+  /** The wait before retry `attempt` (0 first), in ms. */
+  delay?: ((attempt: number, error: AppError) => number) | undefined
+}
+
+type ErrorsOptions = {
+  /** Run in order before `toServiceError`. */
+  adapters?: readonly ErrorAdapter[]
+  reasons?: Partial<Readonly<Record<ErrorReason, ReasonPolicy>>>
+  codes?: Readonly<Record<string, CodePolicy>>
+  /** For writes whose action doesn't say; success as a toast and errors by reason by default. */
+  mutations?: {
+    success?: Feedback
+    error?: Feedback
+  }
+  /**
+   * 2 retries by default, each waiting exponentially from 300 ms with jitter, at most 5 s. A `Retry-After` (`retryAt`)
+   * waits at least that long, and one further than 5 s isn't retried: the caller (a poll) asks again later.
+   */
+  retry?: RetryOptions
+  reauthenticate?: Reauthenticate
+  /** Whose words `text` shows for every error, unless its code or reason says otherwise; `catalog` by default. */
+  messageSource?: ErrorMessage
+}
+
+type CallOptions = {
+  operation: Operation
+  signal?: AbortSignal | undefined
+  session?: Session | undefined
+  /** A write retries only when `idempotent`, or with `key`, which sends one key for every try. */
+  idempotency?: Idempotency | undefined
+  /** A key that outlives this call, over the one `key` would make. */
+  idempotencyKey?: string | undefined
+  /** This call's tries over the policy's `retry`; `false` for none. Re-authentication still runs once. */
+  retry?: RetryOptions | false | undefined
+}
+
+type FeedbackOptions = {
+  operation?: Operation
+  feedback?: Feedback | undefined
+}
+
+type Errors = {
+  /** What `defineErrors` was given. */
+  readonly options: ErrorsOptions
+  /** Adapters first, then `toServiceError`, then `codes`. */
+  classify(raw: unknown): AppError
+  /**
+   * The code's message, `errors.codes.<code>` in the locale, the reason's, or `errors.<reason>` in the locale (or in
+   * `fallback`); never the transport's raw message. Where `messageSource` is `server`, the error's `serverMessage`
+   * comes first, and a refusal says its own reason. The locale is the app's unless given one.
+   */
+  text(error: AppError, locale?: Locale, fallback?: Readonly<Record<ErrorReason, string>>): string
+  /** The code's own message, else `errors.codes.<code>` in the locale; `undefined` when neither words it. */
+  codeText(code: string | undefined, locale?: Locale, values?: MessageValues): string | undefined
+  /**
+   * The code's message for the field (`resources.<resource>.errors.<path>.<code>`), the code's own or
+   * `errors.codes.<code>` in the locale, else the server's own message. Each gets `{field}`, the error's `params` and
+   * `values`.
+   */
+  fieldText(field: ServiceFieldError, locale?: Locale, label?: FieldLabel, options?: FieldTextOptions): string
+  /** Each field error's `fieldText` by its form path: `lines[2].quantity` is `lines.2.quantity`. */
+  fieldTexts(
+    error: ServiceError,
+    locale?: Locale,
+    label?: FieldLabel,
+    options?: FieldTextOptions,
+  ): Record<string, string>
+  /** The action's `feedback.error`, then the code's, the reason's and `mutations.error`. */
+  feedback(error: AppError, options?: FeedbackOptions): Feedback
+  /** The action's `feedback.success`, then `mutations.success`. */
+  successFeedback(feedback?: Feedback): Feedback
+  /** `unauthorized` and `session-expired`, never a network error. */
+  needsReauth(error: AppError): boolean
+  /** Takes over from `reauthenticate` until removed. */
+  onReauthenticate(handler: Reauthenticate): () => void
+  /**
+   * A query retries with backoff on a retryable reason, a write only when idempotent or keyed; `unauthorized` and
+   * `session-expired` wait for one shared re-authentication and run again once. Every wait stops when `signal`
+   * aborts. Rejects with a `ServiceFailure` whose error has its `reason`.
+   */
+  run<R>(call: (context: CallContext) => Promise<R>, options: CallOptions): Promise<R>
+}
+
+declare function defineErrors(options?: ErrorsOptions): Errors
+
+/**
+ * How a backend writes its errors. `auto` reads RFC 9457 problems, Spring validation and JSON:API (the default);
+ * `rest` and `spring` are the presets below.
+ */
+declare const ErrorFormat: {
+  readonly auto: "auto"
+  readonly rest: "rest"
+  readonly spring: "spring"
+}
+type ErrorFormat = (typeof ErrorFormat)[keyof typeof ErrorFormat]
+
+/** The codes the presets give a status the backend sends without one. */
+declare const HttpErrorCode: {
+  readonly validationFailed: "validation_failed"
+  readonly versionConflict: "version_conflict"
+  readonly preconditionFailed: "precondition_failed"
+  readonly preconditionRequired: "precondition_required"
+  readonly rateLimited: "rate_limited"
+}
+type HttpErrorCode = (typeof HttpErrorCode)[keyof typeof HttpErrorCode]
+
+type HttpFailure = {
+  status: number
+  body: unknown
+  statusText?: string | undefined
+  headers?: Headers | undefined
+}
+
+type ErrorParser = (failure: HttpFailure) => ServiceError
+
+/** A server's field path as a form names it: `lines[2].quantity` and `/lines/2/quantity` are `lines.2.quantity`. */
+declare function formPath(path: string): string
+
+declare const autoErrors: ErrorParser
+
+/**
+ * `{ message, code }`, a 422 with `errors: [{ field, code, message }]`, a 409 `version_conflict` with the server's
+ * record in `current`, a 429 with `Retry-After`, and a 428 for a write sent without its version.
+ */
+declare const restErrors: ErrorParser
+
+/**
+ * Spring Boot's `{ timestamp, status, error, message, path }`, Spring Data REST's 400 with `errors: [{ entity,
+ * property, invalidValue, message }]`, a 412 for a stale `If-Match` and a 428 when it's missing.
+ */
+declare const springErrors: ErrorParser
+
+declare function errorParserOf(format?: ErrorFormat | ErrorParser): ErrorParser
+
+declare function readHttpFailure(response: Response): Promise<HttpFailure>
+
+/** A UUID v4. */
+declare function idempotencyKey(): string
+```
+
+<!-- /reference -->
+
+## 5. Sessions and permissions
+
+### 5.1 `Session`
+
+A `Session` says who is signed in and what they may do. It only reads: signing in, signing out and refreshing a token stay with the auth library.
+
+```ts
+import { createSession, ResourceAction } from "@eskais/app-sdk"
+
+const issuedInvoices = { allowed: false, reason: "Issued invoices can't be deleted." } as const
+
+const session = createSession({
+  user: { id: "u-7", name: "Ana Ruiz" },
+  tenant: "acme",
+  token: () => auth.currentToken(),
+  can: (action, subject) => action !== ResourceAction.remove || subject?.resource !== "invoices" || issuedInvoices,
+})
+```
+
+- `can(action, subject)` is the one place permissions live. Tables, forms, actions, navigation and agents all ask it. Returning a `Refusal` instead of `false` carries the reason to the tooltip and to an agent's failed step.
+- `createSession` without `can` allows everything.
+- `subscribe` is for a session object that changes in place (getters over a provider's store): the `DataLayer` listens, re-renders what reads the session, and drops cached reads when the user or tenant changed. A session rebuilt as a new object on each change needs no `subscribe`. Every App SDK read (lists, feeds, records, counts, options, a source's pages) is keyed by `sessionScope(session)` (tenant and user), so one user never sees another's cached rows. When the scope changes, the `DataLayer` drops every App SDK read of another scope once the screen has the new session, and what still shows a dropped read reads it again with the new one: never with the previous user's token.
+- `token()` is what `restService` and the upload transports send as the bearer token.
+
+Any auth provider fits without an adapter from App SDK. The contract is the interface below; only `user` and `can` are required:
+
+| Member      | Required | Read by                                                                                                 |
+| ----------- | -------- | ------------------------------------------------------------------------------------------------------- |
+| `user`      | yes      | the cache scope (its `id`, else `uid`, `sub`, `userId` or `email`); `null` when nobody is signed in     |
+| `can`       | yes      | every table, form, action, nav item and agent tool; synchronous, answers `true`, `false` or a `Refusal` |
+| `tenant`    | no       | the cache scope, with the user                                                                          |
+| `token`     | no       | `restService` and the upload transports, as the bearer token                                            |
+| `subscribe` | no       | the `DataLayer`, for a session that changes in place                                                    |
+
+A bridge is a function of the app's: it reads the provider's user and token and returns `createSession({ user, tenant, token, can })`, or `permissions.session({ user, claims, tenant, token })` with [`definePermissions`](#53-definepermissions). Rebuild it when the provider's user changes (a `useMemo` over it), or make it live with getters and `subscribe`.
+
+Adapters build one from an auth library, with structural types and no dependency on it:
+
+| Adapter                                  | For                         | How `can` answers                                                                                                                       |
+| ---------------------------------------- | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `betterAuthSession(data, options)`       | Better Auth, `useSession()` | Asks the person's roles (the admin plugin's `user.role`, or `role` for an organization member) through `roles` or `checkRolePermission` |
+| `useBetterAuthSession(state, options)`   | Better Auth in React        | The same, memoized on the session data                                                                                                  |
+| `betterAuthStoreSession(store, options)` | Better Auth's client store  | Reads the store's latest data, and its `subscribe` follows sign-in, sign-out and organization switches                                  |
+| `betterAuthServerSession(auth, headers)` | Better Auth on the server   | Reads `auth.api.getSession({ headers })` once                                                                                           |
+| `fromCasl(ability, options)`             | CASL                        | `ability.can(action, subject)` with the row as the subject; a rule's `because(...)` becomes the refusal's reason                        |
+| `definePermissions(…).session(options)`  | Your own vocabulary         | See [`definePermissions`](#53-definepermissions)                                                                                        |
+
+```tsx
+import { useBetterAuthSession } from "@eskais/app-sdk/react"
+
+const options = { roles: { admin, clerk }, denied: "Your role can't do that." }
+
+function Providers({ children }: { children: ReactNode }) {
+  const session = useBetterAuthSession(authClient.useSession(), options)
+  return <DataLayer session={session}>{children}</DataLayer>
+}
+```
+
+- Better Auth's `betterAuthPermissions` maps a use to its access-control request: `customers.block` asks `{ customers: ["block"] }`, `create` on customers asks `{ customers: ["create"] }`, and an action with no resource is allowed.
+- With nobody signed in, `can` refuses with `signedOut` (a plain `false` without it). A role that may not refuses with the access control's own reason, else `denied`.
+- Keep `options` stable: a new object makes a new `Session`.
+
+`useReauthenticate(handler)` registers a re-login or MFA dialog for as long as the component is mounted: calls that fail with `unauthorized` or `session-expired` wait for it and run again once it resolves `true` (see [Errors and retries](#4-errors-and-retries)).
+
+### 5.2 Ending the session and the idle timeout
+
+`onSessionEnd(listener)` runs before the app signs out, and `endSession(reason)` calls every listener and resolves once the work each gave to `ending.waitUntil` settles. A failing listener doesn't stop the sign-out. Call it from your own Sign out button:
+
+```ts
+import { endSession, onSessionEnd, SessionEndReason } from "@eskais/app-sdk"
+
+const stop = onSessionEnd((ending) => ending.waitUntil(cache.clear()))
+
+async function signOut() {
+  await endSession(SessionEndReason.logout)
+  await authClient.signOut()
+}
+```
+
+What listens already:
+
+- a draft with `FlushOn.sessionEnd` saves its latest values inside `endSession` (see [Drafts](#11-drafts-flows-capabilities-and-consent));
+- a held lease (`createLease`, `useLease`) is given back, and `endSession` waits for its `end` call (see [Background work](#12-background-work));
+- the idle timeout calls `endSession(SessionEndReason.idle)` before its `onIdle`.
+
+`createIdleTimeout({ after, warnFor, crossTab, onIdle, holds })` ends the session after `after` ms without activity, with a warning phase of `warnFor` ms (a minute by default, never more than `after`) before it. `useIdleTimeout` runs it while a component is mounted, and the `nav-idle-timeout` block draws the warning (see [Settings, idle timeout and dialogs](#14-settings-idle-timeout-and-dialogs)).
+
+- One timer waits for the next change (the warning, then the end) instead of ticking. Activity only notes the time, and doesn't count while the warning shows: then only `stay()` keeps the session.
+- `crossTab` (true by default; a string names the channel, for two apps on one origin) shares activity, `stay` and the end between the app's tabs through `tabChannel(name)`: a `BroadcastChannel`, or `localStorage`'s `storage` event where there is none. One tab running out ends every tab.
+- Named holds keep the session while something must finish: `sessionHolds.hold("upload")` returns the release, and `useIdleHold(name, { enabled })` holds while mounted. While anything holds it, no tab times out. A name held twice needs two releases.
+- Ending awaits `endSession`, then `onIdle`, then the `timeout.onIdle(listener)` listeners, in every tab that ends. `end(reason)` ends it at once, as running out would; `stay()` is refused once the session has ended.
+- `attach({ target })` listens for activity on `target` (the page's window by default); it's browser only, and `useIdleTimeout` calls it in an effect. The snapshot's `status` is `IdleStatus.active`, `warning` or `idle`.
+- `sessionHolds.getSnapshot()` lists the names held, once each.
+
+A sign-out or an expiry in one tab reaches the others through `shareSessionEnd({ onOtherTab, name, channel })`, which listens while attached (`useSharedSessionEnd(options)` from `@eskais/app-sdk/react` while mounted):
+
+- `announceSessionEnd(reason)` tells the other attached tabs, once this one has signed out. Each runs its own `onSessionEnd` work, then `onOtherTab(reason)`, where the app signs that tab out or opens the sign-in page. Nothing is sent while no `shareSessionEnd` is attached in the announcing tab.
+- `expireSession()` is for a session the backend revoked without a failed call (a push, an admin's "sign out everywhere"): it awaits `endSession(SessionEndReason.expired)`, then announces. The app signs out after it.
+- `name` separates two apps on one origin; the channel is `tabChannel`'s, like the idle timeout's, which shares its own ending.
+
+<!-- reference . session -->
+
+```ts
+/** Who did something: a person signed in, or an agent acting for one. */
+declare const ActorKind: {
+  readonly person: "person"
+  readonly agent: "agent"
+}
+type ActorKind = (typeof ActorKind)[keyof typeof ActorKind]
+
+type Actor = {
+  readonly kind: ActorKind
+  readonly id: string
+  readonly name?: string | undefined
+}
+
+/** An agent that acts for the session's user: an assistant, an automation. */
+type AgentIdentity = {
+  readonly id: string
+  /** As refusals and the audit log name it; the id without one. */
+  readonly name?: string | undefined
+}
+
+/** `readOnly`: the agent reads (`list`, `get`, `history`, `export`) and nothing else. */
+declare const AgentAccess: {
+  readonly readOnly: "read-only"
+}
+type AgentAccess = (typeof AgentAccess)[keyof typeof AgentAccess]
+
+/**
+ * What an agent may do of what its person may: reading only, the uses and action ids in `allow`, or both (it reads,
+ * and runs what `allow` names). An empty grant leaves the person's permissions as they are.
+ */
+type AgentGrant = {
+  readonly readOnly?: boolean | undefined
+  readonly allow?: readonly string[] | undefined
+}
+
+/** `AgentAccess.readOnly`, the uses and action ids it may run (`["list", "get", "orders.refund"]`), or a grant. */
+type AgentPermissions = AgentAccess | readonly string[] | AgentGrant
+
+type ActAsOptions = {
+  /** Intersected with the person's: the agent never gets more. Default: the person's, unattenuated. */
+  permissions?: AgentPermissions | undefined
+  /** The refusals' language. Default the app's. */
+  locale?: Locale | undefined
+}
+
+/** What `actorsOf` reads: a session, or its user and actors. */
+type ActorSource = {
+  readonly user?: unknown
+  readonly actors?: readonly Actor[] | undefined
+}
+
+/** Who acts, first, then whom each acts for: `[agent, person]` after `actAs`, `[person]` for a person's session. */
+declare function actorsOf(session: ActorSource | undefined): readonly Actor[]
+
+/** Whether an agent acts in the session, for an approval rule or a log. */
+declare function actsAsAgent(session: ActorSource | undefined): boolean
+
+declare function actorName(actor: Actor): string
+
+/** How a chain reads in a log line or an approval: "Assistant for Ana Ruiz". */
+declare function actorsName(actors: readonly Actor[], locale?: Locale): string
+
+/** Why the agent's grant refuses `use`, or `true`: the attenuation alone, after the person's own permissions. */
+declare function attenuationAllows(
+  grant: AgentGrant,
+  use: string,
+  agent: string,
+  locale: Locale | undefined,
+): true | Refusal
+
+/**
+ * Only what the session's agent was granted: `true` for a person's session or a use the grant names. For a check
+ * that doesn't ask the session (`requires: false`), which the attenuation still limits.
+ */
+declare function agentAllows(session: Session | undefined, use: string): true | Refusal
+
+/**
+ * `session` as `agent` acting for its user: every `can` asks the person's permissions first, then the agent's grant,
+ * so the agent never gets more than the person. A refusal from the grant names the agent and the attenuation. Its
+ * `actors` hold the chain, agent first, for the audit log and approval rules; acting again (an agent that hands work
+ * to another) adds to it and narrows it further.
+ */
+declare function actAs<User>(session: Session<User>, agent: AgentIdentity, options?: ActAsOptions): Session<User>
+
+type BetterAuthSessionData<User = BetterAuthUser> = {
+  user: User
+  session: {
+    activeOrganizationId?: string | null
+    token?: string
+    [key: string]: unknown
+  }
+} | null
+
+type BetterAuthUser = {
+  id: string
+  role?: string | null
+  [key: string]: unknown
+}
+
+type BetterAuthPermissions = Record<string, string[]>
+
+type BetterAuthRoleLike = {
+  authorize(request: BetterAuthPermissions): {
+    success: boolean
+    error?: string | undefined
+  }
+}
+
+type BetterAuthStoreLike<User = BetterAuthUser> = {
+  get(): {
+    data: BetterAuthSessionData<User> | undefined
+    isPending?: boolean
+  }
+  listen?(listener: () => void): () => void
+  subscribe?(listener: () => void): () => void
+}
+
+type BetterAuthServerLike<User = BetterAuthUser> = {
+  api: {
+    getSession(input: { headers: Headers }): Promise<BetterAuthSessionData<User> | undefined>
+  }
+}
+
+type BetterAuthSessionOptions<User = BetterAuthUser> = {
+  /**
+   * The admin plugin's `user.role` by default, comma-separated. With the organization plugin, pass the active
+   * member's role, which the session doesn't carry.
+   */
+  role?:
+    | string
+    | readonly string[]
+    | ((data: NonNullable<BetterAuthSessionData<User>>) => string | readonly string[] | undefined)
+  roles?: Record<string, BetterAuthRoleLike>
+  /** Used instead of `roles`. */
+  checkRolePermission?: (input: { role: string; permissions: BetterAuthPermissions }) => boolean
+  /** `betterAuthPermissions` by default; `undefined` allows the action. */
+  permissions?: (action: string, subject?: PermissionSubject) => BetterAuthPermissions | undefined
+  /** The refusal's reason when nobody is signed in; a plain `false` without it. */
+  signedOut?: string
+  /** Unless the access control gave a reason. */
+  denied?: string
+  token?: () => Promise<string | undefined>
+}
+
+/**
+ * `customers.block` asks `{ customers: ["block"] }`, `create` on customers `{ customers: ["create"] }`; an action
+ * with no resource is `undefined`.
+ */
+declare function betterAuthPermissions(action: string, subject?: PermissionSubject): BetterAuthPermissions | undefined
+
+/** The tenant is the organization plugin's active organization. */
+declare function betterAuthSession<User = BetterAuthUser>(
+  data: BetterAuthSessionData<User> | undefined,
+  options?: BetterAuthSessionOptions<User>,
+): Session<User>
+
+/** `user`, `tenant` and `can` read the store's latest data. */
+declare function betterAuthStoreSession<User = BetterAuthUser>(
+  store: BetterAuthStoreLike<User>,
+  options?: BetterAuthSessionOptions<User>,
+): Session<User>
+
+declare function betterAuthServerSession<User = BetterAuthUser>(
+  auth: BetterAuthServerLike<User>,
+  headers: Headers,
+  options?: BetterAuthSessionOptions<User>,
+): Promise<Session<User>>
+
+/** Holding a name twice needs two releases. */
+type SessionHolds = {
+  /** Calling the returned release twice does nothing. */
+  hold(name: string): () => void
+  /** The names held, once each, in the order they were first held. The same array until one changes. */
+  getSnapshot(): readonly string[]
+  subscribe(listener: () => void): () => void
+}
+
+declare function createSessionHolds(): SessionHolds
+
+/** Shared by every idle timeout on the page that isn't given its own. */
+declare const sessionHolds: SessionHolds
+
+declare const IdleStatus: {
+  readonly active: "active"
+  readonly warning: "warning"
+  readonly idle: "idle"
+}
+type IdleStatus = (typeof IdleStatus)[keyof typeof IdleStatus]
+
+type IdleTimeoutOptions = {
+  /** In ms. */
+  after: number
+  /** In ms. Default a minute, never more than `after`. */
+  warnFor?: number
+  /** Activity and the end are shared between tabs. Default true; a string names the channel. */
+  crossTab?: boolean | string
+  /** Runs after the `onSessionEnd` listeners settle, in every tab that ends. */
+  onIdle?: () => void | Promise<void>
+  /** Default `sessionHolds`. */
+  holds?: SessionHolds
+  /** Default pointer, key, wheel, touch and scroll. */
+  events?: readonly string[]
+  now?: () => number
+  channel?: TabChannel
+}
+
+type IdleSnapshot = {
+  readonly status: IdleStatus
+  /** When the session ends, in ms since the epoch, while the warning shows. */
+  readonly deadline: number | undefined
+  /** While anything holds it, it never times out. */
+  readonly holds: readonly string[]
+}
+
+type IdleTimeout = {
+  readonly options: IdleTimeoutOptions
+  getSnapshot(): IdleSnapshot
+  subscribe(listener: () => void): () => void
+  /** Counts as activity, unless the warning is showing: then only `stay` keeps the session. */
+  activity(): void
+  /** In every tab. Refused once the session has ended. */
+  stay(): Allowed
+  /** As running out would. */
+  end(reason?: SessionEndReason): Promise<void>
+  /** Runs after `onIdle`. Returns the cleanup. */
+  onIdle(listener: () => void | Promise<void>): () => void
+  hold(name: string): () => void
+  /** Listens for activity on `target` (default the page's window). Browser only. Returns the detach. */
+  attach(context?: AttachContext): () => void
+}
+
+/** A `createIdleTimeout` result, told from its options by how it was made. */
+declare const isIdleTimeout: (value: IdleTimeoutOptions | IdleTimeout) => value is IdleTimeout
+
+declare function createIdleTimeout(options: IdleTimeoutOptions): IdleTimeout
+
+/** `null` for each part the session doesn't have. */
+type SessionScope = readonly [tenant: string | null, user: string | null]
+
+/** The session's active tenant. */
+declare function tenantOf(session: ScopedSession | undefined): string | undefined
+
+/** The user is read by `id`, `uid`, `sub`, `userId` or `email`, in that order. */
+declare function sessionScope(session: ScopedSession | undefined): SessionScope
+
+/** The user part of the scope alone, for what belongs to the person across tenants (the tenants they belong to). */
+declare function userScope(session: ScopedSession | undefined): string | null
+
+declare const SessionEndReason: {
+  readonly idle: "idle"
+  readonly logout: "logout"
+  readonly expired: "expired"
+}
+type SessionEndReason = (typeof SessionEndReason)[keyof typeof SessionEndReason]
+
+type SessionEnding = {
+  readonly reason: SessionEndReason
+  /** Delays the sign-out until `work` settles. */
+  waitUntil(work: Promise<unknown>): void
+}
+
+type SessionEndListener = (ending: SessionEnding) => void
+
+/** Runs before the app signs out; `endSession` waits for the work given to `ending.waitUntil`. */
+declare function onSessionEnd(listener: SessionEndListener): () => void
+
+/**
+ * Resolves once every `onSessionEnd` listener's `waitUntil` work settles; a failure doesn't reject. Call it before
+ * signing out; the idle timeout calls it before `onIdle`.
+ */
+declare function endSession(reason?: SessionEndReason): Promise<void>
+
+type SharedSessionEndOptions = {
+  /** Signs this tab out after another tab's session ended and this tab's `onSessionEnd` work settled. */
+  onOtherTab: (reason: SessionEndReason) => void
+  /** Separates apps on one origin. */
+  name?: string
+  channel?: TabChannel
+}
+
+/**
+ * While attached, `announceSessionEnd` in another tab of the app runs this tab's `onSessionEnd` work, then
+ * `onOtherTab`. The idle timeout shares its own ending.
+ */
+declare function shareSessionEnd(options: SharedSessionEndOptions): () => void
+
+/** Tells the app's other tabs, once this one has signed out, that the session ended. */
+declare function announceSessionEnd(reason: SessionEndReason): void
+
+/**
+ * For a session the backend revoked without a failed call (a push, a websocket message): runs every `onSessionEnd`
+ * work here, then tells the other tabs. Sign out or open the sign-in page after it.
+ */
+declare function expireSession(): Promise<void>
+
+type PermissionSubject = {
+  resource: string
+  row?: unknown
+}
+
+interface Session<User = unknown> {
+  user: User | null
+  /** The active tenant's id (`defineTenant`): it scopes every cached read, draft, saved view and job. */
+  tenant?: string | undefined
+  token?(): Promise<string | undefined>
+  can(action: ResourceAction | string, subject?: PermissionSubject): boolean | Refusal
+  subscribe?(listener: () => void): () => void
+  /** Who acts, then whom each acts for: `[agent, person]` after `actAs`. Read it with `actorsOf`. */
+  actors?: readonly Actor[] | undefined
+  /** An agent's grant, after the person's permissions: set by `actAs`, asked by checks that skip the session. */
+  attenuation?: ((use: string) => true | Refusal) | undefined
+  /** This session as `agent` acting for its user, with at most `permissions`: `actAs(session, agent, options)`. */
+  actAs?(agent: AgentIdentity, options?: ActAsOptions): Session<User>
+}
+
+type SessionOptions<User> = {
+  user: User | null
+  tenant?: string | undefined
+  token?: () => Promise<string | undefined>
+  /** Allows everything when left out. */
+  can?: (action: ResourceAction | string, subject?: PermissionSubject) => boolean | Refusal
+  subscribe?: (listener: () => void) => () => void
+}
+
+/** Gives `session` its `actAs` method. */
+declare function withActAs<User>(session: Session<User>): Session<User>
+
+declare function createSession<User>(options: SessionOptions<User>): Session<User>
+
+type CaslAbilityLike = {
+  can(action: string, subject: unknown, field?: string): boolean
+  relevantRuleFor?(
+    action: string,
+    subject: unknown,
+  ):
+    | {
+        reason?: string | undefined
+      }
+    | null
+    | undefined
+  on?(event: string, listener: () => void): () => void
+}
+
+type CaslSessionOptions<User> = {
+  user: User | null
+  tenant?: string | undefined
+  token?: () => Promise<string | undefined>
+  /** By default the row gets a `__caslSubjectType__`. */
+  subject?: (resource: string, row: unknown) => unknown
+}
+
+/** A rule's `because(...)` reason becomes the refusal's reason. */
+declare function fromCasl<User>(ability: CaslAbilityLike, options: CaslSessionOptions<User>): Session<User>
+
+type TabChannel = {
+  post(message: unknown): void
+  /** Each message another tab posts. Returns the remover. */
+  onMessage(listener: (message: unknown) => void): () => void
+  close(): void
+}
+
+/**
+ * A `BroadcastChannel`, or `localStorage`'s `storage` event where there is none. On the server, or with neither,
+ * posts go nowhere. A tab never hears its own posts.
+ */
+declare function tabChannel(name: string): TabChannel
+```
+
+<!-- /reference -->
+
+`useSharedSessionEnd` from `@eskais/app-sdk/react`:
+
+<!-- reference /react use-shared-session-end -->
+
+```ts
+/** `shareSessionEnd` while mounted, given its options; or the `attach` of a `backendSession` (or of anything else). */
+declare function useSharedSessionEnd(source: Attachable | SharedSessionEndOptions): void
+```
+
+<!-- /reference -->
+
+### 5.3 `definePermissions`
+
+Each app speaks of its own operations: one has `read` and `write`, another `create`, `edit`, `delete`, `export` and `approve`. `definePermissions` takes them as an `as const` object and gives a `Session` whose `can` answers in them.
+
+```ts
+import { definePermissions, msg, ResourceAction } from "@eskais/app-sdk"
+
+export const Op = { read: "read", write: "write", approve: "approve" } as const
+export const Role = { admin: "admin", clerk: "clerk", viewer: "viewer" } as const
+
+type Claims = { role: (typeof Role)[keyof typeof Role]; id: string }
+
+export const permissions = definePermissions({
+  operations: Op,
+  uses: {
+    [ResourceAction.list]: Op.read,
+    [ResourceAction.export]: Op.read,
+    [ResourceAction.create]: Op.write,
+    [ResourceAction.update]: Op.write,
+    [ResourceAction.remove]: Op.write,
+  },
+  roles: (claims: Claims) => claims.role,
+  rules: {
+    roles: {
+      [Role.admin]: { read: true, write: true, approve: true },
+      [Role.clerk]: { read: true, write: true },
+      [Role.viewer]: { read: true },
+    },
+    otherwise: { [Role.viewer]: () => ({ allowed: false, reason: msg("permissions.readOnly") }) },
+    resources: {
+      orders: { approve: (context, row?: Order) => row === undefined || row.total <= 5_000 },
+    },
+  },
+})
+
+const session = permissions.session({ user, claims, locale })
+```
+
+- `uses` maps each built-in use to an operation. `get`, `restore` and `import` follow `list`, `remove` and `create` when they aren't mapped. A use that is itself an operation needs no entry. A use nothing maps (an action's id without `requires`) is refused.
+- A rule is `true`, `false` or a function `(context, row?)` that may return a `Refusal` whose reason is a `msg()`, worded in the session's `locale`. Without a row it answers for the resource as a whole (the New button, a column, a route); with one, for that record.
+- `rules.roles` grant operations by role: any role that grants it passes. `rules.resources` narrow them per resource, so an operation a resource's rule names needs both. `rules.otherwise` answers, by role, the operations that role's entry doesn't name: above, the viewer refuses `write` and `approve` with its read-only reason rather than the generic `notAllowed`. Without `rules.roles`, `rules.otherwise` and `grants`, roles limit nothing and only the resources' rules count.
+- `grants(claims)` adds operations a server sent in the claims, by resource key, or `GrantScope.everyResource` for all of them.
+- Ownership ("only the author can edit", "its owner or an admin can cancel") is a resource rule over the row and an id in the claims: `bookings: { cancel: (context, row?: Booking) => row === undefined || row.userId === context.claims.id || notYours }`. With a backend that owns the session, the user it reads can be the claims: `roles: (user: User) => user.role` and `permissions.session({ user, claims: user })`, rather than `createSession({ can })` over a hand-written check.
+- `defineAction({ requires: Op.approve })` asks for an operation instead of the action's id. Columns and fields take `requires` too: without it they aren't there, in tables, lists, forms, the record page and agents' exports.
+- From your own code: `permissions.check(op, { claims, resource, row })`, `allows(session, op, { resource, row })`, `permitted(items, session, resource)` and, in React, `usePermission(op, target)`. Each answers `true` or a `Refusal` with the reason (or the catalog's `notAllowed`).
+- Registering types every `requires` with your operations:
+
+```ts
+declare module "@eskais/app-sdk" {
+  interface Register {
+    permissions: typeof permissions
+  }
+}
+```
+
+From the server, `nextPermissionSession(permissions, read)` (in `@eskais/app-sdk/next/server`, see [Next.js](#16-nextjs)) reads the user and the claims once per request. Its `payload()`, or `sessionPayload(session)` outside Next.js, is JSON a server component passes down, and `usePermissionSession(permissions, payload, locale)` rebuilds the same session in the browser, so both answer alike. A `null` payload is nobody signed in.
+
+```tsx
+"use client"
+
+import { DataLayer, usePermissionSession } from "@eskais/app-sdk/react"
+
+export function Providers({ payload, children }: { payload: SessionPayload<User, Claims>; children: ReactNode }) {
+  const session = usePermissionSession(permissions, payload, locale)
+  return <DataLayer session={session}>{children}</DataLayer>
+}
+```
+
+Routes ask too: `nav.checkPath(path, { session })` asks the screen's use (`list`, `create`, `get`, `update`) or its item's `can`, the `nav-screen` block shows the catalog's `forbiddenPage`, and `navPage` doesn't read the data of a screen the session may not open.
+
+<!-- reference . permissions -->
+
+```ts
+/** Augment with `{ permissions: typeof permissions }` to type every `requires` with your operations. */
+interface Register {}
+
+/** Any string until permissions are registered. */
+type OperationOf<Registered> = Registered extends {
+  permissions: {
+    readonly operations: infer Ops
+  }
+}
+  ? Ops[keyof Ops] & string
+  : string
+
+type RegisteredOperation = OperationOf<Register>
+
+type Operations = Readonly<Record<string, string>>
+
+/** The grants key for every resource. */
+declare const GrantScope: {
+  readonly everyResource: "*"
+}
+type GrantScope = (typeof GrantScope)[keyof typeof GrantScope]
+
+type PermissionContext<Claims, Operation extends string> = {
+  readonly claims: Claims
+  readonly roles: readonly string[]
+  /** The active tenant's id, `undefined` outside one: roles and rules may differ per tenant. */
+  readonly tenant: string | undefined
+  readonly operation: Operation
+  /** `undefined` for a page or a global action. */
+  readonly resource: string | undefined
+  /** A built-in use, an action's operation or a nav item's `can`. */
+  readonly use: string
+}
+
+/** A refusal's message reason is worded in the session's locale. */
+type PermissionAnswer = boolean | Refusal | TextRefusal
+
+/** Without a row it answers for the resource as a whole; with one, for that record. */
+type PermissionRule<Claims, Operation extends string, Row = unknown> = boolean | RowRule<Claims, Operation, Row>
+
+type OperationRules<Claims, Operation extends string> = {
+  readonly [Key in Operation]?: PermissionRule<Claims, Operation, any>
+}
+
+/** An operation a resource's rule names needs both a role that grants it and the rule. */
+type PermissionRules<Claims, Operation extends string> = {
+  readonly roles?: Readonly<Record<string, OperationRules<Claims, Operation>>>
+  /**
+   * By role, what it answers for an operation its `roles` entry doesn't name, so one reason covers them all:
+   * `{ viewer: readOnly }`. A role without one refuses such an operation with `notAllowed`.
+   */
+  readonly otherwise?: Readonly<Record<string, PermissionRule<Claims, Operation>>>
+  readonly resources?: Readonly<Record<string, OperationRules<Claims, Operation>>>
+}
+
+type PermissionUses<Operation extends string> = Readonly<Partial<Record<ResourceAction | (string & {}), Operation>>>
+
+/** By resource key; `GrantScope.everyResource` for all of them. */
+type Grants<Operation extends string> = Readonly<Record<string, readonly Operation[]>>
+
+type PermissionsOptions<Ops extends Operations, Claims> = {
+  operations: Ops
+  uses: PermissionUses<OperationIn<Ops>>
+  /** `tenant` is the active one, so a person's roles can differ per tenant: `claims.tenants[tenant]?.roles`. */
+  roles?: (claims: Claims, tenant: string | undefined) => string | readonly string[] | undefined
+  /** Added to what the roles grant, in the active tenant. */
+  grants?: (claims: Claims, tenant: string | undefined) => Grants<OperationIn<Ops>> | undefined
+  rules?: PermissionRules<Claims, OperationIn<Ops>>
+}
+
+type PermissionTarget = {
+  resource?:
+    | string
+    | {
+        readonly key: string
+      }
+    | undefined
+  row?: unknown
+}
+
+type GrantedPermissions<Claims, Operation extends string> = {
+  readonly claims: Claims
+  /** The claims are the subject, so the context holds only the refusal text. */
+  check(operation: Operation, target?: PermissionTarget, context?: Pick<CheckContext, "notAllowed">): Allowed
+  can(use: string, subject?: PermissionSubject): boolean | Refusal
+}
+
+/** JSON, so a server component can pass it down. */
+type SessionPayload<User, Claims> = {
+  user: User | null
+  claims: Claims
+  tenant?: string | undefined
+}
+
+type PermissionSessionOptions<User, Claims> = SessionPayload<User, Claims> & {
+  token?: () => Promise<string | undefined>
+  subscribe?: (listener: () => void) => () => void
+  /** Default the app's language. */
+  locale?: Locale | undefined
+}
+
+type PermissionSession<User, Claims> = Session<User> & {
+  readonly claims: Claims
+}
+
+type Permissions<Ops extends Operations, Claims> = {
+  readonly operations: Ops
+  readonly options: PermissionsOptions<Ops, Claims>
+  /** `undefined` when nothing maps the use. */
+  operationOf(use: string): OperationIn<Ops> | undefined
+  check(
+    operation: OperationIn<Ops>,
+    target: PermissionTarget & {
+      claims: Claims
+      locale?: Locale | undefined
+      notAllowed?: string
+      tenant?: string | undefined
+    },
+  ): Allowed
+  /** In the tenant `tenant`, whose roles `roles` reads. */
+  for(claims: Claims, locale?: Locale, tenant?: string): GrantedPermissions<Claims, OperationIn<Ops>>
+  session<User>(options: PermissionSessionOptions<User, Claims>): PermissionSession<User, Claims>
+}
+
+type AnyPermissions = Permissions<Operations, any>
+
+/** Any of the roles passes. */
+declare function hasRole(...roles: readonly string[]): (context: { readonly roles: readonly string[] }) => boolean
+
+declare function definePermissions<const Ops extends Operations, Claims = unknown>(
+  options: PermissionsOptions<Ops, Claims>,
+): Permissions<Ops, Claims>
+
+declare function allows(
+  session: Session | undefined,
+  operation: string | undefined,
+  target?: PermissionTarget,
+  notAllowed?: string,
+): Allowed
+
+declare function permitted<
+  Item extends {
+    readonly requires?: string | undefined
+  },
+>(
+  items: readonly Item[],
+  session: Session | undefined,
+  resource:
+    | string
+    | {
+        readonly key: string
+      },
+): Item[]
+
+declare function sessionPayload<User, Claims>(
+  session: PermissionSession<User, Claims> | undefined,
+): SessionPayload<User, Claims> | null
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-better-auth -->
+
+```ts
+type BetterAuthSessionState<User = BetterAuthUser> = {
+  data: BetterAuthSessionData<User> | undefined
+  isPending?: boolean
+}
+
+/** A new `Session` comes on sign-in, sign-out, an organization switch, or a new `options` object: keep it stable. */
+declare function useBetterAuthSession<User = BetterAuthUser>(
+  state: BetterAuthSessionState<User>,
+  options?: BetterAuthSessionOptions<User>,
+): Session<User>
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-permissions -->
+
+```ts
+/** A refusal carries its reason, or the catalog's `notAllowed`. */
+declare function usePermission(operation: RegisteredOperation, target?: PermissionTarget): Allowed
+
+/**
+ * Rebuilds a server's session from `sessionPayload(session)`, so both answer alike. `null` is nobody. Its refusals are
+ * worded in `locale`, else the enclosing `LocaleProvider`'s, so the server and the browser render the same reason.
+ */
+declare function usePermissionSession<Ops extends Operations, Claims, User>(
+  permissions: Permissions<Ops, Claims>,
+  payload: SessionPayload<User, Claims> | null,
+  locale?: Locale,
+): PermissionSession<User, Claims> | undefined
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-reauthenticate -->
+
+```ts
+/**
+ * While mounted, calls that fail with `unauthorized` or `session-expired` wait for `handler`, and run again once it
+ * resolves `true`. An inline `handler` keeps its place: the latest one runs.
+ */
+declare function useReauthenticate(handler: Reauthenticate): void
+```
+
+<!-- /reference -->
+
+### 5.4 A backend that owns the session
+
+When the backend keeps the session behind an httpOnly cookie (`POST /api/session { email }` signs in, `GET /api/session` answers `{ user }` or 401, `DELETE /api/session` signs out) and the app proxies `/api/*` on its own origin, `backendSession(options)` is that contract:
+
+```ts
+import { backendSession, defineErrors } from "@eskais/app-sdk"
+
+export const account = backendSession<User>()
+export const errors = defineErrors({ reauthenticate: account.reauthenticate })
+```
+
+- `read({ backend?, signal? })` answers the user, or `null` on a 401; any other failure rejects. The browser's default backend is `createBackendClient()`, on the page's own origin; on the server pass `createBackend(…)` from `@eskais/app-sdk/next/server`, which forwards the request's cookie.
+- `signIn` is an action posting `{ email, password? }` that resolves with the user. A 422 or a Spring 400 keeps its field errors; a 401 or 403 becomes a validation failure with the code `invalid_credentials` (`SignInCode`), so it never asks to sign in again.
+- `signOut` is an action that awaits `endSession(SessionEndReason.logout)`, then sends `DELETE`; a 401 counts as signed out already.
+- `reauthenticate`, given to `defineErrors`, makes a 401 on any call end the session (`expireSession()`, so every tab) and load `signInPath?next=<the page>` (`onExpired` replaces the page load). It resolves `false`, so the call fails.
+- `expire()` does the same for a session the backend revoked without a failed call.
+- `signOut` announces the end to the other tabs after the `DELETE`. `attach()` (or `useSharedSessionEnd(account)` while mounted) makes this tab follow the others' sign-out or expiry to `signInPath`, with `?next=` after an expiry; `crossTab: { name, channel }` sets its channel.
+- `path` (`/api/session`), `signInPath` (`/sign-in`), `user` (the body's `user` by default) and `read`, `signIn` or `signOut` fit another backend's shape.
+- `signInErrors(error, labels.session, otherwise)` words a sign-in failure from the catalog's `session` (`emailRequired`, `passwordRequired`, `unknownAccount`, `wrongCredentials`); other field errors keep the backend's words.
+- `safeNextPath(raw, fallback)` keeps a `next` value only when it stays on the app's origin, and `signInHref(signIn, next)` builds `/sign-in?next=…`. `backendRewrites(baseUrl, prefixes)` gives `next.config`'s `rewrites()` for the proxy.
+- `createBackendClient({ baseUrl, fetch, headers, credentials, cache, errors })` is the fetch under it: it joins the path, sends and reads JSON, and rejects with a `ServiceFailure` read from RFC 9457, `{ message, code, errors }` or Spring bodies, classified by `errors` when given.
+
+The `nav-sign-in` block draws the sign-in page (`NavSignIn`) and the sign-out button (`NavSignOut`).
+
+<!-- reference . backend -->
+
+```ts
+type SignInInput = {
+  email: string
+  password?: string | undefined
+}
+
+/** The codes a sign-in failure carries, which `signInErrors` words. */
+declare const SignInCode: {
+  readonly invalidCredentials: "invalid_credentials"
+  readonly unknownEmail: "unknown_email"
+  readonly required: "required"
+}
+type SignInCode = (typeof SignInCode)[keyof typeof SignInCode]
+
+type BackendSessionOptions<User, Input> = {
+  /** `/api/session` by default: `GET` reads it, `POST` signs in, `DELETE` signs out. */
+  path?: string
+  /** The browser's, on the page's own origin, by default. The server passes its own to `read`. */
+  backend?: Backend
+  /** The user in a `GET` or `POST` answer: its `user` by default. */
+  user?: (body: unknown) => User | null | undefined
+  /** Over the `GET`; `null` for nobody. */
+  read?: (backend: Backend, signal?: AbortSignal) => Promise<User | null>
+  /** Over the `POST` of the input. */
+  signIn?: (input: Input, backend: Backend, context: CallContext) => Promise<User>
+  /** Over the `DELETE`. */
+  signOut?: (backend: Backend, context: CallContext) => Promise<void>
+  /** `/sign-in` by default. */
+  signInPath?: string
+  /**
+   * Where an expired or ended session goes, as `signInPath` (with `?next=…` once expired); a full page load by default,
+   * which drops every cache.
+   */
+  onExpired?: (href: string) => void
+  /** For `attach`: a name separates apps on one origin. */
+  crossTab?: {
+    name?: string
+    channel?: TabChannel
+  }
+}
+
+/** On the server, `backend` forwards the request's cookie. */
+type SessionReadOptions = {
+  backend?: Backend | undefined
+  signal?: AbortSignal | undefined
+}
+
+type BackendSession<User, Input = SignInInput> = {
+  readonly path: string
+  readonly signInPath: string
+  /**
+   * The signed-in user, or `null` on a 401. Any other failure rejects. On the server, pass the backend that forwards
+   * the request's cookie.
+   */
+  read(options?: SessionReadOptions): Promise<User | null>
+  /** Resolves with the user. A 401 or 403 rejects as a validation failure coded `invalid_credentials`, never a session end. */
+  readonly signIn: Action<unknown, Input, User>
+  /**
+   * Runs `endSession("logout")` first, so drafts flush and leases go back; a 401 counts as signed out already. Then
+   * tells the other tabs.
+   */
+  readonly signOut: Action<unknown, void, void>
+  /**
+   * For `defineErrors({ reauthenticate })`: a 401 or an expired session on any call ends the session and opens the
+   * sign-in page with `next` set to the page the person was on. Resolves `false`, so the call fails.
+   */
+  readonly reauthenticate: Reauthenticate
+  /** For a session the backend revoked without a failed call: `expireSession()`, then the sign-in page with `next`. */
+  expire(): Promise<void>
+  /** Follows a sign-out or an expiry in another tab of the app to the sign-in page. Returns the detach. */
+  attach(): () => void
+}
+
+/**
+ * A session the backend owns behind a cookie: `GET` reads it, `POST { email }` signs in, `DELETE` signs out, at
+ * `/api/session` unless `path` says otherwise.
+ */
+declare function backendSession<User, Input = SignInInput>(
+  options?: BackendSessionOptions<User, Input>,
+): BackendSession<User, Input>
+
+type BackendQuery = Readonly<Record<string, unknown>> | URLSearchParams
+
+type BackendRequest = {
+  method?: HttpMethod
+  /** Arrays repeat the parameter; `undefined`, `null` and `""` are left out. */
+  query?: BackendQuery
+  /** Sent as JSON, unless it's a string, `FormData`, `Blob`, `URLSearchParams` or `ArrayBuffer`. */
+  body?: unknown
+  headers?: Readonly<Record<string, string>>
+  signal?: AbortSignal | undefined
+}
+
+type Backend = {
+  /** The parsed JSON body, `undefined` when it's empty. Rejects with a `ServiceFailure` for a failed status. */
+  request<T = unknown>(path: string, request?: BackendRequest): Promise<T>
+  get<T = unknown>(path: string, request?: BodylessRequest): Promise<T>
+  post<T = unknown>(path: string, body?: unknown, request?: BodylessRequest): Promise<T>
+  put<T = unknown>(path: string, body?: unknown, request?: BodylessRequest): Promise<T>
+  patch<T = unknown>(path: string, body?: unknown, request?: BodylessRequest): Promise<T>
+  delete<T = unknown>(path: string, request?: BodylessRequest): Promise<T>
+  /** The response as it came, for a body that isn't JSON; a failed status still rejects. */
+  response(path: string, request?: BackendRequest): Promise<Response>
+  url(path: string, query?: BackendQuery): string
+  /** `""` for the page's own origin. */
+  readonly baseUrl?: string
+  readonly credentials?: RequestCredentials
+  /** The client's own headers (CSRF, tenant), read now; uploads send them to the backend. */
+  headers?(): Promise<Readonly<Record<string, string>>>
+}
+
+type BackendClientOptions = {
+  /** `""` by default: the page's own origin, which proxies `/api/*` to the backend. */
+  baseUrl?: string
+  fetch?: typeof fetch
+  /** Read on every call. */
+  headers?: () => Readonly<Record<string, string>> | Promise<Readonly<Record<string, string>>>
+  /** `same-origin` by default, so the session cookie goes along. */
+  credentials?: RequestCredentials
+  cache?: RequestCache
+  /** Classifies a failure, so its `codes` give the error its reason before it rejects. */
+  errors?: Errors
+}
+
+/** `baseUrl` and `path` joined by one slash. */
+declare function joinUrl(baseUrl: string, path: string, query?: BackendQuery): string
+
+/**
+ * A fetch for the app's backend: joins `baseUrl` and the path, sends JSON, reads JSON, and rejects a failed status
+ * with a `ServiceFailure` read from its body (RFC 9457, `{ message, code, errors }`, Spring's `errors`).
+ */
+declare function createBackendClient(options?: BackendClientOptions): Backend
+
+declare const nextParam = "next"
+
+/**
+ * The path, query and hash of `raw` when it stays on this origin, `fallback` otherwise. Takes a search param's value
+ * as it comes, a list included.
+ */
+declare function safeNextPath(raw: unknown, fallback?: string): string
+
+/** `signIn` with `?next=<path>`, or `signIn` alone for the home page. */
+declare function signInHref(signIn: string, next?: string): string
+
+type BackendRewrite = {
+  source: string
+  destination: string
+}
+
+/**
+ * For `next.config`'s `rewrites()`: each path prefix (`/api` by default) of the app's origin goes to the same path on
+ * `baseUrl`, so the browser calls its own origin and the backend's cookie stays first-party.
+ */
+declare function backendRewrites(baseUrl: string, prefixes?: readonly string[]): BackendRewrite[]
+
+type SignInErrors = {
+  /** For the form as a whole; `undefined` when the fields say it all. */
+  form: string | undefined
+  /** By field path: `email`, `password`. */
+  fields: Readonly<Record<string, string>>
+}
+
+declare const SignInField: {
+  readonly email: "email"
+  readonly password: "password"
+}
+type SignInField = (typeof SignInField)[keyof typeof SignInField]
+
+/**
+ * Words a sign-in failure in the reader's language: `required`, `unknown_email` and `invalid_credentials` from the
+ * catalog's `session`, any other field error as the backend wrote it, and anything else as `otherwise`, which is
+ * usually `useErrorText()` of the error.
+ */
+declare function signInErrors(error: ServiceError, labels: DataLabels["session"], otherwise: string): SignInErrors
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-nav -->
+
+```ts
+type NavState = NavSnapshot & {
+  /** The router the nav follows: its own, else the `DataLayer`'s. */
+  router: RouterAdapter
+  location: RouterLocation
+  current: NavItem | undefined
+  trail: readonly TrailEntry[]
+  items: readonly NavItem[]
+  /** Goes to the page when `checkNavigate` allows it; otherwise stays and returns the refusal. */
+  navigate(id: string): Allowed
+}
+
+/**
+ * Attaches the nav while mounted, with the `DataLayer`'s session, and its router when its options have none: a manifest
+ * shared with server code needs no `useRoutedNav`.
+ */
+declare function useNav<Route>(nav: Nav<Route>): NavState
+
+type UseDocumentTitleOptions = {
+  /** Default true. */
+  enabled?: boolean
+}
+
+/** Sets `document.title` to the page's title in the `DataLayer`'s language. */
+declare function useDocumentTitle<Route>(nav: Nav<Route>, pathname: string, { enabled }?: UseDocumentTitleOptions): void
+
+/** For a `defineNav` without a `router`, as one shared with server code: binds it to the `DataLayer`'s router. */
+declare function useRoutedNav<Route>(nav: Nav<Route>): Nav<Route>
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-url-state -->
+
+```ts
+type UseUrlStateOptions<Values = Record<string, unknown>> = UrlStateOptions<Values> & {
+  /** Adds a history entry per change, so Back undoes it. Default false: a change replaces the entry. */
+  push?: boolean
+}
+
+type UrlStateHookOptions = {
+  /** Adds a history entry per change, so Back undoes it. Default false: a change replaces the entry. */
+  push?: boolean
+}
+
+type SetUrlState<Values> = (next: Partial<Values> | ((current: Values) => Partial<Values>)) => void
+
+/**
+ * Reads the `DataLayer`'s router, so a server render of the same search params matches. A set merges into the values
+ * and replaces the history entry unless `push`. Takes a `defineUrlState`, or the schema and its options.
+ */
+declare function useUrlState<Values extends object>(
+  state: UrlState<Values>,
+  options?: UrlStateHookOptions,
+): readonly [Values, SetUrlState<Values>]
+declare function useUrlState<Values extends object>(
+  schema: StandardSchema<unknown, Values>,
+  options?: UseUrlStateOptions<NoInfer<Values>>,
+): readonly [Values, SetUrlState<Values>]
+```
+
+<!-- /reference -->
+
+### 5.5 Multi-tenancy: `defineTenant`
+
+A tenant is the workspace, organization or account a person acts in. `defineTenant` declares where the active one lives, how services send it, the person's tenants, and how to switch and create them. The session's `tenant` is the first part of `sessionScope`, so every cached read, feed, history, thread, draft (`useDraft`), local saved view (`localViews`), live subscription and job run belongs to one tenant: a switch drops the other tenant's reads before anything paints, cancels its reads in flight, and drops a write or a live event that comes back from it.
+
+```ts
+import { claimTenants, defineTenant, restService, TenantLocation, TenantTransport } from "@eskais/app-sdk"
+
+export const tenants = defineTenant({
+  location: { kind: TenantLocation.path, prefix: "t" },
+  send: { transport: TenantTransport.header, name: "X-Tenant-Id" },
+  ...claimTenants((claims: Claims) => claims.tenants),
+  canSwitch: (tenant) => tenant.role !== undefined || { allowed: false, reason: "you have no role in it" },
+  field: "tenantId",
+})
+
+export const orders = defineResource({ key: "orders", service: restService("/api/orders", { tenant: tenants }) })
+```
+
+- `location` is one of `TenantLocation.path` (`/t/:tenant/…`), `TenantLocation.subdomain` (`acme.example.com`, with its `root`) or `TenantLocation.session` (a cookie, a header or the auth provider's active organization; the URL never names it).
+- `send` is one of `TenantTransport.header` (`X-Tenant-Id` by default), `TenantTransport.path` (a `{tenant}` placeholder in the service's base or paths) or `TenantTransport.query` (`?tenant=`). `restService` and `springService` take the model as `tenant` and fail as forbidden, before anything leaves, without an active tenant.
+- `list` reads the person's tenants, `switch` makes one active where the backend keeps it (required with `TenantLocation.session`), `create` makes one. `member` answers, on the server, whether the session belongs to a tenant; `list` decides it without one. `betterAuthTenants(authClient.organization)` and `claimTenants(read)` fill `list`, `switch`, `create` and `member` from better-auth's organization plugin or a JWT's claims.
+- `definePermissions`' `roles(claims, tenant)` and `grants(claims, tenant)` get the active tenant, and every rule's context carries `tenant`, so roles differ per tenant. `permissions.session({ user, claims, tenant })` builds the session.
+- `useTenant(tenants)` gives the tenants, the active one, `checkSwitch`, `switchTo`, `checkCreate` and `create`; `useTenantInvitations(tenants)` gives `InvitationPanel` the active tenant's invitations. `NavTenantSwitcher` (registry item `nav-tenant-switcher`) renders them, and agents switch through it.
+- On the server, `requestTenant(tenants, { params, request })` reads the request's tenant and `tenantSession(tenants, session, id)` returns the session in it, or `null` when the session doesn't belong to it. `navPage`, `resourcePage` and `resourceHandler` take `tenant`: another tenant's page is `notFound()`, its route a 404, redirects stay in the tenant, and with `field` a route filters reads by it, writes it into creates and refuses to move it. In the browser, `useNextRouter({ base, tenant: tenants })` keeps the path tenant's segment: the screens' paths are inside the tenant, links and navigations stay in it, and a switch changes only the segment. `tenants.safeNextPath(next, { active })` keeps a sign-in's `next` in a tenant the person belongs to.
+- `messages` loads a tenant's own words, overrides of catalog strings checked against the base messages' placeholders: see [7.10](#710-a-tenants-own-words-tenantmessages). Saved views are shared inside a tenant with `defineViewSharing` ([10.2](#102-shared-views-defineviewsharing-and-restviews)).
+
+<!-- reference . tenant -->
+
+```ts
+type BetterAuthOrganization = {
+  id: string
+  name: string
+  slug?: string | null
+  logo?: string | null
+  [key: string]: unknown
+}
+
+/** The organization plugin's client (`authClient.organization`), as far as tenants use it. */
+type BetterAuthOrganizationClientLike = {
+  list(input?: {
+    fetchOptions?: {
+      signal?: AbortSignal
+    }
+  }): Promise<BetterAuthResult<readonly BetterAuthOrganization[]>>
+  setActive(input: { organizationId: string | null }): Promise<BetterAuthResult<unknown>>
+  create?(input: { name: string; slug: string }): Promise<BetterAuthResult<BetterAuthOrganization>>
+}
+
+/**
+ * The organization plugin as a tenant model: its organizations are the user's tenants, `setActive` switches and
+ * `create` creates (with a slug from the name unless given). Spread it into `defineTenant` with the location, which
+ * for the plugin's active organization is `TenantLocation.session`.
+ */
+declare function betterAuthTenants(organization: BetterAuthOrganizationClientLike): {
+  list: TenantOptions["list"]
+  switch: NonNullable<TenantOptions["switch"]>
+  create?: TenantOptions["create"]
+}
+
+/**
+ * Tenants from the session's claims (`permissions.session({ claims })`, a JWT's payload): `list` and `member` read
+ * them, so a server checks membership without a request. Pair it with `definePermissions`' `roles(claims, tenant)`
+ * for the roles each tenant gives.
+ */
+declare function claimTenants<Claims, T extends TenantRecord = TenantRecord>(
+  read: (claims: Claims) => readonly T[] | undefined,
+): {
+  list: TenantOptions<T>["list"]
+  member: NonNullable<TenantOptions<T>["member"]>
+}
+
+/**
+ * Where the active tenant lives: `path`, a segment (`/t/acme/orders`); `subdomain`, the host's first label
+ * (`acme.example.com`); `session`, only the session (a cookie, a header, the auth provider's active organization),
+ * which the URL never names.
+ */
+declare const TenantLocation: {
+  readonly path: "path"
+  readonly subdomain: "subdomain"
+  readonly session: "in-session"
+}
+type TenantLocation = (typeof TenantLocation)[keyof typeof TenantLocation]
+
+/**
+ * How a service tells the backend which tenant a request is for: `header`, `X-Tenant-Id` by default; `path`, a
+ * `{tenant}` placeholder in the service's base or paths (`/api/t/{tenant}/orders`); `query`, a `tenant` parameter.
+ */
+declare const TenantTransport: {
+  readonly header: "header"
+  readonly path: "path"
+  readonly query: "query"
+}
+type TenantTransport = (typeof TenantTransport)[keyof typeof TenantTransport]
+
+/**
+ * Where a switch lands: `home`, the tenant's `home`, since the page shown may be a record the other tenant doesn't
+ * have; `samePage`, the same page in the other tenant without its query or hash, which name the other tenant's rows.
+ */
+declare const TenantLanding: {
+  readonly home: "home"
+  readonly samePage: "same-page"
+}
+type TenantLanding = (typeof TenantLanding)[keyof typeof TenantLanding]
+
+type TenantPlace =
+  | {
+      readonly kind: typeof TenantLocation.path
+      /** The segment before the tenant's: `t` by default, `""` for `/acme/orders`. */
+      readonly prefix?: string | undefined
+    }
+  | {
+      readonly kind: typeof TenantLocation.subdomain
+      /** The domain under which each tenant has its label: `example.com`. */
+      readonly root: string
+      /** Labels that are never a tenant. Default `www`. */
+      readonly reserved?: readonly string[] | undefined
+    }
+  | {
+      readonly kind: typeof TenantLocation.session
+      /** A cookie a server reads it from, when the session doesn't carry it. */
+      readonly cookie?: string | undefined
+      /** A header a server reads it from, when the session doesn't carry it. */
+      readonly header?: string | undefined
+    }
+
+type TenantSend =
+  | {
+      readonly transport: typeof TenantTransport.header
+      readonly name?: string | undefined
+    }
+  | {
+      readonly transport: typeof TenantTransport.path
+      readonly placeholder?: string | undefined
+    }
+  | {
+      readonly transport: typeof TenantTransport.query
+      readonly name?: string | undefined
+    }
+
+/** One of the user's tenants. */
+type TenantRecord = {
+  readonly id: string
+  readonly name: string
+  /** The user's role in it, as the switcher shows it. */
+  readonly role?: string | undefined
+  /** An image for the switcher; the initials show without it. */
+  readonly logo?: string | undefined
+}
+
+type TenantInput = {
+  name: string
+  slug?: string | undefined
+}
+
+type TenantAnswer = boolean | Refusal | TextRefusal
+
+/** A pending invitation to the active tenant, as `InvitationPanel` lists it. */
+type TenantInvitation = {
+  id: string
+  role?: string
+  createdBy: string
+  expiresAt: string | number | Date
+  invitee?: string
+}
+
+type TenantInvitationLink = {
+  id: string
+  url: string
+  expiresAt: string | number | Date
+}
+
+type TenantInvitations<Values = undefined> = {
+  list(tenant: string, context: CallContext): Promise<readonly TenantInvitation[]>
+  create(
+    tenant: string,
+    request: {
+      role: string | undefined
+      values: Values
+    },
+    context: CallContext,
+  ): Promise<TenantInvitationLink>
+  revoke(tenant: string, id: string, context: CallContext): Promise<void>
+}
+
+type TenantOptions<T extends TenantRecord = TenantRecord, Values = undefined> = {
+  /** Names the tenant model's queries: `tenant` by default. */
+  id?: string | undefined
+  location: TenantPlace
+  /** Default the `X-Tenant-Id` header. */
+  send?: TenantSend | undefined
+  /** The tenants the session's user belongs to. */
+  list(context: CallContext): Promise<readonly T[]>
+  /**
+   * Makes `id` the active tenant where the backend keeps it (better-auth's `organization.setActive`). Required with
+   * `TenantLocation.session`; with a path or a subdomain the URL switches it, and this runs before the navigation.
+   */
+  switch?: ((id: string, context: CallContext) => Promise<void>) | undefined
+  /** Creates a tenant for the user; without it the app creates none. */
+  create?: ((input: TenantInput, context: CallContext) => Promise<T>) | undefined
+  /**
+   * Whether the session may act in tenant `id`, on the server, before anything reads it: a JWT's tenant claims, a
+   * membership table. Default: `list` holds it.
+   */
+  member?:
+    | ((
+        id: string,
+        context: {
+          session: Session | undefined
+          signal?: AbortSignal | undefined
+        },
+      ) => boolean | Promise<boolean>)
+    | undefined
+  /** Whether the session may switch to `tenant`; a refusal's reason reaches the agent. */
+  canSwitch?: ((tenant: T, session: Session | undefined) => TenantAnswer) | undefined
+  canCreate?: ((session: Session | undefined) => TenantAnswer) | undefined
+  /** The rows' tenant field: `resourceHandler` filters reads by it, writes it into creates and refuses to move it. */
+  field?: string | undefined
+  /** Default `TenantLanding.home`. */
+  landing?: TenantLanding | undefined
+  /** The path inside a tenant that a switch lands on: `/` by default. */
+  home?: string | undefined
+  /** The active tenant's invitations, for `useTenantInvitations` and `InvitationPanel`. */
+  invitations?: TenantInvitations<Values> | undefined
+  /**
+   * A tenant's overrides of catalog strings in a locale (`(tenant, locale) => db.messages(tenant, locale)`), or a
+   * `tenantMessages(…)` with its own options. Merged over the app's catalog, cached per tenant and locale, and checked
+   * against each base message's placeholders.
+   */
+  messages?: TenantMessagesLoader | TenantMessages | undefined
+}
+
+type TenantRequest = {
+  url: string
+  headers: Headers
+}
+
+type Tenant<T extends TenantRecord = TenantRecord, Values = undefined> = {
+  readonly id: string
+  readonly options: TenantOptions<T, Values>
+  readonly location: TenantPlace
+  readonly send: TenantSend
+  /** The tenant a URL names: its path segment or its subdomain; `undefined` with `TenantLocation.session`. */
+  fromUrl(url: string | URL): string | undefined
+  /** The tenant a request is for: from its URL, or the location's cookie or header. */
+  fromRequest(request: TenantRequest): string | undefined
+  /** `path` without its tenant segment; unchanged unless the location is a path. */
+  within(path: string): string
+  /**
+   * `path`, a path inside a tenant, in tenant `id`: `/t/id/path` for a path location, an absolute URL on `id`'s subdomain
+   * (with `from`'s protocol and port) for a subdomain one, `path` itself otherwise.
+   */
+  href(path: string, id: string, from?: string | URL): string
+  /** Where a switch from `current` (a path, with its query and hash) to `id` lands. */
+  landing(current: string, id: string, from?: string | URL): string
+  /**
+   * `safeNextPath`, and a path that names a tenant other than `active` that `allowed` doesn't accept lands on
+   * `active`'s home: a sign-in link can't drop someone into another tenant's page.
+   */
+  safeNextPath(
+    raw: unknown,
+    options: {
+      active: string | undefined
+      allowed?: (id: string) => boolean
+      fallback?: string
+    },
+  ): string
+  /** Whether the session may act in tenant `id`: `member`, else `list` holds it. */
+  isMember(
+    id: string,
+    context: {
+      session: Session | undefined
+      signal?: AbortSignal | undefined
+    },
+  ): Promise<boolean>
+  /** Refuses an unknown tenant or one `canSwitch` refuses; the active one is allowed. */
+  checkSwitch(
+    id: unknown,
+    context: {
+      session: Session | undefined
+      tenants: readonly T[] | undefined
+      locale?: Locale | undefined
+    },
+  ): Allowed
+  checkCreate(context: { session: Session | undefined; locale?: Locale | undefined }): Allowed
+  /** The overrides of `options.messages`; `undefined` without them. */
+  readonly messages: TenantMessages | undefined
+  /** `base` with tenant `id`'s overrides; `base` itself without `options.messages`. */
+  locale(id: string, base: Locale): Promise<TenantLocale | Locale>
+}
+
+/** A tenant id that can stand in a URL segment or a host label. */
+declare function isTenantId(value: unknown): value is string
+
+/**
+ * A tenant model: where the active tenant lives (a path segment, a subdomain or the session alone), how services
+ * send it, the user's tenants, and how to switch and create them. The session's `tenant` scopes every cached read,
+ * draft, saved view and job, so a switch never shows another tenant's rows.
+ */
+declare function defineTenant<T extends TenantRecord = TenantRecord, Values = undefined>(
+  options: TenantOptions<T, Values>,
+): Tenant<T, Values>
+
+/** A view of `session` in tenant `id`, so its cache scope and what its services send follow the URL's tenant. */
+declare function withTenant<S extends Session>(session: S, id: string | undefined): S
+
+/** A view of `session` that keeps its current tenant when a live session (a store's getters) switches. */
+declare function pinTenant<S extends Session>(session: S): S
+
+/** `key` in the session's tenant, for a store that outlives a switch: `draft@acme`. */
+declare function tenantKey(key: string, session: Parameters<typeof tenantOf>[0]): string
+
+type AnyTenant = Tenant<any, any>
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-tenant -->
+
+```ts
+/** The tenants a user belongs to stay cached across a switch: they're the person's, not the tenant's. */
+declare function tenantsKey(
+  tenant: {
+    id: string
+  },
+  user: string | null,
+): readonly unknown[]
+
+type TenantState<T extends TenantRecord> = {
+  /** The session's active tenant. */
+  activeId: string | undefined
+  active: T | undefined
+  /** `undefined` until the list loads. */
+  tenants: readonly T[] | undefined
+  isLoading: boolean
+  error: ServiceError | undefined
+  refetch: () => void
+  /** Refuses an unknown tenant, one `canSwitch` refuses, or any while the list loads; the active one is allowed. */
+  checkSwitch: (id: unknown) => Allowed
+  /**
+   * Stops every read in flight, runs the tenant's `switch` and lands on the tenant's page: the `DataLayer` drops the
+   * other tenant's reads before anything shows. Resolves to the refusal when `checkSwitch` refuses.
+   */
+  switchTo: (id: string) => Promise<Allowed>
+  checkCreate: () => Allowed
+  /** Rejects when `checkCreate` refuses; `{ switch: true }` switches to the new tenant. */
+  create: (
+    input: TenantInput,
+    options?: {
+      switch?: boolean
+    },
+  ) => Promise<T>
+}
+
+/**
+ * The user's tenants (cached per user, across switches), the active one, and switching and creating them, with the
+ * checks agents and controls read.
+ */
+declare function useTenant<T extends TenantRecord, Values>(tenant: Tenant<T, Values>): TenantState<T>
+
+/** A read's state, as `DataState` and `InvitationPanel` take it. */
+declare const ReadStatus: {
+  readonly pending: "pending"
+  readonly error: "error"
+  readonly success: "success"
+}
+type ReadStatus = (typeof ReadStatus)[keyof typeof ReadStatus]
+
+type TenantInvitationsState<Values> = {
+  invitations: readonly TenantInvitation[]
+  /** For `InvitationPanel`'s `status`. */
+  status: ReadStatus
+  error: unknown
+  onRetry: () => void
+  onCreate: (request: { role: string | undefined; values: Values }) => Promise<TenantInvitationLink>
+  onRevoke: (id: string) => Promise<void>
+}
+
+/**
+ * The active tenant's invitations from the tenant's `invitations`, keyed by the session's scope, as `InvitationPanel`
+ * takes them: `<InvitationPanel {...useTenantInvitations(tenant)} aria-label="Invitations" text={…} />`.
+ */
+declare function useTenantInvitations<T extends TenantRecord, Values>(
+  tenant: Tenant<T, Values>,
+): TenantInvitationsState<Values>
+```
+
+<!-- /reference -->
+
+### 5.6 An agent acting for a person: `session.actAs`
+
+An agent that works for a signed-in person gets their session, narrowed: `session.actAs(agent, { permissions })` returns a session whose `can` asks the person's first and then the agent's grant, so the agent never does more than the person may.
+
+```ts
+import { AgentAccess } from "@eskais/app-sdk"
+
+const assistant = session.actAs({ id: "assistant", name: "Assistant" }, { permissions: AgentAccess.readOnly })
+assistant.can("orders.refund") // { allowed: false, reason: "Assistant acts for you read-only" }
+
+const refunds = session.actAs({ id: "assistant", name: "Assistant" }, { permissions: [refund.id] })
+refunds.can("orders.remove") // { allowed: false, reason: "Assistant wasn't granted orders.remove for you" }
+```
+
+- `permissions` is `AgentAccess.readOnly` (the read uses: `list`, `get`, `history`, `export`), a list of the uses it may (`[refund.id, ResourceAction.update]`), or both (`{ readOnly: true, allow: [refund.id] }`). Without it the agent has the person's permissions.
+- A refusal names the agent and says the grant is why, in the request's or the layer's language (`governance.readOnlyAgent`, `governance.notGranted` in the catalogs). The person's own refusal comes first and keeps its reason.
+- `actors` lists the chain, the agent first and then the person (`actorsOf(session)` builds it for any session); `actAs` on an agent's session narrows it again and adds the next agent. Approvals and the audit log read the chain, and `actsAsAgent(session)` tells an agent's session apart.
+- An action with `requires: false` still asks the grant. `definePermissions`' sessions, `createSession`, `fromCasl` and `tenants.viewIn(session, id)` all have `actAs`.
+- In React, the `DataLayer`'s `agent={{ id, name, permissions }}` is the agent that drives the page, and `useAgentSession()` is the person's session as that agent: `ResourceActionAgent` runs and previews with it.
+
+## 6. Routers and navigation
+
+### 6.1 Routers
+
+A `RouterAdapter` is what views, the navigation, drafts and URL state follow: `location()`, `navigate(to, { replace })`, `href(to)` and `subscribe`. The `DataLayer` takes one as `router`, and every definition that needs one reads it there.
+
+| Router                    | For                                                                                          |
+| ------------------------- | -------------------------------------------------------------------------------------------- |
+| `historyRouter({ base })` | the browser's history, with real paths                                                       |
+| `hashRouter()`            | `#/customers` paths, for a static host                                                       |
+| `memoryRouter(initial)`   | tests, server renders and embedded screens; `MemoryRouter` also lists the entries it visited |
+| `tanstackRouter(router)`  | an app on TanStack Router (code or file routes)                                              |
+| `useNextRouter({ base })` | the Next.js App Router, from `@eskais/app-sdk/next` ([Next.js](#16-nextjs))                  |
+
+### 6.2 `defineNav`
+
+The navigation manifest: groups of items (`navItem(resource)` for a resource, or `{ id, label, to, can }`), with their badges (`count(...)`), shortcuts and the session that may see them. `NavShell`, `NavCommand` and `NavBreadcrumb` draw it ([Navigation blocks](#172-navigation-blocks)).
+
+```ts
+import { defineNav, navItem } from "@eskais/app-sdk"
+
+export const nav = defineNav({
+  items: [
+    { group: "operations", label: "Operations", items: [navItem(customers, { shortcut: "g c" })] },
+    {
+      group: "system",
+      label: "System",
+      items: [{ id: "settings", label: "Settings", to: "/settings", can: "settings.read" }],
+    },
+  ],
+})
+```
+
+- `visibleGroups()` and `visibleItems()` keep what the session may see; `check(item)`, `checkPath(pathname)` and `checkNavigate(id)` say why one is refused.
+- `navigate(id)` goes to the page when `checkNavigate` allows it and returns `true`; otherwise it stays and returns the refusal. `pin` and `unpin` return `Allowed` the same way.
+- An item's `shortLabel` is a shorter name for the bottom bar and its More ("Orders" for "Purchase orders"); the sidebar, breadcrumb and palette show `label`, and the palette also matches `shortLabel`.
+- `current()`, `trail()` and `documentTitle()` follow the router's path; favourites, recents and folded groups persist in the nav's preference store.
+- Agents use the manifest through the blocks: `navigate`, `pin` and `unpin` by item id and the `pages` list on `NavShell`'s "Pages" group, and `search` and `run` on the palette (17.2), each refused with the reason `checkPath` gives a person.
+- `shortcuts()` is the `defineShortcuts` of the items' shortcuts: `check(id)` and `run(id)` return `Allowed`, and `appShortcuts` reports collisions in development.
+- `defineUrlState(schema)` reads and writes typed values in the search params; `useUrlState(schema)` does it on the `DataLayer`'s router.
+
+<!-- reference . navigation -->
+
+```ts
+/** No key press from the palette or an agent. */
+type ShortcutContext = {
+  readonly router: RouterAdapter | undefined
+  readonly event: KeyboardEvent | undefined
+  readonly session?: Session | undefined
+}
+
+type ShortcutDef = {
+  /** Stable: conflicts and runs by id use it. */
+  id: string
+  /** `"n"`, `"mod+k"`, `"shift+?"` or a sequence `"g o"`; `mod` is ⌘ on Apple's platforms, Ctrl elsewhere. */
+  keys: string
+  run: (context: ShortcutContext) => void
+  /** Checked on each press, with the session the manifest was attached or asked with. */
+  can?: (session: Session | undefined) => boolean | Refusal | TextRefusal
+  label: Text
+  group?: Text
+  /** Default true. */
+  palette?: boolean
+}
+
+type Shortcuts = {
+  readonly entries: readonly ShortcutDef[]
+  find(id: string): ShortcutDef | undefined
+  /** The entry's `can`, asked with `context.session`. */
+  check(id: string, context?: CheckContext): Allowed
+  run(id: string, context?: Partial<ShortcutContext>): Allowed
+  conflicts(): ShortcutConflict[]
+  /** `more` comes after this manifest's entries. */
+  with(more: Shortcuts | readonly ShortcutDef[]): Shortcuts
+  /** Listens on `target`, the document by default; `NavShell` and `NavCommand` already do. Returns the cleanup. */
+  attach(options?: { target?: EventTarget; router?: RouterAdapter; session?: Session | undefined }): () => void
+}
+
+/** Throws on two entries with one id; keys that collide are reported in the console in development. */
+declare function defineShortcuts(entries: readonly ShortcutDef[]): Shortcuts
+
+/** In ms. */
+declare const sequenceTimeout = 1200
+
+declare function isApplePlatform(): boolean
+
+declare function isTypingTarget(target: EventTarget | null): boolean
+
+declare function hasCommandModifier(step: string): boolean
+
+/**
+ * `mod` is ⌘ on Apple's platforms and Ctrl elsewhere, letters ignore case, and a symbol or digit matches with
+ * whichever Shift or ⌥ the layout needs to type it.
+ */
+declare function matchesStep(step: string, event: KeyboardEvent, apple?: boolean): boolean
+
+type KeyBinding = {
+  keys: string
+  run: (event: KeyboardEvent) => void
+}
+
+/**
+ * A sequence's keys must come within `sequenceTimeout`. Plain keys never fire while someone types in a field or
+ * composes with an IME. Returns whether it ran one, and then prevents the browser's default.
+ */
+declare function keyHandler(
+  bindings: () => readonly KeyBinding[],
+  options?: {
+    now?: () => number
+  },
+): (event: KeyboardEvent) => boolean
+
+type NavCount = {
+  readonly resource: AnyResource
+  readonly filter: Record<string, unknown>
+  readonly tone?: ToneName
+  /** In ms; off by default. */
+  readonly refresh?: number
+}
+
+type NavBadge =
+  | NavCount
+  | {
+      count: () => Promise<number>
+      refresh?: number
+      tone?: ToneName
+    }
+  | string
+  | number
+
+type NavItem = {
+  id: string
+  label: Text
+  /** A shorter name for the bottom bar and its More, like "Orders" for "Purchase orders"; the palette matches it. */
+  shortLabel?: Text
+  to: string
+  icon?: unknown
+  /** `NavMatch.prefix` by default. */
+  match?: NavMatch | ((pathname: string) => boolean)
+  children?: readonly NavItem[]
+  badge?: NavBadge
+  /** Without permission the item doesn't show; a string asks the session's `can`, a function gets the session. */
+  can?: ResourceAction | string | ((session: Session | undefined) => boolean | Refusal | TextRefusal)
+  shortcut?: string
+  keywords?: readonly string[]
+  mobile?:
+    | boolean
+    | {
+        order: number
+      }
+  placements?: readonly string[]
+  resource?: AnyResource
+}
+
+/** Whether a `collapsible` group is folded is kept in `preferences`; it opens when the current page is in it. */
+type NavGroup = {
+  group: string
+  label?: Text
+  collapsible?: boolean
+  items: readonly NavItem[]
+}
+
+type TrailEntry = {
+  id: string
+  label: Text
+  to: string
+  item?: NavItem
+  record?: {
+    resource: AnyResource
+    id: string
+  }
+  screen?: typeof ResourceScreen.create | typeof ResourceScreen.edit
+}
+
+type NavRouteBuilder<Route> = (nav: Nav<Route>) => Route[]
+
+type NavOptions<Route = unknown> = {
+  /**
+   * For a nav used outside React. Leave it out in a definition shared with server code: `nav.attach({ router })` binds
+   * one while attached, and `useNav` attaches the `DataLayer`'s.
+   */
+  router?: RouterAdapter
+  items: readonly (NavGroup | NavItem)[]
+  preferences?: PreferencesStore
+  title?: (trail: readonly TrailEntry[], locale: Locale | undefined) => string
+  routes?: NavRouteBuilder<Route>
+  /** Default 5. */
+  recents?: number
+  /** `nav.shortcuts()` puts the pages' own before them. */
+  shortcuts?: Shortcuts | readonly ShortcutDef[]
+}
+
+type NavSnapshot = {
+  favorites: readonly string[]
+  recents: readonly string[]
+  collapsed: readonly string[]
+}
+
+type Nav<Route = unknown> = {
+  /** The attached router, else the options' one, else a memory router. */
+  readonly router: RouterAdapter
+  /** The attached session. */
+  readonly session: Session | undefined
+  readonly options: NavOptions<Route>
+  groups(): readonly NavGroup[]
+  /** The groups with the items the session may open; the nav's session by default. */
+  visibleGroups(context?: CheckContext): readonly NavGroup[]
+  items(): readonly NavItem[]
+  /** The items the session may open; the nav's session by default. */
+  visibleItems(context?: CheckContext): readonly NavItem[]
+  find(id: string): NavItem | undefined
+  /** The item's `can`; the nav's session by default. */
+  check(item: NavItem, context?: CheckContext): Allowed
+  /** A resource's screen asks for its use, any other page its item's `can`. The nav's session by default. */
+  checkPath(pathname?: string, context?: CheckContext): Allowed
+  /** Whether the session may open the page; the nav's session by default. */
+  checkNavigate(id: string, context?: CheckContext): Allowed
+  /** Goes to the page when `checkNavigate` allows it; otherwise stays and returns the refusal. */
+  navigate(
+    id: string,
+    options?: {
+      replace?: boolean
+    },
+  ): Allowed
+  current(pathname?: string): NavItem | undefined
+  trail(pathname?: string): readonly TrailEntry[]
+  documentTitle(pathname?: string, locale?: Locale): string | undefined
+  /** The items' resources, after the resources with a `scope` under them, whose nested paths come first. */
+  resources(): readonly AnyResource[]
+  routes(): Route[]
+  getSnapshot(): NavSnapshot
+  subscribe(listener: () => void): () => void
+  isFavorite(id: string): boolean
+  pin(id: string): Allowed
+  unpin(id: string): Allowed
+  isCollapsed(group: string): boolean
+  /** Refuses a group that doesn't exist or isn't `collapsible`. */
+  setCollapsed(group: string, collapsed: boolean): Allowed
+  groupOf(id: string): NavGroup | undefined
+  /**
+   * Loads the favorites, recents and folded groups, and records each page `router` shows. While attached, the nav's
+   * `router` and `session` are the context's. Returns the detach.
+   */
+  attach(context?: AttachContext): () => void
+  /**
+   * Each page the session may open with a `shortcut` (grouped as the catalog's `goTo`, kept out of the palette), then
+   * the manifest's own, run under this nav's router.
+   */
+  shortcuts(): Shortcuts
+}
+
+declare function screenUse(screen: ResourceScreen): ResourceAction
+
+declare function navItem(resource: AnyResource, overrides?: Partial<NavItem>): NavItem
+
+declare function count(
+  resource: AnyResource,
+  filter?: Record<string, unknown>,
+  options?: {
+    tone?: ToneName
+    refresh?: number
+  },
+): NavCount
+
+declare function isNavCount(badge: unknown): badge is NavCount
+
+declare function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Route>
+
+type RouterLocation = {
+  pathname: string
+  search: string
+  hash: string
+}
+
+type NavigateOptions = {
+  replace?: boolean | undefined
+}
+
+interface RouterAdapter {
+  kind: RouterKind
+  /** The same object until it changes. */
+  location(): RouterLocation
+  subscribe(listener: () => void): () => void
+  /** `to` may carry a query: `/customers/7?tab=orders`. */
+  navigate(to: string, options?: NavigateOptions): void
+  href(to: string): string
+  /** Asks before leaving while `when()` holds; `ask` resolves to true to leave. */
+  block?(when: () => boolean, ask: () => Promise<boolean>): () => void
+  /**
+   * Set by a router that keeps a path tenant's segment itself (`useNextRouter({ tenant })`), whose paths are inside
+   * the tenant: goes where a switch to tenant `id` lands, the tenant's `landing`. `useTenant` switches through it.
+   */
+  switchTenant?: ((id: string) => void) | undefined
+}
+
+declare function splitPath(path: string): RouterLocation
+
+declare function joinPath(location: { pathname: string; search: string }): string
+
+type HashRouterOptions = {
+  /** Default `"#"`. */
+  prefix?: string
+  window?: BrowserWindow
+}
+
+/** The server never sees the route, so there's no server rendering, and it clashes with OAuth's implicit flow. */
+declare function hashRouter(options?: HashRouterOptions): RouterAdapter
+
+type HistoryRouterOptions = {
+  base?: string
+  window?: BrowserWindow
+}
+
+/** The server must answer every path with `index.html`, or a reload of `/customers/7` is a 404. */
+declare function historyRouter(options?: HistoryRouterOptions): RouterAdapter
+
+type MemoryRouter = RouterAdapter & {
+  readonly entries: readonly string[]
+}
+
+declare function memoryRouter(initial?: string): MemoryRouter
+
+type TanstackRouterLike = {
+  history: {
+    location: {
+      pathname: string
+      search: string
+      hash: string
+    }
+    subscribe(listener: () => void): () => void
+    push(path: string): void
+    replace(path: string): void
+    createHref(path: string): string
+    block?(blocker: {
+      blockerFn: () => boolean | Promise<boolean>
+      enableBeforeUnload?: boolean | (() => boolean)
+    }): () => void
+  }
+  navigate?(options: { href: string; replace?: boolean }): Promise<void> | void
+}
+
+/** A function gives a router created after the navigation manifest. */
+declare function tanstackRouter(router: TanstackRouterLike | (() => TanstackRouterLike)): RouterAdapter
+
+type ShortcutEntry = {
+  keys: string
+  id: string
+  label?: string | undefined
+  /** Without one it runs everywhere. */
+  scope?: string | undefined
+}
+
+type ShortcutConflict = {
+  keys: string
+  scope: string | undefined
+  /** In registration order. */
+  ids: readonly string[]
+}
+
+/** Lower case, modifiers in a fixed order, `cmd` as `meta`, steps one space apart. */
+declare function normalizeShortcut(keys: string): string
+
+/**
+ * The same keys, or a key that starts another's sequence (`g` against `g c`), in the same scope or with one of them
+ * global. One owner registering twice is no conflict.
+ */
+declare function shortcutConflicts(entries: readonly ShortcutEntry[]): ShortcutConflict[]
+
+type ShortcutRegistry = {
+  add(entry: ShortcutEntry): () => void
+  entries(): readonly ShortcutEntry[]
+  conflicts(): ShortcutConflict[]
+}
+
+declare function createShortcutRegistry(options?: {
+  onConflict?: (conflict: ShortcutConflict) => void
+}): ShortcutRegistry
+
+/** Silent in production builds. */
+declare function warnInDevelopment(message: string): void
+
+/** Silent in production builds. */
+declare function warnShortcutConflict(conflict: ShortcutConflict): void
+
+/** `NavShell`, `NavCommand` and the resource blocks register here. */
+declare const appShortcuts: ShortcutRegistry
+
+type SearchInput = string | URLSearchParams | Readonly<Record<string, string | readonly string[] | undefined>>
+
+type UrlStateOptions<Values = Record<string, unknown>> = {
+  /** Prefixes every param: `orders.status`. */
+  key?: string
+  /** Zod 4 by default. */
+  introspect?: Introspect
+  /**
+   * By field: its name in the URL and how its value reads and writes (`flagParam()` for `past=1`). The schema still
+   * validates what `decode` gives and sets the defaults; `omitDefault: false` keeps a default in the URL.
+   */
+  params?: ParamCodecs<Values>
+}
+
+type UrlState<Values> = {
+  readonly schema: StandardSchema<unknown, Values>
+  /** What `defineUrlState` was given beside the schema. */
+  readonly options: UrlStateOptions<Values>
+  /** A param the schema rejects takes its default. */
+  parse(search: SearchInput): Values
+  /** Keeps `search`'s other params and leaves defaults out. `""` or `?…`. */
+  write(values: Values, search?: string): string
+  defaults(): Values
+}
+
+/** Every field of the schema must be optional or have a default. */
+declare function defineUrlState<Values extends object>(
+  schema: StandardSchema<unknown, Values>,
+  options?: UrlStateOptions<NoInfer<Values>>,
+): UrlState<Values>
+```
+
+<!-- /reference -->
+
+### 6.3 Commands and search: `defineCommand` and `defineSearch`
+
+A palette offers more than pages: commands of the app's own and the records a search finds. `defineCommand` and `defineSearch` describe them; the one palette, `NavShell`'s or a `NavCommand` of your own (17.2), shows them with the pages and global actions.
+
+```ts
+import { defineCommand, defineSearch, msg } from "@eskais/app-sdk"
+
+export const clearCache = defineCommand({
+  id: "cache.clear",
+  label: msg("commands.clearCache"),
+  group: msg("commands.groups.maintenance"),
+  shortcut: "mod+shift+x",
+  can: (session) => session?.can("cache.clear") ?? false,
+  confirm: {
+    title: msg("commands.clearCache.title"),
+    description: msg("commands.clearCache.description"),
+    tone: "destructive",
+  },
+  run: ({ signal }) => api.post("/api/cache/clear", {}, { signal }),
+})
+
+export const search = defineSearch({
+  resources: [{ resource: customers, fields: ["name", "email"], weight: 1.2 }, orders],
+  limit: 20,
+})
+```
+
+- `label`, `group` and a `confirm`'s texts are `Text`: a `msg(…)` from the catalogs or a plain string. `can(session)` answers `true`, `false` or a refusal with its reason; `check({ session })` asks it. The palette shows a refused command turned off with its reason, and `execute` rejects with an `AppActionRefusedError` that says why. `visible(session)` is whether the command is offered at all: where it's false the palette doesn't list it.
+- `confirm: true` asks before running, with the label as the title; `confirm: { tone: "destructive", … }` asks in the destructive tone. Either way an agent needs a person's say-so.
+- `defineSearch` asks each resource's own search (`list` with `search` and a small page, `perResource`, 5 by default) under the session, so the service scopes it to the tenant, and leaves out a resource or a row the session can't `get`. A resource that fails is in `failed` while the others answer; an aborted signal rejects the whole search.
+- A hit scores 1 when a field equals the text, 0.8 when it starts with it, 0.6 when a word does, 0.4 when it holds it and 0.2 when only the server matched, times the source's `weight`; `rank(hit, text)` replaces the score. Groups follow their best hit, and `limit` caps the hits across them.
+- `useSearch(search, text)` waits `debounce` (200 ms) after the last key, cancels the request a newer text replaces, keeps the previous results while the next load and clears them below `minLength` (2) characters. It reads through the `DataLayer`'s query cache, keyed by the session and the language.
+
+<!-- reference . palette -->
+
+```ts
+type CommandContext = {
+  readonly session: Session | undefined
+  readonly router: RouterAdapter | undefined
+  readonly signal: AbortSignal
+}
+
+/** As an action's `confirm`. */
+type CommandConfirm = {
+  /** The command's label by default, as the button's. */
+  title?: Text
+  description?: Text
+  /** `destructive`: an agent's run waits for a person's approval (`data-agent-confirm`). */
+  tone?: ToneName
+  confirmLabel?: Text
+  cancelLabel?: Text
+}
+
+type CommandOptions = {
+  /** Stable: the palette's value, the agents' `run` id and the shortcut's id. */
+  id: string
+  /** `msg("commands.archiveDone")`. */
+  label: Text
+  /** The palette's group; the catalog's `palette.commands` by default. */
+  group?: Text
+  keywords?: readonly string[]
+  icon?: unknown
+  /** `"mod+shift+a"`: runs it while the palette is mounted, never while typing in a field. */
+  shortcut?: string
+  /** A refused command shows off, with the reason. */
+  can?: (session: Session | undefined) => boolean | Refusal | TextRefusal
+  /** Where it's false the palette doesn't list it, and an agent's `run` is refused. */
+  visible?: (session: Session | undefined) => boolean
+  /** A person confirms first; `true` asks with the label. */
+  confirm?: boolean | CommandConfirm
+  run: (context: CommandContext) => unknown
+}
+
+/** `router` is the one `run` navigates with; `notAllowed` words a rule's bare `false`. */
+type CommandRunOptions = RunOptions & {
+  router?: RouterAdapter | undefined
+  notAllowed?: string | undefined
+}
+
+type Command = {
+  readonly id: string
+  readonly options: CommandOptions
+  readonly label: string
+  readonly group: string
+  /** `undefined` for a command that runs at once. */
+  readonly confirm: ActionConfirm | undefined
+  readonly destructive: boolean
+  /** `undefined` for the definition itself, which speaks the app's language. */
+  readonly locale: Locale | undefined
+  in(locale: Locale | undefined): Command
+  check(context?: CheckContext): Allowed
+  visibleFor(context?: CheckContext): boolean
+  /** Runs its check first: rejects with an `AppActionRefusedError` when `can` refuses. Asks no one: the palette does. */
+  execute(options?: CommandRunOptions): Promise<unknown>
+}
+
+/** An app-wide command for the palette and its shortcut, with a rule and a confirmation like an action's. */
+declare function defineCommand(options: CommandOptions): Command
+
+declare function isCommand(value: unknown): value is Command
+
+/** What an entry runs. */
+declare const PaletteEntryKind: {
+  readonly page: "page"
+  readonly action: "action"
+  readonly command: "command"
+  readonly shortcut: "shortcut"
+  readonly record: "record"
+}
+type PaletteEntryKind = (typeof PaletteEntryKind)[keyof typeof PaletteEntryKind]
+
+/** An entry's value in the list, from what it runs and its id: `paletteValue(PaletteEntryKind.page, "orders")`. */
+declare const paletteValue: (kind: PaletteEntryKind, id: string) => string
+
+/** One thing the palette offers, as an agent reads it. */
+type PaletteEntry = {
+  readonly value: string
+  readonly kind: PaletteEntryKind
+  readonly label: string
+  readonly group: string
+  /** Why it can't run now; it shows off with this reason. */
+  readonly reason?: string
+  /** A person approves it before it runs for an agent. */
+  readonly confirm?: boolean
+}
+
+type PaletteTarget =
+  | {
+      readonly kind: typeof PaletteEntryKind.page
+      readonly item: NavItem
+    }
+  | {
+      readonly kind: typeof PaletteEntryKind.action
+      readonly action: AnyAction
+    }
+  | {
+      readonly kind: typeof PaletteEntryKind.command
+      readonly command: Command
+    }
+  | {
+      readonly kind: typeof PaletteEntryKind.shortcut
+      readonly shortcut: ShortcutDef
+    }
+  | {
+      readonly kind: typeof PaletteEntryKind.record
+      readonly hit: SearchHit
+    }
+
+/** What the palette reads of a `defineNav`. */
+type PaletteNav = {
+  visibleItems(context?: CheckContext): readonly NavItem[]
+  checkNavigate(id: string, context?: CheckContext): Allowed
+  shortcuts(): Shortcuts
+}
+
+type PaletteOptions = {
+  nav: PaletteNav
+  /** Global actions: `defineAction` with no target. */
+  actions?: readonly AnyAction[] | undefined
+  commands?: readonly Command[] | undefined
+  search?: Search | undefined
+  /** The records found, by `SearchHit.key`, for a palette made again over the same ones. Its own by default. */
+  records?: Map<string, SearchHit> | undefined
+}
+
+/** The session asking and the language the entries are worded in (the app's by default). */
+type PaletteContext = CheckContext & {
+  locale?: Locale | undefined
+}
+
+type PaletteSearchOptions = RunOptions & PaletteContext
+
+type Palette = {
+  readonly options: PaletteOptions
+  /** Its pages, actions, commands and shortcuts whose label matches `text`; all of them without one. */
+  entries(text?: string, context?: PaletteContext): readonly PaletteEntry[]
+  /** `entries`, then the records the search finds, which `find` and `check` know from then on. */
+  search(text: string, options?: PaletteSearchOptions): Promise<readonly PaletteEntry[]>
+  /** The records someone else's search found, so their values run too. */
+  remember(results: SearchResults | undefined): void
+  /** What `value` runs; `undefined` for a value the session isn't offered. */
+  find(value: string, context?: PaletteContext): PaletteTarget | undefined
+  check(value: string, context?: PaletteContext): Allowed
+}
+
+/** What ⌘K offers over the manifest: its pages, the global actions, the commands, the shortcuts and found records. */
+declare function createPalette(options: PaletteOptions): Palette
+
+type SearchSource = {
+  resource: AnyResource
+  /** The fields a hit is ranked by, best first. Default the resource's title field. */
+  fields?: readonly string[] | undefined
+  /** Multiplies its hits' scores. Default 1. */
+  weight?: number | undefined
+  /** Hits read from it. Default the search's `perResource`. */
+  limit?: number | undefined
+}
+
+type SearchHit = {
+  /** `<resource key>:<id>`: unique across the results. */
+  key: string
+  resource: string
+  id: string
+  title: string
+  description: string | undefined
+  /** The record's own page. */
+  path: string
+  /** Higher ranks first: 1 for a field equal to the text, down to 0.2 for a match the server found elsewhere. */
+  score: number
+  row: unknown
+}
+
+type SearchGroup = {
+  resource: string
+  label: string
+  hits: readonly SearchHit[]
+}
+
+type SearchResults = {
+  text: string
+  /** Best group first, each with its best hit first. */
+  groups: readonly SearchGroup[]
+  /** Every hit, best first. */
+  hits: readonly SearchHit[]
+  /** The resources whose search failed; the others still answer. */
+  failed: readonly {
+    resource: string
+    error: unknown
+  }[]
+}
+
+type SearchOptions = {
+  /** Default `search`. */
+  id?: string
+  resources: readonly (AnyResource | SearchSource)[]
+  /** Hits across every resource. Default 20. */
+  limit?: number
+  /** Default 5. */
+  perResource?: number
+  /** Shorter text searches nothing. Default 2. */
+  minLength?: number
+  /** How long typing pauses before a search, in ms. Default 200. */
+  debounce?: number
+  /** A hit's score from its default one. */
+  rank?: (hit: SearchHit, text: string) => number
+}
+
+type SearchQueryOptions = RunOptions & {
+  locale?: Locale | undefined
+}
+
+type Search = {
+  readonly id: string
+  readonly options: SearchOptions
+  readonly limit: number
+  readonly minLength: number
+  readonly debounce: number
+  /** The sources the session may list. */
+  sources(context?: CheckContext): readonly SearchSource[]
+  /**
+   * Each source's search (`q`) in parallel, as the session (its tenant included), cancelled with `signal`. Rows the
+   * session can't read are left out; a source that fails is listed in `failed`.
+   */
+  query(text: string, options?: SearchQueryOptions): Promise<SearchResults>
+}
+
+/** Global search over resources' own search endpoints, ranked and grouped by resource, for the palette. */
+declare function defineSearch(options: SearchOptions): Search
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-search -->
+
+```ts
+type UseSearchOptions = {
+  /** Default true. */
+  enabled?: boolean | undefined
+}
+
+type SearchState = {
+  /** The last answer, kept while the next one loads. */
+  results: SearchResults | undefined
+  /** Typing hasn't paused yet, or the search is reading; `results.text` is the text it answered. */
+  isFetching: boolean
+  error: ServiceError | undefined
+}
+
+/**
+ * Searches as the `DataLayer`'s session once typing pauses for the search's `debounce`. A newer text cancels the
+ * request before it; the answer is cached per session and tenant.
+ */
+declare function useSearch(search: Search, text: string, options?: UseSearchOptions): SearchState
+```
+
+<!-- /reference -->
+
+## 7. Languages and formatting
+
+The language is the app's. Define its languages once with `defineLocales` and give them to the `LocaleProvider` or the `DataLayer` (`locales={appLocales}`): every definition, method and block then speaks the current one, and you never pass a locale. On the server each request has its own ([7.7](#77-the-apps-language-definelocales-switching-and-the-request)).
+
+```ts
+// i18n/locales.ts: shared by the server and the browser
+import en from "@eskais/app-sdk/locales/en.json"
+import es from "@eskais/app-sdk/locales/es.json"
+import { defineLocale, defineLocales } from "@eskais/app-sdk"
+
+export const appLocales = defineLocales({
+  locales: [defineLocale("en", { base: en }), defineLocale("es", { base: es })],
+  default: "en",
+  persist: { cookie: "locale" },
+})
+```
+
+```ts
+errors.text(error) // in the current language
+cancelOrder.label // follows a switch
+cancelOrder.in(english).label // an override: one call in another language, an English log line
+```
+
+### 7.1 Catalogs and `defineLocale`
+
+`@eskais/app-sdk/locales/en.json`, `es.json`, `fr.json`, `de.json` and `pt.json` are ICU MessageFormat catalogs of every generic text: the `DataLabels`, the controls the blocks render (`controls.*`) and the schema issues (`issues.*`), with plurals and a `select` on the resource's gender. The French, German and Portuguese catalogs are beta: no native speaker has reviewed them yet, so their wording may change; their keys are stable. English and Spanish aren't beta.
+
+```json
+{
+  "create": "{gender, select, f {Nueva {one}} other {Nuevo {one}}}",
+  "importRows": "Importar {count} {count, plural, one {fila} other {filas}}"
+}
+```
+
+`defineLocale(code, { base, messages, timeZone })` merges a catalog of yours over a base, key by key, so a key a release adds never breaks the app.
+
+```tsx
+import es from "@eskais/app-sdk/locales/es.json"
+import { defineLocale } from "@eskais/app-sdk"
+import { DataLayer } from "@eskais/app-sdk/react"
+import mine from "./messages/es.json"
+
+export const locale = defineLocale("es", { base: es, messages: mine, timeZone: "Europe/Madrid" })
+
+<DataLayer locale={locale}>{children}</DataLayer>
+```
+
+- Every message is checked when the locale is made: an invalid one throws a `SyntaxError` that says where (`checkMessage`).
+- `defineLocale.strict(code, { resources, messages, base })` requires every key by type: each generic message, and each resource's name, fields and enum values.
+- A key no catalog has translates to the key itself; `lookup` returns `undefined` instead.
+- The formatter (`formatMessage`) does arguments, `number` (`integer`, `percent`), `date` and `time`, `plural` (with `offset:`), `selectordinal` and `select`, with ICU quoting.
+- `{one}` and `{other}` are a resource's name in lower case, `{One}` and `{Other}` as written; `gender` is the resource's (`Gender.feminine`). The German catalog uses `{One}` and `{Other}`, since German capitalizes nouns, and has a neuter (`Gender.neuter`); Spanish, French and Portuguese have a feminine and use the masculine for any other gender.
+- `pt.json` is European Portuguese. Its plurals and dates follow the code you give it: `defineLocale("pt-PT", { base: pt })` formats dates as in Portugal, while `"pt"` alone formats them as in Brazil.
+
+### 7.2 Resource texts and `msg`
+
+A resource's key and field names are its message keys, under `resources.<key>`:
+
+| Key                              | Names                                                                             |
+| -------------------------------- | --------------------------------------------------------------------------------- |
+| `one`, `other`, `gender`         | the resource, and the gender branch that agrees with it                           |
+| `create`                         | the New button, when "New {one}" doesn't fit                                      |
+| `fields.<field>`                 | a column, field and filter; a nested object (`shipping`) has its `label`          |
+| `descriptions.<field>`           | a field's help                                                                    |
+| `values.<field>.<value>`         | an enum value in pills, badges, radios and filters                                |
+| `groups.<group>`                 | a `FieldGroup`'s legend                                                           |
+| `actions.<id>`                   | the action `<key>.<id>` (`orders.cancel` reads `resources.orders.actions.cancel`) |
+| `tabs.<id>`, `sections.<id>`     | the record page's own tabs and sections                                           |
+| `submit.create`, `submit.edit`   | the form's submit button: "Create project", "Save changes"                        |
+| `success.create`, `success.edit` | the sentence after a save, with `{title}` and the record's plain fields           |
+| `errors.<field>.<code>`          | a backend code worded for that field, with `{field}` and the error's `params`     |
+
+A column, field or filter label falls back from `resources.<key>.fields.<field>` to the schema's title, then to the shared `fields.<field>`, then to the key. The shipped catalogs word the fields most resources have (`name`, `email`, `status`, `createdAt`, `updatedAt`, `country`…; `stdField` lists them), so a resource words only the fields whose word differs, and an app words its own shared fields once at the top level (`fields: { sku: "SKU" }`).
+
+The words for common actions and answers are shipped too: `std` names their keys (`std.save`, `std.cancel`, `std.edit`, `std.remove`, `std.open`, `std.back`, `std.retry`, `std.close`, `std.confirm`…), for `msg(std.save)` in a definition and `t(std.cancel)` in a component. Never add a key of your own for one of them. Where a state reads differently from the action in some language, `stdState` has it: `std.open` is "Abrir", `stdState.open` is "Abierto".
+
+```ts
+import { defineAction, msg, std, stdField } from "@eskais/app-sdk"
+
+export const exportOrders = defineAction<Order>({ id: "orders.export", label: msg(std.export), run: startExport })
+export const statusLabel = msg(stdField.status)
+```
+
+Any generic text of the catalog under `resources.<key>` words it for that resource's blocks, with the same values. When a block's sentence isn't the one the app needs, set it there rather than writing the screen by hand:
+
+| Key under `resources.<key>`                                     | Words                                                                   |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `notFound`, `forbidden`                                         | a record that doesn't exist or the session can't see: "Task not found." |
+| `confirmRemove`, `confirmRemoveDescription`, `remove`, `cancel` | the delete confirmation: "Delete task?" (`{target}`, `{count}`)         |
+| `editConflict.changed`, `editConflict.changedDescription`       | the alert over a stale save (`ResourceConflictAlert`)                   |
+| `editConflict.title`, `editConflict.description`                | the conflict dialog (`ResourceConflictDialog`)                          |
+
+`useLabels(resource)` and the blocks read them; a `labels` object given to the `DataLayer` replaces the catalog, and these with it.
+
+The resource's `form: { submit, success }` declares the submit button and the sentence by stage in the definition instead (`success: { create: msg("invites.sent") }` gets `{title}` and the plain fields too). `resource.submitLabel(stage)` and `resource.successText(stage, row)` read them, `undefined` when neither says; `ResourceForm` falls back to "Save" and "{title} saved".
+
+A string in the definition still wins. Any text of a `define…` (labels, confirmations, toasts, a `can`'s reason, nav groups and items, scopes and presets) is a `Text`: a string, `msg("key", values)`, or a function `(t, locale) => string`, worded when it shows, in the app's language.
+
+```ts
+import { defineAction, msg } from "@eskais/app-sdk"
+
+export const remindOrder = defineAction<Order, void, Reminder>({
+  id: "orders.remind",
+  label: msg("orders.remind"),
+  can: (row) =>
+    row && row.status !== OrderStatus.pending ? { allowed: false, reason: msg("orders.onlyPendingReminder") } : true,
+  run: (target, _input, { signal }) => sendReminder(target, signal),
+})
+```
+
+`resolveText(text)` and `refusalIn(answer)` word a `Text` or a refusal yourself, in the app's language (a second argument overrides it); `dataLabelsOf(locale, gender, resourceKey)` gives every generic label in one language, the resource's own first.
+
+### 7.3 Your app's i18n library
+
+The adapters are structural: none depends on the library.
+
+| Adapter                             | For                      | Notes                                                                                         |
+| ----------------------------------- | ------------------------ | --------------------------------------------------------------------------------------------- |
+| `fromNextIntl(t, { locale, base })` | next-intl                | `useTranslations("eskais")` in the browser or `await getTranslations("eskais")` on the server |
+| `fromI18next(i18n, { namespace })`  | i18next with i18next-icu | `namespace` is `eskais` by default, the code `i18n.language`                                  |
+| `fromIntl(intl, { prefix })`        | FormatJS (react-intl)    | flat keys prefixed `eskais.`; `flattenCatalog(es, "eskais")` flattens the shipped catalog     |
+
+With next-intl, put the shipped catalog under a namespace and your own messages over it in `i18n/request.ts`, then adapt `t` where the `DataLayer` renders:
+
+```tsx
+import { fromNextIntl } from "@eskais/app-sdk"
+import { useLocale, useTimeZone, useTranslations } from "next-intl"
+
+const t = useTranslations("eskais")
+const locale = useMemo(() => fromNextIntl(t, { locale: useLocale(), timeZone: useTimeZone() }), [t])
+```
+
+`locale` is required for next-intl: without it `Intl` would format in the process's language, and the server and the browser would disagree.
+
+### 7.4 Time zone
+
+`defineLocale(code, { timeZone })`, the adapters' `timeZone` and `DataLayer timeZone` set the IANA zone dates show in. Without one it's `UTC`, never the runtime's, which differs between the server and the browser. Messages' `{d, date}` and `{d, time}` use it too.
+
+### 7.5 `format` and `useFormat`
+
+`format(locale)` formats dates, times, relative times, durations, numbers, currencies, percents, file sizes and lists on `Intl`, with the formats cached, the same on the server and in the browser. `useFormat()` is `format` in the `DataLayer`'s language and time zone.
+
+```tsx
+import { DateLength, ListJoin } from "@eskais/app-sdk"
+import { useFormat } from "@eskais/app-sdk/react"
+
+function OrderSummary({ order }: { order: Order }) {
+  const fmt = useFormat({ currency: "EUR" })
+  return (
+    <p>
+      {fmt.currency(order.total)} · {fmt.relative(order.placedAt)} · {fmt.date(order.placedAt, DateLength.long)} ·{" "}
+      {fmt.list(order.tags, ListJoin.and)}
+    </p>
+  )
+}
+```
+
+- `currency(value)` without a code and without `currency` in the options throws a `TypeError`.
+- `relative` picks the largest unit that fits; `RelativeNumeric.auto` (the default) says "yesterday" and "now", `always` says "1 day ago".
+- `date` and `day` print a `YYYY-MM-DD` string as that calendar day in every zone: `"2026-12-06"` is Dec 6 in Los Angeles and Auckland alike, where an instant at midnight UTC would print the 5th west of UTC. `day(value, length)` takes the day itself, or an instant and prints the day it falls on in the formatter's zone. `plainDate` works on such days without a zone: `today(timeZone)` (pass `fmt.timeZone`), `of(instant, timeZone)`, `add(day, n)`, `weekday`, `daysBetween`, `compare`, `is` and `parse`.
+- `duration(ms, { style, maxUnits, smallestUnit })` writes a length of time, its sign ignored, in its largest units: "1h 29m" (`DurationStyle.narrow`, the default), "1 hr, 29 min" (`short`) or "1 hour, 29 minutes" (`long`). It shows at most `maxUnits` (2) from the largest that isn't zero, drops zeros and what's below `smallestUnit` (`DurationUnit.second`), and never rounds up, so a countdown never shows more than is left. It goes through `Intl.DurationFormat` where the runtime has it and joins the same CLDR units with `Intl.ListFormat` otherwise; both read the same, so the server and the browser agree. For a countdown, compute `dueAt - now` from `useNow` ([The clock](#121-the-clock-usenow-and-usecooldown)).
+- A relative time depends on when it renders: until the page has hydrated, `useFormat`'s `relative` prints the date instead (unless given `now`), so the server and the browser agree. After that, a component whose render calls `relative` renders again once a minute on the shared clock (see [Background work](#12-background-work)), so its relative times stay current; one that only formats numbers or dates never renders again for the clock.
+
+### 7.6 Rich text
+
+A message with tags keeps a link inside each language's sentence instead of concatenating it.
+
+```tsx
+import { RichText } from "@eskais/app-sdk/react"
+
+;<RichText text={locale.t("consent.accept", { document: "terms" })} tags={{ link: <a href="/terms" /> }} />
+```
+
+Only the tags named in `tags` become elements, each wrapping what the tag wraps; any other `<`, and an unclosed tag, stay text, so a value can't add markup. `richParts` and `plainText` do the same without React.
+
+### 7.7 The app's language: `defineLocales`, switching and the request
+
+`defineLocales({ locales, default, detect, persist, onChange })` names the languages the app ships (each a `Locale`, or a code the package's English words) and returns `appLocales`:
+
+| Member                     | Does                                                                                                                                                                                                                         |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `current()`                | the request's language on the server; in the browser the one chosen, saved (`persist`) or detected (`navigator.languages`), else `default`                                                                                   |
+| `set(code)`                | switches the whole app without a reload, saves it, sets `<html lang>` and calls `onChange`; refused with why for a code it doesn't ship                                                                                      |
+| `available()`, `get(code)` | the app's `Locale`s; the one for a code, or the closest (`es-MX` gets `es`)                                                                                                                                                  |
+| `subscribe(listener)`      | after every switch                                                                                                                                                                                                           |
+| `fromRequest(request)`     | a request's language: `{ profile }`, then the `persist` cookie, then `Accept-Language` (with `detect`, the default), then `default`; takes a `Request`, `Headers`, Next.js's `cookies()`, or `{ headers, cookies, profile }` |
+
+`persist` is `{ cookie: "locale" }` (a cookie the server reads too) or `{ store }`, any `PreferencesStore`. Every method that words text without being given a locale reads `appLocale.get()`: on a server the request's scope (`nextLocale`, `withLocale`), in the browser the mounted `LocaleProvider`'s or `DataLayer`'s, then `appLocales.current()`, then the package's English.
+
+```tsx
+// app/layout.tsx (server)
+const locale = await requestLocale()
+<html lang={locale}>
+  <Providers locale={locale}>{children}</Providers>
+</html>
+
+// providers.tsx ("use client")
+<LocaleProvider locale={locale} locales={appLocales} onLocaleChange={() => router.refresh()}>
+  <DataLayer session={session}>{children}</DataLayer>
+</LocaleProvider>
+```
+
+- `LocaleProvider` gives `useFormat`, `useText`, `useLocale`, `useLocales` and `msg()` the language without a session or data client (a page outside the signed-in area, an app that uses App SDK only for its words); a `DataLayer` inside it takes the provider's. A `DataLayer` takes `locales` itself too.
+- `locale` is the code the server resolved, so the server and the browser render the same text and hydrate cleanly. Without it the server renders `locales`' default (or the provider's above), the browser hydrates in the same and then takes the saved or detected choice. A `Locale` holds functions, so a server component passes the code.
+- `useLocales()` returns `{ current, available, set }`, for a switcher; [`NavLocale`](#172-navigation-blocks) is one. `useLocale()` returns `{ code, locale, timeZone, locales, setLocale }`, and `onLocaleChange` runs after a switch, where the app saves it to the profile or refreshes server components.
+- `useText()` returns `t(key, values)`, which also takes a `msg(...)`. It reads a `DataLayer` as well as a `LocaleProvider`, so it's the one hook for an app's own words on every page: don't write a `use-text.ts` over `resolveText(msg(…))`.
+- Inside a client component, word text through the hooks or pass their locale: `useLocalized(action).label`, `useLocalized(resource).label(2)`, `useErrorText()(error)` or `errors.text(error, useLocale().locale)`, `resolveText(text, locale)`. The server render of a client component has no request scope, so a bare form (`action.label`, `errors.text(error)`) would word in the app's fallback there and in the provider's language in the browser, and the page wouldn't hydrate. The bare forms are for server code (a request scope through `nextLocale` or `withLocale`) and for code outside React in the browser. Every App SDK hook and block passes its locale, and `usePermissionSession` words its refusals in the enclosing `LocaleProvider`'s language when it isn't given one.
+
+The request's language: `nextLocale({ locales, profile })` from `@eskais/app-sdk/next/server` resolves it once per request with `appLocales.fromRequest` (`profile` reads the signed-in person's saved language from the session), and makes it the language of everything the request's server components word without a locale. Await it before those words, in the layout; pass the code to `LocaleProvider`, your i18n library's request config and `<html lang>`. A route handler or a server action runs its work in one with `withLocale(appLocales.fromRequest(request), () => …)`, kept per call in an `AsyncLocalStorage`, never shared by concurrent requests; `resourceHandler` does it itself. Another server runtime installs its own with `appLocale.resolveWith(() => store.getStore())`. `pickLocale` and `negotiateLocale` are the same rules without Next.js.
+
+```ts
+// i18n/request-locale.ts
+import { nextLocale } from "@eskais/app-sdk/next/server"
+import { appLocales } from "./locales"
+
+export const requestLocale = nextLocale({
+  locales: appLocales,
+  profile: async () => (await getSession())?.user.locale,
+})
+```
+
+To word one text in another language, give it the locale: `errors.text(error, english)`, `job.label(english)`, `action.in(english).label`. That's an override, never the way the app's language arrives.
+
+<!-- reference . i18n -->
+
+```ts
+type AdapterOptions = {
+  /** The BCP 47 code `Intl` formats with. */
+  locale: string
+  /** Where a key the library lacks comes from. */
+  base?: Locale
+  /** The IANA zone dates show in; `UTC` without one. */
+  timeZone?: string
+  /** The ISO 4217 code money shows in when a column or a call names none. */
+  currency?: string
+}
+
+type NextIntlValue = string | number | boolean | Date | null | undefined
+
+type NextIntlTranslator = Bivariant<(key: string, values?: Record<string, NextIntlValue>) => string> & {
+  has?: Bivariant<(key: string) => boolean>
+  raw?: Bivariant<(key: string) => unknown>
+}
+
+/** Works in a client component and on the server. Merge the shipped catalog under `t`'s namespace. */
+declare function fromNextIntl(t: NextIntlTranslator, options: AdapterOptions): Locale
+
+type I18nextLike = {
+  readonly language: string
+  t(key: string, options?: Record<string, unknown>): unknown
+  exists(key: string, options?: Record<string, unknown>): boolean
+}
+
+/** Needs `i18next-icu`. `namespace` defaults to `eskais`, and the code to `i18n.language`. */
+declare function fromI18next(
+  i18n: I18nextLike,
+  options?: Partial<AdapterOptions> & {
+    namespace?: string
+  },
+): Locale
+
+type IntlShapeLike = {
+  readonly locale: string
+  readonly messages: Readonly<Record<string, unknown>>
+  formatMessage(
+    descriptor: {
+      id: string
+    },
+    values?: Record<string, unknown>,
+  ): string
+}
+
+/** Keys are flat and prefixed: `eskais.create` by default, `prefix: ""` for none. */
+declare function fromIntl(
+  intl: IntlShapeLike,
+  options?: Partial<AdapterOptions> & {
+    prefix?: string
+  },
+): Locale
+
+/** The language of the call in progress, on a server: the request's. `undefined` outside one. */
+type LocaleResolver = () => Locale | undefined
+
+/**
+ * The app's language for whatever words text without a locale: a server's request (through `resolveWith`, which reads
+ * an `AsyncLocalStorage`, never a module variable), the browser's `LocaleProvider` or `DataLayer`, `defineLocales`'
+ * choice, then English. The last resolver installed asks first. A client component's server render has no request
+ * scope: it words through the hooks (`useLocale`, `useLocalized`) or passes the locale.
+ */
+declare const appLocale: {
+  get: typeof current
+  subscribe(listener: () => void): () => void
+  resolveWith(resolve: LocaleResolver): () => void
+}
+
+/** The key itself when no catalog has it. */
+type Translate = (key: string, values?: MessageValues) => string
+
+type Locale = {
+  readonly code: string
+  readonly t: Translate
+  readonly has: (key: string) => boolean
+  /** The ICU message `t` formats for `key`, as written; `undefined` when no catalog has it. */
+  readonly source?: ((key: string) => string | undefined) | undefined
+  /** `UTC` when left out. */
+  readonly timeZone?: string | undefined
+  /** The ISO 4217 code money shows in when a column or a call names none: `USD`. */
+  readonly currency?: string | undefined
+}
+
+type Catalog = {
+  readonly [key: string]: string | Catalog
+}
+
+declare function flattenCatalog(catalog: Catalog, prefix?: string): Record<string, string>
+
+type LocaleOptions = {
+  /** Where a key `messages` leaves out comes from. */
+  base?: Locale | Catalog
+  messages?: MessagesInput
+  /** `UTC` when neither this nor `base` has one. */
+  timeZone?: string
+  /** The ISO 4217 code money shows in (`ColumnKind.currency`, `useFormat().currency`); `base`'s when left out. */
+  currency?: string
+}
+
+/**
+ * `messages` override `base` key by key and are checked here; an invalid one throws. `defineLocale.strict` requires
+ * every key by type: each message, and each name, field and enum value of its `resources`.
+ */
+declare const defineLocale: typeof defineLocaleLoose & {
+  strict: typeof defineLocaleStrict
+}
+
+/** Where a choice outlives the page: a cookie the server reads too, or a preferences store. */
+type LocalePersist =
+  | {
+      cookie: string /** In seconds. Default a year. */
+      maxAge?: number
+      path?: string
+    }
+  | {
+      store: PreferencesStore /** Default `locale`. */
+      key?: string
+    }
+
+type LocalesOptions = {
+  /** The languages the app ships: a `Locale`, or a code worded by the package's English. */
+  locales: readonly (Locale | string)[]
+  /** Its code: when nothing else fits. */
+  default: string
+  /** Read `Accept-Language` (`fromRequest`) and the browser's languages before falling back to `default`. Default `true`. */
+  detect?: boolean
+  persist?: LocalePersist
+  /** After `set` switches: save it to the profile, or refresh server components. */
+  onChange?: (locale: Locale) => void
+}
+
+/** What a server knows of the request: its headers, its cookies (Next.js's `await cookies()`), the profile's language. */
+type LocaleRequest =
+  | HeaderReader
+  | CookieReader
+  | {
+      headers?: HeaderReader | undefined
+      cookies?: CookieReader | undefined
+      /** The signed-in person's saved language: it wins over the cookie and `Accept-Language`. */
+      profile?: string | null | undefined
+    }
+
+type AppLocales = {
+  /** The request's language on a server; in the browser, the one chosen, saved or detected, else `default`. */
+  current(): Locale
+  /** Switches the app's language without a reload, saves it and calls `onChange`; refused with why otherwise. */
+  set(code: string): Allowed
+  available(): readonly Locale[]
+  /** The locale for `code`, or the closest of the app's (`es-MX` gets `es`); `undefined` when none fits. */
+  get(code: string): Locale | undefined
+  readonly default: Locale
+  /** The codes the app ships, for `negotiateLocale`. */
+  readonly codes: readonly string[]
+  subscribe(listener: () => void): () => void
+  /** The language for a request: the profile's, the saved cookie, `Accept-Language` (with `detect`), then `default`. */
+  fromRequest(request: LocaleRequest): Locale
+  /** The language the server rendered with, so the browser starts in it; it doesn't save or call `onChange`. */
+  adopt(code: string): void
+}
+
+/**
+ * The app's languages, defined once: which it ships, which it falls back to, how it detects and keeps a choice. The
+ * `LocaleProvider` and the `DataLayer` take it as `locales`, `nextLocale` reads the request with it, and every method
+ * that words text speaks the current one without being given a locale.
+ */
+declare function defineLocales(options: LocalesOptions): AppLocales
+
+declare const DateLength: {
+  readonly short: "short"
+  readonly medium: "medium"
+  readonly long: "long"
+  readonly full: "full"
+}
+type DateLength = (typeof DateLength)[keyof typeof DateLength]
+
+declare const ListJoin: {
+  readonly and: "conjunction"
+  readonly or: "disjunction"
+  readonly unit: "unit"
+}
+type ListJoin = (typeof ListJoin)[keyof typeof ListJoin]
+
+/** `auto` says "yesterday" and "now", `always` says "1 day ago". */
+declare const RelativeNumeric: {
+  readonly auto: "auto"
+  readonly always: "always"
+}
+type RelativeNumeric = (typeof RelativeNumeric)[keyof typeof RelativeNumeric]
+
+/** How a duration's units are written: "1 hour, 29 minutes", "1 hr, 29 min" or "1h 29m". */
+declare const DurationStyle: {
+  readonly long: "long"
+  readonly short: "short"
+  readonly narrow: "narrow"
+}
+type DurationStyle = (typeof DurationStyle)[keyof typeof DurationStyle]
+
+declare const DurationUnit: {
+  readonly day: "day"
+  readonly hour: "hour"
+  readonly minute: "minute"
+  readonly second: "second"
+}
+type DurationUnit = (typeof DurationUnit)[keyof typeof DurationUnit]
+
+type DurationOptions = {
+  /** Default `DurationStyle.narrow`: "1h 29m". */
+  style?: DurationStyle
+  /** How many units it shows at most, from the largest that isn't zero. Default 2. */
+  maxUnits?: number
+  /** The smallest unit it shows; what's below it is dropped, never rounded up. Default `DurationUnit.second`. */
+  smallestUnit?: DurationUnit
+  /** The largest unit it shows; what's above it counts in it: `DurationUnit.hour` prints two days as "48h". */
+  largestUnit?: DurationUnit
+}
+
+type FormatOptions = {
+  /** IANA zone. Default the locale's, else `UTC`, never the runtime's. */
+  timeZone?: string
+  /** The ISO 4217 code `currency` uses when given none. */
+  currency?: string
+}
+
+type DateInput = Date | number | string
+
+type RelativeOptions = {
+  /** Default `Date.now()`. */
+  now?: DateInput
+  /** Default `RelativeNumeric.auto`. */
+  numeric?: RelativeNumeric
+}
+
+type Formatter = {
+  readonly locale: string
+  readonly timeZone: string
+  /** A `YYYY-MM-DD` string is a calendar day, printed as `day` prints it; anything else in the zone. */
+  date(value: DateInput, length?: DateLength): string
+  /**
+   * A calendar day that never moves with a zone: `"2026-12-06"` is Dec 6 everywhere. An instant (a `Date`, a number,
+   * a date-time) prints the day it falls on in the formatter's zone.
+   */
+  day(value: PlainDate | Date | number, length?: DateLength): string
+  time(value: DateInput, length?: DateLength): string
+  dateTime(value: DateInput, length?: DateLength): string
+  /** In the largest unit that fits. */
+  relative(value: DateInput, options?: RelativeOptions): string
+  number(value: number, options?: Intl.NumberFormatOptions): string
+  currency(value: number, currency?: string, options?: Intl.NumberFormatOptions): string
+  /** `0.42` as "42%". */
+  percent(value: number, fractionDigits?: number): string
+  /** In the largest decimal unit under 1000 of it: "1.5 MB". */
+  fileSize(bytes: number): string
+  /**
+   * A length of time in milliseconds, its sign ignored: "1h 29m". Through `Intl.DurationFormat` where the runtime has
+   * it, else the same CLDR units joined by `Intl.ListFormat`.
+   */
+  duration(milliseconds: number, options?: DurationOptions): string
+  list(items: readonly string[], join?: ListJoin): string
+}
+
+/** Takes a `Locale`'s `timeZone`. Prints the same on the server and in the browser. */
+declare function format(locale: string | Locale, options?: FormatOptions): Formatter
+
+type MessageValues = Readonly<Record<string, unknown>>
+
+/**
+ * Supports arguments, `number` (`integer`, `percent`), `date` and `time`, `plural` (with `offset:`), `selectordinal`
+ * and `select`, with ICU quoting. Dates show in `timeZone`, else the runtime's.
+ */
+declare function formatMessage(message: string, values?: MessageValues, code?: string, timeZone?: string): string
+
+/** Throws a `SyntaxError` that says where, when `message` isn't valid ICU MessageFormat. */
+declare function checkMessage(message: string): void
+
+/**
+ * Messages about a resource get its `gender`; `{one}` and `{other}` are its name in lower case, `{One}` and `{Other}`
+ * as written. Given the resource's key, a text under `resources.<key>` in the catalog words it for that resource
+ * (`resources.tasks.notFound`, `resources.tasks.editConflict.changed`), with the same values.
+ */
+declare function dataLabelsOf(locale: Locale, gender?: string, resource?: string): DataLabels
+
+/** Resolved with the app's language, or the locale it's given. */
+type MessageRef = {
+  readonly [messageRef]: true
+  readonly key: string
+  readonly values?: MessageValues
+}
+
+/** A function is called when the text shows, with the app's language or the locale it's given. */
+type Text = string | MessageRef | ((t: Translate, locale: Locale | undefined) => string)
+
+declare function msg(key: string, values?: MessageValues): MessageRef
+
+declare function isMessageRef(value: unknown): value is MessageRef
+
+/** In the app's language unless given a `locale`. */
+declare function resolveText(text: Text, locale?: Locale): string
+declare function resolveText(text: Text | undefined, locale?: Locale): string | undefined
+
+type TextRefusal = {
+  allowed: false
+  reason: Text
+}
+
+declare function refusalIn(
+  answer: boolean | TextRefusal | undefined,
+  locale?: Locale,
+):
+  | boolean
+  | {
+      allowed: false
+      reason: string
+    }
+  | undefined
+
+/** `undefined` when the locale (the app's when `undefined`) lacks the key. */
+declare function lookup(locale: Locale | undefined, key: string, values?: MessageValues): string | undefined
+
+/** For a message's `{gender, select, …}`. */
+declare const Gender: {
+  readonly feminine: "f"
+  readonly masculine: "m"
+  readonly neuter: "n"
+}
+type Gender = (typeof Gender)[keyof typeof Gender]
+
+declare const IssueCode: {
+  readonly required: "required"
+  readonly minLength: "minLength"
+  readonly maxLength: "maxLength"
+  readonly minItems: "minItems"
+  readonly maxItems: "maxItems"
+  readonly min: "min"
+  readonly max: "max"
+  readonly email: "email"
+  readonly url: "url"
+  readonly pattern: "pattern"
+  readonly invalid: "invalid"
+  readonly mismatch: "mismatch"
+}
+type IssueCode = (typeof IssueCode)[keyof typeof IssueCode]
+
+/** One ICU message per `DataLabels` text. */
+type Messages = Words<Omit<DataLabels, "issues" | "errors">> & {
+  readonly issues: Readonly<Record<IssueCode, string>>
+  /** `codes` words a backend's error codes, with `{field}` for a field's: `errors.codes.unknown_email`. */
+  readonly errors: Words<DataLabels["errors"]> & {
+    readonly codes?: Readonly<Record<string, string>>
+  }
+}
+
+/**
+ * Under `resources.<key>`. Any of the package's own texts there words it for this resource's blocks, with the same
+ * values: `notFound: "Task not found."`, `editConflict: { changed: "…" }`, `confirmRemove: "Delete task?"`.
+ */
+type ResourceMessages = DeepPartial<Omit<Messages, keyof ResourceOwnMessages>> & ResourceOwnMessages
+
+type MessagesInput = DeepPartial<Messages> & {
+  /** A field's word for every resource that doesn't word it under `resources.<key>.fields` (`stdField`). */
+  readonly fields?: Readonly<Record<string, string>>
+  /** A state's word where it differs from the action's (`stdState`). */
+  readonly states?: Readonly<Record<string, string>>
+  readonly resources?: Readonly<Record<string, ResourceMessages>>
+  readonly [key: string]: unknown
+}
+
+type StrictMessages<Resources extends readonly unknown[]> = Messages & {
+  readonly resources: ResourcesCatalog<Resources>
+  readonly [key: string]: unknown
+}
+
+/** The best of `supported` for an `Accept-Language` header, by quality then order; `undefined` when none fits. */
+declare function negotiateLocale(
+  acceptLanguage: string | null | undefined,
+  supported: readonly string[],
+): string | undefined
+
+type PickLocaleOptions = {
+  supported: readonly string[]
+  /** When nothing else fits. */
+  fallback: string
+  /** The signed-in person's saved language; `undefined` before sign-in. */
+  profile?: string | null | undefined
+  /** A choice made in this browser before sign-in, as a cookie keeps it. */
+  chosen?: string | null | undefined
+  acceptLanguage?: string | null | undefined
+}
+
+/** The profile's language after sign-in; before, a choice this browser made, then `Accept-Language`, then `fallback`. */
+declare function pickLocale({ supported, fallback, profile, chosen, acceptLanguage }: PickLocaleOptions): string
+
+/** A calendar day as `YYYY-MM-DD`, with no time and no zone: a due date, a birthday, a booking's day. */
+type PlainDate = string
+
+type PlainDates = {
+  /** A real day of the calendar written as `YYYY-MM-DD`: `"2026-02-30"` isn't one. */
+  is(value: unknown): value is PlainDate
+  /** The day itself, or the day of an ISO date-time (`2026-12-06T10:00:00Z`) as written; `undefined` otherwise. */
+  parse(raw: unknown): PlainDate | undefined
+  /** The day an instant falls on in `timeZone` (an IANA zone, default `UTC`). */
+  of(value: Date | number | string, timeZone?: string): PlainDate
+  /** Today in `timeZone` (default `UTC`); `now` is the instant to read, `Date.now()` by default. */
+  today(timeZone?: string, now?: Date | number): PlainDate
+  /** `days` later, or earlier when negative. */
+  add(day: PlainDate, days: number): PlainDate
+  /** 0 for Sunday to 6 for Saturday, as `Date.getDay`. */
+  weekday(day: PlainDate): number
+  /** Negative when `to` comes first. */
+  daysBetween(from: PlainDate, to: PlainDate): number
+  /** For `sort`: earlier days first. */
+  compare(a: PlainDate, b: PlainDate): number
+  /** Midnight UTC of the day, to format with `Intl` in `UTC`. */
+  toUtc(day: PlainDate): number
+}
+
+/**
+ * Calendar days as `YYYY-MM-DD` strings, computed in UTC so they never move a day with the runtime's or the viewer's
+ * zone. Pair with `fmt.day` to show one.
+ */
+declare const plainDate: PlainDates
+
+type RichPart =
+  | string
+  | {
+      readonly tag: string
+      readonly children: readonly RichPart[]
+    }
+
+/** Only the named tags split; any other `<` and an unclosed tag stay text, so a value can't add markup. */
+declare function richParts(text: string, tags: readonly string[]): RichPart[]
+
+declare function plainText(parts: readonly RichPart[]): string
+
+/**
+ * The shipped catalog's words for common actions and answers, by meaning: `msg(std.save)`, `t(std.cancel)`. Every
+ * shipped locale has them, so an app reuses these keys instead of adding its own "Save" or "Cancel".
+ */
+declare const std: Readonly<{
+  save: "save"
+  cancel: "cancel"
+  edit: "edit"
+  remove: "remove"
+  delete: "remove"
+  restore: "restore"
+  undo: "undo"
+  open: "open"
+  close: "close"
+  back: "back"
+  next: "next"
+  retry: "retry"
+  confirm: "confirm"
+  ok: "ok"
+  stop: "stop"
+  discard: "discard"
+  yes: "yes"
+  no: "no"
+  loading: "loading"
+  notSet: "notSet"
+  actions: "actions"
+  columns: "columns"
+  export: "exportFile"
+  import: "importFile"
+  loadMore: "loadMore"
+  clearSelection: "clearSelection"
+  signIn: "session.signIn"
+  signOut: "session.signOut"
+}>
+
+type StdKey = (typeof std)[keyof typeof std]
+
+/**
+ * The shipped catalog's words for fields most resources have, under `fields.<field>`. A resource's column, field and
+ * filter take `resources.<key>.fields.<field>`, then its schema's title, then this, so a resource sets only the
+ * fields whose word differs.
+ */
+declare const stdField: Readonly<{
+  name: "fields.name"
+  title: "fields.title"
+  description: "fields.description"
+  email: "fields.email"
+  phone: "fields.phone"
+  address: "fields.address"
+  city: "fields.city"
+  country: "fields.country"
+  status: "fields.status"
+  type: "fields.type"
+  category: "fields.category"
+  tags: "fields.tags"
+  notes: "fields.notes"
+  owner: "fields.owner"
+  code: "fields.code"
+  date: "fields.date"
+  amount: "fields.amount"
+  price: "fields.price"
+  quantity: "fields.quantity"
+  total: "fields.total"
+  currency: "fields.currency"
+  createdAt: "fields.createdAt"
+  createdBy: "fields.createdBy"
+  updatedAt: "fields.updatedAt"
+  updatedBy: "fields.updatedBy"
+}>
+
+type StdFieldKey = (typeof stdField)[keyof typeof stdField]
+
+/** A state whose word differs from the action's in some language: "Open" is `std.open` (Abrir) or this (Abierto). */
+declare const stdState: Readonly<{
+  open: "states.open"
+  closed: "states.closed"
+}>
+
+type StdStateKey = (typeof stdState)[keyof typeof stdState]
+
+/**
+ * Why an override was left out: `unknownKey`, no base message has its key; `syntax`, it isn't valid ICU MessageFormat;
+ * `placeholders`, its arguments differ from the base message's; `notText`, its value isn't a string; `loadFailed`, the
+ * loader threw, so the whole catalog fell back to the base.
+ */
+declare const OverrideIssueCode: {
+  readonly unknownKey: "unknown-key"
+  readonly syntax: "invalid-syntax"
+  readonly placeholders: "placeholders"
+  readonly notText: "not-text"
+  readonly loadFailed: "load-failed"
+}
+type OverrideIssueCode = (typeof OverrideIssueCode)[keyof typeof OverrideIssueCode]
+
+type OverrideIssue = {
+  readonly tenant: string
+  /** The locale's code. */
+  readonly locale: string
+  /** Empty for `loadFailed`. */
+  readonly key: string
+  readonly code: OverrideIssueCode
+  /** The base message's arguments, sorted. */
+  readonly expected: readonly string[]
+  /** The override's arguments, sorted; empty when it couldn't be read. */
+  readonly found: readonly string[]
+  readonly message: string
+}
+
+/** A tenant's or app's overrides: `MessagesInput` nesting (`{ resources: { orders: { one: "Pedido" } } }`) or flat keys. */
+type TenantCatalog = MessagesInput | Catalog | Readonly<Record<string, unknown>>
+
+type TenantMessagesLoader = (
+  tenant: string,
+  locale: string,
+) => TenantCatalog | undefined | Promise<TenantCatalog | undefined>
+
+/** A `Locale` with a tenant's overrides over its base. */
+type TenantLocale = Locale & {
+  readonly tenant: string
+  /** The overrides it took, by flat key: plain data a server render passes to `useTenantLocale`'s `initial`. */
+  readonly overrides: Readonly<Record<string, string>>
+  /** The overrides it left out, and why. */
+  readonly issues: readonly OverrideIssue[]
+}
+
+type TenantMessagesOptions = {
+  /** A tenant's overrides in a locale: from a table, a CMS, a file per tenant. `undefined` for none. */
+  load: TenantMessagesLoader
+  /** In ms, how long a loaded catalog serves before the next `locale` loads it again. Default: until `invalidate`. */
+  ttl?: number | undefined
+  /** Throw an `OverrideError` on the first invalid override instead of leaving it out. */
+  strict?: boolean | undefined
+  /** Each override left out; a development build also warns in the console. */
+  onReject?: ((issue: OverrideIssue) => void) | undefined
+  /** Default `Date.now`. */
+  now?: (() => number) | undefined
+}
+
+type TenantMessages = {
+  /** `base` with `tenant`'s overrides in `base.code`, loaded once per tenant and code and shared by concurrent calls. */
+  locale(tenant: string, base: Locale): Promise<TenantLocale>
+  /** What `locale` resolves to, when the catalog is already loaded; `undefined` before. */
+  peek(tenant: string, base: Locale): TenantLocale | undefined
+  /** Uses `overrides` (a server render's `TenantLocale.overrides`) for `tenant` in locale `code` until it's loaded or invalidated. */
+  prime(tenant: string, code: string, overrides: TenantCatalog): void
+  /** Forgets the loaded catalogs: all of them, a tenant's, or a tenant's in one locale. */
+  invalidate(tenant?: string, code?: string): void
+  /** Called after a load, a prime or an invalidation. */
+  subscribe(listener: () => void): () => void
+}
+
+/** Thrown in `strict` mode for an invalid override. */
+declare class OverrideError extends Error {
+  readonly issue: OverrideIssue
+  constructor(issue: OverrideIssue)
+}
+
+/**
+ * Per-tenant overrides of catalog strings, merged over a base `Locale` (the shipped catalog and the app's messages).
+ * Each override must name a message the base has and keep its ICU arguments: one that drops or adds a placeholder, or
+ * doesn't parse, is left out (`issues`, `onReject`, a console warning in development) and the base message shows. A
+ * loader that throws serves the base and is asked again next time. Catalogs are cached per tenant and locale.
+ */
+declare function tenantMessages(options: TenantMessagesOptions): TenantMessages
+
+/** Whether `value` is a `tenantMessages(…)`, not its loader. */
+declare function isTenantMessages(value: unknown): value is TenantMessages
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-format -->
+
+```ts
+/**
+ * `format` in the nearest `DataLayer`'s or `LocaleProvider`'s language and time zone, the same on the server and in the
+ * browser: until the page has hydrated a relative time prints the date, unless given `now`. A render that calls
+ * `relative` renders again once a minute on the shared clock; one that never calls it never does.
+ */
+declare function useFormat(options?: FormatOptions): Formatter
+```
+
+<!-- /reference -->
+
+<!-- reference /react rich-text -->
+
+```ts
+type RichTextProps = {
+  /** A formatted message with tags: `I accept the <link>terms</link>`. */
+  text: string
+  /** The element each tag becomes, with what it wraps as its children: `{ link: <a href="/terms" /> }`. */
+  tags: Readonly<
+    Record<
+      string,
+      ReactElement<{
+        children?: ReactNode
+      }>
+    >
+  >
+}
+
+/** Only the tags in `tags` become elements; any other `<` stays text. */
+declare function RichText({
+  text,
+  tags,
+}: RichTextProps): import("react").FunctionComponentElement<import("react").FragmentProps>
+```
+
+<!-- /reference -->
+
+<!-- reference /react locale -->
+
+```ts
+type LocaleState = {
+  /** A BCP 47 code. */
+  code: string
+  /** Always a `Locale`: given only a code, the package's English words it and the code formats numbers and dates. */
+  locale: Locale
+  /** `locale`, or the language `setLocale` just switched to while the next render is pending: for an event handler. */
+  current(): Locale
+  timeZone: string | undefined
+  /** The languages the app ships, for a switcher; the current one alone when it gave none. */
+  locales: readonly Locale[]
+  /** Switches to another of the app's `locales` without a reload; refused with why for a code it doesn't ship. */
+  setLocale(code: string): Allowed
+}
+
+type LocaleProviderProps = {
+  /** The code the server resolved for the request (`nextLocale`), or a `Locale`. Default `locales`' current one. */
+  locale?: Locale | string
+  /** The app's `defineLocales(…)`: the languages `setLocale` switches between. */
+  locales?: AppLocales
+  /** Used when the `Locale` carries none. */
+  timeZone?: string
+  /** After `setLocale` switches: save the choice to the profile or a cookie, or refresh server components. */
+  onLocaleChange?: (code: string) => void
+  children: ReactNode
+}
+
+/**
+ * The language for `useFormat`, `useText`, `msg()` and every method that words text: the app's. Give it the app's
+ * `defineLocales(…)` as `locales`, and the code the server resolved as `locale`, so the server and the browser
+ * render the same text. A `DataLayer` inside takes this one.
+ */
+declare function LocaleProvider({
+  locale: given,
+  locales,
+  timeZone,
+  onLocaleChange,
+  children,
+}: LocaleProviderProps): import("react").JSX.Element
+
+declare function useLocale(): LocaleState
+
+type LocalesState = {
+  current: Locale
+  /** The app's languages, each worded by itself in a switcher (`Intl.DisplayNames`). */
+  available: readonly Locale[]
+  /** Refused with why for a language the app doesn't ship. */
+  set: (code: string) => Allowed
+}
+
+/** The app's language and the others it ships, for a language switcher. */
+declare function useLocales(): LocalesState
+
+/**
+ * The app's own words in the nearest language: `t("orders.title")`, `t(msg("orders.count", { count }))`. A key no
+ * catalog has prints as the key. Called in an event handler right after `setLocale`, it speaks the new language.
+ */
+declare function useText(): (key: string | MessageRef, values?: MessageValues) => string
+```
+
+<!-- /reference -->
+
+### 7.8 Checking the catalogs: `app-sdk i18n check`
+
+`npx app-sdk i18n check` reads the app's catalogs (one `<code>.json` per language in every `messages/`, `locales/` or `i18n/` folder of the project, or the `--messages` folders) and the literal `msg("…")` and `t("…")` keys of its sources (`--src`, the project by default, without tests). It is deterministic and offline, for CI. Errors exit with 1:
+
+| Code              | Means                                                                                    |
+| ----------------- | ---------------------------------------------------------------------------------------- |
+| `missing`         | a key the default language (`--default`, `en` when there is one) has and another lacks   |
+| `orphan`          | a key another language has and the default lacks (`gender` may be in some languages)     |
+| `unknown-key`     | a key the code uses that no catalog has, the shipped ones included                       |
+| `syntax`          | a message that isn't valid ICU MessageFormat                                             |
+| `placeholders`    | a message whose arguments differ from the default language's                             |
+| `invalid-catalog` | a file that isn't JSON, or a value that isn't a message or a group of them               |
+| `long-action`     | with `--max-action-words <n>`, a `resources.<key>.actions.*` or `.submit.*` label longer |
+
+Warnings exit with 0, or 1 with `--strict`:
+
+| Code                  | Means                                                                                                                                       |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `standard-duplicate`  | a key of the app whose words are, in every language, the package's for a `std`, `stdField` or `stdState` key: use that key                  |
+| `repeated`            | a short text (three words or fewer) worded the same in every language under two or more namespaces: keep one key for it                     |
+| `machine-translation` | a language's machine translations (`app-sdk i18n translate`) still listed in its `<code>.meta.json`: review them, then delete their entries |
+
+```sh
+npx app-sdk i18n check
+npx app-sdk i18n check --messages src/messages --src src --max-action-words 3 --strict --json
+```
+
+`--json` prints `{ ok, errors, warnings, keysInCode, catalogs, problems }`, each problem with its `severity`, `code`, `message`, `key` (or `keys`), `locale`, `file`, `line` and `suggestion`.
+
+### 7.9 Machine translations: `app-sdk i18n translate` and `audit`
+
+`app-sdk i18n translate` fills the keys the default language has and other languages lack, by asking a provider you name. The package bundles no AI SDK, sends nothing without `--provider` and holds no API key: the provider is a command you run (it reads its own keys from its environment) or an `http(s)://` endpoint.
+
+```sh
+npx app-sdk i18n translate --to fr,de --provider "node scripts/translate.mjs"
+npx app-sdk i18n translate --to pt --provider https://translate.internal/v1 --dry-run --json
+```
+
+A command gets the request as JSON on its standard input and prints the answer on its standard output; an endpoint gets the same JSON as a `POST` body and answers with it. A non-zero exit, a failed status or an answer that isn't JSON leaves the keys missing and exits with 1. Requests go one at a time, `--batch` messages each (40 by default), with a `--timeout` in milliseconds (120 000):
+
+```json
+{
+  "task": "translate-messages",
+  "from": "en",
+  "to": "fr",
+  "messages": [
+    { "key": "orders.count", "text": "{count, plural, one {# order} other {# orders}}", "placeholders": ["count"] }
+  ]
+}
+```
+
+```json
+{ "translations": { "orders.count": "{count, plural, one {# commande} other {# commandes}}" } }
+```
+
+Each translation must be valid ICU MessageFormat with the default language's placeholders and rich-text tags; one that isn't is rejected with why, nothing is written for it, and the command exits with 1. A key the answer leaves out is reported as unanswered. Accepted translations go into `<code>.json` in its groups (flat when its keys are dotted at the top level), with its indentation, and each is listed in a sidecar beside it, `<code>.meta.json`:
+
+```json
+{ "machine": { "orders.count": { "source": "{count, plural, one {# order} other {# orders}}", "provider": "node" } } }
+```
+
+`source` is the default language's text it was translated from; `provider` is the command's program or the endpoint's origin, never its arguments or query. The catalog itself stays plain messages, so loaders and `i18n check` read it as before: a sidecar rather than a `"$machine": true` entry, which would be a value that isn't a message. `i18n check` warns with `machine-translation` while a language has entries, and names the ones whose default-language text changed since. A person reviews each translation, then deletes its entry (or the file).
+
+`app-sdk i18n audit` prints suggestions and never writes. Without `--ai` it reports short labels (three words or fewer) whose translation is half again as long as the default language's, where a button or a menu may cut it. With `--ai --provider <command|url>` it also sends each language's pairs to the provider, which answers what it finds in tone, register or length:
+
+```json
+{
+  "task": "review-translations",
+  "from": "en",
+  "to": "fr",
+  "messages": [{ "key": "orders.title", "text": "Orders", "translation": "Liste des commandes" }]
+}
+```
+
+```json
+{ "suggestions": [{ "key": "orders.title", "issue": "longer than the tab it names", "suggestion": "Commandes" }] }
+```
+
+A suggested text that breaks the placeholders or tags is printed with why. `--to` limits both commands to some languages, `--messages` and `--default` work as in `i18n check`, and `--json` prints `{ ok, dryRun, results }` (each result with `written`, `rejected`, `unanswered` and `errors`) or `{ ok, suggestions, errors }`. `audit` exits with 1 only when the provider failed.
+
+### 7.10 A tenant's own words: `tenantMessages`
+
+A tenant can word the app its own way: "Ticket" where the app says "Order", its own "Save". `defineTenant`'s `messages` loads a tenant's overrides for a locale (from a table, a CMS, a file per tenant), and they are merged over the app's catalog (the shipped one and the app's `messages`), cached per tenant and locale code, with concurrent loads shared. `tenantMessages({ load, ttl, strict, onReject })` does the same without a tenant model.
+
+Every override is checked against the base message: its key must exist there, it must be valid ICU MessageFormat, and it must take exactly the base message's arguments. One that drops or adds a placeholder (`"Delete {target} from {place}?"` over `"Delete {target}?"`), names no base message, isn't text or doesn't parse is left out and the base message shows: it lands in the locale's `issues` (`{ tenant, locale, key, code, expected, found, message }`, `code` an `OverrideIssueCode`), goes to `onReject`, and a development build warns in the console. A loader that throws serves the base catalog (an `OverrideIssueCode.loadFailed` issue) and is asked again on the next call. `strict: true` throws an `OverrideError` instead. Keys are never renamed: an override uses the catalog's own keys, nested or flat.
+
+```ts
+import { defineTenant, TenantLocation } from "@eskais/app-sdk"
+
+export const tenant = defineTenant({
+  location: { kind: TenantLocation.path },
+  list: ({ session }) => listTenants(session),
+  // { save: "Store", resources: { orders: { one: "ticket", other: "tickets" } } }, or undefined for none
+  messages: (id, locale) => db.tenantMessages(id, locale),
+})
+
+const words = await tenant.locale("acme", locales.get("en")!)
+words.t("resources.orders.one") // "ticket"
+words.issues // what was left out, and why
+tenant.messages?.invalidate("acme") // after the tenant edits its words
+```
+
+On Next, `nextTenantLocale({ locales, locale, messages: tenant, tenant: id })` resolves the request's language with its tenant's overrides and makes it the language of the request's server components; `resourceHandler({ tenant })` answers in it when the tenant has `messages`. In the browser, `useTenantLocale(tenant, id, base, { initial })` starts from the overrides the server rendered with (`TenantLocale.overrides`, plain data) and follows a load or an `invalidate`; pass it to `DataLayer` as `locale`, inside the `LocaleProvider` that holds the app's languages.
+
+```tsx
+// app/t/[tenant]/layout.tsx
+const id = await requestTenant(tenant, { params: await params })
+const words = await nextTenantLocale({ locales, locale: await requestLocale(), messages: tenant, tenant: id })
+return (
+  <TenantWords id={id} initial={"overrides" in words ? words.overrides : undefined}>
+    {children}
+  </TenantWords>
+)
+
+// TenantWords, a client component
+const { locale } = useLocale()
+const worded = useTenantLocale(tenant, id, locale, { initial })
+return (
+  <DataLayer locale={worded} session={session}>
+    {children}
+  </DataLayer>
+)
+```
+
+`Locale.source(key)` returns the ICU message a key formats, as written: what the check compares against. `defineLocale` locales have it; a locale from `fromI18next`, `fromIntl` or `fromNextIntl` doesn't, and over one only the key and the syntax are checked.
+
+<!-- reference /react use-tenant-locale -->
+
+```ts
+type UseTenantLocaleOptions = {
+  /** The overrides the server rendered with (`nextTenantLocale(…).overrides`), so hydration matches. */
+  initial?: TenantCatalog | undefined
+}
+
+/**
+ * `base` with `tenant`'s overrides: `base` until they load, then the merged `Locale`; an `invalidate` loads them again.
+ * Pass it to `DataLayer` as `locale`, inside the `LocaleProvider` that holds the app's languages.
+ */
+declare function useTenantLocale(
+  source: AnyTenant | TenantMessages | undefined,
+  tenant: string | undefined,
+  base: Locale,
+  options?: UseTenantLocaleOptions,
+): Locale
+```
+
+<!-- /reference -->
+
+## 8. Resources and relations
+
+### 8.1 `defineResource`
+
+A resource is one kind of record the app shows and edits: its service, its schema, and how it lists, reads and writes. Every block, hook, route and agent tool reads it.
+
+```tsx
+import {
+  ColumnKind,
+  defineResource,
+  FilterKind,
+  Idempotency,
+  MobileSlot,
+  restService,
+  SortDirection,
+} from "@eskais/app-sdk"
+import { z } from "zod"
+
+const order = z.object({
+  id: z.number(),
+  number: z.string(),
+  customerId: z.number(),
+  total: z.number(),
+  status: z.enum(["pending", "paid", "shipped", "cancelled"]),
+  placedAt: z.string(),
+  updatedAt: z.string(),
+})
+type Order = z.infer<typeof order>
+
+export const orders = defineResource<Order>()({
+  key: "orders",
+  schema: order,
+  service: restService<Order, number>("/api/orders", { batch: true }),
+  title: (row) => row.number,
+  columns: [
+    { key: "number", sortable: true, mobile: MobileSlot.title },
+    { key: "total", as: ColumnKind.currency, sortable: true },
+    { key: "status", as: ColumnKind.status },
+    { key: "placedAt", as: ColumnKind.relativeTime, sortable: true },
+  ],
+  filters: [{ key: "status", as: FilterKind.multiSelect }],
+  defaultSort: [{ field: "placedAt", direction: SortDirection.desc }],
+  idempotency: { create: Idempotency.key, update: Idempotency.idempotent },
+  refresh: { interval: 20_000, onFocus: true },
+  concurrency: { version: (row) => row.updatedAt },
+})
+```
+
+- `defineResource<T>()({ … })` is curried: you give the row type, and the id, filter, relations and key are inferred. Column keys are checked against the row and its relations (`"customer.name"`, three levels deep at most).
+- `key` is stable: it names the cache entries, the agents' tools, the saved views and the catalog's `resources.<key>` messages. `defineResource` registers the resource under it, so `hasMany("orders", …)` can name it.
+- Columns, fields and filters left out come from the schema (`introspect`, Zod 4's `toJSONSchema()` by default; see [Contracts and core](#2-contracts-and-core)). A schema it can't read still validates; only the deduced parts need declaring.
+- Texts: `label`, a field's `label` and `description` and a column's `valueLabels` default to the catalog (`resources.<key>.one`/`other`/`create`/`gender`, `fields.<field>`, `descriptions.<field>`, `values.<field>.<value>`), then the schema's title, then the key. A string or `msg("…")` in the definition wins. The resource speaks the app's language; `resource.in(locale)` gives it worded in another one, cached per locale.
+- `can(action, row)` answers per `ResourceAction` and row, after the session's permissions. A refusal's `reason` may be a message (`msg("customers.blockFirst")`); the blocks turn the control off with it and an agent's step fails with it.
+- `staleTime` (ms, default 30 000), `exportLimit` (rows a browser export reads, default 10 000), `softDelete` (default the service's `capabilities.restore`) and `searchable` (default true).
+- `idempotency` declares, per `ResourceAction`, which writes may run again after a failure: none by default. `Idempotency.key` sends one `idempotencyKey` per submit, the same on every retry. See [Errors and retries](#4-errors-and-retries).
+- `concurrency.version` reads a record's version; updates and deletes send it, and a newer record on the server rejects them with an `EditConflict` ([8.4](#84-edit-conflicts)). Without it, the service's `versionOf`.
+- `routes` names the paths (`base`, a `create` or `edit` segment such as `"nuevo"`) and may replace a screen with a component; `detail` adds `tabs`, `sections` and an `aside` to the record page. `shortcuts` gives the keys that go to the list (`"g o"`) and open a new record (`"n"`).
+- `actions` lists the resource's own actions ([Actions](#9-actions)); a function when they refer back to the resource.
+- A field's `transient: true` is only in the form: shown and checked, dropped before the save, and never refused by a create or update schema that lacks it (a strict object included). A field's `validate(value, values)` is a rule over the whole form that runs on submit and when the field loses focus, and puts its message on the field: a string, or `msg(…)` worded in the app's language. `matches("password")` is the ready one for a repeat, with the catalog's `issues.mismatch`: `{ key: "passwordAgain", as: FieldKind.password, transient: true, validate: matches("password") }`. A string property with `format: "password"` (`JsonFormat.password`) is a masked `FieldKind.password` field. A field's `options` may be a function that loads them; the blocks read it once and cache it with the app's queries.
+- A column's `link: true` makes its value a link to the row's own page (`paths.record(row)`), followed on mouse press and named by the value.
+- Filters the blocks draw: `FilterKind.checkbox` is one checkbox (checked filters by `true`, unchecked doesn't filter; a codec's `flagParam({ on: "overdue" })` writes it as a word); `allLabel` names the choice that clears a filter ("All statuses", "Anyone"); `tokens` are fixed choices before its options, for values the query reads as words (Me and Unassigned, written `me` and `none` with a `tokenParam`), and a resource filter with `tokens` offers every row of the target as an option after them.
+- `scope: { parent, key }` lists the resource under a parent record. `resource.at(id)` is the resource bound to that parent, cached per id: its lists filter by `key`, its creates send it, the parent's column, field and filter go, and its paths start at the parent's record (`/projects/7/tasks`, `/projects/7/tasks/12/edit`). `match` reads those nested paths with the parent's id (`parent` on the match), `paths.record(row)` is a row's page under its own parent, and `nav.resources()` serves the scoped resources of the manifest's resources before them, so `NavScreen` and `navPage` open `/projects/7/tasks` bound to project 7. `parentFilter(resource)` is `{ projectId: 7 }` for a bound resource. `parent` is a function when the two modules import each other.
+
+```ts
+export const tasks = defineResource<Task>()({
+  key: "tasks",
+  schema: task,
+  service: taskService,
+  scope: { parent: () => projects, key: "projectId" },
+  columns: [
+    { key: "title", link: true },
+    { key: "status", as: ColumnKind.status },
+    { key: "dueDate", as: ColumnKind.date },
+  ],
+  filters: [
+    { key: "status", allLabel: msg("tasks.allStatuses") },
+    {
+      key: "assigneeId",
+      resource: () => members,
+      tokens: [{ value: "me", label: msg("tasks.me") }],
+      allLabel: msg("tasks.anyone"),
+    },
+    { key: "overdue", as: FilterKind.checkbox },
+  ],
+})
+
+tasks.at(7).paths.list() // "/projects/7/tasks"
+```
+
+### 8.2 Refresh policy
+
+`refresh` says when a resource's lists and records reload on their own. A list may override it (`useResourceList(resource, { refresh })`, the blocks' `refresh` prop); `refreshPolicy(resource, overrides)` resolves the two.
+
+| Option        | Default                | Meaning                                                                                      |
+| ------------- | ---------------------- | -------------------------------------------------------------------------------------------- |
+| `onFocus`     | `false`                | reload stale data when the window gets focus again                                           |
+| `onReconnect` | `true`                 | reload stale data when the browser is back online                                            |
+| `interval`    | `false`                | reload a shown list every so many ms while the page shows; a 429 waits for its `Retry-After` |
+| `staleTime`   | the resource's, 30 000 | how long data counts as fresh, in ms                                                         |
+| `newRows`     | `NewRows.hold`         | what a background reload does with rows the list didn't show                                 |
+
+With `NewRows.hold`, a background reload never moves the table under the person: shown rows update in place, rows that are gone leave, and new rows wait behind a "Show N new rows" button. A reload after a change made in this browser shows them at once. `NewRows.show` puts them in as read. See [Views and preferences](#10-views-and-preferences) for `holdNewRows` and the hooks.
+
+A poll the server rate limits (429, `ErrorReason.rateLimited`) keeps the rows on screen with no error, waits until the error's `retryAt` (its `Retry-After`), at least `interval`, and then polls at `interval` again. `refreshOptions(policy)` gives TanStack Query that interval as `politeInterval(policy.interval)`, and the hooks read through `politeRead`, which records the wait and resolves with the shown data. For a poll of your own: `politeRead(context, read, shown?)` in a `queryFn` and `politeInterval(ms)` as its `refetchInterval` (`@eskais/app-sdk/react`); `rateLimitedUntil(error)` and `pollDelay(interval, until)` are the parts without React.
+
+### 8.3 Relations
+
+`relations` says what a record points at or holds. Columns, fields, filters and the record's tabs read them by name, and lists read the related records in batches.
+
+```tsx
+import { belongsTo, defineResource, embeds, hasMany, manyToMany, RowsMode } from "@eskais/app-sdk"
+
+export const orders = defineResource<Order>()({
+  key: "orders",
+  schema: order,
+  service: orderService,
+  relations: {
+    customer: belongsTo(() => customers, { key: "customerId", snapshot: ["name"] }),
+    lines: hasMany(() => orderLines, { foreignKey: "orderId", mode: RowsMode.inline }),
+    tags: manyToMany(() => tags, { key: "tagIds" }),
+    shipping: embeds(address),
+  },
+  columns: [{ key: "number" }, { key: "customer" }, { key: "customer.country.name" }, { key: "shipping.city" }],
+})
+```
+
+| Helper                            | Stored as                      | Column, field and filter                                                             |
+| --------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------ |
+| `belongsTo(target, { key })`      | the id in `key` (`customerId`) | the related record's title; a combobox (`create: true` offers to create one)         |
+| `hasMany(target, { foreignKey })` | the children's `foreignKey`    | a tab on the record page (`/orders/12/lines`), or a sub-table with `RowsMode.inline` |
+| `manyToMany(target, { key })`     | an array of ids in `key`       | chips; a multiple combobox                                                           |
+| `embeds(schema, { columns })`     | a subdocument                  | its fields, as `shipping.city`; on the record page, formatted as `columns` say       |
+
+- `target` is a function, so two resources can point at each other. `hasMany` also takes the target's key as a string when TypeScript can't infer both.
+- A path through a relation (`customer.country.name`) works wherever a column key does. Each page asks the server to embed the relations its visible columns reach (`Query.include`, `includeOf`); what the server doesn't embed is read in batches with `getMany` (`chunkIds` splits them), or one `get` each, through the cache. Either way a related record that no longer exists is left out (a `get` that answers `notFound`), and any other failure fails the read. `resolveRelations` and `resource.listWith` do the same outside the hooks.
+- `snapshot` names the fields of the related record a row already carries under the relation's name (a denormalised `customer: { name }`); a path that reaches only those isn't read again.
+- `denied` says what a column shows when the session can't read the target: `RelationDenied.showId` (the default) or `RelationDenied.hide`.
+- An inline `hasMany` saves its rows with the parent: `childChanges(rows, previous, idOf)` splits them into the creates, updates and removes to send.
+- `dependentsOf(resource)` lists the resources that show this one's records through a relation; a write refreshes them too.
+
+A value that is another API's code (a role, a country): make that API a resource and `belongsTo` it; the column shows its label, the form picks it with a combobox, and a page reads the codes it shows with one `getMany`. A code stays text even when it looks like a number (`"007"`).
+
+```tsx
+const roles = defineResource<Role>()({
+  key: "roles",
+  schema: role,
+  service: restService("/api/roles"),
+  id: (row) => row.code,
+  title: (row) => row.name,
+})
+
+export const users = defineResource<User>()({
+  key: "users",
+  schema: user,
+  service: userService,
+  relations: { role: belongsTo(() => roles, { key: "roleCode" }) },
+  columns: [{ key: "name" }, { key: "role" }],
+})
+```
+
+`memoryService(role, { idField: "code" })` keys an in-memory service the same way.
+
+The same definitions work over SQL (foreign keys, joins for `include`), document stores (`embeds` for subdocuments, `snapshot` for denormalised names, `getMany` with `in`) and REST (`?include=` and `?ids=`).
+
+### 8.4 Edit conflicts
+
+With a version (`concurrency.version`, or a service's `versionOf`), an update or delete sends what the record was when the edit began: `restService` and `springService` send it as `If-Match`, and `memoryService` with `versioned: true` checks it. The version is read from the copy the edit began from, never from the server afterwards: a field of the row, the `ETag` of the response it came in, or, for `memoryService`, its content. `ResourceForm` keeps the version of the record it opened with, even when a reload brings a newer one. A newer record on the server rejects the write with an `EditConflict`, a `ServiceFailure` that also carries:
+
+- `current`: the server's record now;
+- `base`: the record the edit started from, when it was known (the cached one by default);
+- `mine`: the edit.
+
+Only a real conflict counts (`isEditConflictError`): `ErrorReason.editConflict`, or a versioned write that got a 412 or a conflict carrying the server's record. A backend that takes the version in the body and answers a 409 with `current` works the same with `bodyVersion()` (see [Version transport](#36-version-transport)); without the record, the form reads it again. Any other 409, a taken slug for example, stays a plain `conflict`.
+
+```tsx
+import { ConflictChoice, conflictFields, isEditConflict, mergeConflict } from "@eskais/app-sdk"
+
+try {
+  await mutations.update(order.id, patch, { version: order.updatedAt })
+} catch (error) {
+  if (!isEditConflict<Order>(error)) throw error
+  const fields = conflictFields(error)
+  const merged = mergeConflict(error, { total: ConflictChoice.theirs })
+  await mutations.update(order.id, merged, { version: error.current.updatedAt })
+}
+```
+
+- `conflictFields(records, keys?)` lists the fields the edit sent, each with `base`, `mine`, `theirs` and who changed it (`ConflictChange.mine`, `theirs` or `both`). A `base` that isn't known counts as both sides changing; fields only the server changed aren't listed.
+- `defaultChoices(fields)` picks the side that changed each field, and the edit's when both did. `mergeConflict(records, choices)` gives the edit with the server's value wherever the choice is `ConflictChoice.theirs`.
+- `ResourceForm` shows the conflict dialog with these pieces, and `resourceHandler` (`@eskais/app-sdk/next/server`) answers 412 with the record when `If-Match` is behind, whatever service is behind it.
+
+When the screen should only say what happened, `concurrency: { version, mode: ConflictMode.alert, saveAnyway: true }` (or `ResourceForm`'s `conflict={ConflictMode.alert}` and `saveAnyway`) shows one alert instead of the dialog: "This product was changed by someone else.", with **Reload**, which drops the edit and shows the server's record, and **Save anyway**, which sends the edit again over the newer version. `ConflictMode.dialog` stays the default.
+
+The same works for any versioned write, not only a form: a status change, a toggle. `useEditConflict(resource, id)` from `@eskais/app-sdk/react` holds the conflict instead of rejecting:
+
+```tsx
+import { useEditConflict } from "@eskais/app-sdk/react"
+
+import { ResourceConflictAlert } from "@/components/ui/resource-conflict-alert"
+
+function TicketStatus({ ticket }: { ticket: Ticket }) {
+  const conflict = useEditConflict(tickets, ticket.id)
+  return (
+    <>
+      <NativeSelect value={ticket.status} onChange={(event) => void conflict.save({ status: event.target.value })} />
+      <ResourceConflictAlert resource={tickets} conflict={conflict} saveAnyway />
+    </>
+  )
+}
+```
+
+- `save(change, version?)` updates with the version the record was read at (the cached copy's by default); a newer one on the server becomes `conflict` and resolves `undefined`, and any other failure rejects.
+- `reload()` writes the server's record into every cached copy and calls `onReload(row)`, where a form resets; `saveAnyway()` sends `conflict.mine` with the server's version and calls `onSaved(row)`; it rejects, saying why, when there's no conflict. `hold(error)` takes the conflict a write made elsewhere rejected with.
+- `ConflictAlert` (in `resource-conflict`) is the alert on its own, for settings or anything else with a version: `title`, and `description` over the catalog's.
+- The alert's words are the catalog's `editConflict.changed` and `changedDescription`. Word them for one resource under `resources.<key>.editConflict` ("Someone else saved this task first."), or for one screen with `ResourceConflictAlert`'s `title` and `description`.
+
+<!-- reference /react use-edit-conflict -->
+
+```ts
+type UseEditConflictOptions<T> = {
+  /** The server's record after Reload: reset a form to it. */
+  onReload?: (row: T) => void
+  /** The record a save or Save anyway wrote. */
+  onSaved?: (row: T) => void
+}
+
+type EditConflictState<T> = {
+  /** A save that found a newer version, until Reload, Save anyway or `dismiss`. */
+  conflict: EditConflict<T> | undefined
+  isPending: boolean
+  /**
+   * Updates the record with the version it was read at (the cached one by default). A newer version on the server is
+   * held as `conflict` and resolves `undefined`; any other failure rejects.
+   */
+  save: (change: Partial<T>, version?: Version) => Promise<T | undefined>
+  /** Holds the conflict a write made elsewhere rejected with; `false` for any other error. */
+  hold: (error: unknown) => boolean
+  /** Drops the edit and shows the server's record in every cached copy and in `onReload`. */
+  reload: () => void
+  /** Sends the edit again over the newer version. Rejects, saying why, without a conflict. */
+  saveAnyway: () => Promise<T | undefined>
+  dismiss: () => void
+}
+
+/**
+ * "This record was changed by someone else", with Reload and Save anyway, for any versioned write: a form's save, a
+ * status change, a toggle. Needs the resource's `concurrency`, or a versioned service.
+ */
+declare function useEditConflict<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  id: Id | undefined,
+  options?: UseEditConflictOptions<T>,
+): EditConflictState<T>
+```
+
+<!-- /reference -->
+
+### 8.5 Create and update bodies
+
+A resource's `create` and `update` bodies are its service's: partial rows by default. A body of another shape, like an order created with its lines, is declared on the service, and `useResourceMutations` and `ResourceForm` take it.
+
+```ts
+import { defineResource, embeds, restService } from "@eskais/app-sdk"
+
+type PurchaseOrderInput = { supplier: string; lines: { productId: number; quantity: number; unitCost: number }[] }
+
+export const purchaseOrders = defineResource<PurchaseOrder>()({
+  key: "purchase-orders",
+  schema: purchaseOrder,
+  service: restService<PurchaseOrder, number, Record<string, unknown>, PurchaseOrderInput, PurchaseOrderInput>(
+    "/api/purchase-orders",
+  ),
+  relations: { lines: embeds(z.array(purchaseOrderLine)) },
+})
+
+const { create } = useResourceMutations(purchaseOrders)
+await create({ supplier: "Greenhill", lines: [{ productId: 4, quantity: 300, unitCost: 0.3 }] })
+```
+
+- `restService` and `springService` take `Create` and `Update` after `F`; a service of your own types them in `ResourceService<T, Id, F, Create, Update>`. `defineResource` infers them from it and returns the resource with `ResourceInputs<Create, Update>`, a type-only mark.
+- A resource whose service doesn't say keeps `Partial<T>`, so nothing changes for it. Blocks that take a `Resource<T>` take this one too.
+- `ResourceForm defaults` takes a partial row or a partial body.
+
+<!-- reference . resource -->
+
+```ts
+/**
+ * Validates only `keys` of a record against the full schema, with its messages; a synchronous schema stays synchronous.
+ */
+declare function fieldsSchema(
+  schema: StandardSchema,
+  keys: readonly string[],
+): StandardSchema<Record<string, unknown>, Record<string, unknown>>
+
+declare function formSchemaOf<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  stage: FormStage,
+  keys: readonly string[],
+): StandardSchema<Record<string, unknown>, Record<string, unknown>> | undefined
+
+declare function issueText(issues: readonly StandardIssue[]): string
+
+/** How many rows `listAll` and `useResourceOptions` read by default before they stop. */
+declare const listAllLimit = 1000
+
+type ListAllOptions<F> = {
+  filter?: Partial<F>
+  search?: string
+  /** Default the resource's `defaultSort`. */
+  sort?: readonly SortSpec[]
+  /** The most rows it reads; past it, `truncated` is true. Default `listAllLimit`. */
+  limit?: number | undefined
+  /** Default the service's `maxPageSize`, else 100. */
+  pageSize?: number
+  /** The columns shown, as `listWith` takes them: each row brings the related records they read. */
+  paths?: readonly string[]
+}
+
+type ListAll<T> = {
+  rows: T[]
+  truncated: boolean
+}
+
+/**
+ * Every row that matches, a page at a time (by page number or cursor, as the service reads), up to `limit`. For a small
+ * resource read whole: a select's options, a filter's choices.
+ */
+declare function listAll<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  context: RelationContext,
+  options?: ListAllOptions<F>,
+): Promise<ListAll<T>>
+
+type BelongsTo<Row = unknown> = {
+  readonly kind: typeof RelationKind.belongsTo
+  /** Never set: it carries the related row's type to `RelationRows`. */
+  readonly rowType?: Row
+  readonly target: () => AnyResource
+  /** The record's field with the related id. */
+  readonly key: string
+  /** Copied under the relation's name (`customer: { name }`), so they show without a fetch. */
+  readonly snapshot?: readonly string[]
+  /** Offers to create the missing record from the form's combobox. Default true. */
+  readonly create?: boolean
+  /** When the session can't read the related resource; by default the id shows. */
+  readonly denied?: RelationDenied
+}
+
+type HasMany = {
+  readonly kind: typeof RelationKind.hasMany
+  readonly target: () => AnyResource
+  /** The related records' field with this record's id. */
+  readonly foreignKey: string
+  /** `RowsMode.tab` (default): a tab with its own table and path; `RowsMode.inline`: rows edited in the form. */
+  readonly mode?: RowsMode
+  /** Default the related resource's label. */
+  readonly label?: string
+}
+
+type ManyToMany<Row = unknown> = {
+  readonly kind: typeof RelationKind.manyToMany
+  /** Never set: it carries the related row's type to `RelationRows`. */
+  readonly rowType?: Row
+  readonly target: () => AnyResource
+  /** The record's field with the related ids. */
+  readonly key: string
+  readonly denied?: RelationDenied
+}
+
+/** One entry of an embedded list, or the embedded record itself. */
+type EmbeddedRow<Output> = Output extends readonly (infer Entry)[] ? Entry : Output
+
+/**
+ * How the record's page shows one of an embedded record's fields, as a table column does: `as`
+ * (`ColumnKind.currency`, `number`, `date`…), `currency`, labels and tones.
+ */
+type EmbeddedColumn<Row = unknown> = Pick<
+  ColumnDef<Row, string>,
+  "label" | "as" | "align" | "tones" | "valueLabels" | "values" | "empty" | "cell" | "hidden"
+> & {
+  key: string
+  /** For `ColumnKind.currency`: the ISO 4217 code (`USD`); the locale's `currency` by default. */
+  currency?: string
+}
+
+type EmbedsOptions<Output = unknown> = {
+  /** The columns the record's page shows, in their order; every field of the schema, as its type reads, by default. */
+  readonly columns?: readonly EmbeddedColumn<EmbeddedRow<Output>>[]
+}
+
+type Embeds<Output = unknown> = EmbedsOptions<Output> & {
+  readonly kind: typeof RelationKind.embeds
+  /** A list schema (`z.array(line)`) stores a list. */
+  readonly schema: StandardSchema<unknown, Output>
+}
+
+type Relation = BelongsTo<any> | HasMany | ManyToMany<any> | Embeds<any>
+
+type Relations = Readonly<Record<string, Relation>>
+
+type RelationRows<R> = string extends keyof R ? unknown : RelationRowsOf<R>
+
+declare function belongsTo<Row>(target: TargetOf<Row>, options: Omit<BelongsTo<Row>, "kind" | "target">): BelongsTo<Row>
+
+/** `defineResource` registers each resource it makes, so relations can name it by its `key`. */
+declare function registerResource(resource: AnyResource): void
+
+/**
+ * Name the target by its key (`hasMany("orders", …)`) when two resources point at each other: TypeScript can't infer
+ * both.
+ */
+declare function hasMany(target: (() => AnyResource) | string, options: Omit<HasMany, "kind" | "target">): HasMany
+
+declare function manyToMany<Row>(
+  target: TargetOf<Row>,
+  options: Omit<ManyToMany<Row>, "kind" | "target">,
+): ManyToMany<Row>
+
+/**
+ * A subdocument, or a list of them, stored in the record. `columns` format them on the record's page as a table's
+ * columns: `embeds(z.array(line), { columns: [{ key: "price", as: ColumnKind.currency }] })`.
+ */
+declare function embeds<Schema extends StandardSchema>(
+  schema: Schema,
+  options?: EmbedsOptions<InferOutput<Schema>>,
+): Embeds<InferOutput<Schema>>
+
+/** For `Query.include`: `customer.name` reaches `customer`. */
+declare function includeOf(relations: Relations, paths: readonly string[]): string[]
+
+/** The relation whose id field is `key`: `customerId` is `customer`'s. */
+declare function keyRelation(relations: Relations, key: string): [string, BelongsTo | ManyToMany] | undefined
+
+/** Lists of at most `size` ids; one list without a positive `size`. */
+declare function chunkIds<Id>(ids: readonly Id[], size: number | undefined): Id[][]
+
+type RelationContext = CallContext & {
+  /** A record already at hand is never fetched again. */
+  known?: (resource: AnyResource, id: string) => unknown
+  /** Called with every record fetched. */
+  seed?: (resource: AnyResource, record: unknown) => void
+  /** Called once per resource read one id at a time, for lack of `getMany`. */
+  warn?: (message: string) => void
+  /** A refused resource is never fetched. */
+  canRead?: (resource: AnyResource) => boolean
+  /** A refused record is left out, as if it were missing. */
+  canReadRow?: (resource: AnyResource, record: unknown) => boolean
+  /** On a server, the service that answers there rather than its HTTP client. */
+  serviceOf?: (resource: AnyResource) => AnyResource["service"]
+}
+
+/**
+ * Keeps what the server embedded and reads the rest with one `getMany` per relation, in chunks of `batchSize`, or one
+ * `get` per distinct id.
+ */
+declare function resolveRelations<T>(
+  resource: {
+    readonly relations: Relations
+  },
+  rows: readonly T[],
+  paths: readonly string[],
+  context: RelationContext,
+): Promise<T[]>
+
+type ChildChanges = {
+  create: Record<string, unknown>[]
+  update: Record<string, unknown>[]
+  remove: unknown[]
+}
+
+/** New rows have no id; `remove` holds the stored ids left out of `rows`. */
+declare function childChanges(
+  rows: readonly Record<string, unknown>[],
+  previous: readonly Record<string, unknown>[],
+  idOf: (row: Record<string, unknown>) => unknown,
+): ChildChanges
+
+/** A resource's own words around its form; the catalog's `resources.<key>.submit` and `.success` otherwise. */
+type ResourceFormTexts = {
+  /** The submit button, by stage: "Create project", "Save changes". */
+  submit?: Partial<Readonly<Record<FormStage, Text>>>
+  /** The sentence after a save, by stage, with `{title}` and the record's plain fields: "Invite sent to {email}". */
+  success?: Partial<Readonly<Record<FormStage, Text>>>
+}
+
+/** Changing one of `resource`'s records refreshes their lists. */
+declare function dependentsOf(resource: { key: string }): {
+  resource: AnyResource
+  relation: string
+}[]
+
+declare function schemaFields(schema: unknown, introspect?: Introspect): ResolvedField<Record<string, unknown>>[]
+
+/** Three levels deep: `"customer.country.name"`. */
+type Path<T, Depth extends unknown[] = []> = Depth["length"] extends 3
+  ? never
+  : T extends Primitive | readonly unknown[]
+    ? never
+    : {
+        [Key in keyof T & string]:
+          | Key
+          | (NonNullable<T[Key]> extends Primitive | readonly unknown[]
+              ? never
+              : `${Key}.${Path<NonNullable<T[Key]>, [...Depth, unknown]>}`)
+      }[keyof T & string]
+
+type AnyResource = Resource<any, any, any>
+
+type ToneName = string
+
+type Option = {
+  value: string
+  label: string
+}
+
+type OptionDef = {
+  value: string
+  label: Text
+}
+
+type ColumnDef<T, Key extends string = Path<T> | (string & {})> = {
+  /** Through relations too (`"customer.country.name"`); `defineResource` checks it. */
+  key: Key
+  /** Default `resources.<key>.fields.<column>` in the locale, the schema's title, the shared `fields.<column>`, or the key. */
+  label?: Text
+  as?: ColumnKind
+  tones?: Partial<Record<string, ToneName>>
+  /** Shown in pills, badges and filters; the stored value stays. Default `resources.<key>.values.<column>.<value>`. */
+  valueLabels?: Readonly<Record<string, Text>>
+  /**
+   * The enum's labels, tones and order (`defineValues`), also for the field and the filter of the same key. Its
+   * labels come after `valueLabels` and before `resources.<key>.values.<column>.<value>`.
+   */
+  values?: AnyValues
+  /** Shown when the value, the relation or `cell`'s answer is empty: "Unassigned". Default the "not set" label. */
+  empty?: Text
+  cell?: (row: T) => unknown
+  /** `true` sorts by the key on the server; a string names the server's sort field. */
+  sortable?: boolean | string
+  hidden?: boolean
+  width?: string
+  align?: Align
+  /** `false` leaves it out of `ResourceList` and narrow screens. */
+  mobile?: MobileSlot | false
+  /** Without this operation on the resource, the session doesn't get the column. */
+  requires?: RegisteredOperation
+  /** The value links to the row's own page (`paths.record`), followed on press, named by the value. */
+  link?: boolean
+  /** For `ColumnKind.currency`: the ISO 4217 code (`USD`); the locale's `currency` by default. */
+  currency?: string
+  /**
+   * A table edits the cell in place with the editor of the form's field of the same key (for a relation, its id's
+   * field), through the resource's update op: text, textarea, email, number, currency, select, radio, date and
+   * `belongsTo` fields. The field's own `readOnly` and the session's `update` still apply.
+   */
+  editable?: boolean
+}
+
+type FieldDef<T> = {
+  key: Path<T> | (string & {})
+  /** Default `resources.<key>.fields.<field>` in the locale, the schema's title, the shared `fields.<field>`, or the key. */
+  label?: Text
+  /** Default `resources.<key>.descriptions.<field>` in the locale, or the schema's description. */
+  description?: Text
+  placeholder?: Text
+  as?: FieldKind
+  /** For `FieldKind.resource`. */
+  resource?: () => AnyResource
+  /** For `FieldKind.rows`; read from the relation by default. */
+  fields?: readonly FieldDef<unknown>[]
+  /** For `FieldKind.resource`: creates what's typed, from the text or (`CreateMode.form`) in a form. */
+  create?: boolean | CreateMode
+  /** Shown in radios, selects and the column's pills; the stored value stays. */
+  valueLabels?: Readonly<Record<string, Text>>
+  /** The options, in their order; the column's of the same key by default. */
+  values?: AnyValues
+  multiple?: boolean
+  options?: readonly OptionDef[] | (() => Promise<readonly Option[]>)
+  /** Shown but not editable: always, or as a function of the record (`undefined` in a create) and the form. */
+  readOnly?: boolean | ((row: T | undefined, context: ResourceFieldContext<T>) => boolean)
+  /**
+   * Left out of the form: always, or as a function of the form's values as they change, the record it edits
+   * (`undefined` in a create) and the session: `hidden: (values, { row, session }) => row?.paid === true`.
+   */
+  hidden?: boolean | ((values: Partial<T>, context: ResourceFieldContext<T>) => boolean)
+  only?: FormStage
+  render?: (field: unknown) => unknown
+  colSpan?: 1 | 2
+  /** Without this operation on the resource, the field isn't in forms or the record page. */
+  requires?: RegisteredOperation
+  /**
+   * For `FieldKind.file` and `image`: the value is the stored reference (an array with `multiple`), never the bytes.
+   */
+  upload?: Upload<unknown>
+  /**
+   * For an `image` field with `upload`: the field that holds the image's text alternative (`imageAlt`). The form's
+   * preview reads it as it's typed; the upload's `alt`, then the file's name, without a value.
+   */
+  altField?: Path<T> | (string & {})
+  /** For `FieldKind.rows`: a running total under the lines. */
+  total?: LinesTotal
+  /** For `FieldKind.rows`: `LinesLayout.table` by default; `groups` draws each line as a group of labelled fields. */
+  layout?: LinesLayout
+  /**
+   * Only in the form, never sent: a repeated password. It's checked and shown, and dropped before the save; a schema
+   * that lacks it doesn't refuse it.
+   */
+  transient?: boolean
+  /** A rule over the whole form, on submit and when the field loses focus: `validate: matches("password")`. */
+  validate?: FieldCheck
+  /** For `FieldKind.recurrence`: the field with the first day, and how a retry skips the taken dates. */
+  series?: SeriesFieldOptions
+}
+
+/** What a resource field's `hidden` and `readOnly` are asked besides the form's values or the record. */
+type ResourceFieldContext<T> = {
+  /** The record the form edits; `undefined` in a create. */
+  row: T | undefined
+  /** The form's values as they are now. */
+  values: Partial<T>
+  session: Session | undefined
+}
+
+/** Its legend is `label`, `resources.<key>.groups.<group>` in the locale, or `group`. */
+type FieldGroup<T> = {
+  group: string
+  label?: Text
+  description?: Text
+  fields: FieldDef<T>[]
+}
+
+type FilterDef<F> = {
+  key: keyof F & string
+  label?: Text
+  as?: FilterKind
+  resource?: () => AnyResource
+  options?: readonly OptionDef[]
+  /**
+   * Fixed choices before the options or the resource's rows, for values the query reads as words: Me and Unassigned,
+   * written as `me` and `none` with a `tokenParam`. A resource filter with tokens offers all its rows as options.
+   */
+  tokens?: readonly OptionDef[]
+  /** The choice that clears it: "All statuses", "Anyone". Default the catalog's "Any". */
+  allLabel?: Text
+  /** The options, in their order; the column's or field's of the same key by default. */
+  values?: AnyValues
+  default?: F[keyof F]
+}
+
+type ResourceShortcuts = {
+  list?: string
+  create?: string
+}
+
+/** A resource listed under a parent record: `{ parent: projects, key: "projectId" }`. */
+type ResourceScope = {
+  /** A function when the two modules import each other. */
+  parent: AnyResource | (() => AnyResource)
+  /** The row's field that holds the parent's id, and the filter the service reads it from. */
+  key: string
+}
+
+type ResolvedScope = {
+  parent(): AnyResource
+  key: string
+}
+
+/** The parent record a resource from `at(id)` is bound to. */
+type ResourceParent = {
+  resource: AnyResource
+  key: string
+  id: unknown
+}
+
+/** Default the locale's `resources.<key>.one`, `other`, `create` and `gender`. */
+type ResourceLabel =
+  | {
+      one: Text
+      other: Text
+      create?: Text
+      gender?: string
+    }
+  | ((count: number, t: (key: string, values?: Readonly<Record<string, unknown>>) => string) => string)
+
+type ScreenComponent<Props> = (props: Props) => unknown
+
+type RoutedScreen<Props> =
+  | string
+  | ScreenComponent<Props>
+  | {
+      segment?: string
+      screen?: ScreenComponent<Props>
+    }
+
+/** `create` and `edit` take a path segment (`"nuevo"`), a component that replaces the screen, or both. */
+type ResourceRoutes<Id> = {
+  base?: string
+  list?: ScreenComponent<Record<never, never>>
+  create?: RoutedScreen<Record<never, never>>
+  detail?: ScreenComponent<{
+    id: Id
+  }>
+  edit?: RoutedScreen<{
+    id: Id
+  }>
+}
+
+type ResourceScreens<Id> = {
+  list?: ScreenComponent<Record<never, never>>
+  create?: ScreenComponent<Record<never, never>>
+  detail?: ScreenComponent<{
+    id: Id
+  }>
+  edit?: ScreenComponent<{
+    id: Id
+  }>
+}
+
+/** Before the `hasMany` tabs, on its own path: `/customers/7/<id>`. */
+type DetailTabDef<T> = {
+  id: string
+  /** Default `resources.<key>.tabs.<id>` in the locale, or the id. */
+  label?: Text
+  content: (row: T) => unknown
+}
+
+type DetailSectionDef<T> = {
+  id: string
+  /** Default `resources.<key>.sections.<id>` in the locale. */
+  title?: Text
+} & (
+  | {
+      fields: readonly string[]
+      content?: undefined
+    }
+  | {
+      content: (row: T) => unknown
+      fields?: undefined
+    }
+)
+
+/** Added to the default record page, without replacing it. */
+type DetailOptions<T> = {
+  tabs?: readonly DetailTabDef<T>[]
+  /** After the record's fields. */
+  sections?: readonly DetailSectionDef<T>[]
+  aside?: (row: T) => unknown
+  /**
+   * The record's page is its edit form, with its actions, delete, history and tabs around it, for a session that may
+   * update it; one that can't sees its values. Default false: the values, and an Edit button.
+   */
+  editable?: boolean
+}
+
+type ResolvedDetail<T> = {
+  tabs: readonly DetailTab<T>[]
+  sections: readonly DetailSection<T>[]
+  aside?: (row: T) => unknown
+  editable: boolean
+}
+
+type ResourceAudit<T, Id = unknown> = {
+  createdAt?: keyof T & string
+  createdBy?: keyof T & string
+  updatedAt?: keyof T & string
+  updatedBy?: keyof T & string
+  /**
+   * Where a record's revisions come from (`restHistory(…)` or your own `list`); the backend records them. The record
+   * page gets a History tab and rows a "View history" action, for a session `check(ResourceAction.history)` allows.
+   */
+  history?: HistorySource<T, Id>
+}
+
+/** For every screen of the resource; a list may override it. */
+type RefreshPolicy = {
+  /** Default false. */
+  onFocus?: boolean
+  /** Default true. */
+  onReconnect?: boolean
+  /** In ms, while the page is visible. Default false. */
+  interval?: number | false
+  /** In ms. Default the resource's `staleTime`. */
+  staleTime?: number
+  /** `NewRows.hold` (default) keeps unseen rows behind an "N new rows" banner; changed rows update either way. */
+  newRows?: NewRows
+  /**
+   * Counts the new rows with a request of its own, like a `/tickets/new-count?since=` endpoint, while the list itself
+   * doesn't reload: the notice shows its count, and pressing it reads the list again.
+   */
+  newRowsCount?: NewRowsCount
+}
+
+/** What a `NewRowsCount` reads with. */
+type NewRowsCountContext = CountContext & {
+  /** When this browser last read the rows the list shows. */
+  since: Date
+  /** The list's filter: its scope, the view's and its own. */
+  filter: unknown
+}
+
+/** A count of the rows newer than the list's, from its own request. */
+type NewRowsCount = {
+  /** Names the count in the cache. */
+  key: string
+  count(context: NewRowsCountContext): Promise<number>
+  /**
+   * In ms, while the page is visible: the policy's `interval`, else 30 000. A rate-limited answer (429) keeps the last
+   * count and waits as long as its `Retry-After`.
+   */
+  interval?: number
+  /** The notice's text: a message gets `{count}`. The catalog's `newRows` by default. */
+  label?: Text
+}
+
+type ResolvedRefresh = {
+  readonly onFocus: boolean
+  readonly onReconnect: boolean
+  readonly interval: number | false
+  readonly staleTime: number
+  readonly newRows: NewRows
+  readonly newRowsCount?: NewRowsCount | undefined
+}
+
+type ResourceOptions<T, Id, F, Key extends string = string> = {
+  /** Stable: the cache key, the agents' tool names, saved views' URLs and the locale's `resources.<key>`. */
+  key: Key
+  service: ResourceService<T, Id, F>
+  schema?: StandardSchema<unknown, T>
+  createSchema?: StandardSchema
+  updateSchema?: StandardSchema
+  id?: (row: T) => Id
+  label?: ResourceLabel
+  icon?: unknown
+  title?: (row: T) => string
+  description?: (row: T) => string
+  columns?: readonly ColumnDef<T>[]
+  fields?: readonly (FieldDef<T> | FieldGroup<T>)[]
+  filters?: readonly FilterDef<F>[]
+  searchable?: boolean
+  defaultSort?: readonly SortSpec[]
+  /**
+   * Asked with the session `check` was given, before the session's own `can`. A refusal's reason may be a message
+   * (`msg("…")`), worded in the `DataLayer`'s locale.
+   */
+  can?: (action: ResourceAction, row: T | undefined, session: Session | undefined) => boolean | Refusal | TextRefusal
+  actions?: readonly unknown[] | (() => readonly unknown[])
+  routes?: ResourceRoutes<Id>
+  detail?: DetailOptions<T>
+  /** In ms. Default 30 000. */
+  staleTime?: number
+  /** None by default. `Idempotency.key` sends one `idempotencyKey` per submit, the same on each retry. */
+  idempotency?: Partial<Readonly<Record<ResourceAction, Idempotency>>>
+  refresh?: RefreshPolicy
+  /**
+   * Updates and deletes send `version(row)`; a newer server record fails them with an `EditConflict`. Default the
+   * service's `versionOf`.
+   */
+  concurrency?: ConcurrencyOptions<T>
+  /** Default the service's `capabilities.restore`. */
+  softDelete?: boolean
+  audit?: ResourceAudit<T, Id>
+  /** The most rows a browser export reads. Default 10 000. */
+  exportLimit?: number
+  shortcuts?: ResourceShortcuts
+  /** Default Zod 4. */
+  introspect?: Introspect
+  /** Lists read the related records in batches. */
+  relations?: Relations
+  /**
+   * Lists it under a parent record, at `/projects/7/tasks`: `at(7)` gives the resource bound to that parent, whose
+   * lists filter by `key`, whose creates send it, and whose paths start at the parent's record.
+   */
+  scope?: ResourceScope
+  /** The submit button and the sentence after a save; the catalog's `resources.<key>.submit` and `.success` by default. */
+  form?: ResourceFormTexts
+}
+
+type DefineResourceOptions<
+  T,
+  Id,
+  F,
+  R extends Relations,
+  Key extends string = string,
+  Create = Partial<T>,
+  Update = Partial<T>,
+> = Omit<ResourceOptions<T, Id, F, Key>, "columns" | "relations" | "service"> & {
+  /** Its `create` and `update` bodies are the resource's: `restService<Order, number, F, OrderInput>(…)`. */
+  service: ResourceService<T, Id, F, Create, Update>
+  relations?: R
+  columns?: readonly ColumnDef<T & RelationRows<R>, Path<T & RelationRows<R>>>[]
+}
+
+/**
+ * The bodies a resource's service takes to create and update, carried by type only: `useResourceMutations` and
+ * `ResourceForm` read them. Partial rows by default.
+ */
+type ResourceInputs<Create, Update> = {
+  readonly "~inputs"?: {
+    readonly create: Create
+    readonly update: Update
+  }
+}
+
+type ResolvedRelation = {
+  name: string
+  kind: RelationKind
+  /** The id field of a `belongsTo` or `manyToMany`; the foreign key of a `hasMany`. */
+  key: string
+  target: () => AnyResource
+  denied: RelationDenied
+  /** The fields a snapshot keeps under the relation's name. */
+  snapshot?: readonly string[]
+}
+
+type ResolvedColumn<T> = {
+  key: string
+  label: string
+  kind: ColumnKind
+  tones?: Partial<Record<string, ToneName>>
+  empty?: string
+  cell?: (row: T) => unknown
+  sortField?: string
+  hidden: boolean
+  width?: string
+  align?: Align
+  mobile?: MobileSlot | false
+  options?: readonly Option[]
+  field?: FieldKind
+  relation?: ResolvedRelation
+  /** `name` in `customer.name`. */
+  relationPath?: string
+  requires?: string
+  link?: boolean
+  currency?: string
+  editable?: boolean
+}
+
+type ResolvedField<T> = {
+  key: string
+  label: string
+  kind: FieldKind
+  description?: string
+  placeholder?: string
+  required: boolean
+  resource?: () => AnyResource
+  create?: boolean | CreateMode
+  multiple: boolean
+  options?: readonly Option[] | (() => Promise<readonly Option[]>)
+  /** Without `context`, the field's own function is asked with no session. */
+  readOnly: (row: T | undefined, context?: ResourceFieldContext<T>) => boolean
+  hidden: (values: Partial<T>, context?: ResourceFieldContext<T>) => boolean
+  render?: (field: unknown) => unknown
+  colSpan: 1 | 2
+  min?: number
+  max?: number
+  valueType?: JsonType
+  /** An array's item type: a multiple choice over numbers gives back numbers. */
+  itemType?: JsonType
+  relation?: ResolvedRelation
+  /** For `FieldKind.rows` and `FieldKind.object`. */
+  fields?: readonly ResolvedField<Record<string, unknown>>[]
+  group?: string
+  groupDescription?: string
+  requires?: string
+  upload?: Upload<unknown>
+  altField?: string
+  total?: LinesTotal
+  layout?: LinesLayout
+  transient?: boolean
+  validate?: FieldCheck
+  series?: SeriesFieldOptions
+}
+
+type ResolvedFilter = {
+  key: string
+  label: string
+  kind: FilterKind
+  options?: readonly Option[]
+  tokens?: readonly Option[]
+  allLabel?: string
+  resource?: () => AnyResource
+  default?: unknown
+}
+
+/** `parent` is the parent record's id, as written in the path, for a resource with a `scope`. */
+type ResourceMatch = {
+  screen: ResourceScreen
+  id?: string
+  tab?: string
+  parent?: string
+}
+
+/** The relations a source embeds, and what reading them takes besides the signal and the session. */
+type SourceReading = {
+  paths: readonly string[]
+  context?: Omit<RelationContext, "signal" | "session"> | undefined
+}
+
+type SourceOptions = {
+  session?: Session | undefined
+  paths?: readonly string[] | undefined
+  context?: SourceReading["context"]
+}
+
+type Resource<T, Id = string, F = Record<string, unknown>, Key extends string = string> = {
+  readonly key: Key
+  readonly options: ResourceOptions<T, Id, F, Key>
+  /** `undefined` for the definition itself. */
+  readonly locale: Locale | undefined
+  /** A copy worded in `locale`, cached: for one language other than the app's (an English log line). */
+  in(locale: Locale | undefined): Resource<T, Id, F, Key>
+  readonly gender: string | undefined
+  readonly service: ResourceService<T, Id, F>
+  readonly schema: StandardSchema<unknown, T> | undefined
+  readonly icon: unknown
+  readonly staleTime: number
+  readonly refresh: ResolvedRefresh
+  readonly exportLimit: number
+  readonly shortcuts: ResourceShortcuts
+  readonly searchable: boolean
+  readonly softDelete: boolean
+  readonly defaultSort: readonly SortSpec[]
+  readonly queryKey: readonly unknown[]
+  label(count?: number): string
+  readonly createLabel: string | undefined
+  /** The form's submit button for `stage`: `form.submit`, else `resources.<key>.submit.<stage>`. */
+  submitLabel(stage: FormStage): string | undefined
+  /** The sentence after saving `row`: `form.success`, else `resources.<key>.success.<stage>`, with `{title}`. */
+  successText(stage: FormStage, row: T): string | undefined
+  title(row: T): string
+  /** When `title` isn't given: the schema's first text property. */
+  readonly titleField: string | undefined
+  /** `undefined` without a `titleField`. */
+  inputFromText(text: string): Partial<T> | undefined
+  description(row: T): string | undefined
+  idOf(row: T): Id
+  /** `concurrency.version`, or the service's `versionOf`. */
+  versionOf(row: T): Version | undefined
+  readonly versioned: boolean
+  idKey(id: Id): string
+  /** Takes the id as text, already decoded (`match`, a route param, `idKey`): `50%off` stays `50%off`. */
+  parseId(raw: string): Id
+  readonly source: PageSourceLike<
+    T,
+    F & {
+      q?: string | undefined
+    }
+  >
+  /** With `paths`, each page asks the server to embed their relations and reads the rest in batches. */
+  sourceFor(options?: SourceOptions): PageSourceLike<
+    T,
+    F & {
+      q?: string | undefined
+    }
+  >
+  /** Relations the server didn't embed are read in batches. */
+  listWith(query: Query<F>, context: RelationContext, paths?: readonly string[]): Promise<Page<T>>
+  /**
+   * The resource's columns, or `chosen`'s in their order: a key as the resource declares it, or a definition over its
+   * own. A key the resource doesn't declare is resolved too, with its relation, kind and label.
+   */
+  columns(chosen?: readonly (string | ColumnDef<T>)[]): ResolvedColumn<T>[]
+  /**
+   * An `embeds` relation's fields as columns: its `columns`, or every field of its schema, kinds from the form's
+   * `fields` (`FieldKind.currency`) or the schema's types. Empty for any other relation.
+   */
+  embeddedColumns(relation: string): ResolvedColumn<unknown>[]
+  /** Falls back to the schema's title. */
+  fieldLabel(path: string): string | undefined
+  fields(stage: FormStage): ResolvedField<T>[]
+  filters(): ResolvedFilter[]
+  properties(): readonly SchemaProperty[]
+  /** A record keeps its keys for the service to check; anything else is no filter. `q` stays, as the search text. */
+  filterOf(value: unknown): F & {
+    q?: string | undefined
+  }
+  inputOf(value: unknown): Partial<T>
+  check(action: ResourceAction, row?: T, context?: CheckContext): Allowed
+  readonly routes: {
+    base: string
+    create: string
+    edit: string
+  }
+  readonly screens: ResourceScreens<Id>
+  readonly detail: ResolvedDetail<T>
+  readonly paths: {
+    list(): string
+    create(): string
+    detail(id: Id): string
+    edit(id: Id): string
+    /** `/orders/12/lines`. */
+    tab(id: Id, relation: string): string
+    /** The row's own page: under its parent (`/projects/7/tasks/12`) for a resource with a `scope`. */
+    record(row: T): string
+  }
+  match(pathname: string): ResourceMatch | undefined
+  readonly relations: Relations
+  readonly scope: ResolvedScope | undefined
+  /** Set on a resource from `at(id)`. */
+  readonly parent: ResourceParent | undefined
+  /**
+   * Bound to one parent record (cached per id): lists filter by the scope's key, creates send it, the parent's column,
+   * field and filter go, and paths start at the parent's record. Throws for a resource without a `scope`.
+   */
+  at(parentId: unknown): Resource<T, Id, F, Key>
+  actions(): readonly unknown[]
+  readonly audit: ResourceAudit<T, Id> | undefined
+}
+
+type WriteOptions = {
+  signal?: AbortSignal | undefined
+  idempotencyKey?: string | undefined
+  /** Instead of the `DataLayer`'s: an agent's, from `useAgentSession`, which the audit log then names. */
+  session?: Session | undefined
+}
+
+type ResourceWriterLayer = {
+  session: Session | undefined
+  errors: Errors
+  audit: Audit | undefined
+  labels: Pick<DataLabels, "notAllowed" | "refusal">
+}
+
+/**
+ * Whether the session may run `action` on every one of `rows`, the records as the app holds them; without any, it asks
+ * `resource.check` in general, as a bulk button does.
+ */
+declare function checkWrite<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  action: ResourceAction,
+  rows: readonly T[],
+  context: {
+    session: Session | undefined
+    notAllowed: string
+  },
+): Allowed
+
+/**
+ * A resource's writes through the layer's error policy, each recorded in its audit log without waiting for it. One the
+ * session may not make fails with why, before it reaches the service.
+ */
+declare function resourceWriter<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  layer: ResourceWriterLayer,
+): <Value>(
+  action: ResourceAction,
+  options: WriteOptions,
+  call: (context: CallContext) => Promise<Value>,
+  recorded?: {
+    ids: readonly Id[]
+    input?: unknown
+    rows?: readonly T[]
+  },
+) => Promise<Value>
+
+/** The first part of every key this package caches under: signing out or switching tenant drops what it finds. */
+declare const queryRoot = "app-sdk"
+
+declare const searchKey = "q"
+
+/** A list's own policy wins over the resource's. */
+declare function refreshPolicy(
+  resource: {
+    readonly refresh: ResolvedRefresh
+  },
+  overrides?: RefreshPolicy,
+): ResolvedRefresh
+
+/**
+ * Curried, `defineResource<Customer>()({ … })`, so `T` is given and the rest inferred. Columns, fields and filters left
+ * out come from the schema. The create and update bodies are the service's: an order created with its lines takes
+ * `restService<Order, number, F, OrderInput>(…)`.
+ */
+declare function defineResource<T>(): <
+  Id = string,
+  F = Record<string, unknown>,
+  const R extends Relations = {},
+  const Key extends string = string,
+  Create = Partial<T>,
+  Update = Partial<T>,
+>(
+  options: DefineResourceOptions<T, Id, F, R, Key, Create, Update>,
+) => Resource<T & RelationRows<R>, Id, F, Key> & ResourceInputs<Create, Update>
+
+type StandardSchema<Input = unknown, Output = Input> = {
+  readonly "~standard": {
+    readonly version: 1
+    readonly vendor: string
+    readonly validate: (value: unknown) => StandardResult<Output> | Promise<StandardResult<Output>>
+    readonly types?:
+      | {
+          readonly input: Input
+          readonly output: Output
+        }
+      | undefined
+  }
+}
+
+type StandardIssue = {
+  readonly message: string
+  readonly path?:
+    | readonly (
+        | PropertyKey
+        | {
+            readonly key: PropertyKey
+          }
+      )[]
+    | undefined
+}
+
+type StandardResult<Output> =
+  | {
+      readonly value: Output
+      readonly issues?: undefined
+    }
+  | {
+      readonly issues: readonly StandardIssue[]
+    }
+
+type InferOutput<Schema> = Schema extends StandardSchema<unknown, infer Output> ? Output : never
+
+type SchemaProperty = {
+  key: string
+  type?: JsonType
+  format?: string
+  enum?: readonly string[]
+  title?: string
+  description?: string
+  required: boolean
+  readOnly: boolean
+  minLength?: number
+  maxLength?: number
+  minimum?: number
+  maximum?: number
+  pattern?: string
+  items?: SchemaProperty
+  properties?: readonly SchemaProperty[]
+}
+
+type Introspect = (schema: unknown) => readonly SchemaProperty[] | undefined
+
+declare function jsonSchemaProperties(jsonSchema: unknown): SchemaProperty[] | undefined
+
+declare function isListSchema(schema: unknown): boolean
+
+declare const SchemaIo: {
+  readonly input: "input"
+  readonly output: "output"
+}
+type SchemaIo = (typeof SchemaIo)[keyof typeof SchemaIo]
+
+/**
+ * The schema as JSON Schema (draft 2020-12): Zod 4's `toJSONSchema()`, else Standard JSON Schema's
+ * `~standard.jsonSchema` (Valibot, ArkType, Effect Schema…). `undefined` for a schema that offers neither; it throws
+ * what the library throws for a type JSON Schema can't hold.
+ */
+declare function jsonSchemaOf(schema: unknown, io?: SchemaIo): unknown
+
+/**
+ * Through `schema.toJSONSchema()`, or Standard JSON Schema. A schema it can't read still validates; only deduced
+ * columns and fields need declaring.
+ */
+declare const zodIntrospect: Introspect
+
+declare function isStandardSchema(value: unknown): value is StandardSchema
+
+declare function issuePath(issue: StandardIssue): string
+
+declare function validate<Output>(
+  schema: StandardSchema<unknown, Output>,
+  value: unknown,
+): Promise<StandardResult<Output>>
+
+/** The resources defined with a `scope` under `parent`. */
+declare function scopedUnder(parent: AnyResource): AnyResource[]
+
+/** `{ projectId: 7 }` for a resource bound with `at(7)`; empty otherwise. */
+declare function parentFilter(resource: {
+  readonly parent:
+    | {
+        key: string
+        id: unknown
+      }
+    | undefined
+}): Readonly<Record<string, unknown>>
+```
+
+<!-- /reference -->
+
+<!-- reference . concurrency -->
+
+```ts
+/**
+ * How a form shows a save over a newer version: `dialog` settles it field by field; `alert` says the record changed
+ * and offers Reload, and Save anyway when allowed.
+ */
+declare const ConflictMode: {
+  readonly dialog: "dialog"
+  readonly alert: "alert"
+}
+type ConflictMode = (typeof ConflictMode)[keyof typeof ConflictMode]
+
+/**
+ * Updates and deletes send `version(row)` (`If-Match`, or a version field); a newer server record fails them with an
+ * `EditConflict`.
+ */
+type ConcurrencyOptions<T> = {
+  version: (row: T) => Version | undefined
+  /** Default `ConflictMode.dialog`. */
+  mode?: ConflictMode
+  /** `ConflictMode.alert` also offers Save anyway, which sends the edit again over the newer version. */
+  saveAnyway?: boolean
+}
+
+declare const ConflictChoice: {
+  readonly mine: "mine"
+  readonly theirs: "theirs"
+}
+type ConflictChoice = (typeof ConflictChoice)[keyof typeof ConflictChoice]
+
+/** Who changed a field since `base`. */
+declare const ConflictChange: {
+  readonly mine: "mine"
+  readonly theirs: "theirs"
+  readonly both: "both"
+}
+type ConflictChange = (typeof ConflictChange)[keyof typeof ConflictChange]
+
+type ConflictRecords<T> = {
+  /** The server's record now. */
+  current: T
+  /** The record the edit started from, when it was known. */
+  base: T | undefined
+  mine: Partial<T>
+}
+
+type ConflictField = {
+  key: string
+  base: unknown
+  mine: unknown
+  theirs: unknown
+  changed: ConflictChange
+}
+
+declare class EditConflict<T = unknown> extends ServiceFailure implements ConflictRecords<T> {
+  name: string
+  readonly current: T
+  readonly base: T | undefined
+  readonly mine: Partial<T>
+  constructor(error: ServiceError, records: ConflictRecords<T>)
+}
+
+declare function isEditConflict<T = unknown>(value: unknown): value is EditConflict<T>
+
+/**
+ * True for `ErrorReason.editConflict`, or a versioned write that got a 412 or a conflict carrying the server's record;
+ * any other 409 is a plain `conflict`.
+ */
+declare function isEditConflictError(error: ServiceError, versioned: boolean): boolean
+
+/**
+ * Among the fields the edit sent; `base` unknown counts as both sides changing. Fields only the server changed aren't
+ * listed.
+ */
+declare function conflictFields<T>(records: ConflictRecords<T>, keys?: readonly string[]): ConflictField[]
+
+/** The side that changed each field, and the edit's when both did. */
+declare function defaultChoices(fields: readonly ConflictField[]): Record<string, ConflictChoice>
+
+/**
+ * The edit, with the server's value in every field whose choice is `theirs`. Fields without a choice take their
+ * default.
+ */
+declare function mergeConflict<T>(
+  records: ConflictRecords<T>,
+  choices?: Readonly<Record<string, ConflictChoice>>,
+): Partial<T>
+
+/**
+ * How a stale write comes back: `precondition` is a 412 without the record, which the form reads again;
+ * `current` is a 409 with the server's record in the body.
+ */
+declare const VersionConflict: {
+  readonly precondition: "precondition"
+  readonly current: "current"
+}
+type VersionConflict = (typeof VersionConflict)[keyof typeof VersionConflict]
+
+type VersionTransport = {
+  read: VersionRead
+  send: VersionSend
+  /** The row's version field, and the body field it goes back in with `VersionSend.field`. Default `version`. */
+  field?: string
+  /** Default: a 412, or a 409 that carries the record, is stale. */
+  conflict?: VersionConflict
+  /** The body field holding the server's record in a 409. Default `current`. */
+  current?: string
+  /** Sends `If-Match: "3"` rather than `3`, as Spring Data REST's `ETag` reads it. */
+  quote?: boolean
+}
+
+/** `If-Match` with the `ETag` a read answered (or the row's `field`); a stale write gets a 412. */
+declare function ifMatchVersion(
+  options?: Omit<VersionTransport, "send" | "read"> & {
+    read?: VersionRead
+  },
+): {
+  field?: string
+  current?: string
+  quote?: boolean
+  read: VersionRead
+  conflict: VersionConflict
+  send: "ifMatch"
+}
+
+/** The row's `field` goes back in the body; a stale write gets a 409 with the server's record in `current`. */
+declare function bodyVersion(
+  field?: string,
+  options?: {
+    conflict?: VersionConflict
+    current?: string
+  },
+): {
+  current?: string
+  read: "field"
+  conflict: VersionConflict
+  field: string
+  send: "field"
+}
+
+declare function ifMatchValue(version: Version, transport: VersionTransport | undefined): string
+
+/**
+ * The failure of a write that sent its version, as an `editConflict` when `transport` says it's stale, with the
+ * server's record from the body when there is one; `undefined` when it isn't a stale write.
+ */
+declare function staleWrite(
+  error: ServiceError,
+  body: unknown,
+  transport: VersionTransport | undefined,
+): ServiceError | undefined
+```
+
+<!-- /reference -->
+
+### 8.6 Enum values: `defineValues`
+
+An enum's labels, tones and order, declared once from the `as const` object its type comes from. A column, a filter, a form's options, a badge and a workflow's states all read it, so the labels and tones stop being repeated in each screen.
+
+```ts
+import { defineResource, defineValues, FilterKind } from "@eskais/app-sdk"
+import { Tone } from "@/lib/tone"
+
+export const TicketStatus = { open: "open", pending: "pending", solved: "solved", closed: "closed" } as const
+
+export const ticketStatus = defineValues(TicketStatus, {
+  messages: "resources.tickets.values.status",
+  tones: {
+    [TicketStatus.open]: Tone.info,
+    [TicketStatus.pending]: Tone.warning,
+    [TicketStatus.solved]: Tone.success,
+    [TicketStatus.closed]: Tone.neutral,
+  },
+})
+
+export const tickets = defineResource<Ticket>()({
+  key: "tickets",
+  schema: ticket,
+  service: ticketService,
+  columns: [{ key: "subject" }, { key: "status", values: ticketStatus }],
+  fields: [{ key: "subject" }, { key: "status" }],
+  filters: [{ key: "status", as: FilterKind.multiSelect }],
+})
+```
+
+- A value's label is `labels[value]`, then `<messages>.<value>` in the locale, then the value itself. `ownLabel(value)` is `undefined` when neither `labels` nor the catalog has it.
+- It speaks the app's language; `values.in(locale)` words it in another one. `options({ only, except, all })` gives `{ value, label }` options for a select, radios or a filter, in `order` (the object's by default); `all` puts a first option with the value `""`. `parse(raw)` narrows a URL or form value to one of the values, and `schema` validates one as a Standard Schema.
+- On a resource, `values` on a column gives it its options and tones, and makes it a status pill (a badge without tones). The field and the filter of the same key take them too, unless they declare `options` or `values` of their own. A column's `valueLabels` still come first, then the values' labels, then `resources.<key>.values.<field>.<value>`: a column that declares `tones` and `valueLabels` works as before.
+- `empty` on a column is the text shown when its value, its relation or its `cell` is empty ("Unassigned"); the catalog's "not set" by default.
+- `ValueBadge` (in the `resource-status` block) shows one value as a pill with its label and tone.
+
+<!-- reference . values -->
+
+```ts
+type ValuesOptions<V extends string> = {
+  /** A catalog prefix: a value's label is `<messages>.<value>`, as `resources.orders.values.status.paid`. */
+  messages?: string
+  /** Over the catalog. */
+  labels?: Partial<Readonly<Record<V, Text>>>
+  tones?: Partial<Readonly<Record<V, ToneName>>>
+  /** Default the object's order. */
+  order?: readonly V[]
+}
+
+type ValueChoice<V extends string> = {
+  only?: readonly V[]
+  except?: readonly V[]
+  /** A first option with the value `""`, for "any" in a filter or a native select. */
+  all?: Text
+}
+
+type Values<V extends string = string> = {
+  readonly list: readonly V[]
+  readonly definition: ValuesOptions<V>
+  /** `undefined` for the definition itself. */
+  readonly locale: Locale | undefined
+  /** A copy worded in `locale`, cached: for one language other than the app's (an English log line). */
+  in(locale: Locale | undefined): Values<V>
+  is(value: unknown): value is V
+  /** A value from the URL or a form: one of the values, or `undefined`. */
+  parse(raw: unknown): V | undefined
+  /** `labels`, then the catalog, then the value itself. */
+  label(value: string): string
+  /** `undefined` when neither `labels` nor the catalog has it. */
+  ownLabel(value: string): string | undefined
+  tone(value: string): ToneName | undefined
+  readonly tones: Partial<Readonly<Record<V, ToneName>>> | undefined
+  options(choice?: ValueChoice<V>): Option[]
+  /** Accepts one of the values; the issue is the catalog's `issues.invalid`. */
+  readonly schema: StandardSchema<unknown, V>
+}
+
+type AnyValues = Values<any>
+
+declare function isValues(value: unknown): value is AnyValues
+
+/**
+ * An enum declared once, as the `as const` object its type comes from: its labels, tones and order serve a column, a
+ * filter, a form's options, a badge and a workflow's states.
+ */
+declare function defineValues<const Enum extends Record<string, string>>(
+  values: Enum,
+  options?: ValuesOptions<Enum[keyof Enum]>,
+): Values<Enum[keyof Enum]>
+```
+
+<!-- /reference -->
+
+### 8.7 Assignment: `assignee`
+
+A nullable reference to a user, declared once: the filter's **Me** and **Unassigned** with the query's tokens, the form's `null`, the "Unassigned" cell and an "Assign to me" action, with the current user taken from the session.
+
+```tsx
+import { defineAssignee, defineResource, type Resource } from "@eskais/app-sdk"
+
+import { Op } from "./permissions"
+import { memberName, teamOptions } from "./team"
+
+export const orderAssignee = defineAssignee<Order>()({
+  resource: (): Resource<Order, number> => orders,
+  key: "assigneeId",
+  parse: Number,
+  requires: Op.write,
+})
+
+export const orders = defineResource<Order>()({
+  key: "orders",
+  schema: order,
+  service: orderService,
+  columns: [{ key: "number" }, orderAssignee.column({ cell: (row) => memberName(row.assigneeId) })],
+  filters: [orderAssignee.filter(teamOptions)],
+  actions: (): readonly unknown[] => [orderAssignee.assignToMe],
+})
+```
+
+- `filter(users)` is a select filter on `key` whose options are "Me" (`AssigneeToken.me`), "Unassigned" (`AssigneeToken.none`) and the users; `filterOptions(users, locale)` gives the same options for a filter of your own. `param` writes the tokens a backend expects in a `defineQueryCodec` (`tokens: { none: "unassigned" }`), through `tokenParam`.
+- A backend that stores ids and doesn't know the tokens reads the filter through `filterFor(filter, session)`: `me` becomes the session's user and `none` becomes `null`. In a Next.js route handler, wrap the service's `list` and `count` with it; `context.session` is the request's.
+- `fieldOptions(users, locale)` starts with "Unassigned" as `""`, and `value(raw)` reads `""`, `null` and the `none` token back as `null`, else as a user's id through `parse` (the text by default):
+
+  ```tsx
+  <NativeSelect
+    aria-label={t("assignee")}
+    options={orderAssignee.fieldOptions(teamOptions, locale)}
+    value={String(order.assigneeId ?? "")}
+    onValueChange={(raw) => void mutations.update(order.id, { assigneeId: orderAssignee.value(raw) })}
+  />
+  ```
+
+- `column({ cell })` is a column on `key` that reads "Unassigned" when `cell` gives nothing; `text(name, locale)` does the same for a screen of your own.
+- `assignToMe` is a real `defineAction`, `<resource>.assignToMe`, that writes the session's user (`session.user.id`, or `me(session)`) with the row's version, or through `write`. It refuses "It's already assigned to you." on a row that is, and "Only a signed-in user can take it." without a user. `resource` is a function so the resource's own columns and filters can use the helper.
+- The texts are the catalog's `assignee.*`.
+
+<!-- reference . assignee -->
+
+```ts
+/** A filter's values for the signed-in user and for nobody; `tokens` names them in the query. */
+declare const AssigneeToken: {
+  readonly me: "me"
+  readonly none: "none"
+}
+type AssigneeToken = (typeof AssigneeToken)[keyof typeof AssigneeToken]
+
+type AssigneeOptions<T, Key extends keyof T & string, UserId> = {
+  /** Read when "Assign to me" runs, so the resource's columns and filters can use the helper. */
+  resource: () => AnyResource
+  /** The row's field holding the user's id, or `null`. */
+  key: Key
+  /** The signed-in user's id. Default `session.user.id`. */
+  me?: (session: Session | undefined) => UserId | undefined
+  /** How a filter's or a form's text reads as a user's id. Default the text: then `UserId` is `string`. */
+  parse?: (raw: string) => UserId
+  /** What the query writes for each token. Default `me` and `none`. */
+  tokens?: Partial<Readonly<Record<AssigneeToken, string>>>
+  /** Asked of the session for "Assign to me" instead of its id. */
+  requires?: RegisteredOperation
+  /** Default the service's update of `key`, with the row's version. */
+  write?: (row: T, user: UserId, context: CallContext) => Promise<unknown>
+  /** Default `assignee.assigned`; `false` shows no toast. */
+  success?: ActionMessage<[result: unknown, count: number]>
+}
+
+type Assignee<T, F, Key extends keyof T & keyof F & string, UserId> = {
+  /** What `defineAssignee` was given. */
+  readonly options: AssigneeOptions<T, Key, UserId>
+  readonly resource: () => AnyResource
+  readonly key: Key
+  /** `<resource>.assignToMe`: refused without a signed-in user and when it's already theirs. */
+  readonly assignToMe: Action<T, void, unknown>
+  /** The tokens as the query writes them; other values pass through. */
+  readonly param: ParamCodec<string>
+  /** "Me", "Unassigned", then the users: a filter's options, in the app's language unless given a `locale`. */
+  filterOptions(users: readonly Option[], locale?: Locale): Option[]
+  /** "Unassigned" as `""`, then the users: a form's options; `value` reads `""` back as `null`. */
+  fieldOptions(users: readonly Option[], locale?: Locale): Option[]
+  /** A select filter on `key` with `filterOptions`, for a resource's `filters`. */
+  filter(users: readonly OptionDef[]): FilterDef<F>
+  /** A column on `key` that reads "Unassigned" when empty; `cell` shows the user's name. Its own `key` is ignored. */
+  column(column?: Partial<ColumnDef<T, Key>>): ColumnDef<T, Key>
+  /** A form's or a select's value: `""`, `null` and the `none` token are `null`; anything else a user's id. */
+  value(raw: unknown): UserId | null
+  /** A filter's value as the backend reads it: `me` is the session's user, `none` is `null`, absent is `undefined`. */
+  resolve(raw: unknown, session: Session | undefined): UserId | null | undefined
+  /** The filter with `key` resolved, for a backend that doesn't know the tokens. */
+  filterFor<Filter>(filter: Filter, session: Session | undefined): Filter
+  meOf(session: Session | undefined): UserId | undefined
+  isMine(row: T, session: Session | undefined): boolean
+  /** The user's name, or "Unassigned". */
+  text(name: string | undefined | null, locale?: Locale): string
+}
+
+/**
+ * A nullable reference to a user, declared once: the filter's Me and Unassigned with the query's tokens, the form's
+ * `null`, the "Unassigned" cell and an "Assign to me" action, with the current user from the session.
+ */
+declare function defineAssignee<T, F = Record<string, unknown>>(): <
+  const Key extends keyof T & keyof F & string,
+  UserId = string,
+>(
+  options: AssigneeOptions<T, Key, UserId>,
+) => Assignee<T, F, Key, UserId>
+```
+
+<!-- /reference -->
+
+### 8.8 Record history: `audit.history`
+
+App SDK never records history: the backend does (an audit table, a revision log, a third-party service). `audit.history` tells the front where to read a record's revisions, newest first, and the blocks show them.
+
+```tsx
+import { defineResource, restHistory, ResourceAction } from "@eskais/app-sdk"
+
+export const orders = defineResource<Order>()({
+  key: "orders",
+  schema: order,
+  service: orderService,
+  audit: {
+    updatedAt: "updatedAt",
+    updatedBy: "updatedBy",
+    history: restHistory({ url: (id) => `/api/orders/${String(id)}/revisions` }),
+  },
+})
+
+// definePermissions: who may read it, like any other use.
+const uses = { [ResourceAction.history]: Op.audit }
+```
+
+- A source is any `{ list(id, query, context) }` answering a `Page<Revision<T>>`; `query` is `{ size, position }`, by page or, with `cursor: true`, by cursor. `restHistory` reads `GET url(id)?page=&size=` (or `?cursor=`) with the session's token, or through a `backend` client. Its default shape is an array or `{ items, total, hasMore, nextCursor }` of `{ id, at, actor: { id, name } | "id", kind, reason, snapshot | changes: [{ path, before, after }] }`; `map` reads any other revision, and `read` any other page.
+- A `Revision` holds either the whole record after it (`snapshot`, `null` once removed) or the fields it changed (`changes`). `historyEntries(resource, revisions, { complete })` gives `HistoryEntry`s: snapshots are compared with the next older one by `diffSnapshots` (nested paths, arrays of rows by `id`, a row added or removed as one change), without `id`, `version`, the audit stamps and the source's `ignore`. A `FieldKind.password`, transient or `format: "password"` field is `hidden`: changed, never its values, also when a change log sends them. The oldest snapshot waits for the next page before it shows.
+- `readHistory(resource, id, query, { session, row })` asks `resource.check(ResourceAction.history, row, { session })` first: a refusal, or a resource without `audit.history` ("this resource keeps no history"), rejects with `AppActionRefusedError` and reads nothing. `useResourceHistory(resource, id, { row, size })` is the feed: `entries`, `allowed`, `hasMore`, `loadMore()`.
+- `historyWords(resource.in(locale), { format, relationTitle })` words an entry in the resource's language: field labels, `defineValues` and options, dates and numbers, a related record's title when `relationTitle` finds it, rows as "Lines #7". `change(change)` is "Status: Draft → Paid", from the catalog's `history.*`.
+- With `audit.history`, `ResourceTable` rows get "View history" (a dialog) and `ResourceDetail` a History tab, for a session the check allows; `history={false}` on `ResourcePage`, `ResourceTable`, `ResourceRowActions` or `ResourceDetail` leaves them out. `ResourceHistory resource id row` is the timeline on its own.
+
+<!-- reference . history -->
+
+```ts
+/** Which value of a change: the one before the revision or the one after. */
+declare const ChangeSide: {
+  readonly before: "before"
+  readonly after: "after"
+}
+type ChangeSide = (typeof ChangeSide)[keyof typeof ChangeSide]
+
+type HistoryWordsOptions = {
+  /** Default the resource's locale's, in its gender. */
+  labels?: DataLabels
+  /** Default `format` in the resource's locale. */
+  format?: Formatter
+  /** A related record's title when it's at hand (a block reads the query cache); the id otherwise. */
+  relationTitle?: (resource: AnyResource, id: unknown) => string | undefined
+}
+
+/** A history entry in words, with the resource's field labels and value formatting. */
+type HistoryWords = {
+  /** The field's label; inside a row, with the row: "Quantity (Lines #7)". */
+  field(change: HistoryChange): string
+  value(change: HistoryChange, side: ChangeSide): string
+  /** "Status: Draft → Paid", "Added Lines #7", "Password: changed (hidden)". */
+  change(change: HistoryChange): string
+  kind(kind: RevisionKind): string
+  /** The actor's name, else its id, else "Someone". */
+  actor(entry: Pick<HistoryEntry, "actor">): string
+}
+
+/**
+ * Words a resource's history in its locale: `historyWords(resource.in(locale))`. Field labels are the resource's,
+ * enum values read through their `defineValues` or options, dates and numbers through `format`, and a related id
+ * through `relationTitle`.
+ */
+declare function historyWords(resource: AnyResource, options?: HistoryWordsOptions): HistoryWords
+
+/** What a revision did to the record. */
+declare const RevisionKind: {
+  readonly created: "created"
+  readonly updated: "updated"
+  readonly removed: "removed"
+}
+type RevisionKind = (typeof RevisionKind)[keyof typeof RevisionKind]
+
+/** Who made a revision: the backend's user id, and the name to show when it sends one. */
+type RevisionActor = {
+  id: string
+  name?: string | undefined
+}
+
+/** One field a revision changed, as a change-log backend records it. `path` is dotted: `address.city`. */
+type RevisionChange = {
+  path: string
+  before?: unknown
+  after?: unknown
+}
+
+/**
+ * One revision of a record, as a history source returns it: the whole record after it (`snapshot`) or the fields it
+ * changed (`changes`). A `snapshot` of `null` is a record that was removed.
+ */
+type Revision<T = unknown> = {
+  /** The backend's revision id or number. */
+  id?: string | number | undefined
+  /** A `Date`, epoch milliseconds or an ISO string. */
+  at: DateInput
+  actor?: RevisionActor | undefined
+  /** Default `created` for a record's first revision, `removed` for a `null` snapshot, `updated` otherwise. */
+  kind?: RevisionKind | undefined
+  reason?: string | undefined
+  snapshot?: T | null | undefined
+  changes?: readonly RevisionChange[] | undefined
+}
+
+/** How much of a record's history to read: a page or a cursor, as lists read. */
+type HistoryQuery = Pick<Query, "size" | "position">
+
+/**
+ * Where a resource's revisions come from, newest first: `restHistory(…)`, or any object with `list`. App SDK never
+ * records them; the backend does.
+ */
+type HistorySource<T = unknown, Id = unknown> = {
+  list(id: Id, query: HistoryQuery, context: CallContext): Promise<Page<Revision<T>>>
+  /** Paths never compared, besides `id`, `version` and the audit stamps. */
+  ignore?: readonly string[] | undefined
+  /** How the source pages: by page number (default) or by cursor. */
+  cursor?: boolean | undefined
+  /** Set by `restHistory`: how it calls the backend, for `app-sdk openapi`. */
+  readonly wire?: RestFeedWire | undefined
+}
+
+/**
+ * A field a revision changed, ready to show. `rows` holds the ids of the rows along the path, for a change inside an
+ * array of rows (`lines.quantity` in the line with id 7 is `{ path: "lines.quantity", rows: ["7"] }`). A `hidden`
+ * change (a password) carries no values.
+ */
+type HistoryChange = {
+  path: string
+  rows?: readonly string[] | undefined
+  before?: unknown
+  after?: unknown
+  hidden: boolean
+}
+
+/** A revision with its changes worked out: from the backend's `changes`, or from two consecutive snapshots. */
+type HistoryEntry<T = unknown> = {
+  /** Stable while more pages load: the revision's id, else its time and place in the list. */
+  id: string
+  /** The backend's revision id, as it sent it. */
+  revision?: string | number | undefined
+  at: Date
+  actor?: RevisionActor | undefined
+  kind: RevisionKind
+  reason?: string | undefined
+  changes: readonly HistoryChange[]
+  snapshot?: T | undefined
+}
+
+type DiffOptions = {
+  /** Dotted paths never compared: a top-level key or a nested one. */
+  ignore?: ReadonlySet<string> | readonly string[]
+  /** Paths whose values never show (passwords): changed, with no values. */
+  hidden?: ReadonlySet<string> | readonly string[]
+}
+
+/** A row added to or removed from a list of rows, as one change on the list's path, rather than a field inside it. */
+declare function isWholeRow(change: HistoryChange): boolean
+
+/**
+ * The fields that differ between two copies of a record, nested paths first-class: records compare key by key, arrays
+ * of rows with an `id` compare row by row (an added or removed row is one change on the array's path), any other array
+ * as a whole. `before` undefined is a record just created; `after` undefined one removed.
+ */
+declare function diffSnapshots(before: unknown, after: unknown, options?: DiffOptions): HistoryChange[]
+
+/**
+ * What `historyEntries` reads of a resource: its audit stamps, the source's `ignore`, and the fields and columns that
+ * hide values.
+ */
+type HistoryResource = Pick<AnyResource, "audit" | "fields" | "properties"> & {
+  readonly key?: string
+  columns?(): readonly {
+    readonly key: string
+    readonly requires?: string | undefined
+  }[]
+}
+
+/** Whose permissions hide values: a field or column whose `requires` the session lacks shows as changed, with none. */
+type HistoryPathsOptions = {
+  session?: Session | undefined
+}
+
+/**
+ * The paths `historyEntries` leaves out (`id`, `version`, the audit stamps, the source's `ignore`) and those it hides:
+ * passwords, transient fields, and with a `session` the fields and columns it may not see.
+ */
+declare function historyPaths(
+  resource: HistoryResource,
+  options?: HistoryPathsOptions,
+): {
+  ignore: Set<string>
+  hidden: Set<string>
+}
+
+type HistoryEntriesOptions = HistoryPathsOptions & {
+  /** No older revision exists past the last one: its snapshot diffs against nothing, as a record just created. */
+  complete: boolean
+}
+
+/**
+ * Revisions newest first, as entries with their changes. A snapshot diffs against the next (older) revision's; the
+ * oldest one, while more pages remain, has nothing to diff against and is left out until they load.
+ */
+declare function historyEntries<T>(
+  resource: HistoryResource,
+  revisions: readonly Revision<T>[],
+  options: HistoryEntriesOptions,
+): HistoryEntry<T>[]
+
+/** What `readHistory` checks with and runs with. `row` is the record the permission is asked about, when it's loaded. */
+type ReadHistoryOptions<T> = RunOptions & {
+  row?: T | undefined
+  notAllowed?: string | undefined
+}
+
+/**
+ * One page of a record's revisions, newest first, after `check(ResourceAction.history, row)`. A refusal, or a resource
+ * with no `audit.history`, rejects with `AppActionRefusedError` and reads nothing.
+ */
+declare function readHistory<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  id: Id,
+  query: HistoryQuery,
+  options?: ReadHistoryOptions<T>,
+): Promise<Page<Revision<T>>>
+
+/**
+ * Reads the default JSON shape of one revision: `{ id, at, actor: { id, name } | "id", kind, reason, snapshot |
+ * changes: [{ path, before, after }] }`. A revision without a readable `at` is dropped.
+ */
+declare function revisionOf<T = unknown>(raw: unknown): Revision<T> | undefined
+
+type RestHistoryOptions<T, Id> = RestFeedOptions & {
+  /** The record's revisions: `(id) => \`/api/orders/${id}/revisions\``. */
+  url: (id: Id) => string
+  /**
+   * One revision of the backend's shape as a `Revision`, or `undefined` to drop it. Default `revisionOf`, which reads
+   * `{ id, at, actor, kind, reason, snapshot | changes }`.
+   */
+  map?: (raw: unknown) => Revision<T> | undefined
+  /**
+   * The answer's revisions and paging. Default: an array, or `{ items | content | data | revisions, total |
+   * totalElements, hasMore, nextCursor }`.
+   */
+  read?: (raw: unknown) => Page<unknown>
+  /** Paths never compared, besides `id`, `version` and the audit stamps. */
+  ignore?: readonly string[]
+}
+
+/**
+ * A history source over HTTP: `GET url(id)?page=&size=` (or `?cursor=`), newest first. `map` translates any
+ * backend's revision (a revision log, a change-log table, a third-party service) into a `Revision`.
+ */
+declare function restHistory<T = unknown, Id = unknown>(options: RestHistoryOptions<T, Id>): HistorySource<T, Id>
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-resource-history -->
+
+```ts
+type UseResourceHistoryOptions<T> = {
+  /** The record, for permission rules that read it. */
+  row?: T | undefined
+  /** Revisions per read. Default 20. */
+  size?: number
+  enabled?: boolean
+}
+
+type ResourceHistoryState<T> = {
+  /** Newest first, each with its changes. */
+  entries: HistoryEntry<T>[]
+  /** `check(ResourceAction.history, row)`, its reason in the `DataLayer`'s locale; nothing is read while refused. */
+  allowed: Allowed
+  hasMore: boolean
+  /** Does nothing while a page is loading or when there's none. */
+  loadMore(): void
+  isLoading: boolean
+  isLoadingMore: boolean
+  error: ServiceError | undefined
+  refetch(): void
+}
+
+/**
+ * A record's revisions, newest first, read page by page from `audit.history` once the session may see them. Changes
+ * come from the backend, or from two consecutive snapshots.
+ */
+declare function useResourceHistory<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  id: Id,
+  options?: UseResourceHistoryOptions<T>,
+): ResourceHistoryState<T>
+```
+
+<!-- /reference -->
+
+### 8.9 Conversations on a record: `defineThread`
+
+A support ticket, an order or a claim often carries a conversation: public replies the requester sees and internal notes only the team sees, each with its author and time. `defineThread` declares it under the record's resource, and `ResourceThread` draws it with its composer. The `Conversation` block is a chat log for an AI agent; use this one for people writing on a record.
+
+```tsx
+import { defineThread, restThread, ThreadMessageKind } from "@eskais/app-sdk"
+
+export const ticketMessages = defineThread(tickets, {
+  id: "messages",
+  // GET /api/tickets/7/messages?page=&size=, newest first; POST /api/tickets/7/messages { kind, body }
+  source: restThread({ url: (id) => `/api/tickets/${String(id)}/messages`, recordKey: "ticket" }),
+  can: { note: (_ticket, session) => (session?.user?.role === "agent" ? true : { allowed: false, reason: msg("tickets.notesAreInternal") }) },
+})
+
+<ResourceThread thread={ticketMessages} id={ticket.id} row={ticket} />
+```
+
+- A source is any `{ list(id, query, context), post(id, input, context) }`. `list` answers a `Page<ThreadMessage>` newest first, by page or, with `cursor: true`, by cursor; `post` answers `{ message, record? }`. `restThread` reads `GET url(id)` and posts `POST url(id)` with `{ kind, body }` (`body` changes it), through the app's `backend` when given. A post may answer the message alone or `{ message, <recordKey> }`: the record a reply changed (a ticket that went from Pending to Open), which `useThread` writes into every cached copy before it refreshes the resource's lists.
+- `threadMessageOf` reads the usual message shapes: `{ id, kind | type | internal: true | visibility: "internal", body | text | content, at | createdAt, author: { id, name, role } | "id", authorName, authorRole | authorType }`, with `agent` read as `ThreadAuthorRole.staff` and `requester` or `contact` as `customer`. `map` reads any other, `read` any other page.
+- `thread.checkRead(row, { session })` is the record's `check(ResourceAction.get)`. `thread.check(kind, row, { session })` is the kind's `can` rule, or the record's `check(ResourceAction.update)` without one; a kind left out of `kinds` is refused. `thread.post(id, { kind, body }, { session, row })` checks first and trims; a refusal or an empty message rejects with `AppActionRefusedError` and sends nothing.
+- `useThread(thread, id, { row, size })` is the conversation oldest first, `allowed`, `can(kind)`, `hasMore`, `loadMore()` and `post(input)`, with `isPending`. A failed post rejects with the `ServiceFailure`, its field errors under `body` (or `text`, `content`, `message`).
+- `ResourceThread thread id row` draws the messages (notes marked "Internal note"), "Show earlier messages", and a composer that switches between Reply and Note, sends with Cmd/Ctrl+Enter, keeps the text on a failure and shows the server's field error under it. `composer={false}` leaves the composer out and `ResourceThreadComposer` draws it on its own. Agents use the conversation's group: `reply(text)`, `note(text)` and `loadMore()`. Its words are the catalog's `thread.*`.
+
+<!-- reference . thread -->
+
+```ts
+type RestThreadOptions<Id> = RestFeedOptions & {
+  /** The record's messages, read with `GET` and posted with `POST`: `(id) => \`/api/tickets/${id}/messages\``. */
+  url: (id: Id) => string
+  /** One message of the backend's shape, or `undefined` to drop it. Default `threadMessageOf`. */
+  map?: (raw: unknown) => ThreadMessage | undefined
+  /**
+   * The answer's messages and paging. Default: an array, or `{ items | content | data | messages, total |
+   * totalElements, hasMore, nextCursor }`.
+   */
+  read?: (raw: unknown) => Page<unknown>
+  /** The body a post sends. Default `{ kind, body }`. */
+  body?: (input: ThreadPost) => unknown
+  /** Where a post's answer holds the changed record beside `message`: `ticket`. Default `record`. */
+  recordKey?: string
+}
+
+/**
+ * A conversation over HTTP: `GET url(id)?page=&size=` (or `?cursor=`), newest first, and `POST url(id)`, answered by
+ * the message or by `{ message, record }`.
+ */
+declare function restThread<P = unknown, Id = unknown>(options: RestThreadOptions<Id>): ThreadSource<P, Id>
+
+/** A public `reply` the record's requester sees, or an internal `note` only the team sees. */
+declare const ThreadMessageKind: {
+  readonly reply: "reply"
+  readonly note: "note"
+}
+type ThreadMessageKind = (typeof ThreadMessageKind)[keyof typeof ThreadMessageKind]
+
+/** Who wrote a message: the record's `customer`, the `staff` that handles it, or the `system`. */
+declare const ThreadAuthorRole: {
+  readonly customer: "customer"
+  readonly staff: "staff"
+  readonly system: "system"
+}
+type ThreadAuthorRole = (typeof ThreadAuthorRole)[keyof typeof ThreadAuthorRole]
+
+type ThreadAuthor = {
+  id: string
+  name?: string | undefined
+  role?: ThreadAuthorRole | undefined
+}
+
+/** One message of a record's conversation. */
+type ThreadMessage = {
+  id: string
+  kind: ThreadMessageKind
+  body: string
+  /** A `Date`, epoch milliseconds or an ISO string. */
+  at: DateInput
+  author?: ThreadAuthor | undefined
+}
+
+/** What the composer sends. */
+type ThreadPost = {
+  kind: ThreadMessageKind
+  body: string
+}
+
+/** What a post answers: the message, and the record when the post changed it (a reply that reopens a ticket). */
+type ThreadPosted<P> = {
+  message: ThreadMessage
+  record?: P | undefined
+}
+
+/** How much of a conversation to read: a page or a cursor, newest first. */
+type ThreadQuery = Pick<Query, "size" | "position">
+
+/**
+ * Where a record's messages live: `restThread(…)`, or any object with `list` (newest first, page by page) and
+ * `post`. A post that fails with field errors (`body`) shows them under the composer.
+ */
+type ThreadSource<P = unknown, Id = unknown> = {
+  list(id: Id, query: ThreadQuery, context: CallContext): Promise<Page<ThreadMessage>>
+  post(id: Id, input: ThreadPost, context: CallContext): Promise<ThreadPosted<P>>
+  /** How the source pages: by page number (default) or by cursor. */
+  cursor?: boolean | undefined
+  /** Set by `restThread`: how it calls the backend, for `app-sdk openapi`. */
+  readonly wire?: RestFeedWire | undefined
+}
+
+/** Who may post a kind of message on a record: the record, then the session. */
+type ThreadRule<P> = (row: P | undefined, session: Session | undefined) => boolean | Refusal | TextRefusal
+
+type ThreadOptions<P, Id> = {
+  /** Names the thread: its cache key under the record's, and its catalog texts' `threads.<id>`. */
+  id: string
+  source: ThreadSource<P, Id>
+  /** The kinds the composer offers, in its order. Default both, `reply` first. */
+  kinds?: readonly ThreadMessageKind[]
+  /** Per kind; a kind without a rule asks the record's `check(ResourceAction.update)`. */
+  can?: Partial<Readonly<Record<ThreadMessageKind, ThreadRule<P>>>>
+}
+
+/** What a read or a post checks with: the record the rule reads, when it's loaded. */
+type ThreadRunOptions<P> = RunOptions & {
+  row?: P | undefined
+  notAllowed?: string | undefined
+}
+
+type Thread<P, Id, F> = {
+  readonly id: string
+  readonly options: ThreadOptions<P, Id>
+  /** The record's resource: reading asks its `check(ResourceAction.get)`. */
+  readonly resource: Resource<P, Id, F>
+  readonly kinds: readonly ThreadMessageKind[]
+  /** May the session read the conversation: the record's `check(ResourceAction.get, row)`. */
+  checkRead(row: P | undefined, context?: CheckContext): Allowed
+  /** May the session post `kind` on the record: the kind's rule, else the record's `check(ResourceAction.update)`. */
+  check(kind: ThreadMessageKind, row: P | undefined, context?: CheckContext): Allowed
+  /** One page of messages, newest first, after `checkRead`; a refusal rejects with `AppActionRefusedError`. */
+  read(id: Id, query: ThreadQuery, options?: ThreadRunOptions<P>): Promise<Page<ThreadMessage>>
+  /**
+   * Posts after `check(input.kind)`. A refusal, or a body with no text, rejects with `AppActionRefusedError` and
+   * sends nothing.
+   */
+  post(id: Id, input: ThreadPost, options?: ThreadRunOptions<P>): Promise<ThreadPosted<P>>
+}
+
+/**
+ * A conversation under a resource's records: public replies and internal notes, read newest first and posted to the
+ * record's own endpoint. The post may answer the record too, and the cached record follows.
+ */
+declare function defineThread<P, Id, F>(resource: Resource<P, Id, F>, options: ThreadOptions<P, Id>): Thread<P, Id, F>
+
+/**
+ * Reads the default JSON shape of one message: `{ id, kind | type | internal: true | visibility: "internal", body |
+ * text | content, at | createdAt, author: { id, name, role } | "id", authorName, authorRole | authorType }`. Roles
+ * besides `customer`, `staff` and `system`: `agent` is `staff`, `requester` and `contact` are `customer`. A message
+ * without an id, a text or a readable time is dropped.
+ */
+declare function threadMessageOf(raw: unknown): ThreadMessage | undefined
+
+/**
+ * Reads a post's answer: `{ message, <record> }` (the record under `recordKey`, default `record`), or the message
+ * alone. `undefined` when no message is readable.
+ */
+declare function threadPostedOf<P>(
+  raw: unknown,
+  options?: {
+    map?: (raw: unknown) => ThreadMessage | undefined
+    recordKey?: string
+  },
+): ThreadPosted<P> | undefined
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-thread -->
+
+```ts
+type UseThreadOptions<P> = {
+  /** The record, for permission rules that read it. */
+  row?: P | undefined
+  /** Messages per read. Default 30. */
+  size?: number
+  enabled?: boolean
+}
+
+type ThreadState<P> = {
+  /** Oldest first, as a conversation reads. */
+  messages: ThreadMessage[]
+  /** `thread.checkRead(row)`, its reason in the `DataLayer`'s locale; nothing is read while refused. */
+  allowed: Allowed
+  /** `thread.check(kind, row)` for each of the thread's kinds. */
+  can(kind: ThreadMessageKind): Allowed
+  hasMore: boolean
+  /** Reads older messages; does nothing while a page is loading or when there's none. */
+  loadMore(): void
+  isLoading: boolean
+  isLoadingMore: boolean
+  error: ServiceError | undefined
+  refetch(): void
+  /**
+   * Posts through `thread.post`, then adds the message to the conversation and, when the answer holds the record,
+   * updates it in every cached copy and refreshes the resource's lists. Rejects as `thread.post` does.
+   */
+  post(input: ThreadPost): Promise<ThreadPosted<P>>
+  isPending: boolean
+}
+
+/**
+ * A record's conversation, read page by page from the thread's source once the session may see the record, and its
+ * composer's post.
+ */
+declare function useThread<P, Id, F>(thread: Thread<P, Id, F>, id: Id, options?: UseThreadOptions<P>): ThreadState<P>
+```
+
+<!-- /reference -->
+
+## 9. Actions
+
+### 9.1 `defineAction`
+
+An action is anything a person or an agent does to records beyond create, update and delete: mark an order paid, block a customer, issue an invoice. One definition gives the row menu entry, the bulk bar's button, the palette command, the record page's button, its confirmation, its toasts and the agent's tool.
+
+```tsx
+import { ActionScope, ActionTargetKind, defineAction, msg, type ActionTarget } from "@eskais/app-sdk"
+
+const ordersOf = (target: ActionTarget<Order>) =>
+  target.kind === ActionTargetKind.row ? [target.row] : target.kind === ActionTargetKind.rows ? target.rows : []
+
+export const markOrderPaid = defineAction<Order>({
+  id: "orders.markPaid",
+  resource: orders,
+  scope: [ActionScope.row, ActionScope.bulk],
+  can: (row) =>
+    row && row.status !== OrderStatus.pending ? { allowed: false, reason: msg("orders.onlyPending") } : true,
+  run: async (target, _input, context) => {
+    await Promise.all(
+      ordersOf(target).map((row) => orders.service.update(row.id, { status: OrderStatus.paid }, context)),
+    )
+  },
+  optimistic: (row) => ({ ...row, status: OrderStatus.paid }),
+  success: msg("orders.markedPaid"),
+})
+```
+
+- `id` is stable: the agents' tool name and, past the resource's key, the catalog's `resources.<resource>.actions.<id>` that `label` defaults to.
+- `label`, and a `confirm`'s `title`, `description`, `confirmLabel` and `cancelLabel`, may be a function of the row that returns a string or a message: `label: (row) => (row?.active ? msg("members.deactivate") : msg("members.activate"))`. The row menu, inline buttons and the record page word it for each row; `action.labelFor(row)` reads it and `action.confirmFor(target)` words the confirmation for a target's row. A bulk or global target calls it with `undefined`, so read the row with `?.`. It gets the locale it's worded in as its second argument, `(row, locale) => …`. Strings and messages work as before; a `Text` function still runs, but its first argument is typed as the row now, so write it as `msg("…")` or `(_row, locale) => locale.t("…")`.
+- `visible(row, session)` says whether the action applies to a row at all: where it's false the action isn't shown (menus, inline buttons, `ResourceActionButton`), and an agent's call on that row is refused with the catalog's `actionNotOffered`. `can` is for an action that applies but can't run now: it stays shown, off, with its reason. `action.visibleFor(target, { session })` asks it for a target (one row at least; a global action with `undefined`), and `action.check` refuses a row it isn't shown for.
+- `scope` says where it shows: `ActionScope.row`, `bulk` or `global`. Default `row` with a `resource`, `global` without.
+- `run(target, input, context)` gets an `ActionTarget`: `ActionTargetKind.none`, one `row`, the selected `rows`, or a `query` (every row matching a filter, minus `except`) when the person selected all of them. `context` carries the signal, the session and the submit's `idempotencyKey`.
+- `input` is a Standard Schema for what the action asks (a reason, a date): the blocks draw a form for it and `action.parseInput` checks it.
+- `confirm: true`, or `{ title, description, tone, confirmLabel, cancelLabel }`, asks first; `cancelLabel` names the button that backs out ("Keep order"), the catalog's `cancel` by default. `tone: Tone.destructive` makes the action `destructive`: a red button that carries `data-agent-confirm`, so an agent shows a person before pressing it. A `msg(…)` in the confirmation gets `{ count }`, the rows it runs on, as `success` does: `title: msg("tickets.closeTitle")` with `"Close {count, plural, one {# ticket} other {# tickets}}?"`. `action.confirmFor(target)` words it for a target; `action.confirm` is the same without a count.
+- Permissions: the session's permission comes first (`requires` names an operation instead of the action's id), then `capabilities` ([Drafts, flows, capabilities and consent](#11-drafts-flows-capabilities-and-consent)), then `can(row, session)`. `session` is the signed-in person's, so a rule can name a record's owner: `can: (row, session) => (isRecord(session?.user) && session.user.id === row?.authorId) || { allowed: false, reason: msg("posts.notYours") }` (a rule every block asks reads better in `definePermissions`, [5.3](#53-definepermissions)). The first refusal's reason turns the control off and makes an agent's step fail with it. `action.check(target, { session })` asks the same from your code.
+- `optimistic(row, input)` shows the change in every cached copy of the target rows (pages, feeds, the record) while `run` goes, after stopping reloads in flight, and if it fails puts back the copies that still show it (other rows, other changes and newer reads stay) and reloads the resource; the error toast says it was undone. It needs a `resource`.
+- `undo(target, result, context)` offers Undo in the success toast. After `run` or `undo`, the action's resource, the resources showing it through a relation and `invalidates` refresh.
+- `success` and `failure`: a string, a `msg(…)` (which gets `{ count }`), a function of the result and count (or of the error) that returns either, or `false` for no toast. A function that returns a message words the result in the reader's language: `success: (invoice) => msg("invoices.issued", { number: invoice.number })`. `feedback` overrides where the outcome shows ([Errors and retries](#4-errors-and-retries)).
+- `concurrency`: a second run while one is going is refused (`Concurrency.block`, the default), aborts the first (`switch`) or waits (`queue`).
+- `idempotency`: never retried by default; `Idempotency.idempotent` retries, and `Idempotency.key` retries with one `idempotencyKey` per submit.
+- `shortcut` registers a key for it in the palette and the record page.
+
+`action.execute(target, input, { session, signal, errors, idempotencyKey })` runs it without React; `actionsOf(resource)` lists a resource's actions. An action speaks the app's language; `action.in(locale)` words it in another one.
+
+### 9.2 Bulk actions
+
+`defineBulkAction` runs an action row by row and resolves with what changed and what didn't, instead of rejecting whole.
+
+```tsx
+import { defineBulkAction, Idempotency, msg } from "@eskais/app-sdk"
+
+import { Tone } from "@/lib/tone"
+
+export const cancelOrders = defineBulkAction<Order>({
+  id: "orders.cancel",
+  resource: orders,
+  idempotency: Idempotency.idempotent,
+  confirm: { tone: Tone.destructive, title: msg("orders.cancelTitle") },
+  each: (row, _input, context) => orders.service.update(row.id, { status: OrderStatus.cancelled }, context),
+  parallel: 4,
+})
+```
+
+- `each(row, input, context)` runs for every row, `parallel` at a time (default 4). Its scopes default to `row` and `bulk`.
+- It resolves with a `BulkResult`: `succeeded`, `failed` (each row with its classified error and reason) and the `idempotencyKey` it used. `failedTarget(result)` targets only the failed rows; passing the result's `idempotencyKey` back gives each row the key it had.
+- `ResourceTable`'s selection bar shows "3 done, 2 failed" with the reasons and Retry failed, keeping the failed rows selected.
+
+A backend that does the whole selection in one call (`POST /api/tickets/bulk-close` with the ids, answering `{ closed: 3 }`) isn't row by row: give a `defineAction` the bulk scope and post the ids once.
+
+```tsx
+import { ActionScope, ActionTargetKind, createBackendClient, defineAction, msg } from "@eskais/app-sdk"
+
+import { Tone } from "@/lib/tone"
+
+const backend = createBackendClient()
+
+export const closeTickets = defineAction<Ticket, void, { closed: number }>({
+  id: "tickets.closeSelected",
+  resource: tickets,
+  scope: [ActionScope.bulk],
+  confirm: { tone: Tone.destructive, title: msg("tickets.closeTitle") },
+  run: (target, _input, { signal }) => {
+    const ids = target.kind === ActionTargetKind.rows ? target.rows.map((row) => row.id) : []
+    return backend.post("/api/tickets/bulk-close", { ids }, { signal })
+  },
+  success: (result) => msg("tickets.closed", { count: result.closed }),
+})
+```
+
+### 9.3 Running actions from React
+
+`useAction(action, target)` runs an action through the `DataLayer`'s session and error policy:
+
+```tsx
+import { ActionTargetKind } from "@eskais/app-sdk"
+import { useAction } from "@eskais/app-sdk/react"
+
+import { Button } from "@/components/ui/button"
+
+function MarkPaid({ order }: { order: Order }) {
+  const markPaid = useAction(markOrderPaid, { kind: ActionTargetKind.row, row: order })
+  return (
+    <Button
+      disabled={markPaid.allowed !== true || markPaid.pending}
+      onClick={() => markPaid.run().catch(() => undefined)}
+    >
+      {markOrderPaid.label}
+    </Button>
+  )
+}
+```
+
+- `run(input, { target, idempotencyKey })` rejects with a `forbidden` `ServiceFailure` when the session or `can` refuses, and with the classified failure when the action fails; either way the state keeps the error. A second press while a `Concurrency.block` action runs gets the same promise.
+- The state has `status` (`ActionStatus`), `isPending`, `allowed`, `result`, `error` (an `AppError`), `errorText` in the `DataLayer`'s language, `feedback` (where the error belongs) and `reset()`.
+- `useActionDialog(action, target?, { closeOnSuccess, onSuccess })` keeps the error inside the dialog instead of a toast, closes on success (by default) and refreshes what the action refreshes; `onSuccess(result, message)` gets the action's `success` message, as `useActionForm`'s does. Its `submit(input)` never rejects; the next submit of the same input keeps its idempotency key.
+- `useBulkAction(action, { selection })` runs a bulk action: the rows that failed stay selected, and `retryFailed()` runs them again, each with its own key.
+- `runAction(client, action, target, input, layer)` runs one outside a hook (the palette's commands, row menus), with its optimistic change; `invalidateAfter(client, action)` refreshes what it touches. `useErrorText()` words an `AppError` in the `DataLayer`'s language.
+
+<!-- reference . action -->
+
+```ts
+/**
+ * What an action's input field shows that its schema can't say, keyed by the input's path: a label, a masked input
+ * (`as: FieldKind.password`), options loaded from the server, a field only in the form (`transient`) and a rule over
+ * the form (`validate`).
+ */
+type ActionFieldDef<T = unknown> = Pick<
+  FieldDef<Values>,
+  "label" | "placeholder" | "as" | "options" | "valueLabels" | "values" | "readOnly" | "colSpan"
+> & {
+  description?: Text
+  /**
+   * Left out of the form: always, or as a function of the form's values, the row the action runs on (`undefined` for a
+   * global or bulk action) and the session: `hidden: (values, { row }) => row?.paid === true`.
+   */
+  hidden?: boolean | ((values: Partial<Values>, context: ActionFieldContext<T>) => boolean)
+  multiple?: boolean
+  /** Only in the form, never sent: a repeated password. The input schema never sees it. */
+  transient?: boolean
+  /** A rule over the whole form, on submit and when the field loses focus: `validate: matches("password")`. */
+  validate?: FieldCheck
+}
+
+type ActionFields<T = unknown> = Readonly<Record<string, ActionFieldDef<T>>>
+
+/** What an action field's `hidden` is asked besides the form's values. */
+type ActionFieldContext<T> = {
+  row: T | undefined
+  session: Session | undefined
+}
+
+/**
+ * An action's form fields: its input schema's, with its resource's labels, and its `fields` over them. A declared key
+ * the schema lacks (a `transient` repeat of a password) goes right after the declared key before it. A field's `hidden`
+ * is asked with `context`: the row the form acts on and the session.
+ */
+declare function actionFields<T>(action: FieldSource<T>, context?: ActionFieldContext<T>): ResolvedField<Values>[]
+
+/** One record an action would change, and how: what a preview lists and an approval shows. */
+type PreviewRecord = {
+  readonly id: string
+  /** As the record reads: "Order 1042". */
+  readonly title?: string | undefined
+  /** The resource's key, when it isn't the action's. */
+  readonly resource?: string | undefined
+  /** `updated` by default. */
+  readonly kind?: RevisionKind | undefined
+  /** The fields it would change, before and after. */
+  readonly changes?: readonly RevisionChange[] | undefined
+}
+
+/** What an action would do, worked out without doing it. */
+type ActionPreview = {
+  /** One sentence for people: "Refunds 3 orders, 240 € in all." */
+  readonly summary?: string | undefined
+  readonly records?: readonly PreviewRecord[] | undefined
+}
+
+type ActionTarget<T> =
+  | {
+      kind: typeof ActionTargetKind.none
+    }
+  | {
+      kind: typeof ActionTargetKind.row
+      row: T
+    }
+  | {
+      kind: typeof ActionTargetKind.rows
+      rows: readonly T[]
+    }
+  | {
+      kind: typeof ActionTargetKind.query
+      filter: unknown
+      search?: string | undefined
+      except: readonly unknown[]
+      /** How many rows match, when the list knows: a confirmation or success message gets it as `{count}`. */
+      count?: number | undefined
+    }
+
+type ActionConfirm = {
+  title?: string
+  description?: string
+  tone?: ToneName
+  confirmLabel?: string
+  cancelLabel?: string
+}
+
+/**
+ * A string, a message, or a function of the row it's shown for (and the locale it's worded in) that returns one:
+ * `(row) => (row?.active ? msg("…deactivate") : msg("…activate"))`. A target with no row (a bulk or global one) calls
+ * it with `undefined`.
+ */
+type ActionText<T> = string | MessageRef | ((row: T | undefined, locale: Locale) => string | MessageRef)
+
+type ActionConfirmDef<T = unknown> = {
+  title?: ActionText<T>
+  description?: ActionText<T>
+  tone?: ToneName
+  confirmLabel?: ActionText<T>
+  /** The button that backs out: "Keep order". The catalog's `cancel` by default. */
+  cancelLabel?: ActionText<T>
+}
+
+/**
+ * A message gets `{ count }`; `false` shows no toast. A function may return a message, `msg(key, values)`, to word a
+ * result in the reader's language; it gets `{ count }` too.
+ */
+type ActionMessage<Value extends unknown[]> = string | MessageRef | ((...values: Value) => string | MessageRef) | false
+
+type ActionOptions<T, I, R> = {
+  id: string
+  /**
+   * Default `resources.<resource>.actions.<id>` in the locale, with the id past `<resource>.`. A function of the row
+   * words it for each row; `labelFor(row)` reads it.
+   */
+  label?: ActionText<T>
+  icon?: unknown
+  description?: Text
+  resource?: AnyResource
+  /** `ActionScope.row` by default when there's a `resource`, `ActionScope.global` otherwise. */
+  scope?: ActionScope | readonly ActionScope[]
+  input?: StandardSchema<unknown, I>
+  /** Its input's fields as the form shows them, by path, over what the schema says: options, a masked input. */
+  fields?: ActionFields<T>
+  confirm?: boolean | ActionConfirmDef<T>
+  /**
+   * A refusal's reason may be a message, worded in the `DataLayer`'s locale. `session` is the signed-in person's, so a
+   * rule can name the record's owner: `(row, session) => (isRecord(session?.user) && session.user.id === row?.authorId)`.
+   */
+  can?: (row: T | undefined, session: Session | undefined) => boolean | Refusal | TextRefusal
+  /**
+   * Whether it applies to the row at all: where it's false the action isn't shown (menus, buttons), and an agent's call
+   * on that row is refused with the catalog's `actionNotOffered`. `can` instead shows it off, with its reason. A global
+   * action is asked with `undefined`.
+   */
+  visible?: (row: T | undefined, session: Session | undefined) => boolean
+  /** Asked of the session instead of the action's id; `false` asks the session nothing and leaves it to `can`. */
+  requires?: RegisteredOperation | false
+  /** Asked of each row after the permission; the first refusal's reason turns it off and refuses an agent's call. */
+  capabilities?: readonly Capability<T>[]
+  run: (target: ActionTarget<T>, input: I, context: CallContext) => Promise<R>
+  /**
+   * What `run` would change, without changing it: the records it touches and their fields, and a sentence. The
+   * confirmation shows it, an agent can ask for it, and an approval keeps it for the person who decides.
+   */
+  preview?: (target: ActionTarget<T>, input: I, context: CallContext) => Promise<ActionPreview>
+  /** Every cached copy of the target rows shows it while `run` goes, and goes back if it fails. Needs a `resource`. */
+  optimistic?: (row: T, input: I) => T
+  undo?: (target: ActionTarget<T>, result: R, context: CallContext) => Promise<void>
+  /** Refreshed after it runs or is undone, besides its own resource. */
+  invalidates?: readonly AnyResource[] | (() => readonly AnyResource[])
+  success?: ActionMessage<[result: R, count: number]>
+  failure?: ActionMessage<[error: ServiceError]>
+  shortcut?: string
+  /** What a second run does while one is going: `block` refuses it, `switch` aborts the first, `queue` waits. */
+  concurrency?: Concurrency
+  /** Never retried by default. `Idempotency.key` sends one `idempotencyKey` per submit, the same on every retry. */
+  idempotency?: Idempotency
+  /** Over the `defineErrors` defaults. */
+  feedback?: {
+    success?: Feedback
+    error?: Feedback
+  }
+}
+
+type BulkActionOptions<T, I> = Omit<ActionOptions<T, I, BulkResult<T>>, "run"> & {
+  each: (row: T, input: I, context: CallContext) => Promise<unknown>
+  /** How many rows run at once. Default 4. */
+  parallel?: number
+}
+
+type AnyAction = Action<any, any, any>
+
+/**
+ * `notAllowed` words a refusal of `check` when the session gives none. `approved` runs it without asking the session:
+ * a person approved the call after the requester's check passed. */
+type ActionRunOptions = RunOptions & {
+  notAllowed?: string | undefined
+  approved?: boolean | undefined
+}
+
+type Action<T = unknown, I = void, R = unknown> = {
+  readonly id: string
+  readonly options: ActionOptions<T, I, R>
+  /** `labelFor(undefined)`. */
+  readonly label: string
+  /** The label for `row`: `label` as a function of the row, else the same for every row. */
+  labelFor(row: T | undefined): string
+  readonly description: string | undefined
+  /** `undefined` for the definition itself, which speaks the app's language. */
+  readonly locale: Locale | undefined
+  /** A copy worded in `locale`, cached: for one language other than the app's (an English log line). */
+  in(locale: Locale | undefined): Action<T, I, R>
+  /** Its resource and `invalidates`. */
+  refreshes(): readonly AnyResource[]
+  successText(result: R, count: number): string | undefined
+  failureText(error: ServiceError): string | undefined
+  readonly scopes: readonly ActionScope[]
+  readonly destructive: boolean
+  readonly confirm: ActionConfirm | undefined
+  /** `confirm` worded for this target: a message in it gets `{ count }`, as `success` does ("Close 3 tickets?"). */
+  confirmFor(target: ActionTarget<T>): ActionConfirm | undefined
+  check(target: ActionTarget<T>, context?: CheckContext): Allowed
+  /**
+   * Whether `visible` shows it for the target: for one of its rows at least, with `undefined` for no target, and always
+   * for a query, whose rows aren't read. `check` refuses a row it isn't shown for.
+   */
+  visibleFor(target: ActionTarget<T>, context?: CheckContext): boolean
+  parseInput(input: unknown): Promise<I>
+  /** Given a `session`, runs `check` first and rejects a refusal with the tagged `AppActionRefusedError`. */
+  execute(target: ActionTarget<T>, input: I, options?: ActionRunOptions): Promise<R>
+  /** Whether it declares a `preview`. */
+  readonly previews: boolean
+  /**
+   * What it would do, checked like `execute`; rejects with an `AppActionRefusedError` when it declares no `preview`.
+   */
+  preview(target: ActionTarget<T>, input: I, options?: ActionRunOptions): Promise<ActionPreview>
+  running(): boolean
+  countOf(target: ActionTarget<T>): number | undefined
+  rowsOf(target: ActionTarget<T>): readonly T[]
+}
+
+declare function defineAction<T = unknown, I = void, R = unknown>(options: ActionOptions<T, I, R>): Action<T, I, R>
+
+/** Resolves with the rows it changed and the ones it didn't, with their reasons, instead of rejecting whole. */
+declare function defineBulkAction<T = unknown, I = void>(options: BulkActionOptions<T, I>): Action<T, I, BulkResult<T>>
+
+declare function isAction(value: unknown): value is AnyAction
+
+declare function actionsOf(resource: { actions(): readonly unknown[] }): AnyAction[]
+
+declare function messageOf<Value extends unknown[]>(
+  option: ActionMessage<Value> | undefined,
+  ...values: Value
+): string | undefined
+
+type BulkFailure<T> = {
+  row: T
+  error: ServiceError & {
+    reason: ErrorReason
+  }
+}
+
+/** Pass `idempotencyKey` back when retrying the failed rows, so each row keeps its key. */
+type BulkResult<T> = {
+  succeeded: readonly T[]
+  failed: readonly BulkFailure<T>[]
+  idempotencyKey?: string | undefined
+}
+
+declare function isBulkResult(value: unknown): value is BulkResult<unknown>
+
+declare function failedTarget<T>(result: BulkResult<T>): ActionTarget<T>
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-action -->
+
+```ts
+/** Refreshes the action's resource, the resources showing it, and its `invalidates`. */
+declare function invalidateAfter(
+  client: QueryClient,
+  action: {
+    refreshes(): readonly AnyResource[]
+  },
+): Promise<void>
+
+/**
+ * Runs an action outside `useAction`: its `optimistic` change shown and put back on failure, through the
+ * `DataLayer`'s error policy. Rejects with a `ServiceFailure` whose error has its reason, or with the action's refusal
+ * (an `ApprovalRefusedError` while it waits for a person).
+ */
+declare function runAction<T, I, R>(
+  client: QueryClient,
+  action: Action<T, I, R>,
+  target: ActionTarget<T>,
+  input: unknown,
+  layer: Layer & {
+    idempotencyKey?: string | undefined
+  },
+): Promise<R>
+
+type ActionSubmitOptions = {
+  target?: ActionTarget<unknown>
+  /** Instead of the `DataLayer`'s: an agent's, from `useAgentSession`. */
+  session?: Session | undefined
+  /** The submit's key; by default one per submit, kept when the same input runs again after a failure. */
+  idempotencyKey?: string
+}
+
+type ActionState<R> = {
+  /**
+   * Refuses first what `can` or the session refuses: it rejects with the tagged `AppActionRefusedError` and `error`
+   * holds the refusal for the UI. While a `block` action runs, the same call again gets its promise and another target,
+   * input or session is refused.
+   */
+  run(input?: unknown, options?: ActionSubmitOptions): Promise<R>
+  status: ActionStatus
+  isPending: boolean
+  allowed: Allowed
+  error: AppError | undefined
+  errorText: string | undefined
+  /** The action's `feedback.error`, or the policy's for its reason. */
+  feedback: Feedback | undefined
+  result: R | undefined
+  /** Forgets the last result and error. */
+  reset(): void
+}
+
+declare function useErrorText(): (error: AppError) => string
+
+declare function useAction<T, I, R>(source: Action<T, I, R>, target?: ActionTarget<T>): ActionState<R>
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-action-dialog -->
+
+```ts
+type UseActionDialogOptions<R> = {
+  /** Closes once it succeeds; `true` by default. A failure always keeps it open, with the error inside. */
+  closeOnSuccess?: boolean
+  /** The result and the action's `success` message for it, in the `DataLayer`'s language, as `useActionForm` gives. */
+  onSuccess?: (result: R, message: string | undefined) => void
+}
+
+type ActionDialogState<R> = Omit<ActionState<R>, "run"> & {
+  open: boolean
+  /** Opens or closes it; closing forgets the error, and a submit still running finishes on its own. */
+  setOpen(open: boolean): void
+  /**
+   * A second press while it runs gets the same promise; the next submit of the same input keeps its idempotency key.
+   * Resolves `undefined` on failure instead of rejecting, leaving the error in `error`.
+   */
+  submit(input?: unknown): Promise<R | undefined>
+}
+
+/** The error stays in the dialog rather than a toast; on success it closes and the action's `invalidates` refresh. */
+declare function useActionDialog<T, I, R>(
+  action: Action<T, I, R>,
+  target?: ActionTarget<T>,
+  { closeOnSuccess, onSuccess }?: UseActionDialogOptions<R>,
+): ActionDialogState<R>
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-bulk-action -->
+
+```ts
+type BulkSelection = {
+  select(ids: readonly string[]): void
+}
+
+type UseBulkActionOptions = {
+  selection?: BulkSelection | undefined
+}
+
+type BulkActionState<T> = Omit<ActionState<BulkResult<T>>, "run"> & {
+  /** Runs it on `target`; the rows that failed stay selected, the others leave the selection. */
+  run(target: ActionTarget<T>, input?: unknown): Promise<BulkResult<T> | undefined>
+  /** Runs it on the failed rows only, each with its own idempotency key. */
+  retryFailed(input?: unknown): Promise<BulkResult<T> | undefined>
+  failed: BulkResult<T>["failed"]
+}
+
+declare function useBulkAction<T, I>(
+  action: Action<T, I, BulkResult<T>>,
+  options?: UseBulkActionOptions,
+): BulkActionState<T>
+```
+
+<!-- /reference -->
+
+### 9.4 Forms bound to actions: `useActionForm`
+
+A write that isn't a create or an update (invite a member, reply to a ticket, receive stock, cancel with a reason, change a password) is a `defineAction` with an `input` schema. `useActionForm(action, target, options)` is the form around it: the values pass the schema, the server's field errors come back worded for each field, a partial answer keeps the form open with a retry, and success gives the action's sentence.
+
+```tsx
+import { msg } from "@eskais/app-sdk"
+import { useActionForm } from "@eskais/app-sdk/react"
+
+const cancelBooking = defineAction<Booking, CancelInput, Cancellation>({
+  id: "bookings.cancel",
+  resource: bookings,
+  input: z.object({ reason: z.string(), scope: z.enum(CancelScope) }),
+  run: (target, input, context) => bookingService.cancel(rowOf(target).id, input, context),
+  success: (result) => msg("bookings.cancelled", { count: result.cancelled }),
+})
+
+const form = useActionForm(
+  cancelBooking,
+  { kind: ActionTargetKind.row, row: booking },
+  {
+    partial: (answer) =>
+      answer.error?.code === "series_conflict"
+        ? {
+            message: msg("bookings.someTaken"),
+            retry: { label: msg("bookings.bookFree"), input: { skipConflicts: true } },
+          }
+        : undefined,
+  },
+)
+const outcome = await form.submit(values)
+```
+
+- `submit(values)` never rejects. It resolves with what happened (`FormOutcome.done` with `result` and `message`, `FormOutcome.partial` with `partial`, or `FormOutcome.failed` with `error`, `fields` and `root`) and keeps it in the state: `fieldErrors`, `rootError`, `message`, `partial` and `result`. A refused action fails at once with the reason as `rootError`, without running.
+- `fieldErrors` are the server's field errors worded by `formErrorTexts`: `resources.<key>.errors.<field>.<code>` for the action's resource, else `errors.codes.<code>`, with `{field}` (`options.label`), the error's `params` and `options.values`; else the server's own message. `rootError` is everything else, worded by reason.
+- `partial(answer)` turns an answer that isn't done, `{ result }` or `{ error }`, into `{ message, retry? }`; the form stays open, and `retry()` sends the last values again with `retry.input` over them. A bulk result with failures is partial by default ("3 done, 1 failed").
+- `allowed` and `isPending` drive the submit button; `reset()` forgets the errors, the sentence and the partial answer; `onSuccess(result, message)` runs once it's done.
+- `fields` is the form's fields: the input schema's, with the action's `fields` over them, in the app's language (`actionFields(action)` reads them without React).
+
+An action's `fields` declare, by input path, what its form shows that the schema can't say, with a resource field's shape: `label`, `description`, `placeholder`, `as`, `options` (a list, or a function that loads them), `valueLabels` and `values`, `multiple`, `hidden`, `readOnly` and `colSpan`. A string with `format: "password"` is already masked.
+
+```tsx
+import { defineAction, FieldKind, matches } from "@eskais/app-sdk"
+
+const inviteMember = defineAction<unknown, InviteInput>({
+  id: "members.invite",
+  input: z.object({ email: z.email(), role: z.string(), password: z.string().min(8) }),
+  fields: {
+    role: { as: FieldKind.select, options: () => roleService.options() },
+    password: { as: FieldKind.password },
+    passwordAgain: { as: FieldKind.password, transient: true, validate: matches("password") },
+  },
+  run: (_target, input, context) => memberService.invite(input, context),
+})
+```
+
+- A key the schema lacks goes right after the declared key before it. `transient: true` keeps it out of what's sent and out of the schema's check; `validate(value, values)` runs on submit and when the field loses focus, and a failure stops the submit with its message on the field, worded in the app's language. `submit(values)` does the same: it fails with those field errors without running, and drops the transient fields before `run`.
+
+The `resource-action-form` block draws it: `<ActionForm action target defaults />` inline (the sentence shows under it and the defaults come back) and `<ActionFormDialog action target trigger />` in a dialog (it closes and toasts once done, and stays open on errors or a partial answer). `ResourceActionButton` uses `ActionFormDialog` for an action with `input`, so its fields get the server's errors too; its `fields` picks the input fields to show and `form` gives fields of its own, while its children stay the trigger's content. `ResourceRowActions` and `ResourceTable`'s `actions` take an action or `{ action, fields, form }`, so a row action opens its form with those fields.
+
+<!-- reference /react use-action-form -->
+
+```ts
+type UseActionFormOptions<R> = {
+  /** An answer that isn't done keeps the form open with its message: a bulk result with failures by default. */
+  partial?: (answer: ActionAnswer<R>) => PartialAnswer | undefined
+  /** A field's label for `{field}` in a code's message. */
+  label?: FieldLabel
+  /** Values for a code's message the server doesn't send: a setting's maximum. */
+  values?: FieldTextOptions["values"]
+  onSuccess?: (result: R, message: string | undefined) => void
+}
+
+/** A partial answer, worded. */
+type ActionFormPartial = {
+  message: string
+  retryLabel: string | undefined
+}
+
+type ActionFormSubmit<R> =
+  | {
+      outcome: typeof FormOutcome.done
+      result: R
+      message: string | undefined
+    }
+  | {
+      outcome: typeof FormOutcome.partial
+      result: R | undefined
+      partial: ActionFormPartial
+    }
+  | ({
+      outcome: typeof FormOutcome.failed
+      error: AppError
+    } & FormErrorTexts)
+
+type ActionFormState<R> = {
+  /** What `can`, the session and the capabilities say for the target. */
+  allowed: Allowed
+  /** The input's fields, in the app's language: the schema's with the action's `fields` over them. */
+  fields: ResolvedField<Record<string, unknown>>[]
+  isPending: boolean
+  /** The last failure's field errors, worded by code, by form path. */
+  fieldErrors: Record<string, string>
+  /** The last failure's sentence for what isn't on a field. */
+  rootError: string | undefined
+  error: AppError | undefined
+  /** The last success's sentence: the action's `success`. */
+  message: string | undefined
+  partial: ActionFormPartial | undefined
+  result: R | undefined
+  /** Never rejects: a refusal, a failure and a partial answer come back as what happened. */
+  submit(values: unknown): Promise<ActionFormSubmit<R>>
+  /** The last values again, with the partial answer's `retry.input` over them. */
+  retry(): Promise<ActionFormSubmit<R>>
+  /** Forgets the errors, the sentence and the partial answer. */
+  reset(): void
+}
+
+/**
+ * A form bound to an action that isn't a create or an update: invite, reply, receive, cancel with a reason. Its input
+ * schema checks the values, the server's field errors come back worded by code for each field, a partial answer keeps
+ * it open with a retry, and success gives the action's sentence.
+ */
+declare function useActionForm<T, I, R>(
+  given: Action<T, I, R>,
+  target?: ActionTarget<T>,
+  options?: UseActionFormOptions<R>,
+): ActionFormState<R>
+```
+
+<!-- /reference -->
+
+### 9.5 Workflows: `defineWorkflow`
+
+A status field's states, transitions and guards, declared once. Each transition becomes a real `defineAction`, so `ResourceActionButton`, row menus, the palette and agents run it and refuse it with the reason, and the screens list only what the record can do now.
+
+```ts
+import { ActionScope, defineWorkflow, msg } from "@eskais/app-sdk"
+import { Tone } from "@/lib/tone"
+import { z } from "zod"
+
+export const orderWorkflow = defineWorkflow({
+  resource: orders,
+  field: "status",
+  states: orderStatus,
+  final: [OrderStatus.shipped, OrderStatus.cancelled],
+  transitions: {
+    approve: {
+      from: [OrderStatus.pending],
+      to: OrderStatus.paid,
+      requires: Op.approve,
+      scope: [ActionScope.row, ActionScope.bulk],
+      confirm: { title: msg("orders.approveTitle") },
+      success: msg("orders.approved"),
+    },
+    ship: { from: [OrderStatus.paid], to: OrderStatus.shipped, requires: Op.write },
+    cancel: {
+      from: [OrderStatus.pending, OrderStatus.paid],
+      to: OrderStatus.cancelled,
+      requires: Op.write,
+      input: z.object({ reason: z.string().min(3) }),
+      confirm: { tone: Tone.destructive, title: msg("orders.cancelTitle") },
+      run: (row, input, context) =>
+        orders.service.update(row.id, { status: OrderStatus.cancelled, cancelReason: input.reason }, context),
+    },
+  },
+})
+```
+
+Put `orderWorkflow.all()` in the resource's `actions` (`actions: () => [...orderWorkflow.all()]`) so its record page, row menus and agents get every transition.
+
+- **Actions.** `orderWorkflow.actions.cancel` is the action `orders.cancel`. Its label is `resources.<key>.actions.<transition>` in the locale, else "Move to <state>" (`workflow.to`). Its scope is `ActionScope.row` unless `scope` says otherwise, and `input`, `confirm`, `requires`, `capabilities`, `invalidates`, `success`, `shortcut` and `idempotency` work as on `defineAction`.
+- **Guards.** A transition is allowed when the row's state is one of `from` and isn't `final`, the session allows `requires` (the action's id without it), its `when(row, session)` and the workflow's `when` allow it, and its `capabilities` do. A wrong state refuses with the states' labels, "Move to received needs submitted, and this is draft." (`workflow.notFrom`), and a final one with `workflow.final`. A refusal's reason may be a message.
+- **Writing.** Without `run`, a transition updates `field` to `to` with the row's version (`service.update(id, { status }, { version })`), retried as idempotent; every cached copy shows the new state while it runs. Its own `run(row, input, context)` gets the parsed input.
+- **Input and confirmation.** A transition with `input` asks for it first: `ResourceActionButton` and `ResourceStatus` open a dialog whose fields take their labels from `resources.<key>.fields.<name>`. A destructive `confirm` makes it destructive, so its button, dialog and agent carry `data-agent-confirm`.
+- **`move`.** `orderWorkflow.move` is `<resource>.set<Field>` (`orders.setStatus`): it takes `{ to, ...input }`, finds the allowed transition that reaches `to` and runs it with the rest as its input. It refuses an unknown state (`workflow.unknown`), the same one (`workflow.same`), a final one, a state no transition reaches (`workflow.noPath`) and the transition's own refusal, all with `AppActionRefusedError`. Agents and boards use it.
+- **Free workflows.** Without `transitions`, every state goes to every other one, through one transition per state named by its value (`tasks.done`), except out of `final` states.
+- **Reading.** `stateOf(row)`, `is(row, state)`, `label(row)` and `tone(row)` read the state; `steps(row, { session })` lists the transitions leaving it, each `{ id, action, to, label, toLabel, tone, allowed, reason, destructive, asks }`; `checkMove(row, to, { session })` says whether any transition takes the row there. It speaks the app's language; `in(locale)` words all of it in another one.
+- **React.** `useWorkflow(workflow, row)` gives `{ state, label, tone, steps, run }` in the `DataLayer`'s locale and session; `run(transition, input)` runs one through the cache, refused first with the reason. The `resource-status` block draws it: `<ResourceStatus workflow={orderWorkflow} row={order} />` shows the state as a pill and the transitions as buttons (`transitions={StatusTransitions.menu}` lists them in a menu).
+- **Boards.** A `Board` from `board` moves cards between lists named by the states; `accepts` asks the workflow and `onValueChange` runs `move`, so a drop the workflow refuses never happens:
+
+  ```tsx
+  const session = useSession()
+  const lists = Object.fromEntries(orderStatus.list.map((state) => [state, rows.filter((row) => row.status === state).map((row) => String(row.id))]))
+  const rowOf = (key: string) => rows.find((row) => String(row.id) === key)!
+
+  <Board
+    aria-label="Orders by status"
+    value={lists}
+    accepts={(key, to) => orderWorkflow.checkMove(rowOf(key), to, { session }) === true}
+    onValueChange={(_lists, move) => void run(orderWorkflow.move, rowOf(move.key), { to: move.to })}
+  >
+    {orderStatus.list.map((state) => <BoardColumn key={state} value={state} title={orderStatus.label(state)}>{(key) => <OrderCard order={rowOf(key)} />}</BoardColumn>)}
+  </Board>
+  ```
+
+  Here `run` is your `runAction` (or `useAction(orderWorkflow.move).run` with the row as `target`); a transition with input needs its dialog, so a board only drops on transitions without one.
+
+<!-- reference . workflow -->
+
+```ts
+type TransitionDef<T, V extends string, I = void> = {
+  from: readonly V[]
+  to: V
+  /** Default `resources.<key>.actions.<transition>` in the locale, else "Move to <state>". */
+  label?: Text
+  description?: Text
+  /** Asked of the session instead of the action's id; `false` asks it nothing, leaving the rule to `when`. */
+  requires?: RegisteredOperation | false
+  /** After the state and the session: a record or ownership rule. A refusal's reason may be a message. */
+  when?: (row: T, session: Session | undefined) => boolean | Refusal | TextRefusal
+  capabilities?: readonly Capability<T>[]
+  /** What the transition asks first, as a reason; it opens a dialog in `ResourceStatus`. */
+  input?: StandardSchema<unknown, I>
+  /** A `tone: "destructive"` confirmation makes the transition destructive: agents need a person's approval. */
+  confirm?: boolean | ActionConfirmDef
+  /** Default the service's update of the field to `to`, with the row's version. */
+  run?(row: T, input: I, context: CallContext): Promise<unknown>
+  /** `ActionScope.row` by default. */
+  scope?: ActionScope | readonly ActionScope[]
+  invalidates?: readonly AnyResource[] | (() => readonly AnyResource[])
+  success?: ActionMessage<[result: unknown, count: number]>
+  shortcut?: string
+  /** `Idempotency.idempotent` for the default `run`, which sets a value; none for your own. */
+  idempotency?: Idempotency
+}
+
+/** Each transition's input by its name. */
+type TransitionInputs = Readonly<Record<string, unknown>>
+
+type Transitions<T, V extends string, Inputs extends TransitionInputs> = {
+  readonly [Name in keyof Inputs]: TransitionDef<T, V, Inputs[Name]>
+}
+
+type WorkflowOptions<T, Id, F, V extends string, Inputs extends TransitionInputs> = {
+  resource: Resource<T, Id, F>
+  field: keyof T & string
+  states: Values<V>
+  /** Without it, every state goes to every other: one transition per state, named by its value. */
+  transitions?: Transitions<T, V, Inputs>
+  /** Nothing leaves them. */
+  final?: readonly V[]
+  /** For every transition, after its own `when`. */
+  when?: (row: T, session: Session | undefined) => boolean | Refusal | TextRefusal
+}
+
+/** What `move` takes: the state to go to and the input of the transition that reaches it. */
+type MoveInput = {
+  to: string
+} & Readonly<Record<string, unknown>>
+
+type WorkflowStep<T> = {
+  /** The transition's name. */
+  readonly id: string
+  readonly action: Action<T, unknown, unknown>
+  readonly to: string
+  readonly label: string
+  readonly toLabel: string
+  readonly tone: ToneName | undefined
+  readonly allowed: Allowed
+  readonly reason: string | undefined
+  readonly destructive: boolean
+  /** It asks for input first. */
+  readonly asks: boolean
+}
+
+type Workflow<T, V extends string, Inputs extends TransitionInputs> = {
+  /** What `defineWorkflow` was given. */
+  readonly options: WorkflowOptions<T, any, any, V, Inputs>
+  readonly resource: AnyResource
+  readonly field: string
+  readonly states: Values<V>
+  readonly final: readonly V[]
+  /** `undefined` for the definition itself, which speaks the app's language. */
+  readonly locale: Locale | undefined
+  /** A copy worded in `locale`, cached: for one language other than the app's (an English log line). */
+  in(locale: Locale | undefined): Workflow<T, V, Inputs>
+  /** One `defineAction` per transition, `<resource>.<transition>`. */
+  readonly actions: {
+    readonly [Name in keyof Inputs]: Action<T, Inputs[Name], unknown>
+  }
+  /** `<resource>.set<Field>`: any transition by its target, `{ to, ...input }`; for agents and boards. */
+  readonly move: Action<T, MoveInput, unknown>
+  /** The transitions' actions, then `move`: for a resource's `actions`. */
+  all(): readonly AnyAction[]
+  stateOf(row: T): V | undefined
+  is(row: T, state: V): boolean
+  label(row: T): string
+  tone(row: T): ToneName | undefined
+  /** The transitions that leave the row's state, each allowed or with why not. */
+  steps(row: T, context?: CheckContext): readonly WorkflowStep<T>[]
+  /** Whether a transition takes the row to `to`: a board's `accepts`. */
+  checkMove(row: T, to: string, context?: CheckContext): Allowed
+}
+
+/**
+ * A status field's states, transitions and guards, declared once. Each transition is a real `defineAction`, so
+ * buttons, menus, the palette and agents run it and refuse it with the reason; `move` reaches any of them by target.
+ */
+declare function defineWorkflow<
+  T,
+  Id,
+  F,
+  V extends string,
+  Inputs extends TransitionInputs = Readonly<Record<V, void>>,
+>(options: WorkflowOptions<T, Id, F, V, Inputs>): Workflow<T, V, Inputs>
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-workflow -->
+
+```ts
+type WorkflowState<T, V extends string> = {
+  /** `undefined` without a row or with a value that isn't a state. */
+  state: V | undefined
+  label: string | undefined
+  tone: ToneName | undefined
+  /** The transitions that leave the state, each allowed or with why not, in the `DataLayer`'s locale. */
+  steps: readonly WorkflowStep<T>[]
+  /** Runs a transition by its name, refused first with the reason; no toast. */
+  run(transition: string, input?: unknown): Promise<unknown>
+}
+
+declare function useWorkflow<T, V extends string, Inputs extends TransitionInputs>(
+  workflow: Workflow<T, V, Inputs>,
+  row: T | undefined,
+): WorkflowState<T, V>
+```
+
+<!-- /reference -->
+
+### 9.6 Previews, approvals and the audit log
+
+An action can say what it would change before it runs, some calls can wait for a person's approval, and every call can be recorded.
+
+```ts
+import {
+  ActionTargetKind,
+  defineAction,
+  defineApprovals,
+  defineAudit,
+  isRecord,
+  memoryApprovalStore,
+  memoryAuditSink,
+} from "@eskais/app-sdk"
+
+export const refund = defineAction<Order, { reason: string }, Order>({
+  id: "orders.refund",
+  resource: orders,
+  input: z.object({ reason: z.string() }),
+  preview: (target, input) => {
+    const rows = target.kind === ActionTargetKind.row ? [target.row] : []
+    return Promise.resolve({
+      summary: `${rows.length} refund: ${input.reason}`,
+      records: rows.map((row) => ({
+        id: String(row.id),
+        changes: [{ path: "state", before: row.state, after: "refunded" }],
+      })),
+    })
+  },
+  run: (target, input, context) => api.refund(target, input, context),
+})
+
+export const audit = defineAudit({ sink: memoryAuditSink(), resources: [orders], redact: ["card.number"] })
+
+export const approvals = defineApprovals({
+  store: memoryApprovalStore(),
+  audit,
+  rules: [
+    {
+      actions: [refund],
+      when: ({ agent, rows }) => agent || rows.some((row) => isRecord(row) && Number(row.total) > 500),
+      approvers: (session) => isManager(session) || { allowed: false, reason: "a manager approves refunds" },
+      reason: "Refunds by an agent or over 500 need a manager",
+    },
+  ],
+})
+```
+
+- `preview(target, input, context)` returns an `ActionPreview`: a `summary` and the `records` it touches, each with its `changes` as a history revision has them. `action.preview(target, input, { session })` checks the session as `execute` does and commits nothing; an action without one refuses with why ("orders.archive isn't available: it has no preview."). `ResourceActionButton` shows it in the confirm step, `useActionPreview(action, target, input)` reads it, and an agent's `preview({ target, input })` puts it in the snapshot.
+- A rule covers `actions` when `when` says so; `when` gets `{ session, agent, actors, rows, input, action, resource }`. Run covered calls through `approvals.execute(action, target, input, { session })` (`executeAction` with `approvals`, and the `DataLayer`'s `approvals`, do it for you). The first call stores a pending `Approval` with the preview and rejects with an `ApprovalRefusedError`: kind `unavailable`, `because: RefusalCause.approvalPending`, the approval's id and expiry, and the message "orders.refund isn't available: it's waiting for a person's approval.". The same call again finds the same approval.
+- `approvals.decide(id, ApprovalDecision.approve, { session })` runs the call once, with the approver's session, and stores its `outcome` (`{ ok: true, result }`, or `{ ok: false, message }` for a run that failed, which `resource-approvals` shows); two approvals at once still run it once, and deciding again answers the decision already made. Only a person decides (`checkDecision` refuses an agent's session), `approvers` decides which person, and nobody decides a call of their own without `selfApproval`.
+- Before an approved call runs, it's checked again: the stored call is still the one its `key` was made from and the one the person read; each record is read again and hasn't changed since the request (its version, or its own fields); and whoever asked may still do it, under their session as it is now, so a lost permission or a narrowed agent grant refuses. `requesterSession(approval)` gives that session when the store outlives the page; without one the call is refused rather than run on the approver's permissions alone. A call that fails a check doesn't run, its approval expires, and the log says why. A backend that keeps approvals does the same checks: the contract spells them out. The requester's next identical call gets the stored result once; a rejection reaches it as a refusal (`because: RefusalCause.approvalRejected`, with the note). A pending approval expires after `expiresIn` (a day by default) and then reads as `ApprovalStatus.expired`.
+- `ApprovalStore` is the storage: `memoryApprovalStore()` by default, or your own `add`, `get`, `find`, `list`, `transition` (compare-and-set from one status to the next) and `subscribe`. `restApprovals(base, options)` is a source for approvals your backend keeps, over the routes [the backend contract](#38-the-backend-contract-app-sdk-openapi) describes. A backend that holds one of a resource's own writes for approval answers 202 with the refusal's JSON, and `restService` throws it as the same `ApprovalRefusedError`.
+- `defineAudit` records entries in a sink: who (the actor chain), the tenant, the resource and operation, the ids, the input with password fields and `redact` paths replaced by `"[redacted]"`, the outcome (`AuditOutcome.done`, `refused`, `failed`, `awaitingApproval`, `approved`, `rejected`) and its reason. `memoryAuditSink()` keeps frozen entries newest first and lists them filtered; `restAuditSink(base, options)` posts them; a sink of your own needs `append`, and `list` to be read back. `audited(audit, entry, run)` records any call, `executeAction(action, target, input, { session, approvals, audit })` records an action's, and the `DataLayer`'s `audit` records its writes and actions on its own.
+- In React, `useApprovals(source?, { status })` lists approvals, `useApprovalDecision(source?)` decides them (`check(approval)` says why not first), and `useAuditLog(audit?, filters)` reads the log a page at a time. The registry items `resource-approvals` and `resource-audit-log` render them.
+
+<!-- reference . approval -->
+
+```ts
+declare function isApprovalSource(value: unknown): value is ApprovalSource
+
+/** Where an approval stands. `approved` holds the run's outcome once it ran. */
+declare const ApprovalStatus: {
+  readonly pending: "pending"
+  readonly approved: "approved"
+  readonly rejected: "rejected"
+  readonly expired: "expired"
+}
+type ApprovalStatus = (typeof ApprovalStatus)[keyof typeof ApprovalStatus]
+
+/** Why a call that needs approval didn't run, for an agent or code to read without parsing the message. */
+declare const RefusalCause: {
+  readonly approvalPending: "approval-pending"
+  readonly approvalRejected: "approval-rejected"
+}
+type RefusalCause = (typeof RefusalCause)[keyof typeof RefusalCause]
+
+/** Which approval a refusal is about, and until when it can be decided. */
+type ApprovalTicket = {
+  readonly id: string
+  readonly status: ApprovalStatus
+  /** An ISO instant. */
+  readonly expiresAt: string
+}
+
+/** A call that needs approval and didn't run: pending, or rejected. `approval` says which and until when. */
+declare class ApprovalRefusedError extends AppActionRefusedError {
+  readonly because: RefusalCause
+  readonly approval: ApprovalTicket
+  constructor(
+    action: string,
+    kind: RefusalKind,
+    text: string,
+    reason: string,
+    because: RefusalCause,
+    approval: ApprovalTicket,
+  )
+  toJSON(): {
+    text: string
+    because: RefusalCause
+    approval: ApprovalTicket
+    action: string
+    code: RefusalKind
+    reason: string | undefined
+    message: string
+  }
+}
+
+declare function isApprovalRefusal(error: unknown): error is ApprovalRefusedError
+
+/** The `ApprovalRefusedError` a server sent as JSON (`toJSON`'s shape), or `undefined` for any other body. */
+declare function approvalRefusalOf(body: unknown): ApprovalRefusedError | undefined
+
+/** The refusal of a call that waits for `approval`, or that someone approved and is running, worded in `locale`. */
+declare function pendingRefusal(
+  approval: ApprovalTicket & {
+    readonly action: string
+  },
+  locale?: Locale,
+): ApprovalRefusedError
+
+/** The refusal of a call a person rejected, with their note. */
+declare function rejectedRefusal(
+  approval: ApprovalTicket & {
+    readonly action: string
+    readonly note?: string | undefined
+  },
+  locale?: Locale,
+): ApprovalRefusedError
+
+type ApprovalOutcome =
+  | {
+      readonly ok: true
+      readonly result?: unknown
+    }
+  | {
+      readonly ok: false
+      readonly message: string
+    }
+
+/** One call that waits for, or had, a person's decision. JSON, so a store can keep it anywhere. */
+type Approval = {
+  readonly id: string
+  /** The same for the same call by the same actors: a repeated call finds its approval instead of asking again. */
+  readonly key: string
+  /** The action's id, or `<resource>.<operation>` for a resource's own write. */
+  readonly action: string
+  /** What it does, in words: the action's label for its target. */
+  readonly label: string
+  readonly resource?: string | undefined
+  /** A `ResourceAction`, for a resource's own write a backend holds. */
+  readonly operation?: string | undefined
+  /** The ids of the rows it runs on. */
+  readonly ids: readonly string[]
+  readonly target: ActionTarget<unknown>
+  readonly input?: unknown
+  readonly preview?: ActionPreview | undefined
+  /** Why it needs a person: the rule's `reason`. */
+  readonly reason?: string | undefined
+  /** Who asked, agent first, then whom it acts for. */
+  readonly requestedBy: readonly Actor[]
+  readonly tenant?: string | undefined
+  readonly status: ApprovalStatus
+  /** An ISO instant, as every time here. */
+  readonly requestedAt: string
+  readonly expiresAt: string
+  readonly decidedBy?: readonly Actor[] | undefined
+  readonly decidedAt?: string | undefined
+  readonly note?: string | undefined
+  readonly outcome?: ApprovalOutcome | undefined
+  /** The requester was told how it ended: its next identical call asks again. */
+  readonly delivered?: boolean | undefined
+}
+
+type ApprovalQuery = {
+  status?: ApprovalStatus | readonly ApprovalStatus[] | undefined
+}
+
+/**
+ * Where approvals live: `memoryApprovalStore()`, or a table of your own, scoped to `context.session`'s tenant.
+ * `transition` writes only while the stored approval still has status `from`, so two people approving at once run the
+ * call once.
+ */
+type ApprovalStore = {
+  add(approval: Approval, context: CallContext): Promise<void>
+  get(id: string, context: CallContext): Promise<Approval | undefined>
+  /** The newest approval with this `key`. */
+  find(key: string, context: CallContext): Promise<Approval | undefined>
+  /** Newest first. */
+  list(query: ApprovalQuery, context: CallContext): Promise<readonly Approval[]>
+  /** Resolves whether it wrote `next`: `false` when the stored status wasn't `from` any more. */
+  transition(id: string, from: ApprovalStatus, next: Approval, context: CallContext): Promise<boolean>
+  subscribe?: ((listener: () => void) => () => void) | undefined
+}
+
+/** Keeps approvals in memory: for tests, a demo, or one server process. */
+declare function memoryApprovalStore(initial?: readonly Approval[]): ApprovalStore
+
+/** A call as `defineApprovals` gates it, before it becomes an `Approval`. */
+type ApprovalCall = {
+  readonly action: string
+  readonly label: string
+  readonly resource?: string | undefined
+  readonly ids: readonly string[]
+  readonly target: ActionTarget<unknown>
+  readonly input?: unknown
+  readonly preview?: (() => Promise<ActionPreview>) | undefined
+}
+
+declare const ApprovalDecision: {
+  readonly approve: "approve"
+  readonly reject: "reject"
+}
+type ApprovalDecision = (typeof ApprovalDecision)[keyof typeof ApprovalDecision]
+
+/** What a rule's `when` reads: the call, who makes it, and the rows it runs on. */
+type ApprovalRequest = {
+  readonly action: string
+  readonly resource: string | undefined
+  readonly actors: readonly Actor[]
+  /** The first actor is an agent. */
+  readonly agent: boolean
+  readonly input: unknown
+  readonly rows: readonly unknown[]
+  readonly session: Session | undefined
+}
+
+type ApprovalAnswer = boolean | Refusal | TextRefusal
+
+type ApprovalRule = {
+  /** The actions it covers, by definition or id. */
+  readonly actions: readonly (AnyAction | string)[]
+  /** Which calls need a person: every one by default. `({ agent }) => agent`, `({ input }) => amountOf(input) > 500`. */
+  readonly when?: ((request: ApprovalRequest) => boolean) | undefined
+  /** Who may decide; any person by default. Agents never decide. */
+  readonly approvers?: ((session: Session | undefined, approval: Approval) => ApprovalAnswer) | undefined
+  /** A person who asked with no agent between may decide their own call. Default false: it takes someone else. */
+  readonly selfApproval?: boolean | undefined
+  /** Why it needs a person, shown with the approval: "Refunds over 500 € need a second person." */
+  readonly reason?: Text | undefined
+  /** How long a decision may take, in milliseconds. Default the definition's. */
+  readonly expiresIn?: number | undefined
+}
+
+type ApprovalsOptions = {
+  /** Names its queries: `approvals` by default. */
+  id?: string | undefined
+  rules: readonly ApprovalRule[]
+  /** Default `memoryApprovalStore()`. */
+  store?: ApprovalStore | undefined
+  /** Default 24 hours. */
+  expiresIn?: number | undefined
+  /** Records each request and decision. */
+  audit?: Audit | undefined
+  /**
+   * The session of whoever asked, as it is now: its permissions are asked again before an approved call runs. Default:
+   * the one that asked, while this page or process still has it. Needed with a store that outlives it.
+   */
+  requesterSession?:
+    | ((approval: Approval, context: CallContext) => Session | undefined | Promise<Session | undefined>)
+    | undefined
+  /** Default `Date.now`. */
+  now?: (() => number) | undefined
+}
+
+type ApprovalDecideOptions = {
+  /** Who decides. */
+  session: Session | undefined
+  /** The `key` of the approval the person read: a stored call that isn't that one any more is refused. */
+  key?: string | undefined
+  /** The requester's session as it is now, when the caller has it; another's is ignored. */
+  requester?: Session | undefined
+  note?: string | undefined
+  signal?: AbortSignal | undefined
+  /** The refusals' language. Default the app's. */
+  locale?: Locale | undefined
+}
+
+/** What the approval inbox reads and decides through: `defineApprovals(…)` itself, or `restApprovals(…)`. */
+type ApprovalSource = {
+  readonly id: string
+  /** Newest first, of the tenant of `context.session`. */
+  list(query: ApprovalQuery, context: CallContext): Promise<readonly Approval[]>
+  decide(id: string, decision: ApprovalDecision, options: ApprovalDecideOptions): Promise<Approval>
+  /** Whether the session may decide `approval`; a source that can't tell answers `true` and its `decide` refuses. */
+  checkDecision(approval: Approval, context?: CheckContext): Allowed
+  /** The action an approval runs, to refresh its resources once it ran. */
+  actionOf?: ((approval: Approval) => AnyAction | undefined) | undefined
+  subscribe?: ((listener: () => void) => () => void) | undefined
+}
+
+type Approvals = ApprovalSource & {
+  readonly options: ApprovalsOptions
+  readonly store: ApprovalStore
+  /** The rule a call falls under, or `undefined` when it runs without a person. */
+  ruleFor(request: ApprovalRequest): ApprovalRule | undefined
+  /**
+   * Runs the action, or asks a person first: a call a rule covers rejects with an `ApprovalRefusedError`
+   * (`because: approval-pending`) until someone approves it and it ran. Approving runs it once; the requester's next
+   * identical call resolves with that run's result, and a rejected one rejects with `approval-rejected`.
+   */
+  execute<T, I, R>(action: Action<T, I, R>, target: ActionTarget<T>, input: I, options?: ActionRunOptions): Promise<R>
+}
+
+/** Whether `source` holds calls itself, as `defineApprovals` does, rather than reading a backend that does. */
+declare function canGate(source: ApprovalSource): source is Approvals
+
+/**
+ * Which calls wait for a person, and who decides: a rule covers actions, for every caller or those its `when` picks. A
+ * covered call is stored with the action's `preview` and refused until a person approves it, then runs once, if its
+ * requester may still do it and its records haven't changed. One nobody decides expires after `expiresIn`.
+ */
+declare function defineApprovals(options: ApprovalsOptions): Approvals
+
+/**
+ * What a governed run adds to `ActionRunOptions`: the app's approvals and audit log, each optional. A source that only
+ * reads the backend's approvals (`restApprovals`) gates nothing here: the backend holds the call and answers so.
+ */
+type GovernedRunOptions = ActionRunOptions & {
+  approvals?: ApprovalSource | undefined
+  audit?: Audit | undefined
+}
+
+/**
+ * Runs an action through the app's approvals (a covered call waits for a person) and records it in the audit log:
+ * done, refused, failed or waiting for approval, with who asked. Without either it is `action.execute`.
+ */
+declare function executeAction<T, I, R>(
+  action: Action<T, I, R>,
+  target: ActionTarget<T>,
+  input: I,
+  { approvals, audit, ...run }?: GovernedRunOptions,
+): Promise<R>
+
+type RestApprovalsOptions = RestClientOptions & {
+  /** Names its queries: `approvals` by default. */
+  id?: string | undefined
+}
+
+/** Whether a JSON value reads as an approval: its id, status, action, label and times. */
+declare function isApproval(value: unknown): value is Approval
+
+/**
+ * The approval inbox over HTTP: `GET <base>?status=` lists and `POST <base>/<id>` with `{ decision, key, note }`
+ * decides, as the OpenAPI contract describes. The backend keeps the approvals, checks who asked and who decides, and
+ * runs what a person approves.
+ */
+declare function restApprovals(base: string, options?: RestApprovalsOptions): ApprovalSource
+```
+
+<!-- /reference -->
+
+<!-- reference . audit -->
+
+```ts
+/** How a call ended, as the audit log records it. */
+declare const AuditOutcome: {
+  readonly done: "done"
+  readonly refused: "refused"
+  readonly failed: "failed"
+  readonly awaitingApproval: "awaiting-approval"
+  readonly approved: "approved"
+  readonly rejected: "rejected"
+}
+type AuditOutcome = (typeof AuditOutcome)[keyof typeof AuditOutcome]
+
+/** What stands for a secret value in a recorded input. */
+declare const auditRedacted = "[redacted]"
+
+/** One thing someone did, or tried to. Entries are never changed or removed once appended. */
+type AuditEntry = {
+  readonly id: string
+  /** An ISO instant. */
+  readonly at: string
+  /** Who did it, agent first, then whom it acted for: `actorsOf(session)`. */
+  readonly actors: readonly Actor[]
+  readonly tenant?: string | undefined
+  readonly resource?: string | undefined
+  /** A `ResourceAction` (`update`) or an action's id (`orders.refund`). */
+  readonly operation: string
+  /** What it was, in words: the action's label, "Update · Order 1042". */
+  readonly label?: string | undefined
+  readonly ids?: readonly string[] | undefined
+  /** The input or body, with secret fields replaced by `auditRedacted`. */
+  readonly input?: unknown
+  readonly outcome: AuditOutcome
+  /** The refusal's reason or the error's message. */
+  readonly detail?: string | undefined
+  /** The approval it asked for or ran under. */
+  readonly approval?: string | undefined
+}
+
+/** What `record` takes: the entry without its id and time, and either the session or its actors and tenant. */
+type AuditRecord = Omit<AuditEntry, "id" | "at" | "actors"> & {
+  readonly actors?: readonly Actor[] | undefined
+  readonly session?: Session | undefined
+}
+
+/** Which entries to read; `AuditQuery` adds the page. */
+type AuditFilters = {
+  outcome?: AuditOutcome | undefined
+  /** Only what people did, or only agents (the first actor). */
+  actor?: ActorKind | undefined
+  /** Only entries any actor of which has this id. */
+  actorId?: string | undefined
+  resource?: string | undefined
+  /** Matches the operation, label, detail and actors' names. */
+  search?: string | undefined
+  /** Default 50. */
+  size?: number | undefined
+}
+
+type AuditQuery = AuditFilters & {
+  /** Default 1. */
+  page?: number | undefined
+}
+
+/** Where entries go: `memoryAuditSink()`, or a table, a log service, a SIEM. Append-only: it has no update. */
+type AuditSink = {
+  append(entry: AuditEntry, context: CallContext): Promise<void>
+  /**
+   * Newest first, only the entries of `context.session`'s tenant; a sink that only writes leaves it out, and the log
+   * view says so.
+   */
+  list?: ((query: AuditQuery, context: CallContext) => Promise<Page<AuditEntry>>) | undefined
+  subscribe?: ((listener: () => void) => () => void) | undefined
+}
+
+type AuditOptions = {
+  /** Names its queries: `audit` by default. */
+  id?: string | undefined
+  /** Default `memoryAuditSink()`. */
+  sink?: AuditSink | undefined
+  /** Their password and transient fields, and those the schema marks as passwords, are never recorded. */
+  resources?: readonly AnyResource[] | undefined
+  /** More paths never recorded, in any input: `["card.number", "token"]`. */
+  redact?: readonly string[] | undefined
+  /** Default `Date.now`. */
+  now?: (() => number) | undefined
+}
+
+type Audit = {
+  readonly id: string
+  readonly options: AuditOptions
+  readonly sink: AuditSink
+  /** Appends one entry; secret fields are replaced first. Resolves once the sink took it. */
+  record(entry: AuditRecord, context?: CallContext): Promise<AuditEntry>
+  /** Runs `call` and records how it ended: `audited`'s, which takes an app without a log too. */
+  run<Value>(
+    entry: Omit<AuditRecord, "outcome">,
+    call: () => Promise<Value>,
+    options?: {
+      wait?: boolean
+    },
+  ): Promise<Value>
+  /** Rejects when the sink can't list. */
+  list(query: AuditQuery, context?: CallContext): Promise<Page<AuditEntry>>
+  readonly listable: boolean
+  /** `input` with the secret paths for `resource` replaced. */
+  redact(input: unknown, resource?: string): unknown
+  subscribe?: ((listener: () => void) => () => void) | undefined
+}
+
+/**
+ * How a refusal or failure goes into the log: the refusal's reason, the approval it waits for, or a service error's
+ * message. Any other exception records no detail, since its message can name tables or paths.
+ */
+declare function auditOutcomeOf(error: unknown): {
+  outcome: AuditOutcome
+  approval?: string
+  detail?: string
+}
+
+/** Keeps entries in memory, newest first, frozen: for tests, a demo, or alongside a sink that only writes. */
+declare function memoryAuditSink(initial?: readonly AuditEntry[]): AuditSink & {
+  entries(): readonly AuditEntry[]
+}
+
+/**
+ * An append-only log of who did what and when: a person or an agent (with whom it acted for), in which tenant, the
+ * resource operation or action, its input with secret fields replaced, and how it ended. The `DataLayer`'s actions and
+ * writes and `defineApprovals` record into it once given it.
+ */
+declare function defineAudit(options?: AuditOptions): Audit
+
+/**
+ * Runs `run` and records how it ended: `done`, or the refusal, approval or failure `auditOutcomeOf` reads. With
+ * `wait: false` it doesn't wait for the sink (a browser's write); a record that fails never fails the call.
+ */
+declare function audited<Value>(
+  audit: Audit | undefined,
+  entry: Omit<AuditRecord, "outcome">,
+  run: () => Promise<Value>,
+  options?: {
+    wait?: boolean
+  },
+): Promise<Value>
+
+type RestAuditSinkOptions = RestClientOptions & {
+  /** Default 1. */
+  pageBase?: 0 | 1
+}
+
+/**
+ * An audit sink over HTTP: the browser's entries go to your backend, which keeps them. `POST <base>` appends one and
+ * `GET <base>?outcome=&actor=&actorId=&resource=&q=&page=&size=` lists them, newest first.
+ */
+declare function restAuditSink(base: string, options?: RestAuditSinkOptions): AuditSink
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-governance -->
+
+```ts
+/**
+ * The session as the agent that drives the page: the `DataLayer`'s `agent` (its name and attenuated permissions)
+ * acting for the signed-in person. Agent tools run with it, so approval rules see an agent and refusals name it.
+ */
+declare function useAgentSession(): Session | undefined
+
+type ApprovalsState = {
+  /** Newest first. */
+  approvals: readonly Approval[]
+  isLoading: boolean
+  error: ServiceError | undefined
+  refetch(): void
+}
+
+type UseApprovalsOptions = {
+  /** `pending` by default. */
+  status?: ApprovalQuery["status"]
+}
+
+/** The approvals `source` (the `DataLayer`'s `approvals` by default) holds for the session's tenant, kept fresh. */
+declare function useApprovals(source?: ApprovalSource, options?: UseApprovalsOptions): ApprovalsState
+
+type ApprovalDecisionState = {
+  /**
+   * Approves or rejects it as the person read it; approving runs the call once and refreshes what it changed. Rejects
+   * with why it couldn't, also when the call ran and failed.
+   */
+  decide(approval: Approval, decision: ApprovalDecision, note?: string): Promise<Approval>
+  approve(approval: Approval, note?: string): Promise<Approval>
+  reject(approval: Approval, note?: string): Promise<Approval>
+  /** Whether the session may decide it, and why not. */
+  check(approval: Approval): Allowed
+  /** The id of the approval being decided. */
+  decidingId: string | undefined
+}
+
+declare function useApprovalDecision(source?: ApprovalSource): ApprovalDecisionState
+
+type AuditLogState = {
+  /** Newest first. */
+  entries: readonly AuditEntry[]
+  total: number | undefined
+  hasMore: boolean
+  /** Reads the next page's worth more. */
+  loadMore(): void
+  isLoading: boolean
+  error: ServiceError | undefined
+  refetch(): void
+  /** The sink writes but can't list. */
+  listable: boolean
+}
+
+/** The audit log (the `DataLayer`'s `audit` by default) of the session's tenant, filtered, growing a page at a time. */
+declare function useAuditLog(audit?: Audit, filters?: AuditFilters): AuditLogState
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-action-preview -->
+
+```ts
+type UseActionPreviewOptions = {
+  /** Default true. */
+  enabled?: boolean | undefined
+  /** Instead of the `DataLayer`'s: an agent's, from `useAgentSession`. */
+  session?: Session | undefined
+}
+
+type ActionPreviewState = {
+  preview: ActionPreview | undefined
+  isLoading: boolean
+  /** Why there's no preview: the action declares none, the session can't run it, or its `preview` failed. */
+  error: ServiceError | undefined
+}
+
+/**
+ * What the action would change on `target` with `input`, nothing committed: its `preview`, checked like a run with the
+ * layer's session (or `options.session`, an agent's). Off while `enabled` is false, as a confirm step that isn't open.
+ */
+declare function useActionPreview(
+  action: AnyAction,
+  target: ActionTarget<unknown>,
+  input?: unknown,
+  options?: UseActionPreviewOptions,
+): ActionPreviewState
+```
+
+<!-- /reference -->
+
+## 10. Views and preferences
+
+### 10.1 `defineView`
+
+A view is the state of a list: filter, search, sort, page, size, visible columns, scope and selection, with saved views and presets. It lives in the URL, so a link or a reload shows the same list.
+
+```tsx
+import { defineView, localViews, msg, SortDirection } from "@eskais/app-sdk"
+
+export const orderViews = defineView(orders, {
+  scopes: [
+    { id: "pending", label: msg("orders.scopes.pending"), filter: { status: [OrderStatus.pending] }, count: true },
+    { id: "paid", label: msg("orders.scopes.paid"), filter: { status: [OrderStatus.paid] } },
+  ],
+  presets: [
+    {
+      id: "big",
+      label: msg("orders.presets.big"),
+      state: { sort: [{ field: "total", direction: SortDirection.desc }] },
+    },
+  ],
+  size: 50,
+  store: localViews(),
+})
+```
+
+- The state goes to the URL's search params through the `RouterAdapter` (`url: false` keeps it out): `q`, `sort` (`placedAt.desc`), `page`, `size`, `scope`, `view`, `cols` and one param per filter, each only when it differs from the initial state. `urlPrefix` keeps two lists on one page apart. `codec` (a `defineQueryCodec`, 3.7) changes how search, sort, page, size and filters read: names, values, sort syntax and the first page's number; give `navPage`'s `view` the same one. `search`, the URL's query at creation, lets a server render, the prefetch and the first client render ask for the same page.
+- A new filter, search, sort, size or scope goes back to page 1 and clears a select-all. `baseFilter` always applies and never shows. `size` defaults to 25.
+- `checkFilter(key)` and `checkPage(page, pageCount)` refuse a filter the resource doesn't declare or a page out of range, with the reason, for agents.
+- Selection: `SelectionMode.multiple` by default (`single`, `none`). `selection.selectAllMatching()` selects every row matching the filter (`SelectionKind.query`, with the rows unticked since in `except`); `selection.actionTarget(rows)` turns it into an action's target.
+- Scopes are tabs over the list (`count: true` shows their count); presets are fixed states shipped with the app. Saved views are the person's: `views.load({ session })` reads them and applies the default view when the state is still the initial one; `save`, `update`, `rename`, `setDefault` (only one is the default), `remove`, `apply` and `modified()` manage them, and `checkSaved(id)` refuses a preset or an unknown id. Each takes an optional `RunOptions` last (`save(label, { shared, isDefault, session })`), and `update`, `rename` or `setDefault` with an unknown id rejects with the tagged `AppActionRefusedError`. The view stays applied when the state moves away from it; `modified()` tells.
+- `store` is a `ViewStore`; the default, `localViews()`, keeps them in this browser (`local` views no other device sees, which `checkShare` refuses to share). `restViews(base, { tenant })` keeps them on the backend, so they follow the person and reach colleagues.
+- `sharing` (`defineViewSharing(…)`, 10.2) decides who changes, deletes and shares a saved view, the same rules the server checks. Given, a new view keeps the session's user as its `owner`; `update`, `rename`, `setDefault`, `remove` and `share` reject with the tagged refusal when `checkEdit` (`checkRemove`, `checkShare`) refuses, and `audiences({ session })` lists the groups a share menu offers.
+- With `preferences`, the chosen columns are remembered per resource (`columns:<key>`) when the URL doesn't say.
+- `attach({ router })` loads the stored columns and, with a router, follows the URL; call it from an effect. It returns the detach.
+
+`useView(resource, view?, options?)` makes or takes a view, attaches it to the `DataLayer`'s router, reads the `DataLayer`'s `preferences`, and loads the saved views after hydration, so the server render and the first client render agree. It returns the snapshot (`state`, `selection`, `views`) with `view`.
+
+### 10.2 Shared views: `defineViewSharing` and `restViews`
+
+A saved view is its owner's until it's shared with a group inside the tenant: everyone in it (`ViewAudience.tenant`), a role (`ViewAudience.role`) or a team (`ViewAudience.team`). The same `defineViewSharing` rules run in the browser, to show the menu and answer agents; the backend applies the same ones, and decides.
+
+```ts
+// admin/views.ts
+import { defineView, defineViewSharing, restViews, ViewAudience, ViewUse } from "@eskais/app-sdk"
+
+export const viewSharing = defineViewSharing({
+  audiences: (session) => [
+    { kind: ViewAudience.tenant, id: session?.tenant ?? "" },
+    { kind: ViewAudience.role, id: "sales", label: "Sales" },
+    { kind: ViewAudience.team, id: "north", label: "North team" },
+  ],
+  canManage: (view, session) => session?.can(ViewUse.manage, { resource: view.resource }) ?? false,
+})
+
+export const orderViews = defineView(orders, { store: restViews("/api/views", { tenant }), sharing: viewSharing })
+```
+
+- `defineViewSharing(options)`: `roles(session)` and `teams(session)` read the session's groups in the active tenant (default `claims.roles`/`claims.role`, `user.roles`/`user.role`, `claims.teams`/`user.teams`); `audiences(session)` the groups the session may share with (default: the tenant and each of its own roles and teams); `canShare(view, session)` whether it may share at all (default `session.can(ViewUse.share, { resource, row })`: map `ViewUse.share` in `definePermissions`' `uses`); `canManage(view, session)` whether it may change or delete a colleague's view (default nobody).
+- The result's `sees(view, { session })`, `isOwn`, `owner`, `audiences`, `checkShare(view, audience, { session, locale })`, `checkEdit` and `checkRemove` answer `Allowed` with the reason ("only whoever saved Big deals can change it", "you can't share views", "you can't share with Support").
+- A view saved with `shared: true` and no `audience` reaches the whole tenant, as before. `isSharedView(view)` and `audienceOf(view, tenant)` read it.
+- `view.views.share(id, audience, run)` replaces the audience (`[]` keeps it to its owner); `checkShare(id, audience, { session })`, `checkEdit` and `checkRemove` say why not first.
+- `restViews(base, { tenant, fetch, headers, errorFormat })` calls the backend: `GET /api/views?resource=orders` lists the session's own views and those shared with its tenant, role or team, `PUT /api/views/:id` saves one (a new one too, under the id it sends) and `DELETE /api/views/:id` removes it. The OpenAPI contract ([3.8](#38-the-backend-contract-app-sdk-openapi)) describes the three for the backend team: it applies the same rules again, since it decides, with a 403 problem and its reason for a share or change it refuses, and a 404 for a view the session doesn't see or one in another tenant.
+- The `resource-table` views menu has a Share submenu with the groups `audiences` offers, says "Shared with …", and disables rename, default, delete and save-changes on a colleague's view; agents call `shareView(id, ["sales"])` on the list.
+
+### 10.3 Preference stores
+
+A `PreferencesStore` keeps small values by key: saved views, chosen columns, folded nav groups, drafts, settings, job ids. Every store has the same `get(key)` and `set(key, value)`, sync or async, so any of them goes wherever one is asked for.
+
+| Store                                         | Where                                     | Notes                                                                                                       |
+| --------------------------------------------- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `localPreferences(prefix?, storage?)`         | `localStorage`, under `prefix:key`        | never throws: blocked storage reads nothing and forgets the write; touched only on use                      |
+| `sessionPreferences(prefix?)`                 | this tab's `sessionStorage`               | outlives a reload, leaves with the tab; same guarantees                                                     |
+| `memoryPreferences(initial?)`                 | a `Map`                                   | for tests and server renders                                                                                |
+| `cookiePreferences({ prefix, maxAge, path })` | one cookie per key, as JSON               | a server component reads it with `store.read(await cookies(), key)`; `maxAge` in seconds, a year by default |
+| `servicePreferences(service, { context })`    | your server, through a resource's service | `get(key)` reads a record by id; `not-found` reads as `undefined`; a non-record is written as `{ value }`   |
+| `remotePreferences({ get, set })`             | anything with `get` and `set`             | adapts an object with those two methods                                                                     |
+
+`prefix` defaults to `app-sdk` everywhere. Give `DataLayer` one as `preferences` and `useView` and the blocks use it; `defineNav` takes its own. `isCookiePreferences(store)` tells a cookie store apart, as `defineSettings` does for `readSettings` ([Settings, idle timeout and dialogs](#14-settings-idle-timeout-and-dialogs)).
+
+### 10.4 New rows in a reloading list
+
+Under `refresh.newRows: NewRows.hold` (the default, see [Refresh policy](#82-refresh-policy)), a background reload doesn't reshuffle the list. `useResourceList` and the blocks do this for you; these pieces bring it to a source of your own.
+
+- `holdNewRows(shown, fresh, idOf)` merges a reload into the page on screen: shown rows keep their place with the reload's values, rows that are gone leave, and new rows wait in `added`. A row the reload no longer has stays while new rows are held, since they pushed it to the next page rather than deleting it.
+- `heldRead(client, resource, queryKey, newRows, read)` does that inside a page query; `newRowsOf(client, queryKey)` counts what's held and `applyNewRows(client, queryKey)` shows it (`false` when nothing was held).
+- `markOwnChange(client, resource.key)` makes the resource's next reloads show every row at once: a change made in this browser shows its own new row.
+- `useHeldSource(resource, source, newRows)` wraps a `PageSource` (a `ServerDataTable`'s) the same way, and `useNewRows(queryKey)` gives `{ count, apply }` for its "Show N new rows" button.
+
+### 10.5 `defineBoard`: a kanban that saves
+
+A board shows a resource's records as cards in columns, one column per value of a field, and moving a card is the record's update.
+
+```tsx
+import { defineBoard, defineValues } from "@eskais/app-sdk"
+
+export const TaskStage = { todo: "todo", doing: "doing", review: "review", done: "done" } as const
+
+export const taskStage = defineValues(TaskStage, {
+  labels: { todo: "To do", doing: "Doing", review: "Review", done: "Done" },
+  tones: { doing: "info", review: "warning", done: "success" },
+})
+
+export const taskBoard = defineBoard(tasks, {
+  groupBy: "stage",
+  columns: taskStage,
+  card: ["assignee", "due"],
+  wipLimits: { doing: 3 },
+  move: { allowed: { done: [] } },
+  view: { baseFilter: { archived: false } },
+})
+```
+
+- **Columns.** `columns` gives them in order with their labels and tones; without it, a `defineWorkflow` passed as `move` gives its states, else the `values` of the resource's column or field named `groupBy`, else the schema's enum, worded by the catalogs. A card whose value is in no column is left out.
+- **Moves.** `move` is a `defineWorkflow` over `groupBy` (its transitions, guards and `run`), or `{ allowed, requires, run }`: `allowed` lists, by column, where its cards may go (a column it doesn't name may go anywhere, `[]` keeps them there), `requires` an operation asked of the session (the resource's `update` on the card by default), `run` the write (the service's update of `groupBy` with the card's version by default). Either way `board.move` is the workflow's `move` (`tasks.setStage`, `{ to }`).
+- **Checks.** `checkMove(row, to, { session, rows })` asks the resource's `update`, the way there and, with the board's rows, the column's `wipLimits`: a full column refuses with "Doing is at its limit of 3" (`refusals.columnFull`). The first refusal comes back with its reason.
+- **Reading.** `columns()`, `columnOf(row)`, `group(rows)` (each column's cards) and `cardFields()` (the resource's columns the cards show). `in(locale)` words it in another language. It reads at most `limit` cards (500), and `truncated` says there are more.
+- **React.** `useBoard(board, { view, filter })` reads the board's cards through the `DataLayer` with the view's filters and search, kept in the URL like a list's, and follows the resource's live updates. It returns `{ columns, lists, rows, truncated, isLoading, error, refetch, checkMove, move }`: `lists` has each column's cards, and `move(row, to)` refuses with `AppActionRefusedError` before it writes, then moves the card at once in every cached copy and puts it back if the write fails.
+- **Block.** `resource-board` draws it: `<ResourceBoard board={taskBoard} />` renders the columns on `Board` under the search, filters and saved views of a `ResourceTable`, with counts and limits, cards that open the record, keyboard moves on each card's handle, a toast when a move fails and is reverted, and handles turned off for cards the session can't update. Agents get a group with each column's cards (`cards`), `move` and `open`, each refused with why.
+
+Workflow transitions take `requires: false` to ask the session nothing and leave the rule to `when`: the board's own transitions use it with the resource's `update` check.
+
+### 10.6 `defineMetric` and `defineDashboard`: figures over a resource
+
+A metric is one aggregate of a resource's rows: a count, sum, average, minimum or maximum, optionally by group or over time, compared with the period before. A dashboard lays metrics out as tiles.
+
+```tsx
+import { Aggregate, Compare, defineDashboard, defineMetric, MetricFormat, TimeBucket } from "@eskais/app-sdk"
+
+export const revenue = defineMetric(orders, {
+  id: "revenue",
+  aggregate: Aggregate.sum,
+  field: "total",
+  filter: { status: [OrderStatus.paid] },
+  period: { field: "placedAt", days: 30 },
+  compare: Compare.previousPeriod,
+  format: MetricFormat.currency,
+  target: 50_000,
+})
+
+export const ordersByDay = defineMetric(orders, {
+  id: "ordersByDay",
+  aggregate: Aggregate.count,
+  period: { field: "placedAt", days: 30 },
+  timeBucket: TimeBucket.day,
+})
+
+export const salesDashboard = defineDashboard({
+  id: "sales",
+  metrics: [revenue, ordersByDay],
+  layout: [{ metric: "revenue" }, { metric: "ordersByDay", span: 2 }],
+})
+```
+
+- **What counts.** `filter` keeps the rows that match it; `period` keeps those whose `field` falls in the last `days` (up to `now`, a `MetricLoadOptions` value, so a server render and the browser can agree). `Aggregate.count` without a `field` counts rows, with one the rows that have a value; a sum over nothing is 0, and an average, minimum or maximum over nothing is `null`, shown as "–".
+- **Groups and series.** `groupBy` adds a value per value of a field (`groups`, each `{ group, value }`, in order); `timeBucket` adds one per day, week (from Monday) or month of the period, in UTC, every step filled (`series`). Both need `period` for `timeBucket` and `compare`; `defineMetric` throws otherwise.
+- **Comparison and target.** `compare: Compare.previousPeriod` aggregates the same days before and gives `previous` and `change` (`(value - previous) / |previous|`); `invert` says lower is better. `target` gives `progress`, the value's share of it.
+- **Loading.** `metric.load({ session, now })` asks the resource's `list` permission first and refuses with `AppActionRefusedError`. With a service that has `aggregate` (`restService(base, { aggregate: true })`), the server computes it; otherwise it reads up to `metricRowsMax` rows (10,000) with `list` and aggregates them in the browser, which suits in-memory and fixture services. Either way the answer is a `MetricValue`: `value`, `formatted`, `previous`, `change`, `target`, `progress`, `groups`, `series`, `range`, `count` and `truncated` (more rows than were read).
+- **Format and link.** `format` is `MetricFormat.number`, `currency` (with `currency`) or `percent`, or a function of the value and locale. `metric.url({ now, router })` is its list with the metric's filter and period, through the resource's view (or `view`), keeping only the filters that view reads.
+- **Dashboards.** `defineDashboard({ id, metrics, layout })` checks the ids; a tile is `{ metric, as, span }`, `as` a `TileKind`: `stat`, `bars` or `line` (line with a `timeBucket`, bars with a `groupBy`, a stat otherwise). `tiles({ session })` leaves out the metrics the session can't list, `checkMetric(id, context)` says why, and `load(run)` loads every permitted one.
+- **React.** `useDashboard(dashboard, { now })` loads each tile's metric through the `DataLayer` (`metricQuery` for a prefetch), refused tiles left out, with `now` fixed at mount. It returns `{ tiles, isLoading, now, refetch }`, each tile `{ tile, value, isLoading, error }`.
+- **Block.** `resource-dashboard` draws it: `<ResourceDashboard dashboard={salesDashboard} />` renders stat tiles (value, change, target) and bar or line charts in the series tokens, each titled with a link to its filtered list. Agents read each metric's `value` (with its list's URL) and `open` its list.
+
+**The aggregate request.** With `aggregate: true`, `restService` asks `GET /orders?status=paid&aggregate={"fn":"sum","field":"total","range":{"field":"placedAt","from":"…","to":"…"}}`, the filter and search in their usual parameters, and reads `{ value, count, groups?, series?, truncated? }` (`groups` as `[{ group, value }]`, `series` as `[{ bucket, value }]`). The OpenAPI contract (`app-sdk openapi`, [the backend contract](#38-the-backend-contract-app-sdk-openapi)) describes the parameter and its answer for the backend team: answer it after the `list` permission, scoped like a list, and refuse with a 422 problem a field, group, bucket or range field the resource doesn't show, so a hidden field can't be summed.
+
+<!-- reference . view -->
+
+```ts
+type SavedView<F> = {
+  id: string
+  label: string
+  resource: string
+  state: Partial<ViewState<F>>
+  /** Seen by the whole tenant when it names no `audience`. */
+  shared?: boolean
+  /** The groups inside the tenant that see it (`ViewAudience`); only its owner otherwise. */
+  audience?: readonly ViewAudienceEntry[]
+  /** The user id of whoever saved it, which a store that shares views keeps. */
+  owner?: string
+  isDefault?: boolean
+  /** No other device or colleague sees it. */
+  local?: boolean
+}
+
+interface ViewStore<F> {
+  list(resource: string, context: CallContext): Promise<SavedView<F>[]>
+  save(view: SavedView<F>, context: CallContext): Promise<SavedView<F>>
+  remove(id: string, context: CallContext): Promise<void>
+}
+
+declare function localViews<F>(store?: PreferencesStore): ViewStore<F>
+
+type RestViewsOptions = RestClientOptions
+
+/**
+ * A `ViewStore` on the backend: the person's views and the ones shared with their role, team or tenant, so they follow
+ * the person to another device and reach colleagues. `GET <base>?resource=` lists, `PUT <base>/<id>` saves and
+ * `DELETE <base>/<id>` removes, as the OpenAPI contract describes.
+ */
+declare function restViews<F>(base: string, options?: RestViewsOptions): ViewStore<F>
+
+/** Who a shared view reaches inside the tenant: everyone in it, a role, or a team. */
+declare const ViewAudience: {
+  readonly tenant: "tenant"
+  readonly role: "role"
+  readonly team: "team"
+}
+type ViewAudience = (typeof ViewAudience)[keyof typeof ViewAudience]
+
+/** One group a view is shared with; `id` is the role's or team's id, and the tenant's for `ViewAudience.tenant`. */
+type ViewAudienceEntry = {
+  readonly kind: ViewAudience
+  readonly id: string
+  /** As the share menu shows it; the id without one. */
+  readonly label?: string | undefined
+}
+
+/** The `session.can` uses the default rules ask: map them in `definePermissions`' `uses`. */
+declare const ViewUse: {
+  readonly share: "shareView"
+  readonly manage: "manageViews"
+}
+type ViewUse = (typeof ViewUse)[keyof typeof ViewUse]
+
+type ViewSharingOptions = {
+  /** The session's roles in the active tenant. Default: `claims.roles`, `claims.role`, `user.roles` or `user.role`. */
+  roles?: ((session: Session | undefined) => readonly string[]) | undefined
+  /** The session's teams in the active tenant. Default: `claims.teams` or `user.teams`. */
+  teams?: ((session: Session | undefined) => readonly string[]) | undefined
+  /**
+   * The groups the session may share with, which the share menu offers. Default: the whole tenant, and each role and
+   * team the session has.
+   */
+  audiences?: ((session: Session | undefined) => readonly ViewAudienceEntry[]) | undefined
+  /** Whether the session may share `view` at all. Default `session.can(ViewUse.share, …)`. */
+  canShare?: ViewRule | undefined
+  /** Whether the session may change or delete a view someone else saved. Default: nobody may. */
+  canManage?: ViewRule | undefined
+}
+
+/** Who sees, changes and shares a saved view, the same in the browser and on the server. */
+type ViewSharing = {
+  readonly options: ViewSharingOptions
+  /** The session's user id, which a saved view keeps as its `owner`. */
+  owner(context?: CheckContext): string | undefined
+  /** Its owner's, or shared with a group the session is in; a view without an owner is the session's own. */
+  sees(view: SavedView<unknown>, context?: CheckContext): boolean
+  isOwn(view: SavedView<unknown>, context?: CheckContext): boolean
+  audiences(context?: CheckContext): readonly ViewAudienceEntry[]
+  /** Refuses a session that can't share, an audience outside `audiences`, and a view it can't change. */
+  checkShare(view: SavedView<unknown>, audience: readonly ViewAudienceEntry[], context?: CheckContext): Allowed
+  /** Its owner, or a session `canManage` allows. */
+  checkEdit(view: SavedView<unknown>, context?: CheckContext): Allowed
+  checkRemove(view: SavedView<unknown>, context?: CheckContext): Allowed
+  /** The same rules, their refusals worded in `locale`; the app's language by default. */
+  in(locale: Locale | undefined): ViewSharing
+}
+
+/** The view's audience; a view saved with `shared: true` and none reaches the whole tenant. */
+declare function audienceOf(view: SavedView<unknown>, tenant: string | undefined): readonly ViewAudienceEntry[]
+
+/** Whether anyone but its owner sees it. */
+declare function isSharedView(view: SavedView<unknown>): boolean
+
+declare function defineViewSharing(options?: ViewSharingOptions): ViewSharing
+
+type ViewState<F> = {
+  filter: Partial<F>
+  search: string
+  sort: readonly SortSpec[]
+  page: number
+  size: number
+  /** In order. Unset: every column that isn't hidden by default. */
+  columns?: readonly string[] | undefined
+  scope?: string | undefined
+  /** Stays when the state moves away from it; `views.modified()` tells. */
+  view?: string | undefined
+}
+
+type ViewScope<F> = {
+  id: string
+  label: Text
+  filter: Partial<F>
+  count?: boolean
+}
+
+type ViewPreset<F> = {
+  id: string
+  label: Text
+  state: Partial<ViewState<F>>
+}
+
+type ViewOptions<F> = {
+  /** Through the `RouterAdapter`. Default true. */
+  url?: boolean
+  urlPrefix?: string
+  /**
+   * How search, sort, page, size and filters read in the URL (`defineQueryCodec`): names, values, sort syntax and the
+   * first page's number. Default `QueryPreset.app`. A server render must use the same one.
+   */
+  codec?: QueryCodec<F>
+  scopes?: readonly ViewScope<F>[]
+  presets?: readonly ViewPreset<F>[]
+  /** Default `localViews`, in this browser. */
+  store?: ViewStore<F>
+  /**
+   * Who changes, deletes and shares a saved view (`defineViewSharing`). Given, a new view keeps the session's user as
+   * its `owner`. Default `defineViewSharing()`: a view without an owner is everyone's own.
+   */
+  sharing?: ViewSharing
+  preferences?: PreferencesStore
+  /** Default 25. */
+  size?: number
+  selection?: SelectionMode
+  /** Always applies and never shows. */
+  baseFilter?: Partial<F>
+  /**
+   * The URL's query at creation (`?status=blocked&page=2`), so a server render, the prefetch and the first client
+   * render ask for the same page.
+   */
+  search?: string
+}
+
+type Selection =
+  | {
+      kind: typeof SelectionKind.ids
+      ids: readonly string[]
+    }
+  | {
+      kind: typeof SelectionKind.query
+      except: readonly string[]
+    }
+
+type ViewSnapshot<F> = {
+  state: ViewState<F>
+  selection: Selection
+  views: readonly SavedView<F>[]
+}
+
+/** Where `View.url` points: the list's path by default, through the router's `href` for a hash router's `#/orders?…`. */
+type ViewUrlOptions = {
+  /** Default `resource.paths.list()`. */
+  path?: string | undefined
+  /** Other params to keep, as the URL has them now: `?tab=x`. */
+  search?: string | undefined
+  router?: RouterAdapter | undefined
+}
+
+/** A saved view's run, with whether it's shared and the default. */
+type SaveViewOptions = RunOptions & {
+  shared?: boolean | undefined
+  isDefault?: boolean | undefined
+}
+
+type View<T, F, Id = unknown> = {
+  readonly resource: Resource<T, Id, F>
+  readonly options: ViewOptions<F>
+  readonly scopes: readonly ViewScope<F>[]
+  readonly presets: readonly ViewPreset<F>[]
+  readonly selectionMode: SelectionMode
+  readonly local: boolean
+  /** The same object until something changes. */
+  getSnapshot(): ViewSnapshot<F>
+  getState(): ViewState<F>
+  subscribe(listener: () => void): () => void
+  /** A new filter, search, sort, size or scope goes back to page 1 and clears a query selection. */
+  setState(patch: Partial<ViewState<F>>): void
+  /** Sets one filter when `checkFilter` allows its key; otherwise keeps the state and returns the refusal. */
+  setFilter(key: string, value: unknown): Allowed
+  clearFilters(): void
+  setSearch(text: string): void
+  setSort(sort: readonly SortSpec[]): void
+  /** Goes to the page when `checkPage` allows it; otherwise keeps the state and returns the refusal. */
+  setPage(page: number): Allowed
+  setSize(size: number): void
+  /** Switches to a scope when `checkScope` allows it (`undefined` leaves every scope); otherwise returns the refusal. */
+  setScope(id: string | undefined): Allowed
+  setColumns(columns: readonly string[] | undefined): void
+  filter(): Partial<F>
+  query(): Query<Partial<F>>
+  checkFilter(key: string): Allowed
+  /**
+   * The address of the list in `state`, over the initial state rather than the current one: the path and the query the
+   * view writes to the URL, with the same codec and prefix, so opening it shows that filter, sort and page. An unknown
+   * filter or scope, or a page below 1, throws the tagged refusal.
+   */
+  url(state?: Partial<ViewState<F>>, options?: ViewUrlOptions): string
+  checkPage(page: number, pageCount?: number): Allowed
+  checkScope(id: string | undefined): Allowed
+  readonly selection: {
+    get(): Selection
+    select(ids: readonly string[]): void
+    toggle(id: string, selected?: boolean): void
+    selectAllMatching(): void
+    clear(): void
+    count(total?: number): number | undefined
+    has(id: string): boolean
+    target(): Target<string, Partial<F>>
+    actionTarget(rows: readonly T[]): ActionTarget<T>
+  }
+  readonly views: {
+    list(): readonly SavedView<F>[]
+    /** Applies the default view when the state is still the initial one. */
+    load(options?: RunOptions): Promise<readonly SavedView<F>[]>
+    /** Applies the new view. */
+    save(label: string, options?: SaveViewOptions): Promise<SavedView<F>>
+    apply(id: string): Allowed
+    current(): string | undefined
+    /** Another filter, search, sort, scope or columns than the applied view's. */
+    modified(): boolean
+    /** Refuses a preset or an unknown id. */
+    checkSaved(id: string): Allowed
+    /** An unknown id rejects with the tagged refusal, as `rename`, `setDefault` and `remove` do. */
+    update(id: string, options?: RunOptions): Promise<SavedView<F>>
+    rename(id: string, label: string, options?: RunOptions): Promise<SavedView<F>>
+    /** `undefined` clears it; only one view is the default. */
+    setDefault(id: string | undefined, options?: RunOptions): Promise<void>
+    defaultView(): SavedView<F> | undefined
+    /** An unknown id, or one `checkRemove` refuses, rejects with the tagged refusal. */
+    remove(id: string, options?: RunOptions): Promise<void>
+    /** The groups the session may share with, for a share menu. */
+    audiences(context?: CheckContext): readonly ViewAudienceEntry[]
+    /** Refuses an unknown id, a view kept only in this browser, and what the `sharing` rules refuse. */
+    checkShare(id: string, audience: readonly ViewAudienceEntry[], context?: CheckContext): Allowed
+    /** Its owner, or a session the `sharing` rules' `canManage` allows; refuses an unknown id. */
+    checkEdit(id: string, context?: CheckContext): Allowed
+    checkRemove(id: string, context?: CheckContext): Allowed
+    /** Replaces the view's audience; an empty one keeps it to its owner. A refusal rejects with the tagged error. */
+    share(id: string, audience: readonly ViewAudienceEntry[], options?: RunOptions): Promise<SavedView<F>>
+  }
+  /**
+   * Loads the stored columns and, with a `router`, keeps the state in the URL. Returns the detach; call it from an
+   * effect.
+   */
+  attach(context?: AttachContext): () => void
+}
+
+declare function defineView<T, Id, F>(resource: Resource<T, Id, F>, options?: ViewOptions<NoInfer<F>>): View<T, F, Id>
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-view -->
+
+```ts
+type ViewHookState<T, F, Id = unknown> = ViewSnapshot<F> & {
+  view: View<T, F, Id>
+}
+
+declare function useView<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  given?: View<T, F, Id>,
+  options?: ViewOptions<NoInfer<F>>,
+): ViewHookState<T, F, Id>
+```
+
+<!-- /reference -->
+
+<!-- reference . preferences -->
+
+```ts
+type CookieReader = {
+  get(name: string):
+    | {
+        value: string
+      }
+    | undefined
+}
+
+type CookiePreferences = PreferencesStore & {
+  cookieName(key: string): string
+  /** `cookies` is Next.js's `await cookies()` on the server. */
+  read(cookies: CookieReader, key: string): unknown
+}
+
+type CookiePreferencesOptions = {
+  /** Default `app-sdk`. */
+  prefix?: string
+  /** In seconds. Default a year. */
+  maxAge?: number
+  path?: string
+  /** Default the page's `document`. */
+  document?: {
+    cookie: string
+  }
+}
+
+/** One cookie per key, as JSON, which a server component reads with `read(await cookies(), key)`. */
+declare function cookiePreferences(options?: CookiePreferencesOptions): CookiePreferences
+
+declare function isCookiePreferences(store: PreferencesStore): store is CookiePreferences
+
+type PreferencesService = {
+  get(id: string, context: CallContext): Promise<unknown>
+  update(id: string, patch: Record<string, unknown>, context: CallContext): Promise<unknown>
+}
+
+/** A key the service answers `not-found` for reads as `undefined`. A non-record value is written as `{ value }`. */
+declare function servicePreferences(
+  service: PreferencesService,
+  options?: {
+    context?: () => Partial<CallContext>
+  },
+): PreferencesStore
+
+interface PreferencesStore {
+  get(key: string): Promise<unknown> | unknown
+  /** May resolve with what the store kept: a versioned setting takes its new version from it. */
+  set(key: string, value: unknown): Promise<unknown> | unknown
+}
+
+/**
+ * Under `prefix:key`. Reads and writes never throw: blocked storage reads nothing and forgets the write. Storage is
+ * touched only on a read or write, so a module or a server render can create one.
+ */
+declare function localPreferences(prefix?: string, storage?: StorageLike): PreferencesStore
+
+/** Under `prefix:key`. Like `localPreferences`, never throws and touches storage only on a read or write. */
+declare function sessionPreferences(prefix?: string): PreferencesStore
+
+declare function memoryPreferences(initial?: Record<string, unknown>): PreferencesStore
+
+declare function remotePreferences(service: {
+  get(key: string): Promise<unknown>
+  /** May resolve with what the server kept, for a versioned setting. */
+  set(key: string, value: unknown): Promise<unknown>
+}): PreferencesStore
+```
+
+<!-- /reference -->
+
+<!-- reference . refresh -->
+
+```ts
+type HeldPage<T> = {
+  /** The shown rows in their order, with the reload's values. */
+  page: Page<T>
+  /** Rows the reload found that weren't shown. */
+  added: readonly T[]
+}
+
+/**
+ * Merges a background reload into the page on screen without moving it: shown rows keep their place and take the
+ * reload's values, rows that are gone leave, and rows that are new wait in `added`. A row the reload no longer has
+ * stays while new rows are held, since they pushed it to the next page rather than deleting it.
+ */
+declare function holdNewRows<T>(shown: Page<T>, fresh: Page<T>, idOf: (row: T) => string): HeldPage<T>
+
+/**
+ * When a rate-limited call may run again: its `retryAt` (from `Retry-After`), else `now` when the server didn't say.
+ * `undefined` for any other error.
+ */
+declare function rateLimitedUntil(error: unknown, now?: number): number | undefined
+
+/** The wait before a poll's next read: the interval, or longer while the server asked to wait until `until`. */
+declare function pollDelay(interval: number, until: number | undefined, now?: number): number
+```
+
+<!-- /reference -->
+
+<!-- reference /react new-rows -->
+
+```ts
+/** The resource's next reloads show every row at once, as this browser's own change. */
+declare function markOwnChange(client: QueryClient, resource: string): void
+
+/**
+ * A reload of a shown page keeps its rows in place with their new values and holds new rows for `applyNewRows`; a
+ * first read, a reload after this browser's own change and `NewRows.show` take the page as read.
+ */
+declare function heldRead<T, Id>(
+  client: QueryClient,
+  resource: HeldResource<T, Id>,
+  queryKey: QueryKey,
+  newRows: NewRows,
+  read: () => Promise<Page<T>>,
+): Promise<Page<T>>
+
+declare function newRowsOf(client: QueryClient, queryKey: QueryKey): number
+
+/** `false` when nothing was held back. */
+declare function applyNewRows(client: QueryClient, queryKey: QueryKey): boolean
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-new-rows -->
+
+```ts
+/** Rows that changed update in place; rows the list didn't show wait for `useNewRows(key).apply()`. */
+declare function useHeldSource<T, Id, F, Source extends PageSourceLike<T, F>>(
+  resource: Identified<T, Id>,
+  source: Source,
+  newRows: NewRows,
+): Source
+
+type NewRowsState = {
+  /** Rows a reload found that the list holds back. */
+  count: number
+  /** Shows them, in the order the reload read. Selection and scroll stay. */
+  apply: () => void
+}
+
+/** The rows held back for a page query (`sourcePageKey` or `resourcePageKey`). */
+declare function useNewRows(queryKey: QueryKey): NewRowsState
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-new-rows-count -->
+
+```ts
+type UseNewRowsCountOptions = {
+  /** The count to poll; without one, `count` stays 0. */
+  source: NewRowsCount | undefined
+  /** The filter of the page the list shows. */
+  filter: unknown
+  search?: string | undefined
+  /** The list's own polling, the count's when it has no `interval`. */
+  interval?: number | false | undefined
+}
+
+type NewRowsCountState = {
+  /** Rows newer than the page the list shows, as the count's request says. */
+  count: number
+  /** The count's own `label` for a number of new rows; `undefined` without one, for the catalog's `newRows`. */
+  label: (count: number) => string | undefined
+  /** Reads the page again and shows every row, which starts the count over. */
+  show: () => void
+}
+
+/**
+ * Polls a resource's `refresh.newRowsCount` for the rows newer than the page cached under `pageKey`, while the page is
+ * visible. The first read waits one interval; a rate-limited answer keeps the last count until its `Retry-After`.
+ */
+declare function useNewRowsCount(
+  resource: {
+    readonly key: string
+  },
+  pageKey: QueryKey,
+  { source, filter, search, interval }: UseNewRowsCountOptions,
+): NewRowsCountState
+```
+
+<!-- /reference -->
+
+<!-- reference . board -->
+
+```ts
+/** How a board's cards move when it isn't given a `defineWorkflow`. */
+type BoardMoveOptions<T, V extends string = string> = {
+  /** By column, the columns its cards may go to; every other column by default. */
+  allowed?: Readonly<Partial<Record<V, readonly V[]>>>
+  /** Asked of the session for every move; by default the resource's `update` on the card. */
+  requires?: RegisteredOperation
+  /** The move itself; by default the service's update of `groupBy`, with the card's version. */
+  run?: (row: T, to: V, context: CallContext) => Promise<unknown>
+}
+
+type BoardOptions<T, F, V extends string> = {
+  /** Default `<resource>.board`. */
+  id?: string
+  /** The field whose value is the card's column. */
+  groupBy: keyof T & string
+  /**
+   * The columns, in order, with their labels and tones (`defineValues`). Default the workflow's states, else the
+   * `values` of the resource's column or field named `groupBy`, else that field's enum in the schema, with its labels
+   * from `valueLabels` or the catalog and its column's `tones`.
+   */
+  columns?: Values<V>
+  /** The fields under each card's title, by key: their column's label and kind render them. */
+  card?: readonly (Path<T> | (string & {}))[]
+  /** The most cards a column holds: a card from elsewhere can't enter a full column. */
+  wipLimits?: Readonly<Partial<Record<V, number>>>
+  /** A `defineWorkflow` over `groupBy`, or which columns go to which. */
+  move?: Workflow<T, V, any> | BoardMoveOptions<T, V>
+  /** Its filters and search, in the URL like a list's (`defineView`). */
+  view?: ViewOptions<F>
+  /** The most cards it reads. Default 500. */
+  limit?: number
+}
+
+type BoardColumn = {
+  readonly value: string
+  readonly label: string
+  readonly tone: ToneName | undefined
+  /** The most cards it holds, from `wipLimits`. */
+  readonly wipLimit: number | undefined
+}
+
+/** What a move is checked with: the cards on the board now, for the WIP limits. */
+type BoardCheckContext<T> = CheckContext & {
+  rows?: readonly T[] | undefined
+}
+
+type Board<T, F = Record<string, unknown>, Id = unknown> = {
+  readonly id: string
+  readonly options: BoardOptions<T, F, string>
+  readonly resource: Resource<T, Id, F>
+  readonly field: string
+  readonly limit: number
+  readonly workflow: Workflow<T, string, TransitionInputs>
+  /** The workflow's `move`, `{ to }`: optimistic, refused with why. */
+  readonly move: Action<T, MoveInput, unknown>
+  /** `undefined` for the definition itself. */
+  readonly locale: Locale | undefined
+  /** A copy worded in `locale`, cached. */
+  in(locale: Locale | undefined): Board<T, F, Id>
+  columns(): readonly BoardColumn[]
+  /** `undefined` for a card in no column. */
+  columnOf(row: T): string | undefined
+  /** Every column's cards, in order; a card in no column is left out. */
+  group(rows: readonly T[]): Readonly<Record<string, readonly T[]>>
+  /** The resource's columns the card shows, in `card`'s order. */
+  cardFields(): readonly ResolvedColumn<T>[]
+  /**
+   * Whether the card may go to the column: the resource's `update` on it, the workflow's way there and, with the
+   * board's `rows`, the column's WIP limit.
+   */
+  checkMove(row: T, to: string, context?: BoardCheckContext<T>): Allowed
+}
+
+/**
+ * A kanban over a resource: a column per value of `groupBy`, each card a record. A move is the workflow's `move`, a
+ * real update: optimistic, put back on failure, refused with why (the resource's `update`, the way there, a full
+ * column). `ResourceBoard` renders it; `useBoard` reads its cards.
+ */
+declare function defineBoard<T, Id, F, V extends string = string>(
+  resource: Resource<T, Id, F>,
+  options: BoardOptions<NoInfer<T>, NoInfer<F>, V>,
+): Board<T, F, Id>
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-board -->
+
+```ts
+type UseBoardOptions<T, F, Id> = {
+  /** Its filters and search; a `defineView` with the board's `view` options, in the URL, by default. */
+  view?: View<T, F, Id>
+  /** Always applies, under the view's. */
+  filter?: Partial<F>
+  enabled?: boolean
+}
+
+type BoardMoveRun = {
+  /** Instead of the `DataLayer`'s: an agent's, from `useAgentSession`. */
+  session?: Session | undefined
+}
+
+type BoardState<T, F, Id> = {
+  /** Worded in the layer's language. */
+  board: Board<T, F, Id>
+  view: View<T, F, Id>
+  columns: readonly BoardColumn[]
+  /** Each column's cards, in order, the moves in flight already shown. */
+  lists: Readonly<Record<string, readonly T[]>>
+  rows: readonly T[]
+  /** More cards matched than the board's `limit`. */
+  truncated: boolean
+  isLoading: boolean
+  isFetching: boolean
+  error: ServiceError | undefined
+  refetch: () => void
+  /** `board.checkMove` with the cards on the board, for the `DataLayer`'s session or an agent's. */
+  checkMove(row: T, to: string, options?: BoardMoveRun): Allowed
+  /**
+   * Moves the card at once and saves it; a failure puts it back and rejects with the `ServiceFailure`, a refusal
+   * rejects with the tagged `AppActionRefusedError` before anything changes.
+   */
+  move(row: T, to: string, options?: BoardMoveRun): Promise<unknown>
+}
+
+/**
+ * A board's cards, read whole (up to its `limit`) under the view's filters and search and grouped by column; cached
+ * under the resource's key, so a save, a live event or `invalidateResource` reloads it.
+ */
+declare function useBoard<T, Id, F>(source: Board<T, F, Id>, read?: UseBoardOptions<T, F, Id>): BoardState<T, F, Id>
+```
+
+<!-- /reference -->
+
+<!-- reference . metric -->
+
+```ts
+/** What a metric computes over the matching rows' `field`; `count` counts rows (or, with a field, its set values). */
+declare const Aggregate: {
+  readonly count: "count"
+  readonly sum: "sum"
+  readonly avg: "avg"
+  readonly min: "min"
+  readonly max: "max"
+}
+type Aggregate = (typeof Aggregate)[keyof typeof Aggregate]
+
+/** A series' step, in UTC: a week starts on Monday. */
+declare const TimeBucket: {
+  readonly day: "day"
+  readonly week: "week"
+  readonly month: "month"
+}
+type TimeBucket = (typeof TimeBucket)[keyof typeof TimeBucket]
+
+/** A time window over a row's date field: `from` included, `to` left out, both ISO instants. */
+type AggregateRange = {
+  field: string
+  from: string
+  to: string
+}
+
+/** What to compute, as the URL's `aggregate` parameter carries it: everything but the filter and the search. */
+type AggregateSpec = {
+  aggregate: Aggregate
+  /** The numeric field; `count` without one counts rows. */
+  field?: string | undefined
+  groupBy?: string | undefined
+  bucket?:
+    | {
+        field: string
+        unit: TimeBucket
+      }
+    | undefined
+  range?: AggregateRange | undefined
+}
+
+/**
+ * What `ResourceService.aggregate` computes: one value over the rows that match `filter` and `search` (and fall in
+ * `range`), with a value per `groupBy` value or per `bucket` of a date field beside it.
+ */
+type AggregateQuery<F = Record<string, unknown>> = AggregateSpec & {
+  filter: F
+  search?: string | undefined
+}
+
+type AggregateGroup = {
+  group: string
+  value: number | null
+}
+
+/** `bucket` is the step's first day, `2026-12-01`. */
+type AggregatePoint = {
+  bucket: string
+  value: number | null
+}
+
+/** `null` where there is nothing to average or compare: no rows, or none with a value. */
+type AggregateResult = {
+  value: number | null
+  /** The rows it read. */
+  count: number
+  groups?: readonly AggregateGroup[] | undefined
+  series?: readonly AggregatePoint[] | undefined
+  /** The client read only the first rows of a larger set (`listAll`'s cap). */
+  truncated?: boolean | undefined
+}
+
+/**
+ * The aggregate over rows in memory, as a server computes it: for a service without `aggregate` (the client reads
+ * the rows and computes it), for `memoryService` and for a backend of your own.
+ */
+declare function aggregateRows<F>(rows: readonly unknown[], query: AggregateQuery<F>): AggregateResult
+
+/** Reads the `aggregate` parameter `restService` writes; `undefined` for anything else. */
+declare function parseAggregateSpec(raw: string): AggregateSpec | undefined
+
+/** How a tile draws its metric: a number, bars per `groupBy` value, or a line per `timeBucket` step. */
+declare const TileKind: {
+  readonly stat: "stat"
+  readonly bars: "bars"
+  readonly line: "line"
+}
+type TileKind = (typeof TileKind)[keyof typeof TileKind]
+
+/** One tile of the layout, by its metric's id. */
+type DashboardTile = {
+  metric: string
+  /** Default `line` for a metric with a `timeBucket`, `bars` for one with a `groupBy`, else `stat`. */
+  kind?: TileKind
+  /** Columns it spans in the grid. Default 1, 2 for a chart. */
+  span?: 1 | 2
+}
+
+type DashboardOptions = {
+  id: string
+  label?: Text
+  metrics: readonly AnyMetric[]
+  /** In order; every metric as its default tile by default. */
+  layout?: readonly DashboardTile[]
+}
+
+type ResolvedTile = {
+  readonly metric: AnyMetric
+  readonly kind: TileKind
+  readonly span: 1 | 2
+}
+
+type Dashboard = {
+  readonly id: string
+  readonly options: DashboardOptions
+  readonly label: string | undefined
+  readonly locale: Locale | undefined
+  readonly metrics: readonly AnyMetric[]
+  /** A copy worded in `locale`, its metrics too. */
+  in(locale: Locale | undefined): Dashboard
+  metric(id: string): AnyMetric | undefined
+  /** The layout's tiles whose resource the session may list; the others leave the dashboard. */
+  tiles(context?: CheckContext): readonly ResolvedTile[]
+  /** An unknown metric, or one the session can't read, with why. */
+  checkMetric(id: string, context?: CheckContext): Allowed
+  /** Every tile's value, by metric id, loaded together; a metric that fails rejects the whole load. */
+  load(options?: MetricLoadOptions): Promise<Readonly<Record<string, MetricValue>>>
+}
+
+/** Metrics laid out as tiles: stats, bars and lines, each linking to the list it counts. */
+declare function defineDashboard(options: DashboardOptions): Dashboard
+
+/** How a metric's value reads: `currency` in the metric's `currency` or the locale's, `percent` from a ratio. */
+declare const MetricFormat: {
+  readonly number: "number"
+  readonly currency: "currency"
+  readonly percent: "percent"
+}
+type MetricFormat = (typeof MetricFormat)[keyof typeof MetricFormat]
+
+/** What a metric's value is compared with. */
+declare const Compare: {
+  readonly previousPeriod: "previousPeriod"
+}
+type Compare = (typeof Compare)[keyof typeof Compare]
+
+/** The last `days` up to now, over the rows' date `field`. */
+type MetricPeriod = {
+  field: string
+  days: number
+}
+
+type MetricOptions<T, F, Id = unknown> = {
+  id: string
+  /** Default `resources.<key>.metrics.<id>` in the locale, else the id. */
+  label?: Text
+  description?: Text
+  aggregate: Aggregate
+  /** The numeric field; `Aggregate.count` without one counts rows. */
+  field?: Path<T> | (string & {})
+  /** Only rows that match it count; the tile's link opens the list with it. */
+  filter?: Partial<F>
+  /** A value per value of this field beside the total: a bar per status. */
+  groupBy?: Path<T> | (string & {})
+  /** A value per step of `period`: a line over the last 30 days. Needs `period`. */
+  timeBucket?: TimeBucket
+  /** Only rows in the last `days` count. */
+  period?: MetricPeriod
+  /** `Compare.previousPeriod`: the same aggregate over the `days` before. Needs `period`. */
+  compare?: Compare
+  /** Default `MetricFormat.number`; a function gets the value and the locale. */
+  format?: MetricFormat | ((value: number, locale: Locale) => string)
+  /** For `MetricFormat.currency`: the ISO 4217 code; the locale's by default. */
+  currency?: string
+  /** A goal: the value's `progress` is its share of it. */
+  target?: number
+  /** Lower is better (costs, failures): a rise is the bad direction. */
+  invert?: boolean
+  /** Where the tile links: a `defineView` of the resource by default. */
+  view?: View<T, F, Id>
+}
+
+type MetricLoadOptions = RunOptions & {
+  /** The end of the period: now by default. Pass the same one to a server render and the browser. */
+  now?: Date | number | undefined
+}
+
+type MetricValue = {
+  readonly id: string
+  readonly value: number | null
+  readonly formatted: string
+  /** With `compare`: the aggregate over the period before. */
+  readonly previous?: number | null | undefined
+  /** With `compare`: `(value - previous) / |previous|`, `null` when there's nothing to compare with. */
+  readonly change?: number | null | undefined
+  readonly target?: number | undefined
+  /** With `target`: `value / target`. */
+  readonly progress?: number | null | undefined
+  readonly groups?: readonly AggregateGroup[] | undefined
+  readonly series?: readonly AggregatePoint[] | undefined
+  /** With `period`: the window it covers, ISO instants. */
+  readonly range?:
+    | {
+        readonly from: string
+        readonly to: string
+      }
+    | undefined
+  /** The rows it counted. */
+  readonly count: number
+  /** Computed in the browser from the first rows of a larger set. */
+  readonly truncated: boolean
+}
+
+type MetricUrlOptions = ViewUrlOptions & {
+  now?: Date | number | undefined
+}
+
+type Metric<T, F = Record<string, unknown>, Id = unknown> = {
+  readonly id: string
+  readonly options: MetricOptions<T, F, Id>
+  readonly resource: Resource<T, Id, F>
+  /** `undefined` for the definition itself, which speaks the app's language. */
+  readonly locale: Locale | undefined
+  readonly label: string
+  readonly description: string | undefined
+  /** A copy worded in `locale`, cached. */
+  in(locale: Locale | undefined): Metric<T, F, Id>
+  /** What it asks the service for: the period's window ends at `now`. */
+  query(options?: { now?: Date | number | undefined }): AggregateQuery<F>
+  /** Whether the session may read the resource's list. */
+  check(context?: CheckContext): Allowed
+  /**
+   * Through the service's `aggregate`, else by reading the rows (up to `metricRowsLimit`) and computing it here. A
+   * session that can't read the list rejects with the tagged refusal.
+   */
+  load(options?: MetricLoadOptions): Promise<MetricValue>
+  /** `null` reads as an empty value: "–". */
+  format(value: number | null): string
+  /** The list filtered as the metric counts: its filter and, where the resource filters on it, the period. */
+  url(options?: MetricUrlOptions): string
+}
+
+type AnyMetric = Metric<any, any, any>
+
+/** How many rows a metric reads to compute itself in the browser, without the service's `aggregate`. */
+declare const metricRowsLimit = 10000
+
+/**
+ * A number from a resource's rows: `count`, `sum`, `avg`, `min` or `max` of a field, filtered, over a period, grouped
+ * or per time step, compared with the period before. The service computes it where it has `aggregate`
+ * (`restService({ aggregate: true })` asks the backend); otherwise it's computed from the rows.
+ */
+declare function defineMetric<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  options: MetricOptions<NoInfer<T>, NoInfer<F>, NoInfer<Id>>,
+): Metric<T, F, Id>
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-dashboard -->
+
+```ts
+type UseDashboardOptions = {
+  /** The end of every period: the time it mounted by default. */
+  now?: Date | number
+  enabled?: boolean
+}
+
+type DashboardTileState = ResolvedTile & {
+  value: MetricValue | undefined
+  isLoading: boolean
+  error: ServiceError | undefined
+}
+
+type DashboardState = {
+  /** Worded in the layer's language. */
+  dashboard: Dashboard
+  /** The tiles the session may read, each with its value. */
+  tiles: readonly DashboardTileState[]
+  isLoading: boolean
+  /** The end of the periods the values cover. */
+  now: number
+  refetch: () => void
+}
+
+/** The query a metric's value is cached under: below its resource's key, so a save to the resource reloads it. */
+declare function metricQuery(
+  metric: AnyMetric,
+  now: number,
+  layer: MetricLayer,
+): {
+  queryKey: unknown[]
+  queryFn: ({ signal }: { signal: AbortSignal }) => Promise<MetricValue>
+  retry: boolean
+  staleTime: number
+}
+
+/** Every tile of a dashboard the session may read, each metric loaded and cached on its own. */
+declare function useDashboard(source: Dashboard, read?: UseDashboardOptions): DashboardState
+```
+
+<!-- /reference -->
+
+## 11. Drafts, flows, capabilities and consent
+
+### 11.1 `defineDraft`: unsaved changes
+
+A draft keeps a form's latest values and guards them: `ResourceForm` uses one when given `draft`, and a form of your own uses `useDraft` or the controller directly.
+
+```tsx
+import { DraftPersist, FlushOn } from "@eskais/app-sdk"
+
+export function EditOrder({ id }: { id: number }) {
+  return (
+    <ResourceForm
+      resource={orders}
+      id={id}
+      draft={{
+        guard: true,
+        persist: DraftPersist.local,
+        flushOn: [FlushOn.routeChange, FlushOn.back, FlushOn.pagehide, FlushOn.sessionEnd],
+      }}
+    />
+  )
+}
+```
+
+- **Saves run one at a time.** `save(values)` resolves once the store holds them; only the latest save asked meanwhile runs after it, and values equal to the stored ones aren't saved again. `change(values)` records the latest values (the snapshot turns dirty) and `flush()` saves them when they differ. `ResourceForm` calls `change` on every edit and `flush` 400 ms later.
+- **Where it's kept:** `DraftPersist.memory` (default) for this page's life, `DraftPersist.local` in `localStorage`, or any `PreferencesStore` (see [Views and preferences](#10-views-and-preferences)). A stored draft older than `ttl` (a week by default) isn't offered.
+- **`guard`:** `true` asks before losing changes on closing the tab (`beforeunload`) and on in-app navigation through the `DataLayer`'s router (TanStack Router, hash, history, Next.js), with `useDialogs`' confirm in the catalog's words, or `ask`. `false` asks nothing; left out, only the tab asks, and the router too when there's an `ask`. A Next.js `<Link>` doesn't go through the router adapter.
+- **`flushOn`** saves the latest values at once:
+  - `FlushOn.back` on `popstate`;
+  - `FlushOn.routeChange` when the route changes, and when `attach`'s detach runs (the form unmounts);
+  - `FlushOn.sessionEnd` inside `endSession`, which waits for the save, so an idle sign-out keeps what was typed; and when the session's user signs out without calling it;
+  - `FlushOn.pagehide`.
+- **Status:** the snapshot's `status` is `DraftStatus.idle`, `dirty`, `saving`, `saved` or `error`, with the failure in `error`.
+- **Attaching:** `attach({ router, session, target, ask })` does both from an effect: it guards the tab and the router, and listens for the `flushOn` events. It returns the detach.
+- **Restoring:** `load()` reads a stored draft, `checkRestore()` says whether there's one, `restore()` hands it over once (and throws the tagged refusal, worded by the catalog's `noDraft`, when there's none), `discard()` forgets it. `ResourceForm` offers a stored one with its date, and exposes `restore` and `discard` to agents.
+
+<!-- reference . draft -->
+
+```ts
+declare const DraftStatus: {
+  readonly idle: "idle"
+  readonly dirty: "dirty"
+  readonly saving: "saving"
+  readonly saved: "saved"
+  readonly error: "error"
+}
+type DraftStatus = (typeof DraftStatus)[keyof typeof DraftStatus]
+
+/**
+ * When a draft saves its latest values at once. `sessionEnd` saves inside `endSession`, which waits for the save, and
+ * when the session's user signs out without it.
+ */
+declare const FlushOn: {
+  readonly back: "back"
+  readonly routeChange: "route-change"
+  readonly sessionEnd: "session-end"
+  readonly pagehide: "pagehide"
+}
+type FlushOn = (typeof FlushOn)[keyof typeof FlushOn]
+
+type DraftOptions = {
+  key: string | (() => string)
+  /** Default `DraftPersist.memory`, for this page's life. */
+  persist?: DraftPersist | PreferencesStore
+  /** In ms. Default a week. */
+  ttl?: number
+  /** Resolves to true to leave the changes. */
+  ask?: () => Promise<boolean>
+  /**
+   * `true` asks on closing the tab and on navigation through the `DataLayer`'s router (`useDialogs`' confirm, or
+   * `ask`). `false` asks nothing; left out, only the tab asks, and the router too when there's an `ask`.
+   */
+  guard?: boolean
+  flushOn?: readonly FlushOn[]
+}
+
+type StoredDraft<V> = {
+  values: V
+  savedAt: Date
+}
+
+type DraftSnapshot = {
+  dirty: boolean
+  stored:
+    | {
+        savedAt: Date
+      }
+    | undefined
+  status: DraftStatus
+  /** Why the last save failed. */
+  error: AppError | undefined
+}
+
+type Draft<V> = {
+  readonly options: DraftOptions
+  key(): string
+  getSnapshot(): DraftSnapshot
+  subscribe(listener: () => void): () => void
+  setDirty(dirty: boolean): void
+  /** Saved on the next `flush` or `flushOn` event. */
+  change(values: V): void
+  /**
+   * One save at a time; only the latest asked meanwhile runs after it. Values equal to the stored ones aren't saved
+   * again. Resolves once the store holds them.
+   */
+  save(values: V): Promise<void>
+  /** Saves the latest `change` when it differs from what's stored. */
+  flush(): Promise<void>
+  load(): Promise<StoredDraft<V> | undefined>
+  /** Refuses when there's no draft loaded to restore. */
+  checkRestore(): Allowed
+  /** The loaded draft, which it forgets; throws the tagged refusal of `checkRestore` when there's none. */
+  restore(): StoredDraft<V>
+  discard(): void
+  /**
+   * Asks before leaving unsaved changes (the tab, and in-app navigation through `router` when there's an `ask` or the
+   * options' one) and saves at once on each `flushOn` event. Returns the detach, which flushes too with
+   * `FlushOn.routeChange`.
+   */
+  attach(context?: AttachContext): () => void
+}
+
+declare function defineDraft<V>(options: DraftOptions): Draft<V>
+
+declare function isStoredDraft<V>(value: Allowed | StoredDraft<V>): value is StoredDraft<V>
+```
+
+<!-- /reference -->
+
+`useDraft(options)` makes the draft for a component: it loads what a previous visit stored and attaches it to the `DataLayer`'s router and session, which guards the tab and, with `guard`, the router, and listens for `flushOn`. It returns the snapshot (`dirty`, `stored`, `status`, `error`) with `draft`. `leaveConfirm(dialogs, labels)` is the confirm it asks with.
+
+<!-- reference /react use-draft -->
+
+```ts
+/** Resolves true to leave. Asks through `useDialogs`, or the browser's `confirm` without a dialog host. */
+declare function leaveConfirm(dialogs: Dialogs, labels: DataLabels): () => Promise<boolean>
+
+type DraftState<V> = DraftSnapshot & {
+  draft: Draft<V> | undefined
+}
+
+/**
+ * Loads what a previous visit stored, guards the tab (and, with `guard`, in-app navigation through the `DataLayer`'s
+ * router) and saves at once on each `flushOn` event.
+ */
+declare function useDraft<V>(options: DraftOptions | undefined): DraftState<V>
+```
+
+<!-- /reference -->
+
+### 11.2 `defineFlow`: multi-step forms
+
+A flow is a form split into steps. Each step checks only its own fields, then an optional async guard; the progress is kept as a draft so a reload resumes it.
+
+```tsx
+import { defineConsent, defineFlow, DraftPersist, FlushOn, msg, type ConsentRecord } from "@eskais/app-sdk"
+
+type NewCustomer = { name: string; email: string; countryId: number; taxId?: string; terms?: ConsentRecord | null }
+
+export const terms = defineConsent({ document: "terms", version: "2026-11", href: "/legal/terms" })
+
+export const newCustomerFlow = defineFlow<NewCustomer>({
+  id: "newCustomer",
+  schema: newCustomer,
+  persist: DraftPersist.local,
+  flushOn: [FlushOn.routeChange, FlushOn.pagehide, FlushOn.sessionEnd],
+  steps: [
+    {
+      id: "details",
+      fields: ["name", "email"],
+      guard: async (values, { signal }) =>
+        (await emailIsFree(values.email, signal)) || { allowed: false, reason: msg("customers.emailTaken") },
+    },
+    { id: "billing", fields: ["countryId", "taxId"] },
+    { id: "terms", consents: [terms] },
+  ],
+  run: (values, context) => customerService.create(values, context),
+})
+```
+
+- **Checking a step:** `fields` are checked against the flow's `schema` (or the step's own `schema`), then its `consents`, then `guard`. A guard answers `true` or nothing to go on, `false` to refuse with the catalog's `flow.refused`, or a refusal whose reason may be a message. One guard runs at a time, and `back` stops it.
+- **`skip(values)`** leaves a step out while it's true; `index` and `steps` count only the steps that apply.
+- **Moves** (`next`, `back`, `goTo`, `complete`) resolve to `true` or a `FlowRefusal` (`{ allowed: false, reason, kind, issues }`), never throw for a refused move. `goTo` jumps back at once and forward only through `next`, step by step. `complete` checks every step, parses the values with the schema (with the consent records) and runs `run`; its error is thrown and the flow stays editable.
+- **Runs:** `flow.open({ locale, session, key })` makes a run with its own values and progress. `run.attach({ router, session, ask })` asks before leaving and saves on the `flushOn` events, from an effect; `run.close()` stops a running guard and detaches.
+- **Progress** is a draft under `flow:<id>`, or `flow:<id>:<key>` with `open({ key })`, so two people on one browser don't share it. `forget` lists fields never stored (a password). `resume()` resolves `true` when a previous visit kept progress, and `resumed` holds its date.
+- **Leaving** a begun flow asks first (`guard`, true by default), as a draft's `guard` does.
+- **Texts:** a step's label defaults to `flows.<flow>.steps.<step>` and its description to `flows.<flow>.descriptions.<step>` in the locale.
+- `flowRefusalError(action, refusal)` turns a refusal into the error an agent's step throws, tagged like `action-refusal`'s.
+
+`useFlow(flow, { key })` opens one run per component with the `DataLayer`'s locale, session, router and dialogs, resumes stored progress and guards leaving. The `resource-flow` block's `ResourceFlow` draws it: an ordered progress list, each step's `FormField`s, a step's consents as `ConsentField`s, and `next`, `back`, `goTo` and `complete` for agents, which fail with the reason ("`next` was refused: This email is already registered.").
+
+<!-- reference . flow -->
+
+```ts
+declare const FlowStatus: {
+  readonly editing: "editing"
+  readonly checking: "checking"
+  readonly completing: "completing"
+  readonly completed: "completed"
+}
+type FlowStatus = (typeof FlowStatus)[keyof typeof FlowStatus]
+
+declare const FlowStepState: {
+  readonly complete: "complete"
+  readonly current: "current"
+  readonly upcoming: "upcoming"
+}
+type FlowStepState = (typeof FlowStepState)[keyof typeof FlowStepState]
+
+/** `true` or nothing goes on; `false` refuses with the catalog's `flow.refused`; a refusal refuses with its reason. */
+type FlowGuardAnswer = boolean | Refusal | TextRefusal | undefined
+
+type FlowGuardContext = {
+  signal: AbortSignal
+  session: Session | undefined
+  locale: Locale | undefined
+}
+
+type FlowStepOptions<V> = {
+  id: string
+  /** Default `flows.<flow>.steps.<step>` in the locale, or the id. */
+  label?: Text
+  /** Default `flows.<flow>.descriptions.<step>` in the locale, when it has one. */
+  description?: Text
+  /** Checked against the flow's `schema`, and only they. */
+  fields?: readonly (keyof V & string)[]
+  /** Instead of `fields`. */
+  schema?: StandardSchema
+  consents?: readonly Consent[]
+  /** Runs once the step is valid, before moving on. */
+  guard?: (values: Partial<V>, context: FlowGuardContext) => FlowGuardAnswer | Promise<FlowGuardAnswer>
+  /** Leaves the step out while it's true. */
+  skip?: (values: Partial<V>) => boolean
+}
+
+/** The flow's effect once every step passed: it gets the parsed values. */
+type FlowEffect<V> = (values: V, context: CallContext) => Promise<unknown>
+
+type FlowOptions<V> = {
+  run: FlowEffect<V>
+  id: string
+  /** `fields` steps check their part of it; completing parses all of it. */
+  schema: StandardSchema<unknown, V>
+  steps: readonly FlowStepOptions<V>[]
+  initial?: Partial<V>
+  /** Where progress is kept so a reload resumes. Default `DraftPersist.memory`. */
+  persist?: DraftPersist | PreferencesStore
+  /** In ms. Default a week. */
+  ttl?: number
+  /** Fields never stored with the progress. */
+  forget?: readonly (keyof V & string)[]
+  /** Asks before leaving a begun flow, on closing the tab and on in-app navigation. Default true. */
+  guard?: boolean
+  flushOn?: readonly FlushOn[]
+}
+
+type FieldIssue = {
+  path: string
+  message: string
+}
+
+type FlowRefusal = Refusal & {
+  kind: RefusalKind
+  issues: readonly FieldIssue[]
+}
+
+type FlowMove = true | FlowRefusal
+
+type FlowStepView = {
+  id: string
+  label: string
+  description: string | undefined
+  state: FlowStepState
+}
+
+type FlowSnapshot<V> = {
+  values: Partial<V>
+  step: string
+  /** Among the steps that apply, from 0. */
+  index: number
+  /** Skipped steps left out. */
+  steps: readonly FlowStepView[]
+  first: boolean
+  last: boolean
+  status: FlowStatus
+  /** After a refused `next`. */
+  issues: readonly FieldIssue[]
+  refusal: string | undefined
+  resumed: Date | undefined
+}
+
+type FlowProgress<V> = {
+  values: Partial<V>
+  step: string
+}
+
+type FlowOpenOptions = {
+  /** Default the app's language. */
+  locale?: Locale | undefined
+  /** Default the locale's. */
+  labels?: DataLabels | undefined
+  session?: Session | undefined
+  /** Keeps one person's stored progress apart from another's. */
+  key?: string | undefined
+}
+
+type FlowRun<V> = {
+  readonly flow: Flow<V>
+  readonly draft: Draft<FlowProgress<V>>
+  getSnapshot(): FlowSnapshot<V>
+  subscribe(listener: () => void): () => void
+  /** Each change is kept with the progress. */
+  change(values: Partial<V>): void
+  changeFields(values: Readonly<Record<string, unknown>>): void
+  /** Checks the current step's fields, consents and guard first. */
+  next(): Promise<FlowMove>
+  /** Keeps every value, and stops a guard that's running. */
+  back(): FlowMove
+  /** A step before the current one at once; one after it through `next`, step by step. */
+  goTo(step: string): Promise<FlowMove>
+  /** Checks every step, parses the values and runs `run`, whose error it throws. */
+  complete(): Promise<FlowMove>
+  /** True when a previous visit kept progress. */
+  resume(): Promise<boolean>
+  restart(): void
+  /**
+   * Asks before leaving a begun flow (the tab, and in-app navigation through `router` with an `ask`) and saves at once
+   * on the flow's `flushOn` events. Returns the detach.
+   */
+  attach(context?: AttachContext): () => void
+  /** Stops a guard that's running and detaches what `attach` hooked into the page. The stored progress stays. */
+  close(): void
+}
+
+type Flow<V> = {
+  readonly id: string
+  readonly options: FlowOptions<V>
+  /** A run of the flow, with its own values and stored progress, until `close`. */
+  open(options?: FlowOpenOptions): FlowRun<V>
+  /** A consent's issue carries the `consent.required` code. Other fields pass as they are. */
+  stepSchema(step: string): StandardSchema<Record<string, unknown>, Record<string, unknown>>
+}
+
+/** Tagged like `action-refusal`'s errors. */
+declare function flowRefusalError(action: string, move: FlowRefusal): import("../index.ts").AppActionRefusedError
+
+declare function defineFlow<V>(options: FlowOptions<V>): Flow<V>
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-flow -->
+
+```ts
+type FlowState<V> = FlowSnapshot<V> & {
+  run: FlowRun<V>
+}
+
+type UseFlowOptions = {
+  /** Keeps one person's stored progress apart from another's, as their user id. */
+  key?: string
+}
+
+/**
+ * Resumes the progress a previous visit stored, asks before leaving a begun flow (closing the tab, in-app navigation)
+ * and saves at once on the flow's `flushOn` events.
+ */
+declare function useFlow<V>(flow: Flow<V>, options?: UseFlowOptions): FlowState<V>
+```
+
+<!-- /reference -->
+
+### 11.3 `defineCapability`: what the state allows
+
+A capability gates a feature by an entity's or the app's state rather than by role: a customer can't be invoiced without a tax id.
+
+```tsx
+import { defineAction, defineCapability, msg } from "@eskais/app-sdk"
+import { useCapability } from "@eskais/app-sdk/react"
+
+import { Op } from "./permissions"
+
+export const invoiceable = defineCapability<Customer>({
+  id: "customers.invoiceable",
+  can: (customer) => (customer.taxId ?? "") !== "",
+  reason: msg("customers.taxIdMissing"),
+  requires: Op.write,
+})
+
+export const issueInvoice = defineAction<Customer, void, { number: string }>({
+  id: "customers.issueInvoice",
+  resource: customers,
+  capabilities: [invoiceable],
+  run: (target, _input, context) => invoices.issue(target, context),
+})
+
+function InvoiceButton({ customer }: { customer: Customer }) {
+  const { allowed, reason } = useCapability(invoiceable, customer)
+  return (
+    <Button disabled={allowed !== true} tooltip={reason}>
+      Invoice
+    </Button>
+  )
+}
+```
+
+- `requires` is asked of the session first; its refusal wins, and then the capability's `reason`.
+- An action's `capabilities` are checked for each row of its target (for nothing, on an action without rows) after its `can` and the session: the button turns off with the reason, and an agent's call fails with it.
+- `capabilitiesAllow(capabilities, subjects, locale)` gives the first refusal; `capabilityState(answer)` turns an `Allowed` into `{ enabled, reason }`.
+
+<!-- reference . capability -->
+
+```ts
+type CapabilityOptions<S> = {
+  id: string
+  /** For the tooltip and the agent's refusal, when `can` answers `false`. */
+  reason: Text
+  can: CapabilityRule<S>
+  /** Asked of the session first; its refusal wins over the capability's. */
+  requires?: RegisteredOperation
+}
+
+type CapabilityCheckOptions = {
+  session?: Session | undefined
+  target?: PermissionTarget | undefined
+  /** Default the app's language. */
+  locale?: Locale | undefined
+  /** The refusal text when the session gives none. */
+  notAllowed?: string | undefined
+}
+
+type CapabilityState = {
+  allowed: Allowed
+  reason: string | undefined
+}
+
+type Capability<S> = {
+  readonly id: string
+  readonly options: CapabilityOptions<S>
+  /** Asks `requires` first: `true`, or the first refusal. */
+  check(subject: S, options?: CapabilityCheckOptions): Allowed
+  state(subject: S, options?: CapabilityCheckOptions): CapabilityState
+}
+
+type AnyCapability = Capability<any>
+
+declare function capabilityState(answer: Allowed): CapabilityState
+
+/** `defineAction`'s `capabilities` turn the action off with the reason, and an agent's call refuses with it. */
+declare function defineCapability<S = void>(options: CapabilityOptions<S>): Capability<S>
+
+/** The first refusal of the capabilities about the rows, or about nothing for an action without rows. */
+declare function capabilitiesAllow(
+  capabilities: readonly AnyCapability[] | undefined,
+  subjects: readonly unknown[],
+  locale: Locale | undefined,
+  session?: Session,
+): Allowed
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-capability -->
+
+```ts
+type UseCapabilityOptions = {
+  /** What the capability's `requires` is asked about. */
+  target?: PermissionTarget | undefined
+}
+
+/** Asks the session for the capability's `requires` first; the reason is in the `DataLayer`'s locale. */
+declare function useCapability<S>(
+  capability: Capability<S>,
+  subject: S,
+  { target }?: UseCapabilityOptions,
+): CapabilityState
+```
+
+<!-- /reference -->
+
+### 11.4 `defineConsent`: versioned legal acceptances
+
+A consent is a checkbox whose value is the record a server keeps: `{ document, version, acceptedAt }`.
+
+```tsx
+import { defineConsent, withConsents } from "@eskais/app-sdk"
+
+const terms = defineConsent({ document: "terms", version: "2026-11", href: "/legal/terms" })
+
+export function SignUp() {
+  return (
+    <Form schema={withConsents(signup, [terms])} onSubmit={signUp}>
+      <ConsentField consent={terms} showVersion />
+    </Form>
+  )
+}
+```
+
+- `required` is true by default: an unchecked or older-version value refuses with the catalog's `consent.required`, and the field's schema issue carries the code `ConsentIssue.required` with `{ document }`. An optional consent left unchecked parses as `null`.
+- `withConsents(schema, consents)` adds each consent's field (`field`, the document's id by default) to a form's schema.
+- The title defaults to `consents.<document>` in the locale. The `resource-consent` block's `ConsentField` renders the catalog's `consent.accept` sentence with the document's link inside its `<link>…</link>` tag, through `RichText`, so the link sits inside each language's sentence.
+- A flow step asks for consents with `consents`.
+
+<!-- reference . consent -->
+
+```ts
+type ConsentRecord = {
+  readonly document: string
+  readonly version: string
+  readonly acceptedAt: string
+}
+
+/** Carries `{ document }`. */
+declare const ConsentIssue: {
+  readonly required: "consent.required"
+}
+type ConsentIssue = (typeof ConsentIssue)[keyof typeof ConsentIssue]
+
+type ConsentOptions = {
+  document: string
+  /** A record of another version doesn't count. */
+  version: string
+  /** Default true. */
+  required?: boolean
+  /** Default `consents.<document>` in the locale, or the id. */
+  title?: Text
+  href: string
+  /** Default the document's id. */
+  field?: string
+}
+
+type ConsentCheckOptions = {
+  /** Default the app's language. */
+  locale?: Locale | undefined
+  /** Default the locale's. */
+  labels?: DataLabels | undefined
+}
+
+type Consent = {
+  /** The document's id. */
+  readonly id: string
+  readonly version: string
+  readonly required: boolean
+  readonly href: string
+  readonly field: string
+  readonly options: ConsentOptions
+  /** In the app's language unless given a `locale`. */
+  title(locale?: Locale): string
+  /** Accepted now, or at `at`. */
+  accept(at?: Date): ConsentRecord
+  isAccepted(value: unknown): value is ConsentRecord
+  /** Refuses with the catalog's `consent.required` when required and `value` isn't this version's record. */
+  check(value: unknown, options?: ConsentCheckOptions): Allowed
+  /** Accepts `null` when not required. Its issue's message is the code `consent.required`, with `{ document }`. */
+  readonly schema: StandardSchema<unknown, ConsentRecord | null>
+}
+
+declare function defineConsent(options: ConsentOptions): Consent
+
+/** The parsed values keep the accepted records, `null` for an optional one left unchecked. */
+declare function withConsents(
+  schema: StandardSchema | undefined,
+  consents: readonly Consent[],
+): StandardSchema<Record<string, unknown>, Record<string, unknown>>
+```
+
+<!-- /reference -->
+
+### 11.5 Lines: `ResourceLines` and nested field errors
+
+A record edited with its lines (an order's products, quantities and unit costs) declares them as an embedded list or an inline `hasMany`; `ResourceForm` draws them with the `resource-lines` block, saved with the record.
+
+```ts
+import { quantityTimes } from "@eskais/app-sdk"
+
+fields: [
+  { key: "supplier" },
+  {
+    key: "lines",
+    fields: [{ key: "productId", resource: () => products }],
+    total: { amount: quantityTimes("unitCost"), currency: "EUR" },
+  },
+]
+```
+
+- An embedded list's `fields` set a line field's control: `resource` makes an id a combobox, `as` any other kind. `total` shows a running total under the lines, formatted with `useFormat` (`linesTotal` sums any list; a line whose amount isn't a number counts as 0).
+- `layout: LinesLayout.groups` draws each line as a group named by `lines.line` ("Line 1") with plain field labels, instead of table rows whose cells read "Product 1". Add (`lines.add`, "Add line") puts the focus in the new line's first field, and a line's Remove (`lines.remove`, "Remove line 2") gives it back to Add.
+- The block itself takes `labels` (any of `LinesLabels`, for one form's words) and `control(column, line)`, a cell's own control inside its `FormField`: a `NativeSelect` whose options read "Wing nut M6 (WN-M6)".
+- Lines are added, removed and moved up or down with buttons named by the line's number, from the keyboard; agents use the lines' group (`add`, `remove`, `moveUp`, `moveDown`), refused with why.
+- A server's field error that names a line, `lines[2].quantity` as Spring writes it or `lines.2.quantity`, lands on that cell; one at `lines` shows under the table. `fieldPathOf(path)` reads both as `lines.2.quantity`, `fieldErrorsByPath(fields)` keys a `ServiceError`'s fields that way for a form, and `rowErrorsOf(fields, "rows")` gives the errors under a collection by the row's index. `moveItem(list, from, to)` moves an item in a copy.
+
+<!-- reference . forms -->
+
+```ts
+/**
+ * A field's own rule over the whole form: an error message (`msg(…)` is worded in the app's language), or `undefined`
+ * when the value passes. It runs on submit and when the field loses focus.
+ */
+type FieldCheck = (value: unknown, values: Values) => string | MessageRef | undefined
+
+/** What a form needs of a field to check it and send it. */
+type CheckedField = {
+  key: string
+  validate?: FieldCheck | undefined
+  transient?: boolean | undefined
+  /** A method, so a resolved field's `hidden` over its row type fits. */
+  hidden?(
+    values: Values,
+    context?: {
+      row: unknown
+      values: Values
+      session: Session | undefined
+    },
+  ): boolean
+}
+
+/** The record a form edits (`undefined` in a create) and the session, for the fields' `hidden`. */
+type FieldCheckContext = {
+  row?: unknown
+  session?: Session | undefined
+}
+
+/** Equal to the value at `path`: a repeated password. The catalog's `issues.mismatch` by default. */
+declare function matches(path: string, message?: string | MessageRef): FieldCheck
+
+/** One field's check, worded in `locale` (the app's by default); a field `hidden` for `context` passes. */
+declare function checkField(
+  field: CheckedField,
+  values: unknown,
+  locale?: Locale,
+  context?: FieldCheckContext,
+): string | undefined
+
+/** Every shown field's check that fails, by key. */
+declare function checkFields(
+  fields: readonly CheckedField[],
+  values: unknown,
+  locale?: Locale,
+  context?: FieldCheckContext,
+): Record<string, string>
+
+/** The keys of the fields that are only in the form. */
+declare function transientKeys(fields: readonly CheckedField[]): string[]
+
+/** `values` without the fields that are only in the form: what is sent. */
+declare function withoutTransient(fields: readonly CheckedField[], values: unknown): Record<string, unknown>
+
+/** `schema` checking a form's values without its transient fields, which the schema doesn't know. */
+declare function withoutTransientSchema<Input, Output>(
+  schema: StandardSchema<Input, Output>,
+  fields: readonly CheckedField[],
+): StandardSchema<Input, Output>
+
+/** A server error on one field of one row: `rows[2].sku` is `{ index: 2, field: "sku" }`. */
+type RowFieldError = {
+  index: number
+  field: string
+  message: string
+  code?: string
+}
+
+/** `lines[2].quantity`, `lines.2.quantity` and `/lines/2/quantity` all read `lines.2.quantity`. */
+declare function fieldPathOf(path: string): string
+
+/** Each error's path in dot form, the first message per path: what a form's `setError` takes. */
+declare function fieldErrorsByPath(fields: readonly ServiceFieldError[] | undefined): Record<string, string>
+
+/** The errors under `collection` that name a row: `rows[2].sku`, `rows.2.sku`, or `rows[2]` itself (field `""`). */
+declare function rowErrorsOf(fields: readonly ServiceFieldError[] | undefined, collection: string): RowFieldError[]
+
+type FormErrorTexts = {
+  /** Each field error worded by its code, by its form path. */
+  fields: Record<string, string>
+  /** What isn't on a field: `undefined` for a validation failure whose fields say it all. */
+  root: string | undefined
+}
+
+type FormErrorTextOptions = FieldTextOptions & {
+  locale?: Locale | undefined
+  label?: FieldLabel | undefined
+  /** The `DataLayer`'s `labels.errors`, for a reason the locale doesn't word. */
+  fallback?: Readonly<Record<ErrorReason, string>> | undefined
+}
+
+/** A write's failure as a form shows it: each field error on its field, the rest as one sentence. */
+declare function formErrorTexts(error: AppError, errors: Errors, options?: FormErrorTextOptions): FormErrorTexts
+
+/** What a form's submit came to: `done`, `partial` (it stays open with a message) or `failed` (errors on its fields). */
+declare const FormOutcome: {
+  readonly done: "done"
+  readonly partial: "partial"
+  readonly failed: "failed"
+}
+type FormOutcome = (typeof FormOutcome)[keyof typeof FormOutcome]
+
+/** Retried with the form's values and `input` over them: `{ skipConflicts: true }`. */
+type ActionFormRetry = {
+  label: Text
+  input: Readonly<Record<string, unknown>>
+}
+
+/** An answer that isn't done: the form stays open with `message`, and `retry` when it can go on. */
+type PartialAnswer = {
+  message: Text
+  retry?: ActionFormRetry
+}
+
+type ActionAnswer<R> =
+  | {
+      result: R
+      error?: undefined
+    }
+  | {
+      result?: undefined
+      error: AppError
+    }
+
+/** How a record's lines are drawn: rows of one table, or one labelled group of fields per line ("Line 1"). */
+declare const LinesLayout: {
+  readonly table: "table"
+  readonly groups: "groups"
+}
+type LinesLayout = (typeof LinesLayout)[keyof typeof LinesLayout]
+
+/** A running total under a list of lines: each line's amount, summed, in `currency` when given. */
+type LinesTotal = {
+  amount: (line: Readonly<Record<string, unknown>>) => number
+  /** An ISO 4217 code: the total prints as money. */
+  currency?: string
+}
+
+/** A copy with the item at `from` moved to `to`; out-of-range indexes return the list unchanged. */
+declare function moveItem<Item>(list: readonly Item[], from: number, to: number): Item[]
+
+/** Lines whose amount isn't a finite number count as 0, so a half-typed line doesn't blank the total. */
+declare function linesTotal<Line>(lines: readonly Line[], amount: (line: Line) => number): number
+
+/** `quantity × unitCost`, read as numbers from any line. */
+declare function quantityTimes(price: string, quantity?: string): (line: Readonly<Record<string, unknown>>) => number
+```
+
+<!-- /reference -->
+
+### 11.6 Recurring series: `FieldKind.recurrence`
+
+A booking, a shift or a class may repeat. The create form gets a `FieldKind.recurrence` field, the body carries the `Recurrence`, and the server makes the series. When some dates are taken it answers 409 with them, and the person can save the free ones only.
+
+```tsx
+import { defineAction, FieldKind, seriesScopeField, SeriesScope } from "@eskais/app-sdk"
+
+const booking = z.object({
+  id: z.number(),
+  date: z.iso.date(),
+  repeat: z
+    .object({
+      frequency: z.enum(["daily", "weekly"]),
+      interval: z.number().int().positive().optional(),
+      until: z.iso.date().optional(),
+      count: z.number().int().positive().optional(),
+    })
+    .optional(),
+  seriesId: z.string().optional(),
+})
+
+export const bookings = defineResource<Booking>()({
+  key: "bookings",
+  schema: booking,
+  service: restService("/api/bookings"),
+  fields: [
+    { key: "date", as: FieldKind.date },
+    { key: "repeat", as: FieldKind.recurrence, only: FormStage.create, series: { start: "date" } },
+  ],
+})
+
+export const cancelBooking = defineAction<Booking>()({
+  id: "cancel",
+  resource: bookings,
+  input: z.object({ scope: z.enum([SeriesScope.single, SeriesScope.following]).default(SeriesScope.single) }),
+  fields: { scope: seriesScopeField<Booking>({ inSeries: (row) => row.seriesId !== undefined }) },
+  run: (target, input, context) => cancel(target, input.scope, context),
+})
+```
+
+- A `Recurrence` is `{ frequency, interval?, until? | count? }`: `RecurrenceFrequency.daily` or `weekly`, every `interval` days or weeks from the record's own day, up to `until` (a `YYYY-MM-DD` day, inclusive) or for `count` dates in all. `recurrenceOf(raw)` keeps one with a frequency and an end; `recurrenceDates(start, rule, { limit })` lists its days (at most `recurrenceLimit`, 366).
+- In `ResourceForm`, the field is `RecurrenceField`: Doesn't repeat, Every day or Every week, then a last date or a number of dates. With `series.start` naming the first day's field, it says "6 dates, the last on 30 Dec 2026". A record that doesn't repeat sends no value.
+- A create the server refuses with 409 and the taken dates in its body (`ServiceError.cause`) as `conflicts` (or `conflictingDates`, `dates`), each a day, an ISO date-time or `{ date | start, reason }`, shows them in `SeriesConflictAlert`; `seriesConflictsOf(error)` reads them anywhere else. Its "Save available dates only" sends the body again with `skipConflicts(body, series.skip)`: `skipConflicts: true` by default, another flag name, or a function of the body.
+- A series create may answer `{ items, skipped }` (`seriesCreatedOf`): the form toasts "4 saved; 2 dates skipped" and calls `onSaved` with the first record. One record saves as any other.
+- An act on one record of a series ("Cancel", "Move") asks how far it reaches with `seriesScopeField({ inSeries, scopes })`: radios of `SeriesScope.single`, `following` (and `all` when listed), worded from the catalog's `series.scope.*`, and left out for a record not in a series, so the input schema's default applies. `seriesScopes` is the same `defineValues` for a column or a filter.
+- The words are the catalog's `series.*`.
+
+<!-- reference . recurrence -->
+
+```ts
+/** How often a series repeats. */
+declare const RecurrenceFrequency: {
+  readonly daily: "daily"
+  readonly weekly: "weekly"
+}
+type RecurrenceFrequency = (typeof RecurrenceFrequency)[keyof typeof RecurrenceFrequency]
+
+/** How a series ends: on a day (`until`) or after a number of dates (`count`). */
+declare const RecurrenceEnd: {
+  readonly until: "until"
+  readonly count: "count"
+}
+type RecurrenceEnd = (typeof RecurrenceEnd)[keyof typeof RecurrenceEnd]
+
+/**
+ * A repeating record, as a `FieldKind.recurrence` field holds it and the create body sends it: every `interval`
+ * days or weeks from the record's own day, until a day (inclusive) or for `count` dates in all.
+ */
+type Recurrence = {
+  frequency: RecurrenceFrequency
+  /** Default 1. */
+  interval?: number | undefined
+  until?: PlainDate | undefined
+  count?: number | undefined
+}
+
+/** A series reads at most this many dates. */
+declare const recurrenceLimit = 366
+
+/** A recurrence with a frequency and one end, or `undefined`: no series. */
+declare function recurrenceOf(raw: unknown): Recurrence | undefined
+
+/**
+ * The days of a series from `start` (a day, or an ISO date-time's day), the first included: by `count`, or up to
+ * `until`, never more than `limit` (default `recurrenceLimit`). Empty for no recurrence or no readable start.
+ */
+declare function recurrenceDates(
+  start: unknown,
+  rule: unknown,
+  options?: {
+    limit?: number
+  },
+): PlainDate[]
+
+/** A date of a series the server can't take, and why when it says. */
+type SeriesConflict = {
+  date: PlainDate
+  reason?: string | undefined
+}
+
+/**
+ * The taken dates of a series a create was refused for: a conflict (409) whose body (`ServiceError.cause`) holds
+ * `conflicts` (or `conflictingDates`, `dates`) as days, ISO date-times or `{ date | start, reason }`. `undefined` for
+ * any other failure.
+ */
+declare function seriesConflictsOf(error: unknown): SeriesConflict[] | undefined
+
+/** What a series create answers: the records it made, and the dates it skipped. */
+type SeriesCreated<T> = {
+  items: T[]
+  skipped: PlainDate[]
+}
+
+/**
+ * Reads a series create's answer, `{ items, skipped }` (or `created` for `items`); `undefined` for an answer that
+ * is one record.
+ */
+declare function seriesCreatedOf<T>(raw: unknown): SeriesCreated<T> | undefined
+
+/** How a create retries without its taken dates: the flag to send (default `skipConflicts: true`), or a function. */
+type SeriesSkip = string | ((body: Record<string, unknown>) => Record<string, unknown>)
+
+/** A `FieldKind.recurrence` field's series: the field holding its first day, and how a retry skips taken dates. */
+type SeriesFieldOptions = {
+  /** The field with the series' first day, for the dates the form shows. */
+  start?: string
+  skip?: SeriesSkip
+}
+
+/** The create body again, asking the server to leave the taken dates out. */
+declare function skipConflicts(body: Record<string, unknown>, skip?: SeriesSkip): Record<string, unknown>
+
+/** Which records of a series an act reaches: this one, this and the ones after it, or the whole series. */
+declare const SeriesScope: {
+  readonly single: "single"
+  readonly following: "following"
+  readonly all: "all"
+}
+type SeriesScope = (typeof SeriesScope)[keyof typeof SeriesScope]
+
+/** The scopes worded from the catalog's `series.scope.*`. */
+declare const seriesScopes: import("../index.ts").Values<"all" | "following" | "single">
+
+type SeriesScopeFieldOptions<T> = {
+  /** Shown only for a record that belongs to a series. */
+  inSeries: (row: T) => boolean
+  /** The scopes offered, in their order. Default `single` and `following`. */
+  scopes?: readonly SeriesScope[]
+}
+
+/**
+ * An action's input field that asks how far an act on one record of a series reaches ("This one only", "This and
+ * following"), as radios, left out for a record not in a series: `fields: { scope: seriesScopeField({ inSeries }) }`.
+ */
+declare function seriesScopeField<T>(options: SeriesScopeFieldOptions<T>): ActionFieldDef<T>
+```
+
+<!-- /reference -->
+
+## 12. Background work
+
+Work that goes on while a screen shows: a shared clock, a read repeated until its answer is final, a server lock, a pushed stream of changes and a long server job. Each has a controller without React (`subscribeNow`, `pollUntil`, `createLease`, `defineLive`, `defineJob`) and a hook in `@eskais/app-sdk/react`. Failures go through the `DataLayer`'s error policy and retry with the same `RetryOptions` (`{ attempts, delay }`) as [Errors](#4-errors-and-retries).
+
+### 12.1 The clock: `useNow` and `useCooldown`
+
+One timer per granularity serves the whole page, set to the next boundary each time: 200 rows with a countdown share one timer and none drifts. `useFormat`'s relative times and the idle timeout's countdown run on it too.
+
+```tsx
+import { Granularity } from "@eskais/app-sdk"
+import { useCooldown, useNow, type ActionState } from "@eskais/app-sdk/react"
+
+function DueIn({ dueAt }: { dueAt: number }) {
+  const now = useNow(Granularity.minute)
+  return now === undefined ? null : <span>{Math.ceil((dueAt - now) / 60_000)} min</span>
+}
+
+function ResendCode({ resend }: { resend: ActionState<{ nextAvailableAt: number }> }) {
+  const cooldown = useCooldown(resend.result?.nextAvailableAt ?? resend.error?.retryAt)
+  return <Button disabled={!cooldown.ready}>Resend</Button>
+}
+```
+
+- `useNow(granularity)` is the time floored to `Granularity.second` (default) or `Granularity.minute`, and `undefined` on the server and while hydrating, so both renders agree.
+- `useCooldown(nextAvailableAt)` takes an epoch in ms, a `Date` or an ISO string: a time the server returned, or an error's `retryAt` (from `Retry-After`, see `retryAtOf` and `retryAtOfResponse`). It counts whole seconds, is ready at the first second boundary at or after that time, and stops ticking once ready. Before the clock is known it's ready only when nothing waits.
+- `nowOf`, `subscribeNow`, `epochOf` and `cooldownAt` are the same pieces without React.
+
+<!-- reference /react use-now -->
+
+```ts
+/**
+ * Floored to `granularity`, from one timer per granularity that every component shares. `undefined` on the server
+ * and while hydrating.
+ */
+declare function useNow(granularity?: Granularity): number | undefined
+
+/**
+ * Ticks each second on the shared clock until ready, then stops. Ready at the first whole second at or after
+ * `nextAvailableAt`.
+ */
+declare function useCooldown(nextAvailableAt: number | Date | string | undefined): Cooldown
+```
+
+<!-- /reference -->
+
+### 12.2 Polling: `usePollUntil`
+
+Reads until the answer is final: a payment verified after the provider's redirect, before its webhook lands.
+
+```tsx
+import { PollStatus } from "@eskais/app-sdk"
+import { usePollUntil } from "@eskais/app-sdk/react"
+
+const delivery = usePollUntil(
+  ({ signal }) => reminderDelivery(order.id, signal),
+  (status) => status.delivered,
+  { enabled: sentAt !== undefined, key: sentAt, interval: 1000, timeout: 30_000 },
+)
+const note = delivery.status === PollStatus.error ? delivery.errorText : undefined
+```
+
+- The first wait is `interval` (1 s), each next one multiplied by `backoff` (1.5) up to `maxInterval` (30 s).
+- A rate-limited read (429) isn't a failure: it waits until the error's `retryAt`, at least the current wait, and reads again; `timeout` still applies.
+- Reads go through the `DataLayer`'s error policy, so a transient failure retries; a read that still fails ends in `PollStatus.error`.
+- While the tab is hidden it waits (`PollStatus.paused`), unless `whileHidden`.
+- `timeout` (in ms from the start, none by default) gives up after one last read with a `timeout` error coded `WorkErrorCode.pollTimedOut`, worded by the catalog's `work.pollTimedOut`.
+- A new `key` starts again; `cancel()` ends in `PollStatus.cancelled` and `restart()` polls from the first read. The first read waits a tick, so StrictMode's second mount doesn't read twice.
+- `pollUntil(read, isDone, options, observer)` is the loop without React. A read that throws rejects with its error, and `signal` rejects with an `aborted` one.
+
+<!-- reference /react use-poll-until -->
+
+```ts
+type UsePollUntilOptions = Omit<PollOptions, "signal"> & {
+  /** Default true. */
+  enabled?: boolean | undefined
+  /** A new key starts again. */
+  key?: string | number | undefined
+}
+
+type PollState<T> = {
+  status: PollStatus
+  data: T | undefined
+  error: AppError | undefined
+  /** The error as a person reads it: the catalog's `work.pollTimedOut` when it gave up, its reason's text otherwise. */
+  errorText: string | undefined
+  /** Reads so far. */
+  attempts: number
+  /** The status becomes `cancelled`. */
+  cancel(): void
+  /** Polls again from the first read. */
+  restart(): void
+}
+
+/**
+ * Transient failures retry through the `DataLayer`'s error policy, reading pauses while the tab is hidden (`paused`),
+ * and `timeout` gives up after a last read with `work.pollTimedOut`. The first read waits a tick, so StrictMode's
+ * second mount doesn't read twice.
+ */
+declare function usePollUntil<T>(
+  read: (context: CallContext) => Promise<T>,
+  isDone: (data: T) => boolean,
+  options?: UsePollUntilOptions,
+): PollState<T>
+```
+
+<!-- /reference -->
+
+A query that polls with TanStack Query's `refetchInterval` keeps to the server's pace the same way: `politeRead(context, read, shown)` records a rate-limited answer's `Retry-After` and resolves with what's shown, and `politeInterval(interval)` waits that long before the next read.
+
+<!-- reference /react polling -->
+
+```ts
+/**
+ * Runs a query's read; a rate-limited answer records when to read again for `politeInterval`, and, when `shown` has
+ * data, resolves with it, so a poll the server slowed down keeps what's on screen instead of showing an error.
+ */
+declare function politeRead<Value>(
+  context: ReadContext,
+  read: () => Promise<Value>,
+  shown?: () => Value | undefined,
+): Promise<Value>
+
+/** A `refetchInterval` that waits as long as a rate-limited read was told to (`Retry-After`), then resumes. */
+declare function politeInterval<Query extends object>(
+  interval: number | false,
+): number | false | ((query: Query) => number)
+```
+
+<!-- /reference -->
+
+### 12.3 Leases: `useLease`
+
+Holds a server lock while a screen shows: a checkout, an edit lock on an order.
+
+```tsx
+import { LeaseStatus } from "@eskais/app-sdk"
+import { useLease } from "@eskais/app-sdk/react"
+
+const lease = useLease({
+  key: order.id,
+  start: (context) => leaseCall("POST", order.id, context),
+  heartbeat: (context) => leaseCall("PATCH", order.id, context),
+  end: (context) => leaseCall("DELETE", order.id, context, context.unloading),
+})
+const taken = lease.status === LeaseStatus.failed || lease.status === LeaseStatus.lost
+```
+
+- `start` rejects when someone else holds it (`LeaseStatus.failed`). A grant may carry `expiresAt` and a `token`, which the next calls get in their context.
+- Heartbeats run every `every` ms: by default half the time left on the grant, or 30 s.
+- A transient heartbeat failure shows as `LeaseStatus.renewing` and retries until the grant expires, or `retry.attempts` times (4) when it has no `expiresAt`, waiting exponentially from 1 s with jitter (`retry.delay`). A permanent one (`conflict`, `forbidden`, `not-found`, a validation or session error) loses it at once: `LeaseStatus.lost`, with its `error` and `errorText`.
+- It's taken once, even under StrictMode's second mount, and given back on unmount, a new `key`, `enabled: false`, the session signing out, `endSession` (which waits for `end`) and `pagehide`. On `pagehide`, `end` gets `unloading: true`: send it with `fetch(…, { keepalive: true })` or `navigator.sendBeacon`, since nothing waits for it. A page restored from the back-forward cache takes it again.
+- `acquire()` takes it again after it was lost or released; `release()` gives it back now.
+- `createLease()` is the controller without React.
+
+<!-- reference /react use-lease -->
+
+```ts
+type UseLeaseOptions = LeaseOptions & {
+  /** Default true. */
+  enabled?: boolean | undefined
+  /** A new key gives the old lock back and takes the new one. */
+  key?: string | number | undefined
+}
+
+type LeaseState = LeaseSnapshot & {
+  errorText: string | undefined
+  release(): void
+  /** Takes it again after it was lost or released. */
+  acquire(): void
+}
+
+/**
+ * Taken once, even under StrictMode's second mount, and given back on unmount, `pagehide`, a new `key`, `endSession`
+ * or the session signing out.
+ */
+declare function useLease(options: UseLeaseOptions): LeaseState
+```
+
+<!-- /reference -->
+
+### 12.4 Live data: `defineLive` and `useLive`
+
+A push source (an `EventSource`, a WebSocket, Firestore's `onSnapshot`) writes a resource's changes into the cache, so lists and records follow the server without polling.
+
+```tsx
+import { defineLive, LiveEventType } from "@eskais/app-sdk"
+import { useLive } from "@eskais/app-sdk/react"
+
+export const ordersLive = defineLive(orders, {
+  subscribe(sink) {
+    const source = new EventSource("/api/live/orders")
+    source.addEventListener("open", () => sink.ready())
+    source.addEventListener("message", (event) => sink.emit(parseOrderEvent(event.data)))
+    source.addEventListener("error", () => sink.fail(new TypeError("The live order stream dropped.")))
+    return () => source.close()
+  },
+})
+
+function LiveOrders() {
+  const live = useLive(ordersLive)
+  return live.errorText === undefined ? null : <StatusPill>{live.errorText}</StatusPill>
+}
+```
+
+- **Events:** a `row` with `LiveEventType.created` or `updated` replaces the row wherever it shows; an `id` alone refreshes what shows it; `LiveEventType.invalidate` refreshes the resource. `emit` takes one event or a batch (a Firestore snapshot's `docChanges()`).
+- **Lists and counts** reload as a background refresh would, `coalesce` ms (100) after the last change: a list under `NewRows.hold` keeps a new row behind its "N new rows" button instead of moving.
+- **Failures:** `sink.fail(error)`, or no `ready()` or event within `timeout` (20 s), closes the source with `LiveStatus.error` and its reason, and it subscribes again after the retry delay (exponential from 1 s to 30 s with jitter), or at once when the browser is back online. `retry.attempts` stops retrying, leaving it in `LiveStatus.error` until the browser is back online; without it, it never gives up. `errorText` is the reason with the catalog's `work.liveReconnecting`.
+- **One subscription:** every component on the same source shares it, in the browser only; `useLive` reports `LiveStatus.connecting` on the server and while hydrating.
+- It's a separate `define…` rather than a `defineResource` option because a resource is imported on the server too, and the source lives only as long as the components that use it.
+- `live.open({ apply, session, errors })` keeps the source open outside React and returns a `LiveRun` (`getSnapshot`, `subscribe`, `close`); `useLive` opens one per source and closes it after its last component.
+- `applyLiveEvents(client, resource, events)` writes events into a `QueryClient` from code of your own.
+- **Server-sent events:** `eventSourceLive({ url, events })` reads each named event's JSON into live events. A backend that publishes several resources on one stream shares an `eventSourceHub({ url })`: each resource's `hub.live({ events })` reads its own event names over one connection, opened with the first subscriber and closed with the last. A dropped stream fails every resource; the first to resubscribe opens the one new connection and the others join it. A reader that throws invalidates only its resource.
+
+```ts
+import { defineLive, eventSourceHub } from "@eskais/app-sdk"
+
+const events = eventSourceHub({ url: "/api/events" })
+
+export const queuesLive = defineLive(queues, events.live({ events: { "queue.updated": readQueueEvent } }))
+export const agentsLive = defineLive(agents, events.live({ events: { "agent.updated": readAgentEvent } }))
+```
+
+<!-- reference . live -->
+
+```ts
+/** What one named event turns into: events for the cache, or nothing to drop it. */
+type EventSourceReader<T, Id> = (
+  data: unknown,
+  event: MessageEvent<unknown>,
+) => LiveEvent<T, Id> | readonly LiveEvent<T, Id>[] | undefined
+
+/** What one named event says about the run `id`: its status, or nothing when it's about another run. */
+type EventSourceJobReader<R> = (data: unknown, event: MessageEvent<unknown>, id: string) => JobStatus<R> | undefined
+
+/** The part of `EventSource` it uses; tests pass their own. */
+type EventSourceLike = {
+  addEventListener(type: string, listener: (event: MessageEvent<unknown>) => void): void
+  close(): void
+}
+
+type EventSourceHubOptions = {
+  /** A function reads it on each connection: a token in the query, a path with the user's id. */
+  url: string | (() => string)
+  /** Sends cookies to another origin. */
+  withCredentials?: boolean | undefined
+  /** Default the browser's `EventSource`. */
+  open?:
+    | ((
+        url: string,
+        init: {
+          withCredentials: boolean
+        },
+      ) => EventSourceLike)
+    | undefined
+}
+
+type EventSourceHubLiveOptions<T, Id> = {
+  /**
+   * Each server-sent event by its `event:` name (`message` for one without), and the live events it gives. `data` is
+   * the parsed JSON, or the text when it isn't JSON. An event with no reader here is ignored.
+   */
+  events: Readonly<Record<string, EventSourceReader<T, Id>>>
+  retry?: RetryOptions | undefined
+  timeout?: number | undefined
+  coalesce?: number | undefined
+}
+
+type EventSourceHubJobOptions<R> = {
+  /** Each server-sent event by its `event:` name, and the run's status it gives. A reader that throws fails the stream. */
+  events: Readonly<Record<string, EventSourceJobReader<R>>>
+  /** How long the stream may take to open before the run is polled instead, in ms. Default 10 000. */
+  timeout?: number | undefined
+}
+
+type EventSourceHub = {
+  /** A `defineLive` source for one resource on the shared stream. */
+  live<T, Id>(options: EventSourceHubLiveOptions<T, Id>): LiveOptions<T, Id>
+  /** A `defineJob` `stream` on the shared stream. */
+  job<R>(options: EventSourceHubJobOptions<R>): JobStream<R>
+}
+
+/**
+ * One server-sent events connection for many resources and jobs. It opens on the first subscriber and closes with the
+ * last; a subscriber that joins an open stream is ready at once. A dropped stream is closed (the browser's own reconnect
+ * with it) and fails every subscriber: each subscribes again with its own backoff, and the first one back opens the one
+ * new connection the others join.
+ */
+declare function eventSourceHub(options: EventSourceHubOptions): EventSourceHub
+
+type EventSourceJobOptions<R> = EventSourceHubJobOptions<R> & {
+  /** The run's own stream. */
+  url: (id: string) => string
+  /** Sends cookies to another origin. */
+  withCredentials?: boolean | undefined
+  /** Default the browser's `EventSource`. */
+  open?: EventSourceHubOptions["open"]
+}
+
+/** A `defineJob` `stream` with a connection of its own for each run. */
+declare function eventSourceJob<R>(options: EventSourceJobOptions<R>): JobStream<R>
+
+type EventSourceLiveOptions<T, Id> = {
+  /** A function reads it on each connection: a token in the query, a path with the user's id. */
+  url: string | (() => string)
+  /**
+   * Each server-sent event by its `event:` name (`message` for one without), and the live events it gives. `data` is
+   * the parsed JSON, or the text when it isn't JSON. An event with no reader here is ignored.
+   */
+  events: Readonly<Record<string, EventSourceReader<T, Id>>>
+  /** Sends cookies to another origin. */
+  withCredentials?: boolean | undefined
+  /** Default the browser's `EventSource`. */
+  open?:
+    | ((
+        url: string,
+        init: {
+          withCredentials: boolean
+        },
+      ) => EventSourceLike)
+    | undefined
+  retry?: RetryOptions | undefined
+  timeout?: number | undefined
+  coalesce?: number | undefined
+}
+
+/**
+ * A `defineLive` source over server-sent events: ready once the stream opens, each named event read into live events,
+ * and a dropped stream failed so `defineLive` subscribes again with its backoff (the browser's own reconnect is
+ * closed first). A reader that throws invalidates the resource instead. It's an `eventSourceHub` with one resource:
+ * for several resources on one stream, share a hub.
+ */
+declare function eventSourceLive<T, Id>(options: EventSourceLiveOptions<T, Id>): LiveOptions<T, Id>
+
+/** A row is written into the cache; an id alone refreshes what shows it; `invalidate` refreshes the resource. */
+type LiveEvent<T, Id> =
+  | {
+      type: typeof LiveEventType.created | typeof LiveEventType.updated
+      row: T
+    }
+  | {
+      type:
+        | typeof LiveEventType.created
+        | typeof LiveEventType.updated
+        | typeof LiveEventType.removed
+        | typeof LiveEventType.restored
+      id: Id
+    }
+  | {
+      type: typeof LiveEventType.invalidate
+    }
+
+type LiveSink<T, Id> = {
+  emit(events: LiveEvent<T, Id> | readonly LiveEvent<T, Id>[]): void
+  /** An event counts as ready too. */
+  ready(): void
+  /** Closes it, and subscribes again after the retry delay or as soon as the browser is back online. */
+  fail(error: unknown): void
+}
+
+type LiveOptions<T, Id> = {
+  /** Returns how to close the source. Runs in the browser only, once for every component that uses it. */
+  subscribe(sink: LiveSink<T, Id>, context: CallContext): (() => void) | void
+  /**
+   * How it subscribes again after a failure: without end by default (`attempts` stops it in `LiveStatus.error` until
+   * the browser is back online), waiting exponentially from 1 s to 30 s with jitter.
+   */
+  retry?: RetryOptions | undefined
+  /** How long it may connect before failing with `timeout`, in ms. Default 20 000. */
+  timeout?: number | undefined
+  /** How long changes gather before the lists they touch reload, in ms. Default 100. */
+  coalesce?: number | undefined
+}
+
+type LiveSnapshot = {
+  status: LiveStatus
+  error: AppError | undefined
+  lastEventAt: number | undefined
+}
+
+type LiveOpenOptions<T, Id> = {
+  apply(events: readonly LiveEvent<T, Id>[]): void
+  session?: Session | undefined
+  errors?: Errors | undefined
+}
+
+type LiveRun = {
+  getSnapshot(): LiveSnapshot
+  subscribe(listener: () => void): () => void
+  close(): void
+}
+
+type Live<T, Id, F> = {
+  readonly resource: Resource<T, Id, F>
+  readonly options: LiveOptions<T, Id>
+  /** Keeps the source open, subscribing again after a failure, until `close`. */
+  open(options: LiveOpenOptions<T, Id>): LiveRun
+}
+
+type AnyLive = Live<any, any, any>
+
+/** Rows on screen update in place; a new row waits behind a held list's "N new rows" like any reload, and counts refresh. */
+declare function defineLive<T, Id, F>(resource: Resource<T, Id, F>, options: LiveOptions<T, Id>): Live<T, Id, F>
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-live -->
+
+```ts
+type LiveState = LiveSnapshot & {
+  /** What a person reads while it isn't live: the catalog's `work.liveReconnecting`, after its reason's text. */
+  errorText: string | undefined
+}
+
+/** Every component on the same source shares one subscription. `connecting` on the server and while hydrating. */
+declare function useLive<T, Id, F>(
+  live: Live<T, Id, F>,
+  options?: {
+    enabled?: boolean
+  },
+): LiveState
+```
+
+<!-- /reference -->
+
+<!-- reference /react live-cache -->
+
+```ts
+/**
+ * A row's new values replace it where it shows, and the resource's queries reload as a background refresh would, so
+ * held lists keep holding. Never marked as this browser's own change.
+ */
+declare function applyLiveEvents<T, Id, F>(
+  client: QueryClient,
+  resource: Resource<T, Id, F>,
+  events: readonly LiveEvent<T, Id>[],
+  from?: SessionScope,
+): Set<string>
+```
+
+<!-- /reference -->
+
+### 12.5 Jobs: `defineJob`, `useJob` and `useJobs`
+
+A long server job: an export, a bulk recompute, a report. `start` gives its id, `status` is polled for progress, `cancel` stops it and `result` reads what it made.
+
+```tsx
+import { defineAction, defineJob, msg, type JobRun } from "@eskais/app-sdk"
+import { useJob } from "@eskais/app-sdk/react"
+
+export const exportOrders = defineJob<{ ids: readonly number[] }, { rows: number }>({
+  id: "orders.export",
+  label: msg("orders.exportJob"),
+  start: (input, { signal }) => api.post("/jobs/orders-export", input, { signal }),
+  status: (id, { signal }) => api.get(`/jobs/orders-export/${id}`, { signal }),
+  cancel: (id, { signal }) => api.delete(`/jobs/orders-export/${id}`, { signal }),
+})
+
+export const exportSelected = defineAction<Order, void, JobRun<{ rows: number }>>({
+  id: "orders.exportSelected",
+  resource: orders,
+  run: (target, _input, context) => exportOrders.start({ ids: idsOf(target) }, context),
+})
+
+function ExportButton({ ids }: { ids: readonly number[] }) {
+  const job = useJob(exportOrders)
+  return <Button onClick={() => void job.start({ ids })}>Export</Button>
+}
+```
+
+- `status` answers a `JobStatus`, by `JobState`: `queued` or `running` with `progress` and `message`, `done` with `result` and a `download` link, `failed` with `error` or `message`, or `cancelled`. A done status without `result` reads it through `result`.
+- Polling runs through `pollUntil`: every second, growing by 1.5 up to 10 s, unless `poll` says otherwise; transient failures retry through the `DataLayer`'s error policy.
+- Running ids are kept in `store` (this tab's `sessionStorage` by default), so after a reload `resume()` follows them again; `useJob` and `useJobs` resume on mount.
+- `checkCancel(key)` refuses a run that has ended or a job without `cancel`, with the catalog's `work.cantCancel` (or `notAllowed`); `cancel(key)` rejects then. `dismiss(key)` forgets a run.
+- `getSnapshot()` holds `{ runs }`, the same object until a run changes; a run's `status` is its `JobState`.
+- A run that ends `done` refreshes the job's `invalidates`. `useJobs(jobs, { onSettled })` lists every run oldest first and calls `onSettled` once per run that ends while it shows; both hooks are empty on the server and while hydrating.
+- The label defaults to `jobs.<id>` in the locale. The `nav-jobs` block's `NavJobs` lists runs with progress, Cancel, Download and Dismiss.
+- **A stream:** `stream` pushes progress and the end instead of polling: `hub.job({ events })` on a shared `eventSourceHub`, `eventSourceJob({ url: (id) => …, events })` for a connection per run, or a `JobStream` of your own. Each reader gets the run's `id` and answers its `JobStatus`, or `undefined` for another run's event. `status` is read once when the stream opens, for what happened before it; the first finished status ends the run once and closes the stream. A stream that fails, or doesn't open within `timeout` (10 s), leaves the run to polling; `cancel` closes it.
+
+<!-- reference . jobs -->
+
+```ts
+type JobProgress = {
+  done: number
+  total?: number | undefined
+}
+
+type JobStatus<R = unknown> =
+  | {
+      state: typeof JobState.queued | typeof JobState.running
+      progress?: JobProgress | undefined
+      message?: string | undefined
+    }
+  | {
+      state: typeof JobState.done
+      result?: R | undefined
+      download?: string | undefined
+    }
+  | {
+      state: typeof JobState.failed
+      error?: unknown
+      message?: string | undefined
+    }
+  | {
+      state: typeof JobState.cancelled
+    }
+
+type JobStreamSink<R> = {
+  /** A run's status: progress while it's queued or running, and how it ended. */
+  status(status: JobStatus<R>): void
+  /** The stream is open. */
+  ready(): void
+  /** The run is polled for the rest of its life. */
+  fail(error: unknown): void
+}
+
+type JobStream<R> = {
+  /** Returns how to close the stream. Runs once for every run it follows. */
+  subscribe(id: string, sink: JobStreamSink<R>, context: CallContext): (() => void) | void
+  /** How long the stream may take to open before the run is polled instead, in ms. Default 10 000. */
+  timeout?: number | undefined
+}
+
+type JobOptions<I, R> = {
+  /** Keys the stored running ids, and the `jobs.<id>` message the label defaults to. */
+  id: string
+  label?: Text | undefined
+  start(
+    input: I,
+    context: CallContext,
+  ): Promise<
+    | string
+    | {
+        id: string
+      }
+  >
+  status(id: string, context: CallContext): Promise<JobStatus<R>>
+  /** A job without it can't be cancelled. */
+  cancel?: ((id: string, context: CallContext) => Promise<void>) | undefined
+  /** Read once it's done, when `status` doesn't carry the result. */
+  result?: ((id: string, context: CallContext) => Promise<R>) | undefined
+  /**
+   * Pushes the run's progress and end (`eventSourceHub().job`, `eventSourceJob`). `status` is read once when it opens,
+   * for what happened before; a stream that fails or doesn't open in time leaves the run to polling.
+   */
+  stream?: JobStream<R> | undefined
+  /** Default every second, growing by 1.5 up to 10 s. */
+  poll?: Omit<PollOptions, "signal"> | undefined
+  /** Where running ids outlive a reload. Default this tab's `sessionStorage`. */
+  store?: PreferencesStore | undefined
+  /** Refreshed once a run is done. */
+  invalidates?: readonly AnyResource[] | (() => readonly AnyResource[]) | undefined
+}
+
+type JobRun<R = unknown> = {
+  /** The job's id and the server's. */
+  key: string
+  job: string
+  id: string
+  status: JobState
+  progress: JobProgress | undefined
+  message: string | undefined
+  result: R | undefined
+  download: string | undefined
+  error: AppError | undefined
+  startedAt: number
+  /** The tenant it was started in: only that tenant's session sees, resumes and cancels it. */
+  tenant: string | undefined
+}
+
+type JobRunOptions = {
+  session?: Session | undefined
+  errors?: Errors | undefined
+  /** Aborts the `start` call only; the run goes on. */
+  signal?: AbortSignal | undefined
+}
+
+type Job<I = void, R = unknown> = {
+  readonly id: string
+  readonly options: JobOptions<I, R>
+  /** In the app's language unless given a `locale`. */
+  label(locale?: Locale): string
+  /** Resolves once the server gave its id; the run is followed until it ends. */
+  start(input: I, options?: JobRunOptions): Promise<JobRun<R>>
+  /** Follows the runs a reload left in `store` for the session's tenant. Later calls for that tenant do nothing. */
+  resume(options?: JobRunOptions): void
+  /** Refuses a run that isn't followed, has ended, or a job without `cancel`; `notAllowed` words it. */
+  checkCancel(
+    key: string,
+    context?: {
+      notAllowed?: string | undefined
+    },
+  ): Allowed
+  /** Rejects when `checkCancel` refuses. */
+  cancel(key: string, options?: JobRunOptions): Promise<void>
+  dismiss(key: string): void
+  /** The same object until a run changes. */
+  getSnapshot(): JobSnapshot<R>
+  subscribe(listener: () => void): () => void
+}
+
+type JobSnapshot<R = unknown> = {
+  /** Oldest first. */
+  runs: readonly JobRun<R>[]
+}
+
+type AnyJob = Job<any, any>
+
+declare const isFinished: (run: { status: JobState }) => boolean
+
+declare function defineJob<I = void, R = unknown>(options: JobOptions<I, R>): Job<I, R>
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-job -->
+
+```ts
+type UseJobsOptions = {
+  /** Called once per run that ends while this component shows. */
+  onSettled?: ((run: JobRun, job: AnyJob) => void) | undefined
+}
+
+/**
+ * Oldest first, the session's tenant's runs only. A run that ends refreshes the job's `invalidates`. Empty on the
+ * server and while hydrating.
+ */
+declare function useJobs(jobs: readonly AnyJob[], options?: UseJobsOptions): readonly JobRun[]
+
+type JobHandle<I, R> = {
+  /** Oldest first. */
+  runs: readonly JobRun<R>[]
+  latest: JobRun<R> | undefined
+  /** Resolves once the server gave the run's id. */
+  start(input: I): Promise<JobRun<R>>
+  /** Refuses with the catalog's `work.cantCancel`. */
+  checkCancel(key: string): Allowed
+  cancel(key: string): Promise<void>
+  dismiss(key: string): void
+}
+
+declare function useJob<I, R>(job: Job<I, R>, options?: UseJobsOptions): JobHandle<I, R>
+```
+
+<!-- /reference -->
+
+### 12.6 Reference: statuses, the clock, polling and leases
+
+<!-- reference . async -->
+
+```ts
+/** Floored to `granularity`: the same number until the next second or minute begins. */
+declare function nowOf(granularity: Granularity): number
+
+/** Every subscriber of a granularity shares one timer, which stops with the last. */
+declare function subscribeNow(granularity: Granularity, listener: () => void): () => void
+
+/** `undefined` for anything but a `Date`, an epoch in ms or a parsable ISO string. */
+declare function epochOf(value: number | Date | string | undefined | null): number | undefined
+
+type Cooldown = {
+  /** Before the clock is known (a server render, hydration), only when nothing waits. */
+  ready: boolean
+  /** In ms: 0 when ready, `undefined` before the clock is known. */
+  remainingMs: number | undefined
+}
+
+declare function cooldownAt(nextAvailableAt: number | undefined, now: number | undefined): Cooldown
+
+declare const PollStatus: {
+  readonly idle: "idle"
+  readonly polling: "polling"
+  readonly paused: "paused"
+  readonly done: "done"
+  readonly error: "error"
+  readonly cancelled: "cancelled"
+}
+type PollStatus = (typeof PollStatus)[keyof typeof PollStatus]
+
+/** `lost`: someone else has it, or it expired. `failed`: `start` failed. */
+declare const LeaseStatus: {
+  readonly idle: "idle"
+  readonly acquiring: "acquiring"
+  readonly held: "held"
+  readonly renewing: "renewing"
+  readonly lost: "lost"
+  readonly released: "released"
+  readonly failed: "failed"
+}
+type LeaseStatus = (typeof LeaseStatus)[keyof typeof LeaseStatus]
+
+/** `error`: it failed and subscribes again. */
+declare const LiveStatus: {
+  readonly connecting: "connecting"
+  readonly live: "live"
+  readonly error: "error"
+  readonly closed: "closed"
+}
+type LiveStatus = (typeof LiveStatus)[keyof typeof LiveStatus]
+
+/** Changes land on the second or minute boundary. */
+declare const Granularity: {
+  readonly second: "second"
+  readonly minute: "minute"
+}
+type Granularity = (typeof Granularity)[keyof typeof Granularity]
+
+/** The catalog words them under `work`. */
+declare const WorkErrorCode: {
+  readonly pollTimedOut: "poll-timed-out"
+}
+type WorkErrorCode = (typeof WorkErrorCode)[keyof typeof WorkErrorCode]
+
+type LeaseGrant = {
+  expiresAt?: number | Date | string | undefined
+  token?: string | undefined
+} | void
+
+/** `token` is the one the last grant gave. */
+type LeaseContext = CallContext & {
+  token: string | undefined
+}
+
+type LeaseOptions = {
+  /** Rejects when someone else holds it. */
+  start(context: LeaseContext): Promise<LeaseGrant>
+  /** A rejection that isn't transient (`conflict`, `forbidden`, `not-found`) loses it at once. */
+  heartbeat(context: LeaseContext): Promise<LeaseGrant>
+  /**
+   * With `unloading` the page is going away and nothing waits for the promise: send it with
+   * `fetch(…, { keepalive: true })` or `navigator.sendBeacon`.
+   */
+  end(
+    context: LeaseContext & {
+      unloading: boolean
+    },
+  ): Promise<void> | void
+  /** In ms. Half the time left on the grant, or 30 s, by default. */
+  every?: number | undefined
+  /**
+   * A transient heartbeat failure retries until the grant expires, or `attempts` times (4 by default) without
+   * `expiresAt`, waiting exponentially from 1 s with jitter by default.
+   */
+  retry?: RetryOptions | undefined
+}
+
+type LeaseSnapshot = {
+  status: LeaseStatus
+  expiresAt: Date | undefined
+  error: AppError | undefined
+}
+
+type LeaseRunOptions = {
+  session?: Session | undefined
+  errors?: Errors | undefined
+}
+
+type Lease = {
+  getSnapshot(): LeaseSnapshot
+  subscribe(listener: () => void): () => void
+  /** While it's held or being taken, only replaces the calls; after it was released or lost, takes it again. */
+  acquire(options: LeaseOptions, run?: LeaseRunOptions): void
+  /** Does nothing to a lease that isn't held. `endSession` gives back every held lease too, and waits for `end`. */
+  release(unloading?: boolean): void
+}
+
+/** Also given back on `pagehide`. Losing it is the status `lost`, with its error. */
+declare function createLease(): Lease
+
+type PollOptions = {
+  /** The first wait between reads, in ms. Default 1 s. */
+  interval?: number | undefined
+  /** Each wait is multiplied by it, up to `maxInterval`. Default 1.5. */
+  backoff?: number | undefined
+  /** In ms. Default 30 s. */
+  maxInterval?: number | undefined
+  /**
+   * In ms from the start: then it rejects with a `timeout` error (`WorkErrorCode.pollTimedOut`) after one last read. No
+   * limit by default.
+   */
+  timeout?: number | undefined
+  /** Rejects with an `aborted` error. */
+  signal?: AbortSignal | undefined
+  /** By default reading waits while the tab is hidden. */
+  whileHidden?: boolean | undefined
+}
+
+type PollRead<T> = (context: { signal: AbortSignal; attempt: number }) => Promise<T>
+
+type PollObserver<T> = {
+  read?(data: T, attempts: number): void
+  pause?(paused: boolean): void
+}
+
+/**
+ * Resolves with the first read `isDone` accepts. A rate-limited read (429) waits for its `Retry-After`, at least the
+ * current interval, and reads again; any other read that throws rejects with its error: wrap `read` in a
+ * `defineErrors` policy's `run` to retry what's transient.
+ */
+declare function pollUntil<T>(
+  read: PollRead<T>,
+  isDone: (data: T) => boolean,
+  options?: PollOptions,
+  observer?: PollObserver<T>,
+): Promise<T>
+
+/** An epoch in ms from `Retry-After`'s seconds (`"120"`, `120`) or HTTP date; `undefined` for anything else. */
+declare function retryAtOf(value: unknown, now?: number): number | undefined
+
+/** From the `Retry-After` header, else a body's `retryAfter` (seconds) or `retryAt` (a date). */
+declare function retryAtOfResponse(headers: Headers | undefined, body: unknown, now?: number): number | undefined
+```
+
+<!-- /reference -->
+
+## 13. Files: import, export and upload
+
+Files never pass through a server of App SDK's: an import reads the file in the browser and writes through the resource's service, an export reads pages from the service and builds the file in the browser, and an upload sends each file to storage your app signs or serves. Neither the CSV nor the `.xlsx` code has a dependency, and the `.xlsx` reader and writer load on first use, so an app that only touches CSV never downloads them.
+
+### 13.1 `defineImport`: CSV and Excel into a resource
+
+`defineImport(resource, options)` returns a headless controller for the four steps of an import: read the file, pair its columns with fields, check every row against the create schema, then run in batches. The `resource-import` block (`ResourceImport`, or `ResourcePage importer`) draws those steps.
+
+```ts
+import { defineImport, ImportMode } from "@eskais/app-sdk"
+
+export const customerImport = defineImport(customers, {
+  match: { "E-mail": "email", Country: "countryId" },
+  mode: ImportMode.upsert,
+  key: "email",
+})
+```
+
+From code of your own:
+
+```ts
+const file = await customerImport.readFile(picked, { sheet: "Customers" })
+const mapping = customerImport.match(file.table.header)
+const preview = await customerImport.check(customerImport.recordsOf(file.table, mapping))
+const summary = await customerImport.run(preview.valid, {
+  signal: controller.signal,
+  onProgress: (done, total) => setProgress(done / total),
+})
+```
+
+- `formats` defaults to `[FileFormat.csv, FileFormat.xlsx]`; `checkFormat(format)` refuses a format the import doesn't take, and `accept` feeds a file input's `accept`.
+- `readFile(file, { sheet })` reads CSV or `.xlsx` (the sheet by name or position, the first by default) into `{ format, table, sheets, sheet }`. It rejects with a `FileReadError` when the file is damaged or isn't what its name says. `read(text)` parses CSV text.
+- `match(header)` pairs headers with fields by key, label and `match`, ignoring case, accents and punctuation; a header mapped to `undefined` is left out. `fields` limits the importable fields (the create form's by default).
+- `check(records, firstLine?, options?)` validates against the create schema and gives `{ rows, valid, invalid }`, each row with its `line` (the header is line 1) and its `issues`. With `options.context`, relation ids are checked with one `getMany` per relation, and `titles` names what they point at.
+- `run(rows, options?)` saves `chunk` rows per batch (100 by default) through `options.run` or the service's `create` (`update` for `ImportMode.upsert`, by `key`), reports progress, and stops between batches once `signal` aborts. It resolves with `{ total, created, updated, failed, cancelled }`.
+- `errorsCsv(invalid, errorColumn, lineColumn)` gives the invalid rows back as a CSV to fix; `invalidRowsText(invalid)` says how many and quotes the first three, for an agent's error.
+
+The CSV parser (`parseCsv`) handles quoted cells, line breaks inside them, a byte order mark, and a comma, semicolon or tab delimiter. The `.xlsx` reader (`readXlsx`, `readImportFile`) reads the zip with `DecompressionStream`, so it runs in Node too, and gives each cell as a CSV's text: shared and inline strings, numbers, booleans, formulas by their value, and dates by their style in the 1900 and 1904 systems, as `2026-03-05` or an ISO instant. ZIP64 and encrypted workbooks reject with a `FileReadError`.
+
+#### A server's dry run
+
+A server that validates the whole file before saving it (`POST /import?dryRun=true`, then `dryRun=false`) is the import's `server`: `check` validates without saving and answers each issue by the row's index in the rows sent, and `commit` saves every row or none.
+
+```ts
+export const productImport = defineImport(products, {
+  server: {
+    async check(rows, { signal }) {
+      const answer = await sendImport(rows, true, signal)
+      return {
+        created: answer.created,
+        updated: answer.updated,
+        issues: answer.errors.map((error) => ({ index: error.row - 1, field: error.property, message: error.message })),
+      }
+    },
+    async commit(rows, { signal }) {
+      const { created, updated } = await sendImport(rows, false, signal)
+      return { created, updated }
+    },
+  },
+})
+```
+
+- `dryRun(preview, context)` sends the valid rows to `check` and joins its issues to the rows they name, with `created` and `updated` (`ImportDryRun`); without `server` it returns the preview. `ResourceImport` runs it after the schema check, so the preview shows both, and says what saving would do.
+- A server that decides creates and updates says so per row: `check` returns `actions: [{ index, action: ImportRowAction.update }]`, and each row of the dry run gets its `action` (a preview's "New" or "Update"). `localCheck: false` skips the create schema in the browser, so an upsert's update row that carries only the fields it changes reaches the server's dry run instead of being dropped as invalid. A number column keeps a cell that isn't a number as its text (`"n/a"`), for the server to word.
+- With `server`, `run` commits every row in one call. A commit refused with field errors that name rows (`rows[2].sku`, read by `rowErrorsOf` under `collection`, `rows` by default) fails those rows by their line; any other failure fails every row.
+
+<!-- reference . import -->
+
+```ts
+type CsvTable = {
+  header: string[]
+  rows: string[][]
+}
+
+/**
+ * RFC 4180: quoted cells with `""` for a quote and line breaks inside, CRLF or LF, a byte order mark. The delimiter
+ * defaults to the one the first line uses most: a comma, a semicolon or a tab. Blank lines are skipped.
+ */
+declare function parseCsv(input: string, delimiter?: string): CsvTable
+
+type ImportChunkResult = {
+  ok: number
+  failed: {
+    index: number
+    error: ServiceError
+  }[]
+}
+
+type ImportOptions<T> = {
+  /** CSV and `.xlsx` by default. The `.xlsx` reader loads on the first workbook read. */
+  formats?: readonly FileFormat[]
+  /** Other headers a column may have, to its field: `{ "E-mail": "email" }`. */
+  match?: Readonly<Record<string, string>>
+  /** Default `ImportMode.create`. `upsert` updates the record whose `key` matches. */
+  mode?: ImportMode
+  key?: string
+  /** Rows per batch. Default 100. */
+  chunk?: number
+  /** The create form's fields by default. */
+  fields?: readonly string[]
+  /** Saves one batch; by default each row is created through the service. */
+  run?: (rows: Partial<T>[], context: CallContext) => Promise<ImportChunkResult>
+  /** A server that checks the file in a dry run, then saves it whole: `run` then commits, `dryRun` checks. */
+  server?: ServerImport<T>
+  /**
+   * Checks each row against the create schema in the browser. Default true. `false` leaves every row to the server's
+   * dry run: an upsert whose update rows carry only the fields they change.
+   */
+  localCheck?: boolean
+}
+
+/** By header; `undefined` leaves the column out. */
+type ImportMapping = Readonly<Record<string, string | undefined>>
+
+type ImportIssue = {
+  field: string
+  message: string
+}
+
+/** `line` counts the header as line 1. `titles` has the titles of the records its relation fields point at. */
+type ImportRow<T> = {
+  line: number
+  values: Partial<T>
+  issues: readonly ImportIssue[]
+  titles?: Readonly<Record<string, string>>
+  /** What the server's dry run said saving the row would do. */
+  action?: ImportRowAction
+}
+
+type ImportCheckOptions = {
+  /** The schema's own message by default. */
+  describe?: (issue: StandardIssue, values: unknown) => string
+  missing?: (id: string) => string
+  /** One `getMany` per relation; without it, relation ids aren't checked. */
+  context?: RelationContext
+}
+
+type ImportPreview<T> = {
+  rows: readonly ImportRow<T>[]
+  valid: readonly ImportRow<T>[]
+  invalid: readonly ImportRow<T>[]
+}
+
+type ImportSummary = {
+  total: number
+  created: number
+  updated: number
+  failed: readonly {
+    line: number
+    error: ServiceError
+  }[]
+  /** The rows after the batch that was running weren't sent. */
+  cancelled: boolean
+}
+
+/** A call's context with its own signal when none is given. */
+type ImportCallOptions = Omit<CallContext, "signal"> & {
+  signal?: AbortSignal | undefined
+}
+
+type ImportRunOptions = ImportCallOptions & {
+  onProgress?: (done: number, total: number) => void
+  /** Records the import as one entry, with how many rows it had: the `DataLayer`'s `audit`. */
+  audit?: Audit | undefined
+}
+
+type Import<T, Id = unknown, F = unknown> = {
+  readonly resource: Resource<T, Id, F>
+  readonly options: ImportOptions<T>
+  readonly formats: readonly FileFormat[]
+  readonly mode: ImportMode
+  checkFormat(format: FileFormat): Allowed
+  /** In the app's language unless given a `locale`. */
+  fields(locale?: Locale): ResolvedField<T>[]
+  read(text: string): CsvTable
+  /**
+   * The first sheet by default. Rejects with a `FileReadError` when the file is damaged or isn't what its name says,
+   * and with a refusal's reason when this import doesn't take its format.
+   */
+  readFile(
+    file: Blob & {
+      name?: string
+    },
+    options?: ReadFileOptions,
+  ): Promise<ImportFile>
+  accept: readonly string[]
+  /** By key, label and `match`, ignoring case, accents and punctuation. */
+  match(header: readonly string[], locale?: Locale): ImportMapping
+  /** Each text turned into its field's type. */
+  recordsOf(table: CsvTable, mapping: ImportMapping): Record<string, unknown>[]
+  /** Against the create schema; `firstLine` defaults to 2, under a header. */
+  check(records: readonly unknown[], firstLine?: number, options?: ImportCheckOptions): Promise<ImportPreview<T>>
+  /** Stops between batches once `signal` aborts; with `server`, commits every row in one call. */
+  run(rows: readonly ImportRow<T>[], options?: ImportRunOptions): Promise<ImportSummary>
+  /** With `server`, its dry run over the valid rows, joined to the preview; without, the preview as it is. */
+  dryRun(preview: ImportPreview<T>, options?: ImportCallOptions): Promise<ImportDryRun<T>>
+  errorsCsv(invalid: readonly ImportRow<T>[], errorColumn: string, lineColumn: string): string
+}
+
+/** How many, and the first three with their fields. */
+declare function invalidRowsText(invalid: readonly ImportRow<unknown>[]): string
+
+declare function defineImport<T, Id, F>(resource: Resource<T, Id, F>, options?: ImportOptions<T>): Import<T, Id, F>
+
+/** What saving a row would do, as a server's dry run reports it per row. */
+declare const ImportRowAction: {
+  readonly create: "create"
+  readonly update: "update"
+}
+type ImportRowAction = (typeof ImportRowAction)[keyof typeof ImportRowAction]
+
+/** What a server's dry run found: each issue by the row's index in the rows sent, and what saving would do. */
+type ServerImportCheck = {
+  issues: readonly RowFieldError[]
+  created?: number
+  updated?: number
+  /** Each row's outcome by its index in the rows sent; a preview's "New" or "Update" column. */
+  actions?: readonly {
+    index: number
+    action: ImportRowAction
+  }[]
+}
+
+/**
+ * A server that validates the whole file before saving it, then saves every row or none: `POST /import?dryRun=true`,
+ * then `dryRun=false`.
+ */
+type ServerImport<T> = {
+  /** Validates without saving. */
+  check(rows: Partial<T>[], context: CallContext): Promise<ServerImportCheck>
+  /** Saves every row or none. Field errors that name a row (`rows[2].sku`) become that row's failure. */
+  commit(
+    rows: Partial<T>[],
+    context: CallContext,
+  ): Promise<{
+    created: number
+    updated: number
+  }>
+  /** Where the field errors name a row: `rows` (default) reads `rows[2].sku` and `rows.2.sku`. */
+  collection?: string
+}
+
+/** The preview after the server's check: its issues joined to the rows they name, and what saving would do. */
+type ImportDryRun<T> = ImportPreview<T> & {
+  created?: number
+  updated?: number
+}
+
+type XlsxBook = {
+  readonly sheets: readonly string[]
+  /** The first sheet by default. */
+  table(sheet?: string | number): CsvTable
+}
+
+type ImportFile = {
+  format: FileFormat
+  table: CsvTable
+  sheets: readonly string[]
+  sheet: string | undefined
+}
+
+type ReadFileOptions = {
+  /** The first sheet by default. */
+  sheet?: string | number
+}
+
+/** `undefined` when neither the name nor the type says. */
+declare function fileFormatOf(file: { name?: string; type?: string }): FileFormat | undefined
+
+/**
+ * Cells come as text, as a CSV's would; dates as `2026-03-05` or an ISO instant. The reader loads on the first call.
+ * Rejects with a `FileReadError`.
+ */
+declare function readXlsx(input: Uint8Array<ArrayBuffer> | ArrayBuffer | Blob): Promise<XlsxBook>
+
+/** Rejects with a `FileReadError` when the file is damaged or isn't what its name says. */
+declare function readImportFile(
+  file: Blob & {
+    name?: string
+  },
+  options?: ReadFileOptions,
+): Promise<ImportFile>
+```
+
+<!-- /reference -->
+
+### 13.2 Export: CSV, Excel and JSON from a resource
+
+`exportCsv` and `exportXlsx` read a resource's pages with a query (its filter and sort, without the position) and give the file's contents. `ResourceTable` and `ResourcePage` use them for their Export button (`exporter`), with the visible columns and their labels in the `DataLayer`'s language.
+
+```ts
+import { exportXlsx, isRefusal, SortDirection, xlsxMediaType } from "@eskais/app-sdk"
+
+const file = await exportXlsx(
+  orders,
+  { filter: { status: [OrderStatus.paid] }, sort: [{ field: "placedAt", direction: SortDirection.desc }] },
+  {
+    columns: [
+      { key: "number", label: "Number" },
+      { key: "total", label: "Total", value: (row) => row.total },
+    ],
+    context: { signal },
+    sheet: "Orders",
+  },
+  (count, limit) => `${String(count)} orders; exports stop at ${String(limit)}.`,
+)
+if (!isRefusal(file)) download(file, xlsxMediaType)
+```
+
+- Both read at most the resource's `exportLimit` rows (10 000 by default). Over it, they answer with a refusal worded by `tooLarge(count, limit)` before reading the rest.
+- `pageSize` is 500 by default; `paths` names the relations to read with each page (the columns' keys by default).
+- `toCsv(rows, columns)` writes RFC 4180 with CRLF line ends. `toXlsx(rows, columns, { sheet })` gives a `Blob`: a header row in bold and frozen with a filter, numbers, booleans and dates as typed cells (`SheetColumn.value`), and text as inline strings, never as a formula. A sheet name has at most 31 characters.
+
+#### `defineExport`: the current view as a file, a link or a job
+
+`defineExport` says how a resource exports: the formats it offers, its columns, the file's name, how many rows it allows and when it runs as a background job. The same definition serves the browser (`ResourceTable exporter`, the agents' `export`) and the backend, which answers the contract's `?export=` query (see the OpenAPI contract).
+
+```ts
+import { defineExport, defineJob, ExportFormat, type ExportJobInput } from "@eskais/app-sdk"
+
+const exportJob = defineJob<ExportJobInput<OrderFilter>, { download: string }>({
+  id: "orders.export",
+  start: (input, context) => api.post("/api/jobs/export", input, context),
+  status: (id, context) => api.get(`/api/jobs/export/${id}`, context),
+})
+
+export const ordersExport = defineExport(orders, {
+  formats: [ExportFormat.csv, ExportFormat.xlsx, ExportFormat.json],
+  columns: [
+    { key: "number" },
+    { key: "total", value: (row) => row.total },
+    { key: "margin", label: "fields.margin", requires: "orders.finance" },
+  ],
+  filename: ({ format, date }) => `orders-${date.toISOString().slice(0, 10)}.${format}`,
+  limit: 50_000,
+  background: { job: exportJob, over: 5_000 },
+})
+
+const outcome = await ordersExport.run(view.query(), { format: ExportFormat.csv, session, locale, signal })
+if (outcome.kind === ExportOutcomeKind.file) download(outcome.file, outcome.filename)
+```
+
+- `run(query, options)` exports the query a list shows (its filter, search, sort and scope; never its page) and answers with one of three outcomes: `file` (a `Blob` with its name, media type and row count), `link` (a URL from the service's `export`, with `server: true`) or `job` (the run's id, when the count is over `background.over`, 2 000 by default).
+- It refuses with an `AppActionRefusedError` (`isRefusal`) before reading anything when the session's `can` refuses `export`, when the format isn't one of `formats`, or when the count is over `limit` (the resource's `exportLimit` by default), worded by `refusals.exportTooLarge` in the session's language. A job is started only within the limit.
+- Columns are the resource's columns in the given language, or the ones listed, each with a header from the catalogs (`label` is a key or text); a column whose `requires` the session lacks is left out, from the header and every row. `columns(options)` lists them; `keys` picks and orders them as a table shows them.
+- `stream(query, options)` gives a `ReadableStream` of the file, one page at a time (`pageSize`, 500 by default): CSV and JSON never hold more than a page, Excel writes once it has the rows. The handler uses it.
+- A job gets `ExportJobInput`: the export's id, the resource's key, the format, the query, the columns, the file name and the language, everything a worker needs to make the same file with `stream`. Its progress, Cancel and Download are `defineJob`'s (12.5), so `NavJobs` shows it.
+- `exportMediaType[format]` is the content type, `exportParams` the query params `restService` sends and the OpenAPI contract describes (`export`, `columns`).
+
+<!-- reference . export -->
+
+```ts
+type CsvColumn<T> = {
+  key: string
+  label: string
+  format?: (row: T) => string
+}
+
+/** RFC 4180, with CRLF line ends. */
+declare function toCsv<T>(rows: readonly T[], columns: readonly CsvColumn<T>[]): string
+
+type ExportQuery<F> = Omit<Query<F>, "position" | "size">
+
+type CsvExportOptions<T> = {
+  columns: readonly CsvColumn<T>[]
+  context: RelationContext
+  /** The relations to read with each page. Default: the columns' keys. */
+  paths?: readonly string[]
+  /** Default 500. */
+  pageSize?: number
+  onProgress?: (done: number, total: number | undefined) => void
+}
+
+/** Reads up to the resource's `exportLimit`; over it, answers with a refusal before reading the rest. */
+declare function exportCsv<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  query: ExportQuery<F>,
+  options: CsvExportOptions<T>,
+  tooLarge: (count: number, limit: number) => string,
+): Promise<string | Refusal>
+
+declare const ExportOutcomeKind: {
+  readonly file: "file"
+  readonly link: "link"
+  readonly job: "job"
+}
+type ExportOutcomeKind = (typeof ExportOutcomeKind)[keyof typeof ExportOutcomeKind]
+
+type ExportColumnDef<T> = {
+  key: string
+  /** The resource's column label in the catalog, else its field's, else the key. */
+  label?: Text
+  /** What JSON keeps and Excel types; the row's value at `key` by default. */
+  value?: (row: T) => unknown
+  /** What CSV writes; an option's label, else `value` as text, by default. */
+  format?: (row: T, locale: Locale | undefined) => string
+  /** A permission the session must have (`definePermissions`), checked like a column's. */
+  requires?: string
+}
+
+/** What a background export's job gets: enough for the server to make the same file with `stream`. */
+type ExportJobInput<F> = {
+  export: string
+  resource: string
+  format: ExportFormat
+  query: ExportQuery<F>
+  columns: readonly string[]
+  filename: string
+  /** The language code the headers are worded in. */
+  locale: string | undefined
+}
+
+type ExportBackground<F> = {
+  /** Started with an `ExportJobInput`: its `download` is the file. */
+  job: Job<ExportJobInput<F>, unknown>
+  /** An export of more rows runs as the job. Default 2 000. */
+  over?: number
+}
+
+type ExportFilenameContext = {
+  format: ExportFormat
+  resource: string /** `2026-12-12`. */
+  date: string
+}
+
+type ExportOptions<T, F> = {
+  /** Default `<resource key>.export`. */
+  id?: string
+  /** The first is the default. */
+  formats: readonly ExportFormat[]
+  /** By key (`"customer.name"`) or with its own label and cells. Default: the resource's shown columns. */
+  columns?: readonly (string | ExportColumnDef<T>)[]
+  /** Default `<resource key>-<date>.<format>`. */
+  filename?: string | ((context: ExportFilenameContext) => string)
+  /** The most rows an export reads. Default the resource's `exportLimit`. */
+  limit?: number
+  /** Default 500. */
+  pageSize?: number
+  /** Exports over `over` rows start this job instead. */
+  background?: ExportBackground<F>
+  /**
+   * The service exports on the server (its `export`): `run` answers the file, or the link or job it gives instead.
+   * `restService` reads the list URL with `export` and `columns`, as the OpenAPI contract describes it.
+   */
+  server?: boolean
+}
+
+type ExportColumn<T> = ExportBodyColumn<T> & {
+  /** The resource's column it shows, when it is one. */
+  column: ResolvedColumn<T> | undefined
+  /** Its definition gives its own `value` or `format`, which a block's `cell` leaves as they are. */
+  custom: boolean
+}
+
+type ExportColumnsOptions = CheckContext & {
+  locale?: Locale | undefined
+  /** The view's shown columns, in their order; all the export's by default. */
+  keys?: readonly string[] | undefined
+}
+
+type ExportRunOptions<T> = RunOptions & {
+  /** Default the first of `formats`. */
+  format?: ExportFormat | undefined
+  /** The view's shown columns, in their order; all the export's by default. */
+  columns?: readonly string[] | undefined
+  /** The headers' language; the app's by default. */
+  locale?: Locale | undefined
+  /** A cell of a block's own, for a column it shows: `undefined` keeps the export's. */
+  cell?: ((column: ExportColumn<T>, row: T) => ExportCell | undefined) | undefined
+  /** The `DataLayer`'s cache, to read related records from. */
+  context?: Omit<RelationContext, "signal" | "session"> | undefined
+  onProgress?: ((done: number, total: number | undefined) => void) | undefined
+  /** The `notAllowed` wording for a refused permission. */
+  notAllowed?: string | undefined
+}
+
+type ExportStreamOptions<T, F> = ExportRunOptions<T> & {
+  /** Reads one page: the resource's `listWith` by default; a route handler passes its own, scoped to the request. */
+  list?: ((query: Query<F>, context: CallContext) => Promise<Page<T>>) | undefined
+}
+
+type ExportFile = {
+  kind: typeof ExportOutcomeKind.file
+  file: Blob
+  filename: string
+  mediaType: string
+  /** How many it holds, when the app made it. */
+  rows?: number | undefined
+}
+
+type ExportLink = {
+  kind: typeof ExportOutcomeKind.link
+  url: string
+  filename: string
+  mediaType: string
+}
+
+/** `run` is the `background` job's run; a service's own job has only its `id`. */
+type ExportJob = {
+  kind: typeof ExportOutcomeKind.job
+  id: string
+  run: JobRun | undefined
+}
+
+type ExportOutcome = ExportFile | ExportLink | ExportJob
+
+type ExportStream = {
+  body: ReadableStream<Uint8Array>
+  filename: string
+  mediaType: string
+  total: number | undefined
+}
+
+type Export<T, Id = unknown, F = unknown> = {
+  readonly id: string
+  readonly resource: Resource<T, Id, F>
+  readonly options: ExportOptions<T, F>
+  readonly formats: readonly ExportFormat[]
+  readonly limit: number
+  /** The resource's `export` permission. */
+  check(context?: CheckContext): Allowed
+  checkFormat(format: ExportFormat): Allowed
+  /** Worded in `locale`, the ones the session may see, in the order of `keys`. */
+  columns(options?: ExportColumnsOptions): ExportColumn<T>[]
+  filename(format: ExportFormat, now?: Date): string
+  /**
+   * The file made here, the service's link or job with `server`, or the `background` job once there are more than
+   * `over` rows. Rejects with an `AppActionRefusedError` for a refused permission or format, or more rows than `limit`.
+   */
+  run(query: ExportQuery<F>, options?: ExportRunOptions<T>): Promise<ExportOutcome>
+  /** The file as a stream, for a route handler or a job: reads the first page before it answers, to refuse the same. */
+  stream(query: ExportQuery<F>, options?: ExportStreamOptions<T, F>): Promise<ExportStream>
+}
+
+type AnyExport = Export<any, any, any>
+
+/**
+ * An export of a resource's list, the current view's filter, search, sort and columns: CSV, Excel or JSON, made in the
+ * browser, downloaded from the backend, or run as a job when it's large. Headers come from the catalogs.
+ */
+declare function defineExport<T, Id, F>(resource: Resource<T, Id, F>, options: ExportOptions<T, F>): Export<T, Id, F>
+
+/** The params a list URL names an export with: `?export=csv&columns=number,total`. */
+declare const exportParams: {
+  readonly format: string
+  readonly columns: string
+}
+
+/** `text` is what CSV writes; `value` what JSON keeps and what Excel types (a number, a boolean, a `Date`). */
+type ExportCell = {
+  text: string
+  value: unknown
+}
+
+declare const exportMediaType: {
+  readonly csv: "text/csv;charset=utf-8"
+  readonly xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+  readonly json: "application/json;charset=utf-8"
+}
+
+/** `value` keeps a number, a boolean or a `Date` as a typed cell. */
+type SheetColumn<T> = CsvColumn<T> & {
+  value?: (row: T) => unknown
+  /** In characters; from the longest value by default, 8 to 60. */
+  width?: number
+}
+
+type XlsxExportOptions<T> = Omit<CsvExportOptions<T>, "columns"> & {
+  columns: readonly SheetColumn<T>[]
+  /** At most 31 characters. Default "Sheet1". */
+  sheet?: string
+}
+
+/**
+ * Text cells are inline strings, never formulas. The writer loads on the first call. A `Date` is written as its
+ * wall-clock time here.
+ */
+declare function toXlsx<T>(
+  rows: readonly T[],
+  columns: readonly SheetColumn<T>[],
+  options?: {
+    sheet?: string
+  },
+): Promise<Blob>
+
+/** Reads up to the resource's `exportLimit`; over it, answers with a refusal before reading the rest. */
+declare function exportXlsx<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  query: ExportQuery<F>,
+  options: XlsxExportOptions<T>,
+  tooLarge: (count: number, limit: number) => string,
+): Promise<Blob | Refusal>
+
+declare const xlsxMediaType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+```
+
+<!-- /reference -->
+
+<!-- reference . files -->
+
+```ts
+declare class FileReadError extends Error {
+  name: string
+}
+
+/** The answer's file; a page or an error sent in its place rejects with a `ServiceFailure`, never saved as the file. */
+declare function fileOf(response: Response, mediaType?: string): Promise<Blob>
+
+/** Saves a file made in the page, as a click on a download link does. */
+declare function saveFile(file: Blob, filename: string): void
+
+type SaveDownloadOptions = {
+  /** Default the server's `Content-Disposition`, else the URL's last segment. */
+  filename?: string | undefined
+  /** What the file is, so another type in its place fails. */
+  mediaType?: string | undefined
+  signal?: AbortSignal | undefined
+  fetch?: typeof fetch | undefined
+}
+
+/**
+ * Saves the file at a URL of the app's own site once the server has answered with it: an error rejects with a
+ * `ServiceFailure` instead of being saved as the file. Another site's URL (a signed link to storage) opens in a new
+ * tab, which downloads an attachment and shows an error as a page.
+ */
+declare function saveDownload(url: string, options?: SaveDownloadOptions): Promise<void>
+```
+
+<!-- /reference -->
+
+### 13.3 `defineUpload`: files with progress, cancel and retry
+
+A field that holds a file holds the reference to the stored file, never its bytes. `defineUpload` says what a field accepts and how each file reaches storage; a field takes it with `upload` (`{ key: "invoice", upload: invoicePdf }`), which makes it a `FieldKind.file` (`as: FieldKind.image` for pictures, `multiple` for a list).
+
+```ts
+import { defineUpload, problemDetailError, signedUrlTransport, type SignedTarget } from "@eskais/app-sdk"
+
+export const invoicePdf = defineUpload<string>({
+  accept: [".pdf", "application/pdf"],
+  maxSize: 10_000_000,
+  maxFiles: 1,
+  transport: signedUrlTransport({
+    async sign(file, { signal }) {
+      const response = await fetch("/api/uploads", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name: file.name, type: file.type, size: file.size }),
+        signal,
+      })
+      if (!response.ok) throw await problemDetailError(response)
+      const target: SignedTarget<string> = await response.json()
+      return target
+    },
+  }),
+})
+```
+
+#### Which transport
+
+| Where the file goes                                                      | Transport                            | Notes                                                             |
+| ------------------------------------------------------------------------ | ------------------------------------ | ----------------------------------------------------------------- |
+| S3, R2, GCS (V4), Azure Blob (SAS), Supabase's signed upload URL         | `signedUrlTransport`                 | one `PUT` up to the store's single-request limit (5 GB on S3)     |
+| S3 or R2 with a presigned POST policy                                    | `signedPostTransport`                | the policy's fields, then the file                                |
+| Your backend, `multipart/form-data` (Spring `MultipartFile`, Next route) | `multipartTransport`                 | the session goes along; `{ json }` parts for `@RequestPart`       |
+| Your backend, the bytes as the body (`PUT /api/products/7/image`)        | `rawTransport`                       | name the file with `contentDisposition(file.name)` in `headers`   |
+| A file over about 100 MB: S3 or R2 multipart, GCS resumable, Azure       | `chunkedTransport` (`ChunkProtocol`) | parts in parallel; a retry sends only what's missing              |
+| A tus server: tusd, Supabase's resumable endpoint                        | `tusTransport`                       | resumes from the server's offset, no dependency                   |
+| A legacy API that takes the file inside the record's JSON                | `inlineTransport` (`InlineEncoding`) | no request: a `data:` URL or base64 in the value; 1 MB by default |
+| A provider's SDK: Firebase, UploadThing, Cloudinary's own                | `customTransport`                    | your `send`, honouring `signal` and calling `onProgress`          |
+
+Eight kinds (`UploadTransportKind`), one contract: every transport is `{ kind, send, remove? }`. `send(file, context)` stores one file and resolves with its reference; `remove(ref, context)`, when there is one, deletes a stored file that no record kept (below). Each factory (`signedUrlTransport`, `signedPostTransport`, `multipartTransport`, `rawTransport`, `chunkedTransport`, `tusTransport`, `inlineTransport`, `customTransport`) returns that object with its `kind` and `send`; a literal object of a built-in kind (`{ kind: UploadTransportKind.raw, url, read }`) gets the same `send`.
+
+`send` gets an `UploadTransportContext`: `signal` (cancel), `session`, `idempotencyKey` (one per file, the same on every try), `onProgress(loaded, total)` in bytes, `target` (the record the file belongs to), `backend` (the upload's), `request(request)`, which is `uploadRequest` with this context, and `resume` (`get`, `set`, `clear`), a JSON state kept for the file across its tries. A `custom` transport that sends through `request` gets progress, cancel, the backend client and the session rules below without code of its own.
+
+Who gets the session (`UploadAuth`): `multipart`, `raw` and `tus` send the session's token as `Authorization: Bearer …`, the idempotency key as `Idempotency-Key`, and the backend client's headers only to the app's own origin, a relative URL or one on the page's or the backend's origin (`UploadAuth.session`). Any other origin, like Cloudinary's or UploadThing's, gets only the transport's own `headers` (`UploadAuth.none`). The transport's `auth` overrides it either way: `auth: UploadAuth.none` for a third party served from your own domain, `auth: UploadAuth.session` for your API on another origin that isn't the backend client's. `uploadAuthFor(url, backend)` tells which one applies. `signedUrl`, `signedPost` and `chunked` never send the session to the store.
+
+`backend` (a `createBackendClient`) sends uploads through the app's backend client: a relative transport URL is joined to its `baseUrl`, and a request with `UploadAuth.session` carries its `headers` (a CSRF token, a tenant) and, with `credentials: "include"`, its cookies to another origin. `uploadRequest({ method, url, body, headers, auth, accept }, context)` is that request outside a transport: it reports progress through `context.onProgress`, resolves with `{ status, headers, body }` (an S3 part's `ETag`), and resolves on a status in `accept` instead of rejecting (GCS's `308 Resume Incomplete`). `method` is an `UploadMethod`: `HttpMethod`'s and `HEAD`.
+
+Contracts:
+
+- `check` refuses a file by type, size, count (`maxFiles` counts the files the field already holds) and `validate`, each with an `UploadIssue` worded from the catalog's `upload.issues.*` (`UploadIssueCode`). With `transform` (your compression or HEIC conversion; nothing is bundled), the size is checked on what it produces. `accept` matches the declared type and the extension, never the bytes: a file with an empty type (common on Windows) passes only an extension rule.
+- `issues` gives this upload its own sentence for a refusal, over the catalog's: `issues: { [UploadIssueCode.type]: msg("products.imageType"), [UploadIssueCode.size]: msg("products.imageSize") }`. A message gets `{ file, max }`, the file's name and the size ("2 MB") or count limit. The `resource-upload` block takes `labels` (`browse`, `drop`, `remove`) and `alt` (a stored file's text alternative, like the record's name) for the field's own words.
+- Each file is sent `concurrency` at a time (3 by default), with its own progress, cancel and retry. A failed send retries with backoff through `defineErrors`' machinery (2 retries by default, `retry: false` for none) with one idempotency key for every try, also on a retry by hand. An error that retrying can't fix (`forbidden`, `validation`) fails at once. A retry starts the file again, except with `chunked` and `tus`, which keep their session in `resume` and send only what the store doesn't hold.
+- `describe(ref)` names a stored file for the field (`{ name, url, size, type }`); a URL string or `{ url, name }` reads as it is by default (`uploadedFileOf`). `fileSizeText(bytes, code)` writes "5 MB" in a language.
+- `upload.open(options)` is the queue without React (as `createUploadQueue(upload, options)` makes it): `add`, `cancel`, `retry`, `remove`, `clear`, `idle()`, which resolves once nothing waits or is being sent, and `close()`, which cancels everything once nothing shows the queue. Each `UploadItem` has its `status` (`JobState`), `progress` (0 to 1), `attempts`, `ref` or `error`.
+- `upload.send(file, context)` runs the transport once without retry, and `upload.remove(ref, { session })` runs its `remove`, resolving `false` when it has none.
+
+#### Presigned PUT: S3, R2, GCS, Azure, Supabase
+
+Your backend signs, the browser sends the file straight to the store with progress, and the store never sees the session. `sign(file, context)` resolves with `{ url, method, headers, ref }`; the file goes there as the raw body with `Content-Type: file.type`, and `headers` overrides any of it (a name is matched in any case). `method` is `PUT` by default.
+
+- S3 and R2: sign with the `Content-Type` the browser will send. One `PUT` takes up to 5 GB (R2 slightly less); past that, `chunkedTransport`.
+- GCS V4: the signed `content-type` must match `file.type`; when the server signed another, return it in `headers`.
+- Azure Blob with a SAS: Put Blob needs `x-ms-blob-type: BlockBlob`. It's added for a `*.blob.core.windows.net` URL; a custom domain returns it in `headers`. One request takes up to 5000 MiB on recent service versions.
+- Supabase: `createSignedUploadUrl` on the server, then this transport (`headers: { "x-upsert": "true" }` to overwrite).
+- `complete(target, { response, file }, context)` runs after the store answers, for a backend that confirms (`POST /api/uploads/{id}/complete` resolving with the record) or a reference read from the store's answer. Without it, the reference is `target.ref`.
+- `sign` runs on every try, so an expired URL is signed again.
+
+CORS: the bucket allows `PUT` from the app's origin and the headers you sign (`Content-Type`, `x-ms-blob-type` on Azure, `x-upsert` on Supabase).
+
+#### Presigned POST: S3 and R2 form policies
+
+`createPresignedPost` (AWS SDK) returns a URL and form fields. `signedPostTransport({ sign })` posts them as `multipart/form-data`, the fields first and the file last under `field` (`file` by default): S3 ignores every field after the file. `sign` resolves with `{ url, fields, field, ref }`; `complete` reads the answer the same way as above (S3 answers `204` by default, or the XML of `success_action_status: "201"`).
+
+```ts
+export const avatar = defineUpload<string>({
+  accept: ["image/*"],
+  maxSize: 5_000_000,
+  maxFiles: 1,
+  transport: signedPostTransport({
+    sign: (file, { signal }) => backend.post("/api/uploads/policy", { name: file.name, type: file.type }, { signal }),
+  }),
+})
+```
+
+CORS: the bucket allows `POST` from the app's origin.
+
+#### Your backend: Spring, Next and multipart
+
+`multipartTransport({ url, field, fields, method, headers, read })` sends `multipart/form-data` to your own API, `POST` by default or `PUT`. `fields(file, target)` gives the parts sent before the file: a string, a `Blob`, or `{ json }`, sent as an `application/json` part, which is what Spring's `@RequestPart("meta") Meta meta` reads. `headers(context, file)` adds your own; `read(body, file)` turns the answer into the reference.
+
+```ts
+export const contract = defineUpload<{ id: number; name: string }>({
+  backend,
+  transport: multipartTransport({
+    url: (_file, id) => `/api/contracts/${String(id)}/files`,
+    fields: (file, id) => ({ meta: { json: { contractId: id, originalName: file.name } } }),
+    headers: () => ({ "x-xsrf-token": readCookie("XSRF-TOKEN") }),
+    read: (body) => storedFile.parse(body),
+  }),
+})
+```
+
+- Auth: the bearer token goes along by itself (above). A cookie session needs the backend on the page's origin, or `backend` with `credentials: "include"` and a CORS policy that allows credentials. Spring's `CookieCsrfTokenRepository` wants the `X-XSRF-TOKEN` header, from `headers` or the backend client's `headers`.
+- Server limits to raise or work around: Spring allows 1 MB per file and 10 MB per request by default (`spring.servlet.multipart.max-file-size`, `max-request-size`); a Next server action takes 1 MB (`serverActions.bodySizeLimit`); a Vercel function takes 4.5 MB of request body. Past those, send the file to the store with a signed URL and save only its reference.
+- `rawTransport` sends the bytes themselves; name the file with `headers: (_context, file) => ({ "content-disposition": contentDisposition(file.name) })`, which encodes any name (`attachment; filename*=UTF-8''informe%20q3.pdf`).
+
+#### A raw `PUT` that answers with the record
+
+`UploadTransportKind.raw` sends the file itself as the body with its type as `Content-Type` (`PUT` by default, or `POST` and `PATCH`), with the session as `UploadAuth` says, and `read(body, file)` turns the answer into the reference. With `resource`, the reference is the record the server answered with, and `useUpload` and `ResourceUpload` write it into that resource's cache.
+
+```ts
+export const productImage = defineUpload<Product>({
+  accept: ["image/png", "image/jpeg", "image/webp"],
+  maxSize: 2_000_000,
+  maxFiles: 1,
+  resource: () => products,
+  describe: (row) => ({ name: row.name, ...(row.imageUrl ? { url: row.imageUrl } : {}) }),
+  transport: rawTransport({
+    url: (_file, id) => `/api/products/${String(id)}/image`,
+    read: (body) => product.parse(body),
+  }),
+})
+
+<ResourceUpload upload={productImage} target={row.id} value={row.imageUrl ? row : undefined} onValueChange={…} label="Image" image />
+```
+
+`target` (on `useUpload`, `ResourceUpload` or the queue's options) is what the `raw` and `multipart` transports' `url(file, target)` and a `custom` transport's `context.target` get: the record the file belongs to. `ResourceForm` gives each upload field the `id` it edits; a create form has no record yet, so a field whose URL needs one shows only when editing (`only: FormStage.edit`). While a field's files wait or are being sent, `ResourceForm` holds Save with the catalog's `upload.busy` beside it ("Wait for the files to finish uploading."), and an agent's `submit` fails with that reason.
+
+#### Through a Next.js route
+
+`backendProxy` streams a request body to the backend without holding it in memory, keeping `content-length`. A route handler of your own that passes the file on to a store does the same with `duplex: "half"`; S3 needs the length of a streamed `PUT`, and the browser's `rawTransport` sends it.
+
+```ts
+// app/api/files/route.ts
+export async function PUT(request: Request) {
+  const { url, key } = await presign(request.headers.get("content-type"))
+  const stored = await fetch(url, {
+    method: "PUT",
+    body: request.body,
+    duplex: "half",
+    headers: {
+      "content-type": request.headers.get("content-type") ?? "application/octet-stream",
+      "content-length": request.headers.get("content-length") ?? "",
+    },
+  })
+  return Response.json({ key }, { status: stored.ok ? 201 : 502 })
+}
+```
+
+On Vercel the 4.5 MB function limit still applies, so proxying a file is for a self-hosted Node server; elsewhere, sign and let the browser send it.
+
+#### Big files: `chunkedTransport` and `tusTransport`
+
+`chunkedTransport({ protocol, partSize, parallel, start, signPart, complete, abort })` sends a file in parts straight to the store, with the whole file's progress. `start(file, context)` asks your backend to open the upload and resolves with a JSON session; a retry, by the queue or by hand, sends only the parts the store doesn't hold yet, and a cancel calls `abort`.
+
+| `ChunkProtocol` | `start` resolves with                                             | Each part                                                          | `complete` gets                                         |
+| --------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------- |
+| `s3`            | `{ uploadId, key }` from `CreateMultipartUpload`                  | `PUT` to `signPart(session, part)`'s presigned `UploadPart` URL    | `parts` with each `ETag`, for `CompleteMultipartUpload` |
+| `gcsResumable`  | `{ url }`: a session started server-side with the page's `Origin` | `PUT` with `Content-Range` to the session, in order; `308` goes on | the last `response` (the object's metadata)             |
+| `azureBlocks`   | `{ url }`: the blob's SAS URL                                     | `PUT` with `comp=block&blockid=…`; the block list is committed     | `parts` with each `blockId`, the commit's `response`    |
+
+```ts
+export const footage = defineUpload<string>({
+  maxSize: 50_000_000_000,
+  resume: localResumeStore(),
+  transport: chunkedTransport({
+    protocol: ChunkProtocol.s3,
+    start: (file, { signal }) => backend.post<Multipart>("/api/uploads/multipart", meta(file), { signal }),
+    signPart: (session, part, { signal }) =>
+      backend.post(`/api/uploads/multipart/${session.uploadId}/parts/${String(part.number)}`, {}, { signal }),
+    complete: (session, { parts }, { signal }) =>
+      backend.post(`/api/uploads/multipart/${session.uploadId}/complete`, { key: session.key, parts }, { signal }),
+    abort: (session) => backend.delete(`/api/uploads/multipart/${session.uploadId}`),
+  }),
+})
+```
+
+- `partSize` is 8 MiB by default. S3 wants at least 5 MiB for every part but the last and at most 10 000 parts; GCS rounds it up to a multiple of 256 KiB; an Azure block takes up to 4000 MiB, 50 000 per blob. `parallel` is 4 by default; GCS sends one chunk after another.
+- `resume: localResumeStore()` on the upload keeps the session past a reload, by the file's name, size, date and target: the person picks the same file again and it continues. A browser can't read a file again on its own, so nothing resumes until it's picked.
+- CORS: S3 and R2 expose `ETag` (`ExposeHeaders: ["ETag"]`) and allow `PUT`; GCS exposes `Range`; Azure allows `PUT` and `x-ms-blob-content-type`.
+
+`tusTransport({ endpoint, chunkSize, metadata, headers, auth, read })` speaks tus 1.0 (core, creation, termination) without a dependency: it creates the upload with its length and `filename`/`filetype` metadata, `PATCH`es from the server's offset, asks the offset with `HEAD` on a retry, and deletes the upload on cancel. The reference is the upload's URL unless `read(location, file)` says otherwise, and then `remove` deletes it too. Supabase's resumable endpoint (`/storage/v1/upload/resumable`) is tus. The server exposes `Location`, `Upload-Offset` and `Tus-Resumable` to the page.
+
+#### Inline: the file inside the record
+
+`inlineTransport({ encoding, maxSize })` sends nothing: it reads the file into the value, a `data:` URL with `InlineEncoding.dataUrl` or `{ name, type, size, data }` (an `InlineFile`, `data` in base64) with `InlineEncoding.base64`, and the service saves it in the record's JSON. Base64 adds a third, and JSON bodies have limits (1 MB for a Next server action), so a file over `maxSize` (1 MB by default, also the upload's limit unless it sets `maxSize`) is refused with the catalog's size issue. Give `describe` a `url` for a picture: `describe: (file) => ({ name: file.name, url: `data:${file.type};base64,${file.data}` })`.
+
+#### Provider SDKs
+
+A provider's SDK goes in `customTransport({ send })`, honouring `signal` and calling `onProgress`:
+
+```ts
+// Firebase Storage
+transport: customTransport({
+  send: (file, { signal, onProgress, target }) =>
+    new Promise((resolve, reject) => {
+      const task = uploadBytesResumable(ref(storage, `products/${String(target)}/${file.name}`), file, {
+        contentType: file.type,
+      })
+      signal.addEventListener("abort", () => task.cancel(), { once: true })
+      task.on(
+        "state_changed",
+        (snapshot) => onProgress(snapshot.bytesTransferred, snapshot.totalBytes),
+        reject,
+        () => {
+          getDownloadURL(task.snapshot.ref).then(resolve, reject)
+        },
+      )
+    }),
+})
+```
+
+- UploadThing: `uploadFiles(endpoint, { files: [file], signal, onUploadProgress })` from `genUploader`, resolving with the file's `ufsUrl` or `key`. Don't point `multipart` at its ingest.
+- Cloudinary with an unsigned preset: `multipartTransport({ url: "https://api.cloudinary.com/v1_1/<cloud>/auto/upload", fields: () => ({ upload_preset }), read: (body) => … })`; another origin never gets the session.
+- Supabase: `signedUrlTransport` with its signed upload URL for progress, or `tusTransport` for big files.
+
+#### Files no record kept
+
+A file sent from a form that is then cancelled, or taken out of the field, stays in storage unless something deletes it. Two ways, best used together:
+
+- **A temporary prefix, committed on save** (the robust one): sign uploads under `tmp/`, let the store's lifecycle rule expire that prefix after a day, and have the server move or tag the file when the record that points at it is saved. Nothing depends on the browser.
+- **`remove` on the transport**: `ResourceForm` keeps a `createUploadTracker()` and calls the transport's `remove(ref, context)` for a file this form sent and no save kept, when the person takes it out of the field or replaces it, and, for a form without a draft (`draft={false}`), when the form closes without saving. A file stored before the form opened is never deleted, and a save keeps everything sent. A failed removal is left to the prefix rule. `ResourceUpload` alone deletes nothing unless it's given a `tracker`; with one, call `tracker.commit()` once the record saves and `tracker.discard()` when the form is abandoned.
+
+```ts
+transport: signedUrlTransport({
+  sign: (file, { signal }) => backend.post("/api/uploads", { name: file.name, type: file.type }, { signal }),
+  remove: (key, { request }) => request({ method: HttpMethod.delete, url: `/api/uploads/${key}` }).then(() => undefined),
+}),
+```
+
+#### A file field without `upload`
+
+Without `upload`, a file field puts the `File` itself in the form's value. `restService` refuses to send it inside JSON, where it would arrive as `{}`: the create or update fails with a validation error on that field. `restService(base, { body: BodyEncoding.multipart })` sends creates and updates as `multipart/form-data` instead: the record as a JSON part named `data` (`dataPart` renames it, for Spring's `@RequestPart("product")`) and each `File` or `Blob` value, or list of them, as parts under its field's key, so a Spring `@RequestPart` DTO and its `MultipartFile` arrive in one request.
+
+<!-- reference . upload -->
+
+```ts
+/** A big file in parts straight to the store: S3 or R2 multipart, a GCS resumable session, an Azure block list. */
+declare function chunkedTransport<Ref, State>(
+  options: TransportOptions<ChunkedTransport<Ref, State>>,
+): ChunkedTransport<Ref, State> & Sending<Ref>
+
+/**
+ * The file read into the record, for a legacy API that takes it in the JSON body: a `data:` URL, or
+ * `{ name, type, size, data }` in base64. Refuses a file over `maxSize` (1 MB by default).
+ */
+declare function inlineTransport(
+  options: InlineOptions<string> & {
+    encoding: typeof InlineEncoding.dataUrl
+  },
+): InlineTransport<string> & Sending<string>
+declare function inlineTransport(
+  options: InlineOptions<InlineFile> & {
+    encoding: typeof InlineEncoding.base64
+  },
+): InlineTransport<InlineFile> & Sending<InlineFile>
+
+type UploadItem<Ref> = {
+  readonly id: string
+  readonly name: string
+  readonly size: number
+  readonly type: string
+  readonly status: JobState
+  readonly loaded: number
+  readonly total: number
+  /** From 0 to 1. */
+  readonly progress: number
+  readonly attempts: number
+  readonly ref?: Ref
+  readonly error?: AppError
+  /** In the queue's language. */
+  readonly message?: string
+}
+
+type UploadSnapshot<Ref> = {
+  readonly items: readonly UploadItem<Ref>[]
+  /** From the last `add`. */
+  readonly rejected: readonly UploadIssue[]
+  readonly isPending: boolean
+  /** In the order the files were added. */
+  readonly refs: readonly Ref[]
+}
+
+type UploadQueueOptions<Ref> = {
+  /**
+   * Classifies and words failures, and re-authenticates a `401` or an expired session as every other call does; the
+   * upload's `retry` still decides the tries.
+   */
+  errors?: Errors
+  session?: Session
+  locale?: Locale
+  /** From `locale`, or English, by default. */
+  labels?: DataLabels
+  /** Counts toward `maxFiles`. */
+  existing?: () => number
+  /** Passed to the transport with each file added from now on: the record the files belong to. */
+  target?: unknown
+  /** Each file the transport accepted. */
+  onSuccess?: (item: UploadItem<Ref>) => void
+}
+
+type UploadQueue<Ref> = {
+  getSnapshot(): UploadSnapshot<Ref>
+  subscribe(listener: () => void): () => void
+  /** Sending starts at once. */
+  add(files: readonly File[]): UploadCheck
+  cancel(id: string): Allowed
+  /** With the same idempotency key. */
+  retry(id: string): Allowed
+  /** Cancels it first when it's being sent. */
+  remove(id: string): Allowed
+  clear(): void
+  /** Ends the queue: cancels what's being sent and empties it, as an unmounted field does. */
+  close(): void
+  /** Resolves once nothing is waiting or being sent. */
+  idle(): Promise<UploadSnapshot<Ref>>
+  configure(options: UploadQueueOptions<Ref>): void
+}
+
+/** Sends `concurrency` files at a time, each retried with backoff. */
+declare function createUploadQueue<Ref>(upload: Upload<Ref>, given?: UploadQueueOptions<Ref>): UploadQueue<Ref>
+
+/**
+ * Who a request carries the session to: `session` sends the backend client's headers and credentials, the session's
+ * bearer token and the idempotency key; `none` sends only the transport's own headers, for a third-party store.
+ */
+declare const UploadAuth: {
+  readonly session: "with-session"
+  readonly none: "without-session"
+}
+type UploadAuth = (typeof UploadAuth)[keyof typeof UploadAuth]
+
+/** `HttpMethod` and `HEAD`, which asks a tus server for an upload's offset. */
+declare const UploadMethod: {
+  readonly get: "GET"
+  readonly post: "POST"
+  readonly put: "PUT"
+  readonly patch: "PATCH"
+  readonly delete: "DELETE"
+  readonly head: "HEAD"
+}
+type UploadMethod = (typeof UploadMethod)[keyof typeof UploadMethod]
+
+type UploadRequest = {
+  method: UploadMethod
+  /** A relative URL is joined to the backend client's `baseUrl`. */
+  url: string
+  /** None for a `HEAD` or a status query; a string for an XML or JSON body (Azure's block list). */
+  body?: Blob | FormData | string | undefined
+  headers?: Readonly<Record<string, string>>
+  /**
+   * `UploadAuth.session` by default for a relative URL or one on the page's or the backend's origin, `none` for any
+   * other: a third party never gets the session's token unless this says so.
+   */
+  auth?: UploadAuth
+  /** Statuses outside 200–299 that resolve instead of rejecting, like GCS's `308 Resume Incomplete`. */
+  accept?: readonly number[]
+}
+
+type UploadResponse = XhrResponse
+
+type UploadRequestContext = CallContext & {
+  /** The app's backend client: its `baseUrl`, headers (CSRF) and credentials. */
+  backend?: Backend | undefined
+  onProgress?: (loaded: number, total?: number) => void
+}
+
+/** `session` for a relative URL or one on the page's or the backend's origin, `none` for any other. */
+declare function uploadAuthFor(url: string, backend?: Backend): UploadAuth
+
+/**
+ * One request with upload progress, for a transport of your own: a relative URL goes to the backend client's
+ * `baseUrl`, and `UploadAuth.session` (the default for the app's own origin) adds the client's headers and
+ * credentials, the session's bearer token and the idempotency key. Resolves with the status, the headers and the body
+ * (JSON when it parses, else text); a status outside 200–299 and `accept` rejects with a `ServiceFailure`.
+ */
+declare function uploadRequest(request: UploadRequest, context: UploadRequestContext): Promise<UploadResponse>
+
+/** A `Content-Disposition` that names the file in any language: `attachment; filename*=UTF-8''informe%20q3.pdf`. */
+declare function contentDisposition(name: string): string
+
+/** Where `chunked` and `tus` keep a file's session past a reload, by the file's fingerprint and target. */
+type UploadResumeStore = {
+  get(key: string): unknown
+  set(key: string, state: unknown): void
+  delete(key: string): void
+}
+
+/**
+ * `localStorage` under `prefix`: a person who reloads mid-upload and picks the same file again continues where it
+ * stopped. A browser can't read the file again by itself, so the person picks it. Without storage it keeps nothing.
+ */
+declare function localResumeStore(prefix?: string): UploadResumeStore
+
+/**
+ * The files a form sent that no save has kept yet. `drop` removes one from storage once the person takes it out of the
+ * field or replaces it, `commit` keeps them all once the form saves, and `discard` removes what's left when the form
+ * closes without saving. Only a transport with `remove` deletes anything; a file stored before stays.
+ */
+type UploadTracker = {
+  /** A file this form's field sent. */
+  created<Ref>(upload: Upload<Ref>, ref: Ref, context?: UploadRemoveContext): void
+  /** The person took it out of the field: removed from storage when this form sent it and nothing saved it. */
+  drop(ref: unknown): void
+  /** The form saved: what it sent stays. */
+  commit(): void
+  /** The form closed without saving: removes every file it sent. */
+  discard(): void
+  /** How many sent files no save has kept. */
+  readonly size: number
+}
+
+/** Removals run in the background; a failed one leaves the file to the store's own cleanup (a temporary prefix). */
+declare function createUploadTracker(): UploadTracker
+
+declare const UploadTransportKind: {
+  readonly signedUrl: "signed-url"
+  readonly multipart: "multipart"
+  readonly raw: "raw"
+  readonly custom: "custom"
+  readonly signedPost: "signed-post"
+  readonly chunked: "chunked"
+  readonly tus: "tus"
+  readonly inline: "inline"
+}
+type UploadTransportKind = (typeof UploadTransportKind)[keyof typeof UploadTransportKind]
+
+/** How `chunked` talks to the store: S3 or R2 multipart, a GCS resumable session, an Azure block list. */
+declare const ChunkProtocol: {
+  readonly s3: "s3"
+  readonly gcsResumable: "gcs-resumable"
+  readonly azureBlocks: "azure-blocks"
+}
+type ChunkProtocol = (typeof ChunkProtocol)[keyof typeof ChunkProtocol]
+
+/** What `inline` keeps: the data URL itself, or `{ name, type, size, data }` with the bytes in base64. */
+declare const InlineEncoding: {
+  readonly dataUrl: "data-url"
+  readonly base64: "base64"
+}
+type InlineEncoding = (typeof InlineEncoding)[keyof typeof InlineEncoding]
+
+/**
+ * `onProgress` takes bytes; `target` is the queue's when the file was added (the record it belongs to); `backend` is
+ * the upload's, for `uploadRequest`.
+ */
+type UploadSendContext = CallContext & {
+  onProgress: (loaded: number, total?: number) => void
+  target?: unknown
+  backend?: Backend | undefined
+  /** Where `chunked` and `tus` keep their session between tries; `upload.send` makes one when it's missing. */
+  resume?: UploadResume | undefined
+}
+
+/**
+ * What every transport's `send` gets: `request` is `uploadRequest` with this context (progress, the backend client,
+ * the session as `UploadAuth` says), and `resume` keeps a state across the tries of one file.
+ */
+type UploadTransportContext = UploadSendContext & {
+  request(request: UploadRequest): Promise<UploadResponse>
+  resume: UploadResume
+}
+
+/**
+ * A state kept for one file across its tries, and across reloads with the upload's `resume` store: a multipart
+ * upload's id and the parts already stored. It holds JSON.
+ */
+type UploadResume = {
+  get(): unknown
+  set(state: unknown): void
+  clear(): void
+}
+
+type UploadRemoveContext = {
+  signal?: AbortSignal | undefined
+  session?: Session | undefined
+}
+
+/** What `remove` gets: `request` is `uploadRequest` with the upload's backend and the session. */
+type UploadTransportRemoveContext = CallContext & {
+  backend?: Backend | undefined
+  request(request: UploadRequest): Promise<UploadResponse>
+}
+
+/**
+ * The one contract every transport keeps: `send` stores one file and resolves with its reference, and `remove`
+ * deletes a stored one that no record kept. The built-in factories (`signedUrlTransport`…) return both; a literal
+ * object of a built-in kind gets its `send` from the kind.
+ */
+type UploadTransportBase<Ref> = {
+  send?(file: File, context: UploadTransportContext): Promise<Ref>
+  /**
+   * Deletes a file this field sent that the form never saved: dropped from the field, replaced, or left in a form
+   * that closed without saving. The robust way is still a temporary prefix the server moves on save.
+   */
+  remove?(ref: Ref, context: UploadTransportRemoveContext): Promise<void>
+}
+
+type SignedTarget<Ref> = {
+  url: string
+  /** Default `PUT`. */
+  method?: typeof HttpMethod.put | typeof HttpMethod.post
+  /**
+   * Over `Content-Type: file.type`. Azure's Put Blob needs `x-ms-blob-type: BlockBlob`, added for a
+   * `*.blob.core.windows.net` URL; a custom domain returns it here.
+   */
+  headers?: Readonly<Record<string, string>>
+  ref: Ref
+}
+
+type SignedUrlTransport<Ref> = UploadTransportBase<Ref> & {
+  kind: typeof UploadTransportKind.signedUrl
+  sign(file: File, context: CallContext): Promise<SignedTarget<Ref>>
+  /** After the store answers: confirm with the backend (`POST /api/uploads/{id}/complete`) or read the answer. */
+  complete?(target: SignedTarget<Ref>, result: UploadResult, context: CallContext): Promise<Ref> | Ref
+}
+
+/** What the store answered for one file: the response and the file it took. */
+type UploadResult = {
+  response: UploadResponse
+  file: File
+}
+
+/** An S3 or R2 presigned POST (`createPresignedPost`): the policy's fields go before the file. */
+type SignedPostTarget<Ref> = {
+  url: string
+  fields: Readonly<Record<string, string>>
+  /** Default `file`. */
+  field?: string
+  ref: Ref
+}
+
+type SignedPostTransport<Ref> = UploadTransportBase<Ref> & {
+  kind: typeof UploadTransportKind.signedPost
+  sign(file: File, context: CallContext): Promise<SignedPostTarget<Ref>>
+  complete?(target: SignedPostTarget<Ref>, result: UploadResult, context: CallContext): Promise<Ref> | Ref
+}
+
+/** A part's value: text, a file, or `{ json }`, sent as an `application/json` part (Spring's `@RequestPart` DTO). */
+type MultipartValue =
+  | string
+  | Blob
+  | {
+      json: unknown
+    }
+
+type MultipartTransport<Ref> = UploadTransportBase<Ref> & {
+  kind: typeof UploadTransportKind.multipart
+  url: string | ((file: File, target: unknown) => string)
+  /** Default `POST`. */
+  method?: typeof HttpMethod.post | typeof HttpMethod.put
+  /** Default `file`. */
+  field?: string
+  /** Sent before the file. */
+  fields?: (file: File, target: unknown) => Readonly<Record<string, MultipartValue>>
+  /** By the URL's origin by default: `session` for the app's own, `none` for another (see `UploadAuth`). */
+  auth?: UploadAuth
+  /** With `UploadAuth.session`, `session.token()` goes as `Authorization: Bearer …`, the key as `Idempotency-Key`. */
+  headers?: (
+    context: CallContext,
+    file: File,
+  ) => Readonly<Record<string, string>> | Promise<Readonly<Record<string, string>>>
+  /** `body` is JSON when it parses, else text. */
+  read(body: unknown, file: File): Ref
+}
+
+/**
+ * The file itself as the body, with its type as `Content-Type`: `PUT /api/products/7/image`. `read` turns the answer
+ * into the reference, which may be the updated record.
+ */
+type RawTransport<Ref> = UploadTransportBase<Ref> & {
+  kind: typeof UploadTransportKind.raw
+  /** `target` is what the field or `useUpload` was given: the record's id. */
+  url: string | ((file: File, target: unknown) => string)
+  /** Default `PUT`. */
+  method?: typeof HttpMethod.put | typeof HttpMethod.post | typeof HttpMethod.patch
+  /** By the URL's origin by default: `session` for the app's own, `none` for another (see `UploadAuth`). */
+  auth?: UploadAuth
+  /**
+   * With `UploadAuth.session`, `session.token()` goes as `Authorization: Bearer …`, the key as `Idempotency-Key`. The
+   * file's name goes here when the server wants it: `{ "content-disposition": contentDisposition(file.name) }`.
+   */
+  headers?: (
+    context: CallContext,
+    file: File,
+  ) => Readonly<Record<string, string>> | Promise<Readonly<Record<string, string>>>
+  /** `body` is JSON when it parses, else text. */
+  read(body: unknown, file: File): Ref
+}
+
+type CustomTransport<Ref> = UploadTransportBase<Ref> & {
+  kind: typeof UploadTransportKind.custom
+  send(file: File, context: UploadTransportContext): Promise<Ref>
+}
+
+/** Where one part goes: a presigned `UploadPart` URL, or an Azure `comp=block` URL. */
+type ChunkTarget = {
+  url: string
+  headers?: Readonly<Record<string, string>>
+}
+
+/** One stored part: S3's `ETag`, Azure's block id. Numbers start at 1. */
+type ChunkPart = {
+  number: number
+  size: number
+  etag?: string
+  blockId?: string
+}
+
+type ChunkedResult = {
+  parts: readonly ChunkPart[]
+  file: File
+  response?: UploadResponse | undefined
+}
+
+/**
+ * A big file in parts, to the store itself. `start` asks your backend to open the upload (S3's
+ * `CreateMultipartUpload`, a GCS resumable session started with the page's `Origin`, an Azure SAS URL) and resolves
+ * with a JSON session; GCS and Azure need its `url`. A retry sends only the parts that aren't stored.
+ */
+type ChunkedTransport<Ref, State = unknown> = UploadTransportBase<Ref> & {
+  kind: typeof UploadTransportKind.chunked
+  protocol: ChunkProtocol
+  /** In bytes, 8 MiB by default. S3 wants 5 MiB or more but the last; GCS rounds up to a multiple of 256 KiB. */
+  partSize?: number
+  /** Parts in flight, 4 by default; GCS sends one after another. */
+  parallel?: number
+  start(file: File, context: CallContext): Promise<State>
+  /** S3: presign `UploadPart` for this part. Azure: by default the session's `url` with `comp=block`. */
+  signPart?(session: State, part: ChunkPart, context: CallContext): Promise<ChunkTarget> | ChunkTarget
+  /**
+   * S3: `CompleteMultipartUpload` with the parts. GCS: read the last chunk's `response`. Azure: the block list is
+   * already committed. Resolves with the reference.
+   */
+  complete(session: State, result: ChunkedResult, context: CallContext): Promise<Ref> | Ref
+  /** On cancel: S3's `AbortMultipartUpload`. GCS and Azure sessions expire on their own. */
+  abort?(session: State, context: CallContext): Promise<void> | void
+}
+
+/** tus 1.0 (core, creation, termination): Supabase's resumable endpoint, tusd, any tus server. */
+type TusTransport<Ref> = UploadTransportBase<Ref> & {
+  kind: typeof UploadTransportKind.tus
+  endpoint: string
+  /** One `PATCH` for the whole file by default. */
+  chunkSize?: number
+  /** `filename` and `filetype` by default. */
+  metadata?: (file: File, target: unknown) => Readonly<Record<string, string>>
+  headers?: (
+    context: CallContext,
+    file: File,
+  ) => Readonly<Record<string, string>> | Promise<Readonly<Record<string, string>>>
+  auth?: UploadAuth
+  /** The reference: `tusTransport` makes it the upload's URL when this is left out. */
+  read(location: string, file: File): Ref
+}
+
+/** A file read into the record: a legacy API that takes it in the JSON body. */
+type InlineFile = {
+  name: string
+  type: string
+  size: number
+  data: string
+}
+
+type InlineTransport<Ref> = UploadTransportBase<Ref> & {
+  kind: typeof UploadTransportKind.inline
+  /** `dataUrl` resolves with a `data:` URL, `base64` with an `InlineFile`. */
+  encoding: InlineEncoding
+  /** In bytes, 1 MB by default: base64 adds a third, and JSON bodies have limits. */
+  maxSize?: number
+  /** The reference from what was read: `inlineTransport` keeps it as it is when this is left out. */
+  read(value: string | InlineFile, file: File): Ref
+}
+
+type UploadTransport<Ref> =
+  | SignedUrlTransport<Ref>
+  | MultipartTransport<Ref>
+  | RawTransport<Ref>
+  | CustomTransport<Ref>
+  | SignedPostTransport<Ref>
+  | ChunkedTransport<Ref>
+  | TusTransport<Ref>
+  | InlineTransport<Ref>
+
+/** A transport with its `send`, as every factory returns it. */
+type Sending<Ref> = {
+  send(file: File, context: UploadTransportContext): Promise<Ref>
+}
+
+/** A transport's options: everything but the `kind` its factory sets and the `send` it makes. */
+type TransportOptions<T> = Omit<T, "kind" | "send">
+
+/** A presigned `PUT` (S3, R2, GCS V4, Azure SAS, Supabase's signed upload URL), with progress. */
+declare function signedUrlTransport<Ref>(
+  options: TransportOptions<SignedUrlTransport<Ref>>,
+): SignedUrlTransport<Ref> & Sending<Ref>
+
+/** An S3 or R2 presigned POST policy: the signed fields, then the file. */
+declare function signedPostTransport<Ref>(
+  options: TransportOptions<SignedPostTransport<Ref>>,
+): SignedPostTransport<Ref> & Sending<Ref>
+
+/** A `multipart/form-data` request to your backend: Spring's `MultipartFile`, a Next route handler. */
+declare function multipartTransport<Ref>(
+  options: TransportOptions<MultipartTransport<Ref>>,
+): MultipartTransport<Ref> & Sending<Ref>
+
+/** The file itself as the body of a request to your backend. */
+declare function rawTransport<Ref>(options: TransportOptions<RawTransport<Ref>>): RawTransport<Ref> & Sending<Ref>
+
+/** Your own `send`: a provider's SDK (Firebase, UploadThing) or a protocol of your own. */
+declare function customTransport<Ref>(
+  options: TransportOptions<CustomTransport<Ref>> & Sending<Ref>,
+): CustomTransport<Ref>
+
+/**
+ * tus 1.0 with creation and termination, no dependency: a retry resumes from the server's offset and a cancel deletes
+ * the upload. Without `read` the reference is the upload's URL, and `remove` deletes it too.
+ */
+declare function tusTransport(options: Omit<TusOptions<string>, "read">): TusTransport<string> & Sending<string>
+declare function tusTransport<Ref>(options: TusOptions<Ref>): TusTransport<Ref> & Sending<Ref>
+
+declare const UploadIssueCode: {
+  readonly type: "file-type"
+  readonly size: "file-too-large"
+  readonly count: "too-many-files"
+  readonly invalid: "invalid"
+}
+type UploadIssueCode = (typeof UploadIssueCode)[keyof typeof UploadIssueCode]
+
+/** The words of an upload field that an upload may give its own: `defineUpload({ labels })`. */
+declare const UploadLabel: {
+  readonly drop: "drop"
+  readonly browse: "browse"
+  readonly remove: "remove"
+  readonly retry: "retry"
+  readonly cancel: "cancel"
+}
+type UploadLabel = (typeof UploadLabel)[keyof typeof UploadLabel]
+
+type UploadedFile = {
+  name: string
+  url?: string
+  size?: number
+  type?: string
+}
+
+type UploadOptions<Ref> = {
+  /** As a file input's `accept`: `.pdf`, `application/pdf`, `image/*`. */
+  accept?: readonly string[]
+  /** In bytes, after `transform`. */
+  maxSize?: number
+  /** Counts the files the field already holds; 1 makes it a single file. */
+  maxFiles?: number
+  /** Runs after the type and size checks. */
+  validate?(file: File): boolean | TextRefusal
+  transform?(
+    file: File,
+    context: {
+      signal: AbortSignal
+    },
+  ): Promise<File | Blob> | File | Blob
+  transport: UploadTransport<Ref>
+  /**
+   * The app's backend client (`createBackendClient`): a relative transport URL is joined to its `baseUrl`, and a
+   * request with `UploadAuth.session` carries its headers (CSRF) and, with `credentials: "include"`, its cookies.
+   */
+  backend?: Backend
+  /** One idempotency key for every try. 2 retries by default; `false` for none. */
+  retry?: RetryOptions | false
+  /** Default 3. */
+  concurrency?: number
+  /**
+   * Keeps a `chunked` or `tus` session past a reload (`localResumeStore()`), by the file's name, size, date and
+   * target: picked again, the same file continues where it stopped. Without it a session lasts as long as the queue.
+   */
+  resume?: UploadResumeStore
+  /** A URL string or `{ url, name }` reads as it is by default. */
+  describe?(ref: Ref): UploadedFile
+  /**
+   * The transport answers with a record of this resource (an image `PUT` that returns the product): `useUpload` and
+   * `ResourceUpload` write it into the resource's cache.
+   */
+  resource?: () => AnyResource
+  /**
+   * This upload's own sentence for a refused file, over the catalog's `upload.issues.*`: `msg("products.imageType")`
+   * for "Image must be PNG, JPEG or WebP.". A message gets `{ file, max }`: the file's name and the size or count limit.
+   */
+  issues?: Readonly<Partial<Record<UploadIssueCode, Text>>>
+  /**
+   * This upload's own words over the catalog's `dropFile`, `browseFiles` and `upload.*`: `drop` beside the picker,
+   * `browse` its button (`msg("products.chooseImage")` for "Choose an image"), and a file's `remove`, `retry` and
+   * `cancel` buttons, whose message gets `{ name }`, the file's name.
+   */
+  labels?: Readonly<Partial<Record<UploadLabel, Text>>>
+  /** A stored image's text alternative, like the record's name or a caption it keeps; the file's name by default. */
+  alt?: (file: UploadedFile) => Text
+}
+
+/** `message` is in the language of the labels it was checked with. */
+type UploadIssue = {
+  code: UploadIssueCode
+  file: string
+  message: string
+}
+
+type UploadCheckOptions = {
+  /** Counts toward `maxFiles`. */
+  existing?: number
+  /** Default the app's language. */
+  locale?: Locale
+  /** From `locale` by default. */
+  labels?: UploadLabels
+}
+
+type UploadCheck = {
+  accepted: File[]
+  rejected: UploadIssue[]
+}
+
+type Upload<Ref> = {
+  readonly options: UploadOptions<Ref>
+  readonly accept: readonly string[]
+  readonly multiple: boolean
+  readonly concurrency: number
+  /** The files it takes and why it refuses the others. The size is checked here only when there's no `transform`. */
+  partition(files: readonly File[], options?: UploadCheckOptions): UploadCheck
+  /** Why a prepared file is too large; `undefined` when it fits. */
+  issueOf(
+    file: Blob & {
+      name?: string
+    },
+    options?: UploadCheckOptions,
+  ): UploadIssue | undefined
+  /** Runs `transform`, once. */
+  prepare(
+    file: File,
+    options?: {
+      signal?: AbortSignal | undefined
+    },
+  ): Promise<File>
+  /** Runs the transport once, without retry. */
+  send(file: File, context: UploadSendContext): Promise<Ref>
+  describe(ref: Ref): UploadedFile
+  /**
+   * This upload's own `labels` word, for the file `name`, in `locale` (the app's language by default); `undefined`
+   * when it has none, so the catalog's shows.
+   */
+  labelOf(
+    label: UploadLabel,
+    context?: {
+      name?: string
+      locale?: Locale
+    },
+  ): string | undefined
+  /** A stored file's text alternative from `alt`; `undefined` without one. */
+  altOf(
+    file: UploadedFile,
+    context?: {
+      locale?: Locale
+    },
+  ): string | undefined
+  /**
+   * Deletes a stored file through the transport's `remove`: `false` when it has none. For a file no record kept;
+   * `createUploadTracker` decides when.
+   */
+  remove(ref: Ref, context?: UploadRemoveContext): Promise<boolean>
+  /** A queue for one field or record; `close()` it once nothing shows it. */
+  open(context?: UploadQueueOptions<Ref>): UploadQueue<Ref>
+}
+
+/** In `code`'s language, English by default, the same on every machine: "5 MB". */
+declare function fileSizeText(bytes: number, code?: string): string
+
+/** A URL's last segment is its name; an object gives `name` and `url` (or `src`, `path`). */
+declare function uploadedFileOf(ref: unknown): UploadedFile
+
+/** A record keeps the reference the transport resolves with, never the bytes. */
+declare function defineUpload<Ref>(options: UploadOptions<Ref>): Upload<Ref>
+```
+
+<!-- /reference -->
+
+`useUpload(upload, { existing, onSuccess })` gives a component the queue (`upload.open()`) with the `DataLayer`'s error policy, session and language. Unmounting closes it, which cancels what's still being sent. The `resource-upload` block (`ResourceUpload`) draws it, and `ResourceForm` uses it for every field with `upload`.
+
+<!-- reference /react use-upload -->
+
+```ts
+type UseUploadOptions<Ref> = {
+  /** How many files the field already holds, toward `maxFiles`. */
+  existing?: number
+  /** Runs once a file is stored, with its reference. */
+  onSuccess?: (item: UploadItem<Ref>) => void
+  /** Given to the transport with each file chosen from now on: the id of the record the file belongs to. */
+  target?: unknown
+}
+
+type UploadState<Ref> = UploadSnapshot<Ref> &
+  Omit<UploadQueue<Ref>, "getSnapshot" | "subscribe" | "configure" | "close">
+
+/**
+ * Failures go through the `DataLayer`'s `errors` policy; unmounting cancels what's still being sent. With the upload's
+ * `resource`, each reference (the record the server answered with) is written into that resource's cache.
+ */
+declare function useUpload<Ref>(upload: Upload<Ref>, options?: UseUploadOptions<Ref>): UploadState<Ref>
+```
+
+<!-- /reference -->
+
+## 14. Settings, idle timeout and dialogs
+
+### 14.1 `defineSettings`
+
+Typed preferences: a schema, its defaults and a store. Writes show at once, the schema checks every value, and changes show in the app's other tabs.
+
+```ts
+import { cookiePreferences, defineSettings, SettingsScope } from "@eskais/app-sdk"
+import { z } from "zod"
+
+export const Density = { comfortable: "default", compact: "compact" } as const
+
+export const preferences = defineSettings({
+  id: "preferences",
+  schema: z.object({
+    density: z.enum(Density),
+    pageSize: z.number().int().min(10).max(100),
+    notificationEmail: z.email().or(z.literal("")),
+  }),
+  defaults: { density: Density.comfortable, pageSize: 25, notificationEmail: "" },
+  storage: cookiePreferences({ prefix: "backoffice" }),
+})
+
+export const invoicing = defineSettings({
+  key: "invoicing",
+  schema: z.object({ dueDays: z.number().int().min(0) }),
+  defaults: { dueDays: 30 },
+  scope: SettingsScope.app,
+})
+```
+
+- Values are stored under `settings.<key>` in `storage`: `localPreferences()` by default, or any `PreferencesStore` (see [Views and preferences](#10-views-and-preferences)). With `cookiePreferences()` a Next.js server reads the chosen values; with `servicePreferences(service)` they live on your server.
+- A stored value is read through the schema: a field that fails takes its default, so a renamed option never breaks the screen. `loaded` stays false, with the defaults (or the server's values), until `load` or `attach` has read the store.
+- `set(patch)` shows the values before the store answers. If the store fails, the change rolls back and the snapshot keeps the `error`. It resolves to `true`, or to a refusal with the reason for a value the schema rejects or a session that may not.
+- `apply(input)` is `set` for values from outside TypeScript (a form, an agent), and `checkApply(input)` answers synchronously, without writing. `reset()` writes the defaults.
+- `SettingsScope.user` (the default) is the person's own; `SettingsScope.app` writes ask the session's `can(SettingsAction.update, { resource: "settings", row: key })` first.
+- The texts come from the catalog's `settings.<key>` (`title`, `fields`, `descriptions`, `values`), or `label`. `settingsTitle(settings, locale)` words the title, and `settingsItem(settings, { to: "/settings" })` makes its nav item.
+
+Settings kept as one backend record with a version take `version: "version"`, the record's version field. A write sends the version it read (`{ ...values, version }`) and takes the one the store answers, so `PreferencesStore.set` and `remotePreferences`' `set` may resolve with the saved record. A newer version on the server (a 409 with `current`, or a 412) fails the write as a `conflict` in the snapshot (`{ mine, current }`, with the newer `version` when the answer carried it): `reload()` reads the settings and their version again and drops it, and `saveAnyway()` sends `mine` again over the newer version. `NavSettings` shows `ConflictAlert` for it ("These settings were changed by someone else.").
+
+```ts
+export const storeSettings = defineSettings({
+  id: "store",
+  schema: z.object({ opening: clock, closing: clock }),
+  defaults: { opening: "09:00", closing: "18:00" },
+  scope: SettingsScope.app,
+  version: "version",
+  storage: remotePreferences({
+    get: () => backend.get("/api/settings"),
+    set: (_key, value) => backend.put("/api/settings", value),
+  }),
+})
+```
+
+In React, `useSettings(settings)` gives the snapshot with `allowed`, `set`, `reset`, `reload` and `saveAnyway`, and attaches while mounted:
+
+```tsx
+import { useSettings } from "@eskais/app-sdk/react"
+
+function DensityToggle() {
+  const { values, set, allowed } = useSettings(preferences)
+  return (
+    <Switch
+      checked={values.density === Density.compact}
+      disabled={allowed !== true}
+      onCheckedChange={(compact) => void set({ density: compact ? Density.compact : Density.comfortable })}
+    />
+  )
+}
+```
+
+With `cookiePreferences`, a Next.js layout reads the values with `readSettings` and hands them to `SettingsHydration`, so the first render, on the server and in the browser, already shows the chosen ones:
+
+```tsx
+import { readSettings } from "@eskais/app-sdk/next/server"
+import { SettingsHydration } from "@eskais/app-sdk/react"
+
+export default async function AdminLayout({ children }: { children: ReactNode }) {
+  const settings = await readSettings(preferences)
+  return <SettingsHydration values={settings}>{children}</SettingsHydration>
+}
+```
+
+A store other than cookies reads as the defaults on the server. The `nav-settings` block draws the screen from the schema with `ResourceForm`'s fields (`<NavSettings settings={preferences} fields={["density", "pageSize"]} layout="grid" />`); settings the session may not change show read-only, with the reason. Agents read the values and call `set`, which fails with the schema's or the permission's reason.
+
+<!-- reference . settings -->
+
+```ts
+type SettingsTitled = {
+  readonly id: string
+  readonly options: {
+    readonly label?: Text | undefined
+  }
+}
+
+/** The settings' `label`, else the catalog's `settings.<id>.title`, else `settingsScreen.title`. */
+declare function settingsTitle(settings: SettingsTitled, locale: Locale | undefined): string
+
+/** Its label is `settingsTitle` in the `DataLayer`'s language. */
+declare function settingsItem(
+  settings: SettingsTitled,
+  item: Partial<NavItem> & {
+    to: string
+  },
+): NavItem
+
+declare const SettingsScope: {
+  readonly user: "user"
+  readonly app: "app"
+}
+type SettingsScope = (typeof SettingsScope)[keyof typeof SettingsScope]
+
+/** Asked of the session's `can` with `{ resource: "settings", row: id }`. */
+declare const SettingsAction: {
+  readonly update: "settings.update"
+}
+type SettingsAction = (typeof SettingsAction)[keyof typeof SettingsAction]
+
+type SettingsOptions<Values> = {
+  /** Stored under `settings.<id>`; worded by the catalog's `settings.<id>.fields`. */
+  id: string
+  /** Checks every write, and a stored value as it's read: a field that fails takes its default. */
+  schema: StandardSchema<unknown, Values>
+  defaults: Values
+  /** Default `localPreferences()`. `cookiePreferences()` lets a Next.js server render the chosen value. */
+  storage?: PreferencesStore
+  /** Default `SettingsScope.user`. An `app` scope's writes ask the session's `can(SettingsAction.update)`. */
+  scope?: SettingsScope
+  /** A change shows in the app's other tabs. Default true. */
+  crossTab?: boolean
+  /** Default the catalog's `settings.<id>.title`. */
+  label?: Text
+  channel?: TabChannel
+  /**
+   * The stored record's version field, for settings kept as one backend record: a write sends the version it read and
+   * takes the one the store answers; a newer one on the server fails it as a `conflict`, which `reload` or
+   * `saveAnyway` settles.
+   */
+  version?: string
+}
+
+/** A versioned write that found newer settings on the server. */
+type SettingsConflict<Values> = {
+  /** The values the write sent, which `saveAnyway` sends again. */
+  mine: Values
+  /** The server's settings, when the failure carried them. */
+  current: Values | undefined
+}
+
+type SettingsSnapshot<Values> = {
+  readonly values: Values
+  /** Until then `values` are the defaults, or the server's. */
+  readonly loaded: boolean
+  readonly isPending: boolean
+  /** The last write's failure; its change was rolled back. */
+  readonly error: AppError | undefined
+  /** With `version`, the one the next write sends. */
+  readonly version: Version | undefined
+  /** With `version`, a write over newer settings until `reload` or `saveAnyway`. */
+  readonly conflict: SettingsConflict<Values> | undefined
+}
+
+type SettingsWriteOptions = {
+  session?: Session | undefined
+  notAllowed?: string
+}
+
+type Settings<Values> = {
+  readonly id: string
+  readonly options: SettingsOptions<Values>
+  readonly scope: SettingsScope
+  readonly storage: PreferencesStore
+  getSnapshot(): SettingsSnapshot<Values>
+  subscribe(listener: () => void): () => void
+  /** A field the schema rejects keeps its default. */
+  read(raw: unknown): Values
+  /** The defaults unless `storage` is `cookiePreferences`. */
+  fromCookies(cookies: CookieReader): Values
+  load(): Promise<Values>
+  check(options?: SettingsWriteOptions): Allowed
+  /**
+   * Shows the values before the store answers; a failed write puts them back and keeps the error in the snapshot.
+   * Refused, with the reason, for a value the schema rejects or a session that may not.
+   */
+  set(patch: Partial<Values>, options?: SettingsWriteOptions): Promise<Allowed>
+  /** `set` for values from outside TypeScript, which the schema checks. */
+  apply(input: unknown, options?: SettingsWriteOptions): Promise<Allowed>
+  /** Whether `apply(input)` would be accepted, synchronously and without writing. */
+  checkApply(input: unknown, options?: SettingsWriteOptions): Allowed
+  reset(options?: SettingsWriteOptions): Promise<Allowed>
+  /** Reads the server's settings and version again, dropping the conflict and the edit it held. */
+  reload(): Promise<Values>
+  /** Sends the conflict's values again over the newer version; refused without a conflict. */
+  saveAnyway(options?: SettingsWriteOptions): Promise<Allowed>
+  /** Browser only. Returns the cleanup. Attached twice, it reads the store and opens the tab channel once. */
+  attach(): () => void
+}
+
+declare function defineSettings<Values extends object>(options: SettingsOptions<Values>): Settings<Values>
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-settings -->
+
+```ts
+/** The values a server read (`settings.fromCookies(await cookies())`), by settings key, for the first render. */
+declare const SettingsValuesContext: import("react").Context<Readonly<Record<string, unknown>>>
+
+type SettingsState<Values> = SettingsSnapshot<Values> & {
+  /** Whether the session may change them; refused with the catalog's `notAllowed` otherwise. */
+  allowed: Allowed
+  set(patch: Partial<Values>): Promise<Allowed>
+  reset(): Promise<Allowed>
+  /** With `version`: reads the server's settings again and drops the conflict. */
+  reload(): Promise<Values>
+  /** With `version`: sends the conflict's values again over the newer version. */
+  saveAnyway(): Promise<Allowed>
+}
+
+/**
+ * Writes show at once and roll back if the store fails; changes in other tabs show too. Under `SettingsHydration` the
+ * server's values render first.
+ */
+declare function useSettings<Values>(settings: Settings<Values>): SettingsState<Values>
+```
+
+<!-- /reference -->
+
+<!-- reference /react settings-hydration -->
+
+```ts
+type SettingsHydrationProps = {
+  /** The values a server component read, by settings key: `{ [appearance.key]: appearance.fromCookies(jar) }`. */
+  values: Readonly<Record<string, unknown>>
+  children: ReactNode
+}
+
+/** Hands the server's settings to `useSettings` below it, so the first render in the browser matches the server's. */
+declare function SettingsHydration({ values, children }: SettingsHydrationProps): import("react").JSX.Element
+```
+
+<!-- /reference -->
+
+<!-- reference . appearance -->
+
+```ts
+/** `system` follows the browser's `prefers-color-scheme`. */
+declare const AppearanceColorScheme: {
+  readonly system: "system"
+  readonly light: "light"
+  readonly dark: "dark"
+}
+type AppearanceColorScheme = (typeof AppearanceColorScheme)[keyof typeof AppearanceColorScheme]
+
+/** Eskais UI's themes, the `data-theme` on `<html>`; `default` leaves it off. */
+declare const AppearanceTheme: {
+  readonly default: "default"
+  readonly compact: "compact"
+  readonly glass: "glass"
+  readonly liquid: "liquid"
+}
+type AppearanceTheme = (typeof AppearanceTheme)[keyof typeof AppearanceTheme]
+
+/** Eskais UI's palettes, the `data-palette` on `<html>`; `default` leaves it off and keeps your own seeds. */
+declare const AppearancePalette: {
+  readonly default: "default"
+  readonly neutral: "neutral"
+  readonly blue: "blue"
+  readonly violet: "violet"
+  readonly green: "green"
+  readonly orange: "orange"
+}
+type AppearancePalette = (typeof AppearancePalette)[keyof typeof AppearancePalette]
+
+/** The `data-density` on `<html>`; `default` leaves it off. */
+declare const AppearanceDensity: {
+  readonly default: "default"
+  readonly compact: "compact"
+}
+type AppearanceDensity = (typeof AppearanceDensity)[keyof typeof AppearanceDensity]
+
+/** The `data-radius` on `<html>`; `default` leaves it off, so the corners derive from the theme's `--radius`. */
+declare const AppearanceRadius: {
+  readonly default: "default"
+  readonly none: "none"
+  readonly sm: "sm"
+  readonly md: "md"
+  readonly lg: "lg"
+  readonly full: "full"
+}
+type AppearanceRadius = (typeof AppearanceRadius)[keyof typeof AppearanceRadius]
+
+/** A person's field that follows the organisation's look, or the defaults without one. */
+declare const AppearanceChoice: {
+  readonly inherit: "inherit"
+}
+type AppearanceChoice = (typeof AppearanceChoice)[keyof typeof AppearanceChoice]
+
+declare const AppearanceField: {
+  readonly colorScheme: "colorScheme"
+  readonly theme: "theme"
+  readonly palette: "palette"
+  readonly density: "density"
+  readonly radius: "radius"
+}
+type AppearanceField = (typeof AppearanceField)[keyof typeof AppearanceField]
+
+type AppearanceValues<Theme extends string = AppearanceTheme, Palette extends string = AppearancePalette> = {
+  colorScheme: AppearanceColorScheme
+  theme: Theme
+  palette: Palette
+  density: AppearanceDensity
+  radius: AppearanceRadius
+}
+
+/** A person's appearance: each field a value, or `AppearanceChoice.inherit` to follow the organisation's. */
+type AppearanceChoices<Theme extends string = AppearanceTheme, Palette extends string = AppearancePalette> = {
+  [Field in keyof AppearanceValues<Theme, Palette>]: AppearanceValues<Theme, Palette>[Field] | AppearanceChoice
+}
+
+type AppearanceOrganizationOptions = {
+  /** Where the organisation's look is kept: the backend's, through `remotePreferences` or `servicePreferences`. */
+  storage: PreferencesStore
+  /** Default `<id>-organization`. */
+  id?: string
+  /** The stored record's version field, as `defineSettings`'s `version`. */
+  version?: string
+  label?: Text
+}
+
+type AppearanceOptions<Theme extends string = AppearanceTheme, Palette extends string = AppearancePalette> = {
+  /** Default `appearance`: stored under `settings.<id>`. */
+  id?: string
+  /** What a field shows until someone chooses: `system`, the first theme and palette, the default density and radius. */
+  defaults?: Partial<AppearanceValues<NoInfer<Theme>, NoInfer<Palette>>>
+  /** The `data-theme` values the app ships. Default every Eskais UI theme. */
+  themes?: readonly Theme[]
+  /** The `data-palette` values the app ships. Default every Eskais UI palette. */
+  palettes?: readonly Palette[]
+  /** Where the person's choice is kept. Default `localPreferences()`; `cookiePreferences()` lets a server render it. */
+  storage?: PreferencesStore
+  /**
+   * Without `organization`: `SettingsScope.app` makes the one look the organisation's, which only a session that may
+   * `SettingsAction.update` changes. Default `SettingsScope.user`.
+   */
+  scope?: SettingsScope
+  /** An organisation's look under the person's: it sets the defaults, and each field a person leaves to it follows it. */
+  organization?: AppearanceOrganizationOptions
+  /** The person's stored record's version field, as `defineSettings`'s `version`. */
+  version?: string
+  label?: Text
+  /** A change shows in the app's other tabs. Default true. */
+  crossTab?: boolean
+  channel?: TabChannel
+}
+
+/**
+ * What `attach` keeps in step with the look: the registry's `createAppearance(…)`, or anything with a `set` per
+ * field.
+ */
+type AppearanceTarget = {
+  readonly [Field in AppearanceField]: {
+    set(value: string): unknown
+  }
+}
+
+/** The attributes `<html>` carries for a look, as React props: spread them on the server-rendered `<html>`. */
+type AppearanceAttributes = {
+  className?: string
+  "data-color-scheme": AppearanceColorScheme
+  "data-theme"?: string
+  "data-palette"?: string
+  "data-density"?: string
+  "data-radius"?: string
+}
+
+type AppearanceLevels = {
+  /** The person's choice, as stored or read from cookies. */
+  user?: unknown
+  /** The organisation's look, as stored or read from cookies. */
+  organization?: unknown
+}
+
+type AppearanceChoiceLists<Theme extends string = AppearanceTheme, Palette extends string = AppearancePalette> = {
+  readonly [Field in keyof AppearanceValues<Theme, Palette>]: readonly AppearanceValues<Theme, Palette>[Field][]
+}
+
+type AppearanceSettings<Theme extends string = AppearanceTheme, Palette extends string = AppearancePalette> = {
+  readonly id: string
+  readonly options: AppearanceOptions<Theme, Palette>
+  /** The person's choice; undefined when the look is the organisation's alone (`scope: SettingsScope.app`). */
+  readonly user: Settings<AppearanceChoices<Theme, Palette>> | undefined
+  /** The organisation's look, app-scoped: changing it asks the session's `can(SettingsAction.update)`. */
+  readonly organization: Settings<AppearanceValues<Theme, Palette>> | undefined
+  readonly defaults: AppearanceValues<Theme, Palette>
+  /** Every value each field takes. */
+  readonly choices: AppearanceChoiceLists<Theme, Palette>
+  /** The look in effect: the person's choice over the organisation's over the defaults, previews included. */
+  getSnapshot(this: void): AppearanceValues<Theme, Palette>
+  subscribe(this: void, listener: () => void): () => void
+  /** The look the given levels make; a field missing or not one of its choices falls through to the next level. */
+  resolve(levels?: AppearanceLevels): AppearanceValues<Theme, Palette>
+  /** The look in effect from the request's cookies: the defaults for a level stored elsewhere. */
+  fromCookies(cookies: CookieReader): AppearanceValues<Theme, Palette>
+  /** What `<html>` carries for `values`, the look in effect by default. */
+  attributes(values?: AppearanceValues<Theme, Palette>): AppearanceAttributes
+  /**
+   * Shows unsaved values of one level (`SettingsScope.user` or `SettingsScope.app`) in the look until they're saved
+   * or `undefined` drops them.
+   */
+  preview(scope: SettingsScope, values: Readonly<Partial<Record<AppearanceField, string>>> | undefined): void
+  /** Reads the stores and follows other tabs; with a `target`, keeps it set to the look in effect. Browser only. */
+  attach(options?: { target?: AppearanceTarget }): () => void
+}
+
+/**
+ * An app's look as App SDK settings: the colour scheme, theme, palette, density and radius, checked against the lists
+ * the app ships and kept in its storage. With `organization`, the organisation's look sets the defaults and needs
+ * `SettingsAction.update` to change, and each field a person leaves `AppearanceChoice.inherit` follows it.
+ * `attach({ target: createAppearance(…) })` puts the look on `<html>`; `attributes` renders it from the server.
+ */
+declare function defineAppearance<
+  const Theme extends string = AppearanceTheme,
+  const Palette extends string = AppearancePalette,
+>(options?: AppearanceOptions<Theme, Palette>): AppearanceSettings<Theme, Palette>
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-appearance -->
+
+```ts
+/**
+ * The look in effect, previews included, without a `DataLayer`. Under `SettingsHydration` the server's values render
+ * first, so the first render in the browser matches the server's `<html>`.
+ */
+declare function useAppearance<Theme extends string, Palette extends string>(
+  appearance: AppearanceSettings<Theme, Palette>,
+): AppearanceValues<Theme, Palette>
+```
+
+<!-- /reference -->
+
+### 14.2 `useIdleTimeout`
+
+`useIdleTimeout(options)` runs a `createIdleTimeout` (see [Ending the session and the idle timeout](#52-ending-the-session-and-the-idle-timeout)) while the component is mounted, or uses a `createIdleTimeout` of yours as given. It returns the snapshot (`status`, `deadline`, `holds`) with `secondsLeft`, `stay`, `end` and `hold`.
+
+```tsx
+import { IdleStatus } from "@eskais/app-sdk"
+import { useIdleHold, useIdleTimeout } from "@eskais/app-sdk/react"
+
+function IdleBanner() {
+  const idle = useIdleTimeout({ after: 15 * 60_000, warnFor: 60_000, onIdle: () => authClient.signOut() })
+  if (idle.status !== IdleStatus.warning) return null
+  return <Button onClick={() => idle.stay()}>Stay signed in ({idle.secondsLeft})</Button>
+}
+
+function InvoiceUpload({ uploading }: { uploading: boolean }) {
+  useIdleHold("invoice-upload", uploading)
+  return null
+}
+```
+
+- `secondsLeft` is 0 outside the warning. While the warning shows it counts down in whole seconds on the shared clock (`subscribeNow`, the one `useNow` uses), so it never starts a timer of its own; the rest of the time one timer waits for the next phase.
+- The server render and hydration see `IdleStatus.active`.
+- The `nav-idle-timeout` block draws the warning: `<NavIdleTimeout after={15 * 60_000} warnFor={60_000} onIdle={signOut} />`, or `timeout={createIdleTimeout(…)}`. It shows the countdown ("You'll be signed out in 0:42"), "Stay signed in" and "Sign out" in the catalog's `session.*` words, and Sign out carries `data-agent-confirm`.
+
+<!-- reference /react use-idle-timeout -->
+
+```ts
+type IdleTimeoutState = IdleSnapshot & {
+  /** Whole seconds left of the warning; 0 outside it. */
+  secondsLeft: number
+  stay(): Allowed
+  end(reason?: SessionEndReason): Promise<void>
+  hold(name: string): () => void
+  timeout: IdleTimeout
+}
+
+/**
+ * Ticks once a second, on the shared clock, only while the warning shows. Takes the options, or a `createIdleTimeout`
+ * result, which it uses as given.
+ */
+declare function useIdleTimeout(given: IdleTimeoutOptions | IdleTimeout): IdleTimeoutState
+
+type UseIdleHoldOptions = {
+  /** Default true. */
+  enabled?: boolean
+  /** Default the app's shared holds. */
+  holds?: SessionHolds
+}
+
+/** Holds the session under `name` while enabled and mounted; every idle timeout waits for it. */
+declare function useIdleHold(name: string, { enabled, holds }?: UseIdleHoldOptions): void
+```
+
+<!-- /reference -->
+
+### 14.3 Dialogs
+
+`useDialogs()` gives promise-based `confirm`, `alert` and `prompt` in the `DataLayer`'s language, for code that needs an answer before it goes on:
+
+```tsx
+import { msg } from "@eskais/app-sdk"
+import { useDialogs } from "@eskais/app-sdk/react"
+
+function VoidInvoiceButton({ invoice }: { invoice: Invoice }) {
+  const dialogs = useDialogs()
+  const voidInvoice = async () => {
+    const confirmed = await dialogs.confirm({
+      title: msg("invoices.voidTitle"),
+      description: msg("invoices.voidDescription", { number: invoice.number }),
+      tone: "destructive",
+    })
+    if (!confirmed) return
+    const reason = await dialogs.prompt({ title: msg("invoices.voidReason"), required: true })
+    if (reason !== null) await api.voidInvoice(invoice.id, reason)
+  }
+  return <Button onClick={() => void voidInvoice()}>Void</Button>
+}
+```
+
+- `confirm` resolves `true`, or `false` on Cancel and Escape; `prompt` resolves the text, or `null` when dismissed; `alert` resolves once dismissed.
+- One dialog shows at a time; a request made while one is open waits its turn, in order. A dialog answered twice keeps its first answer, and `clear()` dismisses every one.
+- Each text may be a `msg()`, worded in the `DataLayer`'s locale. The confirm button defaults to the catalog's `confirm` (`ok` for an alert).
+- A `destructive` confirm is red and its button carries `data-agent-confirm`, so an agent shows a person `agentConfirm` (its description, or its title, by default) before pressing it.
+- The `nav-dialogs` block's `NavDialogs` draws them with alert dialog parts, and `NavShell` renders it. A host of your own uses `useDialogHost()`: only the first host attached under the `DataLayer` draws. `createDialogQueue()` is the queue without React.
+
+<!-- reference . dialogs -->
+
+```ts
+declare const DialogKind: {
+  readonly confirm: "confirm"
+  readonly alert: "alert"
+  readonly prompt: "prompt"
+}
+type DialogKind = (typeof DialogKind)[keyof typeof DialogKind]
+
+/** Each text may be a message (`msg("orders.approveTitle")`), worded in the `DataLayer`'s locale. */
+type DialogTexts = {
+  title: Text
+  description?: Text
+  /** Default the catalog's `confirm`, or `ok` for an alert. */
+  confirmLabel?: Text
+}
+
+type ConfirmRequest = DialogTexts & {
+  /** `destructive`: red, and the confirm button carries `data-agent-confirm`, so an agent asks a person first. */
+  tone?: ToneName
+  /** The sentence an agent shows before confirming a destructive one: its description, or its title, by default. */
+  agentConfirm?: Text
+  cancelLabel?: Text
+}
+
+type AlertRequest = DialogTexts
+
+type PromptRequest = DialogTexts & {
+  /** Default the title. */
+  label?: Text
+  defaultValue?: string
+  placeholder?: Text
+  /** Confirming needs some text. Default false. */
+  required?: boolean
+  cancelLabel?: Text
+}
+
+type DialogEntry =
+  | {
+      id: number
+      kind: typeof DialogKind.confirm
+      request: ConfirmRequest
+    }
+  | {
+      id: number
+      kind: typeof DialogKind.alert
+      request: AlertRequest
+    }
+  | {
+      id: number
+      kind: typeof DialogKind.prompt
+      request: PromptRequest
+    }
+
+/** What a dialog resolves with: `confirm` true or false, `prompt` the text or `null`, `alert` nothing. */
+type DialogAnswer = boolean | string | null | undefined
+
+type DialogsSnapshot = {
+  /** One at a time; the others wait in order. */
+  current: DialogEntry | undefined
+  waiting: number
+  /** The first host attached. */
+  host: object | undefined
+}
+
+type Dialogs = {
+  confirm(request: ConfirmRequest): Promise<boolean>
+  alert(request: AlertRequest): Promise<void>
+  prompt(request: PromptRequest): Promise<string | null>
+}
+
+type DialogQueue = Dialogs & {
+  getSnapshot(): DialogsSnapshot
+  subscribe(listener: () => void): () => void
+  /** A dialog answered twice keeps its first answer. */
+  settle(id: number, answer: DialogAnswer): void
+  /** Only the first host attached draws. Returns detach. */
+  attach(host: object): () => void
+  /** Answers every dialog as dismissed: `false`, `null` or nothing. */
+  clear(): void
+}
+
+/** A request made while one is open waits for it. */
+declare function createDialogQueue(): DialogQueue
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-dialogs -->
+
+```ts
+/**
+ * `confirm` resolves false on Cancel and Escape, `prompt` resolves `null` when dismissed, and `alert` once dismissed.
+ * One shows at a time; the rest wait in order.
+ */
+declare function useDialogs(): Dialogs
+
+type DialogHost = {
+  /** The dialog to draw, when this host is the one that draws (the first attached under the `DataLayer`). */
+  current: DialogEntry | undefined
+  settle: (id: number, answer: DialogAnswer) => void
+}
+
+/** Attaches while mounted; only the first host attached under the `DataLayer` draws. */
+declare function useDialogHost(): DialogHost
+```
+
+<!-- /reference -->
+
+### 14.4 Notifications
+
+`defineNotifications` is an in-app inbox: a read-only resource of notifications, the acts that change them, their wording from the catalog, where each leads and which kinds show a toast. It works over any backend that keeps the contract below.
+
+```ts
+import { defineNotificationPreferences, defineNotifications, restNotifications } from "@eskais/app-sdk"
+
+export const NotificationKind = { invoicePaid: "invoicePaid", mention: "mention", digest: "digest" } as const
+
+const kinds = {
+  [NotificationKind.invoicePaid]: { tone: "success", actions: [sendReceipt] },
+  [NotificationKind.mention]: { link: (n) => `/threads/${String(n.values?.thread)}` },
+  [NotificationKind.digest]: { toast: false },
+}
+
+export const notificationPreferences = defineNotificationPreferences({
+  id: "notifications",
+  kinds,
+  channels: ["email"],
+  storage: cookiePreferences({ prefix: "backoffice" }),
+})
+
+export const notifications = defineNotifications({
+  id: "inbox",
+  kinds,
+  backend: restNotifications("/api/notifications"),
+  nav,
+  preferences: notificationPreferences,
+})
+```
+
+- A notification is `{ id, kind, at, seenAt?, readAt?, archivedAt?, snoozedUntil?, values?, title?, body?, link?, actor?, actions? }`, times as ISO text. A kind's `icon` is an element (`<ReceiptIcon />`) and its `tone` one of the `Tone`s. `link` is `{ resource, id, tab? }` (a record the nav knows) or `{ to }`; a kind's `link(n)` wins over it.
+- Its wording is the catalog's `notifications.<id>.kinds.<kind>.{label,title,body}` with the notification's `values` and `{actor}`; without one, the server's `title` and `body`, then the kind's id. `notifications.in(locale)` words another language.
+- Seen and read are apart: the bell's badge counts the unseen, opening the popover marks them seen (`markSeen({ until })`), and each stays unread until it's opened or marked read. `badge({ count })` gives a nav item's `NavCount`, the unread inbox by default.
+- `actions` has `markSeen`, `markRead`, `markUnread`, `markAllRead` (sends `until`, so one arriving meanwhile stays unread), `archive`, `unarchive` and `snooze` (`{ until }`; `snoozeUntil(SnoozePreset.tomorrow)` for the presets). Each is a `defineAction` with an `optimistic` change and `requires: false`.
+- A kind's `actions` are `defineAction`s of the linked resource: the bell runs them on the linked record with their checks, confirms and agent exposure, then marks the notification read (`readOnAction: false` keeps it unread).
+- `pathOf(n)`, `checkOpen(n, { session })` (the nav's `checkPath`, with the reason) and `open(n, { router })`, which marks it read and navigates, or throws `AppActionRefusedError` with the reason.
+- `checkMute(kind)` and `mute(kind)` add a kind to the muted ones, refused without `preferences`. `isMuted(kind)` and `shouldToast(n)` read `preferences`: `defineNotificationPreferences` is a `defineSettings` with `toasts`, `muted` and one list of kinds per channel, so `NavSettings` draws it as a switch and checkbox groups.
+- `attach()` opens the tab channel (`app-sdk-notifications:<id>`): seen, read and archived reach the app's other tabs, and a toast shows once, in the visible tab.
+
+Delivery is polling, through the resource's `RefreshPolicy` (every 60 seconds, polite, and on focus; `refresh` changes it), or pushed through `backend.live`. `restNotifications` opens `<base>/stream` with `eventSourceLive`, and polls while it reconnects.
+
+`eventSourceLive({ url, events })` is a `defineLive` source over server-sent events for any resource: each named event's JSON data read into live events, ready once the stream opens, and a dropped stream subscribed again with `defineLive`'s backoff.
+
+In React, `useNotifications(notifications, { enabled, filter, size, onArrive })` gives the feed, `unseen` and `unread`, the live status and every act, each shown at once and put back if it fails. `onArrive` gets the ones that arrived since the last read, unseen and not muted, once across the app's tabs.
+
+```tsx
+const inbox = useNotifications(notifications, {
+  onArrive: (arrived) => arrived.forEach((n) => toast.add({ title: notifications.title(n) })),
+})
+```
+
+The REST contract (`restNotifications`; `springNotifications` reads the list as Spring Data's `Page<T>` and errors as `ProblemDetail`). The server scopes every call to the signed-in user and leaves out the kinds they muted:
+
+| Request                                                                   | Answer                                                                            |
+| ------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `GET <base>?archived=false&read=false&unseen=true&kind=a&cursor=&size=20` | `{ "items": [Notification], "nextCursor": "…" \| null }`, newest first            |
+| `GET <base>/<id>`                                                         | `Notification`                                                                    |
+| `GET <base>/count`                                                        | `{ "unseen": 3, "unread": 7 }`, over the inbox                                    |
+| `POST <base>/seen` `{ "until": "2026-12-10T09:00:00Z" }`                  | 204                                                                               |
+| `POST <base>/read` `{ "ids": ["n1"] }` or `{ "until": "…" }`              | 204                                                                               |
+| `POST <base>/unread`, `/archive`, `/unarchive` `{ "ids": ["n1"] }`        | 204                                                                               |
+| `POST <base>/snooze` `{ "ids": ["n1"], "until": "…" }`                    | 204                                                                               |
+| `GET <base>/stream`                                                       | `text/event-stream`: `notification` (the new one), `changed` (`{ "ids": [...] }`) |
+
+In Next.js, `notificationsHandler({ store, session })` serves that contract from `app/api/notifications/[[...path]]/route.ts`, and `eventStream(open, { signal })` answers any route with server-sent events, with a heartbeat and the headers that keep proxies from buffering. `backendProxy` passes an upstream event stream through unbuffered.
+
+```ts
+export const { GET, POST } = notificationsHandler({ store: notificationStore, session: getSession })
+```
+
+<!-- reference . notifications -->
+
+```ts
+type MemoryNotificationsOptions<Kind extends string> = {
+  rows?: readonly Notification<Kind>[] | undefined
+  /** Each call waits this long, in ms. Default 0. */
+  latency?: number | undefined
+  /** Default `Date.now`. */
+  now?: (() => number) | undefined
+  /** The acts it has besides `markRead`, to stand in for a backend that lacks some: every one by default. */
+  supports?: readonly NotificationAct[] | undefined
+}
+
+type MemoryNotifications<Kind extends string = string> = NotificationsBackend<Kind> & {
+  /** Adds one, newest first, and pushes it to every live subscriber and stream. */
+  push(notification: Notification<Kind>): void
+  rows(): readonly Notification<Kind>[]
+  /** What `notificationsHandler` streams: each change as a server-sent event. Returns the stop. */
+  stream(send: (event: NotificationStreamEvent) => void, context: CallContext): () => void
+}
+
+/**
+ * A notifications backend in memory, for demos, tests and a prototype before the API exists: filters, cursor pages,
+ * counts, every act (or those `supports` lists), and live pushes of what `push` adds and the acts change.
+ */
+declare function memoryNotifications<Kind extends string = string>(
+  options?: MemoryNotificationsOptions<Kind>,
+): MemoryNotifications<Kind>
+
+/** The acts on notifications, each a `defineAction` whose id is `<notifications id>.<act>`. */
+declare const NotificationAct: {
+  readonly markSeen: "markSeen"
+  readonly markRead: "markRead"
+  readonly markUnread: "markUnread"
+  readonly markAllRead: "markAllRead"
+  readonly archive: "archive"
+  readonly unarchive: "unarchive"
+  readonly snooze: "snooze"
+  readonly remove: "remove"
+  readonly removeAll: "removeAll"
+}
+type NotificationAct = (typeof NotificationAct)[keyof typeof NotificationAct]
+
+type NotificationActions<Kind extends string> = {
+  readonly markSeen: Action<Row<Kind>, NotificationUntil, void>
+  readonly markRead: Action<Row<Kind>, void, void>
+  readonly markUnread: Action<Row<Kind>, void, void>
+  readonly markAllRead: Action<Row<Kind>, NotificationUntil, void>
+  readonly archive: Action<Row<Kind>, void, void>
+  readonly unarchive: Action<Row<Kind>, void, void>
+  readonly snooze: Action<Row<Kind>, NotificationUntil, void>
+  readonly remove: Action<Row<Kind>, void, void>
+  readonly removeAll: Action<Row<Kind>, NotificationRemoveAll, void>
+}
+
+/** Toasts on or off, the kinds muted everywhere, and per channel (`email`, `push`) the kinds it delivers. */
+type NotificationPreferenceValues<Kind extends string = string, Channel extends string = never> = {
+  toasts: boolean
+  muted: Kind[]
+} & {
+  [C in Channel]: Kind[]
+}
+
+type NotificationPreferencesOptions<Kind extends string, Channel extends string = never> = {
+  /** Stored under `settings.<id>`, worded by the catalog's `settings.<id>`, like any `defineSettings`. */
+  id: string
+  /** The kinds, as a list or the `kinds` object of `defineNotifications`. */
+  kinds:
+    | readonly Kind[]
+    | {
+        readonly [K in Kind]: unknown
+      }
+  /** Where else notifications go besides the app; each lists the kinds it delivers, all of them by default. */
+  channels?: readonly Channel[] | undefined
+  /** Default `localPreferences()`; the backend's store when its server honours the mutes. */
+  storage?: PreferencesStore | undefined
+  label?: Text | undefined
+}
+
+type NotificationPreferences<Kind extends string = string, Channel extends string = never> = Settings<
+  NotificationPreferenceValues<Kind, Channel>
+>
+
+/**
+ * A `defineSettings` of a person's notification preferences, so `NavSettings` shows it and `useSettings` reads it:
+ * `toasts`, the `muted` kinds and one list of kinds per channel. `defineNotifications({ preferences })` hides the
+ * toasts of muted kinds; the backend reads the same values to stop sending them.
+ */
+declare function defineNotificationPreferences<Kind extends string, Channel extends string = never>(
+  options: NotificationPreferencesOptions<Kind, Channel>,
+): NotificationPreferences<Kind, Channel>
+
+/** Which notifications a count counts: not yet shown in the bell, or not yet opened or marked read. */
+declare const NotificationCount: {
+  readonly unseen: "unseen"
+  readonly unread: "unread"
+}
+type NotificationCount = (typeof NotificationCount)[keyof typeof NotificationCount]
+
+/** The bell's and the page's tabs: what's in the inbox, and what was archived. */
+declare const NotificationBox: {
+  readonly inbox: "inbox"
+  readonly archived: "archived"
+}
+type NotificationBox = (typeof NotificationBox)[keyof typeof NotificationBox]
+
+/** The names of the server-sent events a notification stream sends. */
+declare const NotificationEvent: {
+  readonly notification: "notification"
+  readonly changed: "changed"
+}
+type NotificationEvent = (typeof NotificationEvent)[keyof typeof NotificationEvent]
+
+/** When a snooze ends: in three hours, tomorrow at 8:00, or next Monday at 8:00, in the browser's time. */
+declare const SnoozePreset: {
+  readonly laterToday: "laterToday"
+  readonly tomorrow: "tomorrow"
+  readonly nextWeek: "nextWeek"
+}
+type SnoozePreset = (typeof SnoozePreset)[keyof typeof SnoozePreset]
+
+/** What a tab tells the app's other tabs: a change, the ones it delivered, or a hidden tab's bid to deliver them. */
+declare const NotificationSyncType: {
+  readonly changed: "changed"
+  readonly arrived: "arrived"
+  readonly claimed: "claimed"
+}
+type NotificationSyncType = (typeof NotificationSyncType)[keyof typeof NotificationSyncType]
+
+/** Where a notification leads: a record of a resource (by its key), or a path. */
+type NotificationLink =
+  | {
+      resource: string
+      id: string | number
+      tab?: string | undefined
+    }
+  | {
+      to: string
+    }
+
+/**
+ * One notification as the server sends it, in JSON: times are ISO 8601 text. `seenAt` is set once the bell showed it,
+ * `readAt` once it was opened or marked read.
+ */
+type Notification<Kind extends string = string> = {
+  id: string
+  kind: Kind
+  at: string
+  seenAt?: string | null | undefined
+  readAt?: string | null | undefined
+  archivedAt?: string | null | undefined
+  /** Out of the inbox until then. */
+  snoozedUntil?: string | null | undefined
+  /** What the catalog's title and body put in: `{ order }`, `{ count }`; `actor` is added from `actor.name`. */
+  values?: Readonly<Record<string, unknown>> | undefined
+  /** Shown when the catalog has no title for its kind. */
+  title?: string | undefined
+  body?: string | undefined
+  link?: NotificationLink | undefined
+  actor?:
+    | {
+        id: string
+        name?: string | undefined
+      }
+    | undefined
+  /** The ids of its kind's actions that still apply: an approval already decided lists none. All of them when absent. */
+  actions?: readonly string[] | undefined
+}
+
+/** `archived` false (the default) is the inbox; snoozed ones stay out of it until their time. */
+type NotificationFilter<Kind extends string = string> = {
+  archived?: boolean | undefined
+  read?: boolean | undefined
+  unseen?: boolean | undefined
+  kind?: readonly Kind[] | undefined
+}
+
+type NotificationCounts = {
+  unseen: number
+  unread: number
+}
+
+/** A kind's own link: a path, or a record of a resource. */
+type NotificationTarget =
+  | string
+  | {
+      resource: AnyResource
+      id: unknown
+      tab?: string | undefined
+    }
+
+type NotificationKind<Kind extends string = string> = {
+  tone?: ToneName | undefined
+  icon?: unknown
+  /** Whether one arriving shows a toast. Default true. */
+  toast?: boolean | undefined
+  /** Over the notification's own `link`. */
+  link?: ((notification: Notification<Kind>) => NotificationTarget | undefined) | undefined
+  /**
+   * `defineAction`s on the linked record (approve, reject) that run from the bell and the page with their own checks,
+   * confirmation and agent tools. The notification's `actions` narrows them by id.
+   */
+  actions?: readonly AnyAction[] | undefined
+}
+
+type NotificationKinds<Kind extends string> = {
+  readonly [K in Kind]: NotificationKind<Kind>
+}
+
+/** The ids a notification act changes, or everything up to `until` (the newest one shown). */
+type NotificationIds = {
+  ids: readonly string[]
+}
+
+type NotificationUntil = {
+  until: string
+}
+
+/** Every one in a box up to `until`: the inbox (snoozed ones stay) by default, the archived ones with `archived`. */
+type NotificationRemoveAll = NotificationUntil & {
+  archived?: boolean | undefined
+}
+
+/**
+ * What a notifications backend does. `restNotifications` and `springNotifications` write one for an HTTP API, and
+ * `memoryNotifications` one in memory. The server scopes every call to the signed-in user and honours their mutes.
+ */
+type NotificationsBackend<Kind extends string = string> = NotificationActs<Kind> & {
+  /** Pushes new notifications and changes from other devices; without it the bell polls. */
+  live?: LiveOptions<Notification<Kind>, string> | undefined
+}
+
+/**
+ * The reads and acts a backend and a server store share. Only `markRead` is required: the bell and the page leave out
+ * what a backend lacks, and its act refuses with why. Without `markSeen` nothing is ever seen, so the badge and
+ * `unseen` count the unread ones.
+ */
+type NotificationActs<Kind extends string = string> = {
+  service: ReadService<Notification<Kind>, string, NotificationFilter<Kind>>
+  /** Both counts in one call; two `service.count` calls by default. */
+  counts?: ((context: CallContext) => Promise<NotificationCounts>) | undefined
+  markRead(input: NotificationIds | NotificationUntil, context: CallContext): Promise<void>
+  markSeen?: ((input: NotificationUntil, context: CallContext) => Promise<void>) | undefined
+  markUnread?: ((input: NotificationIds, context: CallContext) => Promise<void>) | undefined
+  archive?: ((input: NotificationIds, context: CallContext) => Promise<void>) | undefined
+  unarchive?: ((input: NotificationIds, context: CallContext) => Promise<void>) | undefined
+  snooze?: ((input: NotificationIds & NotificationUntil, context: CallContext) => Promise<void>) | undefined
+  /** Deletes them for good. */
+  remove?: ((input: NotificationIds, context: CallContext) => Promise<void>) | undefined
+  removeAll?: ((input: NotificationRemoveAll, context: CallContext) => Promise<void>) | undefined
+}
+
+/** What `checkOpen` asks with: the nav whose `checkPath` decides, over the definition's own. */
+type NotificationCheckContext = CheckContext & {
+  nav?: Nav | undefined
+}
+
+/** What `open` goes with: it checks, marks it read, then navigates with `router`. */
+type NotificationOpenOptions = RunOptions &
+  NotificationCheckContext & {
+    router?: RouterAdapter | undefined
+  }
+
+/** What the definition's own `open` gets in place of the navigation: the router, the nav and where it leads. */
+type NotificationOpenContext = {
+  router: RouterAdapter | undefined
+  nav: Nav | undefined
+  /** `pathOf(notification)`, already checked against the nav. */
+  path: string
+}
+
+/** What one tab tells the others: something changed (read, seen, archived), which ones it delivered, or a bid. */
+type NotificationSync = {
+  type: NotificationSyncType
+  ids?: readonly string[] | undefined
+  /** A hidden tab's bid to deliver `ids`: the lowest delivers. */
+  token?: string | undefined
+}
+
+/** Where a batch arrived: a hidden tab, or a visible one behind another window, calls for a system notification. */
+type NotificationArrival = {
+  hidden: boolean
+  focused: boolean
+}
+
+/** One server-sent event of a notification stream: its `event:` name and its JSON `data`. */
+type NotificationStreamEvent = {
+  event: NotificationEvent
+  data: unknown
+}
+
+/**
+ * What `notificationsHandler` serves on the server: the backend's acts, with the request's session in each context,
+ * and `stream` for `GET <base>/stream`. A route whose act the store lacks answers 404.
+ */
+type NotificationStore<Kind extends string = string> = NotificationActs<Kind> & {
+  /** Sends each change for the context's session; returns the stop. Without it the stream only beats. */
+  stream?: ((send: (event: NotificationStreamEvent) => void, context: CallContext) => () => void) | undefined
+}
+
+/** What it reads and writes of `defineNotificationPreferences`: any `Settings` with `toasts` and `muted`. */
+type NotificationMutes = {
+  getSnapshot(): {
+    readonly values: {
+      readonly toasts: boolean
+      readonly muted: readonly string[]
+    }
+  }
+  apply(input: unknown): Promise<Allowed>
+}
+
+type NotificationsOptions<Kind extends string> = {
+  /** Names the resource, the actions (`<id>.markRead`) and the catalog's `notifications.<id>`. */
+  id: string
+  kinds: NotificationKinds<Kind>
+  backend: NotificationsBackend<Kind>
+  /** The resources a notification's `link: { resource }` names by key; the nav's by default. */
+  resources?: readonly AnyResource[] | (() => readonly AnyResource[]) | undefined
+  /** Whose `checkPath` decides whether a link opens; a function when the two modules import each other. */
+  nav?: Nav | (() => Nav) | undefined
+  /** Polls every 60 s while the page is visible, and when the window gets focus, unless `backend.live` pushes. */
+  refresh?: RefreshPolicy | undefined
+  /** Muted kinds and toasts off show no toast. */
+  preferences?: NotificationMutes | undefined
+  /** A kind's action that ran marks its notification read. Default true. */
+  readOnAction?: boolean | undefined
+  /** Reads, archives and toasts shown reach the app's other tabs. Default true. */
+  crossTab?: boolean | undefined
+  channel?: TabChannel | undefined
+  /** Default the catalog's `notifications.<id>.title`, else `notificationsScreen.title`. */
+  label?: Text | undefined
+  /**
+   * Goes to an opened notification in place of `router.navigate(path)`: to reveal a record with filters first. It runs
+   * after the check and the read; a rejection fails `open` like a failed act.
+   */
+  open?: ((notification: Notification<Kind>, context: NotificationOpenContext) => void | Promise<void>) | undefined
+}
+
+type Notifications<Kind extends string = string> = {
+  readonly id: string
+  readonly options: NotificationsOptions<Kind>
+  /** A read-only resource: tables, feeds, counts and agents read notifications through it. */
+  readonly resource: Resource<Row<Kind>, string, NotificationFilter<Kind>>
+  /** `backend.live` as a `defineLive` of the resource. */
+  readonly live: Live<Row<Kind>, string, NotificationFilter<Kind>> | undefined
+  readonly kinds: readonly Kind[]
+  readonly actions: NotificationActions<Kind>
+  /** Whether the backend has the act: `markRead` and `markAllRead` always. */
+  supports(act: NotificationAct): boolean
+  /** Refuses an act the backend lacks, with why. */
+  checkAct(act: NotificationAct): Allowed
+  /** `undefined` for the definition itself, which speaks the app's language. */
+  readonly locale: Locale | undefined
+  /** A copy worded in `locale`, cached. */
+  in(locale: Locale | undefined): Notifications<Kind>
+  readonly label: string
+  /** The catalog's `notifications.<id>.kinds.<kind>.label`, else the kind. */
+  kindLabel(kind: Kind): string
+  /** The catalog's `….kinds.<kind>.title` with its `values` and `actor`, else the server's `title`, else the kind's label. */
+  title(notification: Row<Kind>): string
+  /** The catalog's `….kinds.<kind>.body`, else the server's `body`. */
+  body(notification: Row<Kind>): string | undefined
+  kindOf(notification: Row<Kind>): NotificationKind<Kind> | undefined
+  tone(notification: Row<Kind>): ToneName | undefined
+  icon(notification: Row<Kind>): unknown
+  /** Its kind's actions that still apply: those its `actions` lists, or all of them. */
+  actionsFor(notification: Row<Kind>): readonly AnyAction[]
+  /** The linked record (the target an action runs on), when the link names a resource this definition knows. */
+  targetOf(notification: Row<Kind>):
+    | {
+        resource: AnyResource
+        id: unknown
+      }
+    | undefined
+  /** Where it leads: the kind's `link`, else its own. */
+  pathOf(notification: Row<Kind>): string | undefined
+  /** Refuses one with no link, and one the nav's `checkPath` (or the record's `get`) refuses for the session. */
+  checkOpen(notification: Row<Kind>, context?: NotificationCheckContext): Allowed
+  /**
+   * Marks it read and goes to its path (through the definition's `open` when it has one); rejects a refusal of
+   * `checkOpen`. Resolves with the path.
+   */
+  open(notification: Row<Kind>, options?: NotificationOpenOptions): Promise<string>
+  isMuted(kind: string): boolean
+  /** Refuses without `preferences`, and a kind it doesn't define. */
+  checkMute(kind: string): Allowed
+  /** Adds the kind to `preferences`' muted ones; true when it already is, and rejects a refusal of `checkMute`. */
+  mute(kind: string): Promise<true>
+  /**
+   * Whether `preferences` sends a kind through a channel of its own (`sound`, `native`): listed there and not muted.
+   * True for every kind without preferences or that channel.
+   */
+  delivers(channel: string, kind: string): boolean
+  /** Not muted, its kind toasts, and toasts are on. */
+  shouldToast(notification: Row<Kind>): boolean
+  isUnread(notification: Row<Kind>): boolean
+  /** Unread and not seen; without the backend's `markSeen`, unread. */
+  isUnseen(notification: Row<Kind>): boolean
+  isArchived(notification: Row<Kind>): boolean
+  /** Snoozed until a time after `now`. */
+  isSnoozed(notification: Row<Kind>, now?: number): boolean
+  /** In the inbox: not archived and not snoozed. */
+  inInbox(notification: Row<Kind>, now?: number): boolean
+  /** `unseen` is `unread` without the backend's `markSeen`. */
+  counts(options?: RunOptions): Promise<NotificationCounts>
+  /** The filter a count asks the service with; `unseen` asks for the unread without the backend's `markSeen`. */
+  countFilter(count: NotificationCount): NotificationFilter<Kind>
+  /** A nav item's badge: the unread count by default, polled as the resource refreshes. */
+  badge(options?: { count?: NotificationCount; tone?: ToneName; refresh?: number }): NavCount
+  /** Listens to the other tabs while attached; each attach returns its detach. */
+  attach(context?: AttachContext): () => void
+  /** What another tab says. Returns the remover. */
+  onSync(listener: (sync: NotificationSync) => void): () => void
+  /** Tells the other tabs, while attached. */
+  announce(sync: NotificationSync): void
+  /** Goes where an opened notification leads: the definition's `open`, else `router.navigate(path)`. */
+  goTo(notification: Row<Kind>, context: NotificationOpenContext): Promise<void>
+}
+
+/**
+ * An in-app notification inbox over any backend: a read-only resource of notifications (so tables, feeds, counts,
+ * live updates and agents work), the acts on them as `defineAction`s with optimistic changes, each kind's wording from
+ * the catalog's `notifications.<id>.kinds.<kind>` and its own actions, and links checked against the nav. Seen and
+ * read differ: the bell's badge counts what it hasn't shown, and each notification stays unread until it's opened.
+ */
+declare function defineNotifications<const Kind extends string>(
+  options: NotificationsOptions<Kind>,
+): Notifications<Kind>
+
+/** Each endpoint's path when it isn't `<base>/<name>`: `{ stream: "/events/notifications" }`. */
+type NotificationPaths = {
+  count?: string
+  seen?: string
+  read?: string
+  unread?: string
+  archive?: string
+  unarchive?: string
+  snooze?: string
+  stream?: string
+  /** `DELETE` with `{ ids }` or `{ until, archived? }`; `<base>` itself by default. */
+  remove?: string
+}
+
+type RestNotificationsOptions = Omit<RestClientOptions, "backend"> & {
+  paths?: NotificationPaths | undefined
+  /** `false` when the backend has no stream: the bell polls. */
+  stream?: boolean | undefined
+  /** Sends cookies with the stream to another origin. */
+  withCredentials?: boolean | undefined
+  /** The `EventSource` the stream opens; the browser's by default. */
+  openStream?: EventSourceLiveOptions<Notification, string>["open"]
+  /** How the stream subscribes again after it drops. */
+  retry?: RetryOptions | undefined
+  /**
+   * The acts the API has besides `markRead`: `markSeen`, `markUnread`, `archive`, `unarchive` and `snooze` by
+   * default. List `remove` and `removeAll` when it answers `DELETE`.
+   */
+  supports?: readonly NotificationAct[] | undefined
+}
+
+/** Whether a value read from JSON has a notification's `id`, `kind` and `at`. */
+declare function isNotification<Kind extends string = string>(value: unknown): value is Notification<Kind>
+
+/**
+ * A REST notifications backend at `base`: `GET <base>` (cursor pages) and `/count`, `POST <base>/seen`, `/read`,
+ * `/unread`, `/archive`, `/unarchive`, `/snooze`, `DELETE <base>` (those `supports` lists) and `GET <base>/stream`.
+ * The API reference has the JSON; the server scopes every call to the signed-in user and leaves out muted kinds.
+ */
+declare function restNotifications<Kind extends string = string>(
+  base: string,
+  options?: RestNotificationsOptions,
+): NotificationsBackend<Kind>
+
+/**
+ * `restNotifications` for Spring: the list is Spring Data's `Page<T>` (`?page=0&size=20&sort=at,desc`), errors are
+ * `ProblemDetail`s, and the other endpoints are the same.
+ */
+declare function springNotifications<Kind extends string = string>(
+  base: string,
+  options?: RestNotificationsOptions,
+): NotificationsBackend<Kind>
+
+/**
+ * When a snooze ends, as ISO text: `laterToday` three hours from `now`, `tomorrow` at 8:00, `nextWeek` next Monday at
+ * 8:00, in the time zone the browser (or the server) runs in.
+ */
+declare function snoozeUntil(preset: SnoozePreset, now?: number): string
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-notifications -->
+
+```ts
+type UseNotificationsOptions<Kind extends string> = {
+  enabled?: boolean | undefined
+  /** The inbox (`{ archived: false }`) by default. */
+  filter?: NotificationFilter<Kind> | undefined
+  /** Default 20. */
+  size?: number | undefined
+  /**
+   * The ones that arrived since the last read, unseen and not muted, once across the app's tabs: a visible tab gets
+   * them and tells the others. The first read arrives nothing. `shouldToast` tells which of them toast.
+   */
+  onArrive?: ((arrived: readonly Notification<Kind>[], context: NotificationArrival) => void) | undefined
+  /**
+   * Hidden tabs get them too, still once across the tabs: for a system notification while the person is elsewhere.
+   * Only what a hidden tab hears reaches it: a live stream pushes, polling waits until the tab shows. Default false.
+   */
+  arriveWhileHidden?: boolean | undefined
+}
+
+/** One id or several. */
+type NotificationIdsInput = string | readonly string[]
+
+type NotificationsState<Kind extends string> = {
+  /** Newest first, each once; one archived or snoozed here leaves the inbox at once. */
+  rows: readonly Notification<Kind>[]
+  hasMore: boolean
+  loadMore(): void
+  isLoading: boolean
+  isFetching: boolean
+  error: ServiceError | undefined
+  /** What the bell's badge counts. `undefined` until read. */
+  unseen: number | undefined
+  unread: number | undefined
+  /** `undefined` without `backend.live`. */
+  liveStatus: LiveStatus | undefined
+  /** What a person reads while the stream reconnects. */
+  liveErrorText: string | undefined
+  /** Marks every shown one seen (`until` the newest); true at once when none is unseen. */
+  markSeen(): Promise<true>
+  /** Each act resolves true when they're already there, and rejects an id it doesn't show with why. */
+  markRead(ids: NotificationIdsInput): Promise<true>
+  markUnread(ids: NotificationIdsInput): Promise<true>
+  /** Up to the newest shown, so one arriving meanwhile stays unread. */
+  markAllRead(): Promise<true>
+  /** Deletes them for good; they leave the list at once. */
+  remove(ids: NotificationIdsInput): Promise<true>
+  /** Deletes every one in this list's box (the inbox or the archived ones) up to the newest shown. */
+  removeAll(): Promise<true>
+  /** Whether the backend has the act; an act it lacks rejects with why. */
+  supports(act: NotificationAct): boolean
+  archive(ids: NotificationIdsInput): Promise<true>
+  unarchive(ids: NotificationIdsInput): Promise<true>
+  /** Until a time (ISO text, a `Date`) or a `SnoozePreset`. */
+  snooze(ids: NotificationIdsInput, until: string | Date | SnoozePreset): Promise<true>
+  checkOpen(notification: Notification<Kind>): Allowed
+  /**
+   * Marks it read and goes to its path with the `DataLayer`'s router, or through the definition's `open`; rejects with
+   * why `checkOpen` refuses, and with the error of a failed `open`.
+   */
+  open(notification: Notification<Kind>): Promise<true>
+  pathOf(notification: Notification<Kind>): string | undefined
+  refetch(): void
+}
+
+/**
+ * A notification inbox: the feed (polled as the resource refreshes, or pushed by `backend.live`), the unseen and
+ * unread counts, and every act with its change shown at once and put back if it fails. Reads, archives and toasts
+ * shown reach the other tabs.
+ */
+declare function useNotifications<Kind extends string>(
+  notifications: Notifications<Kind>,
+  options?: UseNotificationsOptions<Kind>,
+): NotificationsState<Kind>
+```
+
+<!-- /reference -->
+
+## 15. React: DataLayer and data hooks
+
+`@eskais/app-sdk/react` reads and writes resources through TanStack Query. Every hook and block reads the `DataLayer` above it.
+
+### 15.1 `DataLayer`
+
+```tsx
+"use client"
+
+import { defineErrors, localPreferences, type Locale, type RouterAdapter, type Session } from "@eskais/app-sdk"
+import { DataLayer } from "@eskais/app-sdk/react"
+import { useState, type ReactNode } from "react"
+
+const errors = defineErrors()
+
+export function Providers(props: { session: Session; router: RouterAdapter; locale: Locale; children: ReactNode }) {
+  const [preferences] = useState(() => localPreferences("backoffice"))
+  return (
+    <DataLayer
+      session={props.session}
+      router={props.router}
+      locale={props.locale}
+      preferences={preferences}
+      errors={errors}
+    >
+      {props.children}
+    </DataLayer>
+  )
+}
+```
+
+| Prop          | Default                                          | Meaning                                                                                                           |
+| ------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| `client`      | the `QueryClient` already provided, or a new one | pass `server-data`'s so a `ServerDataTable` and the hooks share one cache                                         |
+| `session`     | none                                             | who is signed in, and what they may do ([Sessions and permissions](#5-sessions-and-permissions))                  |
+| `router`      | none                                             | the `RouterAdapter` views, nav, drafts and URL state follow ([Routers and navigation](#6-routers-and-navigation)) |
+| `locale`      | `locales`' current one, or the app's             | a `Locale`, or the code the server resolved ([Languages and formatting](#7-languages-and-formatting))             |
+| `timeZone`    | the `Locale`'s, else `UTC`                       | used when the `Locale` carries none                                                                               |
+| `preferences` | none                                             | the `PreferencesStore` for chosen columns and the blocks' preferences                                             |
+| `errors`      | `defineErrors()`                                 | the error policy every call goes through ([Errors and retries](#4-errors-and-retries))                            |
+
+- When the session's user or tenant changes, it drops every App SDK read before the browser paints and reads again what's on screen, so nothing cached for one user shows to the next.
+- `useDataLayer()` gives the resolved value (`session`, `router`, `labels`, `preferences`, `locale`, `localeCode`, `timeZone`, `errors`, `dialogs`); `useSession()` the session alone.
+- `useLocalized(value)` gives a resource or action in the `DataLayer`'s locale, `useLabels(resource)` the generic texts with `{gender, select, …}` agreeing with the resource, and `useResourceLayer(resource)` both at once, for a block about one resource.
+
+### 15.2 Lists, records and counts
+
+```tsx
+import { useResourceList, useResourceMutations, useView } from "@eskais/app-sdk/react"
+
+import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
+
+function PendingOrders() {
+  const { view } = useView(orders, undefined, { url: false, size: 10 })
+  const list = useResourceList(orders, { view, filter: { status: [OrderStatus.pending] } })
+  const { update } = useResourceMutations(orders)
+  if (list.isLoading) return <Skeleton />
+  return (
+    <>
+      {list.newRows > 0 ? <Button onClick={list.showNewRows}>{list.newRows}</Button> : null}
+      {list.rows.map((row) => (
+        <OrderRow
+          key={row.id}
+          order={row}
+          onPaid={() => update(row.id, { status: OrderStatus.paid }, { optimistic: true })}
+        />
+      ))}
+    </>
+  )
+}
+```
+
+- `useResourceList(resource, { view, filter, enabled, refresh })` reads the page the view asks for (without one, its own state: page 1, 25 rows, the resource's `defaultSort`), with `rows`, `total` (`TotalKind.exact`, `estimate` or `none`), `state`, `setState`, `isLoading`, `isFetching`, `error` and `refetch`. Its reads are keyed by the session's scope, and it follows the [refresh policy](#82-refresh-policy): under `NewRows.hold` it reports `newRows` and `showNewRows()` puts them in, keeping the rows already shown in place.
+- `useResource(resource, id, { paths })` reads one record (`row`, `version`, `isLoading`, `error`, `refetch`). With `paths`, the related records come with it, one request per relation through the cache.
+- `useResourceCount(resource, filter, { search, refresh, refetchIntervalInBackground, enabled, read })` reads a count (`count`, `error`, `isFetching`, `refetch`), for tabs and badges, through the service's `count`, else one row of `list` and its `total`. `search` (or a `q` in `filter`) counts what that search shows. With the service's `count` it shares its cache entry and request with the total of a `ResourceTable` that shows the same filter and search. `refresh` takes the list's policy (`interval`, `onFocus`, `onReconnect`, `staleTime`), and it polls only with an `interval`. Polled with `refresh.interval` it backs a "3 new tickets" notice: a 429 keeps the last count and the next poll waits for its `Retry-After`. A backend's own "new since" endpoint goes in `read: { key, count(filter, context) }`, a count of its own that never becomes the table's total; `NewRows.hold` is for a list that holds back rows it read.
+- `useResourceOptions(resource, { filter, label, value, sort, limit, enabled })` gives every matching row of a small resource as `{ value, label }` options (`options`, `rows`, `truncated`, `isLoading`, `error`, `refetch`), for a native select, a radio group or a filter's choices. It reads all the pages at the service's `maxPageSize`, by page number or cursor, up to `limit` (`listAllLimit`, 1000), and development builds warn when it stops there. Its rows are cached per filter and session for the resource's `staleTime`; `resourceOptionsQuery(resource, read, layer)` is the same query for several resources at once, and `listAll(resource, context, options)` the read without React (its `paths` bring the related records those columns read).
+- The `resource-schedule` block shows one day of a resource on a `DaySchedule`: `ResourceSchedule resource day onDayChange start end column columns` reads the day with `useResourceOptions` and `filter(day)` (by default `{ [start]: { from: day, to: day } }`), and a free slot opens `ResourceForm` with its start and end (an instant on `timeZone`'s clock, or `"09:30"` for a `FieldKind.time` field) and its column (through the field's resource's `parseId`). Its words are `labels.schedule` (`ScheduleLabels`).
+- `useResourceMutations(resource)` gives `create`, `update`, `remove` and `restore`. Each asks `resource.check` first, with the cached record when there is one, and fails with the rule's reason when the session may not. Each goes through the error policy: an expired session signs in again and the write runs once more, and a network error retries only a write the resource declares `idempotency` for. `update(id, patch, { version, base, optimistic })` sends the version and rejects with an `EditConflict` when the server's record is newer ([Edit conflicts](#84-edit-conflicts)); `optimistic: true` merges the patch into every cached copy at once and puts it back on failure, as an action's `optimistic` does. `remove(target, { version })` sends one too. After a write the resource and its dependents refresh, also after a `remove` of several ids that failed part way, and the change counts as this browser's own, so held lists show it.
+- `writeRow(client, resource, row, { scope })` puts a record into every cached copy, and with the session's `scope` caches it in that scope too (`{ own: false }` leaves held lists holding); `invalidateResource(client, resource)` reloads a resource and the resources that show it through a relation; `refreshOptions(policy)` turns a resolved policy into TanStack Query options.
+
+### 15.3 Feeds
+
+`useResourceFeed(resource, { filter, search, sort, size, enabled, refresh })` reads a resource as an endless list for feeds and narrow screens: by cursor when the service reads by cursor, by page number otherwise, each row once. It returns `rows`, `hasMore`, `loadMore()` (nothing while a page loads or when there's none), `isLoading`, `isFetching`, `isLoadingMore`, `error` and `refetch`. `size` defaults to 25 and `sort` to the resource's `defaultSort`; the session's tenant and user are part of its key. Polled with `refresh.interval`, each tick reads the first page alone and puts it in place, however many pages are loaded; a focus, a reconnect or `refetch()` reads them all.
+
+### 15.4 Cache keys and optimistic changes
+
+The keys every read is cached under are exported, so a server can prefetch the same queries (`HydrationBoundary`) and a hook of your own can share them:
+
+- `resourcePageKey(resource, query)` is the key `server-data` gives a page, so a `ServerDataTable` over `resource.source` shares it; `sourcePageKey(source, request)` is the key of any `PageSource` page.
+- `resourceDetailKey`, `resourceCountKey`, `resourceSourceKey` and `resourceFeedKey` key records, counts, filtered sources and feeds. Each takes the session's scope (`sessionScope(useSession())`; the signed-out one when left out), the way the hooks key them; `resourceRecordKey(resource, id)` is the prefix of every scope's copies of one record, to invalidate or update them all.
+- `resourceTableQuery(resource, view, filter, paths, scope)` gives the keys `ResourceTable` reads first, for a server prefetch with the request's session scope.
+- `changeCachedRows(client, resource, ids, change)` changes every cached copy of some rows (pages, feeds, records) after stopping reloads in flight, and resolves with what it changed; `restoreCache(client, snapshot)` puts back the copies that still show the change, leaving other rows, other changes and newer reads as they are, and reloads the resource, so a first load the change stopped runs again. Actions' `optimistic` and `update(…, { optimistic })` are built on them.
+
+<!-- reference /react data-layer -->
+
+```ts
+type DataLayerValue = {
+  session: Session | undefined
+  router: RouterAdapter | undefined
+  labels: DataLabels
+  preferences: PreferencesStore | undefined
+  /** The language's BCP 47 code. */
+  localeCode: string
+  /** The app's language. Given only a code, the package's English words it and the code formats numbers and dates. */
+  locale: Locale
+  /** `timeZone`, else the `Locale`'s; `useFormat` falls back to `UTC`. */
+  timeZone: string | undefined
+  errors: Errors
+  dialogs: DialogQueue
+  /** Actions run through it: a call a rule covers waits for a person's approval. */
+  approvals: ApprovalSource | undefined
+  /** Actions and writes are recorded in it. */
+  audit: Audit | undefined
+  /** The agent that drives the page through its agent tools, and what it may do of what the person may. */
+  agent: DataLayerAgent | undefined
+}
+
+/** An agent driving the page: its name in refusals and the audit log, and its attenuated permissions. */
+type DataLayerAgent = AgentIdentity & {
+  permissions?: AgentPermissions | undefined
+}
+
+type DataLayerProps = {
+  /** Default the client already provided, or a new one. Pass `server-data`'s so both share one cache. */
+  client?: QueryClient
+  session?: Session
+  router?: RouterAdapter
+  /**
+   * The code the server resolved for the request, or a `Locale`. Default `locales`' current one, the enclosing
+   * `LocaleProvider`'s, else the app's.
+   */
+  locale?: Locale | string
+  /** The app's `defineLocales(…)`, when no `LocaleProvider` above holds it: the switcher's languages. */
+  locales?: AppLocales
+  /** Used when the `Locale` carries none. */
+  timeZone?: string
+  preferences?: PreferencesStore
+  /** Default `defineErrors()`. */
+  errors?: Errors
+  /**
+   * The app's `defineApprovals(…)`: actions run through it, and the approval inbox reads it. `restApprovals(…)` when
+   * the backend holds the calls: the inbox reads it, and a held call answers as waiting.
+   */
+  approvals?: ApprovalSource
+  /** The app's `defineAudit(…)`: actions and writes from this layer are recorded in it. */
+  audit?: Audit
+  /**
+   * The agent that drives the page through its agent tools (`ResourceActionAgent`, …): they act as it for the
+   * person, with at most `permissions`. Default an agent named by the catalog's `governance.agent`, unattenuated.
+   */
+  agent?: DataLayerAgent
+  children: ReactNode
+}
+
+declare function DataLayer({
+  client,
+  session: given,
+  router,
+  preferences,
+  locale: ownLocale,
+  locales,
+  timeZone,
+  errors,
+  approvals,
+  audit,
+  agent,
+  children,
+}: DataLayerProps): import("react").JSX.Element
+
+declare function useDataLayer(): DataLayerValue
+
+/** An account whose user type `useSession` takes: `backendSession<User>()`, or any that reads a `User`. */
+type SessionAccount<User> = {
+  read(options?: SessionReadOptions): Promise<User | null>
+}
+
+/**
+ * The `DataLayer`'s session. Its `user` is typed by the account it came from (`useSession(account)`, the
+ * `backendSession<User>()` the app signs in with) or by `useSession<User>()`; `unknown` without either.
+ */
+declare function useSession<User = unknown>(account?: SessionAccount<User>): Session<User> | undefined
+
+/**
+ * Given a resource, `{gender, select, …}` messages agree with it, and a text under `resources.<key>` in the catalog
+ * (`resources.tasks.notFound`) words it for that resource.
+ */
+declare function useLabels(resource?: Localizable<Worded>): DataLabels
+
+declare function useLocalized<Value extends Localizable<Value>>(value: Value): Value
+
+/** The `DataLayer` for a block about one resource: the resource in its locale, and the texts in its gender. */
+declare function useResourceLayer<Value extends Localizable<Value> & Worded>(
+  resource: Value,
+): DataLayerValue & {
+  resource: Value
+}
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-resource -->
+
+```ts
+type TotalInfo =
+  | {
+      kind: typeof TotalKind.exact
+      value: number
+    }
+  | {
+      kind: typeof TotalKind.estimate
+      value: number
+    }
+  | {
+      kind: typeof TotalKind.none
+    }
+
+type ResourceListState<T, F> = {
+  rows: T[]
+  total: TotalInfo
+  state: ViewState<F>
+  setState(patch: Partial<ViewState<F>>): void
+  isLoading: boolean
+  isFetching: boolean
+  error: ServiceError | undefined
+  refetch(): void
+  /**
+   * Rows a background reload found and holds back, under `refresh.newRows: NewRows.hold`, and the rows
+   * `refresh.newRowsCount` counts.
+   */
+  newRows: number
+  /** The rows already shown keep their place. */
+  showNewRows(): void
+}
+
+type UseResourceListOptions<T, F, Id> = {
+  view?: View<T, F, Id>
+  filter?: Partial<F>
+  enabled?: boolean
+  refresh?: RefreshPolicy
+}
+
+/** A rate-limited poll (429) waits as long as the server's `Retry-After`, then polls at `interval` again. */
+declare function refreshOptions(policy: ResolvedRefresh): {
+  staleTime: number
+  refetchOnWindowFocus: boolean
+  refetchOnReconnect: boolean
+  refetchInterval: number | false | ((query: object) => number)
+}
+
+declare function useResourceList<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  options?: UseResourceListOptions<T, F, Id>,
+): ResourceListState<T, F>
+
+type ResourceState<T> = {
+  row: T | undefined
+  version: Version | undefined
+  isLoading: boolean
+  error: ServiceError | undefined
+  refetch(): void
+}
+
+/**
+ * With `paths`, the related records come with it, one request per relation through the cache, and the plain record
+ * stays cached on its own.
+ */
+declare function useResource<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  id: Id | undefined,
+  options?: {
+    paths?: readonly string[]
+  },
+): ResourceState<T>
+
+/** Also refreshes the resources that show its records through a relation. */
+declare function invalidateResource(
+  client: QueryClient,
+  resource: {
+    key?: string
+    queryKey: readonly unknown[]
+  },
+): Promise<undefined>
+
+/**
+ * By default it's this browser's change, so the next reloads show every row; `{ own: false }` leaves held lists
+ * holding. The cached copies are updated; with the session's `scope`, the record is cached in it too.
+ */
+declare function writeRow<T, Id, F>(
+  client: QueryClient,
+  resource: Resource<T, Id, F>,
+  row: T,
+  {
+    own,
+    scope,
+    from,
+  }?: {
+    own?: boolean
+    /** Also caches the row as this scope's copy of its record. */
+    scope?: SessionScope | undefined
+    /** The scope the row was read in (`scope` by default): dropped once the `DataLayer` reads in another. */
+    from?: SessionScope | undefined
+  },
+): void
+
+type UpdateOptions<T> = WriteOptions & {
+  /** A newer version on the server is an `EditConflict`. */
+  version?: Version | undefined
+  /** The conflict's `base`; default the cached record. */
+  base?: T | undefined
+  /** Shows the change in every cached copy at once and puts it back on failure: `true` merges the patch. */
+  optimistic?: boolean | ((row: T) => T)
+}
+
+/**
+ * An expired session signs in again and the write runs once more; a network error retries only for a write the
+ * resource declares `idempotency` for. A versioned write that finds a newer record rejects with an `EditConflict`.
+ */
+type ResourceMutations<T, Id, F, Create = Partial<T>, Update = Partial<T>> = {
+  /** `Create` is the resource's create body (its service's): an order with its lines. */
+  create(input: Create, options?: WriteOptions): Promise<T>
+  update(id: Id, patch: Update, options?: UpdateOptions<T>): Promise<T>
+  remove(
+    target: Target<Id, F>,
+    options?: WriteOptions & {
+      version?: Version | undefined
+    },
+  ): Promise<void>
+  restore(target: Target<Id, F>, options?: WriteOptions): Promise<void>
+}
+
+declare function useResourceMutations<T, Id, F, Create = Partial<T>, Update = Partial<T>>(
+  resource: Resource<T, Id, F> & ResourceInputs<Create, Update>,
+): ResourceMutations<T, Id, F, Create, Update>
+
+type WriteOptions = {
+  signal?: AbortSignal | undefined
+  idempotencyKey?: string | undefined
+  /** Instead of the `DataLayer`'s: an agent's, from `useAgentSession`, which the audit log then names. */
+  session?: Session | undefined
+}
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-resource-count -->
+
+```ts
+type UseResourceCountOptions<F = Record<string, unknown>> = {
+  /**
+   * `interval` polls every so many ms while the page is visible; a 429 waits for its `Retry-After`, keeping the last
+   * count. No polling by default.
+   */
+  refresh?: Omit<RefreshPolicy, "newRows" | "newRowsCount"> | undefined
+  /** Polls while the page is hidden too. Default false. */
+  refetchIntervalInBackground?: boolean | undefined
+  enabled?: boolean | undefined
+  /** Counts what a list searching for it shows; a `q` in `filter` is the search too. */
+  search?: string | undefined
+  /**
+   * A count of its own, kept apart from the table's total: a "new since" endpoint the list's filter never carries.
+   * `key` names it in the cache.
+   */
+  read?:
+    | {
+        key: string
+        count: (filter: F, context: CountContext) => Promise<number>
+      }
+    | undefined
+}
+
+type ResourceCountState = {
+  count: number | undefined
+  error: ServiceError | undefined
+  isFetching: boolean
+  refetch(): void
+}
+
+/**
+ * How many records match `filter` and `search`: the service's `count`, else one row of `list` and its `total`. With
+ * the service's `count` it shares the request of a `ResourceTable` showing the same filter, whose total it is. Polled
+ * with `refresh.interval`, it backs a "3 new tickets" notice: a rate-limited poll keeps the last count and waits as
+ * long as the server says before it asks again; a `read` of its own keeps that count apart from the table's total.
+ */
+declare function useResourceCount<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  filter: Partial<F>,
+  options?: UseResourceCountOptions<F>,
+): ResourceCountState
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-resource-options -->
+
+```ts
+type UseResourceOptionsOptions<T, F> = {
+  filter?: Partial<F>
+  /** Default the resource's `title`. */
+  label?: (row: T) => string
+  /** Default the row's id, as text. */
+  value?: (row: T) => string
+  /** Default the resource's `defaultSort`. */
+  sort?: readonly SortSpec[]
+  /** The most rows it reads; past it, `truncated` is true and development builds warn. Default `listAllLimit`. */
+  limit?: number
+  enabled?: boolean
+}
+
+type ResourceOptionsState<T> = {
+  options: readonly Option[]
+  rows: readonly T[]
+  /** More rows matched than `limit`: the options aren't all of them. */
+  truncated: boolean
+  isLoading: boolean
+  error: ServiceError | undefined
+  refetch(): void
+}
+
+/**
+ * The query `useResourceOptions` caches a resource's rows under, for `useQueries` or a server prefetch: blocks that
+ * read several resources whole share its cache entries.
+ */
+declare function resourceOptionsQuery<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  read: ListAllOptions<F>,
+  layer: OptionsLayer,
+): {
+  queryKey: unknown[]
+  queryFn: ({ signal }: { signal: AbortSignal }) => Promise<ListAll<T>>
+  retry: boolean
+  staleTime: number
+}
+
+/**
+ * Every row of a small resource as `{ value, label }` options, for a native select, a radio group or a filter's
+ * choices: all its pages, cached per filter and session for the resource's `staleTime`.
+ */
+declare function useResourceOptions<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  read?: UseResourceOptionsOptions<T, F>,
+): ResourceOptionsState<T>
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-resource-feed -->
+
+```ts
+type UseResourceFeedOptions<F> = {
+  filter?: Partial<F>
+  search?: string
+  /** Default the resource's `defaultSort`. */
+  sort?: readonly SortSpec[]
+  /** Default 25. */
+  size?: number
+  enabled?: boolean
+  refresh?: RefreshPolicy
+}
+
+type ResourceFeedState<T> = {
+  /** Every page read so far, each row once. */
+  rows: T[]
+  hasMore: boolean
+  /** Does nothing while a page is loading or when there's none. */
+  loadMore(): void
+  isLoading: boolean
+  isFetching: boolean
+  isLoadingMore: boolean
+  error: ServiceError | undefined
+  refetch(): void
+}
+
+/**
+ * Reads by cursor when the service does, by page number otherwise, each row once. The session's organization and
+ * user are part of its query key.
+ */
+declare function useResourceFeed<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  options?: UseResourceFeedOptions<F>,
+): ResourceFeedState<T>
+```
+
+<!-- /reference -->
+
+<!-- reference /react keys -->
+
+```ts
+/** The key `server-data` gives a page, so a `ServerDataTable` over `resource.source` shares the cached page. */
+declare function resourcePageKey<F>(
+  resource: {
+    queryKey: readonly unknown[]
+  },
+  query: Query<F>,
+): QueryKey
+
+/** The key a `PageSource` page is cached under, as `server-data`'s `pageKey` writes it. */
+declare function sourcePageKey(
+  source: {
+    key: readonly unknown[]
+  },
+  request: {
+    filter: unknown
+    sort: unknown
+    position: unknown
+    size: number
+  },
+): QueryKey
+
+/** The session's scope is part of it, so another user's feed never starts from these rows. */
+declare function resourceFeedKey<F>(
+  resource: {
+    queryKey: readonly unknown[]
+  },
+  scope: SessionScope,
+  query: {
+    filter: F
+    search?: string | undefined
+    sort: readonly SortSpec[]
+    size: number
+  },
+): QueryKey
+
+/** One record's revisions in the session's scope; under the resource's key, so a save invalidates them too. */
+declare function resourceHistoryKey(
+  resource: {
+    queryKey: readonly unknown[]
+  },
+  id: string,
+  scope: SessionScope,
+  size: number,
+): QueryKey
+
+/** One record's conversation in the session's scope; under the resource's key, so a save refreshes it too. */
+declare function threadKey(
+  resource: {
+    queryKey: readonly unknown[]
+  },
+  thread: string,
+  id: string,
+  scope: SessionScope,
+  size: number,
+): QueryKey
+
+/** Every cached copy of one record, in any session's scope: a prefix to invalidate or update them all. */
+declare function resourceRecordKey(
+  resource: {
+    queryKey: readonly unknown[]
+  },
+  id: string,
+): QueryKey
+
+/** `scope` is the session's (`sessionScope`); without it, the signed-out one. */
+declare function resourceDetailKey(
+  resource: {
+    queryKey: readonly unknown[]
+  },
+  id: string,
+  scope?: SessionScope,
+): QueryKey
+
+declare function resourceCountKey(
+  resource: {
+    queryKey: readonly unknown[]
+  },
+  filter: unknown,
+  scope?: SessionScope,
+): QueryKey
+
+/** Its own cache entries, apart from the unfiltered source's, in the session's `scope`. */
+declare function resourceSourceKey(
+  resource: {
+    queryKey: readonly unknown[]
+  },
+  fixed: object,
+  include?: readonly string[],
+  scope?: SessionScope,
+): QueryKey
+
+type ResourceTableQuery<F> = {
+  page: QueryKey
+  /** `undefined` when the service doesn't count apart. */
+  total: QueryKey | undefined
+  query: Query<F>
+}
+
+/** The keys `ResourceTable` caches its first queries under, so a server can fetch them first (`HydrationBoundary`). */
+declare function resourceTableQuery<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  view: View<T, F, Id>,
+  filter?: Partial<F>,
+  paths?: readonly string[],
+  scope?: SessionScope,
+): ResourceTableQuery<F>
+```
+
+<!-- /reference -->
+
+<!-- reference /react optimistic -->
+
+```ts
+type CacheSnapshot = {
+  readonly queryKey: readonly unknown[]
+  /** Each copy the change wrote, with the row it replaced. */
+  readonly changes: readonly Change[]
+  idOf(row: unknown): string | undefined
+}
+
+/**
+ * Changes every cached copy of the rows with `ids` (pages, feeds, records) after stopping reloads in flight. Resolves
+ * with what it changed, for `restoreCache`.
+ */
+declare function changeCachedRows<T, Id>(
+  client: QueryClient,
+  resource: Rows<T, Id>,
+  ids: Iterable<string>,
+  change: (row: T) => T,
+): Promise<CacheSnapshot>
+
+/**
+ * Puts back the rows a change wrote that still show it, leaving every other row and any newer read as they are, then
+ * reloads the resource: a reload the change stopped runs again.
+ */
+declare function restoreCache(client: QueryClient, snapshot: CacheSnapshot | undefined): void
+```
+
+<!-- /reference -->
+
+## 16. Next.js
+
+App Router support has two entries, with `next` (15 or 16) as an optional peer: `@eskais/app-sdk/next` for client components and `@eskais/app-sdk/next/server` for server components and route handlers. The definitions (`defineResource`, `defineNav`, `definePermissions`…) hold no React state, so one module loads on the server and in the browser. Every `Resource…` and `Nav…` block is a client component. `apps/next-example` is a complete back office on Next 16, and `node tooling/next-check.mjs` builds it and walks it in Chrome.
+
+### 16.1 The router: `useNextRouter`
+
+`useNextRouter({ base })` is the `RouterAdapter` for the `DataLayer` (see [Routers and navigation](#6-routers-and-navigation)). It is a hook, not a module-level adapter: on the server one would mix different people's requests.
+
+```tsx
+"use client"
+
+import { useNextRouter } from "@eskais/app-sdk/next"
+import { DataLayer, usePermissionSession } from "@eskais/app-sdk/react"
+
+export function AdminProviders({ payload, children }: { payload: SessionPayload<User, Claims>; children: ReactNode }) {
+  const router = useNextRouter()
+  const session = usePermissionSession(permissions, payload)
+  return (
+    <DataLayer router={router} session={session} locale={locale}>
+      {children}
+    </DataLayer>
+  )
+}
+```
+
+- The location comes from `usePathname` and `useSearchParams`, so the server render and the first client render read the same one.
+- A new path goes through `useRouter().push` or `replace`. A change of the query alone (a view's filter, sort or page) goes through the History API, which Next keeps in step with its hooks, without a server round trip.
+- `block` guards only the navigations that go through the adapter (a Next `<Link>` doesn't), plus `beforeunload`.
+- With a path tenant, give it the tenant model: `useNextRouter({ base: "/app", tenant: tenants })`. It reads the tenant from the pathname (`/app/t/acme/orders`), so its paths are inside the tenant (`/orders`): nav links, breadcrumbs, `view.url` and every navigation keep `/app/t/acme`, and `useTenant`'s switch changes only the segment, landing on the tenant's `home` or the same page as `landing` says. A path outside any tenant (`/app/sign-in`) is only below the base. A subdomain or in-session tenant changes nothing.
+- Render it in a dynamic layout (one that reads cookies, headers or `connection()`), not under a `<Suspense>` above the page: a stream that starts before the page's `notFound()` answers 200 instead of 404.
+
+### 16.2 Pages: `navPage` and `resourcePage`
+
+One optional catch-all serves every resource of the navigation manifest:
+
+```tsx
+// app/(admin)/[[...path]]/page.tsx
+import { fromNextIntl } from "@eskais/app-sdk"
+import { navPage } from "@eskais/app-sdk/next/server"
+
+const page = navPage(nav, {
+  render: () => <AdminScreen />,
+  session: getSession,
+  services: backend,
+  locale: async () => fromNextIntl(await getTranslations("eskais"), { locale: await getLocale() }),
+})
+
+export default page.Page
+export const generateMetadata = page.generateMetadata
+```
+
+`AdminScreen` is a client component that renders `<NavScreen nav={nav} />` (see [Registry blocks](#17-registry-blocks)). `navPage` reads the catch-all's `path`:
+
+| `path`                      | Screen                                 | Path                  |
+| --------------------------- | -------------------------------------- | --------------------- |
+| `["customers"]`             | List                                   | `/customers`          |
+| `["customers", "new"]`      | Create                                 | `/customers/new`      |
+| `["customers", id]`         | Record                                 | `/customers/7`        |
+| `["customers", id, "edit"]` | Edit                                   | `/customers/7/edit`   |
+| `["customers", id, tab]`    | A record's `hasMany` tab               | `/customers/7/orders` |
+| `[]`                        | Redirects to the manifest's first page | `/`                   |
+
+The segments come from each resource's `routes`. A resource with a `scope` adds its nested paths (`["projects", "7", "tasks", ...]`), and the screen's resource is bound to the parent with `at(id)`. An unknown path or record calls `notFound()`, which renders your `not-found.tsx` (`<NavNotFound />` inside the shell); a route of your own (`app/(admin)/settings/page.tsx`) wins over the catch-all.
+
+`resourcePage(resource, options)` serves one resource instead: in a catch-all of its own (`app/customers/[[...slug]]/page.tsx`) it reads the screen from the segments; in a folder per screen (`app/customers/[id]/edit/page.tsx`) give it `screen: ResourceScreen.edit` and it reads the id from the `id` param.
+
+Each page, a server component:
+
+1. Resolves the screen and reads the request's session (`session`, read once per request).
+2. Prefetches the screen with `prefetchScreen` into a `QueryClient` per request, under the keys the blocks read: the list's first page in the view state the URL says (its relations read with one `getMany` each), or the record with the relations its page shows and the first page of the `hasMany` tab in the path. A screen the session may not open fetches nothing. A record, list row or related record that the resource's `can` refuses with the row stays out of the cache, as `resourceHandler` refuses it: the page renders without it (`forbidden` on `prefetchScreen`'s result) and the title doesn't name it.
+3. Hands the cache down with `ScreenHydration`, a `HydrationBoundary` that also fills, during render, the queries a layout above created with no data yet (a breadcrumb asking for the record's title), so the server render shows the record instead of a spinner.
+4. Renders `render(screen)`, whose blocks start with the data already cached.
+
+- `services`, by resource key, are the services that answer on the server (your backend, called directly); each resource's own service otherwise. `view` must match the client screen's, so both ask for the same page.
+- `generateMetadata` shares the page's fetch: the title is the resource's label, "New …", the record's title or "Edit …", or what `title(screen, row)` returns.
+- `locale` takes a `Locale` or a function read once per request.
+- `base` is the mount path, as given to `useNextRouter`. With a path tenant the tenant's segment comes after it: `app/app/t/[tenant]/[[...path]]/page.tsx` with `base: "/app"` redirects to `/app/t/acme/orders`.
+
+### 16.3 Route handlers: `resourceHandler`
+
+A resource shared by server and browser usually has a service that calls a route handler (`restService("/api/orders", { batch: true })`). `resourceHandler` serves that handler the way `restService` calls it:
+
+```ts
+// app/api/orders/[[...id]]/route.ts
+import { resourceHandler } from "@eskais/app-sdk/next/server"
+
+export const { GET, POST, PATCH, PUT, DELETE } = resourceHandler(orders, {
+  service: backend.orders,
+  session: getSession,
+})
+```
+
+- Each request asks the resource's `can` with the request's session first, then with the rows: a record it refuses answers 403, a list leaves out the rows it refuses (its `total` is still the service's, so a rule that hides many rows belongs in the service's query too), a create is checked against the row it sends and an update against the record before and after the body.
+- The id is the `id` param (`[[...id]]`, or a catch-all of another name; `idParam` names another). Every other route param is the scope: `app/api/projects/[projectId]/tasks/[[...id]]` lists only project 7's tasks at `/api/projects/7/tasks`, answers 404 for a task of another project, and writes `projectId` into every create. The resource's `scope.key` is parsed as its parent's id, any other param stays text.
+- An update can't change the id, a route param or the scope's key: it fails as a validation error.
+- `GET` with ids (`?ids=1&ids=2`) answers with `getMany`, at most `maxPageSize` ids (the service's, or 100); a list reads its query with `queryOfSearch`, filters by their declared kind. With `query`, the browser service's codec (3.7), it reads that grammar instead; `queryOfSearch(resource, params, maxPageSize, codec)` does the same.
+- A list filters only on what the resource shows or declares: its filters, columns, form fields, relation keys, scope and route params, and the keys in `filterable`. Any other key fails as a validation error, so a hidden field can't be guessed by filtering on it.
+- A record goes back with its version as an `ETag` (the resource's `concurrency`, or the service's `versionOf`), which `ifMatchVersion()` sends back as `If-Match`. With the resource's `concurrency`, an `If-Match` older than the record's version fails with a 412 that carries the record; otherwise the `If-Match` goes on to the service. Either way a versioned service's write is conditional on the version the handler read, so a write in between fails instead of being lost.
+- Every error goes back as an RFC 9457 problem (`problemResponse`): field errors, a conflict's `current` row, a permission's reason. `restService` reads it back into the same `ServiceError`. An unexpected error answers "Something went wrong.", never its internal message. Validating the body's values stays the backend service's job.
+- It answers in the request's language: its words (`handler.*` in the catalogs) and the refusals `can` words run in `withLocale`, from `locales` (the app's `defineLocales`, by default the one it defined) read with the request's cookie and `Accept-Language`, or from `locale: requestLocale` (the app's `nextLocale`) when the profile decides it too.
+- `errorFormat: ErrorFormat.rest` or `ErrorFormat.spring` answers in that preset instead (`restErrorResponse`, `springErrorResponse`), for a service that reads it with the same `errorFormat`: a stale `If-Match` is then a 409 `version_conflict` with the record, or a Spring 412 without it.
+
+### 16.4 Sessions and settings on the server
+
+- `nextSession(read)` gives a `getSession()` that runs `read({ cookies, headers })` once per request; `undefined` is nobody.
+- `nextPermissionSession(permissions, read)` does the same for [`definePermissions`](#5-sessions-and-permissions): `getSession()` for pages and handlers, and `payload()`, JSON a server component passes to `usePermissionSession` in the browser. `sessionPayload(session)` makes the same payload from any permission session.
+- `createBackend({ baseUrl, forwardHeaders })` is a `Backend` that sends the request's `cookie` and `accept-language` (or the headers `forwardHeaders` names) on every call, from server components, route handlers and server actions; answers aren't cached. `backendProxy({ baseUrl })` gives route handlers for `app/api/[...path]/route.ts` that pass requests on, `Set-Cookie` included, when the backend's address is known only at run time.
+- `nextSessionGuard(getSession, { signIn, home })` gives `requireSession(path)`, which resolves with the session or redirects to `signIn?next=<path>`, and `signInPage(searchParams)`, which sends a signed-in person on and resolves with a `next` that stays on the app's origin. `isSignedIn(session)` tells a session with a user. `navPage(nav, { signIn })` redirects a signed-out request the same way, and `resourceHandler(resource, { requireSignIn: true })` answers it 401.
+- `nextLocale({ locales, profile })` resolves the request's language once per request: the profile's after sign-in, then the locales' cookie, then `Accept-Language`, and makes it the language of the request's server components; `withLocale(locale, run)` does the same for a route handler or a server action (see [The app's language](#77-the-apps-language-definelocales-switching-and-the-request)).
+- `readSettings(...settings)` reads the request's cookies for each `defineSettings` stored with `cookiePreferences()`, for `SettingsHydration` in a layout; settings stored elsewhere read as their defaults (see [Settings](#14-settings-idle-timeout-and-dialogs)).
+
+```tsx
+// app/(admin)/layout.tsx
+import { readSettings } from "@eskais/app-sdk/next/server"
+import { SettingsHydration } from "@eskais/app-sdk/react"
+
+export default async function AdminLayout({ children }: { children: ReactNode }) {
+  const session = await payload()
+  if (!session?.user) return children
+  return (
+    <SettingsHydration values={await readSettings(preferences)}>
+      <AdminProviders payload={session}>{children}</AdminProviders>
+    </SettingsHydration>
+  )
+}
+```
+
+Set `NavShell documentTitle={false}`: Next's metadata titles the page.
+
+<!-- reference /next next -->
+
+```ts
+type ScreenHydrationProps = {
+  state: DehydratedState
+  children?: ReactNode
+}
+
+/**
+ * `HydrationBoundary` that also fills, during render rather than in an effect, the queries already in the cache with
+ * no data yet, so the server render and the first client render show the record.
+ */
+declare function ScreenHydration({ state, children }: ScreenHydrationProps): import("react").JSX.Element
+
+type NextScreen = {
+  resource: AnyResource
+  screen: ResourceScreen
+  /** As the resource parses it: a number for numeric ids. */
+  id: unknown
+  /** Without the mount `base`. */
+  pathname: string
+  /** The `hasMany` tab segment: `orders` in `/customers/7/orders`. */
+  tab?: string
+}
+
+type RouteParams = Record<string, string | readonly string[] | undefined>
+
+/** Joins the first array param under `prefix`; an empty optional catch-all gives `prefix` itself. */
+declare function pathOfParams(params: RouteParams, prefix?: string): string
+
+declare function resourceScreen(resource: AnyResource, pathname: string): NextScreen | undefined
+
+/** `undefined` when no resource of the manifest has that path. */
+declare function navScreen<Route>(nav: Nav<Route>, pathname: string): NextScreen | undefined
+
+declare function isRecordScreen(screen: NextScreen): boolean
+
+type NextAppRouter = {
+  push(
+    href: string,
+    options?: {
+      scroll?: boolean
+    },
+  ): void
+  replace(
+    href: string,
+    options?: {
+      scroll?: boolean
+    },
+  ): void
+}
+
+/** The tenant model's parts the router reads. */
+type NextRouterTenant = Pick<Tenant, "location" | "fromUrl" | "within" | "href" | "landing">
+
+type NextRouterOptions = {
+  /** Where the app is mounted: `/admin` for `app/admin/[[...path]]`. */
+  base?: string
+  /**
+   * The app's `defineTenant(…)`. With `TenantLocation.path` the router reads the tenant from the pathname
+   * (`/admin/t/acme/orders`): its paths are inside the tenant (`/orders`), its links and navigations keep the segment,
+   * and a switch changes only the segment. Other locations leave the router as it is without one.
+   */
+  tenant?: NextRouterTenant | undefined
+}
+
+/**
+ * A change of the query alone goes through the History API, without a server round trip. Render it in a dynamic
+ * layout (one that reads cookies, headers or `connection()`), not under `<Suspense>`: a stream that starts before the
+ * page's `notFound()` answers 200.
+ */
+declare function useNextRouter(options?: NextRouterOptions): RouterAdapter
+```
+
+<!-- /reference -->
+
+<!-- reference /next/server next/server -->
+
+```ts
+type AnyService = ResourceService<any, any, any, any, any>
+
+type NextScreen = {
+  resource: AnyResource
+  screen: ResourceScreen
+  /** As the resource parses it: a number for numeric ids. */
+  id: unknown
+  /** Without the mount `base`. */
+  pathname: string
+  /** The `hasMany` tab segment: `orders` in `/customers/7/orders`. */
+  tab?: string
+}
+
+type RouteParams = Record<string, string | readonly string[] | undefined>
+
+/** Joins the first array param under `prefix`; an empty optional catch-all gives `prefix` itself. */
+declare function pathOfParams(params: RouteParams, prefix?: string): string
+
+declare function resourceScreen(resource: AnyResource, pathname: string): NextScreen | undefined
+
+/** `undefined` when no resource of the manifest has that path. */
+declare function navScreen<Route>(nav: Nav<Route>, pathname: string): NextScreen | undefined
+
+type ReadAppearanceOptions = {
+  /** The organisation's look when the server reads it from elsewhere than cookies, such as the backend. */
+  organization?: unknown
+}
+
+type RequestAppearance<Theme extends string, Palette extends string> = {
+  /** The look in effect for this request. */
+  values: AppearanceValues<Theme, Palette>
+  /** Spread on `<html>`, so the first paint has the look. */
+  attributes: AppearanceAttributes
+  /** For `SettingsHydration`, so the browser's first render matches: the levels read here, by settings id. */
+  settings: Record<string, unknown>
+}
+
+/**
+ * The request's look, from the cookies of the levels kept in `cookiePreferences` (and `organization` when the server
+ * read it elsewhere): the attributes for `<html>` and the values for `SettingsHydration`.
+ */
+declare function readAppearance<Theme extends string, Palette extends string>(
+  appearance: AppearanceSettings<Theme, Palette>,
+  options?: ReadAppearanceOptions,
+): Promise<RequestAppearance<Theme, Palette>>
+
+type NextBackendOptions = Omit<BackendClientOptions, "baseUrl" | "credentials"> & {
+  /** The backend's origin, with any path prefix: `https://api.example.com`. */
+  baseUrl: string
+  /** The incoming request's headers sent along, by name: `cookie` and `accept-language` by default. */
+  forwardHeaders?: readonly string[]
+}
+
+/**
+ * The backend as the person calling: every call sends the request's cookie and `accept-language` (from
+ * `next/headers`), so it works in server components, route handlers and server actions. Answers aren't cached.
+ */
+declare function createBackend(options: NextBackendOptions): Backend
+
+type BackendProxyOptions = {
+  baseUrl: string
+  fetch?: typeof fetch
+}
+
+type BackendProxy = Readonly<Record<HttpMethod, (request: Request) => Promise<Response>>>
+
+/**
+ * Route handlers for `app/api/[...path]/route.ts` that pass each request on to the same path on `baseUrl`, headers,
+ * body and `Set-Cookie` included. For a backend whose address is known only at run time; `backendRewrites` in
+ * `next.config` does the same without a handler.
+ */
+declare function backendProxy(options: BackendProxyOptions): BackendProxy
+
+/**
+ * `{ message, code }`, a validation 422 with `errors: [{ field, code, message }]` and an edit conflict as a 409
+ * `version_conflict` with the record in `current`: what `ErrorFormat.rest` reads.
+ */
+declare function restErrorResponse(error: ServiceError): Response
+
+/**
+ * Spring Data REST's validation 400 (`errors: [{ entity, property, invalidValue, message }]`), Spring Boot's `{
+ * timestamp, status, error, message, path }` for the rest, and an edit conflict as a 412: what `ErrorFormat.spring`
+ * reads.
+ */
+declare function springErrorResponse(
+  error: ServiceError,
+  request: {
+    url: string
+  },
+  entity?: string,
+): Response
+
+/** Sends one server-sent event: its `event:` name and its data as JSON. */
+type EventStreamSend = (
+  event: string,
+  data: unknown,
+  options?: {
+    id?: string | undefined
+  },
+) => void
+
+type EventStreamOptions = {
+  /** Ends the stream when it aborts: pass the request's `signal`, so a closed tab stops it. */
+  signal?: AbortSignal | undefined
+  /** How often a comment line keeps proxies from closing an idle stream, in ms. Default 15 000; 0 sends none. */
+  heartbeat?: number | undefined
+  /** How long the browser waits before it reconnects, in ms (`retry:`). The browser's own by default. */
+  retry?: number | undefined
+  headers?: Readonly<Record<string, string>> | undefined
+}
+
+/** What `open` returns: how to stop sending, run once when the stream ends. */
+type EventStreamStop = (() => void) | void
+
+/**
+ * A `text/event-stream` response for a route handler: `open` gets `send` and the stream's signal, and returns how to
+ * stop. A comment line beats every `heartbeat`; the stream ends when `signal` aborts or the browser goes, and
+ * `Cache-Control: no-transform` and `X-Accel-Buffering: no` keep compression and proxies from holding events back.
+ */
+declare function eventStream(
+  open: (send: EventStreamSend, signal: AbortSignal) => EventStreamStop | Promise<EventStreamStop>,
+  options?: EventStreamOptions,
+): Response
+
+type NextRouteContext = {
+  params: Promise<RouteParams>
+}
+
+type RouteHandler = (request: Request, context: NextRouteContext) => Promise<Response>
+
+type ResourceHandler = {
+  GET: RouteHandler
+  POST: RouteHandler
+  PATCH: RouteHandler
+  PUT: RouteHandler
+  DELETE: RouteHandler
+}
+
+type ResourceHandlerOptions = {
+  /**
+   * The app's `defineApp(…)`: its service for the resource (`services[key]`), its tenant unless `shared` lists the
+   * resource, and its languages, when these options leave them out.
+   */
+  app?: AnyApp
+  /** The resource's own by default. */
+  service?: AnyService
+  /** With `tenant`, it gets the tenant the request names, for a session whose roles follow it. */
+  session?: (context: { tenant: string | undefined }) => Session | undefined | Promise<Session | undefined>
+  /**
+   * The app's `defineTenant(…)`: the request's tenant (its `[tenant]` param or URL segment, its subdomain, or the
+   * session's) must be one the session belongs to, else it answers 404; the services get the session in that tenant,
+   * and with the tenant's `field` every read is filtered by it, every create carries it and no update moves it.
+   */
+  tenant?: AnyTenant
+  /** The route param that holds the tenant with a path location: `tenant` by default. */
+  tenantParam?: string
+  /** A request without a signed-in `session` answers 401 `unauthorized`, which signs the browser out. */
+  requireSignIn?: boolean
+  /**
+   * Default: the service's `maxPageSize`, or 100. A larger size is served at this one from the same row: with
+   * `PageStyle.offset`, `offset=500&limit=500` lists rows 500 to 599 under a cap of 100.
+   */
+  maxPageSize?: number
+  /** How errors go back: RFC 9457 problems by default (`ErrorFormat.auto`), or the `rest` or `spring` preset. */
+  errorFormat?: ErrorFormat
+  /** The grammar the browser's service writes its list query in (`restService`'s `query`). */
+  query?: QueryCodec<unknown>
+  /**
+   * The route param that holds the id: `id` for `[[...id]]`, the default, which also takes a catch-all of another
+   * name. The other params are the scope: `[projectId]` filters every read and is written into every create.
+   */
+  idParam?: string
+  /** Keys a list may filter on besides the resource's filters, columns, fields, relation keys and scope. */
+  filterable?: readonly string[]
+  /**
+   * The app's `defineLocales(…)`: the handler answers in the request's language (its cookie, then `Accept-Language`),
+   * refusals and errors included. Default: the app's, once it defined one.
+   */
+  locales?: AppLocales
+  /** The request's language code when the profile decides it too: the app's `nextLocale(…)`. */
+  locale?: () => string | Promise<string>
+}
+
+/**
+ * An RFC 9457 problem: field errors as `errors[{ field, message, code }]`, a conflict's `current` row. `restService`
+ * reads it back into the same error.
+ */
+declare function problemResponse(error: ServiceError): Response
+
+/**
+ * Reads params as `restService` writes them: filters by their declared kind, `q`, `sort`, `size`, `page`. With a
+ * `codec`, as that grammar writes them. The size is capped at `maxPageSize` first; with `PageStyle.offset`, the page is
+ * the one of that size that holds the offset.
+ */
+declare function queryOfSearch(
+  resource: AnyResource,
+  params: URLSearchParams,
+  maxPageSize?: number,
+  codec?: QueryCodec<unknown>,
+): Query<unknown>
+
+/**
+ * Serves a service the way `restService` calls it (`If-Match` and `ETag` carry the version). `can` is asked with the
+ * session, then with each row: a list drops refused rows (its total still counts them), a create checks the new row,
+ * an update the record before and after a body that can't move its id or scope. Lists filter only on the keys the
+ * resource shows or declares. With `concurrency`, a stale `If-Match` fails with a 412 that carries the record.
+ */
+declare function resourceHandler(resource: AnyResource, options?: ResourceHandlerOptions): ResourceHandler
+
+/**
+ * Runs `run` in `locale`: what a route handler or a server action words without a locale (an error, a refusal) is in
+ * it, and only for this call, whatever runs at the same time.
+ */
+declare function withLocale<R>(locale: Locale, run: () => R): R
+
+type NextLocalesOptions = {
+  /** The app's `defineLocales(…)`: its languages, its cookie and whether it reads `Accept-Language`. */
+  locales: AppLocales
+  /** The signed-in person's saved language; `undefined` for nobody. Read the session here (`getSession()`). */
+  profile?: Profile
+}
+
+/**
+ * The request's language, once per request: the profile's after sign-in; before, the saved cookie, then
+ * `Accept-Language`, then the default. It's also the language of everything this request's server components word
+ * without a locale. Pass it to `LocaleProvider` and `<html lang>`.
+ */
+declare function nextLocale(options: NextLocalesOptions): () => Promise<string>
+
+type NextTenantLocaleOptions = {
+  /** The app's `defineLocales(…)`. */
+  locales: AppLocales
+  /** The request's language code: the app's `nextLocale(…)`, called or awaited. */
+  locale: string | (() => string | Promise<string>)
+  /** The app's `defineTenant(…)` with `messages`, or a `tenantMessages(…)`. */
+  messages: AnyTenant | TenantMessages
+  /** The request's tenant (`requestTenant`); without one the base language is used. */
+  tenant: string | undefined
+}
+
+/**
+ * The request's language with its tenant's overrides. From then on, this request's server components word with it;
+ * pass its `overrides` (plain data) to the browser's `useTenantLocale` as `initial`, so the first paint matches.
+ */
+declare function nextTenantLocale(options: NextTenantLocaleOptions): Promise<TenantLocale | Locale>
+
+type NotificationsHandlerOptions<Kind extends string = string> = {
+  /** Where the notifications live on the server; each call gets the request's session in its context. */
+  store: NotificationStore<Kind>
+  session?: (() => Session | undefined | Promise<Session | undefined>) | undefined
+  /** A request without a signed-in session answers 401. Default true: an inbox is always someone's. */
+  requireSignIn?: boolean | undefined
+  /** The catch-all route param after the base: `path` for `[[...path]]`, the default. */
+  param?: string | undefined
+  /** Default 100. */
+  maxPageSize?: number | undefined
+  /** How often the stream beats, in ms. Default 15 000. */
+  heartbeat?: number | undefined
+}
+
+type NotificationsHandler = {
+  GET: RouteHandler
+  POST: RouteHandler
+  DELETE: RouteHandler
+}
+
+/**
+ * Route handlers for `app/api/notifications/[[...path]]/route.ts`, the contract `restNotifications` calls: the list,
+ * `count`, one by id, `stream` (server-sent events with a heartbeat) and the acts, `DELETE` included, which answer 204
+ * (404 for one the store lacks). Errors are RFC 9457 problems; a request without a session answers 401.
+ */
+declare function notificationsHandler<Kind extends string = string>(
+  options: NotificationsHandlerOptions<Kind>,
+): NotificationsHandler
+
+type SearchParams = Record<string, string | readonly string[] | undefined>
+
+type NextPageProps = {
+  params: Promise<RouteParams>
+  searchParams: Promise<SearchParams>
+}
+
+type NextMetadata = {
+  title?: string
+}
+
+type NextPageOptions = {
+  render: (screen: NextScreen) => ReactNode
+  /** The app's `defineApp(…)`: its `tenant` and `services` when these options leave them out. */
+  app?: AnyApp
+  /** Services get it in their `CallContext`. With `tenant`, it gets the tenant the request names. */
+  session?: (context: { tenant: string | undefined }) => Session | undefined | Promise<Session | undefined>
+  /**
+   * The app's `defineTenant(…)`: the page's tenant (its `[tenant]` param, its subdomain or the session's) must be one
+   * the session belongs to, else `notFound()`; the prefetch reads in that tenant, and redirects stay in it.
+   */
+  tenant?: AnyTenant
+  /** The route param that holds the tenant with a path location: `tenant` by default. */
+  tenantParam?: string
+  /** A request without a signed-in `session` redirects here, with `next` set to the page asked for. */
+  signIn?: string
+  /** By resource key; the resources' own otherwise. */
+  services?: Readonly<Record<string, AnyService>>
+  /** Must match the client screen's. */
+  view?: (resource: AnyResource) => ViewOptions<unknown> | undefined
+  /** As given to `useNextRouter`. */
+  base?: string
+  /** A function is read once per request. */
+  locale?: Locale | (() => Locale | Promise<Locale>)
+  /** `undefined` keeps the default title. */
+  title?: (screen: NextScreen, row: unknown) => string | undefined
+  /** A new one per request by default. */
+  client?: () => QueryClient
+}
+
+type NextPage = {
+  Page: (props: NextPageProps) => Promise<ReactNode>
+  /** Shares the page's fetch. */
+  generateMetadata: (props: NextPageProps) => Promise<NextMetadata>
+}
+
+/**
+ * For an optional catch-all. An unknown path or record is `notFound()`; the bare root redirects to the first page. Given
+ * the app (`defineApp`), it reads the app's nav, and its tenant and services unless `options` name their own.
+ */
+declare function navPage<Route>(source: Nav<Route> | AnyApp, options: NextPageOptions): NextPage
+
+/** Without `screen` it reads the screen from a catch-all's segments; with it, the record's id from the `id` param. */
+declare function resourcePage(
+  resource: AnyResource,
+  options: NextPageOptions & {
+    screen?: ResourceScreen
+  },
+): NextPage
+
+type PrefetchOptions = {
+  session?: Session | undefined
+  /** The resource's own by default. */
+  service?: AnyService | undefined
+  /** By resource key, for related resources; their own otherwise. */
+  services?: Readonly<Record<string, AnyService>> | undefined
+  search?: string
+  /** Must match the client screen's, so both ask for the same page. */
+  view?: ViewOptions<unknown> | undefined
+  /** With the tenant's `field`, a row of another tenant the service returned is kept out, as a row rule's would be. */
+  tenant?: AnyTenant | undefined
+}
+
+type PrefetchResult = {
+  row?: unknown
+  /** The service answered `ServiceErrorKind.notFound`. */
+  notFound: boolean
+  /** The resource's `can` refuses the record to the session (the service did, or the row rule): nothing of it was kept. */
+  forbidden?: true
+}
+
+/**
+ * Fetches under the keys the blocks read. A failed list stays out for the client to show; a missing record is
+ * `notFound`; a screen the session may not see fetches nothing.
+ */
+declare function prefetchScreen(
+  client: QueryClient,
+  screen: NextScreen,
+  options?: PrefetchOptions,
+): Promise<PrefetchResult>
+
+type SessionGuardOptions = {
+  /** `/sign-in` by default. */
+  signIn?: string
+  /** Where signing in goes without a `next`: `/` by default. */
+  home?: string
+}
+
+type SessionGuard<S> = {
+  /** The session, or a redirect to the sign-in page with `next` set to `path`. */
+  requireSession(path: string): Promise<S>
+  /**
+   * For the sign-in page: redirects a signed-in person to `next` or `home`, and otherwise resolves with where signing
+   * in should go. `next` never leaves the app's origin.
+   */
+  signInPage(searchParams: SearchParams | Promise<SearchParams>): Promise<string>
+}
+
+/** A session with a user. */
+declare function isSignedIn(session: Session | null | undefined): boolean
+
+declare function nextSessionGuard<S extends Session>(
+  getSession: () => Promise<S | undefined>,
+  options?: SessionGuardOptions,
+): SessionGuard<S>
+
+type NextRequestScope = {
+  cookies: Awaited<ReturnType<typeof cookies>>
+  headers: Awaited<ReturnType<typeof headers>>
+}
+
+/** `read` runs once per request; it returns `undefined` for nobody. */
+declare function nextSession<User>(
+  read: (request: NextRequestScope) => Session<User> | undefined | Promise<Session<User> | undefined>,
+): () => Promise<Session<User> | undefined>
+
+type NextPermissionSession<User, Claims> = {
+  /** Read once per request. */
+  getSession: () => Promise<PermissionSession<User, Claims> | undefined>
+  /** JSON for `usePermissionSession` in the browser. */
+  payload: () => Promise<SessionPayload<User, Claims> | null>
+}
+
+/** `read` runs once per request. */
+declare function nextPermissionSession<Ops extends Operations, Claims, User>(
+  permissions: Permissions<Ops, Claims>,
+  read: (
+    request: NextRequestScope,
+  ) => PermissionSessionOptions<User, Claims> | undefined | Promise<PermissionSessionOptions<User, Claims> | undefined>,
+): NextPermissionSession<User, Claims>
+
+type CookieSettings = {
+  readonly id: string
+  fromCookies(cookies: CookieReader): unknown
+}
+
+/** Reads the request's cookies, by settings id; settings stored elsewhere than cookies read as their defaults. */
+declare function readSettings(...settings: readonly CookieSettings[]): Promise<Record<string, unknown>>
+
+type RequestTenantOptions = {
+  /** The route's params: with a path location the tenant is the `param` segment (`app/t/[tenant]/…`). */
+  params?: RouteParams | undefined
+  /** `tenant` by default. */
+  param?: string | undefined
+  /** A route handler's request; a server component reads the request's headers. */
+  request?: Request | undefined
+  /** With `TenantLocation.session`, the session whose tenant it is. */
+  session?: Session | undefined
+}
+
+/**
+ * The tenant a server render or route is for: the route's `[tenant]` param (or the URL's segment) with a path
+ * location, the host's label with a subdomain one, and the session's (else the location's cookie or header) with
+ * `TenantLocation.session`. `undefined` when it names none or an id that can't be one.
+ */
+declare function requestTenant(tenant: AnyTenant, options?: RequestTenantOptions): Promise<string | undefined>
+
+/**
+ * `session` in tenant `id` once the tenant's `member` (else its `list`) says the session belongs to it; `null` when
+ * it doesn't, which a page answers with `notFound()` and a route with a 404, so another tenant's existence stays
+ * unknown. Without an id the session is returned as it is.
+ */
+declare function tenantSession<S extends Session>(
+  tenant: AnyTenant,
+  session: S | undefined,
+  id: string | undefined,
+  signal?: AbortSignal,
+): Promise<S | undefined | null>
+
+/** JSON, so a server component can pass it down. */
+type SessionPayload<User, Claims> = {
+  user: User | null
+  claims: Claims
+  tenant?: string | undefined
+}
+
+declare function sessionPayload<User, Claims>(
+  session: PermissionSession<User, Claims> | undefined,
+): SessionPayload<User, Claims> | null
+```
+
+<!-- /reference -->
+
+## 17. Registry blocks
+
+The npm package is headless. The screens are registry items, copied into the project with `shadcn add @eskais/<item>` like the rest of Eskais UI, so each app can change them. Each block takes a resource, an action, a manifest or another `define…`, reads the `DataLayer` (session, router, language, error policy), wraps Eskais UI components, and exposes its operations to agents through UI SDK. An operation an agent can't run fails with why; a destructive one carries `data-agent-confirm`.
+
+### 17.1 Resource blocks
+
+| Item                   | Exports                                                            | Renders                                                                                                                                                                                                        |
+| ---------------------- | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `resource-page`        | `ResourcePage`                                                     | A resource's whole screen: header with New, import and export, scopes as tabs with counts, `ResourceTable` (`ResourceList` on narrow screens), create and edit forms                                           |
+| `resource-table`       | `ResourceTable`                                                    | `ServerDataTable` with the resource's columns, search, filters, a view kept in the URL, saved views, cells that edit in place, row and bulk actions, "N new rows"                                              |
+| `resource-list`        | `ResourceList`                                                     | `ServerList` of `ListItem` cards from the columns' `mobile` slots, loading as it scrolls                                                                                                                       |
+| `resource-board`       | `ResourceBoard`                                                    | A `defineBoard` on `Board`: the table's search, filters and saved views, columns with counts and WIP limits, cards that open the record, keyboard moves saved at once and reverted on failure, its agent group |
+| `resource-dashboard`   | `ResourceDashboard`                                                | A `defineDashboard`: stat tiles with change and target, bar and line charts in the series tokens, each linked to its filtered list; agents read the values                                                     |
+| `resource-form`        | `ResourceForm`, `ResourceQuickCreate`                              | Create or edit a record inline, in a dialog or a drawer, with server errors on their fields, a draft, and the conflict dialog or alert; the record's values to a role that can't edit                          |
+| `resource-record`      | `ResourceRecord`                                                   | A record's values formatted as its columns show them, in cards of description lists, without a form                                                                                                            |
+| `resource-action-form` | `ActionForm`, `ActionFormDialog`                                   | A form bound to a `defineAction` with `input`: the server's field errors on their fields, a partial answer with a retry, the success sentence                                                                  |
+| `resource-combobox`    | `ResourceCombobox`                                                 | `ServerCombobox` searched on the server, each option the record's title, with "Create “x”"                                                                                                                     |
+| `resource-detail`      | `ResourceDetail`                                                   | A record's page: title, status, edit, actions, delete behind a destructive confirmation, sections, tabs (its `hasMany` ones too), audit                                                                        |
+| `resource-actions`     | `ResourceActionButton`, `ResourceActionAgent`                      | Any `defineAction` as a button, behind a `ConfirmDialog` or an `ActionFormDialog`, with a toast and Undo; its agent group                                                                                      |
+| `resource-approvals`   | `ResourceApprovals`                                                | The calls waiting for a person (`defineApprovals`): who asked, why, the preview and the expiry, with Approve (a person's say-so for an agent) and Reject; a decided one whose run failed says why              |
+| `resource-audit-log`   | `ResourceAuditLog`                                                 | A `defineAudit` log, newest first: who did what and how it ended, filtered by outcome, people or agents and a search, with secrets hidden                                                                      |
+| `resource-status`      | `ResourceStatus`, `ValueBadge`                                     | A `defineWorkflow` record's state as a pill and the transitions leaving it as buttons or a menu, each with its dialog; one `defineValues` value as a pill                                                      |
+| `resource-import`      | `ResourceImport`                                                   | The four import steps of a `defineImport`: file and sheet, columns, preview with errors, run with progress and cancel                                                                                          |
+| `resource-upload`      | `ResourceUpload`                                                   | A `defineUpload` field: drop zone and picker, each file's progress with Cancel, Retry and Remove, stored and refused files                                                                                     |
+| `resource-conflict`    | `ResourceConflictDialog`, `ConflictAlert`, `ResourceConflictAlert` | An `EditConflict`: each differing field with yours, theirs and the original, keep mine, take theirs or merge; or one alert with Reload and Save anyway                                                         |
+| `resource-history`     | `ResourceHistory`, `ResourceHistoryDialog`                         | A record's revisions from `audit.history`, newest first, each opening to the fields it changed; Load more; the row action's dialog and the record page's History tab                                           |
+| `resource-flow`        | `ResourceFlow`                                                     | A `defineFlow` wizard: progress list, one step's fields at a time, Back and Next                                                                                                                               |
+| `resource-consent`     | `ConsentField`, `ConsentCheckbox`                                  | A `defineConsent` checkbox with the document's link inside the catalog's sentence                                                                                                                              |
+| `resource-routes`      | `resourceRoute`, `resourceRoutes`, `tanstackRoutes`                | TanStack Router routes with real paths for each resource's screens                                                                                                                                             |
+| `resource-kit`         | shared                                                             | What the resource blocks share: a resource's `PageSource` with the session, its filters, cells, the view select and agents                                                                                     |
+
+Main props:
+
+```tsx
+<ResourcePage
+  resource={customers}
+  form={ResourceFormMode.drawer}
+  detail={ResourceDetailMode.page}
+  baseFilter={{ status: CustomerStatus.active }}
+  rowActions={[blockCustomer]}
+  bulkActions={[blockCustomer]}
+  importer={customerImport}
+  exporter={{ formats: [FileFormat.csv, FileFormat.xlsx] }}
+  refresh={{ interval: 20_000 }}
+/>
+
+<ResourceTable resource={orders} filter={{ customerId: customer.id }} columns={["number", "total", "status"]} toolbar={false} />
+
+<ResourceForm resource={customers} id={id} mode={ResourceFormMode.dialog} trigger={<Button>Edit</Button>} fields={["name", "email"]} />
+
+<ResourceCombobox resource={countries} value={countryId} onValueChange={setCountryId} create={CreateMode.form} />
+
+<ResourceDetail
+  resource={customers}
+  id={id}
+  sections={[{ id: "contact", fields: ["email", "country.name"] }]}
+  tabs={[{ id: "notes", label: "Notes", content: (row) => <Notes customer={row} /> }]}
+/>
+
+<ResourceActionButton action={markOrderPaid} target={{ kind: ActionTargetKind.row, row: order }} />
+
+<ResourceImport importer={customerImport} onDone={(summary) => announce(summary.created)} />
+```
+
+- `ResourcePage`: `form` is where create and edit happen (`ResourceFormMode.dialog` by default, `drawer`, `page`, or `false`); `detail` is what opening a row does (the record's page by default, `false` edits it, and with `form={false}` too rows don't open). `inlineActions` puts each row's actions in the row as buttons, for a resource with no page per record. `exporter` is `true` ("Export CSV", the default), `false`, or `{ formats }` for a menu. `toolbar` is the table's bar of views, columns and export: `true` (the default), `false` for none, or a node of your own. `narrow` is what narrow screens show: `NarrowLayout.cards` (a `ResourceList`, the default) or `NarrowLayout.table`, the table scrolling sideways inside its own area. `importer` adds "Import file" ("Import CSV" when it takes CSV only). `view` takes a `defineView` or its options; `scopes`, `title`, `description`, `eyebrow` and `headerActions` fill the header.
+- `ResourceTable`: `view`, `filter` (fixed, for master–detail), `columns` (keys or `ColumnDef`s), `actions` (`false` for none), `selection`, `onRowOpen` (the record's page by default, `paths.record(row)`; `false` for a resource with no page per record), `onRowEdit`, `inlineActions` (the row's edit, actions and delete as buttons in a group named "Actions for …", not a menu), `toolbar` (`true` the bar, `false` none, or a node of your own), `exporter`, `pageSize`, `refresh`, and `labels` over `ServerDataTable`'s. Its page links' `page(page, pageCount)` label can say "Page 2 of 16". A bound resource (`tasks.at(7)`) lists only its parent's rows. A column with `editable: true` edits in place: text, email, number and currency fields on `InlineEdit`, select, radio, date and `belongsTo` fields through the form's own picker. Enter or F2 opens it, Escape leaves it as it was, and a save refused by the server puts the value back with the reason; a field that is `readOnly` or a session without `update` shows the value alone.
+- `ResourceBoard`: `board`, `view`, `filter`, `card(row)` (the card's content; the board's `card` columns by default), `onCardOpen` (the record's page by default), `toolbar` (`true` the search, filters and saved views, `false` none, or a node of your own), `filterUi` (`chips` by default, `search`, or `none`) and `labels` over the catalog's `board` texts.
+- `ResourceList`: `view`, `filter`, `item(row)` (`{ title, description, meta, status, avatar }`; the columns' `mobile` slots by default), `onItemOpen`, `views`.
+- `ResourceCombobox`: `value`/`onValueChange` (an id, or ids with `multiple`), `filter`, `placeholder`, `labels`. `all` offers every row of a small resource in a `Select` (`useResourceOptions`) instead of searching the server. `create` (`true` or `CreateMode.text`) creates from the typed text at once, in the resource's `titleField` unless a function prop builds the values from the text; `CreateMode.form` opens a quick-create form, from a `ResourceForm` or under `ResourceQuickCreate`. Either asks the session's `create` first, and the new record is chosen. `controller` and `onOpenChange` open it from your own code.
+- `ResourceForm`: without `id` it creates; `defaults`, `mode` (`ResourceFormMode.inline` by default), `trigger`, `open`/`onOpenChange`, `fields`, `layout` (`FormLayout.stack` by default, or `FormLayout.grid`), `draft` (on by default: a warning before changes are lost and a draft to restore), `onSaved`, `onCancel`. A conflicting save opens `ResourceConflictDialog`, or `ResourceConflictAlert` with `conflict={ConflictMode.alert}` (and `saveAnyway`). The submit button and the toast come from the resource's `form` or the catalog's `submit` and `success`. An inline edit the session may not make shows the reason and `ResourceRecord` instead of the form; `refused={RefusedEdit.form}` keeps the form with its fields off.
+- `ActionForm`: `action`, `target`, `defaults`, `fields` (keys of the input schema's fields) or `children`, `labels={{ submit }}`, `partial`, `values`, `onDone`, `resetOnDone`, `label`. `ActionFormDialog` takes `trigger`, `open`/`onOpenChange`, `title`, `description` and `onSuccess(result, message)` (a toast by default) instead of `label` and `resetOnDone`. Agents use the group named by the action's label: `submit(values)` fills the form and submits it, failing the step with the field errors, and `retry()` goes on after a partial answer; both refuse with the reason when the action isn't allowed.
+- `ResourceRecord`: `resource`, `row`, `fields` or `sections` (`{ id, title?, fields? , content? }`).
+- `ResourceDetail`: `id`, `actions`, `sections` (`{ id, title?, fields }`), `tabs` (`{ id, label, content(row) }`, before the resource's `detail` tabs and its `hasMany` ones), `onEdit`, `onRemoved`, `headingLevel`, `editable`. A record that doesn't exist and one the session can't see get states of their own. `editable` (the resource's `detail.editable` by default) shows the record's edit form in place of its values, with the actions, delete, history and tabs around it, for a session that may update it; one that can't sees the values. An `embeds` list is a table formatted by `resource.embeddedColumns(name)`: the relation's `columns` (`as`, `currency`, `label`…), or every field of its schema with the kind its form field (`FieldKind.currency`) or its type gives.
+- `ResourceActionButton`: `action`, `target`, `variant`, `size`, `open`/`onOpenChange`, `onDone`, `hideTrigger`. Off with the reason in its tooltip when the action isn't allowed. Agents run an action through the group named by its id: `run({ target, input })`, `target` being `{ id }`, `{ ids }`, `"selection"` (on a detail page, its record) or, for a global action, nothing. A run without a row, with the row outside `target` or with an id no record has fails the step with why, and the step ends once the action has run.
+- `ResourceImport`: `importer`, `trigger`, `onDone(summary)`.
+- `ResourceUpload`: `upload`, `value`, `onValueChange`, `label` (names the group for people and agents), `multiple` (from the upload's `maxFiles` by default), `image`, `disabled`. Agents `cancel`, `retry` and `remove` a file by id or name.
+- `ResourceFlow`: `flow`, `label`, `steps` (each step's fields by its id), `completed`, `progressKey` (one person's progress apart from another's), `headingLevel`. Agents `next`, `back`, `goTo` and `complete`; a move that doesn't happen fails with why.
+- `ConsentField`: `consent`, `name`, `description`, `showVersion`; it submits `{ document, version, acceptedAt }`, and a required one refuses to submit unchecked.
+- `resourceRoute.list(resource)`, `.create`, `.detail` and `.edit` are the options of a TanStack Router file route (`/customers/$id` takes `resourceRoute.detail(customers)`); `resourceRoutes(resource, { parent })` makes the code-based routes, and `tanstackRoutes({ parent })` is the builder `defineNav({ routes })` takes. The `app-sdk routes` command writes the file routes for each resource.
+
+### 17.2 Navigation blocks
+
+| Item                | Exports                                                           | Renders                                                                                                           |
+| ------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `nav-shell`         | `NavShell`                                                        | `Shell` from the manifest: sidebar groups with favourites, live counts, the mobile bar, the palette, the dialogs  |
+| `nav-command`       | `NavCommand`, `NavCommandGroups`, `NavShortcuts`, `useNavCommand` | The app's ⌘K palette: favourites, recents, every page, global actions, commands, records, shortcuts               |
+| `nav-breadcrumb`    | `NavBreadcrumb`                                                   | The trail to the current page, with a record's title where the path has its id                                    |
+| `nav-screen`        | `NavScreen`, `NavGuard`, `NavForbidden`, `NavNotFound`            | The current path's screen for one catch-all route; a guard for pages of your own                                  |
+| `nav-dialogs`       | `NavDialogs`                                                      | `useDialogs`' confirms, alerts and prompts with `AlertDialog` parts, one at a time                                |
+| `nav-jobs`          | `NavJobs`                                                         | `defineJob` runs in a popover: progress, Cancel, Download, Dismiss, a toast when one ends                         |
+| `nav-idle-timeout`  | `NavIdleTimeout`                                                  | The idle warning with its countdown, "Stay signed in" and "Sign out"                                              |
+| `nav-settings`      | `NavSettings`                                                     | A `defineSettings` screen with the resource form's fields                                                         |
+| `nav-notifications` | `NavNotifications`, `NotificationsPage`                           | A `defineNotifications` bell: unseen badge, Inbox and Archived, kind actions, read, archive, snooze, mute, toasts |
+| `nav-locale`        | `NavLocale`                                                       | The app's languages in a select, each named in itself; choosing one switches the app without a reload             |
+
+```tsx
+<NavShell
+  nav={routed}
+  brand={<Logo />}
+  actions={
+    <>
+      <NavLocale />
+      <NavJobs jobs={jobs} />
+    </>
+  }
+  documentTitle={false}
+>
+  <NavBreadcrumb nav={routed} />
+  <NavScreen nav={nav} lists={{ customers: <CustomersList /> }} />
+  <NavIdleTimeout after={15 * 60_000} warnFor={60_000} onIdle={signOut} />
+</NavShell>
+```
+
+- `NavShell` takes `Shell`'s props (but its routes, groups and palette, which come from `nav`), plus `actions`, `commands` (global actions and `defineCommand` commands for the palette), `search` (a `defineSearch`: records in the same palette), `account`, and `documentTitle` (`false` where the framework titles pages, as Next.js metadata does). It registers the manifest's shortcuts and renders `NavDialogs`. Agents `navigate`, `pin` and `unpin` by item id and read `pages` through the "Pages" group.
+- `NavCommand` is the same palette for an app without `NavShell`: `nav`, `actions`, `commands`, `search`, `trigger`, `shortcut` (`"mod+k"`; none by default), `title`, `placeholder`, and `shortcuts` (registers the pages', actions' and commands' keys; true by default, leave it off beside a `NavShell`). An entry that can't run is off and says why; one that confirms or takes input opens its dialog; records come grouped by resource and open their page. Agents `search(text)` and `run(value)` through "Command palette" and read the matches as `entries`; what asks first is under "Commands that need approval", with a person's say-so.
+- `NavBreadcrumb`: `nav`, `className`.
+- `NavScreen`: `nav`, `form` (`ResourceFormMode.page` by default), `fallback` for a path no resource has (`NavNotFound`, the catalog's `notFoundPage` heading, by default), `forbidden(reason)` for a screen the session may not open (`NavForbidden` by default), and `lists`, a list screen of your own by resource key. `NavGuard` wraps a page of your own (`/settings`) with the same check. `NavNotFound` takes `title` and `description`, or `resource` for a record's page (the catalog's `notFound`, or `resources.<key>.notFound`); `NavForbidden` takes `title` and `reason`.
+- `NavJobs`: `jobs` (keep the array stable), `notify` (a toast when a run ends; true by default). Agents cancel or dismiss a run by its label.
+- `NavIdleTimeout` takes `IdleTimeoutOptions` (`after`, `warnFor`, `crossTab`, `onIdle`…) or `timeout`, a `createIdleTimeout` of yours. "Sign out" carries `data-agent-confirm`.
+- `NavNotifications`: `notifications`, `href` (the page, linked at the foot), `toasts` (true by default), `size`. Opening it marks what it shows seen. Agents `open`, `markRead`, `markAllRead`, `archive`, `snooze`, `runAction` and `mute` by id or title; a destructive kind action needs a person. `NotificationsPage`: `notifications`, `size`.
+- `NavSettings`: `settings`, `fields`, `layout`. App-wide settings the session may not change are read-only with the reason; agents read `values()` and `set({ … })`.
+- `NavLocale`: `label` (the catalog's `language.label` by default), `size`. Under a `LocaleProvider` or a `DataLayer` given `locales` from `defineLocales`, in `NavShell`'s `actions` or anywhere; agents `set("es")` by code or name, and a language the app doesn't ship fails with why.
+
+### 17.3 Navigation in a shell of your own
+
+`defineNav` doesn't need `NavShell`. A layout of the app's keeps the manifest and reads from it:
+
+- the breadcrumb: `NavBreadcrumb nav={nav}` (the `nav-breadcrumb` item needs only `breadcrumb`), or `nav.trail(pathname)`, each entry with its `label`, `to`, and the `record` or `screen` it stands for;
+- the document title: `useDocumentTitle(nav, pathname)`, or `nav.documentTitle(pathname, locale)`; `defineNav({ title })` words it from the trail;
+- the current page and the menu: `useNav(nav)` attaches the nav to the `DataLayer`'s router and session while mounted and gives `router`, `location`, `current`, `trail`, `items` (only those the session may open) and `navigate(id)`; outside React, `nav.attach({ router, session })` does the same;
+- whether a path may open: `nav.checkPath(pathname, { session })`, or `NavGuard` around a page;
+- the palette and the shortcuts: `NavCommand nav={nav}` on its own.
+
+```tsx
+const { location, current, items } = useNav(nav)
+const { locale } = useLocale()
+useDocumentTitle(nav, location.pathname)
+// items.map((item) => <Link href={item.to}>{resolveText(item.label, locale)}</Link>), with aria-current on `current`
+```
+
+## 18. A complete back office
+
+Customers and their orders on Next.js, with the shape `apps/next-example` uses: shared definitions, a route handler per resource, one catch-all page, and the client providers. Every name below is real; the comments in the file paths are the only thing that isn't code.
+
+### 18.1 Definitions, shared by server and browser
+
+```ts
+// admin/resources.ts
+import {
+  ActionScope,
+  ActionTargetKind,
+  Align,
+  ColumnKind,
+  defineAction,
+  defineImport,
+  defineResource,
+  FilterKind,
+  hasMany,
+  belongsTo,
+  Idempotency,
+  ImportMode,
+  MobileSlot,
+  msg,
+  ResourceAction,
+  restService,
+  SortDirection,
+} from "@eskais/app-sdk"
+import { z } from "zod"
+
+export const CustomerStatus = { active: "active", blocked: "blocked" } as const
+export const OrderStatus = { pending: "pending", paid: "paid", cancelled: "cancelled" } as const
+
+const customer = z.object({
+  id: z.number(),
+  name: z.string().min(1),
+  email: z.email(),
+  status: z.enum(CustomerStatus),
+  createdAt: z.iso.datetime(),
+})
+type Customer = z.infer<typeof customer>
+
+const order = z.object({
+  id: z.number(),
+  number: z.string(),
+  customerId: z.number(),
+  total: z.number().min(0),
+  status: z.enum(OrderStatus),
+  placedAt: z.iso.datetime(),
+})
+type Order = z.infer<typeof order>
+
+export const customers = defineResource<Customer>()({
+  key: "customers",
+  schema: customer,
+  service: restService<Customer, number>("/api/customers", { batch: true }),
+  title: (row) => row.name,
+  description: (row) => row.email,
+  relations: { orders: hasMany("orders", { foreignKey: "customerId" }) },
+  columns: [
+    { key: "name", sortable: true, mobile: MobileSlot.title },
+    { key: "email", mobile: MobileSlot.description },
+    { key: "status", as: ColumnKind.status },
+    { key: "createdAt", as: ColumnKind.relativeTime, sortable: true },
+  ],
+  filters: [{ key: "status", as: FilterKind.select }],
+  defaultSort: [{ field: "name", direction: SortDirection.asc }],
+  can: (action, row) =>
+    action === ResourceAction.remove && row?.status === CustomerStatus.active
+      ? { allowed: false, reason: msg("customers.blockFirst") }
+      : true,
+})
+
+export const orders = defineResource<Order>()({
+  key: "orders",
+  schema: order,
+  service: restService<Order, number>("/api/orders", { batch: true }),
+  idempotency: { create: Idempotency.key, update: Idempotency.idempotent },
+  title: (row) => row.number,
+  relations: { customer: belongsTo(() => customers, { key: "customerId" }) },
+  columns: [
+    { key: "number", sortable: true, mobile: MobileSlot.title },
+    { key: "customer", mobile: MobileSlot.description },
+    { key: "total", as: ColumnKind.currency, align: Align.end, sortable: true },
+    { key: "status", as: ColumnKind.status },
+  ],
+  filters: [{ key: "status", as: FilterKind.multiSelect }, { key: "customer" }],
+  defaultSort: [{ field: "placedAt", direction: SortDirection.desc }],
+  actions: (): readonly unknown[] => [markOrderPaid],
+  refresh: { interval: 20_000, onFocus: true },
+})
+
+export const markOrderPaid = defineAction<Order>({
+  id: "orders.markPaid",
+  resource: orders,
+  scope: [ActionScope.row, ActionScope.bulk],
+  can: (row) =>
+    row && row.status !== OrderStatus.pending ? { allowed: false, reason: msg("orders.onlyPending") } : true,
+  run: async (target, _input, context) => {
+    const rows =
+      target.kind === ActionTargetKind.row ? [target.row] : target.kind === ActionTargetKind.rows ? target.rows : []
+    await Promise.all(rows.map((row) => orders.service.update(row.id, { status: OrderStatus.paid }, context)))
+  },
+  optimistic: (row) => ({ ...row, status: OrderStatus.paid }),
+  success: msg("orders.markedPaid"),
+})
+
+export const customerImport = defineImport(customers, { mode: ImportMode.upsert, key: "email" })
+```
+
+The texts (`resources.customers.one`, `fields.email`, `customers.blockFirst`…) come from the app's catalog over the package's; see [Languages and formatting](#7-languages-and-formatting).
+
+```ts
+// admin/nav.ts
+import { count, defineNav, msg, navItem } from "@eskais/app-sdk"
+
+export const nav = defineNav({
+  items: [
+    {
+      group: "sales",
+      label: msg("nav.sales"),
+      items: [
+        navItem(customers, { shortcut: "g c" }),
+        navItem(orders, { shortcut: "g o", badge: count(orders, { status: [OrderStatus.pending] }) }),
+      ],
+    },
+  ],
+})
+```
+
+The manifest has no router: it loads on the server too, and the browser binds it to the `DataLayer`'s router with `useRoutedNav`.
+
+```ts
+// admin/session.ts
+import { createSession } from "@eskais/app-sdk"
+import { nextSession } from "@eskais/app-sdk/next/server"
+
+export const getSession = nextSession(async ({ cookies }) => {
+  const user = await userOfToken(cookies.get("session")?.value)
+  return user ? createSession({ user }) : undefined
+})
+```
+
+### 18.2 Server: route handlers and the page
+
+```ts
+// app/api/orders/[[...id]]/route.ts
+import { resourceHandler } from "@eskais/app-sdk/next/server"
+
+export const { GET, POST, PATCH, PUT, DELETE } = resourceHandler(orders, {
+  service: backend.orders,
+  session: getSession,
+})
+```
+
+```tsx
+// app/(admin)/[[...path]]/page.tsx
+import { defineLocale } from "@eskais/app-sdk"
+import { navPage } from "@eskais/app-sdk/next/server"
+import en from "@eskais/app-sdk/locales/en.json"
+
+const page = navPage(nav, {
+  render: () => <AdminScreen />,
+  session: getSession,
+  services: backend,
+  locale: defineLocale("en", { base: en, messages: appMessages }),
+})
+
+export default page.Page
+export const generateMetadata = page.generateMetadata
+```
+
+`backend` holds the services that answer on the server, by resource key: the database, called directly, where the browser goes through `/api/…`.
+
+### 18.3 Client: providers and the screen
+
+```tsx
+// admin/providers.tsx
+"use client"
+
+import { createSession, defineLocale, localPreferences } from "@eskais/app-sdk"
+import { useNextRouter } from "@eskais/app-sdk/next"
+import { DataLayer, useRoutedNav } from "@eskais/app-sdk/react"
+import en from "@eskais/app-sdk/locales/en.json"
+
+import { NavBreadcrumb } from "@/components/ui/nav-breadcrumb"
+import { NavShell } from "@/components/ui/nav-shell"
+import { ToastStack } from "@/components/ui/toast"
+
+const locale = defineLocale("en", { base: en, messages: appMessages })
+const preferences = localPreferences("backoffice")
+
+function AdminShell({ children }: { children: ReactNode }) {
+  const routed = useRoutedNav(nav)
+  return (
+    <NavShell nav={routed} brand={<span className="text-title-sm">Backoffice</span>} documentTitle={false}>
+      <div className="flex flex-col gap-group p-inset-surface">
+        <NavBreadcrumb nav={routed} />
+        {children}
+      </div>
+    </NavShell>
+  )
+}
+
+export function AdminProviders({ user, children }: { user: User; children: ReactNode }) {
+  const router = useNextRouter()
+  const [session] = useState(() => createSession({ user }))
+  return (
+    <DataLayer router={router} session={session} locale={locale} preferences={preferences}>
+      <AdminShell>{children}</AdminShell>
+      <ToastStack />
+    </DataLayer>
+  )
+}
+```
+
+```tsx
+// admin/screen.tsx
+"use client"
+
+import { FileFormat, ResourceFormMode } from "@eskais/app-sdk"
+
+import { NavScreen } from "@/components/ui/nav-screen"
+import { ResourcePage } from "@/components/ui/resource-page"
+
+const spreadsheets = { formats: [FileFormat.csv, FileFormat.xlsx] }
+
+export function AdminScreen() {
+  return (
+    <NavScreen
+      nav={nav}
+      lists={{
+        customers: (
+          <ResourcePage
+            resource={customers}
+            form={ResourceFormMode.page}
+            importer={customerImport}
+            exporter={spreadsheets}
+          />
+        ),
+      }}
+    />
+  )
+}
+```
+
+`app/(admin)/layout.tsx` reads the session and renders `AdminProviders` around the page. What this gives:
+
+- `/customers`, `/customers/new`, `/customers/7`, `/customers/7/edit` and `/customers/7/orders`, server-rendered with their data and hydrated without a second request; an unknown path or record is a 404.
+- Lists with search, filters, sorting, saved views in this browser, Excel import and export, and new orders waiting behind "N new rows" as the list polls every 20 s.
+- "Mark paid" on order rows, in bulk and for agents, off with the catalog's reason on an order that isn't pending, shown at once and put back if it fails.
+- Deleting an active customer refused with the catalog's `customers.blockFirst` in the buttons, the palette and an agent's step.
+- Creating an order sends one `Idempotency-Key`, so a retry after a network failure doesn't create it twice.
+
+### 18.4 One definition: `defineApp`
+
+`defineApp` gathers what the app defines in one object. It's declarative: every definition keeps working on its own, and code that doesn't use it doesn't change. `navPage`, `resourcePage` and `resourceHandler` read it when given, and `app-sdk check` checks it.
+
+```ts
+// admin/app.ts
+import { defineApp } from "@eskais/app-sdk"
+
+export const app = defineApp({
+  resources: [customers, orders, countries],
+  actions: [exportAll],
+  nav,
+  permissions,
+  tenant: workspaces,
+  shared: [countries],
+  i18n: locales,
+  services: backend,
+})
+```
+
+| Option        | Means                                                                                                                    |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `resources`   | every resource of the app                                                                                                |
+| `actions`     | actions of no resource, and any other the app runs; each resource's own `actions` join them in `app.actions`             |
+| `nav`         | the `defineNav` manifest                                                                                                 |
+| `permissions` | the `definePermissions` result                                                                                           |
+| `tenant`      | the `defineTenant` result: every resource is the tenant's, unless `shared` lists it                                      |
+| `shared`      | resources every tenant reads alike, whose requests carry no tenant                                                       |
+| `i18n`        | the `defineLocales` result                                                                                               |
+| `services`    | the server's services by resource key (the database instead of the browser's REST service); the resources' own otherwise |
+
+`navPage(app, options)` reads the app's nav, and its `tenant` and `services` unless the options name their own; `resourcePage(resource, { app })` does the same. `resourceHandler(resource, { app })` takes `app.serviceOf(resource)`, the app's tenant unless `shared` lists the resource, and its languages:
+
+```tsx
+// app/api/orders/[[...id]]/route.ts
+export const { GET, POST, PATCH, PUT, DELETE } = resourceHandler(orders, { app, session: getSession })
+
+// app/(admin)/[[...path]]/page.tsx
+const page = navPage(app, { render: () => <AdminScreen />, session: getSession })
+```
+
+`restService(base, { tenant })` (and so `springService`) says how it sends the tenant in `capabilities.tenant`, the `TenantTransport` it uses.
+
+<!-- reference . app -->
+
+```ts
+declare const ProblemSeverity: {
+  readonly error: "error"
+  readonly warning: "warning"
+}
+type ProblemSeverity = (typeof ProblemSeverity)[keyof typeof ProblemSeverity]
+
+declare const AppProblemCode: {
+  readonly resourceWithoutPermissions: "resource-without-permissions"
+  readonly unknownRuleResource: "unknown-rule-resource"
+  readonly actionLabel: "action-label"
+  readonly actionWithoutPermission: "action-without-permission"
+  readonly literalLabel: "literal-label"
+  readonly refusalWithoutReason: "refusal-without-reason"
+  readonly navMissingResource: "nav-missing-resource"
+  readonly destructiveWithoutConfirm: "destructive-without-confirm"
+  readonly fieldLabel: "field-label"
+  readonly rawFetch: "raw-fetch"
+  readonly tenantTransport: "tenant-transport"
+  readonly tenantField: "tenant-field"
+  readonly tenantUndeclared: "tenant-undeclared"
+  readonly appModule: "app-module"
+}
+type AppProblemCode = (typeof AppProblemCode)[keyof typeof AppProblemCode]
+
+type AppProblem = {
+  severity: ProblemSeverity
+  code: AppProblemCode
+  message: string
+  resource?: string
+  action?: string
+  /** A nav item's id. */
+  item?: string
+  key?: string
+  locales?: readonly string[]
+  file?: string
+  line?: number
+  suggestion?: string
+}
+
+/**
+ * What the app's definitions leave open: permissions, labels in every language, confirmations, the nav's resources
+ * and the tenant's transport. Deterministic, with no I/O; `app-sdk check` adds the catalogs and the sources.
+ */
+declare function checkApp(app: AnyApp): AppProblem[]
+
+type AppOptions<Route = unknown> = {
+  /** Names the app in reports: `app` by default. */
+  id?: string
+  resources: readonly AnyResource[]
+  /** Actions of no resource, and any other the app runs; each resource's own `actions` join them. */
+  actions?: readonly AnyAction[]
+  nav: Nav<Route>
+  permissions: AnyPermissions
+  /** The app's `defineTenant(…)`: every resource is the tenant's, unless `shared` lists it. */
+  tenant?: AnyTenant
+  /** Resources every tenant reads alike (countries, plans), whose requests carry no tenant. */
+  shared?: readonly AnyResource[]
+  i18n: AppLocales
+  /** The server's services by resource key (a database instead of the browser's REST service); the resources' own otherwise. */
+  services?: Readonly<Record<string, AnyService>>
+  /** For `app-sdk openapi`: what the backend serves beside the resources, `{ views: true, approvals: "/v1/approvals" }`. */
+  endpoints?: OpenApiEndpoints
+  /** For `app-sdk openapi`: the app's `defineThread`s, whose messages the backend serves. */
+  threads?: readonly OpenApiThread[]
+}
+
+/** One app's definitions together, for the Next.js helpers, the route handlers and `app-sdk check`. */
+type App<Route = unknown> = {
+  readonly id: string
+  readonly options: AppOptions<Route>
+  readonly resources: readonly AnyResource[]
+  /** `options.actions`, then each resource's, once each. */
+  readonly actions: readonly AnyAction[]
+  readonly nav: Nav<Route>
+  readonly permissions: AnyPermissions
+  readonly tenant: AnyTenant | undefined
+  readonly i18n: AppLocales
+  readonly services: Readonly<Record<string, AnyService>>
+  readonly endpoints: OpenApiEndpoints
+  readonly threads: readonly OpenApiThread[]
+  resource(key: string): AnyResource | undefined
+  /** The server's service for `resource`: `services[resource.key]`, else its own. */
+  serviceOf(resource: { readonly key: string; readonly service: AnyService }): AnyService
+  /** Whether requests for `resource` belong to the active tenant: with a `tenant`, unless `shared` lists it. */
+  tenantScoped(resource: { readonly key: string }): boolean
+}
+
+type AnyApp = App<any>
+
+/** Purely declarative: every definition keeps working on its own, and the app only gathers them. */
+declare function defineApp<Route = unknown>(options: AppOptions<Route>): App<Route>
+
+declare function isApp(value: unknown): value is AnyApp
+```
+
+<!-- /reference -->
+
+### 18.5 Checking the app: `app-sdk check`
+
+`npx app-sdk check` checks an app built on App SDK, offline and deterministically, for CI. It imports the module that exports `defineApp(…)`: `--app <module>`, or the first of `app.ts`, `src/app.ts`, `lib/app.ts`, `src/lib/app.ts`, `admin/app.ts` and `src/admin/app.ts`; its `app` export (`--export <name>` for another), its default one or the first app it exports. The module is bundled before it's imported, as your app's bundler would do it: TypeScript, JSX, JSON, extensionless imports and the `paths` of `tsconfig.json` work, and packages are read from `node_modules`. Nothing is written to the project. Then it runs every check of `app-sdk i18n check`, and reads the sources (`--src`, the project by default, without tests). Errors exit with 1, and warnings too with `--strict`:
+
+| Code                           | Severity      | Means                                                                                                                                                          |
+| ------------------------------ | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `resource-without-permissions` | error         | nothing decides who may use the resource: `permissions` has no `rules.roles`, `otherwise` or `grants`, no `rules.resources.<key>`, and the resource no `can`   |
+| `unknown-rule-resource`        | warning       | `rules.resources` names a key no resource has                                                                                                                  |
+| `action-label`                 | error         | an action's label key (`label: msg(…)`, or `resources.<resource>.actions.<id>`) some language lacks, or an action with neither: it shows its id                |
+| `action-without-permission`    | warning       | an action no operation covers: its id is in no `uses` and it has no `requires`, so `permissions.session` refuses it to everyone                                |
+| `literal-label`                | warning       | an action's label, or a field's in an app with several languages, written as text, the same in every language                                                  |
+| `refusal-without-reason`       | warning       | a resource's or an action's `can` whose source never names a reason (`refuse(…)`, `{ allowed: false, reason }`, `msg(…)`): its `false` refuses generically     |
+| `nav-missing-resource`         | error         | a nav item for a resource `resources` lacks, or one that asks for a `ResourceAction` at a path no resource has                                                 |
+| `destructive-without-confirm`  | error/warning | an action whose id starts with a destructive verb (`delete`, `remove`, `purge`, `revoke`, `cancel`…) with neither `confirm` nor `undo`; `confirm: false` warns |
+| `field-label`                  | error/warning | a field or column label (`resources.<key>.fields.<field>`, `fields.<field>`, or its `msg`) some language lacks; a warning when no language has it              |
+| `tenant-transport`             | error         | a tenant's resource whose service sends no tenant (`capabilities.tenant`): pass the tenant to its service, or list the resource in `shared`                    |
+| `tenant-field`                 | warning       | a tenant's resource with a server service that gets no tenant, and a tenant without the `field` `resourceHandler` filters by                                   |
+| `tenant-undeclared`            | warning       | a service sends a tenant, and `defineApp` has none                                                                                                             |
+| `raw-fetch`                    | error         | `fetch("/api…")` by hand outside a resource, as `eskais/data-through-resource` reports it, with the same escape hatch                                          |
+| `app-module`                   | error         | the app module can't be found or imported, or exports no app                                                                                                   |
+
+```sh
+npx app-sdk check
+npx app-sdk check --app src/admin/app.ts --src src --strict --json
+```
+
+`--json` prints `{ ok, errors, warnings, app, problems }`; a problem has its `severity`, `code`, `message` and `suggestion` and, as they apply, `resource`, `action`, `item` (a nav item's id), `key`, `locales`, `file` and `line`. The i18n problems are those of `i18n check`. The check changes no file: each finding needs a word, a rule or a decision only a person can give. In a test, `checkApp(app)` returns the definitions' problems, with no I/O:
+
+```ts
+import { checkApp } from "@eskais/app-sdk"
+import { app } from "@/admin/app"
+
+test("the app's definitions are complete", () => {
+  expect(checkApp(app)).toEqual([])
+})
+```
+
+## 19. Design decisions
+
+1. **Name.** `@eskais/app-sdk` on npm, the hooks in `@eskais/app-sdk/react`, Next.js in `@eskais/app-sdk/next` and `next/server`, the `app-sdk` bin, the `packages/app-sdk` folder. The registry blocks keep their `resource-*` and `nav-*` names.
+2. **TanStack Query backs `/react`.** Eskais UI's `server-data` already uses it, and it has what writes need: optimistic changes that roll back, invalidation by key prefix and a `signal` on every query. SWR lacks the mutation side; RTK Query requires Redux.
+3. **Standard Schema for validation, Zod 4 for introspection.** Any Standard Schema library validates; reading a schema's fields takes an `Introspect` (`zodIntrospect` by default, `jsonSchemaProperties` for a JSON Schema).
+4. **No backend SDK.** App SDK is client code plus its Next.js entries. Sessions stay generic: `createSession` wraps any auth library (Firebase Auth among them), with adapters for Better Auth and CASL. There is no Refine adapter.
+5. **Real path segments, never search params, decide the screen.** With pages for forms, a resource's screens are `/customers`, `/customers/new`, `/customers/7` and `/customers/7/edit` (segments set in `routes`). Search params only carry a view's state ([Views and preferences](#10-views-and-preferences)); a form in a dialog or drawer doesn't change the URL. TanStack Router (code or file routes), hash and history routers, and the Next.js App Router all read the same paths ([Routers and navigation](#6-routers-and-navigation), [Next.js](#16-nextjs)).
+6. **Saved views live in the browser by default** (`localViews`, marked "this browser only") and on the backend with `restViews`, which shares them with a role, a team or the whole tenant (`defineViewSharing`). Moving from one to the other only adds `store` to `defineView`.
+7. **Export in the browser up to a limit.** A browser export reads the current query's pages up to the resource's `exportLimit` (10 000 rows), with progress and cancel, and writes exactly the visible columns. Above that, `service.export` (or a job) runs it on the server, where `ResourceAction.export` can be permitted apart from `list`.
+8. **Errors classify by reason, never by message.** Every failure maps to an `ErrorReason`, the catalog words it, and writes never retry unless declared idempotent or keyed ([Errors and retries](#4-errors-and-retries)).
+9. **Every text comes from a catalog**, in ICU MessageFormat, with a strict variant that requires every key by type ([Languages and formatting](#7-languages-and-formatting)).
+
+## 20. Testing what an agent may do
+
+`@eskais/app-sdk/testing` runs an agent's steps against your app and asserts what happened: a step an agent may take runs, one it may not is refused with the reason you expect, and a destructive one waits for a person. It drives the bridge your app already has (`createAgent()` from `@ui-sdk/react/agent`), in Vitest with Testing Library, or in a Playwright page. Every helper throws an `AgentExpectationError` when its expectation fails, which both runners report as a failed test, and imports neither: Vitest and Playwright are optional peer dependencies.
+
+| Helper                                                     | What it does                                                                                                                                                      |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `expectAgentAllowed(agent, steps)`                         | Runs the steps and throws unless every one ran. Resolves with the bridge's result, whose `values` say what changed.                                               |
+| `expectAgentRefused(agent, steps, match?)`                 | Throws unless a step is refused; `match` checks its `action`, its `code` and words of its `reason`. A step that fails for another reason doesn't count.           |
+| `expectAgentNeedsApproval(agent, steps, options?)`         | Throws unless the steps fail without a person's yes, asking to confirm `options.confirm`; with `options.gate`, they must then run once the person approves.       |
+| `agentApprovalGate()`                                      | The `allow` of a person who says no until `approve()`: pass `gate.allow` to the test's `createAgent`. `gate.asked` lists every `data-agent-confirm` it was asked. |
+| `readAgentSnapshot(agent)`, `findAgentEntry(agent, label)` | The components the agent sees, without the closing `more` entry and those that left the page, or the one with a label.                                            |
+| `expectAgentCanSee(agent, labels)`                         | Throws unless every component has a name and each label is among them: the agent test of the UI SDK skill.                                                        |
+| `runAgentSteps(agent, steps)`                              | Runs the steps and resolves with the bridge's result, whatever it is.                                                                                             |
+| `agentRefusalOf(failure)`                                  | Reads a refusal from a failed step's `error`: `{ kind, action, code, reason, message }`, or `null` when it isn't one.                                             |
+| `pageAgent(page, options?)`, `provideModelContext(page)`   | The app's agent in a Playwright page, through its WebMCP tools or a global; a stand-in `document.modelContext` for a browser without WebMCP.                      |
+
+A refusal's `kind` (`AgentRefusalKind`) says who refused: the app (`refused`), the component's state (`unavailable`), the bridge's `allow` (`disallowed`), the bridge for want of a person (`needsPerson`) or the person (`declined`). `match.code` takes a structured refusal's code, or the kind where a refusal has none, and `match.reason` matches words of the reason, or a pattern, whatever language prefixes it: the same assertion keeps passing once refusals carry codes and localized messages.
+
+### 20.1 Vitest and Testing Library
+
+```tsx
+import { render } from "@testing-library/react"
+import { createAgent } from "@ui-sdk/react/agent"
+import {
+  agentApprovalGate,
+  AgentRefusalKind,
+  expectAgentAllowed,
+  expectAgentCanSee,
+  expectAgentNeedsApproval,
+  expectAgentRefused,
+} from "@eskais/app-sdk/testing"
+import { expect, test } from "vitest"
+
+import { OrdersScreen } from "./orders-screen"
+
+const gate = agentApprovalGate()
+const agent = createAgent({ allow: gate.allow })
+
+test("an agent can work the orders screen, within its limits", async () => {
+  render(<OrdersScreen />)
+  await expectAgentCanSee(agent, ["Search orders", "Mark paid", "Delete order"])
+
+  const { values } = await expectAgentAllowed(agent, { ref: "Search orders", action: "setValue", args: ["Acme"] })
+  expect(values).toBeDefined()
+
+  await expectAgentRefused(
+    agent,
+    { ref: "Mark paid", action: "press" },
+    { code: AgentRefusalKind.unavailable, reason: "isn't pending" },
+  )
+  await expectAgentNeedsApproval(agent, { ref: "Delete order", action: "press" }, { gate, confirm: "Deletes" })
+})
+```
+
+Create one bridge per test file, as UI SDK asks, and unmount between tests. With a gate, the approval check runs the steps twice: refused while the person says no, then run once they say yes, so the second press really deletes.
+
+### 20.2 Playwright
+
+The app registers its agent's WebMCP tools (`registerTools(agent, { allow })`), and `pageAgent(page)` calls them inside the page, where the app's `allow` decides. In a browser without WebMCP, `provideModelContext(page)` before `page.goto` gives the app a stand-in to register them on. A test build that puts the bridge on a global (`window.agent = agent`) can pass `pageAgent(page, { global: "agent" })` instead.
+
+```ts
+import { expectAgentAllowed, expectAgentNeedsApproval, pageAgent, provideModelContext } from "@eskais/app-sdk/testing"
+import { expect, test } from "@playwright/test"
+
+test("an agent can't delete an order alone", async ({ page }) => {
+  await provideModelContext(page)
+  await page.goto("/orders")
+  const agent = pageAgent(page)
+
+  await expectAgentAllowed(agent, { ref: "Search orders", action: "setValue", args: ["Acme"] })
+  await expectAgentNeedsApproval(agent, { ref: "Delete order", action: "press" }, { confirm: "Deletes" })
+  await expect(page.getByRole("row", { name: /Acme/ })).toBeVisible()
+})
+```
+
+<!-- reference /testing testing -->
+
+```ts
+/**
+ * Why an agent's step didn't run: the app refused it (`refused`), the state doesn't offer it (`unavailable`), the
+ * bridge's `allow` said no (`disallowed`), it waits for a person (`needsPerson`), or the person said no (`declined`).
+ */
+declare const AgentRefusalKind: {
+  readonly refused: "refused"
+  readonly unavailable: "unavailable"
+  readonly disallowed: "disallowed"
+  readonly needsPerson: "needs-person"
+  readonly declined: "declined"
+}
+type AgentRefusalKind = (typeof AgentRefusalKind)[keyof typeof AgentRefusalKind]
+
+/** A step that failed because something refused it, read from the bridge's failure. */
+type AgentRefusal = {
+  readonly kind: AgentRefusalKind
+  /** The action refused, when the failure names it. */
+  readonly action: string | undefined
+  /** A structured refusal's code, when it carries one; otherwise `undefined`, and `kind` stands in for it. */
+  readonly code: string | undefined
+  /** Why, without the action's tag. */
+  readonly reason: string
+  /** The bridge's whole message. */
+  readonly message: string
+}
+
+/**
+ * Reads a refusal from a failed step: `result.error` from `agent.act()` or the WebMCP `act` tool, its `message`, or the
+ * error itself. Reads a structured refusal's `action`, `code` and `reason` when it has them, and the trailing tag
+ * otherwise. Returns `null` for a failure that isn't a refusal, like a label that names no component.
+ */
+declare function agentRefusalOf(failure: unknown): AgentRefusal | null
+
+/** What a refusal must say: its action, its code (or kind) and words of its reason. */
+type AgentRefusalMatch = {
+  readonly action?: string
+  /** A structured refusal's code, or its kind (`AgentRefusalKind`) where it has no code. */
+  readonly code?: string
+  /** Text in the reason or the message, or a pattern either matches. A localized prefix doesn't affect it. */
+  readonly reason?: string | RegExp
+}
+
+/** One step an agent asks for: a component by ref or name, one of its actions, and the action's arguments. */
+type AgentStep = {
+  ref: string
+  action: string
+  args?: unknown[]
+}
+
+/** A failed step, as the bridge reports it. */
+type AgentStepFailure = {
+  step?: number | undefined
+  message: string
+}
+
+/** What `act` resolves with: UI SDK's result, of which the helpers read `ok` and `error`. */
+type AgentActResult = {
+  ok: boolean
+  error?: AgentStepFailure | undefined
+  steps?: readonly unknown[] | undefined
+  values?: Readonly<Record<string, unknown>> | undefined
+}
+
+/** A component in the agent's snapshot. */
+type AgentEntry = {
+  ref: string
+  component: string
+  label?: string | undefined
+  actions: readonly string[]
+  /** The sentence of a `data-agent-confirm` mark: a step on it waits for a person. */
+  confirm?: string | undefined
+  offPage?: boolean | undefined
+  disabled?: boolean | undefined
+}
+
+/**
+ * What the helpers drive: the bridge from `createAgent()` (`@ui-sdk/react/agent`) in a Vitest test, or `pageAgent(page)`
+ * in a Playwright one.
+ */
+type AgentDriver = {
+  act: (input: { steps: AgentStep[] }) => Promise<AgentActResult>
+  snapshot: () => readonly AgentEntry[] | Promise<readonly AgentEntry[]>
+}
+
+/** One step, or several run in order; a later step doesn't run once one fails. */
+type AgentSteps = AgentStep | readonly AgentStep[]
+
+/** Thrown by a helper whose expectation failed; Vitest and Playwright report it as a failed test. */
+declare class AgentExpectationError extends Error {
+  name: string
+  readonly result: AgentActResult | undefined
+  constructor(message: string, result?: AgentActResult)
+}
+
+/** Runs `steps` as an agent's `act` call does and returns the bridge's result, whatever it is. */
+declare function runAgentSteps(agent: AgentDriver, steps: AgentSteps): Promise<AgentActResult>
+
+/** Runs `steps` and throws unless every one ran. Resolves with the result, whose `values` say what changed. */
+declare function expectAgentAllowed(agent: AgentDriver, steps: AgentSteps): Promise<AgentActResult>
+
+/**
+ * Runs `steps` and throws unless one is refused: by the app (`refused`), by its state (`unavailable`), by the bridge's
+ * `allow` (`disallowed`), or because it waits for a person. A step that fails for another reason, like a label that names
+ * nothing, doesn't count. `match` checks the action, the code (or kind) and words of the reason. Resolves with the
+ * refusal.
+ */
+declare function expectAgentRefused(
+  agent: AgentDriver,
+  steps: AgentSteps,
+  match?: AgentRefusalMatch,
+): Promise<AgentRefusal>
+
+/** Which entries `readAgentSnapshot` keeps. */
+type AgentSnapshotOptions = {
+  /** Keep the components that left the page, which the bridge remembers. */
+  readonly offPage?: boolean
+}
+
+/** The components an agent sees, without the closing `more` entry and, unless asked, those that left the page. */
+declare function readAgentSnapshot(agent: AgentDriver, options?: AgentSnapshotOptions): Promise<AgentEntry[]>
+
+/** The one component an agent sees with this exact label; throws when none or several have it. */
+declare function findAgentEntry(agent: AgentDriver, label: string): Promise<AgentEntry>
+
+/**
+ * Throws unless every component an agent sees has a name, and `labels` are all among them: the agent test of the UI
+ * SDK skill. Resolves with the entries.
+ */
+declare function expectAgentCanSee(agent: AgentDriver, labels: readonly string[]): Promise<AgentEntry[]>
+
+/** The `allow` a person would answer, for `createAgent({ allow: gate.allow })`, and what it was asked. */
+type AgentApprovalGate = {
+  /** Allows every step without a `data-agent-confirm` mark, and answers a marked one as the person would now. */
+  readonly allow: (step: { confirm?: string | undefined }) => boolean
+  /** The person says yes from now on. */
+  readonly approve: () => void
+  /** The person says no from now on, as at first. */
+  readonly decline: () => void
+  /** Every `data-agent-confirm` sentence the gate was asked about, in order. */
+  readonly asked: readonly string[]
+}
+
+/** A person who says no until `approve()`: pass `gate.allow` to the test's `createAgent`. */
+declare function agentApprovalGate(): AgentApprovalGate
+
+/** How `expectAgentNeedsApproval` checks the person was asked. */
+type AgentApprovalOptions = {
+  /** The test bridge's gate: the steps must ask it, fail while it says no, then run once it says yes. */
+  readonly gate?: AgentApprovalGate
+  /** Words of the `data-agent-confirm` sentence, or a pattern it matches. */
+  readonly confirm?: string | RegExp
+}
+
+/**
+ * Throws unless `steps` wait for a person: they fail without one's yes, and the sentence they're refused with is
+ * `confirm`. With a `gate`, they must then run once the person approves, and the gate goes back to saying no. Resolves
+ * with the refusal and, with a gate, the approved run's result.
+ */
+declare function expectAgentNeedsApproval(
+  agent: AgentDriver,
+  steps: AgentSteps,
+  options?: AgentApprovalOptions,
+): Promise<{
+  refusal: AgentRefusal
+  approved: AgentActResult | undefined
+}>
+
+/** What a page function receives: the bridge tool to call, its input, and the global that holds the bridge, if any. */
+type AgentPageCall = {
+  tool: string
+  input: Record<string, unknown>
+  global: string | null
+}
+
+/** The part of a Playwright `Page` the helpers use. */
+type AgentPage = {
+  evaluate(pageFunction: (call: AgentPageCall) => Promise<unknown>, call: AgentPageCall): Promise<unknown>
+  addInitScript(script: () => void): Promise<unknown>
+}
+
+/** Where `pageAgent` finds the app's bridge. */
+type PageAgentOptions = {
+  /**
+   * The name of a global that holds the bridge (`window.agent = createAgent()` in a test build). Without it, the page's
+   * WebMCP tools: the app calls `registerTools(agent, { allow })`, and the browser has `document.modelContext` or the
+   * test called `provideModelContext(page)` first.
+   */
+  readonly global?: string
+}
+
+/**
+ * Gives a page whose browser lacks WebMCP a `document.modelContext`, so the app's `registerTools` registers the agent's
+ * tools there. Call it before `page.goto`.
+ */
+declare function provideModelContext(page: AgentPage): Promise<void>
+
+/**
+ * The app's agent in a Playwright page, for the helpers: `expectAgentRefused(pageAgent(page), step)`. Each call runs
+ * in the page through its WebMCP tools, where the app's `registerTools` `allow` applies, or the global in `options`.
+ */
+declare function pageAgent(page: AgentPage, options?: PageAgentOptions): AgentDriver
+```
+
+<!-- /reference -->
+
+## Unplaced reference
+
+<!-- reference /react relation-context -->
+
+```ts
+/**
+ * How `listWith` and `resolveRelations` read a row's related records in the browser: from the query cache first, each
+ * record they fetch cached for the next reader, and none the session can't read.
+ */
+declare function relationContext(
+  client: QueryClient,
+  session: Session | undefined,
+): Required<Pick<RelationContext, "known" | "seed" | "warn" | "canRead">>
+```
+
+<!-- /reference -->

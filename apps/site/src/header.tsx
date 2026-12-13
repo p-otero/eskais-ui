@@ -13,6 +13,7 @@ import {
 import { Link } from "@/components/ui/link"
 import { Toggle } from "@/components/ui/toggle"
 import { Topbar } from "@/components/ui/topbar"
+import { cn } from "@/lib/utils"
 
 import { appearance } from "./appearance"
 import { categories, slug } from "./content/categories"
@@ -31,6 +32,7 @@ const categoryBlurbs: Record<string, string> = {
   Feedback: "Alerts, toasts, states and progress.",
   "Agent tasks": "Threads, activity with undo, the board and proposals for AI agents.",
   Editor: "Code, Markdown editing and rendering.",
+  Instruments: "Dials, faders, turntables and skies to play with.",
   Blocks: "Hero, bento, steps, footer and docs layout.",
 }
 
@@ -41,6 +43,7 @@ function ColorSchemeToggle() {
       size="icon"
       aria-label="Dark mode"
       pressed={dark}
+      className="data-pressed:bg-transparent data-pressed:text-foreground data-pressed:hover:bg-accent data-pressed:hover:text-accent-foreground"
       onPressedChange={(pressed) => appearance.colorScheme.set(pressed ? "dark" : "light")}
     >
       <MoonIcon className="hidden dark:block" />
@@ -49,12 +52,16 @@ function ColorSchemeToggle() {
   )
 }
 
-function Brand() {
+function Brand({ className, ...props }: { className?: string; "data-prerendered-brand"?: string }) {
   return (
     <Link
+      {...props}
       {...followTo("/")}
       variant="plain"
-      className="flex shrink-0 items-center gap-inline rounded-control px-inset-item text-title-sm tracking-tight outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className={cn(
+        "flex shrink-0 items-center gap-inline rounded-control px-inset-item text-title-sm tracking-tight outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        className,
+      )}
     >
       <Logo aria-hidden className="size-6" />
       <span>Eskais UI</span>
@@ -117,15 +124,21 @@ function HeaderActions({ children }: { children?: ReactNode }) {
 
 /**
  * Docs pages pass their sidebar's `trigger`, which opens the navigation below lg; without one, a Docs link stands in.
+ * Their sidebar shows the brand on wide screens: `brand="narrow"` leaves it to CSS before hydration, `"none"` drops it.
  */
-function SiteTopbar({ trigger }: { trigger?: ReactNode }) {
+function SiteTopbar({ trigger, brand = "shown" }: { trigger?: ReactNode; brand?: "shown" | "narrow" | "none" }) {
   return (
     <Topbar
       className="*:data-[slot=topbar-trailing]:flex-none"
       leading={
         <>
           {trigger}
-          <Brand />
+          {brand === "none" ? null : (
+            <Brand
+              className={brand === "narrow" ? "hidden narrow:flex" : undefined}
+              data-prerendered-brand={brand === "narrow" ? "" : undefined}
+            />
+          )}
           <MainNav className="max-lg:hidden" />
         </>
       }

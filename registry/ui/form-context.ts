@@ -26,10 +26,10 @@ type SubmitInterceptor = {
 }
 
 type FormContextValue = {
-  form: UseFormReturn<FieldValues>
+  form: UseFormReturn
   messages?: FormMessages
   labelPlacement?: FieldLabelPlacement
-  pending: boolean
+  isPending: boolean
   disabled: boolean
   fields: Map<string, string | undefined>
   /** The sensitive fields, by name: read into the form's values only for a submit or a step's validation. */
@@ -38,6 +38,8 @@ type FormContextValue = {
   setConfirm: (confirm: boolean) => void
   /** While `true`, submits are held. */
   setBlocked: (blocked: boolean) => void
+  /** Why submits are held, for an agent's refused submit; `undefined` when nothing says. */
+  setBlockedReason: (reason: string | undefined) => void
   setInterceptor: (interceptor: SubmitInterceptor | null) => void
   /** Puts an error in any shape `onSubmit` may throw on its fields and the root error. */
   applyError: (error: unknown) => void
@@ -53,12 +55,12 @@ const FormContext = createContext<FormContextValue | null>(null)
 const quietly = { shouldDirty: false, shouldValidate: false, shouldTouch: false }
 
 /** Copies each sensitive field's value into the form's values, for validation and the submit that follows. */
-function loadSecrets(form: UseFormReturn<FieldValues>, secrets: Map<string, PasswordInputController>) {
+function loadSecrets(form: UseFormReturn, secrets: Map<string, PasswordInputController>) {
   for (const [name, controller] of secrets) form.setValue(name, controller.getValue(), quietly)
 }
 
 /** Empties the sensitive fields in the form's values; their controls keep what's typed. */
-function forgetSecrets(form: UseFormReturn<FieldValues>, secrets: Map<string, PasswordInputController>) {
+function forgetSecrets(form: UseFormReturn, secrets: Map<string, PasswordInputController>) {
   for (const name of secrets.keys()) form.setValue(name, "", quietly)
 }
 
@@ -107,13 +109,11 @@ function requiredProbe(schema: StandardSchemaV1, defaults: unknown) {
   }
 }
 
+const ownValue = (record: unknown, key: string) =>
+  isRecord(record) && Object.hasOwn(record, key) ? record[key] : undefined
+
 function valueAt(values: unknown, path: string[]) {
-  let current = values
-  for (const key of path) {
-    if (!isRecord(current)) return undefined
-    current = current[key]
-  }
-  return current
+  return path.reduce(ownValue, values)
 }
 
 function useFormContext(part: string) {
@@ -128,16 +128,12 @@ type IssueError = FieldError & { params?: Record<string, unknown> }
 type ErrorLike = { type?: string | number; message?: string; params?: Record<string, unknown> }
 
 function errorAt(errors: Record<string, unknown>, path: string) {
-  let current: unknown = errors
-  for (const key of path.split(".")) {
-    if (!isRecord(current)) return undefined
-    current = current[key]
-  }
-  return isRecord(current) ? current : undefined
+  const found = path.split(".").reduce(ownValue, errors)
+  return isRecord(found) ? found : undefined
 }
 
 /** `standardSchemaResolver`, plus each issue's code and params on its error, so messages translate from codes. */
-function issueResolver(schema: StandardSchemaV1): Resolver<FieldValues> {
+function issueResolver(schema: StandardSchemaV1): Resolver<FieldValues, unknown> {
   let issues: readonly StandardSchemaV1.Issue[] = []
   const capture = (result: StandardSchemaV1.Result<unknown>) => {
     issues = result.issues ?? []

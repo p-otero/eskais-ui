@@ -13,9 +13,16 @@ const skillItems = {
   "eskais-ui-skill": "eskais-ui",
   "eskais-mockup-skill": "eskais-mockup",
   "eskais-perf-skill": "eskais-perf",
+  "eskais-app-sdk-skill": "eskais-app-sdk",
 } as const
 
-const items = registry.items as { name: string; type: string; files?: SkillFile[] }[]
+const items = registry.items as {
+  name: string
+  type: string
+  files?: SkillFile[]
+  dependencies?: string[]
+  registryDependencies?: string[]
+}[]
 
 function itemFor(name: string) {
   const item = items.find((candidate) => candidate.name === name)
@@ -97,5 +104,27 @@ describe.each(Object.entries(skillItems))("%s", (itemName, skill) => {
     for (const file of built.files) {
       expect(file.content, file.path).toBe(readFileSync(join(repo, file.path), "utf8"))
     }
+  })
+})
+
+describe("eskais-app-sdk-skill", () => {
+  it("ships the folder the npm package ships, so the two never drift", () => {
+    const manifest = JSON.parse(readFileSync(join(repo, "packages", "app-sdk", "package.json"), "utf8")) as {
+      files: string[]
+    }
+    expect(manifest.files).toContain("skills")
+    expect(skillRoot(itemFor("eskais-app-sdk-skill"))).toBe("packages/app-sdk/skills/eskais-app-sdk")
+  })
+
+  it("comes with every block built on @eskais/app-sdk", () => {
+    const blocks = items.filter((item) => (item.dependencies ?? []).some((name) => name.startsWith("@eskais/app-sdk@")))
+    expect(blocks.length).toBeGreaterThan(0)
+    for (const block of blocks) expect(block.registryDependencies, block.name).toContain("@eskais/eskais-app-sdk-skill")
+  })
+
+  it("is where the eskais-ui skill sends screens over data", () => {
+    const text = readFileSync(join(repo, "skills", "eskais-ui", "SKILL.md"), "utf8")
+    expect(text).toMatch(/eskais-app-sdk/)
+    expect(text).toContain("@eskais/eskais-app-sdk-skill")
   })
 })

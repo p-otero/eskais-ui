@@ -33,8 +33,23 @@ test("a required field shows an aria-hidden marker and keeps its name", async ()
   )
   const input = screen.getByRole("textbox", { name: "Title" })
   expect(input.hasAttribute("required")).toBe(true)
-  expect(marker("Title")?.querySelector('[aria-hidden="true"]')?.textContent).toBe("*")
+  expect(marker("Title")?.querySelector('[aria-hidden="true"]')).not.toBeNull()
   expect(await axeViolations(document.body)).toEqual([])
+})
+
+test("the marker stays out of the label's text, so exact label and role queries find a required field", () => {
+  render(
+    <Form schema={z.object({ email: z.email() })} defaultValues={{ email: "" }} onSubmit={() => {}} label="Sign in">
+      <FormField name="email" label="Email">
+        <Input type="email" />
+      </FormField>
+    </Form>,
+  )
+  const input = screen.getByRole("textbox", { name: "Email" })
+  expect(input.hasAttribute("required")).toBe(true)
+  expect(screen.getByLabelText("Email", { exact: true })).toBe(input)
+  expect(marker("Email")).not.toBeNull()
+  expect(screen.getByText("Email", { selector: "label" }).textContent).toBe("Email")
 })
 
 test("the schema marks fields that reject an empty value", () => {
@@ -64,11 +79,17 @@ test("the schema marks fields that reject an empty value", () => {
 
 test("required={false} drops the marker; requiredLabel adds words for screen readers", () => {
   render(
-    <Form schema={schema} defaultValues={defaults} onSubmit={() => {}} label="Profile" requiredLabel="required">
+    <Form
+      schema={schema}
+      defaultValues={defaults}
+      onSubmit={() => {}}
+      label="Profile"
+      labels={{ required: "required" }}
+    >
       <FormField name="name" label="Name" required={false}>
         <Input />
       </FormField>
-      <FormField name="email" label="Email" requiredLabel="obligatorio">
+      <FormField name="email" label="Email" labels={{ required: "obligatorio" }}>
         <Input type="email" />
       </FormField>
       <FormField name="bio" label="Bio" required>
@@ -84,7 +105,7 @@ test("required={false} drops the marker; requiredLabel adds words for screen rea
 const typed = createForm<typeof schema>()
 
 test("createForm types FormField names against the schema", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSubmit = vi.fn()
   render(
     <typed.Form schema={schema} defaultValues={defaults} onSubmit={onSubmit} label="Profile">
@@ -94,7 +115,7 @@ test("createForm types FormField names against the schema", async () => {
       <typed.FormField name="email" label="Email">
         <Input type="email" />
       </typed.FormField>
-      <FormActions submitLabel="Save" />
+      <FormActions labels={{ submit: "Save" }} />
     </typed.Form>,
   )
   const typo = (

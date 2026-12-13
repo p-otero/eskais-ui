@@ -83,7 +83,7 @@ test("each row gets a checkbox named by the secret; a disabled one shows its rea
 })
 
 test("pressing a row's checkbox selects it and reports the ids; Replace and Delete still work beside it", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSelectedChange = vi.fn()
   const onReplace = vi.fn()
   render(<Secrets onSelectedChange={onSelectedChange} onReplace={onReplace} />)
@@ -98,7 +98,7 @@ test("pressing a row's checkbox selects it and reports the ids; Replace and Dele
 })
 
 test("Tab reaches each row's checkbox before its buttons, and Space toggles it", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Secrets text={{ ...text, selectAll: undefined }} />)
   await user.tab()
   expect(document.activeElement).toBe(checkbox("OpenAI key"))
@@ -109,7 +109,7 @@ test("Tab reaches each row's checkbox before its buttons, and Space toggles it",
 })
 
 test("select all is tri-state and skips disabled rows", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSelectedChange = vi.fn()
   render(<Secrets defaultSelected={["github"]} onSelectedChange={onSelectedChange} />)
   expect(isChecked("Select all")).toBe("mixed")
@@ -126,7 +126,7 @@ test("select all is tri-state and skips disabled rows", async () => {
 })
 
 test("select all leaves a disabled row that's already selected as it is", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSelectedChange = vi.fn()
   render(<Secrets selected={["stripe", "openai", "github"]} onSelectedChange={onSelectedChange} />)
   expect(isChecked("Select all")).toBe("true")
@@ -135,7 +135,7 @@ test("select all leaves a disabled row that's already selected as it is", async 
 })
 
 test("a controlled selection follows its prop, and a cancelled change keeps it", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<RefusesGitHub />)
   await user.click(checkbox("OpenAI key"))
   expect(isChecked("OpenAI key")).toBe("true")
@@ -199,7 +199,9 @@ test("an unknown name fails with why, and a list that isn't selectable refuses b
 
 test("the row checkboxes are left to the list's actions: agents see only named components", () => {
   render(<Secrets />)
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   expect(components.some((entry) => entry.component === "checkbox")).toBe(false)
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
 })
@@ -259,7 +261,7 @@ function Chooser(props: { onSelectedChange?: SecretListProps["onSelectedChange"]
 }
 
 test("a chooser needs no row actions or their text: no Replace, no Delete, and the checkboxes still select", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSelectedChange = vi.fn()
   render(<Chooser onSelectedChange={onSelectedChange} />)
   expect(screen.queryByRole("button")).toBeNull()
@@ -284,7 +286,7 @@ test("a chooser's agent replace and delete fail with why, and its select still r
 })
 
 test("each row action shows only with its callback", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onReplace = vi.fn()
   const { unmount } = render(
     <SecretList

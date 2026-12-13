@@ -70,7 +70,7 @@ describe("CommitHistory", () => {
   })
 
   test("pressing a merge opens its branch on a side lane; Left closes it", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const onExpandedChange = vi.fn()
     render(<CommitHistory aria-label="History" commits={done} now={NOW} onExpandedChange={onExpandedChange} />)
     await user.click(labelOf(rowNamed(/^Merge invoice-pdf/)))
@@ -91,7 +91,7 @@ describe("CommitHistory", () => {
   })
 
   test("Enter on a commit shows its details inline; single-expand moves them", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     render(<CommitHistory aria-label="History" commits={done} now={NOW} locale="en" timeZone="UTC" />)
     const fix = rowNamed(/^Fix rounding/)
     fix.focus()
@@ -115,7 +115,7 @@ describe("CommitHistory", () => {
   })
 
   test("pressing inside the details doesn't close them", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const writeText = vi.fn(() => Promise.resolve())
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } })
     const onCopyHash = vi.fn()
@@ -136,7 +136,7 @@ describe("CommitHistory", () => {
   })
 
   test("onOpenCommit takes the press instead of the details", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const onOpenCommit = vi.fn()
     render(<CommitHistory aria-label="History" commits={done} now={NOW} onOpenCommit={onOpenCommit} />)
     await user.click(labelOf(rowNamed(/^Bump version/)))
@@ -162,7 +162,7 @@ describe("CommitHistory", () => {
   })
 
   test("the branch switcher reports the chosen branch", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const onBranchChange = vi.fn()
     render(
       <CommitHistory

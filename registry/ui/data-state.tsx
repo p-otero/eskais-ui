@@ -8,7 +8,7 @@ import { LoadingState } from "@/components/ui/loading-state"
 import { Spinner } from "@/components/ui/spinner"
 import { useLastSuccess } from "@/components/ui/use-last-success"
 import { cn } from "@/lib/utils"
-import { assumeType } from "@/lib/narrow"
+import { assumeType, stringOf } from "@/lib/narrow"
 
 type DataStatus = "pending" | "error" | "success"
 
@@ -43,8 +43,13 @@ type DataStateProps<T, E> = DataStateRootProps & {
   error?: E
   /** Whether successful data counts as empty. By default an empty array, `null` or `undefined` does. */
   isEmpty?: (data: T) => boolean
-  /** Replaces the default LoadingState. */
+  /**
+   * Replaces the default LoadingState: placeholder lines in a panel or a page, a spinner inline. Give it the content's
+   * size, so nothing below moves when the data arrives.
+   */
   loading?: ReactNode
+  /** Placeholder lines the default LoadingState shows: as many as the content usually has. Default 3. */
+  loadingRows?: number
   /** Keeps showing the data of the last success while `status` is pending again, marked busy. Default true. */
   keepPreviousData?: boolean
   /** A refetch in the background while `status` stays success, as some data libraries report it. */
@@ -62,7 +67,7 @@ function defaultIsEmpty(data: unknown) {
 
 function messageOf(error: unknown) {
   if (error instanceof Error) return error.message
-  return error === undefined || error === null ? undefined : String(error)
+  return error === undefined || error === null ? undefined : stringOf(error)
 }
 
 function DataState<T, E = unknown>(props: DataStateProps<T, E>) {
@@ -73,6 +78,7 @@ function DataState<T, E = unknown>(props: DataStateProps<T, E>) {
     error,
     isEmpty = defaultIsEmpty,
     loading,
+    loadingRows,
     keepPreviousData = true,
     fetching = false,
     size = "panel",
@@ -86,7 +92,7 @@ function DataState<T, E = unknown>(props: DataStateProps<T, E>) {
   } = props
   const labels: Partial<DataStateLabels> & typeof defaultLabels = {
     ...defaultLabels,
-    ...(props.labels as Partial<DataStateLabels> | undefined),
+    ...props.labels,
   }
   const lastSuccess = useLastSuccess(status, data)
 
@@ -106,13 +112,20 @@ function DataState<T, E = unknown>(props: DataStateProps<T, E>) {
         title={labels.errorTitle}
         message={messageOf(error)}
         onRetry={props.onRetry}
-        retryLabel={labels.retry}
+        labels={{ retry: labels.retry }}
       />
     ) : (
       <ErrorState size={size} title={labels.errorTitle} message={messageOf(error)} />
     )
   } else if (status === "pending" && blank(shown)) {
-    content = loading ?? <LoadingState size={size} label={labels.loading} />
+    content = loading ?? (
+      <LoadingState
+        size={size}
+        label={labels.loading}
+        variant={size === "inline" ? "spinner" : "skeleton"}
+        rows={loadingRows}
+      />
+    )
   } else if (blank(shown)) {
     content = props.empty ?? (
       <Empty size={size}>

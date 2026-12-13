@@ -1,4 +1,5 @@
-[data-theme="liquid"] {
+[data-theme="liquid"],
+[data-material="liquid"] {
   --glass-opacity: 40%;
   --glass-blur: 12px;
   --glass-saturation: 1.9;
@@ -28,20 +29,23 @@
 }
 
 :where(:root:has(#eskais-liquid-lens)) [data-theme="liquid"],
-[data-theme="liquid"]:where(:root:has(#eskais-liquid-lens)) {
+[data-theme="liquid"]:where(:root:has(#eskais-liquid-lens)),
+:where(:root:has(#eskais-liquid-lens)) [data-material="liquid"] {
   --floating-backdrop: url("#eskais-liquid-lens") blur(calc(var(--glass-blur) * 0.75)) saturate(var(--glass-saturation));
 }
 
 @supports not (backdrop-filter: blur(1px)) {
   @supports not (-webkit-backdrop-filter: blur(1px)) {
-    [data-theme="liquid"] {
+    [data-theme="liquid"],
+    [data-material="liquid"] {
       --glass-opacity: 100% !important;
     }
   }
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  [data-theme="liquid"] {
+  [data-theme="liquid"],
+  [data-material="liquid"] {
     --glass-opacity: 100% !important;
     --surface-backdrop: none !important;
   }

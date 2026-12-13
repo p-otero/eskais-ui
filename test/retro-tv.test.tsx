@@ -44,7 +44,7 @@ test("the set renders on the server, on, in green, with its screen content", () 
 })
 
 test("the power button is a toggle that switches the set off and on, and the screen is inert while off", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onPowerChange = vi.fn()
   render(<SalesMonitor onPowerChange={onPowerChange} />)
   expect(power().getAttribute("aria-pressed")).toBe("true")
@@ -71,7 +71,7 @@ test("a set that mounts off doesn't play the switch-off, and phosphor and perspe
 })
 
 test("a cancelled change keeps the set as it was", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<SalesMonitor onPowerChange={(_power, details) => details.cancel()} />)
   await user.click(power())
   expect(set().dataset.power).toBe("on")
@@ -91,7 +91,7 @@ test("the power button's name can be translated", () => {
 })
 
 test("it has no axe violations, on or off", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(
     <main>
       <SalesMonitor />
@@ -104,7 +104,9 @@ test("it has no axe violations, on or off", async () => {
 
 test("an agent finds the set and its power button, and switches it off and on", async () => {
   render(<SalesMonitor />)
-  const entries = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const entries = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const tv = entries.find((entry) => entry.label === "Sales monitor")
   expect(tv?.actions).toEqual(expect.arrayContaining(["powerOn", "powerOff"]))

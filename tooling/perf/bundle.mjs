@@ -21,10 +21,21 @@ async function bundle(name, files, external) {
     configFile: false,
     logLevel: "silent",
     root,
+    // Perf: measure what an app ships: its production build replaces NODE_ENV and drops the development branches.
+    define: { "process.env.NODE_ENV": JSON.stringify("production") },
     resolve: {
       alias: [
         { find: /^@\/components\/ui\/(.*)$/, replacement: `${resolve(root, "registry", "ui")}/$1` },
         { find: /^@\/lib\/(.*)$/, replacement: `${resolve(root, "registry", "lib")}/$1` },
+        { find: /^@eskais\/app-sdk$/, replacement: resolve(root, "packages", "app-sdk", "src", "index.ts") },
+        {
+          find: /^@eskais\/app-sdk\/locales\/(.*)$/,
+          replacement: `${resolve(root, "packages", "app-sdk", "locales")}/$1`,
+        },
+        ...["react", "next", "next/server", "openapi", "testing"].map((subpath) => ({
+          find: new RegExp(`^@eskais/app-sdk/${subpath}$`),
+          replacement: resolve(root, "packages", "app-sdk", "src", ...subpath.split("/"), "index.ts"),
+        })),
       ],
     },
     build: {

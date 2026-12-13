@@ -5,10 +5,12 @@
   "ignorePatterns": [
     "public/r/**",
     "registry.json",
+    "registry/rules/eskais-theme-utilities.js",
     "bun.lock",
     ".agents/**",
     "skills-lock.json",
     "tooling/fixtures/**",
+    "packages/app-sdk/test/openapi/shop.openapi.json",
     "test/fixtures/model/character/*.json"
   ]
 }

@@ -4,14 +4,16 @@ const mono = "var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace)"
 const code = ".cm-line[data-md-code]"
 const indent = 1.5
 
-const headings = [
+const headingSteps: readonly (readonly [step: string, weight: string])[] = [
   ["display-sm", "650"],
   ["title", "600"],
   ["title-sm", "600"],
   ["body", "600"],
   ["body", "600"],
   ["body-sm", "600"],
-].map(([step, weight], index) => [
+]
+
+const headings = headingSteps.map(([step, weight], index): [string, Record<string, string>] => [
   `.cm-line[data-md-heading='${index + 1}']`,
   {
     fontSize: `var(--type-${step}-size)`,
@@ -22,7 +24,7 @@ const headings = [
   },
 ])
 
-const depths = Array.from({ length: 8 }, (_, index) => [
+const depths = Array.from({ length: 8 }, (_, index): [string, Record<string, string>] => [
   `.cm-line[data-md-depth='${index + 1}']`,
   { paddingInlineStart: `calc(var(--md-quote-inset, 0px) + ${(index + 1) * indent}em)` },
 ])

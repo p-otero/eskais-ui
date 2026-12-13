@@ -1,4 +1,4 @@
-import { CopyIcon } from "lucide-react"
+import { CopyIcon, KeyRoundIcon, LockIcon } from "lucide-react"
 import { useState } from "react"
 
 import { Button } from "@/components/ui/button"
@@ -8,13 +8,44 @@ const combination = "27461333"
 
 export default function SafeVaultDemo() {
   const [status, setStatus] = useState<SafeVaultStatus>("locked")
+  const open = status === "unlocked"
+  const [code, setCode] = useState("")
+  const [missed, setMissed] = useState(false)
+
+  const check = (entered: string) => {
+    setMissed(entered !== combination)
+    setStatus(entered === combination ? "unlocked" : "denied")
+  }
+
+  const unlock = () => {
+    setCode(combination)
+    check(combination)
+  }
+
   return (
-    <div className="w-full max-w-2xl">
+    <div className="flex w-full max-w-2xl flex-col gap-items">
+      <div className="flex flex-wrap items-center justify-between gap-items">
+        <p className="text-body-sm text-muted-foreground">
+          {missed ? "That isn't it. " : null}
+          Try <span className="font-mono text-foreground">27 · 46 · 13 · 33</span>
+        </p>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={status === "denied"}
+          onClick={open ? () => setStatus("locked") : unlock}
+        >
+          {open ? <LockIcon /> : <KeyRoundIcon />}
+          {open ? "Close it" : "Open it"}
+        </Button>
+      </div>
       <SafeVault
         label="Vault"
         status={status}
         onStatusChange={setStatus}
-        onComplete={(code) => setStatus(code === combination ? "unlocked" : "denied")}
+        value={code}
+        onValueChange={setCode}
+        onComplete={check}
       >
         <div className="flex flex-col gap-items">
           <h3 className="text-title-sm">Recovery code</h3>

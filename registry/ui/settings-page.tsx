@@ -13,13 +13,14 @@ import {
 
 import { Button as ButtonPrimitive } from "@ui-sdk/react/button"
 
-import { ConfirmDialog } from "@/components/ui/confirm-dialog"
+import { ConfirmDialog, type ConfirmDialogLabels } from "@/components/ui/confirm-dialog"
 import { DescriptionList, type DescriptionListProps } from "@/components/ui/description-list"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Link } from "@/components/ui/link"
 import { isPlainClick } from "@/components/ui/link-primitive"
 import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
 import { Select } from "@/components/ui/select"
+import { prefersReducedMotion } from "@/components/ui/use-media-query"
 import {
   PendingSectionContext,
   useObservedSection,
@@ -86,10 +87,6 @@ function sectionsOf(children: ReactNode): SettingsSectionLink[] {
   return links
 }
 
-function reducedMotion() {
-  return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
-}
-
 function focusTitle(id: string) {
   document
     .getElementById(id)
@@ -100,7 +97,7 @@ function focusTitle(id: string) {
 function goTo(id: string, smooth: boolean, focus: boolean) {
   const section = document.getElementById(id)
   if (!section) return false
-  section.scrollIntoView({ block: "start", behavior: smooth && !reducedMotion() ? "smooth" : "auto" })
+  section.scrollIntoView({ block: "start", behavior: smooth && !prefersReducedMotion() ? "smooth" : "auto" })
   if (focus) focusTitle(id)
   return true
 }
@@ -153,7 +150,9 @@ function SettingsPage({
     }
     onSectionChange?.(id, { reason })
   }
-  const write = useUrlSection(url, (id) => jump(id, "url"))
+  const write = useUrlSection(url, (id) => {
+    jump(id, "url")
+  })
   const choose = (id: string, focus = true) => {
     jump(id, "nav", focus)
     write(id)
@@ -186,7 +185,9 @@ function SettingsPage({
                 <ButtonPrimitive
                   key={section.id}
                   aria-current={section.id === current ? "location" : undefined}
-                  onClick={() => choose(section.id)}
+                  onClick={() => {
+                    choose(section.id)
+                  }}
                   className={cn(navEntryClassName, "cursor-pointer text-start")}
                 >
                   {section.label}
@@ -197,7 +198,9 @@ function SettingsPage({
                   variant="plain"
                   href={hrefOf(section.id)}
                   current={section.id === current ? "location" : undefined}
-                  onFollow={() => choose(section.id)}
+                  onFollow={() => {
+                    choose(section.id)
+                  }}
                   onMouseDown={(event) => {
                     if (isPlainClick(event.nativeEvent)) event.preventDefault()
                   }}
@@ -349,7 +352,7 @@ function SettingsRow({ label, description, field = true, className, children, ..
     )
   }
   return (
-    <Field data-slot="settings-row" data-settings-row="" className={cn(rowClassName, className)} {...props}>
+    <Field data-settings-row="" className={cn(rowClassName, className)} {...props}>
       <div className={rowTextClassName}>
         <FieldLabel>{label}</FieldLabel>
         {description !== undefined && <FieldDescription>{description}</FieldDescription>}
@@ -368,13 +371,11 @@ type SettingsDangerActionProps = Omit<SettingsRowProps, "label" | "description" 
   title: ReactNode
   /** What confirming does, said to the person in the dialog. */
   consequence?: ReactNode
-  /** The confirm button: words that aren't the trigger's, like "Delete forever". */
-  confirmLabel: ReactNode
   /** The sentence an agent must show a person before confirming; becomes `data-agent-confirm`. */
   agentConfirm: string
   onConfirm: () => unknown
-  /** The cancel button, in the page's language. */
-  cancelLabel?: ReactNode
+  /** The dialog's buttons; `confirm` says words that aren't the trigger's, like "Delete forever". */
+  labels: ConfirmDialogLabels
   /** The trigger can't be pressed, like while the action isn't allowed. */
   disabled?: boolean
   /** The action is running elsewhere: the trigger shows a spinner, is `aria-busy` and ignores presses. */
@@ -388,10 +389,9 @@ function SettingsDangerAction({
   trigger,
   title,
   consequence,
-  confirmLabel,
   agentConfirm,
   onConfirm,
-  cancelLabel,
+  labels,
   disabled,
   pending,
   ...props
@@ -402,14 +402,13 @@ function SettingsDangerAction({
         trigger={trigger}
         triggerVariant="destructive"
         triggerDisabled={disabled}
-        triggerPending={pending}
+        pending={pending}
         tone="destructive"
         title={title}
         description={consequence}
-        confirmLabel={confirmLabel}
+        labels={labels}
         agentConfirm={agentConfirm}
         onConfirm={onConfirm}
-        labels={cancelLabel === undefined ? undefined : { cancel: cancelLabel }}
       />
     </SettingsRow>
   )

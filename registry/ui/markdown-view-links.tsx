@@ -30,7 +30,10 @@ function wikilink(cx: Context, key: number, slug: string, alias: string | undefi
     "data-unresolved": resolution.exists ? undefined : "",
   }
   const onFollow =
-    onWikilinkClick && ((_href: string, details: { event?: Event }) => onWikilinkClick(slug, details.event))
+    onWikilinkClick &&
+    ((_href: string, details: { event?: Event }) => {
+      onWikilinkClick(slug, details.event)
+    })
   if (href) {
     return (
       <Link key={key} href={href} onFollow={onFollow} {...props}>

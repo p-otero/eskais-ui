@@ -85,7 +85,7 @@ test("it never shows empty while pending or after an error", () => {
 })
 
 test("an error shows its message in an alert and retries through the button", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const retry = vi.fn()
   const { container } = render(<Projects status="error" error={new Error("Network down")} onRetry={retry} />)
   const alert = screen.getByRole("alert")
@@ -124,7 +124,7 @@ test("keepPreviousData={false} shows loading during a refetch", () => {
 })
 
 test("custom loading, empty and error slots replace the defaults", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const retry = vi.fn()
   function Custom({ status, data }: { status: DataStatus; data?: string[] }) {
     return (
@@ -302,13 +302,13 @@ test("LoadingState is busy, with its label for screen readers only", async () =>
 })
 
 test("ErrorState hides details behind a disclosure", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(
     <ErrorState
       title="Couldn't save"
       message="The server answered 503."
       details="request-id: 7f3a9c"
-      detailsLabel="Technical details"
+      labels={{ details: "Technical details" }}
     />,
   )
   expect(container.querySelector("[data-slot=error-state]")?.getAttribute("data-tone")).toBe("destructive")
@@ -351,12 +351,13 @@ test("an agent finds the retry and details controls by name and retries", async 
     <ErrorState
       title="Couldn't load projects"
       onRetry={retry}
-      retryLabel="Retry loading"
+      labels={{ retry: "Retry loading", details: "Technical details" }}
       details="503"
-      detailsLabel="Technical details"
     />,
   )
-  const entries = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const entries = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const names = entries.map((entry) => entry.label)
   expect(names).toContain("Retry loading")
@@ -390,8 +391,27 @@ test("visible copy has no default: titles and the retry label are required by ty
     >
       {() => null}
     </DataState>,
-    // @ts-expect-error retryLabel is required with onRetry
+    // @ts-expect-error labels.retry is required with onRetry
     <ErrorState key="c" title="Failed" onRetry={() => {}} />,
   ]
   expect(cases).toHaveLength(3)
+})
+
+test("pending shows placeholder lines a line box high in a panel, as many as loadingRows, and a spinner inline", () => {
+  const { container, rerender } = render(
+    <DataState status="pending" data={undefined} loadingRows={5} labels={labels}>
+      {() => null}
+    </DataState>,
+  )
+  const loading = container.querySelector("[data-slot=loading-state]")!
+  expect(loading.getAttribute("data-variant")).toBe("skeleton")
+  const lines = loading.querySelectorAll("[data-slot=skeleton-line]")
+  expect(lines).toHaveLength(5)
+  expect(lines[0]!.className).toContain("h-lh")
+  rerender(
+    <DataState status="pending" data={undefined} size="inline" labels={labels}>
+      {() => null}
+    </DataState>,
+  )
+  expect(container.querySelector("[data-slot=loading-state]")?.getAttribute("data-variant")).toBe("spinner")
 })

@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react"
+import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { checkServer } from "@ui-sdk/core/testing"
 import { createAgent } from "@ui-sdk/react/agent"
@@ -37,7 +37,7 @@ test("the picker renders on the server, with the dial at its value", () => {
 })
 
 test("the dial is a slider with arrows, Page Up and Down, Home and End, and a value text", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<PrismPicker label="Prism colour" />)
   expect(dial().getAttribute("aria-valuetext")).toBe("520 nm, green")
   dial().focus()
@@ -53,7 +53,7 @@ test("the dial is a slider with arrows, Page Up and Down, Home and End, and a va
 })
 
 test("controlled, it reports the value and the colour and shows what it is given", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onColorChange = vi.fn()
   function Controlled() {
     const [value, setValue] = useState(600)
@@ -88,7 +88,7 @@ test("labels are overridable, colour names included", () => {
 test("disabled, the dial can't be moved and an agent is told why", async () => {
   render(<PrismPicker label="Prism colour" disabled />)
   expect(dial().disabled).toBe(true)
-  const result = await act(() => agent.act({ steps: [{ ref: "Prism colour", action: "setWavelength", args: [470] }] }))
+  const result = await agent.act({ steps: [{ ref: "Prism colour", action: "setWavelength", args: [470] }] })
   expect(result.ok).toBe(false)
   expect(result.error?.message).toContain("isn't available while the picker is disabled")
   expect(dial().value).toBe("520")
@@ -101,25 +101,27 @@ test("it has no axe violations", async () => {
 
 test("an agent finds the picker and its dial, and sets a wavelength or a hue", async () => {
   render(<PrismPicker label="Prism colour" />)
-  const entries = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const entries = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const picker = entries.find((entry) => entry.label === "Prism colour")
   expect(picker?.actions).toEqual(expect.arrayContaining(["setWavelength", "setHue"]))
   expect(entries.map((entry) => entry.label)).toContain("Wavelength")
 
-  let result = await act(() => agent.act({ steps: [{ ref: "Prism colour", action: "setWavelength", args: [470] }] }))
+  let result = await agent.act({ steps: [{ ref: "Prism colour", action: "setWavelength", args: [470] }] })
   expect(result.ok, result.error?.message).toBe(true)
   expect(dial().getAttribute("aria-valuetext")).toBe("470 nm, blue")
 
-  result = await act(() => agent.act({ steps: [{ ref: "Prism colour", action: "setHue", args: [200] }] }))
+  result = await agent.act({ steps: [{ ref: "Prism colour", action: "setHue", args: [200] }] })
   expect(result.ok, result.error?.message).toBe(true)
   expect(dial().value).toBe("486")
 
-  result = await act(() => agent.act({ steps: [{ ref: "Wavelength", action: "setValue", args: [610] }] }))
+  result = await agent.act({ steps: [{ ref: "Wavelength", action: "setValue", args: [610] }] })
   expect(result.ok, result.error?.message).toBe(true)
   expect(dial().value).toBe("610")
 
-  result = await act(() => agent.act({ steps: [{ ref: "Prism colour", action: "setHue", args: [330] }] }))
+  result = await agent.act({ steps: [{ ref: "Prism colour", action: "setHue", args: [330] }] })
   expect(parseActionRefusal(result.error)).toMatchObject({ action: "setHue", kind: "unavailable" })
   expect(dial().value).toBe("610")
 })

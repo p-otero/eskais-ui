@@ -6,11 +6,23 @@ function pageLocale(): string | undefined {
   return document.documentElement.lang || undefined
 }
 
+const langListeners = new Set<() => void>()
+let langObserver: MutationObserver | undefined
+
+// Perf: one observer for every component that follows the page's language, not one each: a board of 200 cards
+// created about 300 of them on mount. It stays once made, idle without listeners.
 function subscribe(notify: () => void) {
-  if (typeof MutationObserver === "undefined" || typeof document === "undefined") return () => {}
-  const observer = new MutationObserver(notify)
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] })
-  return () => observer.disconnect()
+  if (typeof MutationObserver === "undefined") return () => {}
+  if (!langObserver) {
+    langObserver = new MutationObserver(() => {
+      for (const listener of langListeners) listener()
+    })
+    langObserver.observe(document.documentElement, { attributeFilter: ["lang"] })
+  }
+  langListeners.add(notify)
+  return () => {
+    langListeners.delete(notify)
+  }
 }
 
 const onServer = () => undefined

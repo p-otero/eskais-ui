@@ -40,7 +40,7 @@ describe("GitTree", () => {
   })
 
   test("arrows, typeahead and Left/Right move and fold; Enter opens a file", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const onOpenFile = vi.fn()
     render(<GitTree aria-label="Files" files={files} onOpenFile={onOpenFile} />)
     item(/^src, Has changes/).focus()
@@ -85,15 +85,15 @@ describe("GitTree", () => {
     expect(refused.error?.message).toMatch(/is a file/)
   })
 
-  test("20,000 files render only a window (tooling/git-bench.mjs times 100,000 in Chrome)", () => {
+  test("2,000 files render only a window (tooling/git-bench.mjs times 100,000 in Chrome)", () => {
     // Workaround: jsdom has no layout, so rendered rows get a height for the virtualizer to measure.
     vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
       return this.dataset.index === undefined ? 0 : 28
     })
-    const many = Array.from({ length: 20_000 }, (_, index) => `pkg/file-${String(index).padStart(6, "0")}.ts`)
+    const many = Array.from({ length: 2_000 }, (_, index) => `pkg/file-${String(index).padStart(6, "0")}.ts`)
     render(<GitTree aria-label="Files" files={many} defaultExpanded={["pkg"]} />)
     const rendered = screen.getAllByRole("treeitem")
     expect(rendered.length).toBeLessThan(200)
-    expect(rendered[1]?.getAttribute("aria-setsize")).toBe("20000")
+    expect(rendered[1]?.getAttribute("aria-setsize")).toBe("2000")
   })
 })

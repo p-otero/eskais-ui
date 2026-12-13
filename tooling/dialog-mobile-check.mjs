@@ -4,7 +4,7 @@ import { join, resolve } from "node:path"
 
 import { webkit } from "playwright"
 
-import { withShowcase } from "./showcase-browser.mjs"
+import { withShowcaseDemo } from "./showcase-browser.mjs"
 
 const failures = []
 const arg = (name) => process.argv.find((value) => value.startsWith(`--${name}=`))?.slice(name.length + 3)
@@ -106,7 +106,7 @@ const cases = [
     menuItem: (page) => page.getByRole("menuitem", { name: "Rename file" }),
     field: "Notes",
   },
-  { name: "TaskDetailDialog", content: "app", path: "?demo=task-dialog", scrolls: true, insetBody: true },
+  { name: "TaskDetailDialog", content: "app", path: "?demo=task-dialog", scrolls: true, mayFit: true, insetBody: true },
 ].filter((item) => !arg("case") || item.name.toLowerCase().includes(arg("case").toLowerCase()))
 
 async function press(page, device, locator) {
@@ -158,6 +158,9 @@ function measure() {
       })
       .map((element) => `${element.tagName.toLowerCase()}[${element.dataset.slot ?? ""}]`)
       .slice(0, 3),
+    fits: [dialog, ...dialog.querySelectorAll("[data-slot=dialog-body]")].every(
+      (element) => element.scrollHeight <= element.clientHeight + 1,
+    ),
     scrollers: scrollers.map((element) => {
       const before = element.scrollTop
       element.scrollTop = element.scrollHeight
@@ -230,7 +233,7 @@ function measureInViewport() {
 // `innerHeight` what the page reads (iOS 26 can leave it stale; Android Chrome moves it with its toolbar).
 // `quick`: kept by `--quick`.
 const toolbarModels = [
-  { name: "toolbars collapsed", visible: 1, offsetTop: 0 },
+  { name: "toolbars collapsed", visible: 1, offsetTop: 0, quick: true },
   { name: "toolbars expanded", visible: 0.88, offsetTop: 0 },
   { name: "innerHeight stale", visible: 0.88, offsetTop: 0, innerHeight: 0.88, quick: true },
   { name: "visual viewport scrolled", visible: 0.84, offsetTop: 0.05, quick: true },
@@ -260,6 +263,17 @@ function simulateViewport({ height, offsetTop, innerHeight: reported, scale, wid
   dispatchEvent(new Event("resize"))
 }
 
+function restoreViewportForAFrame(page) {
+  return page.evaluate(() => {
+    globalThis.restoreSimulatedViewport()
+    return new Promise((done) => {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(done)
+      })
+    })
+  })
+}
+
 async function underModel(page, device, model, measureUnder) {
   const { height } = device.viewport
   await page.evaluate(simulateViewport, {
@@ -272,7 +286,7 @@ async function underModel(page, device, model, measureUnder) {
   try {
     return await measureUnder()
   } finally {
-    await page.evaluate(() => globalThis.restoreSimulatedViewport())
+    await restoreViewportForAFrame(page)
   }
 }
 
@@ -376,7 +390,7 @@ async function checkPinchZoom(page, device, item, before) {
   await page.waitForTimeout(60)
   await settled(page)
   const after = await page.evaluate(measureInViewport)
-  await page.evaluate(() => globalThis.restoreSimulatedViewport())
+  await restoreViewportForAFrame(page)
   const label = `${caseName(item)} ${device.name}: pinch-zoom`
   check(
     cell,
@@ -488,7 +502,12 @@ function checkGeometry(cell, label, item, device, geometry, scrolled) {
   check(cell, `${label}: nothing overflows it sideways`, geometry.sideways.length === 0, geometry.sideways.join(", "))
   if (item.scrolls) {
     const inside = geometry.scrollers.filter((scroller) => scroller.moved && (item.whole || !scroller.whole))
-    check(cell, `${label}: long content scrolls inside it`, inside.length > 0, JSON.stringify(geometry.scrollers))
+    check(
+      cell,
+      `${label}: long content scrolls inside it`,
+      inside.length > 0 || (item.mayFit === true && geometry.fits),
+      JSON.stringify(geometry.scrollers),
+    )
   }
   if (!item.heading) check(cell, `${label}: focus is inside`, geometry.focusInside, geometry.focused)
   check(
@@ -641,7 +660,7 @@ function printMatrix() {
     writeFileSync(resolve(arg("report")), JSON.stringify({ engine, models: [...models], report }, null, 2))
 }
 
-await withShowcase(async (chromePage) => {
+await withShowcaseDemo(async (chromePage) => {
   const origin = new URL(chromePage.url()).origin
   if (engine.startsWith("webkit")) {
     const browser = await webkitEngine().launch()

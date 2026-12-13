@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react"
+import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { checkServer, mount } from "@ui-sdk/core/testing"
 import { createAgent } from "@ui-sdk/react/agent"
@@ -89,19 +89,19 @@ test("an empty value shows a dash and reads the overridable empty label", () => 
 
 test("copyable details copy their text, announce it, and are named by their term", async () => {
   // Workaround: user-event's setup() installs a clipboard of its own, so stub it after.
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const writeText = stubClipboard()
   render(<Details />)
   const group = screen.getByRole("group", { name: "Commit" })
   await user.click(within(group).getByRole("button", { name: "Copy" }))
   expect(writeText).toHaveBeenCalledWith("9f2c4e1")
-  expect(within(group).getByRole("status").textContent).toBe("Copied")
+  await waitFor(() => expect(within(group).getByRole("status").textContent).toBe("Copied"))
   expect(group.hasAttribute("data-copied")).toBe(true)
 })
 
 test("copyValue copies something other than what shows", async () => {
   // Workaround: user-event's setup() installs a clipboard of its own, so stub it after.
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const writeText = stubClipboard()
   render(
     <DescriptionList>
@@ -121,7 +121,9 @@ test("agents copy a value by its term; the button stays out of their snapshot", 
   const writeText = stubClipboard()
   render(<Details />)
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   const value = components.find((entry) => entry.component === "description-value")
   expect(value?.label).toBe("Commit")
   expect(value?.actions).toEqual(["copy"])

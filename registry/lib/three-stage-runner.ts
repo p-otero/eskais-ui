@@ -51,15 +51,21 @@ const softwarePacing = { settleMs: 150, frameMs: 66 }
 function requestFrame(draw: () => void): () => void {
   if (typeof requestAnimationFrame === "function") {
     const frame = requestAnimationFrame(draw)
-    return () => cancelAnimationFrame(frame)
+    return () => {
+      cancelAnimationFrame(frame)
+    }
   }
   const timer = setTimeout(draw, 16)
-  return () => clearTimeout(timer)
+  return () => {
+    clearTimeout(timer)
+  }
 }
 
 function after(milliseconds: number, run: () => void): () => void {
   const timer = setTimeout(run, milliseconds)
-  return () => clearTimeout(timer)
+  return () => {
+    clearTimeout(timer)
+  }
 }
 
 /**
@@ -162,8 +168,12 @@ function serveStageRunner<State>(create: RunnerFactory<State>) {
     const message = event.data
     if (message.type === "start") {
       runner = create(message.canvas, message.size, {
-        shown: () => send({ type: "shown" }),
-        lost: () => send({ type: "lost" }),
+        shown: () => {
+          send({ type: "shown" })
+        },
+        lost: () => {
+          send({ type: "lost" })
+        },
       })
       if (!runner) send({ type: "unsupported" })
       return

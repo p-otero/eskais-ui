@@ -1,0 +1,32 @@
+export const fieldsEn = {
+  name: "Name",
+  title: "Title",
+  description: "Description",
+  email: "Email",
+  phone: "Phone",
+  address: "Address",
+  city: "City",
+  country: "Country",
+  status: "Status",
+  type: "Type",
+  category: "Category",
+  tags: "Tags",
+  notes: "Notes",
+  owner: "Owner",
+  code: "Code",
+  date: "Date",
+  amount: "Amount",
+  price: "Price",
+  quantity: "Quantity",
+  total: "Total",
+  currency: "Currency",
+  createdAt: "Created",
+  createdBy: "Created by",
+  updatedAt: "Updated",
+  updatedBy: "Updated by",
+}
+
+export const statesEn = {
+  open: "Open",
+  closed: "Closed",
+}

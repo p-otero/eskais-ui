@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { pathToFileURL } from "node:url"
 
@@ -19,7 +19,7 @@ function fill(shell: string, slot: string, content: string) {
   return parts.join(content)
 }
 
-async function earlyScript(root: string) {
+async function earlyScript(root: string, appearance: string) {
   const result = await build({
     configFile: false,
     root,
@@ -29,8 +29,10 @@ async function earlyScript(root: string) {
   })
   const [bundle] = Array.isArray(result) ? result : []
   const code = bundle?.output[0].code
-  if (!code || code.includes("</script")) throw new Error("The early appearance script can't be inlined")
-  return `<script>${code.trim()}</script>`
+  const inline = `${appearance};
+${code?.trim() ?? ""}`
+  if (!code || inline.includes("</script")) throw new Error("The early appearance script can't be inlined")
+  return `<script>${inline}</script>`
 }
 
 // Perf: every page shows both families above the fold; their Latin files keep the fallback off the first paint.
@@ -46,7 +48,7 @@ async function prerenderSite(root: string, outDir: string, serverDir: string) {
   const entry: ServerEntry = await import(pathToFileURL(join(serverDir, "entry-server.js")).href)
   const shell = readFileSync(join(outDir, "index.html"), "utf8")
   const manifest = readManifest(outDir)
-  const early = await earlyScript(root)
+  const early = await earlyScript(root, entry.appearanceHead())
   const fonts = fontPreloads(outDir)
   const write = (path: string, content: string) => {
     const file = join(outDir, path)
@@ -55,8 +57,14 @@ async function prerenderSite(root: string, outDir: string, serverDir: string) {
   }
 
   const failures: string[] = []
+  const markdown: { route: string; markdown: string }[] = []
   const page = async (route: string) => {
     const { html, errors } = await entry.renderPage(route)
+    const text = await entry.pageMarkdown(route, html)
+    if (text !== undefined) {
+      write(entry.markdownPath(route), text.page)
+      markdown.push({ route, markdown: text.summary })
+    }
     for (const error of errors) {
       failures.push(`${route}: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`)
     }
@@ -76,7 +84,17 @@ async function prerenderSite(root: string, outDir: string, serverDir: string) {
   for (const { path } of entry.routes) write(join(path, "index.html"), await page(path))
   write("404.html", await page(entry.notFound.path))
   for (const [name, content] of Object.entries(entry.siteFiles())) write(name, content)
+  for (const [name, content] of Object.entries(entry.llmsFiles(markdown))) write(name, content)
   if (failures.length > 0) throw new Error(`Prerendering failed:\n${failures.join("\n")}`)
+}
+
+// Spec: shadcn's registry index resolves `@eskais/<name>` to `/r/<name>.json` on this site, which deploys only on a
+// release, so the path always serves the latest one.
+function publishRegistry(root: string, outDir: string) {
+  const registry = join(root, "../../public/r")
+  if (!existsSync(join(registry, "registry.json")))
+    throw new Error("public/r/registry.json is missing; run registry:build")
+  cpSync(registry, join(outDir, "r"), { recursive: true })
 }
 
 /** Builds the browser's code and the server's, then writes every route's page from both. */
@@ -89,7 +107,9 @@ async function buildApp(builder: ViteBuilder) {
   await builder.build(ssr)
   const { root } = builder.config
   const serverDir = join(root, ssr.config.build.outDir)
-  await prerenderSite(root, join(root, client.config.build.outDir), serverDir)
+  const outDir = join(root, client.config.build.outDir)
+  await prerenderSite(root, outDir, serverDir)
+  publishRegistry(root, outDir)
   rmSync(serverDir, { recursive: true })
 }
 

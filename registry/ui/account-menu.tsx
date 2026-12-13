@@ -1,10 +1,11 @@
 "use client"
 
-import { useState, type ReactNode } from "react"
+import { use, useState, type ReactNode } from "react"
+import { ChevronsUpDownIcon } from "lucide-react"
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
-import { ConfirmDialog } from "@/components/ui/confirm-dialog"
+import { ConfirmDialog, type ConfirmDialogLabels } from "@/components/ui/confirm-dialog"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,6 +16,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { SidebarRailContext } from "@/components/ui/sidebar-rail"
 import type { Tone } from "@/lib/tone"
 import { cn } from "@/lib/utils"
 
@@ -40,10 +42,9 @@ type AccountMenuItem = {
 type AccountMenuSignOutConfirm = {
   title: ReactNode
   description?: ReactNode
-  confirmLabel: ReactNode
   /** What a person approves when an agent signs out, like "Signs you out of this device". */
   agentConfirm: string
-  cancelLabel?: ReactNode
+  labels: ConfirmDialogLabels
 }
 
 type AccountMenuLabels = {
@@ -62,24 +63,38 @@ type AccountMenuProps = {
   roleTone?: Tone
   /** App entries above sign-out, like Devices, Security or Invite. */
   items?: readonly AccountMenuItem[]
-  signOutLabel: ReactNode
   /** Signs out; a returned Promise keeps the item, or the confirmation, pending until it settles. */
   onSignOut: () => unknown
   /** Asks before signing out; the confirm button then needs a person's approval for an agent. */
   confirmSignOut?: AccountMenuSignOutConfirm
-  labels?: Partial<AccountMenuLabels>
+  labels: Partial<AccountMenuLabels> & { signOut: ReactNode }
+  /**
+   * `sidebar` fills a Sidebar's `footer`: the name and email beside the avatar, the menu above it, and only the avatar
+   * (named in a tooltip) in the icon rail, where the rest of the footer hides.
+   */
+  placement?: "topbar" | "sidebar"
   className?: string
 }
 
 const noItems: readonly AccountMenuItem[] = []
 
+const nameSuffix = /^(?:jr|sr|i{2,3}|iv|v|phd|md)\.?$/iu
+
+function firstGrapheme(word: string) {
+  if (typeof Intl.Segmenter !== "function") return Array.from(word)[0] ?? ""
+  return (
+    new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(word)[Symbol.iterator]().next().value?.segment ??
+    ""
+  )
+}
+
 function initialsOf(name: string) {
-  const words = name.trim().split(/\s+/u).filter(Boolean)
-  const letters = words.length > 1 ? [words[0], words.at(-1)] : [words[0]]
-  return letters
-    .map((word) => (word === undefined ? "" : (Array.from(word)[0] ?? "")))
-    .join("")
-    .toLocaleUpperCase()
+  const words = name
+    .trim()
+    .split(/[\s,]+/u)
+    .filter((word, index) => word !== "" && (index === 0 || !nameSuffix.test(word)))
+  const letters = words.length > 1 ? [words[0]!, words.at(-1)!] : words
+  return letters.map(firstGrapheme).join("").toLocaleUpperCase()
 }
 
 function AccountAvatar({ user, size }: { user: AccountUser; size: "sm" | "default" }) {
@@ -96,28 +111,59 @@ function AccountMenu({
   roleLabel,
   roleTone = "neutral",
   items = noItems,
-  signOutLabel,
   onSignOut,
   confirmSignOut,
   labels: overrides,
+  placement = "topbar",
   className,
 }: AccountMenuProps) {
   const labels = { ...accountMenuLabels, ...overrides }
   const [confirming, setConfirming] = useState(false)
+  const rail = use(SidebarRailContext)
+  const inSidebar = placement === "sidebar"
+  const name = labels.trigger(user.name)
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger
-          variant="ghost"
-          aria-label={labels.trigger(user.name)}
-          className={cn("max-w-56 gap-items ps-inline narrow:pe-inline", className)}
+        {inSidebar ? (
+          <DropdownMenuTrigger
+            variant="ghost"
+            aria-label={name}
+            data-sidebar-rail=""
+            tooltip={rail ? { content: name, side: "end" } : false}
+            className={cn(
+              "h-control-lg w-full justify-start gap-items px-inline text-start font-normal group-data-collapsed/sidebar:justify-center group-data-collapsed/sidebar:px-0",
+              className,
+            )}
+          >
+            <AccountAvatar user={user} size="sm" />
+            <span className="flex min-w-0 flex-1 flex-col group-data-collapsed/sidebar:hidden">
+              <span data-slot="account-menu-name" className="truncate text-body font-medium">
+                {user.name}
+              </span>
+              {user.email === undefined ? null : (
+                <span className="truncate text-caption text-muted-foreground">{user.email}</span>
+              )}
+            </span>
+            <ChevronsUpDownIcon className="size-4 shrink-0 text-muted-foreground group-data-collapsed/sidebar:hidden" />
+          </DropdownMenuTrigger>
+        ) : (
+          <DropdownMenuTrigger
+            variant="ghost"
+            aria-label={name}
+            className={cn("max-w-56 gap-items ps-inline narrow:pe-inline", className)}
+          >
+            <AccountAvatar user={user} size="sm" />
+            <span data-slot="account-menu-name" className="min-w-0 truncate narrow:hidden">
+              {user.name}
+            </span>
+          </DropdownMenuTrigger>
+        )}
+        <DropdownMenuContent
+          side={inSidebar ? (rail ? "end" : "top") : undefined}
+          align={inSidebar ? "start" : "end"}
+          className={cn("w-64 max-w-(--available-width)", inSidebar && !rail && "min-w-(--anchor-width)")}
         >
-          <AccountAvatar user={user} size="sm" />
-          <span data-slot="account-menu-name" className="min-w-0 truncate narrow:hidden">
-            {user.name}
-          </span>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-64 max-w-(--available-width)">
           <DropdownMenuGroup>
             <DropdownMenuGroupLabel
               render={(part) => <div {...part} data-slot="account-menu-header" />}
@@ -157,7 +203,7 @@ function AccountMenu({
               return undefined
             }}
           >
-            {signOutLabel}
+            {labels.signOut}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -167,9 +213,8 @@ function AccountMenu({
           onOpenChange={setConfirming}
           title={confirmSignOut.title}
           description={confirmSignOut.description}
-          confirmLabel={confirmSignOut.confirmLabel}
+          labels={confirmSignOut.labels}
           agentConfirm={confirmSignOut.agentConfirm}
-          labels={confirmSignOut.cancelLabel === undefined ? undefined : { cancel: confirmSignOut.cancelLabel }}
           onConfirm={() => onSignOut()}
         />
       )}

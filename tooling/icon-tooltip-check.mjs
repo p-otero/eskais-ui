@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs"
 import { createRequire } from "node:module"
 import { join } from "node:path"
 
-import { withShowcase } from "./showcase-browser.mjs"
+import { withShowcaseDemo } from "./showcase-browser.mjs"
 
 const axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js")
 const screenshots = process.argv.find((arg) => arg.startsWith("--screenshots="))?.slice("--screenshots=".length)
@@ -54,7 +54,7 @@ async function axe(page) {
 
 const fixture = (page) => `${new URL(page.url()).origin}/?demo=icon-tooltip-check`
 
-await withShowcase(async (page) => {
+await withShowcaseDemo(async (page) => {
   await page.goto(fixture(page))
   const toolbar = page.getByTestId("toolbar")
   await toolbar.waitFor()

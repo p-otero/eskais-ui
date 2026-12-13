@@ -16,8 +16,17 @@ function renderActions(props: Partial<ProposalActionsProps> = {}) {
   return render(<ProposalActions taskId="T-011" mode="live" onApprove={vi.fn()} onReject={vi.fn()} {...props} />)
 }
 
+test("approve and reject are the same size", () => {
+  renderActions()
+  const approveButton = screen.getByRole("button", { name: "Approve proposal T-011" })
+  const rejectButton = screen.getByRole("button", { name: "Reject proposal T-011" })
+  expect(approveButton.className).toContain("h-control-sm")
+  expect(rejectButton.className).toContain("h-control-sm")
+  expect(rejectButton.className).not.toMatch(/(^|\s)h-control(\s|$)/)
+})
+
 test("approve stays pending, ignores a second press, then settles", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const work = Promise.withResolvers<void>()
   const onApprove = vi.fn(() => work.promise)
   renderActions({ onApprove })
@@ -37,7 +46,7 @@ test("approve stays pending, ignores a second press, then settles", async () => 
 })
 
 test("a failed approve shows the error, and a retry clears it", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onApprove = vi.fn().mockRejectedValueOnce(new Error("Quota exhausted")).mockResolvedValueOnce(undefined)
   renderActions({ onApprove, onReject: undefined })
   const button = screen.getByRole("button", { name: "Approve proposal T-011" })
@@ -50,7 +59,7 @@ test("a failed approve shows the error, and a retry clears it", async () => {
 })
 
 test("reject asks on screen; Cancel keeps the proposal and confirming rejects it", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onReject = vi.fn()
   renderActions({ onReject })
   const trigger = screen.getByRole("button", { name: "Reject proposal T-011" })
@@ -71,7 +80,7 @@ test("reject asks on screen; Cancel keeps the proposal and confirming rejects it
 })
 
 test("a failed reject keeps the dialog open with the error", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   renderActions({ onReject: () => Promise.reject(new Error("Board is read-only")) })
   await user.click(screen.getByRole("button", { name: "Reject proposal T-011" }))
   await user.click(screen.getByRole("button", { name: "Discard it" }))
@@ -93,7 +102,7 @@ test("labels can be overridden, for example with the Spanish preset", () => {
 })
 
 test("has no axe violations, closed and open", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = renderActions()
   expect(await axeViolations(container)).toEqual([])
   await user.click(screen.getByRole("button", { name: "Reject proposal T-011" }))

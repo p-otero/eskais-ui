@@ -132,8 +132,9 @@ function useReleaseHandlers(
   fractions: (event: PointerEvent<HTMLDivElement>, rect: DOMRect) => Fractions,
 ): ReleaseHandlers {
   const recordEnding = use(EndingContext)
-  const release = (event: PointerEvent<HTMLDivElement>) =>
+  const release = (event: PointerEvent<HTMLDivElement>) => {
     recordEnding({ release: fractions(event, event.currentTarget.getBoundingClientRect()) })
+  }
   return {
     onPointerUpCapture: (event) => {
       release(event)
@@ -215,11 +216,12 @@ function ColorPickerAreaCanvas({ className, ...props }: ComponentProps<typeof Co
 }
 
 const thumbClassName =
-  "touch-target size-4 rounded-full border-2 border-background bg-(--color-picker-color) shadow-sm ring-1 ring-foreground/50 outline-none focus-visible:ring-3 focus-visible:ring-ring data-disabled:cursor-not-allowed"
+  "touch-target size-4 rounded-full border-2 border-background bg-(--color-picker-color) shadow-control-thumb ring-1 ring-foreground/50 outline-none focus-visible:ring-3 focus-visible:ring-ring data-disabled:cursor-not-allowed"
 
 function ColorPickerAreaThumb({
   className,
   onKeyDownCapture,
+  onKeyUpCapture,
   ...props
 }: ComponentProps<typeof ColorPickerAreaThumbPrimitive>) {
   const recordEnding = use(EndingContext)
@@ -230,6 +232,10 @@ function ColorPickerAreaThumb({
       onKeyDownCapture={(event) => {
         recordEnding({ ...keyOf(event), ...axes })
         onKeyDownCapture?.(event)
+      }}
+      onKeyUpCapture={(event) => {
+        recordEnding({ ...keyOf(event), ...axes })
+        onKeyUpCapture?.(event)
       }}
       {...props}
     />
@@ -262,6 +268,7 @@ function ColorPickerSlider({
 function ColorPickerSliderThumb({
   className,
   onKeyDownCapture,
+  onKeyUpCapture,
   ...props
 }: ComponentProps<typeof ColorPickerSliderThumbPrimitive>) {
   const recordEnding = use(EndingContext)
@@ -271,6 +278,11 @@ function ColorPickerSliderThumb({
         const channel = event.currentTarget.dataset.channel
         if (channel && isColorChannel(channel)) recordEnding({ ...keyOf(event), channel })
         onKeyDownCapture?.(event)
+      }}
+      onKeyUpCapture={(event) => {
+        const channel = event.currentTarget.dataset.channel
+        if (channel && isColorChannel(channel)) recordEnding({ ...keyOf(event), channel })
+        onKeyUpCapture?.(event)
       }}
       className={cnState(
         `${thumbClassName} top-1/2 -translate-x-1/2 -translate-y-1/2 data-[orientation=vertical]:start-1/2 data-[orientation=vertical]:top-auto data-[orientation=vertical]:translate-y-1/2 rtl:translate-x-1/2`,

@@ -1,6 +1,6 @@
 "use client"
 
-import type { ChangeDetails } from "@ui-sdk/core"
+import { createLocalStorage, type ChangeDetails, type ValueStorage } from "@ui-sdk/core"
 import { useMemo, useState, useSyncExternalStore } from "react"
 
 import {
@@ -12,6 +12,12 @@ import {
 type SidebarStateOptions = {
   /** Remembers the collapsed state in localStorage under this key, across reloads and tabs. */
   storageKey?: string
+  /**
+   * Where the collapsed state is kept, from `createLocalStorage`, `createSessionStorage` or `createCookieStorage`.
+   * A cookie made with the request's `Cookie` header renders the saved state on the server, so a server-rendered
+   * page doesn't change width after hydration. Wins over `storageKey`.
+   */
+  storage?: ValueStorage
   defaultCollapsed?: boolean
 }
 
@@ -29,59 +35,43 @@ type SidebarState = {
   triggerProps: { controller: SidebarController; collapsed: boolean }
 }
 
-const listeners = new Map<string, Set<() => void>>()
-
-// Spec: storage can throw (blocked site data, a sandboxed frame).
-function readStored(key: string): boolean | undefined {
-  let value: string | null = null
-  try {
-    value = localStorage.getItem(key)
-  } catch {
-    return undefined
-  }
-  return value === null ? undefined : value === "collapsed"
-}
-
-function writeStored(key: string, collapsed: boolean) {
-  try {
-    localStorage.setItem(key, collapsed ? "collapsed" : "expanded")
-  } catch {}
-  for (const listener of listeners.get(key) ?? []) listener()
-}
-
-function subscribeTo(key: string) {
-  return (notify: () => void) => {
-    const own = listeners.get(key) ?? new Set()
-    listeners.set(key, own)
-    own.add(notify)
-    const onStorage = (event: StorageEvent) => {
-      if (event.key === key) notify()
-    }
-    addEventListener("storage", onStorage)
-    return () => {
-      own.delete(notify)
-      removeEventListener("storage", onStorage)
-    }
-  }
+function collapsedIn(storage: ValueStorage | undefined): boolean | undefined {
+  const value = storage?.get()
+  return value === "collapsed" ? true : value === "expanded" ? false : undefined
 }
 
 const noStorage = () => () => {}
 
 /**
  * A sidebar's controller and collapsed state for a Sidebar and the SidebarTrigger that toggles it, remembered under
- * `storageKey`. The server and the first client render use `defaultCollapsed`, so hydration matches.
+ * `storage` or `storageKey`. The server and the first client render use `defaultCollapsed`, or a cookie's saved state, so
+ * hydration matches.
  */
-function useSidebarState({ storageKey, defaultCollapsed = false }: SidebarStateOptions = {}): SidebarState {
+function useSidebarState({
+  storageKey,
+  storage: givenStorage,
+  defaultCollapsed = false,
+}: SidebarStateOptions = {}): SidebarState {
   const [controller] = useState(createSidebarController)
   const [own, setOwn] = useState(defaultCollapsed)
-  const subscribe = useMemo(() => (storageKey === undefined ? noStorage : subscribeTo(storageKey)), [storageKey])
+  const storage = useMemo(
+    () => givenStorage ?? (storageKey === undefined ? undefined : createLocalStorage(storageKey)),
+    [givenStorage, storageKey],
+  )
+  const subscribe = useMemo(
+    () => (storage === undefined ? noStorage : (notify: () => void) => storage.subscribe(notify)),
+    [storage],
+  )
   const stored = useSyncExternalStore(
     subscribe,
-    () => (storageKey === undefined ? undefined : readStored(storageKey)),
-    () => undefined,
+    () => collapsedIn(storage),
+    () => (storage?.readsOnServer ? collapsedIn(storage) : undefined),
   )
-  const collapsed = storageKey === undefined ? own : (stored ?? defaultCollapsed)
-  const setCollapsed = (next: boolean) => (storageKey === undefined ? setOwn(next) : writeStored(storageKey, next))
+  const collapsed = storage === undefined ? own : (stored ?? defaultCollapsed)
+  const setCollapsed = (next: boolean) => {
+    if (storage === undefined) setOwn(next)
+    else storage.set(next ? "collapsed" : "expanded")
+  }
   return {
     controller,
     collapsed,

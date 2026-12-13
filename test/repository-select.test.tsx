@@ -37,7 +37,7 @@ function Picker({ onChange }: { onChange?: (value: string | null) => void }) {
 }
 
 test("the trigger shows the name; each option shows its path, branch and state", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Picker />)
   const trigger = screen.getByRole("combobox", { name: "Repository" })
   expect(trigger.textContent).toBe("api")
@@ -54,7 +54,7 @@ test("the trigger shows the name; each option shows its path, branch and state",
 })
 
 test("keyboard: arrows and Enter choose a repository", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onChange = vi.fn()
   render(<Picker onChange={onChange} />)
   screen.getByRole("combobox", { name: "Repository" }).focus()
@@ -66,7 +66,7 @@ test("keyboard: arrows and Enter choose a repository", async () => {
 })
 
 test("labels replace every word", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <RepositorySelect
       aria-label="Repositorio"

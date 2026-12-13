@@ -1,12 +1,44 @@
-import { iconButtonNeedsLabel, noInlineIcons, scrollArea } from "../../registry/rules/eskais-oxlint-plugin.js"
+import {
+  actionLabel,
+  actionOrder,
+  dataThroughResource,
+  destructiveNeedsConfirm,
+  floatingElevation,
+  iconButtonNeedsLabel,
+  imageSize,
+  noBareInteractive,
+  noHoverFontWeight,
+  noIgnoredProps,
+  noInlineIcons,
+  noLayoutTransition,
+  noMountGate,
+  scrollArea,
+  skeletonLineHeight,
+  themeUtilities,
+  viewportUnits,
+} from "../../registry/rules/eskais-oxlint-plugin.js"
 import commentTags from "./comment-tags.js"
 
 export default {
   meta: { name: "eskais" },
   rules: {
+    "action-label": actionLabel,
+    "action-order": actionOrder,
     "comment-tags": commentTags,
+    "data-through-resource": dataThroughResource,
+    "destructive-needs-confirm": destructiveNeedsConfirm,
+    "floating-elevation": floatingElevation,
     "icon-button-needs-label": iconButtonNeedsLabel,
+    "image-size": imageSize,
+    "no-bare-interactive": noBareInteractive,
+    "no-hover-font-weight": noHoverFontWeight,
+    "no-ignored-props": noIgnoredProps,
     "no-inline-icons": noInlineIcons,
+    "no-layout-transition": noLayoutTransition,
+    "no-mount-gate": noMountGate,
     "scroll-area": scrollArea,
+    "skeleton-line-height": skeletonLineHeight,
+    "viewport-units": viewportUnits,
+    "theme-utilities": themeUtilities,
   },
 }

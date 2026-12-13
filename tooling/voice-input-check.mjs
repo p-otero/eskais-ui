@@ -2,7 +2,7 @@
 import { mkdirSync } from "node:fs"
 import { join, resolve } from "node:path"
 
-import { withShowcase } from "./showcase-browser.mjs"
+import { withShowcaseDemo } from "./showcase-browser.mjs"
 
 const failures = []
 const shotsArg = process.argv.find((arg) => arg.startsWith("--screenshots="))
@@ -258,7 +258,7 @@ async function screenshots(page) {
   }
 }
 
-await withShowcase(
+await withShowcaseDemo(
   async (page) => {
     await level(page)
     await bar(page)
@@ -270,7 +270,7 @@ await withShowcase(
   { args: fakeMicrophone },
 )
 
-await withShowcase(
+await withShowcaseDemo(
   async (page) => {
     await open(page)
     await toggle(page, "button").click()

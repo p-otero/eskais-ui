@@ -33,7 +33,7 @@ import {
 } from "@/components/ui/pairing-code"
 import { useExpiry } from "@/components/ui/use-expiry"
 import { rejectionContent, type RejectionFallback } from "@/lib/rejection-content"
-import { cn } from "@/lib/utils"
+import { cn, hasContent } from "@/lib/utils"
 
 /** The device asking for access. */
 type DeviceInfo = {
@@ -185,10 +185,6 @@ const noPermissions: readonly DevicePermission[] = []
 
 const ignoreRefusal = () => undefined
 
-function hasContent(node: ReactNode) {
-  return node !== undefined && node !== null && node !== false
-}
-
 const appBlockedFallback = "the app doesn't allow approving this request"
 
 function compareBlockedReason(compare: DeviceApprovalProps["compare"], codesMatch: boolean | null) {
@@ -250,7 +246,9 @@ function DeviceApproval(props: DeviceApprovalProps) {
   })
   const { api } = handle
   const expiry = expiresAt instanceof Date ? expiresAt.getTime() : expiresAt
-  useExpiry(expiry, () => api.expire())
+  useExpiry(expiry, () => {
+    api.expire()
+  })
 
   const pairing = (() => {
     if (code === undefined) return null

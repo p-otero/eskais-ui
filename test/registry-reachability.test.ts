@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs"
-import { basename, join } from "node:path"
+import { basename, join, posix } from "node:path"
 
 import { expect, test } from "vitest"
 
@@ -21,13 +21,20 @@ const publicEntries: Record<string, string[]> = {
   "page-source": ["array-source.ts"],
   "server-data": ["use-server-query.ts"],
   "code-block": ["code-tabs.tsx"],
-  conversation: ["conversation-composer.tsx"],
+  conversation: ["conversation-composer.tsx", "conversation-activity.tsx", "conversation-separator.tsx"],
+  "relative-time": ["time-left.tsx"],
+  "nav-notifications": ["nav-notifications-page.tsx"],
+  "app-next-backend": ["app.ts"],
 }
 
 function moduleOf(path: string) {
   const match = /^registry\/(ui|lib|blocks)\/(.+)\.(?:tsx?|js)$/.exec(path)
   if (!match) return undefined
-  const folder = { ui: "@/components/ui", lib: "@/lib", blocks: "@/components" }[match[1] ?? ""]
+  const folder = {
+    ui: "@/components/ui",
+    lib: "@/lib",
+    blocks: "@/components",
+  }[match[1] ?? ""]
   return `${folder ?? ""}/${match[2] ?? ""}`
 }
 
@@ -41,8 +48,8 @@ function importsOf(path: string) {
   const source = readFileSync(join(root, path), "utf8")
   const folder = (moduleOf(path) ?? "").replace(/\/[^/]+$/, "")
   const aliased = [...source.matchAll(/(?:from\s+|import\s*\(\s*|import\s+)"(@\/[^"]+)"/g)].map((match) => match[1])
-  const relative = [...source.matchAll(/(?:from\s+|new URL\(\s*|import\s+)"\.\/([^"]+)"/g)].map(
-    (match) => `${folder}/${(match[1] ?? "").replace(/\.(?:js|tsx?)$/, "")}`,
+  const relative = [...source.matchAll(/(?:from\s+|new URL\(\s*|import\s+)"(\.\.?\/[^"]+)"/g)].map((match) =>
+    posix.join(folder, (match[1] ?? "").replace(/\.(?:js|tsx?)$/, "")),
   )
   return [...aliased, ...relative].flatMap((specifier) => {
     const owner = owners.get(specifier ?? "")
@@ -60,8 +67,12 @@ const importedFromOtherItems = new Set(
   ),
 )
 
+const nextRouteFile = /\/app\/(?:.+\/)?(?:page|layout|route)\.tsx?$/
+
 function namedEntries(item: Item) {
-  return codeFiles(item).filter((path) => basename(path).replace(/\.\w+$/, "") === item.name)
+  return codeFiles(item).filter(
+    (path) => basename(path).replace(/\.\w+$/, "") === item.name || nextRouteFile.test(path),
+  )
 }
 
 function reached(item: Item, roots: string[]) {

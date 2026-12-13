@@ -159,8 +159,8 @@ beforeAll(() => {
         private: true,
         type: "module",
         dependencies: {
-          "@ui-sdk/core": "0.1.0-beta.12",
-          "@ui-sdk/react": "0.1.0-beta.12",
+          "@ui-sdk/core": "0.1.0-beta.25",
+          "@ui-sdk/react": "0.1.0-beta.25",
           "class-variance-authority": "0.7.1",
           clsx: "2.1.1",
           react: "19.3.1",
@@ -234,7 +234,7 @@ beforeAll(() => {
   )
   write(
     ".mockups/levels/parts/label-token-input.tsx",
-    '// sdk-reason: Eskais has no multi-value token field\nimport { TokenInput, TokenInputEditor } from "@ui-sdk/react/token-input"\n\ntype LabelTokenInputProps = { label: string }\n\nexport function LabelTokenInput({ label }: LabelTokenInputProps) {\n  return (\n    <TokenInput aria-label={label}>\n      <TokenInputEditor placeholder="Add a tag" />\n    </TokenInput>\n  )\n}\n',
+    '// sdk-reason: Eskais has no multi-value token field\nimport { TokenInput, TokenInputEditor } from "@ui-sdk/react/token-input"\n\ntype LabelTokenInputProps = { label: string }\n\nexport function LabelTokenInput({ label }: LabelTokenInputProps) {\n  return (\n    <TokenInput>\n      <TokenInputEditor aria-label={label} placeholder="Add a tag" />\n    </TokenInput>\n  )\n}\n',
   )
   write(
     ".mockups/levels/gaps.ts",
@@ -298,8 +298,11 @@ afterAll(() => {
   if (project !== "") rmSync(project, { recursive: true, force: true })
 })
 
+// Spec: shadcn's own registry, read from disk instead of the network.
+const env = { ...process.env, REGISTRY_URL: join(import.meta.dirname, "fixtures", "shadcn") }
+
 function run(args: string[]) {
-  const result = spawnSync("bun", [cli, ...args, "--project", project], { cwd: repo, encoding: "utf8" })
+  const result = spawnSync("bun", [cli, ...args, "--project", project], { cwd: repo, encoding: "utf8", env })
   return { code: result.status ?? -1, stdout: result.stdout ?? "", stderr: result.stderr ?? "" }
 }
 
@@ -319,7 +322,7 @@ describe("five levels", () => {
     () => {
       const result = run(["validate", "levels"])
       expect(result.stderr).not.toContain("error")
-      expect(result.code).toBe(0)
+      expect(result.code, result.stdout + result.stderr).toBe(0)
       expect(result.stdout).toContain("ok ")
       expect(result.stdout).toContain("install 2: gauge, gauge-face")
       expect(result.stdout).toContain("proposed 2: LabelTokenInput (1 prop), ReviewSummary (1 prop)")
@@ -423,10 +426,16 @@ describe("missing pieces", () => {
 })
 
 describe("registry configuration", () => {
-  test("a project without registries tells inspect --registry so", { timeout: 60_000 }, () => {
-    const result = spawnSync("bun", [cli, "inspect", "--registry"], { cwd: repo, encoding: "utf8" })
-    expect(result.status).toBe(2)
-    expect(result.stderr).toContain("registries")
-    expect(result.stderr).toContain("components.json")
+  test("a project without registries lists shadcn/ui's items", { timeout: 60_000 }, () => {
+    const result = spawnSync("bun", [cli, "inspect", "--registry"], { cwd: repo, encoding: "utf8", env })
+    expect(result.status).toBe(0)
+    expect(result.stdout).toMatch(/^@shadcn [0-9a-f]{12} {2}1 of 1 component items not installed/)
+    expect(result.stdout).toContain("spotlight")
+  })
+
+  test("a namespace that isn't configured is exit code 2", { timeout: 60_000 }, () => {
+    const result = run(["inspect", "--registry", "@other"])
+    expect(result.code).toBe(2)
+    expect(result.stderr).toContain('not "@other"')
   })
 })

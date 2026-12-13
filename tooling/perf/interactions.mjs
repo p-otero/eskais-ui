@@ -45,10 +45,44 @@ async function focusStart(page, definition) {
   await page.waitForTimeout(150)
 }
 
-async function pressTimed(page, keys) {
+// Perf: a press's scroll event that lands while a transition is still running (a scrollbar fading in) restyles that
+// transition's frame inside the scroll listeners; how many presses land in one depends on the machine's speed. Counts
+// let each press's transitions end before the next press, so they come out the same on any machine. They're followed by
+// their events, since asking the page for its animations would restyle it inside the trace.
+const watchTransitions = (page) =>
+  page.evaluate(() => {
+    const watch = { running: 0 }
+    globalThis.perfTransitions = watch
+    addEventListener("transitionrun", () => (watch.running += 1), true)
+    for (const type of ["transitionend", "transitioncancel"])
+      addEventListener(type, () => (watch.running = Math.max(0, watch.running - 1)), true)
+  })
+
+// Spec: a transition on an element taken out of the page ends without an event to say so, so the wait gives up after
+// the longest transition the registry uses.
+const longestTransitionMs = 2400
+
+const transitionsSettled = async (page) => {
+  const ended = await page
+    .waitForFunction(() => globalThis.perfTransitions.running === 0, undefined, {
+      polling: "raf",
+      timeout: longestTransitionMs,
+    })
+    .then(
+      () => true,
+      () => false,
+    )
+  await page.evaluate((reset) => {
+    if (reset) globalThis.perfTransitions.running = 0
+    return new Promise((done) => requestAnimationFrame(done))
+  }, !ended)
+}
+
+async function pressTimed(page, keys, { settle = false } = {}) {
   for (const key of keys) {
     await page.keyboard.press(key)
     await page.waitForFunction(() => globalThis.__perf.pending() === 0, undefined, { polling: 16 })
+    if (settle) await transitionsSettled(page)
   }
 }
 
@@ -233,23 +267,81 @@ async function measureMount(browser, origin, scenario, { cpu, rounds = 3 }) {
   return { scenario, mountMs: round(percentile(times, 50)), heapMB: round(heap / 1024 / 1024, 2), renders }
 }
 
-/**
- * From one traced run of the first `presses` keys at 1×: the most renders any press caused, and forced layouts per
- * press.
- */
-async function measureCounts(browser, origin, definition, { presses = 20 } = {}) {
-  const { page, context, errors } = await openPage(browser, { cpu: 1 })
+const referenceRenders = 3
+
+const threadTime = async (cdp) => {
+  const { metrics } = await cdp.send("Performance.getMetrics")
+  return (metrics.find((entry) => entry.name === "ThreadTime")?.value ?? 0) * 1000
+}
+
+// Perf: a fixed DOM workload, built, laid out and dropped, that reads what the same CPU under the same load takes for
+// style and layout, so a press's cost is judged against it rather than against the clock.
+const referenceRender = () => {
+  const words = "the quick sky turns over the street while the rain keeps time with the dial".split(" ")
+  const host = document.createElement("div")
+  host.style.width = "600px"
+  host.innerHTML = Array.from(
+    { length: 600 },
+    (_, row) =>
+      `<p>${words.map((word, index) => (index % 3 === row % 3 ? `<strong>${word}</strong>` : `<span>${word}</span>`)).join(" ")}</p>`,
+  ).join("")
+  document.body.append(host)
+  void host.offsetHeight
+  host.remove()
+}
+
+// Perf: the main thread's CPU time from each key press to its paint, untraced in a fresh page, and the least CPU time
+// of a reference render in the same page. CPU time is the page's own work: a busy machine leaves it unscheduled for
+// longer but doesn't make it do more.
+async function pressCosts(browser, origin, definition, presses) {
+  const { page, context, cdp } = await openPage(browser, { cpu: 1 })
   try {
     await gotoFixture(page, origin, definition.id)
     await focusStart(page, definition)
+    await cdp.send("Performance.enable")
+    const renders = []
+    for (let render = 0; render < referenceRenders; render += 1) {
+      const before = await threadTime(cdp)
+      await page.evaluate(referenceRender)
+      renders.push((await threadTime(cdp)) - before)
+    }
+    const costs = []
+    for (const key of definition.keys.slice(0, presses)) {
+      const before = await threadTime(cdp)
+      await page.keyboard.press(key)
+      await page.evaluate(async () => {
+        while (globalThis.__perf.pending() > 0) await new Promise(requestAnimationFrame)
+      })
+      costs.push((await threadTime(cdp)) - before)
+    }
+    const read = renders.filter((ms) => ms > 0)
+    if (read.length === 0) throw new Error(`${definition.id}: the reference render read no CPU time`)
+    return { costs, reference: Math.min(...read) }
+  } finally {
+    await context.close()
+  }
+}
+
+/**
+ * From one traced run of the first `presses` keys at 1×: the most renders any press caused, and forced layouts per
+ * press. With `costRuns`, also a press's CPU time to its paint as a share of the reference render: the median of that
+ * many untraced runs' p95, each in a fresh page.
+ */
+async function measureCounts(browser, origin, definition, { presses = 20, costRuns = 0 } = {}) {
+  const { page, context, errors } = await openPage(browser, { cpu: 1 })
+  let counts
+  try {
+    await gotoFixture(page, origin, definition.id)
+    await focusStart(page, definition)
+    await watchTransitions(page)
     await page.evaluate(() => globalThis.__perf.reset())
     await browser.startTracing(page, { categories: traceCategories })
-    await pressTimed(page, definition.keys.slice(0, presses))
+    await pressTimed(page, definition.keys.slice(0, presses), { settle: true })
     const summary = summarizeTrace(JSON.parse((await browser.stopTracing()).toString("utf8")))
     const taken = await page.evaluate(() => globalThis.__perf.take())
     const keydowns = taken.inputs.filter((input) => input.type === "keydown" && input.paint !== undefined)
     const count = Math.max(1, keydowns.length)
-    return {
+    counts = {
       presses: keydowns.length,
       rendersMax: Math.max(0, ...keydowns.map((input) => input.renders)),
       paintP95: round(
@@ -265,6 +357,17 @@ async function measureCounts(browser, origin, definition, { presses = 20 } = {})
   } finally {
     await context.close()
   }
+  // Perf: key to paint in wall time moved by a frame or more with one busy moment on a shared runner (VinylScrubber
+  // read 36.8 ms on CI and 10.1 ms on the rerun of the same commit). A press's CPU time against a reference render in
+  // the same page doesn't, and a run without the trace leaves out the trace's own cost. The median of the runs' p95
+  // stands for the scenario.
+  const pressCpuShareRuns = []
+  for (let run = 0; run < costRuns; run += 1) {
+    const { costs, reference } = await pressCosts(browser, origin, definition, presses)
+    pressCpuShareRuns.push(round(percentile(costs, 95) / reference, 3))
+  }
+  if (pressCpuShareRuns.length > 0) counts.pressCpuShare = percentile(pressCpuShareRuns, 50)
+  return { ...counts, pressCpuShareRuns }
 }
 
 export { measureCounts, measureHeld, measureKeys, measureMount, measureOverlays, percentile, round }

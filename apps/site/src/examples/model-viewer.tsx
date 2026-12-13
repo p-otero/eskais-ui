@@ -16,8 +16,7 @@ const styles = { soft: softUrl, cel: celUrl }
 
 // Builds the style's toon materials and outline before the first frame. Imported on demand, so three.js stays in the
 // viewer's lazy chunk.
-const restyle = async (scene: Object3D) =>
-  (await import("../../../../test/fixtures/model/character/style")).styleCharacter(scene)
+const restyle = async (scene: Object3D) => (await import("@eskais/character/three")).styleCharacter(scene)
 
 // The GLB carries the character's own body and face weights; these drive ARKit expressions over them, from 0 to 1.
 const expressions = [
@@ -38,58 +37,60 @@ export default function ModelViewerDemo() {
     expressions.flatMap(({ names, label }) => names.map((name) => [name, values[label] ?? 0])),
   )
   return (
-    <div className="grid w-full gap-group sm:grid-cols-2">
-      <ModelViewer
-        model={styles[style]}
-        alt="A 3D character with a red bob, in a blue T-shirt and dark trousers"
-        aspectRatio={3 / 4}
-        framing={framing === "face" ? face : "full"}
-        expressions={weights}
-        onModelLoad={restyle}
-        summary="A standing character with dark skin and a red fringed bob, in a blue T-shirt, dark trousers and white socks. Clips: idle, wave."
-      />
-      <div className="flex flex-col gap-group">
-        <SegmentedControl
-          aria-label="Style"
-          value={style}
-          onValueChange={(next) => next && setStyle(next as keyof typeof styles)}
-        >
-          <SegmentedControlIndicator />
-          <SegmentedControlItem value="soft">Soft toon</SegmentedControlItem>
-          <SegmentedControlItem value="cel">Cel outline</SegmentedControlItem>
-        </SegmentedControl>
-        <SegmentedControl
-          aria-label="Framing"
-          value={framing}
-          onValueChange={(next) => next && setFraming(next as "full" | "face")}
-        >
-          <SegmentedControlIndicator />
-          <SegmentedControlItem value="full">Full body</SegmentedControlItem>
-          <SegmentedControlItem value="face">Face</SegmentedControlItem>
-        </SegmentedControl>
-        {expressions.map(({ label }) => (
-          <Field key={label}>
-            <Slider
-              value={Math.round((values[label] ?? 0) * 100)}
-              onValueChange={(next) => setValues((current) => ({ ...current, [label]: next / 100 }))}
-              min={0}
-              max={100}
-              step={5}
-              format={(percent) => `${String(percent)}%`}
-            >
-              <div className="flex justify-between text-sm">
-                <FieldLabel>{label}</FieldLabel>
-                <SliderValue />
-              </div>
-              <SliderControl>
-                <SliderTrack>
-                  <SliderIndicator />
-                  <SliderThumb />
-                </SliderTrack>
-              </SliderControl>
-            </Slider>
-          </Field>
-        ))}
+    <div className="@container w-full">
+      <div className="grid gap-group @xl:grid-cols-2">
+        <ModelViewer
+          model={styles[style]}
+          alt="A 3D character with a red bob, in a blue T-shirt and dark trousers"
+          aspectRatio={3 / 4}
+          framing={framing === "face" ? face : "full"}
+          expressions={weights}
+          onModelLoad={restyle}
+          summary="A standing character with dark skin and a red fringed bob, in a blue T-shirt, dark trousers and white socks. Clips: idle, wave."
+        />
+        <div className="flex flex-col gap-group">
+          <SegmentedControl
+            aria-label="Style"
+            value={style}
+            onValueChange={(next) => next && setStyle(next as keyof typeof styles)}
+          >
+            <SegmentedControlIndicator />
+            <SegmentedControlItem value="soft">Soft toon</SegmentedControlItem>
+            <SegmentedControlItem value="cel">Cel outline</SegmentedControlItem>
+          </SegmentedControl>
+          <SegmentedControl
+            aria-label="Framing"
+            value={framing}
+            onValueChange={(next) => next && setFraming(next as "full" | "face")}
+          >
+            <SegmentedControlIndicator />
+            <SegmentedControlItem value="full">Full body</SegmentedControlItem>
+            <SegmentedControlItem value="face">Face</SegmentedControlItem>
+          </SegmentedControl>
+          {expressions.map(({ label }) => (
+            <Field key={label}>
+              <Slider
+                value={Math.round((values[label] ?? 0) * 100)}
+                onValueChange={(next) => setValues((current) => ({ ...current, [label]: next / 100 }))}
+                min={0}
+                max={100}
+                step={5}
+                format={(percent) => `${String(percent)}%`}
+              >
+                <div className="flex justify-between text-sm">
+                  <FieldLabel>{label}</FieldLabel>
+                  <SliderValue />
+                </div>
+                <SliderControl>
+                  <SliderTrack>
+                    <SliderIndicator />
+                    <SliderThumb />
+                  </SliderTrack>
+                </SliderControl>
+              </Slider>
+            </Field>
+          ))}
+        </div>
       </div>
     </div>
   )

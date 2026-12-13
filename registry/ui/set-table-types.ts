@@ -44,6 +44,8 @@ type SetTableText = {
   restored: (row: string) => string
   /** Announced when a set can't be done yet, with the labels of the columns it needs. */
   missing: (row: string, columns: readonly string[]) => string
+  /** Announced when a cell's text could be two numbers or none, like "Set 2, weight: enter a number like 1,234.5". */
+  unreadable?: (cell: string, example: string) => string
 }
 
 type SetTableOptions = {

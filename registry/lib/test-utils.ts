@@ -62,7 +62,7 @@ function getToast(text: Matcher, within?: ParentNode, options?: SelectorMatcherO
 /** What UI SDK's live regions hold now: the last polite and the last assertive announcement. */
 function readAnnouncements(doc: Document = document): { polite: string; assertive: string } {
   const text = (priority: string) =>
-    doc.querySelector(`[data-ui-sdk-announcer="${priority}"]`)?.textContent?.trim() ?? ""
+    doc.querySelector(`[data-ui-sdk-announcer="${priority}"]`)?.textContent.trim() ?? ""
   return { polite: text(""), assertive: text("assertive") }
 }
 

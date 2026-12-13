@@ -9,20 +9,23 @@ import {
   ComboboxValue,
 } from "@ui-sdk/react/combobox"
 import { useRef } from "react"
-import { XIcon } from "lucide-react"
+import { PlusIcon, XIcon } from "lucide-react"
 
 import {
   Combobox,
   ComboboxClear,
   ComboboxContent,
   ComboboxControl,
+  ComboboxCreate,
   ComboboxEmpty,
   ComboboxInput,
   ComboboxItem,
   ComboboxItemIndicator,
   ComboboxList,
   ComboboxTrigger,
+  type ComboboxProps,
 } from "@/components/ui/combobox"
+import { Spinner } from "@/components/ui/spinner"
 import { useLocale } from "@/lib/locale"
 import { isRecord, isStringArray } from "@/lib/narrow"
 import { formatCount, type PageSource } from "@/lib/page-source"
@@ -39,6 +42,9 @@ type ServerComboboxLabels = {
   empty: (query: string) => string
   /** The status region once results are in, the count in `locale`. */
   count: (count: number, hasMore: boolean, locale?: string) => string
+  /** The option that creates what's typed. */
+  create: (query: string) => string
+  creating: (query: string) => string
 }
 
 const serverComboboxLabels: ServerComboboxLabels = {
@@ -50,12 +56,24 @@ const serverComboboxLabels: ServerComboboxLabels = {
   empty: (query) => (query === "" ? "No options" : `Nothing matches “${query}”`),
   count: (count, hasMore, locale) =>
     `${formatCount(count, locale)}${hasMore ? "+" : ""} ${count === 1 ? "option" : "options"}`,
+  create: (query) => `Create “${query}”`,
+  creating: (query) => `Creating “${query}”…`,
 }
 
 type Option = { value: string; label: string }
 
 const isOption = (item: unknown): item is Option =>
   isRecord(item) && typeof item.value === "string" && typeof item.label === "string"
+
+/**
+ * Offers to create what's typed when no option's label matches it. `onCreate` saves it (a promise marks the option
+ * pending) and selects the new value itself; a rejection shows its message under the option.
+ */
+type ServerComboboxCreate = {
+  onCreate: (query: string) => unknown
+  /** How many characters the text needs first. Default 1. */
+  minLength?: number
+}
 
 /** What a change chose, by label: an id's label is only known once its option has loaded. */
 type ServerComboboxChange = { labels: Readonly<Record<string, string>> }
@@ -67,6 +85,11 @@ type ServerComboboxBaseProps<T> = {
   getValue?: (item: T) => string
   /** Labels of values chosen before their options load, like ids read from the URL. */
   valueLabels?: Readonly<Record<string, string>>
+  /**
+   * `valueLabels` are still loading: a value without a label shows nothing, with `labels.loading` in its place, rather
+   * than the value itself, which may be an id. Once false, such a value shows as it is.
+   */
+  valuesLoading?: boolean
   "aria-label"?: string
   placeholder?: string
   pageSize?: number
@@ -76,6 +99,10 @@ type ServerComboboxBaseProps<T> = {
   labels?: Partial<ServerComboboxLabels>
   /** Writes the count in the status; the page's `<html lang>` by default (`useLocale`). */
   locale?: string
+  create?: ServerComboboxCreate
+  /** Opens and closes the list, and focuses the input, from outside. */
+  controller?: ComboboxProps["controller"]
+  onOpenChange?: ComboboxProps["onOpenChange"]
   className?: string
 }
 
@@ -96,7 +123,7 @@ type ServerComboboxMultipleProps<T> = ServerComboboxBaseProps<T> & {
 type ServerComboboxProps<T> = ServerComboboxSingleProps<T> | ServerComboboxMultipleProps<T>
 
 const chipClassName =
-  "inline-flex max-w-full shrink-0 items-center gap-inline rounded-control border border-transparent bg-secondary px-inset-chip py-inset-chip text-xs font-medium text-secondary-foreground data-highlighted:ring-2 data-highlighted:ring-ring"
+  "inline-flex max-w-full shrink-0 items-center gap-inline rounded-control border border-transparent bg-secondary px-inset-chip py-inset-chip text-xs font-medium text-secondary-foreground data-highlighted:item-highlight"
 const chipRemoveClassName =
   "touch-target inline-flex size-3.5 shrink-0 cursor-pointer items-center justify-center rounded-full opacity-70 hover:opacity-100 [&>svg]:size-3"
 
@@ -112,10 +139,12 @@ function ServerCombobox<T>({ className, locale: localeProp, ...props }: ServerCo
     getLabel,
     getValue: getValueProp,
     valueLabels,
+    valuesLoading = false,
     placeholder,
     pageSize = 20,
     debounce = 250,
     disabled,
+    create,
   } = props
   const getValue = getValueProp ?? ((item: T) => source.getId(item))
   const labels = { ...serverComboboxLabels, ...props.labels }
@@ -141,7 +170,7 @@ function ServerCombobox<T>({ className, locale: localeProp, ...props }: ServerCo
     { debounce, immediate: true },
   )
 
-  const labelOf = (value: string) => known.current.get(value) ?? valueLabels?.[value] ?? value
+  const labelOf = (value: string) => known.current.get(value) ?? valueLabels?.[value] ?? (valuesLoading ? "" : value)
   const changeOf = (values: readonly string[]): ServerComboboxChange => ({
     labels: Object.fromEntries(values.map((value) => [value, labelOf(value)])),
   })
@@ -151,8 +180,12 @@ function ServerCombobox<T>({ className, locale: localeProp, ...props }: ServerCo
     filter: false as const,
     status: options.status,
     disabled,
+    controller: props.controller,
+    onOpenChange: props.onOpenChange,
     itemToLabel: labelOf,
-    onQueryChange: (query: string) => options.setQuery(query),
+    onQueryChange: (query: string) => {
+      options.setQuery(query)
+    },
     onLoadMore: options.loadMore,
   }
 
@@ -169,14 +202,35 @@ function ServerCombobox<T>({ className, locale: localeProp, ...props }: ServerCo
       </ComboboxStatus>
       <ComboboxEmpty>{(state) => (state.empty && !state.loading ? labels.empty(state.query) : null)}</ComboboxEmpty>
       <ComboboxList>
-        {(state) =>
-          state.items.filter(isOption).map((option) => (
-            <ComboboxItem key={option.value} value={option.value} label={option.label}>
-              {option.label}
-              <ComboboxItemIndicator />
-            </ComboboxItem>
-          ))
-        }
+        {(state) => (
+          <>
+            {state.items.filter(isOption).map((option) => (
+              <ComboboxItem key={option.value} value={option.value} label={option.label}>
+                {option.label}
+                <ComboboxItemIndicator />
+              </ComboboxItem>
+            ))}
+            {create ? (
+              <ComboboxCreate onCreate={create.onCreate} minLength={create.minLength ?? 1}>
+                {(option) => (
+                  <>
+                    {option.pending ? <Spinner size="md" /> : <PlusIcon aria-hidden />}
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate">
+                        {option.pending ? labels.creating(option.query) : labels.create(option.query)}
+                      </span>
+                      {option.error === undefined || option.error === null ? null : (
+                        <span data-slot="combobox-create-error" className="text-caption text-destructive">
+                          {option.error instanceof Error ? option.error.message : labels.error}
+                        </span>
+                      )}
+                    </span>
+                  </>
+                )}
+              </ComboboxCreate>
+            ) : null}
+          </>
+        )}
       </ComboboxList>
     </ComboboxContent>
   )
@@ -196,9 +250,9 @@ function ServerCombobox<T>({ className, locale: localeProp, ...props }: ServerCo
               {(state) =>
                 (isStringArray(state.value) ? state.value : []).map((value, index) => (
                   <ComboboxChipPrimitive key={value} value={value} className={chipClassName}>
-                    <span className="truncate">{state.labels[index]}</span>
+                    <span className="truncate">{state.labels[index] || labels.loading}</span>
                     <ComboboxChipRemovePrimitive
-                      aria-label={labels.remove(state.labels[index] ?? value)}
+                      aria-label={labels.remove(state.labels[index] || labels.loading)}
                       className={chipRemoveClassName}
                     >
                       <XIcon strokeWidth={2.5} />
@@ -209,23 +263,33 @@ function ServerCombobox<T>({ className, locale: localeProp, ...props }: ServerCo
             </ComboboxValue>
             <ComboboxInput aria-label={props["aria-label"]} placeholder={placeholder} className="min-w-16 flex-1" />
           </ComboboxChipsPrimitive>
-          <ComboboxTrigger aria-label={labels.trigger} />
+          <ComboboxTrigger aria-label={labels.trigger} tooltip={disabled === true ? false : undefined} />
         </ComboboxControl>
         {list}
       </Combobox>
     )
   }
+  const chosen = props.value ?? props.defaultValue ?? null
+  const resolving = valuesLoading && chosen !== null && valueLabels?.[chosen] === undefined
   return (
-    <Combobox<string>
+    // Workaround: UI SDK's Combobox (0.1.0-beta.25) puts a label that arrives later in the input only while it shows
+    // the raw value, so it waits disabled until the label is known and mounts again with it.
+    <Combobox
+      key={resolving ? "resolving" : "resolved"}
       {...root}
+      disabled={disabled === true || resolving}
       value={props.value}
       defaultValue={props.defaultValue}
       onValueChange={(value) => props.onValueChange?.(value, changeOf(value === null ? [] : [value]))}
     >
       <ComboboxControl className={className}>
-        <ComboboxInput aria-label={props["aria-label"]} placeholder={placeholder} />
-        <ComboboxClear aria-label={labels.clear} />
-        <ComboboxTrigger aria-label={labels.trigger} />
+        <ComboboxInput
+          aria-label={props["aria-label"]}
+          aria-busy={resolving || undefined}
+          placeholder={resolving ? labels.loading : placeholder}
+        />
+        <ComboboxClear aria-label={labels.clear} tooltip={disabled === true || resolving ? false : undefined} />
+        <ComboboxTrigger aria-label={labels.trigger} tooltip={disabled === true || resolving ? false : undefined} />
       </ComboboxControl>
       {list}
     </Combobox>
@@ -235,6 +299,7 @@ function ServerCombobox<T>({ className, locale: localeProp, ...props }: ServerCo
 export { ServerCombobox, serverComboboxLabels }
 export type {
   ServerComboboxChange,
+  ServerComboboxCreate,
   ServerComboboxLabels,
   ServerComboboxMultipleProps,
   ServerComboboxProps,

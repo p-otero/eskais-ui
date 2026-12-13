@@ -62,20 +62,63 @@ function slugify(text: string) {
   return slug || "heading"
 }
 
+/** The counts a slugger changed, each with the value it had before, so they can be undone in reverse. */
+type SlugJournal = [key: string, previous: number | undefined][]
+
 // Spec: GitHub's anchors: a slug already taken gets `-1`, `-2`… after it, in document order.
-function createSlugger() {
-  const counts = new Map<string, number>()
-  return (text: string) => {
-    const base = slugify(text)
+function createSlugger(counts = new Map<string, number>(), journal?: SlugJournal) {
+  const set = (key: string, value: number) => {
+    journal?.push([key, counts.get(key)])
+    counts.set(key, value)
+  }
+  return (base: string) => {
     let slug = base
     while (counts.has(slug)) {
       const count = (counts.get(base) ?? 0) + 1
-      counts.set(base, count)
+      set(base, count)
       slug = `${base}-${String(count)}`
     }
-    counts.set(slug, 0)
+    set(slug, 0)
     return slug
   }
+}
+
+function undoSlugs(counts: Map<string, number>, journal: SlugJournal) {
+  for (let index = journal.length - 1; index >= 0; index--) {
+    const [key, previous] = journal[index]!
+    if (previous === undefined) counts.delete(key)
+    else counts.set(key, previous)
+  }
+}
+
+/** A heading before its slug, which depends on the headings before it, and its line. */
+type FoundHeading = Omit<MarkdownHeading, "slug" | "line"> & { base: string }
+
+/** The headings in `top` and the blocks it contains that start at `start` or after. */
+function findHeadings(markdown: string, top: SyntaxNode, start = 0): FoundHeading[] {
+  const found: FoundHeading[] = []
+  top.cursor().iterate((ref) => {
+    const match = /^(ATX|Setext)Heading(\d)$/.exec(ref.name)
+    if (!match) return HEADING_CONTAINERS.has(ref.name) && ref.to > start ? undefined : false
+    if (ref.from < start) return false
+    const node = ref.node
+    const marks = node.getChildren("HeaderMark")
+    const atx = match[1] === "ATX"
+    const textFrom = atx ? (marks[0]?.to ?? node.from) : node.from
+    const textTo = atx ? (marks[1]?.from ?? node.to) : (marks[0]?.from ?? node.to)
+    const contentStart = atx ? textFrom + (/^[ \t]*/.exec(markdown.slice(textFrom, textTo))?.[0].length ?? 0) : textFrom
+    const text = plainText(markdown, node, textFrom, textTo).replace(/\s+/g, " ").trim()
+    found.push({
+      level: Number(match[2]),
+      text,
+      base: slugify(text),
+      from: node.from,
+      to: node.to,
+      textFrom: contentStart,
+    })
+    return false
+  })
+  return found
 }
 
 /** Every heading of a Markdown document in order, frontmatter left out, for an outline or a table of contents. */
@@ -86,8 +129,6 @@ function extractHeadings(markdown: string): MarkdownHeading[] {
 /** The headings of `markdown` from its parse tree, as `extractHeadings` gives them. */
 function headingsOf(markdown: string, tree: Tree): MarkdownHeading[] {
   const slug = createSlugger()
-  const start = frontmatterBounds(markdown)?.to ?? 0
-  const headings: MarkdownHeading[] = []
   let line = 1
   let counted = 0
   const lineAt = (pos: number) => {
@@ -102,35 +143,12 @@ function headingsOf(markdown: string, tree: Tree): MarkdownHeading[] {
     if (counted < pos) counted = pos
     return line
   }
-  tree.iterate({
-    from: start,
-    enter(ref) {
-      const match = /^(ATX|Setext)Heading(\d)$/.exec(ref.name)
-      if (!match) return HEADING_CONTAINERS.has(ref.name) ? undefined : false
-      if (ref.from < start) return false
-      const node = ref.node
-      const marks = node.getChildren("HeaderMark")
-      const atx = match[1] === "ATX"
-      const textFrom = atx ? (marks[0]?.to ?? node.from) : node.from
-      const textTo = atx ? (marks[1]?.from ?? node.to) : (marks[0]?.from ?? node.to)
-      const contentStart = atx
-        ? textFrom + (/^[ \t]*/.exec(markdown.slice(textFrom, textTo))?.[0].length ?? 0)
-        : textFrom
-      const text = plainText(markdown, node, textFrom, textTo).replace(/\s+/g, " ").trim()
-      headings.push({
-        level: Number(match[2]),
-        text,
-        slug: slug(text),
-        line: lineAt(node.from),
-        from: node.from,
-        to: node.to,
-        textFrom: contentStart,
-      })
-      return false
-    },
-  })
-  return headings
+  return findHeadings(markdown, tree.topNode, frontmatterBounds(markdown)?.to ?? 0).map(({ base, ...heading }) => ({
+    ...heading,
+    slug: slug(base),
+    line: lineAt(heading.from),
+  }))
 }
 
-export { extractHeadings, headingsOf }
-export type { MarkdownHeading }
+export { createSlugger, extractHeadings, findHeadings, headingsOf, undoSlugs }
+export type { FoundHeading, MarkdownHeading, SlugJournal }

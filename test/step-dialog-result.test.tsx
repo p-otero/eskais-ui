@@ -79,7 +79,7 @@ async function finish(user: ReturnType<typeof userEvent.setup>) {
 }
 
 test("a submit that resolves shows the result in the dialog, with focus on its heading", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onOpenChange = vi.fn()
   render(<Wizard onOpenChange={onOpenChange} />)
   await finish(user)
@@ -104,7 +104,7 @@ test("a submit that resolves shows the result in the dialog, with focus on its h
 })
 
 test("Escape closes the result step with the escape reason", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onOpenChange = vi.fn()
   render(<Wizard onOpenChange={onOpenChange} />)
   await finish(user)
@@ -115,12 +115,12 @@ test("Escape closes the result step with the escape reason", async () => {
 })
 
 test("restart goes back to the first step with the default values", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onStepChange = vi.fn()
-  render(<Wizard onStepChange={onStepChange} labels={{ done: "Close" }} />)
+  render(<Wizard onStepChange={onStepChange} labels={{ done: "Finish" }} />)
   await finish(user)
   await screen.findByRole("heading", { name: "Project created" })
-  expect(screen.getByRole("button", { name: "Close" })).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Finish" })).toBeTruthy()
   await user.click(screen.getByRole("button", { name: "Create another" }))
   const first = await screen.findByRole("heading", { name: "Project" })
   await waitFor(() => expect(document.activeElement).toBe(first))
@@ -129,7 +129,7 @@ test("restart goes back to the first step with the default values", async () => 
 })
 
 test("without resultStep it still closes on submit with the submit reason", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onOpenChange = vi.fn()
   render(<Wizard resultStep={undefined} onOpenChange={onOpenChange} />)
   await finish(user)
@@ -138,7 +138,7 @@ test("without resultStep it still closes on submit with the submit reason", asyn
 })
 
 test("a failed submit stays on the steps, not the result", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Wizard onSubmit={() => Promise.reject(new Error("Quota reached."))} />)
   await finish(user)
   expect(await screen.findByText("Quota reached.")).toBeTruthy()
@@ -166,7 +166,9 @@ test("an agent finishes the wizard, reads the result and presses Done", async ()
   })
   expect(last.ok, last.error?.message).toBe(true)
   await screen.findByRole("heading", { name: "Project created" })
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   expect(components.map((entry) => entry.label)).toEqual(expect.arrayContaining(["Create another", "Done"]))
   const done = await agent.act({ steps: [{ ref: "Done", action: "press" }] })

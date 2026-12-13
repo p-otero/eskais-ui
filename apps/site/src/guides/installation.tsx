@@ -166,7 +166,8 @@ export default function Installation() {
       <Ul>
         <li>
           <strong>Runner.</strong> Every command here uses <Code>npx shadcn@latest</Code>. With pnpm, run{" "}
-          <Code>pnpm dlx shadcn@latest</Code>; with Bun, <Code>bunx shadcn@latest</Code>.
+          <Code>pnpm dlx shadcn@latest</Code>; with Bun, <Code>bunx --bun shadcn@latest</Code>. Component pages show all
+          three.
         </li>
         <li>
           <strong>Package manager.</strong> shadcn installs dependencies with the manager it finds from your lockfile,
@@ -182,18 +183,42 @@ export default function Installation() {
         </li>
       </Ul>
 
-      <H3 id="ui-sdk-beta">While UI SDK is in beta</H3>
+      <H3 id="exact-pins">Exact pins</H3>
+      <P>
+        Before the first <Code>shadcn add</Code>, tell the package manager to save exact versions. Each item pins its
+        npm dependencies; without this, npm saves them as <Code>^</Code> ranges, also over an exact pin the project
+        already had, and pnpm and Bun save <Code>lucide-react</Code>, which items list without a version, as a range. A
+        later UI SDK beta can break, so keep them exact:
+      </P>
       <Ul>
         <li>
-          With npm, <Code>shadcn add</Code> writes a caret range for <Code>@ui-sdk/*</Code>. Change it to the exact
-          version the registry pins, since later betas can break. pnpm and Bun keep the exact version.
+          npm: <Code>save-exact=true</Code> in <Code>.npmrc</Code>;
         </li>
+        <li>
+          pnpm: <Code>saveExact: true</Code> in <Code>pnpm-workspace.yaml</Code> (pnpm 12 ignores the{" "}
+          <Code>.npmrc</Code> line);
+        </li>
+        <li>
+          Bun: <Code>exact = true</Code> under <Code>[install]</Code> in <Code>bunfig.toml</Code>, or the{" "}
+          <Code>.npmrc</Code> line.
+        </li>
+      </Ul>
+      <P>Checked with shadcn 4.23, npm 11, pnpm 12 and Bun 1.4.</P>
+
+      <H3 id="ui-sdk-beta">While UI SDK is in beta</H3>
+      <Ul>
         <li>
           pnpm 11+ refuses packages younger than <Code>minimumReleaseAge</Code>, and so does Bun when{" "}
           <Code>bunfig.toml</Code> sets one. Every other dependency the registry pins is at least 7 days old, but UI
           SDK's first release is from 2026-11-12: until its pinned beta is old enough, add <Code>@ui-sdk/core</Code> and{" "}
           <Code>@ui-sdk/react</Code> to <Code>minimumReleaseAgeExclude</Code> in <Code>pnpm-workspace.yaml</Code> or to{" "}
           <Code>minimumReleaseAgeExcludes</Code> under <Code>[install]</Code> in <Code>bunfig.toml</Code>.
+        </li>
+        <li>
+          Eskais UI's own packages, <Code>@eskais/mockup</Code> and <Code>@eskais/app-sdk</Code> (which every App SDK
+          block pins), are published with provenance on release day, so a hold stops both, one after the other. Exclude
+          them together: <Code>"@eskais/*"</Code> in <Code>minimumReleaseAgeExclude</Code> (pnpm takes a pattern), or
+          both names in <Code>minimumReleaseAgeExcludes</Code> (Bun).
         </li>
       </Ul>
 
@@ -228,7 +253,18 @@ createRoot(root).render(
         <Code>overflow-auto</Code>, <Code>overflow-y-auto</Code> or <Code>-scroll</Code> class so scrolling content goes
         in a <Code>ScrollArea</Code>, and <Code>eskais/no-inline-icons</Code> as a warning, which flags a hand-drawn{" "}
         <Code>{"<svg>"}</Code> (all three come as <Code>eskais-oxlint-plugin.js</Code> beside the config). Extend it
-        from your <Code>.oxlintrc.json</Code>.
+        from your <Code>.oxlintrc.json</Code>. A project with no oxlint config yet gets one,{" "}
+        <Code>{`{ "extends": ["./eskais-ui.oxlintrc.json"], "ignorePatterns": ["eskais-*.js"] }`}</Code>, and a{" "}
+        <Code>"lint": "oxlint"</Code> script (<Code>"lint:ui"</Code> beside a lint script that runs another linter): the
+        item already adds <Code>oxlint</Code> to the dev dependencies.
+      </P>
+      <P>
+        It also flags theme utilities that don&apos;t exist, which Tailwind drops in silence (
+        <Code>eskais/theme-utilities</Code>, an error), and warns on floating elevation on an in-page card (
+        <Code>eskais/floating-elevation</Code>), action labels over three words (<Code>eskais/action-label</Code>), a
+        primary action that isn&apos;t last (<Code>eskais/action-order</Code>), and layout shifts: transitions on layout
+        properties, viewport units, a bolder hover font, skeletons off the line height, images without a size and mount
+        gates.
       </P>
       <P>
         The components you install carry <Code>oxlint-disable</Code> comments for this config's rules, each with its
@@ -252,6 +288,35 @@ createRoot(root).render(
         regions: <Code>getToast</Code>, <Code>queryToasts</Code>, <Code>queryAlerts</Code>, <Code>ignoreAnnouncer</Code>{" "}
         and <Code>resetAnnouncer</Code> for your test setup.
       </P>
+
+      <H2 id="upgrading">Upgrading</H2>
+      <P>
+        Change the tag in <Code>components.json</Code>, then add your items again with <Code>--overwrite</Code>. Each
+        release's notes in the changelog list what changed and the files an item no longer installs. A version that
+        breaks something has a table of old and new names there, and in the <Code>eskais-ui-skill</Code> and{" "}
+        <Code>eskais-app-sdk-skill</Code> items (<Code>references/migrating-0.3.md</Code>), for an agent to follow.
+      </P>
+
+      <H3 id="behaviour-changes-0-2-24">Behaviour changes in 0.2.24</H3>
+      <Ul>
+        <li>
+          The <Code>Shell</Code>'s sidebar spans the full height, with the brand on top and the topbar over the main
+          column only. <Code>sidebarPlacement="below-topbar"</Code> restores the topbar across the width.
+        </li>
+        <li>
+          Dialogs show a close button (X) and, on wide screens, a maximize button at their top end. Translate them once
+          with <Code>DialogLabelsProvider</Code> around the app, which reaches the dialogs other items render too (the
+          Shell's palette, <Code>DocumentQuickOpen</Code>). Turn them off on one dialog with{" "}
+          <Code>closeButton={"{false}"}</Code> and <Code>maximizable={"{false}"}</Code>, or on the item that renders it
+          (<Code>searchCloseButton</Code> and <Code>searchMaximizable</Code> on the Shell). See{" "}
+          <A to="/docs/components/dialog">Dialog</A>.
+        </li>
+        <li>
+          A saved density, radius, theme or colour scheme applies before the first paint only with the{" "}
+          <Code>appearance</Code> item's <Code>appearanceScript</Code>: <Code>{"<Appearance>"}</Code> renders it in a
+          server-rendered page, and a page that renders in the browser runs it in its <Code>{"<head>"}</Code>.
+        </li>
+      </Ul>
 
       <H2 id="unreleased">Test unreleased items</H2>
       <P>
@@ -298,7 +363,7 @@ createRoot(root).render(
         Cursor at them.
       </P>
       <Pre
-        code={`npx skills@${skillsCliVersion} add p-otero/eskais-ui@${releaseTag} --full-depth --skill eskais-ui --skill eskais-perf --skill eskais-mockup -a universal -y`}
+        code={`npx skills@${skillsCliVersion} add p-otero/eskais-ui@${releaseTag} --full-depth --skill eskais-ui --skill eskais-app-sdk --skill eskais-perf --skill eskais-mockup -a universal -y`}
         language="bash"
       />
       <P>

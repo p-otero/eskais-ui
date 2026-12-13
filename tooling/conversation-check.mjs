@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs"
 import { join, resolve } from "node:path"
 
-import { withShowcase } from "./showcase-browser.mjs"
+import { withShowcaseDemo } from "./showcase-browser.mjs"
 
 const failures = []
 const shotsArg = process.argv.find((arg) => arg.startsWith("--screenshots="))
@@ -45,7 +45,7 @@ async function thread(page) {
   await open(page)
   check("the thread opens at its newest message", (await gap(page)) <= 1, `${await gap(page)}px from the end`)
 
-  await page.getByRole("button", { name: "Let the agent work" }).click()
+  await page.getByRole("button", { name: "Run agent" }).click()
   await page.waitForFunction(() => document.querySelector("[data-slot=conversation-message][aria-busy=true]") !== null)
   const gaps = await log(page).evaluate(
     (el) =>
@@ -70,7 +70,7 @@ async function thread(page) {
   await scrollUp(page)
   const before = await top(page)
   check("scrolling up shows Jump to latest", (await pill(page).textContent())?.includes("Jump to latest") === true)
-  await page.getByRole("button", { name: "Let the agent work" }).click()
+  await page.getByRole("button", { name: "Run agent" }).click()
   await untilStreamed(page)
   await page.waitForTimeout(150)
   check(
@@ -82,11 +82,29 @@ async function thread(page) {
   await shot(page, "conversation-new-below.png")
 
   await pill(page).focus()
+  const from = await gap(page)
+  // Spec: smooth means a frame between the reader's place and the end; sampled per frame, as a wall-clock wait under
+  // load can land after the scroll ends.
+  const frames = log(page).evaluate(
+    (el) =>
+      new Promise((done) => {
+        const seen = []
+        const sample = () => {
+          seen.push(Math.round(el.scrollHeight - el.clientHeight - el.scrollTop))
+          if (seen.at(-1) <= 1 || seen.length > 600) done(seen)
+          else requestAnimationFrame(sample)
+        }
+        requestAnimationFrame(sample)
+      }),
+  )
   await page.keyboard.press("Enter")
-  await page.waitForTimeout(40)
-  const midway = await gap(page)
-  await page.waitForTimeout(700)
-  check("the pill scrolls smoothly back to the end", midway > 1 && (await gap(page)) <= 1, `${midway}px after 40ms`)
+  const seen = await frames
+  const between = seen.filter((value) => value > 1 && value < from).length
+  check(
+    "the pill scrolls smoothly back to the end",
+    between > 0 && (await gap(page)) <= 1,
+    `${between} frames between ${from}px and the end`,
+  )
   check("and leaves", (await pill(page).count()) === 0)
   check("focus moves to the log", await page.evaluate(() => document.activeElement?.getAttribute("role") === "log"))
 }
@@ -102,7 +120,7 @@ async function reducedMotion(page) {
 async function activity(page) {
   await open(page)
   const activityLog = page.getByRole("group", { name: "Activity" })
-  await page.getByRole("button", { name: "Let the agent work" }).click()
+  await page.getByRole("button", { name: "Run agent" }).click()
   await activityLog.getByRole("button", { name: /Agent moved T-014 to review/ }).waitFor()
   check(
     "the agent's move is recorded as the agent's",
@@ -150,7 +168,7 @@ async function activity(page) {
   await shot(page, "activity-log.png")
 }
 
-await withShowcase(async (page) => {
+await withShowcaseDemo(async (page) => {
   await thread(page)
   await reducedMotion(page)
   await activity(page)

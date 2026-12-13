@@ -32,7 +32,7 @@ test("primitive: renders on the server", () => {
 })
 
 test("a Field label names it; the placeholder shows until a choice", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   const { container } = render(
     <Field>
@@ -55,7 +55,7 @@ function Controlled() {
     <NativeSelect
       aria-label="Country"
       options={countries}
-      clearable="No country"
+      emptyOption="No country"
       value={value}
       onValueChange={(next) => {
         if (next !== "mx") setValue(next)
@@ -64,8 +64,8 @@ function Controlled() {
   )
 }
 
-test("controlled: a refused change keeps the old value, clearable sets null", async () => {
-  const user = userEvent.setup()
+test("controlled: a refused change keeps the old value, emptyOption sets null", async () => {
+  const user = userEvent.setup({ delay: null })
   render(<Controlled />)
   const select = screen.getByRole<HTMLSelectElement>("combobox", { name: "Country" })
   await user.selectOptions(select, "mx")
@@ -81,7 +81,7 @@ test("agents see it and set it by label; it binds inside a FormField", async () 
       <FormField name="country" label="Ship to">
         <NativeSelect options={countries} />
       </FormField>
-      <FormActions submitLabel="Ship order" />
+      <FormActions labels={{ submit: "Ship order" }} />
     </Form>,
   )
   const entry = agent.snapshot().find((item) => item.label === "Ship to")

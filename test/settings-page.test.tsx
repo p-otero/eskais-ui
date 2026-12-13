@@ -85,7 +85,7 @@ function Settings(props: Partial<SettingsPageProps>) {
           label="Delete account"
           trigger="Delete account"
           title="Delete your account?"
-          confirmLabel="Delete forever"
+          labels={{ confirm: "Delete forever" }}
           agentConfirm="Deletes the account"
           onConfirm={onDelete}
         />
@@ -95,7 +95,7 @@ function Settings(props: Partial<SettingsPageProps>) {
 }
 
 test("SettingsPage: the nav lists the sections, marks the one being read and jumps to one by id", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSectionChange = vi.fn()
   const { container } = render(<Settings onSectionChange={onSectionChange} />)
   const nav = screen.getByRole("navigation", { name: "Settings sections" })
@@ -118,6 +118,27 @@ test("SettingsPage: the nav lists the sections, marks the one being read and jum
   expect(await axeViolations(container)).toEqual([])
 })
 
+test("SettingsPage: unmounting during a jump stops its timer and its listeners", async () => {
+  const user = userEvent.setup({ delay: null })
+  const { unmount } = render(<Settings />)
+  await user.click(
+    within(screen.getByRole("navigation", { name: "Settings sections" })).getByRole("link", { name: "Security" }),
+  )
+  vi.useFakeTimers()
+  try {
+    const removed = vi.spyOn(globalThis, "removeEventListener")
+    unmount()
+    expect(removed.mock.calls.map(([type]) => type)).toEqual(
+      expect.arrayContaining(["scrollend", "wheel", "touchstart", "keydown"]),
+    )
+    removed.mockClear()
+    vi.runAllTimers()
+    expect(removed).not.toHaveBeenCalled()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 test("SettingsPage: rows name their control, and the danger zone is a destructive section", () => {
   render(<Settings />)
   const toggle = screen.getByRole("switch", { name: "Email updates" })
@@ -131,7 +152,7 @@ test("SettingsPage: rows name their control, and the danger zone is a destructiv
 })
 
 test("SettingsPage: a deep link in a hash route scrolls to its section, and going to one records it", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   history.replaceState(null, "", "/#/settings?section=security")
   const url = createUrlParam("section", { in: "hash", history: "replace" })
   render(<Settings url={url} />)
@@ -155,7 +176,9 @@ test("SettingsPage: agents go to sections and need a person to confirm a danger 
   render(<Settings />)
   await settle()
   const agent = createAgent({ allow: (step) => !step.confirm || approve })
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const labels = components.map((entry) => entry.label)
   expect(labels).toEqual(expect.arrayContaining(["Security", "Go to section", "Email updates", "Delete account"]))
@@ -179,7 +202,7 @@ test("SettingsPage: agents go to sections and need a person to confirm a danger 
 })
 
 test("SettingsPage: with a router adapter, section links are the app's route and a click keeps it", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   history.replaceState(null, "", "/#/settings")
   render(<Settings url={createUrlParam("section", { router: hashRouter() })} />)
   const nav = screen.getByRole("navigation", { name: "Settings sections" })
@@ -199,7 +222,7 @@ test("SettingsPage: without a url, links stay in-page anchors; getHref still win
 })
 
 test('SettingsPage: navigation="buttons" scrolls by button, and agents press them by name', async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSectionChange = vi.fn()
   render(<Settings navigation="buttons" onSectionChange={onSectionChange} />)
   const nav = screen.getByRole("navigation", { name: "Settings sections" })
@@ -226,7 +249,7 @@ test("SettingsDangerAction: disabled and pending reach the trigger; agents still
         label="Reset device"
         trigger="Reset device"
         title="Reset this device?"
-        confirmLabel="Reset now"
+        labels={{ confirm: "Reset now" }}
         agentConfirm="Erases the device's settings"
         onConfirm={onConfirm}
         {...state}

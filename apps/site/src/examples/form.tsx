@@ -61,7 +61,7 @@ export default function FormDemo() {
       <output className="text-body-sm text-muted-foreground empty:hidden">
         {created === null ? null : `Created ${created}.`}
       </output>
-      <FormActions submitLabel="Create deployment" pendingLabel="Creating the deployment" />
+      <FormActions labels={{ submit: "Create deployment", pending: "Creating the deployment" }} />
     </Form>
   )
 }

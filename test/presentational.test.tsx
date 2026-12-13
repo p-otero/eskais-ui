@@ -36,6 +36,7 @@ test("a badge tone maps to semantic tokens, and a tone passed as variant still w
   render(
     <>
       <Badge tone="warning">Stale</Badge>
+      {/* oxlint-disable-next-line eskais/no-ignored-props -- checks that the tone wins */}
       <Badge tone="neutral" variant="outline">
         Draft
       </Badge>
@@ -49,22 +50,21 @@ test("a badge tone maps to semantic tokens, and a tone passed as variant still w
   expect(draft.className).toContain("bg-neutral-soft")
 })
 
-test("badge variants map to semantic tokens", () => {
+test("badge tones map to semantic tokens", () => {
   render(
     <>
-      <Badge variant="success">Ready</Badge>
+      <Badge tone="success">Ready</Badge>
       <Badge render={<a href="#builds">Builds</a>} />
     </>,
   )
   const ready = screen.getByText("Ready")
-  expect(ready.dataset.variant).toBe("success")
   expect(ready.dataset.tone).toBe("success")
   expect(ready.className).toContain("text-success")
   expect(screen.getByRole("link", { name: "Builds" }).dataset.slot).toBe("badge")
 })
 
 test("a page built from the catalog has no axe violations, closed or with a dialog open", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(
     <main>
       <h1>Projects</h1>
@@ -78,7 +78,7 @@ test("a page built from the catalog has no axe violations, closed or with a dial
         <CardHeader>
           <CardTitle>Apollo</CardTitle>
           <CardDescription>
-            <Badge variant="info">Preview</Badge>
+            <Badge tone="info">Preview</Badge>
           </CardDescription>
         </CardHeader>
         <CardFooter>
@@ -86,7 +86,7 @@ test("a page built from the catalog has no axe violations, closed or with a dial
           <ConfirmDialog
             trigger="Delete project"
             title="Delete Apollo?"
-            confirmLabel="Delete forever"
+            labels={{ confirm: "Delete forever" }}
             tone="destructive"
             agentConfirm="Deletes the project"
             onConfirm={() => {}}

@@ -24,8 +24,8 @@ const listCode = `<List
   renderItem={(message) => (
     <ListItem id={message.id} title={message.subject} onSelect={() => open(message.id)} />
   )}
-  checkedIds={checked}
-  onCheckedIdsChange={setChecked}
+  checked={checked}
+  onCheckedChange={setChecked}
 />`
 
 const tableCode = `<DataTable

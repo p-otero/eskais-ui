@@ -53,7 +53,11 @@ function openProvisionally<T>(view: EditorView, open: () => T) {
 /** The listener extension must be in the state before the view exists; the adapter attaches once it does. */
 function createAdapterBridge() {
   const listeners = new Set<(change: EditorChange) => void>()
-  const emit = (change: EditorChange) => listeners.forEach((listener) => listener(change))
+  const emit = (change: EditorChange) => {
+    listeners.forEach((listener) => {
+      listener(change)
+    })
+  }
 
   const extension = EditorView.updateListener.of((update) => {
     if (!listeners.size) return
@@ -63,15 +67,19 @@ function createAdapterBridge() {
         transaction.isUserEvent("input.type") ||
         transaction.isUserEvent("input.paste") ||
         transaction.isUserEvent("delete")
-      transaction.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) =>
-        emit({ type: "input", inserted: inserted.toString(), range: { start: fromA, end: toA }, user }),
-      )
+      transaction.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
+        emit({ type: "input", inserted: inserted.toString(), range: { start: fromA, end: toA }, user })
+      })
     }
     if (update.selectionSet && !update.docChanged) emit({ type: "selection" })
   })
 
-  const onStart = () => emit({ type: "compositionstart" })
-  const onEnd = () => emit({ type: "compositionend" })
+  const onStart = () => {
+    emit({ type: "compositionstart" })
+  }
+  const onEnd = () => {
+    emit({ type: "compositionend" })
+  }
 
   function attach(view: EditorView) {
     view.contentDOM.addEventListener("compositionstart", onStart)

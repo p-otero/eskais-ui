@@ -13,6 +13,7 @@ import { decorateTree, hidden, line, slot } from "@/components/ui/markdown-edito
 import { blockMarks, frontmatterEnd, lineStructure, type Span } from "@/components/ui/markdown-editor-structure"
 import { BulletWidget, TaskWidget, type PortalStore } from "@/components/ui/markdown-editor-widgets"
 import type { WikilinkResolver } from "@/components/ui/markdown-syntax"
+import { isRecord } from "@/lib/narrow"
 
 type PreviewConfig = { resolve?: WikilinkResolver; taskLabel: string; portals?: PortalStore; embeds?: boolean }
 
@@ -20,7 +21,7 @@ const previewConfig = Facet.define<PreviewConfig, PreviewConfig>({
   combine: (values) => values[0] ?? { taskLabel: "Task done" },
 })
 
-const refreshReveal = StateEffect.define<null>()
+const refreshReveal = StateEffect.define()
 const bullet = Decoration.replace({ widget: new BulletWidget() })
 
 function decorateFrontmatter(state: EditorState, from: number, end: number, ranges: Range<Decoration>[]) {
@@ -41,11 +42,12 @@ function selectionSpans(state: EditorState): Span[] {
 function decorateLines(state: EditorState, from: number, to: number, config: PreviewConfig) {
   const ranges: Range<Decoration>[] = []
   const atomic: Range<Decoration>[] = []
-  const marks = blockMarks(state, from, to)
+  const tree = syntaxTree(state)
+  const marks = blockMarks(tree, from, to)
   for (let pos = from; pos <= to;) {
     const current = state.doc.lineAt(pos)
     pos = current.to + 1
-    const structure = lineStructure(state, current, marks)
+    const structure = lineStructure(state, current, tree, marks)
     const attributes: Record<string, string> = {}
     if (structure.depth) attributes["data-md-depth"] = String(Math.min(structure.depth, 8))
     if (structure.bullet || structure.ordered || structure.task) attributes["data-md-item"] = ""
@@ -135,9 +137,15 @@ class Preview implements PluginValue {
     }
     this.decorations = Decoration.set(ranges, true)
     this.atomic = Decoration.set(atomic, true)
-    if (!this.measuring && ranges.some((range) => range.value.spec.attributes?.["data-md-table-id"])) {
+    if (!this.measuring && ranges.some((range) => hasTableId(range.value.spec))) {
       this.measuring = true
-      view.requestMeasure({ key: this, read: () => this.readColumns(), write: (widths) => this.alignColumns(widths) })
+      view.requestMeasure({
+        key: this,
+        read: () => this.readColumns(),
+        write: (widths) => {
+          this.alignColumns(widths)
+        },
+      })
     }
   }
 
@@ -174,7 +182,9 @@ const livePreview = ViewPlugin.fromClass(Preview, {
       return toggleTaskAt(view, view.posAtDOM(target))
     },
     compositionend(_event, view) {
-      setTimeout(() => view.dom.isConnected && view.dispatch({ effects: refreshReveal.of(null) }))
+      setTimeout(() => {
+        if (view.dom.isConnected) view.dispatch({ effects: refreshReveal.of(null) })
+      })
     },
   },
 })
@@ -188,6 +198,11 @@ function toggleTaskAt(view: EditorView, pos: number) {
     userEvent: "input.toggle",
   })
   return true
+}
+
+// Workaround: CodeMirror types a decoration's spec as `any`.
+function hasTableId(spec: unknown) {
+  return isRecord(spec) && isRecord(spec.attributes) && Boolean(spec.attributes["data-md-table-id"])
 }
 
 export { livePreview, previewConfig, toggleTaskAt }

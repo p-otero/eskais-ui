@@ -32,13 +32,31 @@
     "shadcn/no-raw-colors": ["error", { "mergeFunctions": ["cnState"] }],
     "shadcn/no-arbitrary-values": [
       "warn",
-      { "allow": ["max-h-[calc(100%-2rem)]", "w-[calc(100%-2rem)]"], "mergeFunctions": ["cnState"] }
+      {
+        "allow": ["max-h-[calc(100%-2rem)]", "w-[calc(100%-2rem)]"],
+        "mergeFunctions": ["cnState"]
+      }
     ],
     "shadcn/require-static-classes": ["error", { "mergeFunctions": ["cnState"] }],
+    "shadcn/no-unknown-classes": ["error", { "mergeFunctions": ["cnState"] }],
     "shadcn/no-restyle": ["error", { "allow": ["layout"], "mergeFunctions": ["cnState"] }],
     "eskais/icon-button-needs-label": "error",
+    "eskais/no-ignored-props": "error",
     "eskais/scroll-area": "warn",
     "eskais/no-inline-icons": "warn",
+    "eskais/no-layout-transition": "warn",
+    "eskais/viewport-units": "warn",
+    "eskais/no-hover-font-weight": "warn",
+    "eskais/skeleton-line-height": "warn",
+    "eskais/image-size": "warn",
+    "eskais/no-mount-gate": "warn",
+    "eskais/floating-elevation": "warn",
+    "eskais/theme-utilities": "error",
+    "eskais/action-label": "warn",
+    "eskais/action-order": "warn",
+    "eskais/no-bare-interactive": "warn",
+    "eskais/destructive-needs-confirm": "warn",
+    "eskais/data-through-resource": "error",
     "jsx-a11y/no-redundant-roles": "warn",
     "p-otero/no-callback-prop-in-effect-deps": "warn",
     "p-otero/no-latest-ref-effect": "warn",

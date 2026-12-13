@@ -1,4 +1,4 @@
-import { isRecord } from "@/lib/narrow"
+import { isRecord, stringOf } from "@/lib/narrow"
 
 /** A place on Earth in decimal degrees, with the name to show for it. */
 type SkyLocation = { latitude: number; longitude: number; name?: string | undefined }
@@ -141,7 +141,7 @@ function parsePlaces(body: unknown): SkyPlace[] {
     if (!name || typeof latitude !== "number" || typeof longitude !== "number") return []
     return [
       {
-        id: String(result.id ?? `${name}:${String(latitude)},${String(longitude)}`),
+        id: stringOf(result.id ?? `${name}:${String(latitude)},${String(longitude)}`),
         name,
         latitude: roundCoordinate(latitude),
         longitude: roundCoordinate(longitude),

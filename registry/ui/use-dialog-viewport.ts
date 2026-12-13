@@ -33,7 +33,7 @@ function opensKeyboard(target: EventTarget | null) {
 const viewportProperties = ["--dialog-viewport-top", "--dialog-viewport-bottom", "--dialog-viewport-height"]
 
 // Workaround: writes the visual viewport for CSS to place against the containing block, not `innerHeight` (stale on iOS 26).
-// Toolbars also shorten the visible part, where UI SDK's `data-keyboard` (beta.12) misfires, so `data-dialog-keyboard`
+// Toolbars also shorten the visible part, where UI SDK's `data-keyboard` (0.1.0-beta.25) misfires, so `data-dialog-keyboard`
 // also needs a focused field. Pinch-zoomed, the visual viewport is a window into the page: the last box stays.
 function useVisualViewportBox(
   contentRef: RefObject<HTMLElement | null>,
@@ -77,20 +77,31 @@ function useVisualViewportBox(
       content.toggleAttribute("data-dialog-keyboard", typing && window.innerHeight - bottom > 1)
       return undefined
     }
+    let frame = 0
+    const updateInFrame = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        update()
+      })
+    }
+    // Workaround: a Drawer's viewport that grows before a frame's `scrollend`, as when the keyboard closes, has its scroll
+    // cut, and UI SDK (0.1.0-beta.25) animates the drawer from there and leaves it below the screen. An animation frame
+    // runs after the scroll events and before UI SDK's ResizeObserver, which then lays the drawer out again in time.
+    const follow = parentClassName ? updateInFrame : update
     update()
-    const frame = requestAnimationFrame(() => update())
-    viewport.addEventListener("resize", update)
-    viewport.addEventListener("scroll", update)
-    window.addEventListener("resize", update)
-    document.addEventListener("focusin", update)
-    document.addEventListener("focusout", update)
+    updateInFrame()
+    viewport.addEventListener("resize", follow)
+    viewport.addEventListener("scroll", follow)
+    window.addEventListener("resize", follow)
+    document.addEventListener("focusin", follow)
+    document.addEventListener("focusout", follow)
     return () => {
       cancelAnimationFrame(frame)
-      viewport.removeEventListener("resize", update)
-      viewport.removeEventListener("scroll", update)
-      window.removeEventListener("resize", update)
-      document.removeEventListener("focusin", update)
-      document.removeEventListener("focusout", update)
+      viewport.removeEventListener("resize", follow)
+      viewport.removeEventListener("scroll", follow)
+      window.removeEventListener("resize", follow)
+      document.removeEventListener("focusin", follow)
+      document.removeEventListener("focusout", follow)
       clear()
     }
   }, [contentRef, parentClassName, ownLayerOnly])

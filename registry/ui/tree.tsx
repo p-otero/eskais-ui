@@ -127,7 +127,7 @@ function TreeItemLabel({ className, ...props }: ComponentProps<typeof TreeItemLa
           "flex min-h-control-sm cursor-default items-center gap-inline rounded-control py-inset-item pe-(--item-padding-x) text-body text-foreground select-none",
           "ps-[calc(var(--item-padding-x)+(var(--tree-level,1)-1)*var(--tree-indent))] pointer-coarse:min-h-(--control-height-touch)",
           "hover:bg-accent/60 data-selected:bg-accent data-selected:text-accent-foreground data-current:font-medium data-disabled:cursor-not-allowed data-disabled:opacity-50 data-pending:opacity-70",
-          "[:focus-visible>&]:ring-2 [:focus-visible>&]:ring-ring [:focus-visible>&]:ring-inset",
+          "[:focus-visible>&]:item-highlight",
           "[&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground [&_a]:outline-none",
         ].join(" "),
         className,
@@ -141,7 +141,7 @@ function TreeItemIndicator({ className, children, ...props }: ComponentProps<typ
   return (
     <TreeItemIndicatorPrimitive
       className={cnState(
-        "inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground transition-transform duration-micro ease-standard data-expanded:rotate-90 rtl:-scale-x-100 rtl:data-expanded:rotate-90 [&_svg]:size-4",
+        "inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground transition-transform duration-micro ease-standard data-expanded:rotate-90 rtl:-scale-x-100 rtl:data-expanded:-rotate-90 [&_svg]:size-4",
         className,
       )}
       {...props}
@@ -163,7 +163,7 @@ function TreeItemCheckbox({ className, children, ...props }: ComponentProps<type
   return (
     <TreeItemCheckboxPrimitive
       className={cnState(
-        "inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-choice border border-input-strong bg-background/(--glass-opacity) text-primary-foreground shadow-xs data-checked:border-primary data-checked:bg-primary data-indeterminate:border-primary data-indeterminate:bg-primary [&_svg]:size-3.5",
+        "inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-choice border border-input-strong bg-background/(--glass-opacity) text-primary-foreground shadow-control data-checked:border-primary data-checked:bg-primary data-indeterminate:border-primary data-indeterminate:bg-primary [&_svg]:size-3.5",
         className,
       )}
       {...props}
@@ -185,6 +185,7 @@ function TreeGroup({ className, ...props }: ComponentProps<typeof TreeGroupPrimi
       className={cnState(
         [
           "relative flex flex-col overflow-hidden",
+          // oxlint-disable-next-line eskais/no-layout-transition -- a group opens to its height on a press, which moves the rows below by design
           "h-(--tree-group-height) transition-[height] duration-panel ease-standard data-ending-style:h-0 data-starting-style:h-0",
           "before:pointer-events-none before:absolute before:inset-y-0 before:w-px before:bg-border",
           "before:start-[calc(var(--item-padding-x)+(var(--tree-level,1)-1)*var(--tree-indent)+0.5rem-0.5px)]",

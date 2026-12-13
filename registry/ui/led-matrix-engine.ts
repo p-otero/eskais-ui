@@ -1,4 +1,5 @@
 import { glyphRows, pagesOf, textColumns } from "@/components/ui/led-matrix-font"
+import { prefersReducedMotion } from "@/components/ui/use-media-query"
 
 type LedColor = "amber" | "red" | "green" | "white"
 
@@ -56,9 +57,6 @@ function planCanvas(): CanvasPlan {
   canvasPlan = { settings: { willReadFrequently: software }, maxRatio: software ? 1 : 2 }
   return canvasPlan
 }
-
-const prefersReducedMotion = () =>
-  typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
 
 function sized(canvas: HTMLCanvasElement, width: number, height: number) {
   if (canvas.width !== width) canvas.width = width

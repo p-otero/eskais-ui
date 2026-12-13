@@ -276,7 +276,13 @@ function PrismPicker({
           controller={slider}
           value={wavelength}
           onValueChange={onChange}
-          onValueCommit={onValueCommit ? (next: number) => onValueCommit(next) : undefined}
+          onValueCommit={
+            onValueCommit
+              ? (next: number) => {
+                  onValueCommit(next)
+                }
+              : undefined
+          }
           min={minWavelength}
           max={maxWavelength}
           step={1}

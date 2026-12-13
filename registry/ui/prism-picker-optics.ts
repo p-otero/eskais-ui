@@ -172,10 +172,6 @@ const hueTable = (() => {
   )
 })()
 
-/** The hues the dial shows fall as the wavelength rises, from violet near 299° to sRGB red's 29°. */
-const violetHue = hueTable[0] ?? 0
-const redEndHue = hueTable.at(-1) ?? 0
-
 const scaleFloor = 0.35
 const scaleTable = (() => {
   const steps = hueTable.length - 1
@@ -374,14 +370,12 @@ export {
   minWavelength,
   prismRadius,
   prismVertices,
-  redEndHue,
   refractiveIndex,
   rotationForWavelength,
   rotationRange,
   slitDirection,
   spectralHue,
   trace,
-  violetHue,
   wavelengthAtHue,
   scaleAt,
   wavelengthAtScale,

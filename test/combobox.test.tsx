@@ -81,7 +81,7 @@ test("the field label names the input; trigger and clear have default names", as
 })
 
 test("keyboard: typing filters, arrows highlight, Enter chooses and reports why", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(<ProjectCombobox onValueChange={onValueChange} />)
   const input = screen.getByRole<HTMLInputElement>("combobox", { name: "Project" })
@@ -100,7 +100,7 @@ test("keyboard: typing filters, arrows highlight, Enter chooses and reports why"
 })
 
 test("no match shows the empty state; Escape restores the chosen label", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<ProjectCombobox defaultValue="gemini" />)
   const input = screen.getByRole<HTMLInputElement>("combobox", { name: "Project" })
   await user.click(input)
@@ -112,7 +112,7 @@ test("no match shows the empty state; Escape restores the chosen label", async (
 })
 
 test("the clear button empties the value and keeps focus in the input", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(<ProjectCombobox defaultValue="apollo" onValueChange={onValueChange} />)
   await user.click(await screen.findByRole("button", { name: "Clear project" }))
@@ -123,7 +123,7 @@ test("the clear button empties the value and keeps focus in the input", async ()
 })
 
 test("no axe violations, closed or open", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(
     <main>
       <ProjectCombobox defaultValue="apollo" />
@@ -140,7 +140,9 @@ test("an agent can find the combobox and choose a project by its label", async (
   render(<ProjectCombobox onValueChange={onValueChange} />)
   await settle()
 
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }

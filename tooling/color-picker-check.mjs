@@ -1,7 +1,7 @@
 /* oxlint-disable no-await-in-loop -- each drag and key starts where the one before left the thumbs */
 import { convertColor, parseColor } from "@ui-sdk/core/color"
 
-import { withShowcase } from "./showcase-browser.mjs"
+import { withShowcaseDemo } from "./showcase-browser.mjs"
 
 const failures = []
 
@@ -134,7 +134,7 @@ async function checkPicker(page, name, mode) {
   }
 }
 
-await withShowcase(async (page) => {
+await withShowcaseDemo(async (page) => {
   for (const mode of ["light", "dark"]) {
     await page.goto(`${new URL(page.url()).origin}/?demo=color-picker-check`)
     await page.getByRole("slider", { name: "Controlled chroma and lightness" }).waitFor()

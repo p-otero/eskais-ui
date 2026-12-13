@@ -113,7 +113,7 @@ test("avatar shows its fallback without an image and separator keeps its orienta
 })
 
 test("a page built from the structure components has no axe violations, closed or open", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(
     <main>
       <h1>Tasks</h1>

@@ -184,13 +184,17 @@ const modelScan = definePrimitive({
       // Spec: a registry component can't ship CSS keyframes, so the sweep is a Web Animation; reduced motion keeps it
       // still.
       bind: (el, part) => {
-        const motion = el.ownerDocument.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)")
+        const view = el.ownerDocument.defaultView
+        const motion =
+          view && typeof view.matchMedia === "function"
+            ? view.matchMedia("(prefers-reduced-motion: reduce)")
+            : undefined
         let sweep: Animation | undefined
         const update = () => {
           const beam = el.querySelector<HTMLElement>("[data-beam]")
           const loop =
             part.store.get().progress === undefined && !motion?.matches && typeof beam?.animate === "function"
-          if (loop && !sweep && beam) {
+          if (loop && !sweep) {
             sweep = beam.animate(sweepFrames, {
               duration: 2600,
               iterations: Infinity,

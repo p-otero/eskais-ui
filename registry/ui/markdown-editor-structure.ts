@@ -1,6 +1,6 @@
-import { syntaxTree } from "@codemirror/language"
+import { ensureSyntaxTree, syntaxTree } from "@codemirror/language"
 import { EditorSelection, EditorState, type Line, type Text, type Transaction } from "@codemirror/state"
-import type { SyntaxNode } from "@lezer/common"
+import type { SyntaxNode, Tree } from "@lezer/common"
 
 import { frontmatterBounds } from "@/components/ui/markdown-frontmatter"
 
@@ -54,10 +54,19 @@ function listDepth(node: SyntaxNode | null) {
 const BLOCK_MARK_HOLDERS =
   /^(Document|Blockquote|BulletList|OrderedList|ListItem|Task|Paragraph|FencedCode|ATXHeading\d)$/
 
+/**
+ * The syntax tree, parsed at least through `pos`. CodeMirror parses each new state for a fixed time and leaves the rest
+ * to an idle callback, so on a busy machine the tree can stop short of the line the caret or a command reads.
+ */
+function parsedThrough(state: EditorState, pos: number) {
+  const tree = syntaxTree(state)
+  return tree.length >= pos ? tree : (ensureSyntaxTree(state, pos, Infinity) ?? tree)
+}
+
 /** Every block mark that starts between `from` and `to`, by position, in one walk of the tree. */
-function blockMarks(state: EditorState, from: number, to: number) {
+function blockMarks(tree: Tree, from: number, to: number) {
   const marks = new Map<number, SyntaxNode>()
-  syntaxTree(state).iterate({
+  tree.iterate({
     from,
     to,
     enter(ref) {
@@ -71,7 +80,12 @@ function blockMarks(state: EditorState, from: number, to: number) {
   return marks
 }
 
-function lineStructure(state: EditorState, line: Line, marks = blockMarks(state, line.from, line.to)): LineStructure {
+function lineStructure(
+  state: EditorState,
+  line: Line,
+  tree = parsedThrough(state, line.to),
+  marks = blockMarks(tree, line.from, line.to),
+): LineStructure {
   const result: LineStructure = { hidden: [], hiddenEnd: line.from, contentStart: line.from, depth: 0, quote: 0 }
   const text = line.text
   const charAt = (pos: number) => text[pos - line.from]
@@ -119,7 +133,7 @@ function lineStructure(state: EditorState, line: Line, marks = blockMarks(state,
   }
   if (pos === line.from && isSpace(text[0])) {
     const start = spacesFrom(pos)
-    const inner = syntaxTree(state).resolveInner(start, 1)
+    const inner = tree.resolveInner(start, 1)
     const depth = listDepth(inner)
     if (depth > 0 && (inner.name === "Paragraph" || inner.name === "Task") && start < line.to) {
       result.hidden.push({ from: line.from, to: start })
@@ -152,5 +166,5 @@ const caretOutOfPrefix = EditorState.transactionFilter.of((transaction: Transact
   return [transaction, { selection: EditorSelection.cursor(target), sequential: true }]
 })
 
-export { blockMarks, caretOutOfPrefix, frontmatterEnd, lineStructure, listDepth }
+export { blockMarks, caretOutOfPrefix, frontmatterEnd, lineStructure, listDepth, parsedThrough }
 export type { LineStructure, Span }

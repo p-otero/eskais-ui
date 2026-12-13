@@ -19,8 +19,8 @@ const items: DeviceConsentItem[] = [
   },
   { id: "github", label: "GitHub token", description: "New", detail: <SecretFingerprint fingerprint="9f2c" /> },
   {
-    id: "stripe",
-    label: "Stripe live key",
+    id: "payments",
+    label: "Payments live key",
     detail: <SecretFingerprint fingerprint="41dd" />,
     disabled: { reason: "Your role can't store payment keys." },
   },

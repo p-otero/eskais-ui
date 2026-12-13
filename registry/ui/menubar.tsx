@@ -55,7 +55,7 @@ function MenubarTrigger({ className, ...props }: ComponentProps<typeof MenuTrigg
   return (
     <MenuTriggerPrimitive
       className={cnState(
-        "inline-flex h-control-sm cursor-default items-center gap-inline rounded-control px-control-x text-sm font-medium outline-none select-none hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring data-open:bg-accent data-open:text-accent-foreground data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+        "inline-flex h-control-sm cursor-default items-center gap-inline rounded-control px-control-x text-sm font-medium outline-none select-none hover:item-highlight focus-visible:item-highlight data-open:item-highlight data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
         className,
       )}
       {...props}

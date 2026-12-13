@@ -28,6 +28,7 @@ import {
   type StepChangeDetails,
   type StepDirection,
 } from "@/components/ui/step-form"
+import { frameProps, type DialogFrameProps } from "@/components/ui/dialog-window"
 import { useFocusFirstStepOnRestart } from "@/components/ui/use-step-dialog-focus"
 import { cn } from "@/lib/utils"
 
@@ -106,7 +107,7 @@ type StepDialogProps<Schema extends StandardSchemaV1, Result = unknown> = Omit<
   /** Shows what `onSubmit` resolved with inside the dialog, instead of closing it. */
   resultStep?: StepDialogResultStep<Awaited<Result>>
   className?: string
-}
+} & DialogFrameProps
 
 type Shown<Result> = { result: Result } | null
 
@@ -171,6 +172,12 @@ function StepDialog<Schema extends StandardSchemaV1, Result = unknown>({
   resultStep,
   onSubmit,
   className,
+  closeButton,
+  maximizable,
+  maximized,
+  defaultMaximized,
+  onMaximizedChange,
+  dialogLabels,
   ...stepForm
 }: StepDialogProps<Schema, Result>) {
   const [ownOpen, setOwnOpen] = useState(defaultOpen)
@@ -198,7 +205,9 @@ function StepDialog<Schema extends StandardSchemaV1, Result = unknown>({
   }
 
   const actions: StepDialogResultActions = {
-    close: () => setOpen(false, { reason: "done" }),
+    close: () => {
+      setOpen(false, { reason: "done" })
+    },
     restart: () => {
       setShown(null)
       setRun((count) => count + 1)
@@ -220,6 +229,7 @@ function StepDialog<Schema extends StandardSchemaV1, Result = unknown>({
       {trigger === undefined ? null : <DialogTrigger variant={triggerVariant}>{trigger}</DialogTrigger>}
       <DialogBackdrop />
       <DialogContent
+        {...frameProps({ closeButton, maximizable, maximized, defaultMaximized, onMaximizedChange, dialogLabels })}
         ref={content}
         size={size}
         finalFocus={returnFocus}

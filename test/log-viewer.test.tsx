@@ -86,9 +86,9 @@ test("server render: a named group around a named log that doesn't read its rows
   expect(html).toContain('aria-label="Environment"')
 })
 
-test("the tail renders, follows, and colours come from SGR codes as text, never as markup", async () => {
+test("the tail renders, follows, and with full highlighting colours come from SGR codes as text, never as markup", async () => {
   const store = environment()
-  const { container } = render(<Viewer store={store} />)
+  const { container } = render(<Viewer store={store} highlight="full" />)
   await settle()
   const log = screen.getByRole("log", { name: "Environment" })
   expect(log.getAttribute("aria-live")).toBe("off")
@@ -108,7 +108,7 @@ test("the tail renders, follows, and colours come from SGR codes as text, never 
 })
 
 test("error lines are marked, counted and stepped through with F8 and the buttons", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(<Viewer store={environment()} />)
   await settle()
   expect(container.querySelector('[data-line-id="11"]')).toBeNull()
@@ -132,7 +132,7 @@ test("the isError pattern marks lines without a level", async () => {
 })
 
 test("scrolling up lets go of the end and counts new lines; End follows again", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const store = environment()
   const { container } = render(<Viewer store={store} />)
   await settle()
@@ -153,7 +153,7 @@ test("scrolling up lets go of the end and counts new lines; End follows again", 
 })
 
 test("the source filter and search narrow the lines; copy writes them as plain text", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const writeText = vi.fn(() => Promise.resolve())
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true })
   const onCopy = vi.fn()
@@ -171,7 +171,7 @@ test("the source filter and search narrow the lines; copy writes them as plain t
   await user.click(screen.getByRole("button", { name: "Copy log" }))
   expect(writeText).toHaveBeenCalledWith("[frontend] line 3 from frontend")
   expect(onCopy).toHaveBeenCalledTimes(1)
-  expect(screen.getByRole("button", { name: "Copied" })).toBeTruthy()
+  expect(await screen.findByRole("button", { name: "Copied" })).toBeTruthy()
 })
 
 test("arrivals are announced politely and throttled: errors by default, a count with announce=lines", async () => {
@@ -200,7 +200,9 @@ test("an agent reads the shown lines and filters, searches, steps through errors
   const { container } = render(<Viewer store={environment()} />)
   await settle()
 
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const log = components.find((entry) => entry.label === "Environment")
   expect(log?.actions).toEqual(
@@ -246,4 +248,79 @@ test("an agent reads the shown lines and filters, searches, steps through errors
   await settle()
   expect(container.querySelector('[data-slot="log-viewer"]')?.hasAttribute("data-following")).toBe(true)
   expect(lineTexts(container).at(-1)).toBe("line 39 from frontend")
+})
+
+function levels() {
+  const store = createLogStore({ schedule: now })
+  store.append([
+    { text: `${ESC}[36;1m[vite]${ESC}[0m hmr update ${ESC}[2m/src/main.tsx${ESC}[0m`, source: "frontend" },
+    { text: `${ESC}[33mWARN${ESC}[0m slow request took ${ESC}[1m1200${ESC}[0mms`, source: "backend", level: "warn" },
+    { text: "ERROR:  duplicate key value", source: "db", level: "error" },
+    { text: "LOG:  duration: 1.4 ms", source: "db", level: "debug" },
+    { text: "[warn] React: each child needs a key", source: "frontend" },
+    {
+      text: "checked 42 files in src/routes and src/components, 0 errors; a word like ERROR this far in is text",
+      source: "db",
+    },
+  ])
+  return store
+}
+
+const textOf = (container: HTMLElement, id: number) =>
+  container.querySelector<HTMLElement>(`[data-line-id="${String(id)}"] [data-slot="log-viewer-text"]`)
+
+test("by default only the level is coloured: no ANSI colours, a WARN or ERROR word in its tone, debug lines muted", async () => {
+  const { container } = render(<Viewer store={levels()} />)
+  await settle()
+  expect(container.querySelector('[data-slot="log-viewer-text"] [style]')).toBeNull()
+  expect(textOf(container, 1)?.textContent).toBe("[vite] hmr update /src/main.tsx")
+  expect(textOf(container, 1)?.querySelector("[class*='text-']")).toBeNull()
+  const warn = textOf(container, 2)
+  expect(warn?.querySelector(".text-warning")?.textContent).toBe("WARN")
+  expect(warn?.querySelector(".font-semibold")?.textContent).toBe("1200")
+  expect(textOf(container, 3)?.querySelector(".text-destructive")?.textContent).toBe("ERROR")
+  expect(textOf(container, 4)?.className).toContain("text-muted-foreground")
+  expect(textOf(container, 4)?.querySelector("span")).toBeNull()
+  expect(textOf(container, 5)?.querySelector(".text-warning")?.textContent).toBe("[warn]")
+  expect(textOf(container, 6)?.querySelector("span")).toBeNull()
+  expect(await axeViolations(container)).toEqual([])
+})
+
+test("a search still marks matches across a coloured level", async () => {
+  const { container } = render(<Viewer store={levels()} defaultQuery="arn slow" />)
+  await settle()
+  const warn = textOf(container, 2)
+  expect(warn?.textContent).toBe("WARN slow request took 1200ms")
+  expect([...(warn?.querySelectorAll("mark") ?? [])].map((mark) => mark.textContent).join("")).toBe("ARN slow")
+  expect(warn?.querySelector(".text-warning")?.textContent).toBe("WARN")
+})
+
+test('highlight="none" shows plain text; "full" keeps the ANSI colours and colours no level word', async () => {
+  const store = levels()
+  const { container, rerender } = render(<Viewer store={store} highlight="none" />)
+  await settle()
+  expect(container.querySelector('[data-slot="log-viewer-text"] span')).toBeNull()
+  expect(textOf(container, 4)?.className).not.toContain("text-muted-foreground")
+  rerender(<Viewer store={store} highlight="full" />)
+  await settle()
+  expect(textOf(container, 1)?.querySelector("span[style]")).toBeTruthy()
+  expect(container.querySelector('[data-slot="log-viewer-text"] .text-warning')).toBeNull()
+})
+
+test("sources get soft hues in turn, and a source's own colour or tone wins", async () => {
+  const store = environment()
+  render(
+    <Viewer
+      store={store}
+      sources={["frontend", { id: "backend", tone: "info" }, { id: "db", color: "rebeccapurple" }]}
+    />,
+  )
+  await settle()
+  const dots = screen
+    .getAllByRole("button")
+    .filter((button) => button.getAttribute("aria-pressed") !== null)
+    .map((button) => button.querySelector<HTMLElement>("[style]")?.style.getPropertyValue("--log-source"))
+  expect(dots[0]).toContain("oklch(from var(--muted-foreground)")
+  expect(dots[1]).toBe("var(--info)")
+  expect(dots[2]).toBe("rebeccapurple")
 })

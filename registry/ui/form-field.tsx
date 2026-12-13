@@ -54,12 +54,12 @@ type FormFieldState = {
   value: unknown
   onChange: (value: unknown) => void
   onBlur: () => void
-  ref: ControllerRenderProps<FieldValues>["ref"]
+  ref: ControllerRenderProps["ref"]
   invalid: boolean
   /** The error's text, translated. */
   error?: string
   disabled: boolean
-  pending: boolean
+  isPending: boolean
 }
 
 const FormFieldContext = createContext<FormFieldState | null>(null)
@@ -77,13 +77,18 @@ type FormFieldProps<Values extends FieldValues = FieldValues> = {
   description?: ReactNode
   /** `in` or `on` floats the label inside the control or on its border; the Form's `labelPlacement` by default. */
   labelPlacement?: FieldLabelPlacement
+  /** Keeps a line for the error while there is none, so an error on blur doesn't push what's below. */
+  reserveError?: boolean
   /**
    * Draws a required marker and sets the control's `required`. Read from the schema by default (a field it rejects
-   * when empty); `false` hides the marker.
+   * when empty); `false` hides the marker. The marker is drawn by CSS, so the label's text and the control's name stay
+   * the label alone (`getByLabel("Email", { exact: true })`); screen readers hear the control's `required`.
    */
   required?: boolean
-  /** Words screen readers hear after the label; the Form's `requiredLabel` by default. */
-  requiredLabel?: string
+  labels?: {
+    /** Words screen readers hear after the label, joining the control's name; the Form's by default. */
+    required?: string
+  }
   disabled?: boolean
   /** Messages for this field only; they win over the form's. */
   messages?: FormMessages
@@ -112,7 +117,7 @@ function adapterFor(child: ReactElement, bind: FormFieldProps["bind"]) {
 
 function chain(own: unknown, bound: (...args: unknown[]) => void) {
   return (...args: unknown[]) => {
-    if (typeof own === "function") own(...args)
+    if (typeof own === "function") Reflect.apply(own, undefined, args)
     bound(...args)
   }
 }
@@ -138,10 +143,11 @@ function bindSecretWithoutItsValue(
 function RequiredMarker({ label }: { label: string | undefined }) {
   return (
     <>
-      {" "}
+      {label === undefined ? null : " "}
       <span data-slot="form-field-required" className="text-destructive">
-        <span aria-hidden="true">*</span>
-        {label === undefined ? null : <span className="sr-only">{` ${label}`}</span>}
+        {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- generated content keeps the asterisk out of the label's text and accessible name */}
+        <span aria-hidden="true" className="after:content-['_*']" />
+        {label === undefined ? null : <span className="sr-only">{label}</span>}
       </span>
     </>
   )
@@ -152,8 +158,9 @@ function FormField<Values extends FieldValues = FieldValues>({
   label,
   description,
   labelPlacement,
+  reserveError,
   required: requiredProp,
-  requiredLabel,
+  labels,
   disabled,
   messages,
   bind,
@@ -188,9 +195,9 @@ function FormField<Values extends FieldValues = FieldValues>({
       invalid: Boolean(error),
       error: message,
       disabled: fieldDisabled,
-      pending: context.pending,
+      isPending: context.isPending,
     }),
-    [name, field.value, field.onChange, field.onBlur, field.ref, error, message, fieldDisabled, context.pending],
+    [name, field.value, field.onChange, field.onBlur, field.ref, error, message, fieldDisabled, context.isPending],
   )
 
   let control: ReactNode = render?.(state)
@@ -210,9 +217,9 @@ function FormField<Values extends FieldValues = FieldValues>({
           name: child.props.name ?? name,
           required: child.props.required ?? (required || undefined),
           [adapter.value]: adapter.toControl ? adapter.toControl(field.value) : field.value,
-          [adapter.change]: chain(child.props[adapter.change], (value) =>
-            field.onChange(adapter.fromControl ? adapter.fromControl(value) : value),
-          ),
+          [adapter.change]: chain(child.props[adapter.change], (value) => {
+            field.onChange(adapter.fromControl ? adapter.fromControl(value) : value)
+          }),
           ...(adapter.blur ? { onBlur: chain(child.props.onBlur, field.onBlur) } : {}),
         })
   }
@@ -224,7 +231,7 @@ function FormField<Values extends FieldValues = FieldValues>({
     label === undefined ? null : (
       <FieldLabel>
         {label}
-        {required ? <RequiredMarker label={requiredLabel ?? context.requiredLabel} /> : null}
+        {required ? <RequiredMarker label={labels?.required ?? context.requiredLabel} /> : null}
       </FieldLabel>
     )
   return (
@@ -232,6 +239,7 @@ function FormField<Values extends FieldValues = FieldValues>({
       <Field
         name={name}
         labelPlacement={placement}
+        reserveError={reserveError}
         invalid={Boolean(error)}
         disabled={state.disabled}
         className={cn(checkedLayout && (description || message) ? "flex-wrap" : undefined, className)}

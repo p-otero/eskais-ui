@@ -89,7 +89,7 @@ function Featured({ onPageChange }: { onPageChange?: (page: number) => void }) {
 }
 
 test("a carousel pages with Next, Previous and the arrow keys", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onPageChange = vi.fn()
   render(<Featured onPageChange={onPageChange} />)
   await settle()
@@ -110,7 +110,7 @@ test("a carousel pages with Next, Previous and the arrow keys", async () => {
 })
 
 test("the carousel scrolls in a ScrollArea viewport that keeps its scroll snap, tab stop and paging", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Featured />)
   await settle()
   const viewport = document.querySelector<HTMLElement>("[data-slot=carousel-viewport]")!
@@ -121,6 +121,11 @@ test("the carousel scrolls in a ScrollArea viewport that keeps its scroll snap, 
   expect(viewport.style.overflowY).toBe("hidden")
   expect(viewport.style.scrollSnapType).toBe("x mandatory")
   expect(viewport.style.getPropertyValue("scrollbar-width")).toBe("none")
+  expect(viewport.getAttribute("tabindex")).toBe("-1")
+  Object.defineProperties(viewport, { clientWidth: { value: 300 }, scrollWidth: { value: 900 } })
+  act(() => {
+    viewport.dispatchEvent(new Event("scroll"))
+  })
   expect(viewport.getAttribute("tabindex")).toBe("0")
   const scrollbar = area.querySelector<HTMLElement>("[data-slot=scroll-area-scrollbar]")!
   expect(scrollbar.dataset.orientation).toBe("horizontal")
@@ -162,7 +167,9 @@ test("a carousel has no axe violations and an agent can page it", async () => {
   const { container } = render(<Featured />)
   await settle()
   expect(await axeViolations(container)).toEqual([])
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }
@@ -203,7 +210,7 @@ function liveRegion() {
 }
 
 test("CarouselStatus shows the page and the count, and announces only a change", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(<Counted />)
   await settle()
   const status = container.querySelector("[data-slot=carousel-status]")
@@ -218,7 +225,7 @@ test("CarouselStatus shows the page and the count, and announces only a change",
 })
 
 test("useCarouselState reads the page and count from UI SDK, and labels translate the status", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Counted labels={{ status: (page, pageCount) => `${String(page)} de ${String(pageCount)}` }} />)
   await settle()
   expect(screen.getByRole("status", { name: "Position" }).textContent).toBe("1/3")
@@ -250,7 +257,7 @@ function Editor() {
 }
 
 test("a resizable handle moves with the arrow keys and collapses with Enter", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(<Editor />)
   await settle()
   const handle = screen.getByRole("separator", { name: "Resize files" })

@@ -23,7 +23,7 @@ function StartField({ onValueChange }: { onValueChange?: (value: string | null) 
 }
 
 test("typing fills each segment in the locale's order and reports an ISO date", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(<StartField onValueChange={onValueChange} />)
   expect(screen.getByRole("group", { name: "Start date" })).toBeTruthy()
@@ -33,7 +33,7 @@ test("typing fills each segment in the locale's order and reports an ISO date", 
 })
 
 test("a date before min marks the field invalid", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<StartField />)
   await user.click(screen.getAllByRole("spinbutton")[0]!)
   await user.keyboard("01022020")
@@ -41,7 +41,7 @@ test("a date before min marks the field invalid", async () => {
 })
 
 test("FormField binds the ISO value and floats the label", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSubmit = vi.fn()
   render(
     <Form
@@ -53,7 +53,7 @@ test("FormField binds the ISO value and floats the label", async () => {
       <FormField name="start" label="Start" labelPlacement="in">
         <DateInput locale="en-US" />
       </FormField>
-      <FormActions submitLabel="Save" />
+      <FormActions labels={{ submit: "Save" }} />
     </Form>,
   )
   expect(document.querySelector("[data-slot=field]")?.getAttribute("data-label-placement")).toBe("in")
@@ -74,7 +74,9 @@ test("an agent finds the date input by its label and sets a date", async () => {
   const onValueChange = vi.fn()
   render(<StartField onValueChange={onValueChange} />)
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const entry = components.find((component) => component.label === "Start date")
   expect(entry?.actions).toEqual(expect.arrayContaining(["setValue"]))

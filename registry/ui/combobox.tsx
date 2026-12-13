@@ -4,6 +4,7 @@ import {
   Combobox as ComboboxPrimitive,
   ComboboxClear as ComboboxClearPrimitive,
   ComboboxContent as ComboboxContentPrimitive,
+  ComboboxCreate as ComboboxCreatePrimitive,
   ComboboxEmpty as ComboboxEmptyPrimitive,
   ComboboxGroup,
   ComboboxGroupLabel as ComboboxGroupLabelPrimitive,
@@ -44,7 +45,7 @@ type ComboboxProps<T = string, Multiple extends boolean | undefined = false> = W
 
 /** UI SDK's Combobox, taking `items` as a readonly array too. */
 function Combobox<T = string, Multiple extends boolean | undefined = false>(props: ComboboxProps<T, Multiple>) {
-  // Workaround: UI SDK 0.1.0-beta.10 types `items` as a mutable array, though it only reads it.
+  // Workaround: UI SDK 0.1.0-beta.25 types `items` as a mutable array, though it only reads it.
   return <ComboboxPrimitive<T, Multiple> {...assumeType<ComboboxPrimitiveProps<T, Multiple>>(props)} />
 }
 
@@ -133,6 +134,16 @@ function ComboboxItem<T = string>({ className, ...props }: ComponentProps<typeof
   return <ComboboxItemPrimitive<T> className={cnState(listItemClassName, className)} {...props} />
 }
 
+/** The "Create …" option: it shows while the query matches no label, and `onCreate` saves it. */
+function ComboboxCreate({ className, ...props }: ComponentProps<typeof ComboboxCreatePrimitive>) {
+  return (
+    <ComboboxCreatePrimitive
+      className={cnState(cn(listItemClassName, "data-pending:opacity-70 [&_svg]:size-4"), className)}
+      {...props}
+    />
+  )
+}
+
 function ComboboxItemIndicator({
   className,
   children,
@@ -160,6 +171,7 @@ export {
   ComboboxClear,
   ComboboxContent,
   ComboboxControl,
+  ComboboxCreate,
   ComboboxEmpty,
   ComboboxGroup,
   ComboboxGroupLabel,

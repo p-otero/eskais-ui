@@ -5,8 +5,11 @@ import { afterAll, describe, expect, test } from "vitest"
 
 import { partStyleProblems, sdkImportProblems } from "../src/checks"
 import { extractType } from "../src/inspect"
+import type { MockupProject } from "../src/project"
 import { readMockupParts, sdkDuplicateWarnings } from "../src/parts"
 
+// Only gaps.ts is loaded through the project, and these mockups have none.
+const project = {} as MockupProject
 const root = mkdtempSync(join(tmpdir(), "mockup-parts-"))
 const mockup = join(root, "screen")
 const broken = join(root, "broken")
@@ -85,7 +88,7 @@ describe("partStyleProblems", () => {
 
 describe("readMockupParts", () => {
   test("records the proposed components, their props, the SDK parts and the gaps", async () => {
-    const parts = await readMockupParts(mockup, root)
+    const parts = await readMockupParts(project, mockup, root)
     expect(parts.proposed).toEqual([
       { name: "RawTile", file: "parts/raw-tile.tsx", props: ["label: string"] },
       { name: "StatusCard", file: "parts/status-card.tsx", props: ["title: string", "tone?: Tone"] },
@@ -102,7 +105,7 @@ describe("readMockupParts", () => {
   })
 
   test("a part that uses a UI SDK primitive without a reason is a problem", async () => {
-    const parts = await readMockupParts(broken, root)
+    const parts = await readMockupParts(project, broken, root)
     expect(parts.sdkParts).toEqual([])
     expect(parts.problems.map((problem) => problem.rule)).toEqual(["sdk-reason"])
     expect(parts.problems[0]?.message).toContain("sdk-reason")

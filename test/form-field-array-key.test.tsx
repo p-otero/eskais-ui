@@ -30,7 +30,7 @@ function Components() {
 }
 
 test("keyName keeps the items' own id and keys rows by the chosen name", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSubmit = vi.fn()
   render(
     <Form
@@ -45,7 +45,7 @@ test("keyName keeps the items' own id and keys rows by the chosen name", async (
       label="Components"
     >
       <Components />
-      <FormActions submitLabel="Save" />
+      <FormActions labels={{ submit: "Save" }} />
     </Form>,
   )
   expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Component c1" }).value).toBe("Alpha")

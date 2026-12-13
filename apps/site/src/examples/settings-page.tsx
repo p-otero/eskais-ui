@@ -67,7 +67,7 @@ export default function SettingsPageDemo() {
         </SettingsRow>
         <SettingsRow field={false} label="Other sessions" description="3 browsers and 1 phone are signed in.">
           <Button variant="outline" onClick={() => wait(800)}>
-            Sign out other sessions
+            Sign out all
           </Button>
         </SettingsRow>
       </SettingsSection>
@@ -101,7 +101,7 @@ export default function SettingsPageDemo() {
           trigger="Forget device"
           title="Forget this device?"
           consequence="You will need your password and a code to sign in here again."
-          confirmLabel="Forget it"
+          labels={{ confirm: "Forget it" }}
           agentConfirm="Signs this browser out and removes its saved keys"
           pending={forgetting}
           onConfirm={() => {
@@ -115,7 +115,7 @@ export default function SettingsPageDemo() {
           trigger="Delete account"
           title="Delete your account?"
           consequence="Your projects and their history are deleted for everyone, at once."
-          confirmLabel="Delete forever"
+          labels={{ confirm: "Delete forever" }}
           agentConfirm="Deletes the account, its projects and their history"
           onConfirm={() => wait(800)}
         />

@@ -203,7 +203,7 @@ type Resolved = { props: ApiProp[]; inherits: ApiInherit[] }
 
 function resolveType(
   expression: string,
-  context: { source: string; aliases: Map<string, string>; imports: Map<string, ImportInfo> },
+  context: { source: string; aliases: Map<string, string>; imports: Map<string, ImportInfo>; siblings?: string },
   seen = new Set<string>(),
 ): Resolved {
   const text = stripParens(expression)
@@ -240,7 +240,8 @@ function resolveType(
   if (partProps) return { props: [], inherits: [{ label: `<${partProps[1]}> attributes and render` }] }
 
   const variantProps = /^VariantProps<\s*typeof\s+([A-Za-z0-9_]+)\s*>$/.exec(text)
-  if (variantProps) return { props: readVariants(context.source, variantProps[1]!), inherits: [] }
+  if (variantProps)
+    return { props: readVariants(`${context.source}\n${context.siblings ?? ""}`, variantProps[1]!), inherits: [] }
 
   const named = /^([A-Za-z0-9_]+)(?:<[\s\S]*>)?(?:\[[^\]]*\])?$/.exec(text)
   if (named && context.aliases.has(named[1]!) && !seen.has(named[1]!)) {
@@ -284,7 +285,7 @@ function readDefaults(pattern: string) {
 
 function indexedAccess(
   prop: ApiProp,
-  context: { source: string; aliases: Map<string, string>; imports: Map<string, ImportInfo> },
+  context: { source: string; aliases: Map<string, string>; imports: Map<string, ImportInfo>; siblings?: string },
 ): ApiProp {
   const replaced = prop.type.replaceAll(
     /([A-Za-z0-9_]+)\["([A-Za-z0-9_]+)"\]/g,
@@ -318,10 +319,10 @@ function indexedAccess(
   return { ...prop, type: literalAliases, defaultValue }
 }
 
-function readComponents(source: string, exported: string[]) {
+function readComponents(source: string, exported: string[], siblings: string) {
   const imports = readImports(source)
   const aliases = readTypeAliases(source)
-  const context = { source, aliases, imports }
+  const context = { source, aliases, imports, siblings }
   const components: ApiComponent[] = []
   for (const match of source.matchAll(/(?:^|\n)(?:export\s+)?function\s+([A-Z][A-Za-z0-9]*)\s*(<[^(]*>)?\s*\(/g)) {
     const name = match[1]!
@@ -352,9 +353,10 @@ function readComponents(source: string, exported: string[]) {
   return components
 }
 
-function extractApi(source: string): ApiModule {
+/** `siblings`: the item's other files, where a `cva` the module imports (a server-safe `button-variants`) is read. */
+function extractApi(source: string, siblings = ""): ApiModule {
   const { values, types } = readExports(source)
-  return { exports: values, types, components: readComponents(source, values) }
+  return { exports: values, types, components: readComponents(source, values, siblings) }
 }
 
 export { extractApi, indexAfterClosingBracket, splitTopLevel }

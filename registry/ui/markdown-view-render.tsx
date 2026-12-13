@@ -1,22 +1,23 @@
-import { TreeFragment, type SyntaxNode, type Tree } from "@lezer/common"
-import type { ReactNode } from "react"
+import type { SyntaxNode } from "@lezer/common"
+import { Fragment, type ReactNode } from "react"
 
 import { CodeBlock, type CodeBlockLabels } from "@/components/ui/code-block"
 import { Link } from "@/components/ui/link"
-import { parseFrontmatter, type Frontmatter } from "@/components/ui/markdown-frontmatter"
-import { headingsOf } from "@/components/ui/markdown-outline"
-import { renderFrontmatter, renderSoleEmbed, wikilink, wikilinkParts } from "@/components/ui/markdown-view-links"
-import { markdownParser, type WikilinkResolver } from "@/components/ui/markdown-syntax"
+import type { Frontmatter } from "@/components/ui/markdown-frontmatter"
+import { renderSoleEmbed, wikilink, wikilinkParts } from "@/components/ui/markdown-view-links"
+import type { WikilinkResolver } from "@/components/ui/markdown-syntax"
+import {
+  decodeEntity,
+  linkTarget,
+  normalizeLabel,
+  plainLabel,
+  safeHref,
+  sizeInAlt,
+  unescape,
+  type ImageSize,
+} from "@/components/ui/markdown-view-text"
 
 type FrontmatterDisplay = "hide" | "properties" | "raw"
-
-type ImageSize = { width: number; height?: number }
-// Spec: Obsidian writes an image's size in its alt text: `alt|300x200` or `alt|300`.
-function sizeInAlt(text: string): { alt: string; size?: ImageSize } {
-  const [, alt = "", width, height] = /^(.*?)\|(\d+)(?:x(\d+))?$/.exec(text) ?? []
-  if (width === undefined) return { alt: text }
-  return { alt: alt.trim(), size: { width: Number(width), ...(height ? { height: Number(height) } : {}) } }
-}
 
 type RenderOptions = {
   resolveWikilink?: WikilinkResolver
@@ -32,7 +33,17 @@ type RenderOptions = {
   codeLabels?: Partial<CodeBlockLabels>
   /** Puts each table cell's offset in the source on `data-source-from`. */
   sourcePositions?: boolean
+  renderLink?: (link: MarkdownLink) => ReactNode
+  renderImage?: (image: MarkdownImage) => ReactNode
+  /** `"text"` shows `[[wikilinks]]` and `![[embeds]]` as the text they were written as. */
+  wikilinks?: "link" | "text"
+  /** The text only grows at its end: blocks keep their place as their key, and list items are never tight. */
+  appendOnly?: boolean
 }
+
+/** A link as written: its destination unescaped but not checked, its label rendered and as plain text. */
+type MarkdownLink = { href: string; title?: string; children: ReactNode; text: string }
+type MarkdownImage = { src: string; alt: string; title?: string }
 
 type Context = RenderOptions & {
   src: string
@@ -41,40 +52,6 @@ type Context = RenderOptions & {
   slugs?: Map<number, string>
 }
 
-const ENTITIES: Record<string, string> = {
-  amp: "&",
-  lt: "<",
-  gt: ">",
-  quot: '"',
-  apos: "'",
-  nbsp: " ",
-  copy: "©",
-  reg: "®",
-  hellip: "…",
-  mdash: "—",
-  ndash: "–",
-}
-
-function decodeEntity(entity: string) {
-  const numeric = /^&#(x?)([0-9a-f]+);$/i.exec(entity)
-  if (numeric) {
-    const code = Number.parseInt(numeric[2] ?? "", numeric[1] ? 16 : 10)
-    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : "�"
-  }
-  return ENTITIES[entity.slice(1, -1)] ?? entity
-}
-
-const unescape = (text: string) =>
-  text.replace(/\\([!-/:-@[-`{-~])/g, "$1").replace(/&(?:#x?[0-9a-f]+|[a-z][a-z0-9]*);/gi, decodeEntity)
-
-/** Only these schemes become links; anything else, like `javascript:`, renders as plain text. */
-function safeHref(raw: string) {
-  const href = unescape(raw.trim().replace(/^<|>$/g, ""))
-  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec([...href].filter((char) => char > " ").join(""))?.[1]?.toLowerCase()
-  return !scheme || ["http", "https", "mailto", "tel"].includes(scheme) ? href : undefined
-}
-
-const normalizeLabel = (label: string) => label.trim().replace(/\s+/g, " ").toLowerCase()
 const slice = (cx: Context, node: { from: number; to: number }) => cx.src.slice(node.from, node.to)
 const children = (node: SyntaxNode) => {
   const list: SyntaxNode[] = []
@@ -105,6 +82,7 @@ function linkParts(cx: Context, node: SyntaxNode) {
     return {
       labelFrom,
       labelTo,
+      raw: linkTarget(slice(cx, url)),
       href: safeHref(slice(cx, url)),
       title: title ? unescape(slice(cx, title).slice(1, -1)) : undefined,
       found: true,
@@ -116,7 +94,14 @@ function linkParts(cx: Context, node: SyntaxNode) {
       : cx.src.slice(labelFrom, labelTo),
   )
   const ref = cx.refs.get(key)
-  return { labelFrom, labelTo, href: ref ? safeHref(ref.href) : undefined, title: ref?.title, found: Boolean(ref) }
+  return {
+    labelFrom,
+    labelTo,
+    raw: ref ? linkTarget(ref.href) : "",
+    href: ref ? safeHref(ref.href) : undefined,
+    title: ref?.title,
+    found: Boolean(ref),
+  }
 }
 
 function renderInline(cx: Context, node: SyntaxNode): ReactNode {
@@ -145,6 +130,16 @@ function renderInline(cx: Context, node: SyntaxNode): ReactNode {
         parts.labelTo,
         new Set(["LinkMark", "URL", "LinkTitle", "LinkLabel"]),
       )
+      if (node.name === "Image" && cx.renderImage) {
+        const alt = sizeInAlt(cx.src.slice(parts.labelFrom, parts.labelTo)).alt
+        return <Fragment key={key}>{cx.renderImage({ src: parts.raw, alt, title: parts.title })}</Fragment>
+      }
+      if (node.name === "Link" && cx.renderLink) {
+        const text = plainLabel(cx.src.slice(parts.labelFrom, parts.labelTo))
+        return (
+          <Fragment key={key}>{cx.renderLink({ href: parts.raw, title: parts.title, children: label, text })}</Fragment>
+        )
+      }
       if (node.name === "Image") {
         // Perf: a width and height reserve the box before the image loads (CSS keeps `height: auto`), so nothing
         // below it shifts.
@@ -174,7 +169,9 @@ function renderInline(cx: Context, node: SyntaxNode): ReactNode {
     case "Autolink": {
       const url = node.getChild("URL")
       const text = url ? slice(cx, url) : slice(cx, node)
-      const href = safeHref(/^[^\s@:]+@/.test(text) ? `mailto:${text}` : text)
+      const target = /^[^\s@:]+@/.test(text) ? `mailto:${text}` : text
+      if (cx.renderLink) return <Fragment key={key}>{cx.renderLink({ href: target, children: text, text })}</Fragment>
+      const href = safeHref(target)
       return href ? (
         <Link key={key} href={href}>
           {text}
@@ -189,22 +186,28 @@ function renderInline(cx: Context, node: SyntaxNode): ReactNode {
       return decodeEntity(slice(cx, node))
     case "HardBreak":
       return <br key={key} />
-    case "Wikilink": {
-      const { slug, alias } = wikilinkParts(cx, node)
-      return wikilink(cx, key, slug, alias, "markdown-wikilink")
-    }
-    case "Embed": {
-      const { slug, alias } = wikilinkParts(cx, node)
-      if (!cx.renderEmbed) return wikilink(cx, key, slug, alias, "markdown-embed")
-      return (
-        <span key={key} data-slot="markdown-embed" data-target={slug}>
-          {cx.renderEmbed(slug, alias)}
-        </span>
-      )
-    }
+    case "Wikilink":
+    case "Embed":
+      if (cx.wikilinks === "text") return slice(cx, node)
+      return node.name === "Wikilink" ? renderWikilink(cx, node, key) : renderEmbed(cx, node, key)
     default:
       return slice(cx, node)
   }
+}
+
+function renderWikilink(cx: Context, node: SyntaxNode, key: number): ReactNode {
+  const { slug, alias } = wikilinkParts(cx, node)
+  return wikilink(cx, key, slug, alias, "markdown-wikilink")
+}
+
+function renderEmbed(cx: Context, node: SyntaxNode, key: number): ReactNode {
+  const { slug, alias } = wikilinkParts(cx, node)
+  if (!cx.renderEmbed) return wikilink(cx, key, slug, alias, "markdown-embed")
+  return (
+    <span key={key} data-slot="markdown-embed" data-target={slug}>
+      {cx.renderEmbed(slug, alias)}
+    </span>
+  )
 }
 
 function isTight(cx: Context, list: SyntaxNode) {
@@ -244,12 +247,12 @@ function renderBlock(cx: Context, node: SyntaxNode, tight = false): ReactNode {
     case "Blockquote":
       return <blockquote key={key}>{blocks(cx, node)}</blockquote>
     case "BulletList":
-      return <ul key={key}>{blocks(cx, node, isTight(cx, node))}</ul>
+      return <ul key={key}>{blocks(cx, node, !cx.appendOnly && isTight(cx, node))}</ul>
     case "OrderedList": {
       const start = Number.parseInt(slice(cx, node.getChild("ListItem")?.getChild("ListMark") ?? node), 10)
       return (
         <ol key={key} start={start === 1 || Number.isNaN(start) ? undefined : start}>
-          {blocks(cx, node, isTight(cx, node))}
+          {blocks(cx, node, !cx.appendOnly && isTight(cx, node))}
         </ol>
       )
     }
@@ -350,91 +353,5 @@ function trim(nodes: ReactNode[]) {
   return nodes
 }
 
-function collectReferences(cx: Context, top: SyntaxNode) {
-  top.cursor().iterate((ref) => {
-    if (ref.name !== "LinkReference") return
-    const node = ref.node
-    const label = node.getChild("LinkLabel")
-    const url = node.getChild("URL")
-    const title = node.getChild("LinkTitle")
-    if (!label || !url) return false
-    const key = normalizeLabel(slice(cx, label).slice(1, -1))
-    if (!cx.refs.has(key))
-      cx.refs.set(key, { href: slice(cx, url), title: title ? unescape(slice(cx, title).slice(1, -1)) : undefined })
-    return false
-  })
-}
-
-function hash(text: string) {
-  let value = 0x811c9dc5
-  for (let index = 0; index < text.length; index++) value = Math.imul(value ^ text.charCodeAt(index), 0x01000193)
-  return (value >>> 0).toString(36)
-}
-
-/** `anchors` are the slugs of the headings in the block, which a repeated heading elsewhere can change. */
-type MarkdownBlock = { key: string; text: string; anchors: string; render: () => ReactNode }
-
-/**
- * Parses once and returns the top-level blocks, each keyed by a hash of its source and how many identical
- * blocks came before it, so a key survives edits elsewhere in the document.
- */
-type Parsed = { src: string; tree: Tree }
-
-// Perf: reuses the previous parse for everything outside the one edited range.
-function parse(src: string, previous?: Parsed) {
-  if (!previous) return markdownParser.parse(src)
-  const old = previous.src
-  const max = Math.min(old.length, src.length)
-  let start = 0
-  while (start < max && old.charCodeAt(start) === src.charCodeAt(start)) start++
-  let end = 0
-  while (end < max - start && old.charCodeAt(old.length - 1 - end) === src.charCodeAt(src.length - 1 - end)) end++
-  const change = { fromA: start, toA: old.length - end, fromB: start, toB: src.length - end }
-  const fragments = TreeFragment.applyChanges(TreeFragment.addTree(previous.tree), [change])
-  return markdownParser.parse(src, fragments)
-}
-
-function markdownBlocks(src: string, options: RenderOptions, previous?: Parsed) {
-  const tree = previous?.src === src ? previous.tree : parse(src, previous)
-  const headings = headingsOf(src, tree)
-  const cx: Context = {
-    ...options,
-    src,
-    refs: new Map(),
-    slugs: new Map(headings.map((heading) => [heading.from, heading.slug])),
-  }
-  collectReferences(cx, tree.topNode)
-  const seen = new Map<string, number>()
-  const block = (text: string, render: () => ReactNode, anchors = ""): MarkdownBlock => {
-    const digest = hash(text)
-    const count = seen.get(digest) ?? 0
-    seen.set(digest, count + 1)
-    return { key: `${digest}.${String(count)}`, text, anchors, render }
-  }
-  let next = 0
-  const anchorsIn = (node: SyntaxNode) => {
-    const slugs: string[] = []
-    while (next < headings.length && headings[next]!.from < node.from) next++
-    for (; next < headings.length && headings[next]!.from < node.to; next++) slugs.push(headings[next]!.slug)
-    return slugs.join(" ")
-  }
-  // Spec: CommonMark parses leading YAML as a rule and a setext heading; frontmatter renders as one block.
-  const frontmatter = parseFrontmatter(src)
-  const nodes = children(tree.topNode).filter((node) => !frontmatter || node.to > frontmatter.to)
-  const list: MarkdownBlock[] = nodes.map((node) =>
-    block(slice(cx, node), () => renderBlock(cx, node), anchorsIn(node)),
-  )
-  if (frontmatter && (cx.renderFrontmatter || (cx.frontmatter ?? "hide") !== "hide")) {
-    const source = `${cx.frontmatter ?? "custom"}\n${src.slice(frontmatter.from, frontmatter.to)}`
-    list.unshift(block(source, () => renderFrontmatter(cx, frontmatter)))
-  }
-  const references = hash(JSON.stringify([...cx.refs]))
-  return { blocks: list, references, parsed: { src, tree } satisfies Parsed }
-}
-
-function renderMarkdown(src: string, options: RenderOptions): ReactNode[] {
-  return markdownBlocks(src, options).blocks.map((block) => block.render())
-}
-
-export { markdownBlocks, renderMarkdown, safeHref }
-export type { Context as RenderContext, FrontmatterDisplay, MarkdownBlock, Parsed, RenderOptions }
+export { children, renderBlock, safeHref, slice }
+export type { Context as RenderContext, FrontmatterDisplay, MarkdownImage, MarkdownLink, RenderOptions }

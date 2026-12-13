@@ -82,7 +82,7 @@ for (const [name, Rows] of [
   })
 
   test(`${name}: one tab stop, j/k move, End reaches row 5,000 and focus stays on it`, async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     render(<Rows onOpen={() => {}} />)
     await user.tab()
     expect(focusedTitle()).toBe("Row 1")
@@ -100,7 +100,7 @@ for (const [name, Rows] of [
   })
 
   test(`${name}: Enter opens the focused row; an agent selects one that isn't rendered`, async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const onOpen = vi.fn()
     render(<Rows onOpen={onOpen} />)
     await user.tab()

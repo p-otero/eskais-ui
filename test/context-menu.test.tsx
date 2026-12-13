@@ -22,7 +22,7 @@ function TaskRow({ onAction = noop }: { onAction?: (value: string) => void }) {
   return (
     <main>
       <ContextMenu onAction={onAction}>
-        <ContextMenuTrigger aria-label="Task Index the docs" className="block p-surface">
+        <ContextMenuTrigger aria-label="Task Index the docs" className="block p-inset-surface">
           Index the docs
         </ContextMenuTrigger>
         <ContextMenuContent>
@@ -44,7 +44,7 @@ function pressContextMenuKey(target: Element) {
 }
 
 test("the area takes focus, and the context-menu key opens a menu the arrow keys and typeahead move through", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onAction = vi.fn()
   render(<TaskRow onAction={onAction} />)
   const area = screen.getByText("Index the docs")
@@ -66,7 +66,7 @@ test("the area takes focus, and the context-menu key opens a menu the arrow keys
 })
 
 test("a right-click opens it and Escape closes it, returning focus to the area", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<TaskRow />)
   const area = screen.getByText("Index the docs")
   area.focus()
@@ -92,7 +92,9 @@ test("an agent can run an item, and needs a person to delete", async () => {
   const onAction = vi.fn()
   render(<TaskRow onAction={onAction} />)
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }

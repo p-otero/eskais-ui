@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from "react"
 import { z } from "zod"
 
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { FormField } from "@/components/ui/form"
 import { FormDialog } from "@/components/ui/form-dialog"
@@ -21,15 +23,27 @@ const seeded: StoredSecret[] = [
     description: "Summaries and search",
     configured: true,
     fingerprint: "x7Qa",
+    status: { label: "Valid", tone: "success" },
+    meta: [
+      <Badge key="env" variant="outline">
+        production
+      </Badge>,
+    ],
     createdAt: Date.now() - 40 * DAY,
     updatedAt: Date.now() - 6 * DAY,
     lastUsedAt: Date.now() - 2 * HOUR,
   },
   {
-    id: "stripe",
-    name: "Stripe webhook secret",
+    id: "webhook",
+    name: "Webhook signing secret",
     configured: true,
     fingerprint: "9f2c",
+    status: { label: "Expired", tone: "destructive" },
+    meta: [
+      <Badge key="env" variant="outline">
+        staging
+      </Badge>,
+    ],
     createdAt: Date.now() - 90 * DAY,
     updatedAt: Date.now() - 90 * DAY,
     lastUsedAt: null,
@@ -47,8 +61,8 @@ const local: StoredSecret[] = [
     fingerprint: "9f2c",
   },
   {
-    id: "stripe",
-    name: "Stripe live key",
+    id: "payments",
+    name: "Payments live key",
     configured: true,
     fingerprint: "41dd",
     disabled: { reason: "Live payment keys stay on this device." },
@@ -92,6 +106,13 @@ const lastUsed = (time: ReactNode) => <>Last used {time}</>
 export default function SecretListDemo() {
   const [secrets, setSecrets] = useState(seeded)
   const [replacing, setReplacing] = useState<StoredSecret | null>(null)
+  const [testing, setTesting] = useState<string | null>(null)
+
+  const test = async (id: string) => {
+    setTesting(id)
+    await wait(700)
+    setTesting(null)
+  }
 
   const store = async (id: string, value: string) => {
     await wait(600)
@@ -102,6 +123,7 @@ export default function SecretListDemo() {
           ? {
               ...secret,
               configured: true,
+              status: { label: "Valid", tone: "success" },
               fingerprint: value.slice(-4),
               updatedAt: now,
               createdAt: secret.createdAt ?? now,
@@ -121,7 +143,24 @@ export default function SecretListDemo() {
         <CardContent>
           <SecretList
             aria-label="API keys"
-            secrets={secrets}
+            secrets={secrets.map((secret) =>
+              secret.configured
+                ? {
+                    ...secret,
+                    actions: (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`Test ${secret.name}`}
+                        loading={testing === secret.id}
+                        onClick={() => void test(secret.id)}
+                      >
+                        Test
+                      </Button>
+                    ),
+                  }
+                : secret,
+            )}
             onReplace={(id) => setReplacing(secrets.find((secret) => secret.id === id) ?? null)}
             onDelete={async (id) => {
               await wait(400)
@@ -153,8 +192,7 @@ export default function SecretListDemo() {
             schema={schema}
             title={replacing?.configured ? `Replace ${replacing.name}` : `Set ${replacing?.name ?? ""}`}
             description="The new value replaces the stored one at once. It isn't shown again."
-            submitLabel="Save"
-            cancelLabel="Cancel"
+            labels={{ submit: "Save", cancel: "Cancel" }}
             onSubmit={async ({ value }) => {
               if (replacing) await store(replacing.id, value)
             }}

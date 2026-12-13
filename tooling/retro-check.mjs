@@ -1,5 +1,5 @@
 /* oxlint-disable no-await-in-loop -- each phosphor and each step waits for the frame the one before painted */
-import { withShowcase } from "./showcase-browser.mjs"
+import { withShowcaseDemo } from "./showcase-browser.mjs"
 
 const failures = []
 const minimumTextContrast = 4.5
@@ -210,7 +210,7 @@ async function pillDialog(page) {
   check("Escape closes the pill dialog", true)
 }
 
-await withShowcase(async (page) => {
+await withShowcaseDemo(async (page) => {
   await retroTv(page)
   await pillDialog(page)
 })

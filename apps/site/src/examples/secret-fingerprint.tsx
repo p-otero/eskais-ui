@@ -2,7 +2,7 @@ import { SecretFingerprint } from "@/components/ui/secret-fingerprint"
 
 const keys = [
   { id: "openai", name: "OpenAI API key", fingerprint: "x7Qa" },
-  { id: "stripe", name: "Stripe webhook secret", fingerprint: "9f2c" },
+  { id: "webhook", name: "Webhook signing secret", fingerprint: "9f2c" },
   { id: "legacy", name: "Legacy token", fingerprint: null },
 ]
 

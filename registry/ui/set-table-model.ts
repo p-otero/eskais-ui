@@ -1,4 +1,7 @@
-import { clamp, decimalsOf, formatNumber, parseNumber, roundTo } from "@ui-sdk/core/number"
+import { clamp, decimalsOf, formatNumber, roundTo } from "@ui-sdk/core/number"
+
+import type { SetTableText } from "@/components/ui/set-table-types"
+import { keepsAsTyped, readNumberText } from "@/lib/number-text"
 
 type SetTableValues = Record<string, number | null>
 
@@ -47,24 +50,24 @@ function formatCell(value: number | null | undefined, column: SetTableColumn, lo
   return value === null || value === undefined ? "" : formatNumber(value, locale, formatOf(column))
 }
 
-function decimalSeparator(locale: string) {
-  return new Intl.NumberFormat(locale).formatToParts(1.5).find((part) => part.type === "decimal")?.value ?? "."
-}
-
 /**
- * Reads a typed number; `null` for an empty cell, `undefined` for text that isn't one. A phone's keypad types its region's
- * separator, which may not be the page's, so a lone dot or comma is a decimal one unless three digits follow the other.
+ * Reads a typed number with `readNumberText`, so `.` and `,` are both decimal separators where the other reading
+ * isn't valid; `null` for an empty cell, `undefined` for text that isn't one number.
  */
 function parseCell(text: string, column: SetTableColumn, locale: string): number | null | undefined {
-  const typed = text.trim().replace(/[.,]$/, "")
-  if (typed === "") return text.trim() === "" ? null : undefined
-  const separators = typed.match(/[.,]/g) ?? []
-  const decimal = decimalSeparator(locale)
-  const lone = separators.length === 1 ? separators[0] : undefined
-  const grouped = /[.,]\d{3}$/.test(typed)
-  const normal = lone !== undefined && lone !== decimal && !grouped ? typed.replace(lone, decimal) : typed
-  const value = parseNumber(normal, locale, formatOf(column))
-  return value === null ? undefined : value
+  const reading = readNumberText(text, locale, formatOf(column))
+  if (reading.status === "empty") return null
+  return reading.status === "number" ? reading.value : undefined
+}
+
+/** Whether a cell's text that isn't a number stays as typed and invalid: it could be two, as `1.234` in fr-FR. */
+function unreadableCell(text: string, column: SetTableColumn, locale: string) {
+  return keepsAsTyped(readNumberText(text, locale, formatOf(column)), text, locale, formatOf(column))
+}
+
+function unreadableAnnouncement(text: SetTableText | undefined, row: string, column: SetTableColumn, locale: string) {
+  const example = formatCell(1234.5, { ...column, format: { ...column.format, useGrouping: true } }, locale)
+  return text?.unreadable?.(text.cell(row, column.label), example)
 }
 
 function inBounds(value: number, column: SetTableColumn) {
@@ -112,9 +115,17 @@ function placeOf(sets: readonly SetTableSet[], { before, after, index }: SetTabl
   return next === -1 ? Math.min(index, sets.length) : next
 }
 
-/** The columns the set still needs a value in before it can be done. */
-function missingColumns(set: SetTableSet, columns: readonly SetTableColumn[]) {
-  return columns.filter((column) => !column.optional && (set.values[column.id] ?? null) === null)
+/** The columns the set still needs a value in before it can be done, or text that reads as one number. */
+function missingColumns(
+  set: SetTableSet,
+  columns: readonly SetTableColumn[],
+  unreadable: readonly SetTableDraft[] = [],
+) {
+  const isUnreadable = (column: SetTableColumn) =>
+    unreadable.some((cell) => cell.id === set.id && cell.column === column.id)
+  return columns.filter(
+    (column) => isUnreadable(column) || (!column.optional && (set.values[column.id] ?? null) === null),
+  )
 }
 
 /** The set with every value it had last time; the same one when nothing would change. */
@@ -147,6 +158,8 @@ export {
   removedFrom,
   repeated,
   stepCell,
+  unreadableAnnouncement,
+  unreadableCell,
   withDraft,
   withValue,
 }

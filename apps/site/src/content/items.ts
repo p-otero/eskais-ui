@@ -295,7 +295,7 @@ const itemNotes: Record<string, ItemNotes> = {
       "Reach for it to put a rendered sky, a sun or weather into a photo of a real place. Everything runs on the device: nothing is uploaded and no model is downloaded. SunArc's photo mode is built on it.",
     a11y: [
       "It draws nothing itself; a component that shows the photo gives it alt text or hides it as decoration.",
-      "The sky finder yields to the page between its stages, so reading a photo never blocks input for long.",
+      "A photo is read in a Web Worker where the browser can, and in slices of a few ms on the page otherwise, so reading it never blocks input for long.",
     ],
     related: ["sun-arc", "file-input"],
   },
@@ -330,6 +330,7 @@ const itemNotes: Record<string, ItemNotes> = {
       "The dial is SafeDial: a slider over its numbers and the code as UI SDK's OTP input, so keys, paste and autofill work as there.",
       "The contents aren't in the page while it's locked; once unlocked they sit in a region named by labels.contents, inert until the door has opened; once locked they are inert and aria-hidden at once and leave the page when the door has shut. A polite status says Unlocked (or Wrong combination when denied).",
       "Under reduced motion the door and the camera jump to the end and a denied code clears at once.",
+      "The dial, the keys and the code work while the 3D safe loads, and keep their place and focus when it comes.",
       "The 3D safe is a picture hidden from assistive tech; the plaque on its back wall is the real DOM, mapped onto the wall with a CSS transform.",
     ],
     agent:
@@ -343,6 +344,7 @@ const itemNotes: Record<string, ItemNotes> = {
       "The waveform strip is a slider in seconds: arrows step by the step (5 s), Page Up and Page Down 30 s, Home and End the ends, and it reads as the time of the duration.",
       "Play is a toggle that stays pressed while it plays, with a tooltip.",
       "Under reduced motion the record doesn't spin between time updates.",
+      "The timeline and Play work while the 3D turntable loads, and keep their place and focus when it comes.",
       "The 3D turntable is a picture hidden from assistive tech; the slider and the toggle carry everything it shows.",
     ],
     agent:
@@ -473,7 +475,7 @@ const itemNotes: Record<string, ItemNotes> = {
   },
   "model-scan": {
     usage:
-      "Reach for it to show a photo turning into a 3D character while an engine works: drive stage, points, masks, model, weights and progress from its events, and give it onStart, onCancel, onRetry, onStartOver and onDownload for its controls.",
+      "Reach for it to show a photo turning into a 3D character while an engine works: drive stage, points, masks, model, weights and progress from its events, and give it onStart, onCancel, onRetry, onStartOver and onDownload for its controls. The demo replays a recorded scan by default; Use your photo runs the open-source engine @eskais/character (npm i @eskais/character) in your browser. Your photo is processed on your device and never uploaded, stored or logged; starting downloads the engine's models, about 23 MB the first time, from this site, cdn.jsdelivr.net and storage.googleapis.com. The Code tab shows the wiring.",
     a11y: [
       "The scan is a group named by the photo's alt, busy while it works; the progress over the stage is labelled with the stage and says which step of four it is.",
       "Each stage is announced, progress at most every tenth and two seconds, and errors at once.",
@@ -514,6 +516,55 @@ const itemNotes: Record<string, ItemNotes> = {
       "Treated as secret: agents can fill it but never read it back.",
     ],
     related: ["input", "field"],
+  },
+  "signature-pad": {
+    usage:
+      "Reach for it to collect a signature in a form: delivery, consent or a lease. Keep the value in state and turn it into an image with signatureToPng or signatureToSvg when you save.",
+    a11y: [
+      'The drawing surface is an image named by its state, like "Signature, drawn in 3 strokes"; drawing itself needs a pointer.',
+      "Type is the keyboard's way to sign: a text field for the name, drawn in a script face on the pad.",
+      "Undo and Clear are buttons with names and tooltips; inside a Field, the label names the pad and required blocks an empty one.",
+    ],
+    agent:
+      "Agents call type with a name and undo on the pad, refused with why on an empty or read-only one; clear sits on Clear signature, which waits for a person.",
+    related: ["field", "input", "form"],
+  },
+  "schedule-gantt": {
+    usage:
+      "Reach for it to plan work over days or weeks by person, team or machine: a release, a shoot, a rota. For one day by the hour, use DaySchedule.",
+    a11y: [
+      "A grid with one tab stop: a row per resource, a cell per task, named with its title, resource and days; arrows move between tasks, Page Up and Page Down by ten rows, Home and End to a row's ends, and focus reaches rows that aren't rendered yet.",
+      "Alt with Left or Right moves a task by a day (a week when zoomed out), Alt with Up or Down to the next resource, Shift with Left or Right changes its end; each task says so once.",
+      "Locked tasks read Locked and don't move; the range above the chart reads the dates and today, and the calendar behind the bars is drawn for the eye, since every task names its days. A cut title shows whole in a tooltip on focus too.",
+    ],
+    agent:
+      "Agents call move(task, start, resource), resize(task, end, start), select(task) and setZoom; a locked task, a read-only chart, an end before the start or a change the app cancels fails with why.",
+    related: ["day-schedule", "calendar", "agent-task-board"],
+  },
+  "prompt-composer": {
+    usage:
+      "Reach for it as the input of an assistant or a team chat where people point at someone or something with @, start a command with /, attach files and pick a model. For a plain text box, ConversationComposer is lighter.",
+    a11y: [
+      "UI SDK's TokenInput: mentions and commands move and delete as one piece, with undo, and each reads its label.",
+      "A mention reads its kind after its name, so a person and a file differ beyond their picture.",
+      "The suggestions open at the caret, are announced with their count, and take arrows, Enter and Tab; Escape closes them before anything else.",
+      "Attach, Dictate, Model and Send have names and tooltips; Send becomes Stop in the same place, so focus stays while a reply streams.",
+    ],
+    agent:
+      "Agents call setText, mention, runCommand, attach (a text file they write), send and stop on the composer; each fails with why when it isn't available, like send on an empty message or stop with no reply on its way.",
+    related: ["conversation", "token-input", "file-input", "voice-input"],
+  },
+  "json-viewer": {
+    usage:
+      "Reach for it to show an API response, a config or an event payload someone needs to read and copy from. For code to read as text, use CodeBlock instead.",
+    a11y: [
+      "UI SDK's Tree: arrows move and open, Home and End jump, typing finds a key, and each row reads its key, value and type.",
+      "Find in JSON is a search field: Enter and Shift+Enter step through matches, Escape clears, and the count is announced.",
+      "Copy path and Copy value are buttons for the selected row; colour is never the only sign of a type, which each row also reads.",
+    ],
+    agent:
+      "Agents expand and collapse a path, select one, find text and copy a path or value; an unknown path, a value that doesn't open or a search with no match fails with why.",
+    related: ["code-block", "git-tree", "log-viewer"],
   },
   "search-field": {
     a11y: [
@@ -614,7 +665,19 @@ const itemNotes: Record<string, ItemNotes> = {
       "A grid with arrow keys, Page Up/Down for months and Home/End for weeks.",
       "Week start and names follow the locale.",
     ],
-    related: ["date-picker", "date-time-picker"],
+    related: ["date-picker", "date-time-picker", "day-schedule"],
+  },
+  "day-schedule": {
+    usage:
+      "Reach for it for a day of bookings or appointments by room or person; keep the day in state and read that day's bookings. resource-schedule binds it to an App SDK resource.",
+    a11y: [
+      "A grid of time slots with one tab stop: arrows move by slot and column (Left and Right follow the text direction), Home and End to a row's ends, Ctrl or Cmd with them to the first and last cell.",
+      "Each slot and booking is named with its column and times in the locale's clock; a selected slot is aria-selected, a booking spans its rows with aria-rowspan.",
+      "The day's name labels the grid and is announced when the day changes.",
+    ],
+    agent:
+      "selectSlot, book, openBooking, previousDay, nextDay and goToDay; a booked, unavailable or unknown slot fails the step with why.",
+    related: ["calendar", "resource-schedule", "date-picker"],
   },
   "date-picker": {
     a11y: [
@@ -694,6 +757,18 @@ const itemNotes: Record<string, ItemNotes> = {
     agent: "Agents search and highlight commands by name (setQuery, setValue); UI SDK offers no action that runs one.",
     related: ["combobox", "dropdown-menu", "kbd"],
   },
+  "document-viewer": {
+    usage:
+      "Give it a box with a height and a source (a URL, a File or bytes). PDF needs pdf.js's worker: the default works with Vite, webpack 5 and Next.js; otherwise pass pdf={{ worker }}.",
+    a11y: [
+      "A named group with a toolbar: page field, zoom menu, find with a live match count, download and full screen, each with a name and a tooltip.",
+      "PDF pages are named groups with a selectable text layer; a spreadsheet is a table with row and column headers and aria-rowcount, so only the rows in view are in the DOM.",
+      "Loading is a status, a failure an alert with Try again, and an unsupported file says so with a download.",
+    ],
+    agent:
+      "Agents see the viewer with page, max (the last page), zoom, sheet and query, and call nextPage, previousPage, goToPage, setZoom, selectSheet, search, nextMatch, previousMatch and download; each fails with why when the file doesn't offer it.",
+    related: ["attachments", "lightbox", "data-table"],
+  },
   lightbox: {
     a11y: [
       "Arrow keys move between images with a counter; focus returns to what opened it.",
@@ -735,6 +810,75 @@ const itemNotes: Record<string, ItemNotes> = {
       "Agents select any message with the list's select(id), rendered or not, and press the panel's buttons by name.",
     related: ["list-item", "side-panel", "shortcuts-dialog"],
   },
+  "conversation-markdown": {
+    usage:
+      "An agent's reply, which may carry links and images someone else wrote: render it with this rather than MarkdownView, and pass streaming while it arrives. For your own documents, MarkdownView.",
+    a11y: [
+      "A link reads its text, then where it really goes; when the text names another site, a warning icon and a 'goes to' label come before the destination.",
+      "Links open in a new tab, which their name says; an image is its alt text after the word Image, with its address.",
+      "While streaming, nothing that is shown is taken back, so a screen reader's place in the text stays put.",
+    ],
+    agent:
+      "Agents read the reply as text through the message around it; its links have no follow action, so an agent can't open them.",
+    related: ["conversation", "markdown-view", "visible-text"],
+  },
+  "tool-approval": {
+    usage:
+      "Before an agent runs a tool that changes something outside it: send, pay, delete. Pass the exact text that is signed as argumentsJson and the server's digest as revision; the summary rows are only an aid.",
+    a11y: [
+      "The request is a group named by the tool's title; the summary and the exact arguments are sections under their own headings, and the arguments scroll in a box that takes focus.",
+      "Hidden characters show as their code (U+202E), and are read that way.",
+      "A change on screen is announced assertively; Review again moves focus to the arguments. Approve stays focusable with aria-disabled until then.",
+      "The outcome replaces the buttons in a live region, and focus stays in the block.",
+    ],
+    agent:
+      "Agents read the tool, the risk, the summary and the exact arguments as the block's items. They can't approve or reject unless agentApproval is confirm, where each decision waits for their person and fails with why on a changed, expired or decided request.",
+    related: ["device-approval", "visible-text", "conversation"],
+  },
+  "memory-card": {
+    usage:
+      "Show what an agent remembers about a person and let them correct it: accept or reject proposals, edit, mark reviewed, pause and forget. MemoryForgetResult lists what forgetting left alone.",
+    a11y: [
+      "Each memory is an article named by its text; every action's name ends with the memory, so a list of them stays unambiguous.",
+      "A card that leaves takes focus to the next one; the forget result takes focus when it appears and is named by its title.",
+      "The forget switch starts off on every opening, and the confirm button says there is no undo.",
+    ],
+    agent:
+      "Agents read each memory's text, status, pause, source and quote. They can pause and reject; accept, save an edit, mark reviewed, resume and forget wait for a person.",
+    related: ["confirm-dialog", "switch", "badge"],
+  },
+  "kill-switch": {
+    usage:
+      "One place to stop everything an agent is doing, always in reach. It never claims the agent stopped before your app says so, and says plainly when the stop hasn't arrived.",
+    a11y: [
+      "A named group whose status line describes it; unsent, stopped and unknown are announced assertively, once per change.",
+      "Stop keeps its element and focus as it becomes Send the stop again; Resume asks in a dialog.",
+    ],
+    agent:
+      "Agents call stop, which returns the order in flight rather than sending a second one. Resume and withdraw are hidden from agents.",
+    related: ["confirm-dialog", "conversation", "tool-approval"],
+  },
+  "conversation-list": {
+    usage:
+      "The list of an agent app's conversations, on a phone or in a sidebar: open one, rename it in place, delete it after a confirmation.",
+    a11y: [
+      "A list named by its label; each row reads its title, unread and running marks and the time, then its menu, named for the row.",
+      "Arrows and j/k move between rows; the menu is the one way to rename and delete, the same for touch, keyboard and screen readers.",
+      "Renaming puts the field where the title was; Enter saves, Escape cancels and focus returns to the menu. After a delete, focus moves to the next row.",
+    ],
+    agent:
+      "Agents select a conversation through the list, rename one by id and delete one by id once their person confirms.",
+    related: ["list-item", "dropdown-menu", "confirm-dialog", "conversation"],
+  },
+  "visible-text": {
+    usage:
+      "Any text a person decides from that someone else wrote: arguments, file names, link destinations. It shows what is there, not what it looks like.",
+    a11y: [
+      "A hidden character is read as its code, the same as it shows; right-to-left words keep their place.",
+      "Copying a selection copies the characters themselves, not the codes drawn for them.",
+    ],
+    related: ["tool-approval", "conversation-markdown"],
+  },
   conversation: {
     usage:
       "A chat or agent thread: messages in a log that follows the newest one, a pill when new ones arrive while the reader is scrolled up, and a composer.",
@@ -743,10 +887,12 @@ const itemNotes: Record<string, ItemNotes> = {
       "Each message is an article named by its author and time; one without an author is named by its role for screen readers.",
       "A streaming message is aria-busy, so it is read once it is whole rather than a word at a time.",
       "The new-below pill moves focus to the log when pressed, and the jump is instant under reduced motion.",
+      "Send becomes Stop in the same element while a reply arrives, so focus stays; a failed send keeps the text and is announced under the field.",
+      "An activity row and a connection separator each announce their change once; the row keeps its height when it ends.",
     ],
     agent:
-      "Agents read the messages as the thread's items (author: text), call jumpToLatest and loadOlder, and send by setting the Message field and pressing Send.",
-    related: ["textarea", "avatar", "relative-time", "agent-task-board"],
+      "Agents read the messages as the thread's items (author: text), call jumpToLatest and loadOlder, send by setting the Message field and pressing Send, and press Stop while a reply arrives.",
+    related: ["conversation-markdown", "tool-approval", "textarea", "avatar", "relative-time"],
   },
   "activity-log": {
     usage:
@@ -863,14 +1009,14 @@ const itemNotes: Record<string, ItemNotes> = {
   },
   "secret-list": {
     usage:
-      "A settings page of stored secrets: rows with a mask and the server's fingerprint, never a value; Replace opens your FormDialog with a sensitive Input, and Delete asks first. Each action shows only with its callback, so selectable with neither is a chooser, like keys to upload.",
+      "A settings page of stored secrets: rows with a mask and the server's fingerprint, never a value; Replace opens your FormDialog with a sensitive Input, and Delete asks first. Each action shows only with its callback, so selectable with neither is a chooser, like keys to upload. A secret can carry a description, chips (meta), its own status ({ label, tone }, like Expired or Revoked) in place of configured or missing, and its own row actions before Replace and Delete.",
     a11y: [
       "The mask is hidden from screen readers, which hear the fingerprint instead (Hidden value ending in a1b2, overridable).",
       "Each row's Replace and Delete are named for the secret, and Delete opens an alert dialog before anything is removed.",
-      "The status is a pill with a dot and its word, so it doesn't rest on colour alone.",
+      "The status is a pill with a dot and its word, so it doesn't rest on colour alone; a secret's own status reads the same way.",
     ],
     agent:
-      "Agents read the secrets as the list's items and call replace(id) and delete(id); delete opens the confirmation, whose button needs a person. With selectable, they call select(nameOrId, checked) and selectAll(checked) and read the selected names; an unknown name, a disabled secret or a list that isn't selectable fails the step with why. An unknown id fails replace and delete with why, and so does a list without onReplace or onDelete.",
+      "Agents read the secrets as the list's items and each one's status by name (statuses: its own label, or the configured or missing text when it is a string), and call replace(id) and delete(id); delete opens the confirmation, whose button needs a person. With selectable, they call select(nameOrId, checked) and selectAll(checked) and read the selected names; an unknown name, a disabled secret or a list that isn't selectable fails the step with why. An unknown id fails replace and delete with why, and so does a list without onReplace or onDelete.",
     related: [
       "input",
       "form-dialog",
@@ -893,7 +1039,7 @@ const itemNotes: Record<string, ItemNotes> = {
       "The page for signing in with a passkey, registering from a one-time link or recovering an account: map your ceremony's state to status, put fields in children, other ways in under secondary and terms and privacy in footer.",
     a11y: [
       "The card is the page's main landmark, with the title as its only h1.",
-      "While working, the action keeps focus with aria-busy and ignores presses, and workingLabel is read once, politely; it empties outside working so the next attempt is read again.",
+      "While working, the action keeps focus with aria-busy and ignores presses, and labels.working is read once, politely; it empties outside working so the next attempt is read again.",
       "An error is a live destructive alert, read at once, with its retry beside it; success is a status, read when it appears.",
       "The padding clears the notch and home indicator, and the card fills a 390px phone.",
     ],
@@ -1010,6 +1156,18 @@ const itemNotes: Record<string, ItemNotes> = {
       "Every route is a sidebar Link with a follow action that calls onNavigate (or loads the href), so agents follow routes by name. The palette's Go to commands (link commands to each route's href) are listed under the palette once its Search trigger is pressed; agents collapse and expand the sidebar by its name. sidebarShortcut presses that same trigger, so it adds nothing new for agents.",
     related: ["sidebar", "topbar", "command", "mobile-nav", "skip-link", "docs-layout"],
   },
+  "mobile-nav": {
+    usage:
+      'Use it for the two to five places of an app on a phone. variant="bar" spans the bottom edge; variant="floating" is an inset pill with a sliding indicator and an optional round action. The pill is liquid glass in any theme, or material="surface" follows the theme. Give the page narrow:mb-(--mobile-nav-offset): it is the room either variant takes.',
+    a11y: [
+      "A named navigation landmark; the current page's link carries aria-current=\"page\", and a badge joins its link's name.",
+      "Floating: labels keep 4.5:1 and icons 3:1 over light, dark and busy pages, every target is at least 44px down to 320px, and the pill is opaque under reduced transparency or flat elevation.",
+      "The indicator slides between slots and to More while it is open; under reduced motion it jumps.",
+    ],
+    agent:
+      "Agents open More through the navigation's setValue and press the action by its label; links are read by name.",
+    related: ["shell", "sidebar", "topbar", "navigation-menu", "liquid-lens"],
+  },
   "docs-layout": {
     usage:
       "A documentation app shell: DocsLayout with a topbar (a Topbar with a SidebarTrigger), a sidebar that sticks under it, a breadcrumb header above the page, the content and a sticky toc; DocsToc from useTocItems, DocsPager and DocsBreadcrumb. useSidebarState({ storageKey }) wires the trigger and the Sidebar and remembers the collapsed state.",
@@ -1082,12 +1240,26 @@ const itemNotes: Record<string, ItemNotes> = {
     a11y: [
       "The lines are a named role=log that takes focus: arrows scroll a line, PageUp and PageDown a page, Home and End the edges, F8 and Shift+F8 step through errors.",
       'The log is aria-live off, since rows come and go as it scrolls; a polite status announces new errors at most every 5 seconds (announce="lines" counts every line, "off" stays quiet).',
-      "Terminal colours keep their hue with their lightness clamped by theme tokens, so text holds 4.5:1 in light and dark; error lines carry a tinted fill and are counted, not marked by colour alone.",
+      'By default only the level is coloured: a WARN or ERROR word near the start takes the warning or destructive colour and debug and trace lines are muted, all at 4.5:1; the rest of the text keeps the foreground colour. highlight="full" keeps terminal colours, their lightness clamped by theme tokens so text holds 4.5:1 in light and dark, and highlight="none" shows plain text.',
+      "Error lines carry a faint tint and a start border, the current one a stronger fill, and are counted, not marked by colour alone. Source dots are filled while the source is shown and hollow while it is hidden, each 3:1 on the log.",
       "Scrolling up stops following; Jump to end shows how many lines arrived and moves focus back to the log.",
     ],
     agent:
       'Agents read the shown lines as the log\'s items ("[source] text", by line id), query them by text, and call filter (sources), search, nextError, previousError, copy, jumpToEnd and setWrap. A step with nowhere to go, or a change the app cancels, fails with the reason.',
     related: ["code-block", "conversation", "scroll-area", "toggle-group"],
+  },
+  terminal: {
+    usage:
+      "Use Terminal for an interactive shell or a program that draws its own screen (vim, htop, a REPL), connected to a PTY you run: a WebSocket server with node-pty in the browser, Electron's main process over IPC. For output you only read, LogViewer filters, searches and virtualizes lines; a read-only Terminal suits output that moves the cursor, like progress bars.",
+    a11y: [
+      "A group named by label; xterm.js's text box takes the keys and is named by labels.prompt.",
+      "screenReaderMode turns on xterm.js's accessible copy of the rows, which screen readers browse and which announces new output.",
+      "Colours come from theme tokens, and minimumContrastRatio (4.5 by default) lets xterm.js adjust any ANSI colour that would fall below it on its background.",
+      "Tab goes to the shell, for completion; Escape then Tab leaves the terminal (WCAG 2.1.2), and the text box's description (labels.keyboard) says so. A focus ring shows while the terminal has focus.",
+    ],
+    agent:
+      "Two entries: the terminal (readScreen, readBuffer, clear, focus, scrollToBottom, search) and its input, named by labels.input (sendInput, run). The input carries data-agent-confirm, so an agent's keystrokes wait for a person; it's hidden while readOnly. A step before xterm.js has loaded, with nothing connected or one onData cancels fails with the reason.",
+    related: ["log-viewer", "ansi", "code-block"],
   },
   link: {
     usage:
@@ -1096,7 +1268,7 @@ const itemNotes: Record<string, ItemNotes> = {
       "Fast links are for navigation only: a press can't be cancelled by moving away (WCAG 2.5.2 Pointer Cancellation), which Back undoes for a page change but not for an action. Keep actions on buttons, and give a link that confirms or changes something fast={false}; set data-no-fast-link on <body> where 2.5.2 must hold strictly.",
       "Keyboard, touch and pen activation, modified and middle clicks, new-tab, download and external links and in-page anchors (#section) stay native.",
       "Inline links are underlined at rest and the others on hover, so a link never relies on colour alone.",
-      'newTab adds an sr-only note, overridable with newTabLabel; external adds rel="noopener noreferrer" and an icon.',
+      'newTab adds an sr-only note, overridable with labels.newTab; external adds rel="noopener noreferrer" and an icon.',
       "current sets aria-current, page by default or any other token such as location.",
     ],
     agent:
@@ -1287,8 +1459,11 @@ const itemNotes: Record<string, ItemNotes> = {
     related: ["stat", "usage"],
   },
   "relative-time": {
-    a11y: ["A <time> element whose title holds the exact instant in the reader's time zone."],
-    related: ["liveness-indicator", "quantity"],
+    a11y: [
+      "A <time> element whose title holds the exact instant in the reader's time zone.",
+      "TimeLeft says overdue in words (“Overdue by 5m”), not only with the destructive colour.",
+    ],
+    related: ["liveness-indicator", "quantity", "expiry-countdown"],
   },
   alert: {
     a11y: [
@@ -1298,7 +1473,10 @@ const itemNotes: Record<string, ItemNotes> = {
     related: ["toast", "tone", "states"],
   },
   toast: {
-    a11y: ["An announced region in the top layer; actions are real buttons and toasts pause on hover and focus."],
+    a11y: [
+      "An announced region in the top layer; actions are real buttons and toasts pause on hover and focus.",
+      "Each toast is a group named by its title, never a list item, so the page's lists keep their counts.",
+    ],
     related: ["alert", "button"],
   },
   "status-pill": {

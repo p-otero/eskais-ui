@@ -1,8 +1,11 @@
-import { act, render } from "@testing-library/react"
-import { createLocalStorage } from "@ui-sdk/core"
-import { afterEach, expect, test } from "vitest"
+import { readFileSync } from "node:fs"
 
-import { Appearance, createAppearance } from "@/components/ui/appearance"
+import { act, render } from "@testing-library/react"
+import { createCookieStorage, createLocalStorage } from "@ui-sdk/core"
+import { renderToString } from "react-dom/server"
+import { afterEach, expect, test, vi } from "vitest"
+
+import { Appearance, appearanceScript, createAppearance, withoutTransitions } from "@/components/ui/appearance"
 
 type Listener = (event: { matches: boolean }) => void
 const listeners = new Set<Listener>()
@@ -34,6 +37,7 @@ afterEach(() => {
   html.removeAttribute("data-color-scheme")
   html.removeAttribute("data-density")
   html.removeAttribute("data-radius")
+  html.removeAttribute("data-appearance-switching")
   localStorage.clear()
 })
 
@@ -122,6 +126,142 @@ test("density and radius are kept between visits, and a value that isn't a step 
   expect(html.getAttribute("data-radius")).toBe("none")
   localStorage.setItem("test-radius", "huge")
   html.removeAttribute("data-radius")
+  html.removeAttribute("data-appearance-switching")
   createAppearance({ storage }).apply()
   expect(html.hasAttribute("data-radius")).toBe(false)
+})
+
+function runScript(source: string) {
+  new Function(source)()
+}
+
+test("appearanceScript writes the saved choices before the first paint, as apply() would", () => {
+  prefersDark(true)
+  localStorage.setItem("script-scheme", "light")
+  localStorage.setItem("script-density", "compact")
+  localStorage.setItem("script-radius", "default")
+  localStorage.setItem("script-theme", "glass")
+  html.setAttribute("data-radius", "sm")
+  const appearance = createAppearance({
+    storage: {
+      colorScheme: createLocalStorage("script-scheme"),
+      density: createLocalStorage("script-density"),
+      radius: createLocalStorage("script-radius"),
+      theme: createLocalStorage("script-theme"),
+    },
+  })
+  runScript(appearanceScript(appearance))
+  expect(dark()).toBe(false)
+  expect(html.getAttribute("data-color-scheme")).toBe("light")
+  expect(html.getAttribute("data-density")).toBe("compact")
+  expect(html.hasAttribute("data-radius")).toBe(false)
+  expect(html.getAttribute("data-theme")).toBe("glass")
+  expect(html.hasAttribute("data-palette")).toBe(false)
+})
+
+test("appearanceScript falls back to the defaults for a value that isn't allowed, and follows a dark system", () => {
+  prefersDark(true)
+  localStorage.setItem("script-density", "huge")
+  const appearance = createAppearance({
+    density: "compact",
+    storage: { density: createLocalStorage("script-density") },
+  })
+  runScript(appearanceScript(appearance))
+  expect(dark()).toBe(true)
+  expect(html.getAttribute("data-color-scheme")).toBe("system")
+  expect(html.getAttribute("data-density")).toBe("compact")
+})
+
+test("appearanceScript reads a cookie storage, and escapes what it embeds", () => {
+  document.cookie = "script-palette=blue; path=/"
+  const appearance = createAppearance({ storage: { palette: createCookieStorage("script-palette") } })
+  runScript(appearanceScript(appearance))
+  expect(html.getAttribute("data-palette")).toBe("blue")
+  document.cookie = "script-palette=; path=/; max-age=0"
+  const themed = createAppearance({ themes: ["default", "</script><b>"] })
+  expect(appearanceScript(themed)).not.toContain("</script>")
+})
+
+test("<Appearance> renders the script in the server's HTML, and leaves it out with script={false}", () => {
+  const appearance = createAppearance()
+  expect(renderToString(<Appearance appearance={appearance} />)).toContain('data-slot="appearance-script"')
+  expect(renderToString(<Appearance appearance={appearance} script={false} />)).not.toContain("appearance-script")
+  const { container } = render(<Appearance appearance={appearance} />)
+  expect(container.querySelector("script")).toBeNull()
+})
+
+test("a change turns transitions off on <html> until the next frame, once the new look is computed", () => {
+  const frames: FrameRequestCallback[] = []
+  const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => frames.push(callback))
+  const computed = vi.spyOn(window, "getComputedStyle")
+  const appearance = createAppearance()
+  const stop = appearance.connect()
+  expect(html.hasAttribute("data-appearance-switching")).toBe(false)
+  expect(frames).toHaveLength(0)
+  const observer = new MutationObserver(() => {})
+  observer.observe(html, { attributeFilter: ["data-appearance-switching", "data-theme"] })
+  appearance.theme.set("compact")
+  const order = observer.takeRecords().map((record) => record.attributeName)
+  expect(order.slice(0, 2)).toEqual(["data-appearance-switching", "data-theme"])
+  expect(html.hasAttribute("data-appearance-switching")).toBe(true)
+  expect(computed).toHaveBeenCalledWith(html)
+  appearance.colorScheme.set("dark")
+  expect(dark()).toBe(true)
+  expect(frames).toHaveLength(2)
+  for (const callback of frames.splice(0)) callback(0)
+  expect(html.hasAttribute("data-appearance-switching")).toBe(false)
+  observer.disconnect()
+  stop()
+  frame.mockRestore()
+  computed.mockRestore()
+})
+
+test("a system scheme change under an explicit choice leaves the page as it is", () => {
+  const frames: FrameRequestCallback[] = []
+  const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => frames.push(callback))
+  const appearance = createAppearance({ colorScheme: "light" })
+  const stop = appearance.connect()
+  const observer = new MutationObserver(() => {})
+  observer.observe(html, { attributes: true })
+  prefersDark(true)
+  expect(observer.takeRecords()).toEqual([])
+  expect(frames).toHaveLength(0)
+  expect(dark()).toBe(false)
+  appearance.colorScheme.set("system")
+  expect(dark()).toBe(true)
+  expect(frames).toHaveLength(1)
+  prefersDark(false)
+  expect(dark()).toBe(false)
+  expect(frames).toHaveLength(2)
+  observer.disconnect()
+  stop()
+  frame.mockRestore()
+})
+
+test("withoutTransitions clears the attribute in the next frame even when the change throws", () => {
+  const frames: FrameRequestCallback[] = []
+  const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => frames.push(callback))
+  let during = false
+  withoutTransitions(() => {
+    during = html.hasAttribute("data-appearance-switching")
+  })
+  expect(during).toBe(true)
+  for (const callback of frames.splice(0)) callback(0)
+  expect(html.hasAttribute("data-appearance-switching")).toBe(false)
+  expect(() =>
+    withoutTransitions(() => {
+      throw new Error("refused")
+    }),
+  ).toThrow("refused")
+  for (const callback of frames.splice(0)) callback(0)
+  expect(html.hasAttribute("data-appearance-switching")).toBe(false)
+  frame.mockRestore()
+})
+
+test("the theme turns every transition off under data-appearance-switching, in the base layer", () => {
+  const css = readFileSync("registry/styles/theme.css", "utf8")
+  const base = css.slice(css.indexOf("@layer base {"))
+  expect(base).toMatch(
+    /\[data-appearance-switching\],\s*\[data-appearance-switching\] \*,\s*\[data-appearance-switching\] ::before,\s*\[data-appearance-switching\] ::after \{\s*transition: none !important;\s*\}/,
+  )
 })

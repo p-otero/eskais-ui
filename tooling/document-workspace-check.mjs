@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs"
 import { join, resolve } from "node:path"
 
-import { withShowcase } from "./showcase-browser.mjs"
+import { withShowcaseDemo } from "./showcase-browser.mjs"
 
 const failures = []
 const shotsArg = process.argv.find((arg) => arg.startsWith("--screenshots="))
@@ -243,7 +243,6 @@ async function screenshots(page) {
         await page.getByRole("dialog", { name: "Files" }).waitFor()
         await shot(page, name("explorer-drawer"))
         await page.keyboard.press("Escape")
-        // Workaround: UI SDK 0.1.0-beta.10 drops a press on the page while a drawer slides out.
         await page.getByRole("dialog", { name: "Files" }).waitFor({ state: "detached" })
         await page.getByRole("button", { name: "Details", exact: true }).click()
         await page.getByRole("dialog", { name: "Details" }).waitFor()
@@ -259,7 +258,7 @@ async function screenshots(page) {
   }
 }
 
-await withShowcase(async (page) => {
+await withShowcaseDemo(async (page) => {
   await wide(page)
   await narrow(page)
   await phone(page)

@@ -6,13 +6,16 @@ import { A, Article, Code, DocTable, DocTitle, H2, P, Pre, Ul } from "../docs/pr
 
 import { NetworkMode, PatchAndRefetch } from "./server-data/patch-refetch"
 import { Polling } from "./server-data/polling"
-import { retryCode, serialCode } from "./server-data/snippets"
+import { retryCode, serialCode, urlGrammarCode } from "./server-data/snippets"
 import { formats, navigation, styles } from "./server-data/tables"
+import { shadcnRegistryAdd } from "../package-manager"
+import { WhichDataLayer } from "./which-data-layer"
 
 const LatencyDemo = lazy(() => import("../examples/server-data-table"))
 const BackendSwitcher = lazy(() => import("./server-data/backend-switcher"))
 
-const installAdapters = `npx shadcn@latest add @eskais/server-data-table @eskais/page-source-spring @eskais/filter-rsql`
+const installAdapters = `${shadcnRegistryAdd("npm")}
+npx shadcn@latest add @eskais/server-data-table @eskais/page-source-spring @eskais/filter-rsql`
 
 const quickStart = `import { ServerDataTable } from "@/components/ui/server-data-table"
 import { defineFilters, searchTerms, toFilterAst } from "@/lib/filter-schema"
@@ -63,7 +66,7 @@ const custom: PageSource<Task, TaskFilter> = {
 
 const hooksCode = `const { state, controller } = usePageController(tasks, { search: { key: "q" }, url: { adapter, codec } })
 const page = useServerPage(tasks, state.request)
-// page.items, page.status ("pending" | "error" | "success"), page.fetching, page.total, page.navigation, page.retry
+// page.items, page.status ("pending" | "error" | "success"), page.isFetching, page.total, page.navigation, page.retry
 
 const rename = useSourceMutation({
   source: tasks,
@@ -75,7 +78,7 @@ const resourceCode = `import { useServerQuery } from "@/components/ui/use-server
 
 // A detail, a snapshot or a short list: no paging. Its key sits under the source's, so the hooks below reach it.
 const detail = useServerQuery([...tasks.key, "detail", id], ({ signal }) => api.task(id, { signal }))
-// detail.data, detail.status, detail.fetching, detail.previous, detail.error, detail.retry
+// detail.data, detail.status, detail.isFetching, detail.previous, detail.error, detail.retry
 
 // The server answers with the saved task: write it everywhere, with no optimistic step and no refetch.
 const save = useSourceMutation({
@@ -92,17 +95,17 @@ const archive = useSourceMutation({ source: tasks, mutationFn: api.archive, sett
 const reload = useInvalidateSource(tasks, { throwOnError: true })
 reload().catch(() => toast.error("Couldn't reload tasks"))`
 
-const sharedCode = `import { defineResource, useServerResource } from "@/components/ui/use-server-query"
+const sharedCode = `import { defineServerResource, useServerResource } from "@/components/ui/use-server-query"
 
 // Declared once, read by every screen: same key, fetch and options, one request.
-export const taskSummary = defineResource({
+export const taskSummary = defineServerResource({
   key: (id: string) => [...tasks.key, "summary", id],
   fetch: (id: string, { signal }) => api.taskSummary(id, { signal }),
   staleTime: 60_000,
 })
 
 // The full task carries the summary: its answer seeds it, mounted or not.
-export const taskDetail = defineResource({
+export const taskDetail = defineServerResource({
   key: (id: string) => [...tasks.key, "detail", id],
   fetch: (id: string, { signal }) => api.task(id, { signal }),
   seeds: (task) => [taskSummary.seed(task.id, { id: task.id, title: task.title, status: task.status })],
@@ -146,6 +149,8 @@ export default function ServerData() {
         title="Server data"
         description="Tables, lists and comboboxes over any backend: one contract for paging, one schema for filters, adapters and serializers for each wire format."
       />
+
+      <WhichDataLayer />
 
       <H2 id="layers">Four layers, no backend assumed</H2>
       <Ul>
@@ -195,7 +200,9 @@ export default function ServerData() {
       <P>
         Navigation follows what the source gives (<Code>navigation="auto"</Code>
         ); pass <Code>pages</Code>, <Code>prev-next</Code>, <Code>load-more</Code> or <Code>infinite</Code> to choose. A
-        source's <Code>fetchTotal</Code> runs as its own cached query, so a slow count never holds back the rows.
+        source's <Code>fetchTotal</Code> runs as its own cached query, so a slow count never holds back the rows. The
+        footer says &quot;Showing 21–40 of 312&quot;; <Code>{"footer={ServerDataTableFooter.page}"}</Code> says
+        &quot;Page 2 of 16&quot; instead, worded by <Code>labels.pageOf</Code> in the page&apos;s language.
       </P>
       <DocTable
         label="Navigation by what the source gives"
@@ -258,6 +265,21 @@ export default function ServerData() {
         to one encoded <Code>f</Code> param when a filter has <Code>or</Code> groups. Writes replace the entry by
         default; <Code>history: "push-page"</Code> adds one per page so Back steps through them.
       </P>
+      <P>
+        A URL another app or spec already fixed goes in <Code>urlState</Code>
+        &apos;s <Code>grammar</Code>, in the shape of App SDK&apos;s query grammar: each param&apos;s name and value,
+        the sort syntax and aliases, and the page&apos;s params. <Code>page: {"{ style: UrlPageStyle.offset }"}</Code>{" "}
+        pages by <Code>offset=50&amp;limit=25</Code>, and reads an offset inside a page as that page.{" "}
+        <Code>sort: {"{ syntax: UrlSortSyntax.pair }"}</Code> writes <Code>sortField=name&amp;sortOrder=asc</Code>, for
+        the first column only unless <Code>repeat</Code> writes a pair per column; <Code>directions</Code> sets the
+        words (<Code>ASC</Code>, <Code>DESC</Code>), read in any case, and <Code>name</Code> and <Code>order</Code>{" "}
+        rename the two params. The REST adapters send the same: <Code>offsetSource</Code> (or <Code>pagedSource</Code>{" "}
+        with <Code>pageStyle: PageStyle.offset</Code>) and <Code>sortStyle: SortStyle.pair</Code>, with{" "}
+        <Code>sortParam</Code>, <Code>orderParam</Code>, <Code>sortDirections</Code> and <Code>sortRepeat</Code>. When a
+        backend caps the limit below the page size, an offset source asks for the rest of the page from where the answer
+        stopped.
+      </P>
+      <Pre code={urlGrammarCode} />
 
       <H2 id="hooks">Hooks and mutations</H2>
       <Pre code={hooksCode} />
@@ -309,8 +331,8 @@ export default function ServerData() {
 
       <H2 id="shared-resources">Shared and seeded resources</H2>
       <P>
-        When two screens read the same resource, declare it once with <Code>defineResource</Code> (its <Code>key</Code>,{" "}
-        <Code>fetch</Code>, <Code>staleTime</Code> and <Code>seeds</Code>) and read it with{" "}
+        When two screens read the same resource, declare it once with <Code>defineServerResource</Code> (its{" "}
+        <Code>key</Code>, <Code>fetch</Code>, <Code>staleTime</Code> and <Code>seeds</Code>) and read it with{" "}
         <Code>useServerResource(resource, params, options)</Code>. When one answer contains another resource,{" "}
         <Code>seeds</Code> writes it: after the fetch resolves, unless it was aborted, whether or not that resource is
         mounted, and never over data written after the fetch started. <Code>select</Code> picks what <Code>data</Code>{" "}

@@ -7,13 +7,21 @@ function changed() {
   for (const listener of listeners) listener()
 }
 
+// Perf: `createAppearance` turns transitions off with this attribute around a switch, which changes no colour.
+function lookChanged(records: MutationRecord[]) {
+  if (records.some((record) => record.attributeName !== "data-appearance-switching")) changed()
+}
+
 // Perf: one observer for every canvas on the page: the theme (`.dark`, `data-theme`, `data-color-scheme`, a palette) is
 // switched on <html>, and the system's scheme applies until a script sets one.
 function watch(doc: Document) {
-  const observer = new MutationObserver(changed)
+  const observer = new MutationObserver(lookChanged)
   observer.observe(doc.documentElement, { attributes: true })
-  if (doc.body) observer.observe(doc.body, { attributes: true, attributeFilter: ["class", "data-theme"] })
-  const scheme = doc.defaultView?.matchMedia?.("(prefers-color-scheme: dark)")
+  const body = doc.querySelector("body")
+  if (body) observer.observe(body, { attributes: true, attributeFilter: ["class", "data-theme"] })
+  const view = doc.defaultView
+  const scheme =
+    view && typeof view.matchMedia === "function" ? view.matchMedia("(prefers-color-scheme: dark)") : undefined
   scheme?.addEventListener("change", changed)
   return () => {
     observer.disconnect()

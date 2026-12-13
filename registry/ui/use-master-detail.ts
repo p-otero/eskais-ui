@@ -52,7 +52,9 @@ function useNarrowerThan(element: HTMLElement | null, rem: number) {
     if (typeof ResizeObserver === "undefined") return
     const observer = new ResizeObserver(measure)
     observer.observe(element)
-    return () => observer.disconnect()
+    return () => {
+      observer.disconnect()
+    }
   }, [element, rem])
   return narrow
 }
@@ -60,7 +62,7 @@ function useNarrowerThan(element: HTMLElement | null, rem: number) {
 type FocusRequest = "detail" | "row"
 
 type DetailFocusOptions = {
-  selectedId: string | null
+  selected: string | null
   /** Whether the panes are stacked, so the list is hidden while an item is open. */
   stacked: boolean
   list: HTMLElement | null
@@ -99,8 +101,8 @@ type DetailFocus = {
  * it when it closes. A change that didn't ask (followed focus, an agent, the URL) only moves focus that would
  * otherwise be lost: on the body, in the pane being hidden, or in the detail that just closed.
  */
-function useDetailFocus({ selectedId, stacked, list, detail, getRowElement }: DetailFocusOptions): DetailFocus {
-  const previous = useRef(selectedId)
+function useDetailFocus({ selected, stacked, list, detail, getRowElement }: DetailFocusOptions): DetailFocus {
+  const previous = useRef(selected)
   const pending = useRef<FocusRequest | null>(null)
   const panes = useRef({ detail })
   const isStacked = useEffectEvent(() => stacked)
@@ -110,13 +112,13 @@ function useDetailFocus({ selectedId, stacked, list, detail, getRowElement }: De
   }, [detail])
   useLayoutEffect(() => {
     const before = previous.current
-    previous.current = selectedId
+    previous.current = selected
     const request = pending.current
     pending.current = null
-    if (before === selectedId) return
+    if (before === selected) return
     const active = document.activeElement
     const lost = active === null || active === document.body
-    if (selectedId !== null) {
+    if (selected !== null) {
       const hidden = isStacked() && active !== null && list?.contains(active) === true
       if (request === "detail" || lost || hidden) focusHeading(detail)
       return
@@ -124,13 +126,15 @@ function useDetailFocus({ selectedId, stacked, list, detail, getRowElement }: De
     if (before === null) return
     const inDetail = active !== null && detail?.contains(active) === true
     if (request === "row" || lost || inDetail) rowOf(before)?.focus()
-  }, [selectedId, list, detail])
+  }, [selected, list, detail])
   return useMemo<DetailFocus>(
     () => ({
       request: (target) => {
         pending.current = target
       },
-      heading: () => focusHeading(panes.current.detail),
+      heading: () => {
+        focusHeading(panes.current.detail)
+      },
     }),
     [],
   )
@@ -182,7 +186,10 @@ function useStoredFlag(key: string | undefined, initial: boolean) {
     () => undefined,
   )
   const value = key === undefined ? own : (stored ?? initial)
-  const set = (next: boolean) => (key === undefined ? setOwn(next) : writeFlag(key, next))
+  const set = (next: boolean) => {
+    if (key === undefined) setOwn(next)
+    else writeFlag(key, next)
+  }
   return [value, set] as const
 }
 

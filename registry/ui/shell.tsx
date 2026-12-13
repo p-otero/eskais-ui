@@ -1,8 +1,17 @@
 "use client"
 
-import { useCallback, useState, type ComponentProps, type CSSProperties, type ReactNode } from "react"
+import {
+  useCallback,
+  useState,
+  useSyncExternalStore,
+  type ComponentProps,
+  type CSSProperties,
+  type ReactNode,
+} from "react"
+import type { ValueStorage } from "@ui-sdk/core"
 import { SearchIcon } from "lucide-react"
 
+import { ShellMainColumn } from "@/components/ui/shell-main"
 import { ShellSidebarSections, useMobileNavItems } from "@/components/ui/shell-nav"
 import {
   placedIn,
@@ -12,6 +21,7 @@ import {
   type ShellRouteGroup,
   type ShellCurrent,
 } from "@/components/ui/shell-routes"
+import type { DialogLabels } from "@/components/ui/dialog-window"
 import { ShellSearch, type ShellSearchProps } from "@/components/ui/shell-search"
 import {
   CommandDialogOpenButton,
@@ -32,6 +42,7 @@ import {
 import { setSidebarDrawerOpen } from "@/components/ui/sidebar-trigger"
 import { SkipLink } from "@/components/ui/skip-link"
 import { Topbar } from "@/components/ui/topbar"
+import { mediaQueryStore, narrowQuery } from "@/components/ui/use-media-query"
 import { ShellSidebarContext, useShellRoutes, useShellSidebar } from "@/components/ui/use-shell"
 import { cn, cssVars } from "@/lib/utils"
 
@@ -97,24 +108,45 @@ type ShellProps<Route extends ShellRoute = ShellRoute> = Omit<ComponentProps<"di
    * data: `(href) => router.preload(href)`. It can run more than once per visit; keep it idempotent and stable.
    */
   onIntent?: (href: string, route: Route) => void
-  /** A logo or product name, after the sidebar trigger. */
+  /**
+   * A `SidebarBrand` (icon, title, a line under it, a switcher menu) or any logo. It heads the sidebar, and shrinks to
+   * its icon in the rail; the topbar shows it on narrow screens, and while a `hide` sidebar is collapsed. With
+   * `sidebarPlacement="below-topbar"` it sits in the topbar, after the sidebar trigger.
+   */
   brand?: ReactNode
+  /**
+   * `full-height` (default): the sidebar spans the shell's height at the inline start, with the brand on top, and the
+   * topbar sits over the main column only. `below-topbar`: the topbar spans the width with the brand, and the sidebar
+   * sticks under it (the layout before 0.2.24).
+   */
+  sidebarPlacement?: ShellSidebarPlacement
   /** The topbar's end: notifications, appearance, an `AccountMenu`. It stays in place in every sidebar layout. */
   actions?: ReactNode
   /** More `CommandGroup`s in the palette, after Go to. */
   commandGroups?: ReactNode
-  /** Runs the commands of `commandGroups` by value; the palette closes once a returned Promise settles. */
-  onCommand?: (value: string) => unknown
   /**
-   * Above the sidebar's routes, like a brand, a workspace switcher or a caption. Hidden while the sidebar is a rail;
-   * in the narrow drawer it sits under the drawer's title.
+   * Runs the commands of `commandGroups` by value, with the press behind it (`details.event`; none for an agent's
+   * `run`), so a refusal can throw for an agent. The palette closes once a returned Promise settles.
+   */
+  onCommand?: (value: string, details: { event?: Event | undefined }) => unknown
+  /**
+   * Above the sidebar's routes, under the brand, like a caption or a search. Hidden while the sidebar is a rail; in
+   * the narrow drawer it sits under the drawer's title.
    */
   sidebarHeader?: ReactNode
-  /** Below the sidebar's routes, like an account or a plan. */
+  /**
+   * Below the sidebar's routes, like an `AccountMenu placement="sidebar"` or a plan. In the rail only what carries
+   * `data-sidebar-rail` stays (the account menu's avatar does); the rest hides there.
+   */
   sidebarFooter?: ReactNode
   labels?: Partial<ShellLabels>
   /** Remembers whether the sidebar is collapsed in localStorage under this key. */
   storageKey?: string
+  /**
+   * Where the sidebar's collapsed state is kept: a `createCookieStorage` made with the request's `Cookie` header renders
+   * it on the server, so the page doesn't change width after hydration. Wins over `storageKey`.
+   */
+  sidebarStorage?: ValueStorage
   defaultCollapsed?: boolean
   /**
    * The sidebar's state, from your own `useSidebarState()`, to read or toggle it outside the Shell. Then `storageKey`
@@ -141,8 +173,16 @@ type ShellProps<Route extends ShellRoute = ShellRoute> = Omit<ComponentProps<"di
   /** The search text each open of the palette starts from, when `searchQuery` doesn't control it. */
   defaultSearchQuery?: string
   onSearchQueryChange?: ShellSearchProps["onQueryChange"]
+  /** For `commandGroups` a search fills as you type: whether it is loading or failed, and what says so. */
+  searchStatus?: ShellSearchProps["status"]
   /** At the bottom of the palette, like key hints (`<Kbd>↑</Kbd><Kbd>↓</Kbd>` and their words). Nothing by default. */
   searchFooter?: ReactNode
+  /** The palette's close button (X). On by default; `false` when Escape and a click outside are enough. */
+  searchCloseButton?: boolean
+  /** A maximize button on the palette, on wide screens. Off by default. */
+  searchMaximizable?: boolean
+  /** The palette's close and maximize buttons' names; they win over a `DialogLabelsProvider`'s. */
+  searchDialogLabels?: Partial<DialogLabels>
   /**
    * `fill` gives `<main>` the height left under the topbar and above the bottom bar (`--shell-column-height`), so a
    * page like a DocumentWorkspace fills it with `h-full`; its content scrolls inside. `flow` (default) lets the page
@@ -156,7 +196,12 @@ type ShellProps<Route extends ShellRoute = ShellRoute> = Omit<ComponentProps<"di
   children?: ReactNode
 }
 
-const narrowQuery = "(width <= 47.5rem)"
+type ShellSidebarPlacement = "full-height" | "below-topbar"
+
+const narrowScreen = mediaQueryStore(narrowQuery)
+
+// Spec: undefined on the server and while hydrating, where CSS decides, so the first paint has the brand in place.
+const unknownWidth = () => undefined
 
 const columns = cssVars({
   "--shell-column-height": "calc(var(--shell-height) - var(--topbar-height))",
@@ -177,6 +222,7 @@ function Shell<Route extends ShellRoute>({
   onNavigate,
   onIntent,
   brand,
+  sidebarPlacement = "full-height",
   actions,
   commandGroups,
   onCommand,
@@ -184,6 +230,7 @@ function Shell<Route extends ShellRoute>({
   sidebarFooter,
   labels: overrides,
   storageKey,
+  sidebarStorage,
   defaultCollapsed,
   sidebar: sidebarState,
   sidebarShortcut,
@@ -195,7 +242,11 @@ function Shell<Route extends ShellRoute>({
   searchQuery,
   defaultSearchQuery,
   onSearchQueryChange,
+  searchStatus,
   searchFooter,
+  searchCloseButton,
+  searchMaximizable,
+  searchDialogLabels,
   main = "flow",
   mainId = "main",
   as: Main = "main",
@@ -213,7 +264,7 @@ function Shell<Route extends ShellRoute>({
     collapse: labels.collapseSidebar,
     expand: labels.expandSidebar,
   }
-  const ownSidebar = useSidebarState({ storageKey, defaultCollapsed })
+  const ownSidebar = useSidebarState({ storageKey, storage: sidebarStorage, defaultCollapsed })
   const sidebar = sidebarState ?? ownSidebar
   const [search] = useState(() => createCommandDialogController())
   const { sections, paletteSections, mobile, currentId } = useShellRoutes(routes, groups, currentHref)
@@ -239,6 +290,97 @@ function Shell<Route extends ShellRoute>({
   const hasMobileNav = mobileNav.items.length > 0
   const mainLayout = routes.find((route) => route.id === currentId)?.main ?? main
 
+  const fullHeight = sidebarPlacement === "full-height"
+  const narrow = useSyncExternalStore(narrowScreen.subscribe, narrowScreen.matches, unknownWidth)
+  const brandInTopbar = !fullHeight || (collapseMode === "hide" && sidebar.collapsed) || narrow === true
+  const topbarBrand =
+    brand === undefined || brandInTopbar ? (
+      brand
+    ) : narrow === undefined ? (
+      <div data-slot="shell-topbar-brand" className="hidden min-w-0 narrow:flex">
+        {brand}
+      </div>
+    ) : null
+
+  const topbar = (
+    <Topbar
+      leading={
+        <>
+          <SidebarTrigger
+            {...sidebar.triggerProps}
+            narrowQuery={narrowQuery}
+            labels={sidebarLabels}
+            shortcut={sidebarShortcut}
+          />
+          {topbarBrand}
+        </>
+      }
+      center={
+        <CommandDialogTrigger
+          controller={search}
+          shortcut={searchShortcut === false ? undefined : searchShortcut}
+          className="w-full max-w-sm"
+        >
+          <span className="inline-flex min-w-0 items-center gap-inline">
+            <SearchIcon className="size-4 shrink-0" />
+            <span className="truncate">{labels.openSearch}</span>
+          </span>
+          <CommandDialogShortcut />
+        </CommandDialogTrigger>
+      }
+      centerCompact={
+        <CommandDialogOpenButton controller={search} variant="ghost" size="icon" aria-label={labels.openSearch}>
+          <SearchIcon />
+        </CommandDialogOpenButton>
+      }
+      trailing={actions}
+    />
+  )
+
+  const sidebarColumn = (
+    <div
+      data-slot="shell-sidebar"
+      className={cn(
+        "sticky flex shrink-0 narrow:contents",
+        fullHeight ? "top-0 h-(--shell-height)" : "top-(--topbar-height) h-(--shell-column-height)",
+      )}
+    >
+      <Sidebar
+        label={labels.sidebar}
+        {...sidebar.sidebarProps}
+        collapse={collapseMode}
+        density={sidebarDensity}
+        groupGap={sidebarGroupGap}
+        groupHeaderHeight={sidebarGroupHeaderHeight}
+        trigger={false}
+        narrowQuery={narrowQuery}
+        labels={sidebarLabels}
+        brand={fullHeight ? brand : undefined}
+        header={sidebarHeader}
+        footer={sidebarFooter}
+      >
+        <ShellSidebarSections
+          sections={sections}
+          currentId={currentId}
+          navigate={navigate}
+          intent={onIntent ? intent : undefined}
+        />
+      </Sidebar>
+    </div>
+  )
+
+  const mainColumn = (
+    <ShellMainColumn
+      id={mainId}
+      as={Main}
+      layout={mainLayout}
+      fills={main === "fill" || routes.some((route) => route.main === "fill")}
+      hasMobileNav={hasMobileNav}
+    >
+      {children}
+    </ShellMainColumn>
+  )
+
   return (
     <ShellSidebarContext value={sidebar}>
       <div
@@ -248,38 +390,6 @@ function Shell<Route extends ShellRoute>({
         {...props}
       >
         <SkipLink target={mainId}>{labels.skipToContent}</SkipLink>
-        <Topbar
-          leading={
-            <>
-              <SidebarTrigger
-                {...sidebar.triggerProps}
-                narrowQuery={narrowQuery}
-                labels={sidebarLabels}
-                shortcut={sidebarShortcut}
-              />
-              {brand}
-            </>
-          }
-          center={
-            <CommandDialogTrigger
-              controller={search}
-              shortcut={searchShortcut === false ? undefined : searchShortcut}
-              className="w-full max-w-sm"
-            >
-              <span className="inline-flex min-w-0 items-center gap-inline">
-                <SearchIcon className="size-4 shrink-0" />
-                <span className="truncate">{labels.openSearch}</span>
-              </span>
-              <CommandDialogShortcut />
-            </CommandDialogTrigger>
-          }
-          centerCompact={
-            <CommandDialogOpenButton controller={search} variant="ghost" size="icon" aria-label={labels.openSearch}>
-              <SearchIcon />
-            </CommandDialogOpenButton>
-          }
-          trailing={actions}
-        />
         <ShellSearch
           controller={search}
           sections={paletteSections}
@@ -291,58 +401,45 @@ function Shell<Route extends ShellRoute>({
           query={searchQuery}
           defaultQuery={defaultSearchQuery}
           onQueryChange={onSearchQueryChange}
+          status={searchStatus}
           footer={searchFooter}
+          closeButton={searchCloseButton}
+          maximizable={searchMaximizable}
+          dialogLabels={searchDialogLabels}
         />
-        <div data-slot="shell-body" className="flex min-w-0 flex-1 items-start" style={columns}>
+        {fullHeight ? (
           <div
-            data-slot="shell-sidebar"
-            className="sticky top-(--topbar-height) flex h-(--shell-column-height) shrink-0 narrow:contents"
+            data-slot="shell-body"
+            data-sidebar-placement={sidebarPlacement}
+            className="flex min-w-0 flex-1 items-start"
+            style={columns}
           >
-            <Sidebar
-              label={labels.sidebar}
-              {...sidebar.sidebarProps}
-              collapse={collapseMode}
-              density={sidebarDensity}
-              groupGap={sidebarGroupGap}
-              groupHeaderHeight={sidebarGroupHeaderHeight}
-              trigger={false}
-              narrowQuery={narrowQuery}
-              labels={sidebarLabels}
-              header={sidebarHeader}
-              footer={sidebarFooter}
-            >
-              <ShellSidebarSections
-                sections={sections}
-                currentId={currentId}
-                navigate={navigate}
-                intent={onIntent ? intent : undefined}
-              />
-            </Sidebar>
+            {sidebarColumn}
+            <div data-slot="shell-column" className="flex min-w-0 flex-1 flex-col self-stretch">
+              {topbar}
+              {mainColumn}
+            </div>
           </div>
-          <Main
-            id={mainId}
-            tabIndex={-1}
-            data-slot="shell-main"
-            data-main={mainLayout}
-            className={cn(
-              "flex min-w-0 flex-1 flex-col self-stretch focus:outline-none **:scroll-mt-(--shell-scroll-margin)",
-              hasMobileNav &&
-                // oxlint-disable-next-line shadcn/no-arbitrary-values -- the room a MobileActionBar leaves, from the first paint
-                "narrow:[--mobile-nav-inset:var(--mobile-nav-offset)] narrow:**:scroll-mb-(--mobile-nav-offset)",
-              // oxlint-disable-next-line eskais/scroll-area -- the page-level main column: its viewport would re-read every focusable element on the page at each roving tabindex change, so it scrolls like the window
-              mainLayout === "fill" && "h-(--shell-column-height) min-h-0 overflow-auto",
-              mainLayout === "fill" && hasMobileNav && "narrow:h-(--shell-column-height-above-bar)",
-            )}
-          >
-            {children}
-          </Main>
-        </div>
+        ) : (
+          <>
+            {topbar}
+            <div
+              data-slot="shell-body"
+              data-sidebar-placement={sidebarPlacement}
+              className="flex min-w-0 flex-1 items-start"
+              style={columns}
+            >
+              {sidebarColumn}
+              {mainColumn}
+            </div>
+          </>
+        )}
         {hasMobileNav && (
           <MobileNav
             label={labels.mobileNav}
             items={mobileNav.items}
             overflow={mobileNav.overflow}
-            moreLabel={labels.more}
+            labels={{ more: labels.more }}
             className="sticky"
           />
         )}
@@ -352,4 +449,13 @@ function Shell<Route extends ShellRoute>({
 }
 
 export { Shell, shellLabels, useShellSidebar }
-export type { ShellMain, ShellRoute, ShellPlacement, ShellRouteGroup, ShellCurrent, ShellLabels, ShellProps }
+export type {
+  ShellMain,
+  ShellRoute,
+  ShellPlacement,
+  ShellRouteGroup,
+  ShellCurrent,
+  ShellLabels,
+  ShellProps,
+  ShellSidebarPlacement,
+}

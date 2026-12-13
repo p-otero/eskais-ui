@@ -12,6 +12,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
+import { frameProps, type DialogButtonsProps } from "@/components/ui/dialog-window"
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
 import { listShortcuts, useShortcut, type ListedShortcut } from "@/components/ui/shortcuts"
 
@@ -42,7 +43,7 @@ type ShortcutsDialogProps = {
   className?: string
   /** A `ShortcutsDialogTrigger`, the way in without a keyboard. */
   children?: ReactNode
-}
+} & DialogButtonsProps
 
 const noExtra: readonly ListedShortcut[] = []
 
@@ -51,8 +52,12 @@ type Group = { key: string; label: string; items: ListedShortcut[] }
 function groupByScope(items: readonly ListedShortcut[], globalLabel: string) {
   const groups = new Map<string, Group>()
   for (const item of items) {
-    const key = item.scope ?? ""
-    const group = groups.get(key) ?? { key, label: item.scopeLabel ?? item.scope ?? globalLabel, items: [] }
+    const key = item.scope ?? (item.group === undefined ? "" : `group:${item.group}`)
+    const group = groups.get(key) ?? {
+      key,
+      label: item.scopeLabel ?? item.scope ?? item.group ?? globalLabel,
+      items: [],
+    }
     if (!group.items.some((existing) => existing.keys === item.keys)) group.items.push(item)
     groups.set(key, group)
   }
@@ -72,6 +77,9 @@ function ShortcutsDialog({
   extra = noExtra,
   className,
   children,
+  closeButton,
+  maximizable,
+  dialogLabels,
 }: ShortcutsDialogProps) {
   const labels = { ...shortcutsDialogLabels, ...labelOverrides }
   const [ownOpen, setOwnOpen] = useState(defaultOpen)
@@ -101,10 +109,20 @@ function ShortcutsDialog({
   const groups = groupByScope([...extra, ...(snapshot ?? [])], labels.global)
 
   return (
-    <Dialog open={open} onOpenChange={(next) => setOpen(next)}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next)
+      }}
+    >
       {children}
       <DialogBackdrop />
-      <DialogContent size="md" className={className} render={<div data-slot="shortcuts-dialog" />}>
+      <DialogContent
+        size="md"
+        className={className}
+        render={<div data-slot="shortcuts-dialog" />}
+        {...frameProps({ closeButton, maximizable, dialogLabels })}
+      >
         <DialogHeader>
           <DialogTitle>{labels.title}</DialogTitle>
           {labels.description !== undefined && <DialogDescription>{labels.description}</DialogDescription>}

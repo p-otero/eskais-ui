@@ -122,7 +122,9 @@ function DateTimePicker({
         min={lower.date ?? undefined}
         max={upper.date ?? undefined}
         value={parts.date}
-        onValueChange={(date) => update({ ...parts, date: typeof date === "string" ? date : null })}
+        onValueChange={(date) => {
+          update({ ...parts, date: typeof date === "string" ? date : null })
+        }}
         required={required}
         disabled={disabled}
         className="w-auto min-w-0 flex-1 basis-40"
@@ -135,7 +137,9 @@ function DateTimePicker({
           min={parts.date !== null && parts.date === lower.date ? (lower.time ?? undefined) : undefined}
           max={parts.date !== null && parts.date === upper.date ? (upper.time ?? undefined) : undefined}
           value={parts.time}
-          onValueChange={(time) => update({ ...parts, time: time ? time.slice(0, 5) : null })}
+          onValueChange={(time) => {
+            update({ ...parts, time: time ? time.slice(0, 5) : null })
+          }}
           required={required}
           disabled={disabled}
         />

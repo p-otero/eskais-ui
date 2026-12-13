@@ -2,7 +2,7 @@
 
 import type { StandardSchemaV1 } from "@standard-schema/spec"
 import { createParts } from "@ui-sdk/react/primitive"
-import { useMemo, useRef, useState, type FormEvent, type ReactNode } from "react"
+import { useMemo, useRef, useState, type SyntheticEvent, type ReactNode } from "react"
 import type { PasswordInputController } from "@ui-sdk/react/password-input"
 import { useForm, type DefaultValues, type FieldValues, type Path, type UseFormReturn } from "react-hook-form"
 
@@ -30,6 +30,21 @@ type FormSubmitHelpers<Values extends FieldValues> = {
   /** Shows an error on a field, or on the form with `"root"`: text, or `{ code, params }` for `messages`. */
   setError: (name: Path<Values> | "root", error: FormErrorInput) => void
   form: UseFormReturn<Values>
+  /** The names of the sensitive fields: their values in this submit were read from their controls, for it only. */
+  sensitiveFields: readonly string[]
+  /**
+   * Keeps the sensitive controls filled once this submit succeeds, for a step that submits again, like a review.
+   * Returns what empties them.
+   */
+  keepSecrets: () => () => void
+}
+
+type FormLabels = {
+  /**
+   * Words screen readers hear after a required field's label, like "required", in the page's language. Unset, the
+   * marker is only visual and the control's own `required` state is announced; set, the words join the field's name.
+   */
+  required?: string
 }
 
 type FormProps<Schema extends StandardSchemaV1> = {
@@ -46,11 +61,7 @@ type FormProps<Schema extends StandardSchemaV1> = {
   ) => unknown
   /** A dictionary (`formMessagesEs`) or a function of the issue, for any i18n library; English by default. */
   messages?: FormMessages
-  /**
-   * Words screen readers hear after a required field's label, like "required", in the page's language. Unset, the
-   * marker is only visual and the control's own `required` state is announced; set, the words join the field's name.
-   */
-  requiredLabel?: string
+  labels?: FormLabels
   /** Where each FormField's label sits by default: `top`, or `in`/`on` for its text controls (see Field). */
   labelPlacement?: FieldLabelPlacement
   /** Fields are disabled while `onSubmit` runs; `false` keeps them editable. */
@@ -79,11 +90,11 @@ function focusTarget(form: HTMLFormElement, root: HTMLElement | null) {
   return root
 }
 
-function setFormError(form: UseFormReturn<FieldValues>, name: string, error: FormErrorInput) {
+function setFormError(form: UseFormReturn, name: string, error: FormErrorInput) {
   form.setError(name === "root" ? "root.server" : name, toFieldError(error))
 }
 
-function applyFormError(form: UseFormReturn<FieldValues>, fields: Map<string, unknown>, error: unknown) {
+function applyFormError(form: UseFormReturn, fields: Map<string, unknown>, error: unknown) {
   const parsed = toFormErrors(error)
   if (!parsed) {
     setFormError(form, "root", error instanceof Error ? error.message : String(error))
@@ -112,7 +123,7 @@ function Form<Schema extends StandardSchemaV1>({
   defaultValues,
   onSubmit,
   messages,
-  requiredLabel,
+  labels,
   labelPlacement,
   disableWhilePending = true,
   label,
@@ -123,6 +134,7 @@ function Form<Schema extends StandardSchemaV1>({
   className,
   children,
 }: FormProps<Schema>) {
+  const requiredLabel = labels?.required
   type Values = StandardSchemaV1.InferInput<Schema> & FieldValues
   const resolver = useMemo(() => issueResolver(schema), [schema])
   const [initialValues] = useState(defaultValues)
@@ -130,6 +142,7 @@ function Form<Schema extends StandardSchemaV1>({
   const form = useForm<Values>({ resolver, defaultValues, shouldFocusError: false })
   const [pending, setPending] = useState(false)
   const [confirm, setConfirm] = useState(false)
+  const [blockedReason, setBlockedReason] = useState<string>()
   const [focusRequest, setFocusRequest] = useState(0)
   const element = useRef<HTMLFormElement>(null)
   const rootElement = useRef<HTMLElement | null>(null)
@@ -148,11 +161,13 @@ function Form<Schema extends StandardSchemaV1>({
     if (element.current) focusTarget(element.current, rootElement.current)?.focus()
   })
 
-  // Workaround: react-hook-form's instance is invariant in its values, and the context takes UseFormReturn<FieldValues>.
-  const untyped = assumeType<UseFormReturn<FieldValues>>(form)
-  const setError: FormSubmitHelpers<Values>["setError"] = (name, error) => setFormError(untyped, name, error)
+  // Workaround: react-hook-form's instance is invariant in its values, and the context takes UseFormReturn.
+  const untyped = assumeType<UseFormReturn>(form)
+  const setError: FormSubmitHelpers<Values>["setError"] = (name, error) => {
+    setFormError(untyped, name, error)
+  }
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault()
     event.stopPropagation()
     if (running.current || blocked.current) return
@@ -168,6 +183,13 @@ function Form<Schema extends StandardSchemaV1>({
     running.current = true
     restoreFocus.current = document.activeElement
     let failed = false
+    let kept = false
+    const keepSecrets = () => {
+      kept = true
+      return () => {
+        clearSecrets(secrets)
+      }
+    }
     const fail = (error: unknown) => {
       failed = true
       intercept?.onError?.(error)
@@ -181,12 +203,14 @@ function Form<Schema extends StandardSchemaV1>({
         await settle(
           async () => {
             try {
-              await onSubmit(values as StandardSchemaV1.InferOutput<Schema>, { setError, form })
+              await onSubmit(values, { setError, form, sensitiveFields: [...secrets.keys()], keepSecrets })
             } catch (error) {
               fail(error)
             }
           },
-          () => setPending(false),
+          () => {
+            setPending(false)
+          },
         )
       },
       (errors) => {
@@ -199,7 +223,7 @@ function Form<Schema extends StandardSchemaV1>({
       () => {
         running.current = false
         forgetSecrets(untyped, secrets)
-        if (!failed) clearSecrets(secrets)
+        if (!failed && !kept) clearSecrets(secrets)
         if (failed) {
           restoreFocus.current = null
           setFocusRequest((count) => count + 1)
@@ -216,7 +240,7 @@ function Form<Schema extends StandardSchemaV1>({
       labelPlacement,
       requiredLabel,
       requires,
-      pending,
+      isPending: pending,
       disabled,
       fields,
       secrets,
@@ -227,11 +251,16 @@ function Form<Schema extends StandardSchemaV1>({
       setBlocked: (next) => {
         blocked.current = next
       },
+      setBlockedReason,
       setInterceptor: (next) => {
         interceptor.current = next
       },
-      applyError: (error) => applyFormError(untyped, fields, error),
-      requestFocus: () => setFocusRequest((count) => count + 1),
+      applyError: (error) => {
+        applyFormError(untyped, fields, error)
+      },
+      requestFocus: () => {
+        setFocusRequest((count) => count + 1)
+      },
     }),
     [untyped, messages, labelPlacement, requiredLabel, requires, pending, disabled, fields, secrets],
   )
@@ -244,6 +273,7 @@ function Form<Schema extends StandardSchemaV1>({
         noValidate
         named={Boolean(label || labelledBy)}
         confirm={confirm}
+        blocked={blockedReason}
         onResetRequest={() => {
           form.reset()
           clearSecrets(secrets)
@@ -252,8 +282,10 @@ function Form<Schema extends StandardSchemaV1>({
         aria-labelledby={labelledBy}
         aria-busy={pending || undefined}
         data-pending={pending ? "" : undefined}
-        onSubmit={handleSubmit}
-        onReset={(event: FormEvent<HTMLFormElement>) => {
+        onSubmit={(event) => {
+          void handleSubmit(event)
+        }}
+        onReset={(event: SyntheticEvent<HTMLFormElement>) => {
           event.preventDefault()
           form.reset()
           clearSecrets(secrets)
@@ -267,4 +299,4 @@ function Form<Schema extends StandardSchemaV1>({
 }
 
 export { Form, focusTarget }
-export type { FormProps, FormSubmitHelpers }
+export type { FormLabels, FormProps, FormSubmitHelpers }

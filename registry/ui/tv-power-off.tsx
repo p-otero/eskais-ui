@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 
 import type { RetroTvPhosphor } from "@/components/ui/retro-tv"
+import { prefersReducedMotion } from "@/components/ui/use-media-query"
 import { cn, cssVars } from "@/lib/utils"
 
 const collapseMs = 520
@@ -56,9 +57,6 @@ type TvPowerOffControls = {
   overlay: ReactNode
 }
 
-const prefersReducedMotion = () =>
-  typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
-
 /** The page-wide power-off: render `overlay`, then `await powerOff()` before navigating. */
 function useTvPowerOff({ phosphor }: TvPowerOffOptions = {}): TvPowerOffControls {
   const [playing, setPlaying] = useState(false)
@@ -70,7 +68,9 @@ function useTvPowerOff({ phosphor }: TvPowerOffOptions = {}): TvPowerOffControls
   return {
     playing,
     powerOff,
-    reset: () => setPlaying(false),
+    reset: () => {
+      setPlaying(false)
+    },
     overlay: <TvPowerOff playing={playing} phosphor={phosphor} />,
   }
 }

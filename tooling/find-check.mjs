@@ -1,9 +1,9 @@
-import { withShowcase } from "./showcase-browser.mjs"
+import { withShowcaseDemo } from "./showcase-browser.mjs"
 
 const targets = [5000, 5101, 200, 10_000]
 const failures = []
 
-await withShowcase(async (page) => {
+await withShowcaseDemo(async (page) => {
   const origin = new URL(page.url()).origin
   for (const target of targets) {
     await page.goto(`${origin}/?demo=perf&scenario=list-10k`)
@@ -30,7 +30,7 @@ await withShowcase(async (page) => {
   }
 })
 
-await withShowcase(async (page) => {
+await withShowcaseDemo(async (page) => {
   const origin = new URL(page.url()).origin
   await page.goto(`${origin}/?demo=perf&scenario=markdown-view`)
   await page.waitForFunction(() => globalThis.perfFixture?.mounted !== undefined)

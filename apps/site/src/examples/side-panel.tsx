@@ -2,6 +2,7 @@ import { useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { List, ListItem } from "@/components/ui/list-item"
+import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
 import { SidePanel } from "@/components/ui/side-panel"
 
 const tickets = [
@@ -16,20 +17,23 @@ export default function SidePanelDemo() {
   const open = tickets.find((ticket) => ticket.id === openId)
   return (
     <div className="relative flex h-80 w-full overflow-hidden rounded-surface border">
-      <div className="min-h-0 flex-1 overflow-y-auto p-inline">
-        <List aria-label="Tickets">
-          {tickets.map((ticket) => (
-            <ListItem
-              key={ticket.id}
-              id={ticket.id}
-              title={ticket.title}
-              subtitle={solved.includes(ticket.id) ? `${ticket.id} · Solved` : ticket.id}
-              selected={ticket.id === openId}
-              onSelect={() => setOpenId(ticket.id)}
-            />
-          ))}
-        </List>
-      </div>
+      <ScrollArea className="min-h-0 flex-1">
+        <ScrollAreaViewport className="p-inline">
+          <List aria-label="Tickets">
+            {tickets.map((ticket) => (
+              <ListItem
+                key={ticket.id}
+                id={ticket.id}
+                title={ticket.title}
+                subtitle={solved.includes(ticket.id) ? `${ticket.id} · Solved` : ticket.id}
+                selected={ticket.id === openId}
+                onSelect={() => setOpenId(ticket.id)}
+              />
+            ))}
+          </List>
+        </ScrollAreaViewport>
+        <ScrollAreaScrollbar data-agent-hidden="" />
+      </ScrollArea>
       <SidePanel
         open={open !== undefined}
         onOpenChange={(next) => !next && setOpenId(null)}

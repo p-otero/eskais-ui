@@ -1,4 +1,4 @@
-const TAG = /^(Workaround|Spec|Perf|Security):\s*\S/
+const TAG = /^(Workaround|Spec|Perf|Security|License):\s*\S/
 const SUPPRESSION = /^(oxlint|eslint)-disable(-next-line|-line)?\b/
 const SUPPRESSION_REASON = /\s--\s*\S/
 const TS_EXPECT_ERROR = /^@ts-expect-error\b/
@@ -147,7 +147,7 @@ export default {
     type: "suggestion",
     docs: {
       description:
-        "Code describes itself. A comment says only what code can't, tagged Workaround:, Spec:, Perf: or Security:.",
+        "Code describes itself. A comment says only what code can't, tagged Workaround:, Spec:, Perf: or Security:, or License: for a third-party notice.",
     },
   },
   create(context) {
@@ -219,7 +219,7 @@ export default {
             if (documented.has(nextCodeOffset(text, comments, index))) return "allowed"
             return "JSDoc belongs on an exported declaration, a type member, or a member of the object a primitive's `api` or an exported factory returns, and only for a contract its name and type can't state. Rename or extract instead."
           }
-          return "Make the code say it (rename, extract a named function, constant or boolean) and delete the comment. Keep one only for what code can't express, starting with Workaround:, Spec:, Perf: or Security:."
+          return "Make the code say it (rename, extract a named function, constant or boolean) and delete the comment. Keep one only for what code can't express, starting with Workaround:, Spec:, Perf: or Security: (License: for a third-party notice)."
         }
 
         function report(comment, message) {

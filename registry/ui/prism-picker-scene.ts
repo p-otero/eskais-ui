@@ -336,7 +336,10 @@ function paintScene({ sharp, field, glow }: SceneTargets, layout: Layout, readin
   const end = along(exit, direction, toEdge(layout, exit, direction))
   const dot = along(end, direction, -16)
   sharp.beginPath()
-  path.forEach((point, index) => (index === 0 ? sharp.moveTo(point.x, point.y) : sharp.lineTo(point.x, point.y)))
+  path.forEach((point, index) => {
+    if (index === 0) sharp.moveTo(point.x, point.y)
+    else sharp.lineTo(point.x, point.y)
+  })
   sharp.lineWidth = 1.2
   sharp.strokeStyle = rgba(towardWhite(colour, 0.3), 0.6)
   sharp.stroke()

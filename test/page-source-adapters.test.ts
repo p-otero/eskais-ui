@@ -1,12 +1,23 @@
 import { describe, expect, test, vi } from "vitest"
 
 import { arraySource } from "@/lib/array-source"
-import { HttpError, readJson, type PageRequest, type RestCall } from "@/lib/page-source"
+import { defineFilters, type FilterValues } from "@/lib/filter-schema"
+import { createUrlCodec } from "@/lib/filter-url"
+import {
+  HttpError,
+  PageStyle,
+  readJson,
+  SortStyle,
+  type PageRequest,
+  type PageResult,
+  type RestCall,
+} from "@/lib/page-source"
 import { cursorSource } from "@/lib/page-source-cursor"
 import { linkHeaderSource, parseLinkHeader } from "@/lib/page-source-link"
 import { relaySource } from "@/lib/page-source-relay"
-import { offsetSource, pagedSource } from "@/lib/page-source-rest"
+import { offsetSource, pagedSource, type PagedSourceOptions } from "@/lib/page-source-rest"
 import { springPageSource, springSliceSource } from "@/lib/page-source-spring"
+import { UrlPageStyle, UrlSortSyntax } from "@/lib/url-grammar"
 
 type Task = { id: number; title: string }
 type Filter = { status?: string }
@@ -77,6 +88,145 @@ test("offsetSource turns the page into an offset", async () => {
   const result = await source.fetchPage(pageRequest(3), { signal })
   expect(request.mock.calls[0]?.[0].query).toBe("offset=6&limit=3")
   expect(result).toMatchObject({ total: 7, hasMore: false, hasPrevious: true })
+})
+
+/** A backend that serves `rows` by `offset` and `limit`, at most `cap` at a time, with or without a total. */
+function offsetBackend(rows: readonly Task[], { cap = Infinity, total = true, hasMore = false } = {}) {
+  return vi.fn(async (call: RestCall<Filter>): Promise<PageResult<Task>> => {
+    const offset = Number(call.params.get("offset"))
+    const limit = Math.min(Number(call.params.get("limit")), cap)
+    const items = rows.slice(offset, offset + limit)
+    return {
+      items,
+      ...(total ? { total: rows.length } : {}),
+      ...(hasMore ? { hasMore: offset + items.length < rows.length } : {}),
+    }
+  })
+}
+
+const sort = [
+  { field: "title", direction: "desc" as const },
+  { field: "id", direction: "asc" as const },
+]
+
+async function queryOf(options: Omit<PagedSourceOptions<Task, Filter, PageResult<Task>>, "key" | "getId" | "request">) {
+  const request = vi.fn(async (_call: RestCall<Filter>) => ({ items: tasks.slice(0, 3), total: 7 }))
+  await pagedSource<Task, Filter>({ key: ["t"], getId: String, request, ...options }).fetchPage(
+    pageRequest(2, 3, { sort }),
+    { signal },
+  )
+  return decodeURIComponent(request.mock.calls[0]?.[0].query ?? "")
+}
+
+describe("offset paging and the pair sort", () => {
+  test("each page and sort style writes its params", async () => {
+    expect(await queryOf({})).toBe("sort=title,desc&sort=id,asc&page=2&size=3")
+    expect(await queryOf({ pageStyle: PageStyle.offset })).toBe("sort=title,desc&sort=id,asc&offset=3&limit=3")
+    expect(await queryOf({ pageStyle: PageStyle.offset, pageParam: "skip", sizeParam: "take" })).toBe(
+      "sort=title,desc&sort=id,asc&skip=3&take=3",
+    )
+    expect(await queryOf({ sortStyle: SortStyle.pair })).toBe("sortField=title&sortOrder=desc&page=2&size=3")
+    expect(
+      await queryOf({
+        sortStyle: SortStyle.pair,
+        sortParam: "orderBy",
+        orderParam: "dir",
+        sortDirections: { asc: "ASC", desc: "DESC" },
+        sortRepeat: true,
+        pageStyle: PageStyle.offset,
+      }),
+    ).toBe("orderBy=title&dir=DESC&orderBy=id&dir=ASC&offset=3&limit=3")
+    expect(await queryOf({ sortStyle: SortStyle.sign, sortRepeat: true })).toBe("sort=-title&sort=id&page=2&size=3")
+  })
+
+  test("offsetSource takes its own param names and the pair sort", async () => {
+    const request = vi.fn(async (_call: RestCall<Filter>) => ({ items: tasks.slice(0, 3), total: 7 }))
+    const source = offsetSource<Task, Filter>({
+      key: ["t"],
+      getId: String,
+      request,
+      offsetParam: "start",
+      limitParam: "count",
+      sortStyle: SortStyle.pair,
+    })
+    await source.fetchPage(pageRequest(3, 3, { sort }), { signal })
+    expect(request.mock.calls[0]?.[0].query).toBe("sortField=title&sortOrder=desc&start=6&count=3")
+  })
+
+  test("a short last page ends the rows, with a total or without", async () => {
+    const counted = offsetBackend(tasks)
+    const source = offsetSource<Task, Filter>({ key: ["t"], getId: String, request: counted })
+    expect(await source.fetchPage(pageRequest(3), { signal })).toEqual({
+      items: tasks.slice(6),
+      total: 7,
+      hasMore: false,
+      hasPrevious: true,
+    })
+    expect(counted).toHaveBeenCalledTimes(1)
+
+    const uncounted = offsetBackend(tasks, { total: false })
+    const bare = offsetSource<Task, Filter>({ key: ["t"], getId: String, total: "none", request: uncounted })
+    expect(await bare.fetchPage(pageRequest(2), { signal })).toMatchObject({ items: tasks.slice(3, 6), hasMore: true })
+    expect(await bare.fetchPage(pageRequest(3), { signal })).toEqual({
+      items: tasks.slice(6),
+      hasMore: false,
+      hasPrevious: true,
+    })
+    expect(uncounted).toHaveBeenCalledTimes(2)
+  })
+
+  test("a limit above the backend's cap asks for the rest of the page from where the answer stopped", async () => {
+    const rows = Array.from({ length: 12 }, (_, index) => ({ id: index + 1, title: `Task ${String(index + 1)}` }))
+    const request = offsetBackend(rows, { cap: 2 })
+    const source = offsetSource<Task, Filter>({ key: ["t"], getId: String, request })
+
+    const first = await source.fetchPage(pageRequest(1, 5), { signal })
+    expect(request.mock.calls.map(([call]) => call.query)).toEqual([
+      "offset=0&limit=5",
+      "offset=2&limit=3",
+      "offset=4&limit=1",
+    ])
+    expect(first).toEqual({ items: rows.slice(0, 5), total: 12, hasMore: true, hasPrevious: false })
+
+    request.mockClear()
+    const last = await source.fetchPage(pageRequest(3, 5), { signal })
+    expect(request.mock.calls.map(([call]) => call.query)).toEqual(["offset=10&limit=5"])
+    expect(last).toEqual({ items: rows.slice(10), total: 12, hasMore: false, hasPrevious: true })
+
+    const flagged = offsetBackend(rows, { cap: 4, total: false, hasMore: true })
+    const byFlag = offsetSource<Task, Filter>({ key: ["t"], getId: String, total: "none", request: flagged })
+    expect(await byFlag.fetchPage(pageRequest(2, 5), { signal })).toEqual({
+      items: rows.slice(5, 10),
+      hasMore: true,
+      hasPrevious: true,
+    })
+    expect(flagged.mock.calls.map(([call]) => call.query)).toEqual(["offset=5&limit=5", "offset=9&limit=1"])
+  })
+
+  test("the table's URL state and the source's request read alike", async () => {
+    const filters = defineFilters({
+      status: { kind: "options", label: "Status", options: [{ value: "open", label: "Open" }] },
+    })
+    const codec = createUrlCodec(filters, {
+      grammar: { page: { style: UrlPageStyle.offset }, sort: { syntax: UrlSortSyntax.pair } },
+    })
+    const state = { filter: { status: "open" } as FilterValues<typeof filters>, sort, page: 3, size: 20 }
+    const request = vi.fn(async (_call: RestCall<FilterValues<typeof filters>>) => ({ items: [], total: 100 }))
+    const source = offsetSource<Task, FilterValues<typeof filters>>({
+      key: ["t"],
+      getId: String,
+      request,
+      params: (filter) => ({ status: filter.status }),
+      sortStyle: SortStyle.pair,
+    })
+    await source.fetchPage(
+      { filter: state.filter, sort: state.sort, size: state.size, position: { page: state.page } },
+      { signal },
+    )
+    const sent = request.mock.calls[0]![0].params
+    expect(sent.toString()).toBe(codec.encode(state).toString())
+    expect(codec.decode(sent)).toEqual({ ...state, sort: sort.slice(0, 1) })
+  })
 })
 
 describe("Spring", () => {

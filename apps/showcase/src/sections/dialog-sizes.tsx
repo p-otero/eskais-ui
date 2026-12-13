@@ -49,7 +49,7 @@ function SizedDialog({ size, width }: { size: DialogSize; width: string }) {
           ))}
         </DialogBody>
         <DialogFooter>
-          <DialogClose>Close</DialogClose>
+          <DialogClose>Done</DialogClose>
         </DialogFooter>
       </DialogContent>
     </Dialog>

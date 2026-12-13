@@ -40,6 +40,9 @@ async function measure(page, selector) {
   const text = await page.evaluate(async (target) => {
     const element = document.querySelector(target)
     if (!element || !element.textContent?.trim()) return null
+    // Workaround: xterm.js redraws its rows, replacing these spans, when the terminal scrolls into view, so the hidden
+    // text comes back before the screenshot. Its minimumContrastRatio (4.5 in Terminal) adjusts every colour instead.
+    if (element.closest(".xterm-rows")) return null
     element.scrollIntoView({ block: "center" })
     // Spec: `content-visibility: auto` content lays out only once it nears the viewport, a frame after the scroll, and can
     // move everything below it, so boxes read before then point the screenshot at the wrong pixels.
@@ -170,6 +173,10 @@ const tokenPairs = [
   ["skeleton", "background", 1.15],
   ["skeleton", "card", 1.15],
   ...["muted", "background", "card"].map((surface) => ["nav-current", surface, 1.08]),
+  ...["muted", "background", "card", "popover"].flatMap((surface) => [
+    ["item-highlight", surface, 1.12],
+    ["item-highlight-border", surface, 1.25],
+  ]),
   ...["keyword", "string", "number", "comment", "function", "type", "property", "tag", "punctuation"].flatMap(
     (tone) => [
       [`syntax-${tone}`, "muted", 4.5],
@@ -197,7 +204,11 @@ const tokenPairs = [
   ]),
 ]
 
-const layeredPairs = ["muted", "background", "card"].map((surface) => ["foreground", "nav-current", surface, 4.5])
+const layeredPairs = [
+  ...["muted", "background", "card"].map((surface) => ["foreground", "nav-current", surface, 4.5]),
+  ...["muted", "background", "card", "popover"].map((surface) => ["foreground", "item-highlight", surface, 4.5]),
+  ["muted-foreground", "item-highlight", "popover", 4.5],
+]
 
 function over([r, g, b, alpha], back) {
   return [r, g, b].map((value, index) => (value * alpha + back[index] * (255 - alpha)) / 255)

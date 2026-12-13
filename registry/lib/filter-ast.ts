@@ -1,4 +1,4 @@
-import { isRecord } from "@/lib/narrow"
+import { isRecord, stringOf } from "@/lib/narrow"
 
 type FilterOp =
   | "eq"
@@ -66,10 +66,6 @@ function assertFieldName(field: unknown, allowed?: ReadonlySet<string>): string 
   return field
 }
 
-function isLeaf(node: FilterNode): node is FilterLeaf {
-  return "field" in node
-}
-
 const negated: Partial<Record<FilterOp, FilterOp>> = {
   eq: "neq",
   neq: "eq",
@@ -132,16 +128,14 @@ function scalarText(value: FilterScalar, dates: DateFormat | undefined, isDate: 
 }
 
 function valuesOf(leaf: FilterLeaf): readonly FilterScalar[] {
-  return Array.isArray(leaf.value) ? (leaf.value as readonly FilterScalar[]) : [leaf.value as FilterScalar]
+  return Array.isArray(leaf.value) ? (leaf.value as readonly FilterScalar[]) : [leaf.value]
 }
 
+const ownValue = (record: unknown, key: string) =>
+  isRecord(record) && Object.hasOwn(record, key) ? record[key] : undefined
+
 function readPath(item: unknown, path: string): unknown {
-  let current = item
-  for (const key of path.split(".")) {
-    if (!isRecord(current)) return undefined
-    current = current[key]
-  }
-  return current
+  return path.split(".").reduce(ownValue, item)
 }
 
 const dateOnly = /^\d{4}-\d{2}-\d{2}$/
@@ -164,7 +158,7 @@ function compare(left: unknown, right: unknown) {
 }
 
 function text(value: unknown) {
-  return String(value ?? "").toLocaleLowerCase()
+  return stringOf(value ?? "").toLocaleLowerCase()
 }
 
 function matchesLeaf(leaf: FilterLeaf, item: unknown): boolean {
@@ -185,8 +179,8 @@ function matchesLeaf(leaf: FilterLeaf, item: unknown): boolean {
     case "endsWith":
       return text(actual).endsWith(text(leaf.value))
     default: {
-      const [left, right] = comparable(actual, leaf.value as FilterScalar, isDate)
-      if (leaf.op === "eq") return left === right || (left !== undefined && String(left) === String(right))
+      const [left, right] = comparable(actual, leaf.value, isDate)
+      if (leaf.op === "eq") return left === right || (left !== undefined && stringOf(left) === String(right))
       if (leaf.op === "neq") return !(left === right || String(left) === String(right))
       const order = compare(left, right)
       if (Number.isNaN(order)) return false
@@ -225,7 +219,7 @@ function hasGroups(node: FilterNode | null | undefined): boolean {
 }
 
 function assertLeaf(leaf: FilterLeaf) {
-  if (!filterOps.includes(leaf.op)) throw new FilterSerializeError(`Unknown operator "${String(leaf.op)}".`)
+  if (!filterOps.includes(leaf.op)) throw new FilterSerializeError(`Unknown operator "${leaf.op}".`)
   const list = Array.isArray(leaf.value)
   if ((leaf.op === "in" || leaf.op === "nin") !== list)
     throw new FilterSerializeError(`"${leaf.op}" on "${leaf.field}" ${list ? "can't take" : "needs"} a list.`)
@@ -242,7 +236,6 @@ export {
   filterOps,
   formatDate,
   hasGroups,
-  isLeaf,
   isTemporalLike,
   matchesFilter,
   negate,

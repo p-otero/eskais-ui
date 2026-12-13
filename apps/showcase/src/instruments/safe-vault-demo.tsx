@@ -1,4 +1,4 @@
-import { CopyIcon, RotateCwIcon } from "lucide-react"
+import { CopyIcon, KeyRoundIcon, LockIcon, RotateCwIcon } from "lucide-react"
 import { useState } from "react"
 
 import { Button } from "@/components/ui/button"
@@ -15,21 +15,49 @@ const demoKey = "esk_demo_51Hx9tQ2·7cWmP4·vR8eLk3N"
 
 function SafeVaultDemo() {
   const [status, setStatus] = useState<SafeVaultStatus>("locked")
+  const open = status === "unlocked"
+  const [code, setCode] = useState("")
+  const [missed, setMissed] = useState(false)
   const [copied, setCopied] = useState(false)
+
+  const check = (entered: string) => {
+    setMissed(entered !== combination)
+    setStatus(entered === combination ? "unlocked" : "denied")
+  }
+
+  const unlock = () => {
+    setCode(combination)
+    check(combination)
+  }
+
   return (
     <main className="flex min-h-dvh justify-center bg-background p-inset-surface text-foreground">
       <div className="flex w-full max-w-4xl flex-col gap-group">
         <header className="flex flex-wrap items-end justify-between gap-items">
           <h1 className="text-display-sm tracking-tight">Safe vault</h1>
-          <p className="text-body-sm text-muted-foreground">
-            The combination is <span className="font-mono">27-46-13-33</span>
-          </p>
+          <div className="flex flex-wrap items-center gap-items">
+            <p className="text-body-sm text-muted-foreground">
+              {missed ? "That isn't it. " : null}
+              Try <span className="font-mono text-foreground">27 · 46 · 13 · 33</span>
+            </p>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={status === "denied"}
+              onClick={open ? () => setStatus("locked") : unlock}
+            >
+              {open ? <LockIcon /> : <KeyRoundIcon />}
+              {open ? "Close it" : "Open it"}
+            </Button>
+          </div>
         </header>
         <SafeVault
           label="Vault"
           status={status}
           onStatusChange={setStatus}
-          onComplete={(code) => setStatus(code === combination ? "unlocked" : "denied")}
+          value={code}
+          onValueChange={setCode}
+          onComplete={check}
         >
           <div className="flex flex-col gap-items">
             <span className="text-meta tracking-meta text-muted-foreground uppercase">Vault unlocked</span>

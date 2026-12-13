@@ -1,7 +1,9 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs"
 import { basename, dirname, join, relative, resolve } from "node:path"
 
+import { appSdkLines, appSdkState, appSdkWarnings, providerNames } from "./app-sdk-state"
 import { displayPath, EnvironmentError, type MockupProject, type ProjectAlias } from "./project"
+import { kebab } from "./words"
 
 export type ExportKind = "value" | "type"
 
@@ -181,14 +183,6 @@ function readSourceFiles(dir: string): string[] {
   return files.toSorted()
 }
 
-function providerNames(project: MockupProject): string[] {
-  if (project.entry === null) return []
-  const source = readFileSync(project.entry, "utf8")
-  const names = new Set<string>()
-  for (const match of source.matchAll(/\b([A-Z]\w*Provider)\b/g)) names.add(match[1] ?? "")
-  return [...names].filter((name) => name !== "").toSorted()
-}
-
 function collectThemes(project: MockupProject): string[] {
   const seen = new Set<string>()
   const names = new Set<string>()
@@ -214,6 +208,7 @@ export function wrapperFile(project: MockupProject): string | null {
 
 export function indexText(project: MockupProject, cwd: string): string {
   const wrapper = wrapperFile(project)
+  const appSdk = appSdkState(project, cwd)
   const lines = [
     `project ${displayPath(project.root, cwd)}`,
     `css ${displayPath(project.css, cwd)}`,
@@ -222,6 +217,8 @@ export function indexText(project: MockupProject, cwd: string): string {
     `providers ${providerNames(project).join(", ") || "none"}`,
     `themes ${collectThemes(project).join(", ")}`,
     `wrapper ${wrapper === null ? "none" : displayPath(wrapper, cwd)}`,
+    ...appSdkLines(appSdk),
+    ...appSdkWarnings(appSdk).map((warning) => `warning ${warning}`),
     "",
   ]
   const files = aliasedFiles(project)
@@ -236,13 +233,6 @@ export function indexText(project: MockupProject, cwd: string): string {
     }
   }
   return lines.join("\n").trimEnd()
-}
-
-function kebab(name: string): string {
-  return name
-    .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
-    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1-$2")
-    .toLowerCase()
 }
 
 export function componentDetail(project: MockupProject, name: string): ComponentDetail {
@@ -297,6 +287,7 @@ export function detailJson(detail: ComponentDetail, cwd: string) {
 export function indexJson(project: MockupProject, cwd: string) {
   const files = aliasedFiles(project)
   const wrapper = wrapperFile(project)
+  const appSdk = appSdkState(project, cwd)
   return {
     project: displayPath(project.root, cwd),
     css: displayPath(project.css, cwd),
@@ -306,6 +297,8 @@ export function indexJson(project: MockupProject, cwd: string) {
     providers: providerNames(project),
     themes: collectThemes(project),
     wrapper: wrapper === null ? null : displayPath(wrapper, cwd),
+    appSdk,
+    warnings: appSdkWarnings(appSdk),
     aliases: project.aliases.map((alias) => ({
       name: alias.name,
       specifier: alias.specifier,

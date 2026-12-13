@@ -22,6 +22,8 @@ import { Resizable, ResizableHandle, ResizablePanel } from "@/components/ui/resi
 import { Sidebar, SidebarGroup, SidebarItem } from "@/components/ui/sidebar"
 
 import { Section } from "../section"
+import { DayScheduleDemo } from "./day-schedule-demo"
+import { ScheduleGanttDemo } from "./schedule-gantt-demo"
 
 type Deployment = { id: string; project: string; region: string; minutes: number | null }
 
@@ -128,7 +130,7 @@ function DataSection() {
               </SidebarItem>
             </SidebarGroup>
           </Sidebar>
-          <div className="flex-1 p-surface text-sm text-muted-foreground">Page content</div>
+          <div className="flex-1 p-inset-surface text-sm text-muted-foreground">Page content</div>
         </div>
       </Section>
 
@@ -155,6 +157,20 @@ function DataSection() {
           <DatePicker label="Due date" defaultValue="2026-11-20" clearable />
           <DatePicker mode="range" labels={{ start: "Check in", end: "Check out" }} />
         </div>
+      </Section>
+
+      <Section
+        title="Day schedule"
+        description="Time slots by room: overlapping bookings sit side by side, a press on a free slot books it, arrows move through the grid."
+      >
+        <DayScheduleDemo />
+      </Section>
+
+      <Section
+        title="Schedule gantt"
+        description="Several days by person: bars drag to move (to another row too) and from an edge to resize, Alt and Shift with the arrows do it from the keyboard, Day and Week zoom, a line on today and rows that render only in view."
+      >
+        <ScheduleGanttDemo />
       </Section>
 
       <Section

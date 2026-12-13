@@ -23,11 +23,18 @@ function useSubmitInterceptor(
   setInterceptor: (interceptor: SubmitInterceptor | null) => void,
   interceptor: SubmitInterceptor,
 ) {
-  const release = useEffectEvent(() => setInterceptor(null))
+  const release = useEffectEvent(() => {
+    setInterceptor(null)
+  })
   useLayoutEffect(() => {
     setInterceptor(interceptor)
   })
-  useLayoutEffect(() => () => release(), [])
+  useLayoutEffect(
+    () => () => {
+      release()
+    },
+    [],
+  )
 }
 
 export { useHeadingFocus, useSeenFields, useSubmitInterceptor }

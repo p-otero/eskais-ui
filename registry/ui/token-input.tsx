@@ -227,7 +227,7 @@ function TokenInputToken({ className, tone, children, ...props }: TokenInputToke
         const resolved = tone ?? (typeof context.tone === "function" ? context.tone(state.token) : context.tone)
         return cn(
           badgeVariants({ variant: null, tone: resolved }),
-          "me-inline align-middle select-none data-pending:opacity-60 data-selected:ring-2 data-selected:ring-ring data-unresolved:border-dashed",
+          "me-inline align-middle select-none data-pending:opacity-60 data-selected:item-highlight data-unresolved:border-dashed",
           typeof className === "function" ? className(state) : className,
         )
       }}

@@ -41,7 +41,7 @@ function CodeField({
 const slots = () => [...document.querySelectorAll("[data-slot=otp-input-slot]")].map((slot) => slot.textContent)
 
 test("the field label names the one input, and typing fills the slots, ignoring letters", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   const onValueCommit = vi.fn()
   render(<CodeField onValueChange={onValueChange} onValueCommit={onValueCommit} />)
@@ -57,7 +57,7 @@ test("the field label names the one input, and typing fills the slots, ignoring 
 })
 
 test("Backspace removes the last character", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<CodeField />)
   await user.click(screen.getByRole("textbox", { name: "Verification code" }))
   await user.keyboard("12{Backspace}")
@@ -77,7 +77,9 @@ test("an agent finds the code field and fills it", async () => {
   const onValueCommit = vi.fn()
   render(<CodeField onValueCommit={onValueCommit} />)
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   expect(components.map((entry) => entry.label)).toContain("Verification code")
 

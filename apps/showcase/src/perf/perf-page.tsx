@@ -1,6 +1,11 @@
+import type { createAgent } from "@ui-sdk/react/agent"
 import type { ComponentType, ReactNode } from "react"
 
 import { usePerfMounted } from "../hooks/use-perf-mounted"
+
+declare global {
+  var perfAgent: ReturnType<typeof createAgent> | undefined
+}
 
 type Render = () => ReactNode
 
@@ -9,6 +14,7 @@ const collections = () => import("./perf-collections")
 const blocks = () => import("./perf-blocks")
 const overlays = () => import("./perf-overlays")
 const server = () => import("./perf-server")
+const resources = () => import("./perf-resources")
 const prism = () => import("./perf-prism")
 const instruments = () => import("./perf-instruments")
 const sky = () => import("./perf-live-sky")
@@ -54,6 +60,8 @@ const scenarios: Record<string, () => Promise<Render>> = {
     blocks().then(({ MarkdownViewScenario }) => () => <MarkdownViewScenario />),
   "server-data-table": () =>
     server().then(({ ServerDataTableScenario }) => () => <ServerDataTableScenario />),
+  "resource-board": () =>
+    resources().then(({ ResourceBoardScenario }) => () => <ResourceBoardScenario />),
   "prism-picker": () =>
     prism().then(({ PrismPickerScenario }) => () => <PrismPickerScenario />),
   "sun-arc": () =>
@@ -80,7 +88,8 @@ const scenarios: Record<string, () => Promise<Render>> = {
     server().then(({ ServerListScenario }) => () => <ServerListScenario />),
 }
 
-const scenario = new URLSearchParams(location.search).get("scenario") ?? "list-1k"
+const params = new URLSearchParams(location.search)
+const scenario = params.get("scenario") ?? "list-1k"
 
 function PerfPage({ render }: { render: Render | undefined }) {
   usePerfMounted()
@@ -94,6 +103,11 @@ function PerfPage({ render }: { render: Render | undefined }) {
 // Perf: loads the scenario's file before the mount clock starts, so the mount time counts the render, not the download.
 async function loadPerfPage(): Promise<ComponentType> {
   const render = await scenarios[scenario]?.()
+  // Perf: `agent` puts an agent on the page for `tooling/perf/board-agent-bench.mjs`, so the other scenarios load without it.
+  if (params.has("agent")) {
+    const { createAgent } = await import("@ui-sdk/react/agent")
+    globalThis.perfAgent = createAgent({ allow: () => true })
+  }
   globalThis.perfFixture = { scenario, start: performance.now() }
   return function PerfScenarioPage() {
     return <PerfPage render={render} />

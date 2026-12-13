@@ -11,14 +11,14 @@ type MasterDetailSelectReason = "item-press" | "focus-in" | "close-press" | "esc
 type MasterDetailEntry = { id: string; label: string }
 
 type MasterDetailOptions = {
-  selectedId?: string | null
-  defaultSelectedId?: string | null
-  onSelectedIdChange?: (id: string | null, details: ChangeDetails<MasterDetailSelectReason>) => void
+  selected?: string | null
+  defaultSelected?: string | null
+  onSelectedChange?: (id: string | null, details: ChangeDetails<MasterDetailSelectReason>) => void
   /** The items `open` takes, for agents. Without them, `open` takes any id. */
   entries?: readonly MasterDetailEntry[]
 }
 
-function reasonOf(options: unknown): { reason: MasterDetailSelectReason; event?: Event } {
+function refusalReason(options: unknown): { reason: MasterDetailSelectReason; event?: Event } {
   if (typeof options !== "object" || options === null) return { reason: "imperative" }
   const { reason = "imperative", event } = options as ChangeOptions<MasterDetailSelectReason>
   return { reason, event: event instanceof Event ? event : undefined }
@@ -27,12 +27,12 @@ function reasonOf(options: unknown): { reason: MasterDetailSelectReason; event?:
 /** The selection of a list with a detail pane: `open(id)` shows an item's detail, `close()` goes back to the list. */
 const masterDetail = definePrimitive({
   name: "master-detail",
-  options: { selectedId: "value", defaultSelectedId: "value", onSelectedIdChange: "callback", entries: "value" },
+  options: { selected: "value", defaultSelected: "value", onSelectedChange: "callback", entries: "value" },
   state: (options: MasterDetailOptions) => ({
-    selectedId: options.selectedId !== undefined ? options.selectedId : (options.defaultSelectedId ?? null),
+    selected: options.selected !== undefined ? options.selected : (options.defaultSelected ?? null),
   }),
-  sync: (options) => (options.selectedId === undefined ? {} : { selectedId: options.selectedId }),
-  controlled: ["selectedId"],
+  sync: (options) => (options.selected === undefined ? {} : { selected: options.selected }),
+  controlled: ["selected"],
   api: (context) => {
     const change = createChange(context)
     const entries = () => context.options().entries
@@ -44,12 +44,12 @@ const masterDetail = definePrimitive({
           const ids = known?.map((entry) => entry.id).join(", ")
           throw new RangeError(`No item "${String(id)}".${ids ? ` Items: ${ids}.` : ""}`)
         }
-        if (context.store.get().selectedId === id) return true
-        return settled(change("selectedId", id, reasonOf(options)), "open", reasonOf(options))
+        if (context.store.get().selected === id) return true
+        return settled(change("selected", id, refusalReason(options)), "open", refusalReason(options))
       },
       close(options?: ChangeOptions<MasterDetailSelectReason>) {
-        if (context.store.get().selectedId === null) return true
-        return settled(change("selectedId", null, reasonOf(options)), "close", reasonOf(options))
+        if (context.store.get().selected === null) return true
+        return settled(change("selected", null, refusalReason(options)), "close", refusalReason(options))
       },
       items: () => (entries() ?? []).map((entry) => ({ value: entry.id, label: entry.label })),
     }
@@ -57,7 +57,7 @@ const masterDetail = definePrimitive({
   slots: (slot) => ({
     root: slot({
       role: "group",
-      attrs: (state) => ({ "data-has-selection": state.selectedId === null ? undefined : "" }),
+      attrs: (state) => ({ "data-has-selection": state.selected === null ? undefined : "" }),
     }),
   }),
   agent: { actions: ["open", "close"], items: (api) => api.items() },

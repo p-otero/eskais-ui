@@ -39,7 +39,7 @@ function AttemptDetails() {
 }
 
 test("opens named and described with focus inside, and Escape returns focus to the trigger", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<AttemptDetails />)
   const trigger = screen.getByRole("button", { name: "Attempt 2 details" })
   expect(trigger.className).toContain("border-control-edge")
@@ -57,7 +57,7 @@ test("opens named and described with focus inside, and Escape returns focus to t
 })
 
 test("Enter opens it from the keyboard and the Close part closes it", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<AttemptDetails />)
   await user.tab()
   await user.keyboard("{Enter}")
@@ -68,7 +68,7 @@ test("Enter opens it from the keyboard and the Close part closes it", async () =
 })
 
 test("a press outside closes it", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <>
       <AttemptDetails />
@@ -81,7 +81,7 @@ test("a press outside closes it", async () => {
 })
 
 test("has no axe violations closed or open", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(
     <main>
       <AttemptDetails />
@@ -98,7 +98,9 @@ test("an agent can open the popover and fill its field", async () => {
   const opened = await agent.act({ steps: [{ ref: "Attempt 2 details", action: "press" }] })
   expect(opened.ok, opened.error?.message).toBe(true)
 
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }
@@ -153,7 +155,7 @@ test("it also stays open when the dialog opens after mounting", async () => {
 })
 
 test("after mounting, focus leaving it still closes it", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<DialogWithOpenPopover />)
   await settle(20)
   act(() => screen.getByRole("button", { name: "After" }).focus())
@@ -192,7 +194,7 @@ function HoverDetails() {
 
 // Workaround: jsdom has no layout to cross into the content; tooling/popover-check.mjs covers it in Chrome.
 test("openOnHover opens it when the pointer rests on the trigger, without moving focus", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<HoverDetails />)
   const trigger = screen.getByRole("button", { name: "Acceptance 2/3" })
   await user.hover(trigger)
@@ -202,7 +204,7 @@ test("openOnHover opens it when the pointer rests on the trigger, without moving
 })
 
 test("with openOnHover, Enter and a press still open it and move focus in", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<HoverDetails />)
   await user.tab()
   await settle(30)

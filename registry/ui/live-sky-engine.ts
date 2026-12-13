@@ -49,6 +49,8 @@ function makeCanvas(slot: string) {
   return canvas
 }
 
+const layerBitmaps = ({ image, sky, windows }: PhotoLayers) => (windows ? [image, sky, windows] : [image, sky])
+
 function workerLink(
   canvas: HTMLCanvasElement,
   palette: SkyPalette,
@@ -64,7 +66,9 @@ function workerLink(
     return null
   }
   const offscreen = canvas.transferControlToOffscreen()
-  const send = (message: ToRunner, transfer: Transferable[] = []) => worker.postMessage(message, transfer)
+  const send = (message: ToRunner, transfer: Transferable[] = []) => {
+    worker.postMessage(message, transfer)
+  }
   let ready = false
   worker.addEventListener("message", (event: MessageEvent<FromRunner>) => {
     const message = event.data
@@ -73,7 +77,7 @@ function workerLink(
       events.ready(message.renderer)
     } else if (message.type === "unsupported") failed()
     else if (message.type === "frame") events.frame(message.milliseconds)
-    else if (message.type === "painted") events.painted(message.paints, message.background)
+    else if (message.type === "painted") events.painted(message.paint)
     else if (message.type === "mode") events.mode(message.mode)
     else events.still(message.bitmap)
   })
@@ -82,11 +86,24 @@ function workerLink(
   })
   send({ type: "start", canvas: offscreen, palette }, [offscreen])
   return {
-    setView: (view) => send({ type: "view", view }),
-    update: (input) => send({ type: "update", input }),
-    setPhoto: (id, layers) => send({ type: "photo", id, layers }),
-    noteInput: () => send({ type: "input" }),
-    dispose: () => worker.terminate(),
+    setView: (view) => {
+      send({ type: "view", view })
+    },
+    update: (input) => {
+      send({ type: "update", input })
+    },
+    // Perf: cloning a photo's bitmaps copies every pixel on the main thread (and reads a GPU-backed one back first),
+    // which held the page for over 100 ms on a slow device. Once the worker draws, the layers are its alone; before
+    // that it may still fail and leave the page to draw them, so they're cloned.
+    setPhoto: (id, layers) => {
+      send({ type: "photo", id, layers }, ready && layers ? layerBitmaps(layers) : [])
+    },
+    noteInput: () => {
+      send({ type: "input" })
+    },
+    dispose: () => {
+      worker.terminate()
+    },
   }
 }
 
@@ -128,8 +145,10 @@ function createSkyEngine(stage: HTMLElement): SkyEngine {
       stage.dataset.thread = drawsIn
     },
     frame: (milliseconds) => input?.onFrame?.(milliseconds),
-    painted: (paints, background) => {
+    painted: ({ paints, background, inputs, quietMs }) => {
       stage.dataset.staticPaints = String(paints)
+      stage.dataset.paintInputs = String(inputs)
+      stage.dataset.paintQuiet = Number.isFinite(quietMs) ? String(Math.round(quietMs)) : "none"
       if (background) stage.dataset.background = background
     },
     mode: (next) => {

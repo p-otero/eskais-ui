@@ -48,7 +48,7 @@ function CityField({ onValueChange }: { onValueChange?: (value: string) => void 
 const city = () => screen.getByRole<HTMLInputElement>("combobox", { name: "City" })
 
 test("suggestions filter as you type, and any text stays the value", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(<CityField onValueChange={onValueChange} />)
   await user.type(city(), "b")
@@ -62,7 +62,7 @@ test("suggestions filter as you type, and any text stays the value", async () =>
 })
 
 test("the clear button has an overridable name", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<CityField />)
   await user.type(city(), "Rome")
   await user.click(screen.getByRole("button", { name: "Clear" }))
@@ -70,7 +70,7 @@ test("the clear button has an overridable name", async () => {
 })
 
 test("item text marks the match", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <Autocomplete>
       <AutocompleteInput aria-label="Fruit" />
@@ -111,14 +111,14 @@ function AsyncCity() {
 }
 
 test("useAsyncOptions feeds suggestions a server filtered", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<AsyncCity />)
   await user.type(screen.getByRole("combobox", { name: "Remote city" }), "at")
   await waitFor(() => expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["Athens"]))
 })
 
 test("FormField binds the text and floats its label", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSubmit = vi.fn()
   render(
     <Form schema={z.object({ city: z.string().min(1) })} defaultValues={{ city: "" }} onSubmit={onSubmit} label="Trip">
@@ -132,7 +132,7 @@ test("FormField binds the text and floats its label", async () => {
           </AutocompleteContent>
         </Autocomplete>
       </FormField>
-      <FormActions submitLabel="Save" />
+      <FormActions labels={{ submit: "Save" }} />
     </Form>,
   )
   expect(document.querySelector("[data-slot=field]")?.getAttribute("data-label-placement")).toBe("in")
@@ -142,7 +142,7 @@ test("FormField binds the text and floats its label", async () => {
 })
 
 test("no axe violations", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(
     <main>
       <CityField />
@@ -157,7 +157,9 @@ test("an agent finds the autocomplete by its label and sets free text", async ()
   const onValueChange = vi.fn()
   render(<CityField onValueChange={onValueChange} />)
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const entry = components.find((component) => component.label === "City")
   expect(entry?.actions).toEqual(expect.arrayContaining(["setValue"]))

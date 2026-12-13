@@ -21,13 +21,22 @@ type SectionProps = Omit<ComponentProps<typeof Card>, "title" | "surface"> & {
   /** A control at the top end of the header, like a Button or a menu trigger. */
   action?: ReactNode
   headingLevel?: CardHeadingLevel
-  /** `card` (default), `none` for a titled group without a box, `dashed` for a "create" tile. */
-  surface?: CardSurface
-  /** `sm` tightens the inset for dense dashboards. Ignored without a surface. */
-  padding?: "sm" | "md"
   footer?: ReactNode
   titleId?: string
-}
+} & (
+    | {
+        /** `card` (default), `none` for a titled group without a box, `dashed` for a "create" tile. */
+        surface?: Exclude<CardSurface, "none">
+        /** `sm` tightens the inset for dense dashboards. */
+        padding?: "sm" | "md"
+      }
+    | {
+        /** `card` (default), `none` for a titled group without a box, `dashed` for a "create" tile. */
+        surface: Extract<CardSurface, "none">
+        /** A section without a box has no inset to tighten. */
+        padding?: never
+      }
+  )
 
 function Section({
   title,

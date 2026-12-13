@@ -1,0 +1,1 @@
+{ "name": "shadcn", "items": [{ "name": "spotlight", "type": "registry:ui", "files": [{ "path": "registry/new-york-v4/ui/spotlight.tsx", "type": "registry:ui" }] }] }

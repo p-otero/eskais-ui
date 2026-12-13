@@ -1,0 +1,331 @@
+{
+  "eskais": {
+    "resources": {
+      "countries": {
+        "one": "Country",
+        "other": "Countries",
+        "fields": {
+          "code": "Code",
+          "name": "Name"
+        }
+      },
+      "customers": {
+        "one": "Customer",
+        "other": "Customers",
+        "fields": {
+          "name": "Name",
+          "email": "Email",
+          "countryId": "Country",
+          "country": {
+            "name": "Country"
+          },
+          "status": "Status",
+          "createdAt": "Joined",
+          "updatedAt": "Updated",
+          "taxId": "Tax id"
+        },
+        "values": {
+          "status": {
+            "active": "Active",
+            "blocked": "Blocked"
+          }
+        },
+        "actions": {
+          "block": "Block",
+          "issueInvoice": "Issue invoice"
+        },
+        "submit": {
+          "create": "Create customer"
+        },
+        "success": {
+          "create": "Customer {title} created"
+        }
+      },
+      "products": {
+        "one": "Product",
+        "other": "Products",
+        "fields": {
+          "name": "Product",
+          "price": "Price",
+          "updatedAt": "Updated",
+          "imageUrl": "Image"
+        },
+        "actions": {
+          "simulateEdit": "Simulate a concurrent edit"
+        },
+        "submit": {
+          "edit": "Save product"
+        },
+        "success": {
+          "edit": "{title} saved at {price, number} €"
+        }
+      },
+      "order-lines": {
+        "one": "Line",
+        "other": "Lines",
+        "fields": {
+          "productId": "Product",
+          "product": {
+            "price": "Price"
+          },
+          "quantity": "Quantity"
+        }
+      },
+      "orders": {
+        "one": "Order",
+        "other": "Orders",
+        "fields": {
+          "number": "Number",
+          "customerId": "Customer",
+          "customer": {
+            "country": {
+              "name": "Country"
+            }
+          },
+          "total": "Total",
+          "status": "Status",
+          "placedAt": "Placed",
+          "assigneeId": "Assignee",
+          "invoice": "Invoice (PDF)",
+          "lines": "Lines",
+          "amount": "Refund amount",
+          "reason": "Reason",
+          "cancelReason": "Cancellation reason"
+        },
+        "values": {
+          "status": {
+            "pending": "Pending",
+            "paid": "Paid",
+            "shipped": "Shipped",
+            "cancelled": "Cancelled"
+          }
+        },
+        "actions": {
+          "approve": "Approve",
+          "ship": "Mark as shipped",
+          "cancel": "Cancel order",
+          "export": "Export",
+          "refund": "Refund"
+        },
+        "errors": {
+          "amount": {
+            "exceeds_refundable": "{field} can be at most {max, number} €."
+          },
+          "reason": {
+            "min_length": "Give a reason of at least {min} characters."
+          }
+        }
+      },
+      "purchase-orders": {
+        "one": "Purchase order",
+        "other": "Purchase orders",
+        "fields": {
+          "number": "Number",
+          "supplier": "Supplier",
+          "status": "Status",
+          "expectedDate": "Expected",
+          "total": "Total",
+          "createdAt": "Created",
+          "lines": {
+            "label": "Lines",
+            "productId": "Product",
+            "quantity": "Quantity",
+            "unitCost": "Unit cost"
+          }
+        },
+        "values": {
+          "status": {
+            "draft": "Draft",
+            "submitted": "Submitted",
+            "received": "Received"
+          }
+        }
+      }
+    },
+    "customers": {
+      "blockFirst": "Block them before deleting them.",
+      "alreadyBlocked": "Already blocked.",
+      "blockTitle": "Block the customer?",
+      "blockDescription": "Blocks the customer",
+      "blocked": "{count, plural, one {Customer blocked} other {# customers blocked}}",
+      "emailTaken": "A customer with this email already exists.",
+      "taxIdMissing": "Add the customer's tax id to invoice them.",
+      "invoiceIssued": "Invoice issued"
+    },
+    "orders": {
+      "cancelTitle": "Cancel the order?",
+      "cancelDescription": "Cancels the order",
+      "cancelled": "{count, plural, one {Order cancelled} other {# orders cancelled}}",
+      "approveTitle": "Approve the order?",
+      "approveDescription": "Marks the order as paid, ready to ship.",
+      "approved": "{count, plural, one {Order approved} other {# orders approved}}",
+      "shipped": "{count, plural, one {Order shipped} other {# orders shipped}}",
+      "exportJob": "Export orders",
+      "exportStarted": "Export started. Follow it in Background jobs.",
+      "remind": "Send invoice reminder",
+      "onlyPendingReminder": "Only pending orders have an invoice to remind.",
+      "refunded": "Refunded {amount, number} €. {left, number} € left to refund.",
+      "refundUnpaid": "Only paid orders can be refunded."
+    },
+    "nav": {
+      "operations": "Operations",
+      "reference": "Reference data",
+      "system": "System",
+      "settings": "Settings",
+      "dashboard": "Dashboard"
+    },
+    "permissions": {
+      "readOnly": "Your role can only look.",
+      "adminOnly": "Administrators only.",
+      "overLimit": "Orders over {limit} need an administrator."
+    },
+    "products": {
+      "simulateEditDescription": "Changes the product on the server behind this tab’s back, as a colleague would.",
+      "simulatedEdit": "Changed on the server. Save an edit here to see the conflict.",
+      "imageType": "The image must be PNG, JPEG or WebP.",
+      "imageSize": "The image must be {max} or smaller."
+    },
+    "flows": {
+      "newCustomer": {
+        "steps": {
+          "details": "Details",
+          "billing": "Billing",
+          "terms": "Terms"
+        },
+        "descriptions": {
+          "details": "Who the customer is and how to reach them.",
+          "billing": "Where they are, and their tax id if they want invoices.",
+          "terms": "What they agree to."
+        }
+      }
+    },
+    "consents": {
+      "terms": "terms of service"
+    },
+    "settings": {
+      "preferences": {
+        "title": "Preferences",
+        "fields": {
+          "density": "Density",
+          "pageSize": "Rows per page",
+          "notificationEmail": "Notification email"
+        },
+        "descriptions": {
+          "notificationEmail": "Where alerts about new orders go. Leave it empty for none."
+        },
+        "values": {
+          "density": {
+            "default": "Comfortable",
+            "compact": "Compact"
+          }
+        }
+      },
+      "store": {
+        "title": "Store hours",
+        "fields": {
+          "opening": "Opens at",
+          "closing": "Closes at"
+        }
+      }
+    },
+    "shortcuts": {
+      "orders": "Orders",
+      "newOrder": "New order"
+    },
+    "purchaseOrders": {
+      "onlyDrafts": "Only draft orders can be edited."
+    }
+  },
+  "app": {
+    "description": "App SDK on the Next.js App Router: customers, orders and countries.",
+    "shell": {
+      "sidebar": "Main",
+      "mobileNav": "Bottom bar",
+      "openSearch": "Search",
+      "palette": "Command palette",
+      "search": "Search a page or a command",
+      "empty": "No results",
+      "more": "More",
+      "skipToContent": "Skip to content",
+      "openNavigation": "Open navigation",
+      "closeNavigation": "Close navigation",
+      "collapseSidebar": "Collapse the sidebar",
+      "expandSidebar": "Expand the sidebar"
+    },
+    "close": "Close",
+    "roles": {
+      "label": "Role",
+      "admin": "Administrator",
+      "manager": "Manager",
+      "clerk": "Clerk",
+      "viewer": "Viewer"
+    },
+    "settings": {
+      "title": "Settings",
+      "description": "A route of its own wins over the catch-all.",
+      "forget": "Forget this browser",
+      "forgetTitle": "Forget this browser's favourites?",
+      "forgetDescription": "Pinned pages, recent pages and folded groups go back to how they started.",
+      "forgotten": "This browser forgot your favourites."
+    },
+    "notFound": {
+      "title": "Not found",
+      "description": "There's no page at this address."
+    },
+    "live": {
+      "on": "Live",
+      "connecting": "Connecting…",
+      "reconnecting": "Reconnecting…"
+    },
+    "order": {
+      "handling": "You're handling this order",
+      "taken": "Someone else is handling this order",
+      "claiming": "Claiming the order…",
+      "claim": "Try again",
+      "remind": "Send invoice reminder",
+      "sending": "Sending the reminder…",
+      "delivered": "Reminder delivered",
+      "shipWithin": "Ship within {span}",
+      "shippingOverdue": "Shipping overdue by {span}",
+      "allLines": "All lines",
+      "assignee": "Assignee"
+    },
+    "newCustomer": {
+      "title": "New customer",
+      "created": "The customer is in.",
+      "toList": "Back to customers",
+      "chooseCountry": "Choose a country",
+      "taxIdHint": "Needed to invoice them; you can add it later."
+    },
+    "terms": {
+      "title": "Terms of service",
+      "version": "Version 2026-11",
+      "body": "These are the example's terms of service. A real app shows its own document here, at the version the consent records."
+    },
+    "dashboard": {
+      "title": "Dashboard",
+      "description": "The latest orders, filtered by status in the address bar.",
+      "latest": "Latest orders",
+      "status": "Status",
+      "all": "All",
+      "summary": "{count, plural, one {# order} other {# orders}} · {total}",
+      "export": "Export CSV",
+      "exporting": "Exporting…",
+      "number": "Number",
+      "total": "Total",
+      "placedAt": "Placed"
+    },
+    "signedOut": {
+      "title": "Signed out",
+      "description": "You were signed out after a while without activity.",
+      "signIn": "Sign in again",
+      "at": "Signed out on {when}."
+    },
+    "signIn": {
+      "description": "Try ana@backoffice.example (admin), marc@backoffice.example (manager), lucia@backoffice.example (clerk) or pau@backoffice.example (viewer)."
+    },
+    "products": {
+      "image": "Product image"
+    }
+  }
+}

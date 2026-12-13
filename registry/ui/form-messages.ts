@@ -1,6 +1,6 @@
 import type { StandardSchemaV1 } from "@standard-schema/spec"
 
-import { isRecord } from "@/lib/narrow"
+import { isRecord, stringOf } from "@/lib/narrow"
 
 type FormIssueCode =
   | "required"
@@ -78,7 +78,7 @@ function interpolate(template: string, issue: FormIssue) {
   return template.replace(/\{(\w+)\}/g, (match, key: string) => {
     if (key === "label") return issue.label ?? ""
     const value = issue.params[key]
-    return value === undefined ? match : String(value)
+    return value === undefined ? match : stringOf(value)
   })
 }
 
@@ -113,26 +113,12 @@ function createFormMessages(
 
 const translationKey = /^[A-Za-z_$][\w$-]*(\.[\w$-]+)+$/
 
-const builtInCodes = new Set<string>([
-  "required",
-  "minLength",
-  "maxLength",
-  "minItems",
-  "maxItems",
-  "min",
-  "max",
-  "email",
-  "url",
-  "pattern",
-  "invalid",
-])
-
 const codedPrefix = "@@form:"
 
 /**
  * A schema message that carries its code and params, for schemas whose issues have no codes, like Effect Schema:
  * `@@form:<code>` or `@@form:<code>|<JSON params>`. Any code round-trips, built-in or a dotted key. A plain dotted
- * key (`"form.name.taken"`) and the earlier `<code>|<JSON params>` still read as coded.
+ * key (`"form.name.taken"`), alone or with its `|<JSON params>` as App SDK's schemas write it, reads as coded too.
  */
 function formIssueMessage(code: string, params?: Record<string, unknown>) {
   const head = `${codedPrefix}${code}`
@@ -154,14 +140,10 @@ function codedMessage(message: string): Pick<FormIssue, "code" | "params"> | und
   const body = prefixed ? message.slice(codedPrefix.length) : message
   const split = body.indexOf("|")
   const code = split < 0 ? body : body.slice(0, split)
-  if (prefixed) {
-    if (!code) return undefined
-    return { code, params: split < 0 ? {} : (paramsFrom(body.slice(split + 1)) ?? {}) }
-  }
-  if (!translationKey.test(code) && !(split >= 0 && builtInCodes.has(code))) return undefined
-  if (split < 0) return { code, params: {} }
-  const params = paramsFrom(body.slice(split + 1))
-  return params && { code, params }
+  if (prefixed ? !code : !translationKey.test(code)) return undefined
+  const params = split < 0 ? {} : paramsFrom(body.slice(split + 1))
+  if (params) return { code, params }
+  return prefixed ? { code, params: {} } : undefined
 }
 
 function isEmptyValue(value: unknown) {
@@ -188,7 +170,7 @@ function vendorCode(issue: Record<string, unknown>, value: unknown): Pick<FormIs
   }
   const format = code === "invalid_format" ? issue.format : code === "invalid_string" ? issue.validation : undefined
   if (format === "email" || format === "url") return { code: format, params: {} }
-  if (format !== undefined) return { code: "pattern", params: { pattern: String(issue.pattern ?? format) } }
+  if (format !== undefined) return { code: "pattern", params: { pattern: stringOf(issue.pattern ?? format) } }
 
   switch (issue.type) {
     case "non_empty":
@@ -216,13 +198,11 @@ function issuePath(issue: StandardSchemaV1.Issue) {
   return issue.path.map((segment) => String(typeof segment === "object" ? segment.key : segment)).join(".")
 }
 
+const ownValue = (record: unknown, key: string) =>
+  isRecord(record) && Object.hasOwn(record, key) ? record[key] : undefined
+
 function valueAt(values: unknown, path: string) {
-  let current = values
-  for (const key of path.split(".")) {
-    if (!isRecord(current)) return undefined
-    current = current[key]
-  }
-  return current
+  return path.split(".").reduce(ownValue, values)
 }
 
 /**
@@ -274,10 +254,14 @@ function isErrorInput(value: unknown): value is FormErrorInput {
   return typeof value === "string" || (isRecord(value) && typeof value.code === "string")
 }
 
+function fieldName(path: string) {
+  return path.replace(/\[(\d+)\]/gu, ".$1")
+}
+
 function errorInputs(value: unknown): Record<string, FormErrorInput> | undefined {
   if (!isRecord(value)) return undefined
   const inputs: Record<string, FormErrorInput> = {}
-  for (const [field, input] of Object.entries(value)) if (isErrorInput(input)) inputs[field] = input
+  for (const [field, input] of Object.entries(value)) if (isErrorInput(input)) inputs[fieldName(field)] = input
   return inputs
 }
 
@@ -292,7 +276,7 @@ function toIssueInput(issue: FormIssue): FormErrorInput {
 function toFormErrors(error: unknown): FormErrors | undefined {
   if (error instanceof FormServerError) {
     const message = error.code ? { code: error.code, params: error.params, message: error.message } : error.message
-    return { fieldErrors: error.fieldErrors, message: message || undefined }
+    return { fieldErrors: errorInputs(error.fieldErrors), message: message || undefined }
   }
   const issues = isIssueList(error) ? error : isRecord(error) && isIssueList(error.issues) ? error.issues : undefined
   if (issues) {

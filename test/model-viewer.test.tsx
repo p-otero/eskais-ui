@@ -5,7 +5,7 @@ import { createAgent } from "@ui-sdk/react/agent"
 import { renderToString } from "react-dom/server"
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest"
 
-import { ModelViewer, type ModelViewerProps } from "@/components/ui/model-viewer"
+import { ModelViewer, preloadModelViewer, type ModelViewerProps } from "@/components/ui/model-viewer"
 import { modelViewer } from "@/components/ui/model-viewer-primitive"
 
 import { axeViolations } from "./axe"
@@ -16,8 +16,10 @@ vi.mock("@/components/ui/model-viewer-scene", () => import("./fixtures/model/fak
 const agent = createAgent()
 
 // Workaround: jsdom has no WebGL: report a context so the viewer takes its WebGL path, with the scene stubbed out.
-beforeAll(() => {
+// Spec: the viewer imports its scene on first use, and a cold import can outlast a tick: load it before any test renders.
+beforeAll(async () => {
   HTMLCanvasElement.prototype.getContext = (() => ({ getExtension: () => null })) as never
+  await preloadModelViewer()
 })
 
 function setReducedMotion(reduced: boolean) {
@@ -199,7 +201,7 @@ test("the stage is a named image, described by the hint and the summary, with na
 })
 
 test("controls call the viewer: views, play, the clip and reset", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onViewChange = vi.fn()
   const onPlayingChange = vi.fn()
   const onClipChange = vi.fn()
@@ -255,7 +257,8 @@ test("an agent can turn, zoom, choose a view and a clip, pause and reset", async
   const onViewChange = vi.fn()
   const { unmount } = render(<Viewer onViewChange={onViewChange} />)
   await tick()
-  const entries = () => agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const entries = () =>
+    agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of entries()) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const viewer = entries().find((entry) => entry.component === "model-viewer")
   expect(viewer?.label).toBe("A stylised figure")

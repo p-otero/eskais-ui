@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/model-viewer-math"
 import {
   isMesh,
+  isTexture,
   isMorphMesh,
   signatureOf,
   targetNamesOf,
@@ -86,7 +87,7 @@ function createModelRig(model: LoadedModel, owned = true, cleanup?: () => void):
   const clipNames = model.animations.map((clip) => clip.name)
   const mixer = new AnimationMixer(model.scene)
   const actions = new Map<string, AnimationAction>()
-  for (const clip of model.animations) actions.set(clip.name, mixer.clipAction(clip as AnimationClip))
+  for (const clip of model.animations) actions.set(clip.name, mixer.clipAction(clip))
 
   const originals = new Map(surfaces.map((mesh) => [mesh, mesh.material]))
   let gradient: DataTexture | undefined
@@ -137,16 +138,18 @@ function createModelRig(model: LoadedModel, owned = true, cleanup?: () => void):
   // Perf: reused every frame, so the render loop allocates nothing.
   const result = { moving: false, justSettled: false, camera: { yaw: 0, pitch: 0, zoom: 1 } }
   const framed = { center: new Vector3(), distance: 0 }
-  const stepping = { dt: 0, jump: false, moved: false }
+  const stepping = { dt: 0, jump: false, moves: 0 }
   const step = (from: number, to: number, epsilon: number) => {
     if (stepping.jump || Math.abs(from - to) < epsilon) return to
-    stepping.moved = true
+    stepping.moves += 1
     return damp(from, to, cameraRatePerSecond, stepping.dt)
   }
   const center = new Vector3()
   const goalCenter = new Vector3()
   let settled = false
   let activeClip: string | null = null
+  let fadingFrom: AnimationAction | undefined
+  let fadeLeft = 0
   let wasPlaying = false
 
   const applyWeights = () => {
@@ -296,7 +299,7 @@ function createModelRig(model: LoadedModel, owned = true, cleanup?: () => void):
         camera.ready = true
         settled = false
       }
-      stepping.moved = false
+      const movesBefore = stepping.moves
       camera.yaw = step(camera.yaw, state.yaw, angleEpsilon)
       camera.pitch = step(camera.pitch, state.pitch, angleEpsilon)
       camera.zoom = step(camera.zoom, state.zoom, relativeEpsilon)
@@ -306,7 +309,7 @@ function createModelRig(model: LoadedModel, owned = true, cleanup?: () => void):
         step(center.y, goalCenter.y, camera.distance * relativeEpsilon),
         step(center.z, goalCenter.z, camera.distance * relativeEpsilon),
       )
-      const cameraMoving = stepping.moved
+      const cameraMoving = stepping.moves !== movesBefore
       if (cameraMoving) moving = true
       const distance = camera.distance / camera.zoom
       const yaw = (camera.yaw * Math.PI) / 180
@@ -329,12 +332,15 @@ function createModelRig(model: LoadedModel, owned = true, cleanup?: () => void):
       if (clip !== activeClip) {
         const previous = activeClip ? actions.get(activeClip) : undefined
         const next = clip ? actions.get(clip) : undefined
-        const fade = state.reducedMotion || !previous ? 0 : clipFadeSeconds
+        const fade = state.reducedMotion || !previous || input.speed <= 0 ? 0 : clipFadeSeconds
         if (previous) previous.fadeOut(fade)
         if (next) next.reset().fadeIn(fade).play()
         activeClip = clip
+        fadingFrom = previous
+        fadeLeft = fade
         mixer.update(0)
       }
+      if (fadingFrom) fadingFrom.paused = !playing
       const action = activeClip ? actions.get(activeClip) : undefined
       if (action) {
         action.setLoop(input.loop ? LoopRepeat : LoopOnce, Number.POSITIVE_INFINITY)
@@ -342,9 +348,17 @@ function createModelRig(model: LoadedModel, owned = true, cleanup?: () => void):
         action.paused = !playing
         if (playing && !wasPlaying && !action.isRunning() && action.time >= action.getClip().duration) action.reset()
         mixer.timeScale = input.speed
-        if (playing && (action.isRunning() || action.getEffectiveWeight() < 1)) {
+        if (fadeLeft > 0 || (playing && action.isRunning())) {
           mixer.update(dt)
           moving = true
+        }
+      }
+      // Spec: a clip chosen while paused still fades in, so its first frame shows instead of the last clip's pose.
+      if (fadeLeft > 0) {
+        fadeLeft -= dt * input.speed
+        if (fadeLeft <= 0) {
+          fadingFrom?.stop()
+          fadingFrom = undefined
         }
       }
       wasPlaying = playing
@@ -374,8 +388,8 @@ function createModelRig(model: LoadedModel, owned = true, cleanup?: () => void):
         if (!isMesh(object)) return
         object.geometry.dispose()
         for (const item of [object.material].flat()) {
-          for (const value of Object.values(item))
-            if (value && typeof value === "object" && "isTexture" in value) value.dispose()
+          const values: unknown[] = Object.values(item)
+          for (const value of values) if (isTexture(value)) value.dispose()
           item.dispose()
         }
       })

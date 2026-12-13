@@ -37,7 +37,7 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
 const flush = () =>
   act(async () => {
     await tick()
-    while (logs.some((log) => log.getSnapshot().busy)) await tick()
+    while (logs.some((log) => log.getSnapshot().isPending)) await tick()
     await tick()
   })
 
@@ -74,7 +74,7 @@ test("actorOf maps UI SDK's sources to who made the change", () => {
 // Workaround: jsdom's events aren't trusted, so UI SDK reports Testing Library's clicks as "programmatic", the app's
 // actor; tooling/activity-check.mjs checks a person's clicks in Chrome.
 test("records an agent's changes and the page's own with who, what and when", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const log = startLog()
   render(<Settings />)
   await toggle(user, "Notifications")
@@ -93,7 +93,7 @@ test("records an agent's changes and the page's own with who, what and when", as
 })
 
 test("undo, redo and seek restore the controls; a new change drops what was ahead", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const log = startLog()
   render(<Settings />)
   await toggle(user, "Notifications")
@@ -115,7 +115,7 @@ test("undo, redo and seek restore the controls; a new change drops what was ahea
 })
 
 test("records of the app's own interleave with control changes, in order", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const log = startLog()
   const calls: string[] = []
   render(<Settings />)
@@ -139,7 +139,7 @@ test("records of the app's own interleave with control changes, in order", async
 })
 
 test("undoActor takes back only the agent's changes, records included", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const log = startLog()
   const undo = vi.fn()
   render(<Settings />)
@@ -155,7 +155,7 @@ test("undoActor takes back only the agent's changes, records included", async ()
 })
 
 test("the list shows entries newest first; pressing one seeks to just after it", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const log = startLog()
   const { container } = render(
     <>
@@ -192,7 +192,7 @@ test("the list shows entries newest first; pressing one seeks to just after it",
 })
 
 test("Cmd/Ctrl+Z undoes and Shift+Cmd/Ctrl+Z redoes, but not while typing in a field", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const log = startLog()
   render(
     <>
@@ -216,7 +216,7 @@ test("Cmd/Ctrl+Z undoes and Shift+Cmd/Ctrl+Z redoes, but not while typing in a f
 })
 
 test("an agent reads the entries and calls undo, redo and seek; a long seek back needs a person", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const log = startLog()
   render(
     <>
@@ -229,7 +229,9 @@ test("an agent reads the entries and calls undo, redo and seek; a long seek back
   await toggle(user, "Beta features")
   await flush()
 
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const activity = components.find((entry) => entry.component === "activity-log")
   expect(activity?.label).toBe("Activity")
@@ -268,7 +270,7 @@ test("an agent reads the entries and calls undo, redo and seek; a long seek back
 })
 
 test("undoToast offers Undo, which steps the log back", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const log = startLog()
   const toaster = createToaster()
   function Archive() {
@@ -297,7 +299,7 @@ test("undoToast offers Undo, which steps the log back", async () => {
 
 test("primitive: renders on the server from a log's snapshot", () => {
   const log = {
-    getSnapshot: () => ({ entries: [], position: 0, busy: false }),
+    getSnapshot: () => ({ entries: [], position: 0, isPending: false }),
     subscribe: () => () => {},
     undo: async () => [],
     redo: async () => [],

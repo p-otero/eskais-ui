@@ -1,0 +1,332 @@
+{
+  "eskais": {
+    "resources": {
+      "countries": {
+        "one": "País",
+        "other": "Países",
+        "fields": {
+          "code": "Código",
+          "name": "Nombre"
+        }
+      },
+      "customers": {
+        "one": "Cliente",
+        "other": "Clientes",
+        "fields": {
+          "name": "Nombre",
+          "email": "Email",
+          "countryId": "País",
+          "country": {
+            "name": "País"
+          },
+          "status": "Estado",
+          "createdAt": "Alta",
+          "updatedAt": "Modificado",
+          "taxId": "NIF"
+        },
+        "values": {
+          "status": {
+            "active": "Activo",
+            "blocked": "Bloqueado"
+          }
+        },
+        "actions": {
+          "block": "Bloquear",
+          "issueInvoice": "Emitir factura"
+        },
+        "submit": {
+          "create": "Crear cliente"
+        },
+        "success": {
+          "create": "Cliente {title} creado"
+        }
+      },
+      "products": {
+        "one": "Producto",
+        "other": "Productos",
+        "fields": {
+          "name": "Producto",
+          "price": "Precio",
+          "updatedAt": "Actualizado",
+          "imageUrl": "Imagen"
+        },
+        "actions": {
+          "simulateEdit": "Simular una edición simultánea"
+        },
+        "submit": {
+          "edit": "Guardar producto"
+        },
+        "success": {
+          "edit": "{title} guardado a {price, number} €"
+        }
+      },
+      "order-lines": {
+        "one": "Línea",
+        "other": "Líneas",
+        "gender": "f",
+        "fields": {
+          "productId": "Producto",
+          "product": {
+            "price": "Precio"
+          },
+          "quantity": "Cantidad"
+        }
+      },
+      "orders": {
+        "one": "Pedido",
+        "other": "Pedidos",
+        "fields": {
+          "number": "Número",
+          "customerId": "Cliente",
+          "customer": {
+            "country": {
+              "name": "País"
+            }
+          },
+          "total": "Total",
+          "status": "Estado",
+          "placedAt": "Fecha",
+          "assigneeId": "Responsable",
+          "invoice": "Factura (PDF)",
+          "lines": "Líneas",
+          "amount": "Importe a devolver",
+          "reason": "Motivo",
+          "cancelReason": "Motivo de la cancelación"
+        },
+        "values": {
+          "status": {
+            "pending": "Pendiente",
+            "paid": "Pagado",
+            "shipped": "Enviado",
+            "cancelled": "Cancelado"
+          }
+        },
+        "actions": {
+          "approve": "Aprobar",
+          "ship": "Marcar como enviado",
+          "cancel": "Cancelar pedido",
+          "export": "Exportar",
+          "refund": "Devolver"
+        },
+        "errors": {
+          "amount": {
+            "exceeds_refundable": "{field} no puede pasar de {max, number} €."
+          },
+          "reason": {
+            "min_length": "Escribe un motivo de al menos {min} caracteres."
+          }
+        }
+      },
+      "purchase-orders": {
+        "one": "Pedido de compra",
+        "other": "Pedidos de compra",
+        "fields": {
+          "number": "Número",
+          "supplier": "Proveedor",
+          "status": "Estado",
+          "expectedDate": "Previsto",
+          "total": "Total",
+          "createdAt": "Creado",
+          "lines": {
+            "label": "Líneas",
+            "productId": "Producto",
+            "quantity": "Cantidad",
+            "unitCost": "Coste unitario"
+          }
+        },
+        "values": {
+          "status": {
+            "draft": "Borrador",
+            "submitted": "Enviado",
+            "received": "Recibido"
+          }
+        }
+      }
+    },
+    "customers": {
+      "blockFirst": "Bloquéalo antes de borrarlo.",
+      "alreadyBlocked": "Ya está bloqueado.",
+      "blockTitle": "¿Bloquear al cliente?",
+      "blockDescription": "Bloquea al cliente",
+      "blocked": "{count, plural, one {Cliente bloqueado} other {# clientes bloqueados}}",
+      "emailTaken": "Ya hay un cliente con este correo.",
+      "taxIdMissing": "Añade el NIF del cliente para facturarle.",
+      "invoiceIssued": "Factura emitida"
+    },
+    "orders": {
+      "cancelTitle": "¿Cancelar el pedido?",
+      "cancelDescription": "Cancela el pedido",
+      "cancelled": "{count, plural, one {Pedido cancelado} other {# pedidos cancelados}}",
+      "approveTitle": "¿Aprobar el pedido?",
+      "approveDescription": "Marca el pedido como pagado, listo para enviar.",
+      "approved": "{count, plural, one {Pedido aprobado} other {# pedidos aprobados}}",
+      "shipped": "{count, plural, one {Pedido enviado} other {# pedidos enviados}}",
+      "exportJob": "Exportar pedidos",
+      "exportStarted": "Exportación iniciada. Síguela en Tareas en segundo plano.",
+      "remind": "Enviar recordatorio de factura",
+      "onlyPendingReminder": "Solo los pedidos pendientes tienen una factura que recordar.",
+      "refunded": "Devueltos {amount, number} €. Quedan {left, number} € por devolver.",
+      "refundUnpaid": "Solo se pueden devolver pedidos pagados."
+    },
+    "nav": {
+      "operations": "Operación",
+      "reference": "Datos maestros",
+      "system": "Sistema",
+      "settings": "Ajustes",
+      "dashboard": "Panel"
+    },
+    "permissions": {
+      "readOnly": "Tu rol solo puede consultar.",
+      "adminOnly": "Solo administración.",
+      "overLimit": "Los pedidos de más de {limit} los aprueba administración."
+    },
+    "products": {
+      "simulateEditDescription": "Cambia el producto en el servidor sin que esta pestaña lo sepa, como haría un compañero.",
+      "simulatedEdit": "Cambiado en el servidor. Guarda una edición aquí para ver el conflicto.",
+      "imageType": "La imagen debe ser PNG, JPEG o WebP.",
+      "imageSize": "La imagen debe ocupar {max} o menos."
+    },
+    "flows": {
+      "newCustomer": {
+        "steps": {
+          "details": "Datos",
+          "billing": "Facturación",
+          "terms": "Condiciones"
+        },
+        "descriptions": {
+          "details": "Quién es el cliente y cómo contactarle.",
+          "billing": "Dónde está, y su NIF si quiere facturas.",
+          "terms": "Lo que acepta."
+        }
+      }
+    },
+    "consents": {
+      "terms": "las condiciones del servicio"
+    },
+    "settings": {
+      "preferences": {
+        "title": "Preferencias",
+        "fields": {
+          "density": "Densidad",
+          "pageSize": "Filas por página",
+          "notificationEmail": "Correo de avisos"
+        },
+        "descriptions": {
+          "notificationEmail": "Adónde van los avisos de pedidos nuevos. Déjalo vacío para no recibirlos."
+        },
+        "values": {
+          "density": {
+            "default": "Cómoda",
+            "compact": "Compacta"
+          }
+        }
+      },
+      "store": {
+        "title": "Horario de la tienda",
+        "fields": {
+          "opening": "Abre a las",
+          "closing": "Cierra a las"
+        }
+      }
+    },
+    "shortcuts": {
+      "orders": "Pedidos",
+      "newOrder": "Nuevo pedido"
+    },
+    "purchaseOrders": {
+      "onlyDrafts": "Solo se pueden editar los pedidos en borrador."
+    }
+  },
+  "app": {
+    "description": "App SDK en el App Router de Next.js: clientes, pedidos y países.",
+    "shell": {
+      "sidebar": "Principal",
+      "mobileNav": "Barra inferior",
+      "openSearch": "Buscar",
+      "palette": "Paleta de comandos",
+      "search": "Busca una página o un comando",
+      "empty": "Sin resultados",
+      "more": "Más",
+      "skipToContent": "Ir al contenido",
+      "openNavigation": "Abrir navegación",
+      "closeNavigation": "Cerrar navegación",
+      "collapseSidebar": "Plegar la barra lateral",
+      "expandSidebar": "Desplegar la barra lateral"
+    },
+    "close": "Cerrar",
+    "roles": {
+      "label": "Rol",
+      "admin": "Administración",
+      "manager": "Responsable",
+      "clerk": "Gestor",
+      "viewer": "Consulta"
+    },
+    "settings": {
+      "title": "Ajustes",
+      "description": "Una ruta propia gana al catch-all.",
+      "forget": "Olvidar este navegador",
+      "forgetTitle": "¿Olvidar los favoritos de este navegador?",
+      "forgetDescription": "Las páginas fijadas, las recientes y los grupos plegados vuelven a como empezaron.",
+      "forgotten": "Este navegador ha olvidado tus favoritos."
+    },
+    "notFound": {
+      "title": "No existe",
+      "description": "No hay ninguna página en esta dirección."
+    },
+    "live": {
+      "on": "En directo",
+      "connecting": "Conectando…",
+      "reconnecting": "Reconectando…"
+    },
+    "order": {
+      "handling": "Estás gestionando este pedido",
+      "taken": "Otra persona está gestionando este pedido",
+      "claiming": "Reservando el pedido…",
+      "claim": "Volver a intentarlo",
+      "remind": "Enviar recordatorio de factura",
+      "sending": "Enviando el recordatorio…",
+      "delivered": "Recordatorio entregado",
+      "shipWithin": "Enviar en {span}",
+      "shippingOverdue": "Envío con {span} de retraso",
+      "allLines": "Todas las líneas",
+      "assignee": "Responsable"
+    },
+    "newCustomer": {
+      "title": "Nuevo cliente",
+      "created": "El cliente ya está dado de alta.",
+      "toList": "Volver a clientes",
+      "chooseCountry": "Elige un país",
+      "taxIdHint": "Hace falta para facturarle; puedes añadirlo después."
+    },
+    "terms": {
+      "title": "Condiciones del servicio",
+      "version": "Versión 2026-11",
+      "body": "Estas son las condiciones del servicio del ejemplo. Una aplicación real muestra aquí su propio documento, en la versión que registra el consentimiento."
+    },
+    "dashboard": {
+      "title": "Panel",
+      "description": "Los últimos pedidos, filtrados por estado en la barra de direcciones.",
+      "latest": "Últimos pedidos",
+      "status": "Estado",
+      "all": "Todos",
+      "summary": "{count, plural, one {# pedido} other {# pedidos}} · {total}",
+      "export": "Exportar CSV",
+      "exporting": "Exportando…",
+      "number": "Número",
+      "total": "Total",
+      "placedAt": "Fecha"
+    },
+    "signedOut": {
+      "title": "Sesión cerrada",
+      "description": "Se ha cerrado tu sesión tras un rato sin actividad.",
+      "signIn": "Volver a entrar",
+      "at": "Sesión cerrada el {when}."
+    },
+    "signIn": {
+      "description": "Prueba con ana@backoffice.example (administración), marc@backoffice.example (gerencia), lucia@backoffice.example (oficina) o pau@backoffice.example (consulta)."
+    },
+    "products": {
+      "image": "Imagen del producto"
+    }
+  }
+}

@@ -42,7 +42,7 @@ test("triggers sit in headings, control their panels and rotate their chevron", 
 })
 
 test("Tab moves between triggers and Enter or Space opens one, closing the other", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(<Faq onValueChange={onValueChange} />)
   await user.tab()
@@ -59,7 +59,7 @@ test("Tab moves between triggers and Enter or Space opens one, closing the other
 })
 
 test("has no axe violations open and closed", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(<Faq />)
   expect(await axeViolations(container)).toEqual([])
   await user.click(screen.getByRole("button", { name: "What are the rate limits?" }))
@@ -69,14 +69,17 @@ test("has no axe violations open and closed", async () => {
 test("an agent can open a section by name", async () => {
   render(<Faq />)
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }
   const accordion = components.find((entry) => entry.label === "Task questions")
   expect(accordion, "Task questions is missing from the snapshot").toBeTruthy()
-  // Workaround: UI SDK beta.5 names accordion items by value, not by their trigger text.
-  const retries = accordion?.items?.find((item) => item.value === "retries")
+  // Workaround: UI SDK 0.1.0-beta.25 lists an accordion item with its trigger text as the label, but `open` takes only
+  // its value.
+  const retries = accordion?.items?.find((item) => item.label === "When does a task retry?")
   expect(retries, JSON.stringify(accordion?.items)).toBeTruthy()
   const result = await agent.act({ steps: [{ ref: "Task questions", action: "open", args: [retries?.value] }] })
   expect(result.ok, result.error?.message).toBe(true)

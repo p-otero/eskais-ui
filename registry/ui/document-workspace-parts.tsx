@@ -47,7 +47,9 @@ function DocumentOutline({ headings: own, label = "Outline", maxLevel = 6, class
                   variant="ghost"
                   size="sm"
                   data-level={heading.level}
-                  onClick={() => go(index)}
+                  onClick={() => {
+                    go(index)
+                  }}
                   className="w-full min-w-0 justify-start gap-0 px-inset-item pointer-coarse:h-(--control-height-touch) font-normal text-muted-foreground hover:text-foreground data-[level='1']:font-medium data-[level='1']:text-foreground"
                 >
                   <span

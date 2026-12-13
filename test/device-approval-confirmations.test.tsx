@@ -99,7 +99,7 @@ test("a permission list without a heading renders no empty heading", () => {
 })
 
 test("each confirmation of a selected marked item is its own checkbox in the confirmations group", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Approval />)
   await user.click(checkbox("OpenAI key"))
   const group = screen.getByRole("group", { name: "Confirmations" })
@@ -115,7 +115,7 @@ test("each confirmation of a selected marked item is its own checkbox in the con
 })
 
 test("Approve waits for every confirmation, and the reason names the ones still missing", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const unconfirmed = vi.fn((labels: string[]) => `Confirm ${labels.join(", ")}.`)
   render(<Approval text={{ ...text, unconfirmed }} />)
   await user.click(checkbox("OpenAI key"))
@@ -133,7 +133,7 @@ test("Approve waits for every confirmation, and the reason names the ones still 
 })
 
 test("confirmed lists an item only once all its confirmations are ticked", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <Approval actions={(state) => <output data-testid="confirmed">{state.confirmed.join(",") || "none"}</output>} />,
   )
@@ -145,7 +145,7 @@ test("confirmed lists an item only once all its confirmations are ticked", async
 })
 
 test("onApprove gets the item as confirmed once both are ticked", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onApprove = vi.fn()
   render(<Approval onApprove={onApprove} />)
   await user.click(checkbox("OpenAI key"))
@@ -157,7 +157,7 @@ test("onApprove gets the item as confirmed once both are ticked", async () => {
 })
 
 test("deselecting the item clears every one of its confirmations", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Approval />)
   await user.click(checkbox("OpenAI key"))
   await user.click(checkbox("Replace the existing key"))

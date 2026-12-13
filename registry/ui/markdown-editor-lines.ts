@@ -1,9 +1,8 @@
-import { syntaxTree } from "@codemirror/language"
 import { EditorSelection, type ChangeSet, type ChangeSpec, type EditorState, type Line } from "@codemirror/state"
 import type { EditorView } from "@codemirror/view"
 import type { SyntaxNode } from "@lezer/common"
 
-import { lineStructure } from "@/components/ui/markdown-editor-structure"
+import { lineStructure, parsedThrough } from "@/components/ui/markdown-editor-structure"
 
 function selectedLines(state: EditorState) {
   const lines = new Map<number, Line>()
@@ -38,7 +37,11 @@ function dispatchLineChanges(view: EditorView, specs: readonly ChangeSpec[]) {
 }
 
 function headingAt(state: EditorState, line: Line): SyntaxNode | null {
-  for (let node: SyntaxNode | null = syntaxTree(state).resolveInner(line.to, -1); node; node = node.parent) {
+  for (
+    let node: SyntaxNode | null = parsedThrough(state, line.to).resolveInner(line.to, -1);
+    node;
+    node = node.parent
+  ) {
     if (/^(ATX|Setext)Heading\d$/.test(node.name)) return node
   }
   return null

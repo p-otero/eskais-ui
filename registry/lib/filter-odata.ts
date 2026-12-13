@@ -60,7 +60,7 @@ function leafText(leaf: FilterLeaf, options: ODataOptions): string {
       return leaf.op === "in" ? listed : `not (${listed})`
     }
     default:
-      return `${field} ${comparison[leaf.op]} ${literal(leaf.value as FilterScalar, leaf, options)}`
+      return `${field} ${comparison[leaf.op]} ${literal(leaf.value, leaf, options)}`
   }
 }
 

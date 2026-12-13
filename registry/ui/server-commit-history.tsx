@@ -53,7 +53,7 @@ function ServerCommitHistory<F>({
       data={pages.status === "success" ? pages.items : undefined}
       error={pages.error}
       onRetry={pages.retry}
-      fetching={pages.fetching && !pages.loadingMore}
+      fetching={pages.isFetching && !pages.isLoadingMore}
       labels={labels}
     >
       {(commits) => (
@@ -62,7 +62,7 @@ function ServerCommitHistory<F>({
           commits={commits}
           count={total}
           hasMore={pages.hasMore}
-          loadingMore={pages.loadingMore}
+          loadingMore={pages.isLoadingMore}
           onLoadMore={pages.loadMore}
           labels={labels}
         />

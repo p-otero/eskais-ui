@@ -1,5 +1,5 @@
 import { parseActionRefusal } from "../registry/lib/action-refusal.ts"
-import { withShowcase } from "./showcase-browser.mjs"
+import { withShowcaseDemo } from "./showcase-browser.mjs"
 
 const failures = []
 const requireWebMcp = process.argv.includes("--require-webmcp")
@@ -168,7 +168,7 @@ async function scenario(page, tools, via) {
 }
 
 let native = true
-await withShowcase(
+await withShowcaseDemo(
   async (page) => {
     native = await page.evaluate(() => typeof document.modelContext?.registerTool === "function")
     if (!native) return
@@ -191,7 +191,7 @@ if (!native) {
   console.log(`${requireWebMcp ? "FAIL" : "skip"} WebMCP over CDP: ${message}`)
 }
 
-await withShowcase(async (page) => {
+await withShowcaseDemo(async (page) => {
   await page.addInitScript(standInModelContext)
   await openFixture(page)
   await scenario(page, pageTools(page), "stand-in modelContext")

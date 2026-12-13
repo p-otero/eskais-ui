@@ -1,5 +1,6 @@
 import { act, cleanup, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { createLocalStorage } from "@ui-sdk/core"
 import { createAgent } from "@ui-sdk/react/agent"
 import { afterEach, expect, test, vi } from "vitest"
 
@@ -40,7 +41,7 @@ function renderEditor(store: ThemeEditorStore = createThemeEditorStore({ storage
 }
 
 async function typeColour(name: string, colour: string) {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const field = screen.getByRole("textbox", { name })
   await user.clear(field)
   await user.type(field, `${colour}{Enter}`)
@@ -68,7 +69,7 @@ test("the link colour has an area, a hue slider and a field, like the brand", as
 })
 
 test("typing a link colour sets --link-brand live and puts it in the CSS", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   renderEditor()
   await settle()
   const field = screen.getByRole("textbox", { name: "Link colour in OKLCH" })
@@ -79,7 +80,7 @@ test("typing a link colour sets --link-brand live and puts it in the CSS", async
 })
 
 test("the link hue slider steps --link-brand from the keyboard", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   renderEditor()
   await settle()
   const field = screen.getByRole("textbox", { name: "Link colour in OKLCH" })
@@ -94,7 +95,9 @@ test("the link hue slider steps --link-brand from the keyboard", async () => {
 test("an agent sets the link colour by its label", async () => {
   renderEditor()
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const result = await act(() =>
     agent.act({ steps: [{ ref: "Link colour", action: "setValue", args: ["oklch(0.5 0.1 140)"] }] }),
@@ -121,7 +124,7 @@ test("the choices outlive the editor: they stay on <html> after it unmounts and 
 })
 
 test("Reset returns to the defaults and clears storage", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { appearance } = renderEditor()
   await settle()
   act(() => void appearance.palette.set("blue"))
@@ -151,7 +154,7 @@ test("storage that throws or holds junk leaves the editor working", async () => 
 })
 
 test("density and corner radius are separate choices on <html>, in the CSS, and Reset clears both", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   renderEditor()
   await settle()
   expect(editorText()).toContain("--radius:")
@@ -166,6 +169,27 @@ test("density and corner radius are separate choices on <html>, in the CSS, and 
   await user.click(screen.getByRole("button", { name: "Reset" }))
   expect(html.hasAttribute("data-density")).toBe(false)
   expect(html.hasAttribute("data-radius")).toBe(false)
+})
+
+test("with a page default radius, a pick of that same radius still reaches the CSS, and Reset takes it out", async () => {
+  const user = userEvent.setup({ delay: null })
+  const appearance = createAppearance({
+    palette: "neutral",
+    palettes,
+    radius: "none",
+    storage: { radius: createLocalStorage(`${key}-radius`) },
+  })
+  render(
+    <Appearance appearance={appearance}>
+      <ThemeEditor appearance={appearance} palettes={palettes} store={createThemeEditorStore({ storageKey: key })} />
+    </Appearance>,
+  )
+  await settle()
+  expect(editorText()).not.toContain("data-radius")
+  await user.click(screen.getByRole("radio", { name: "None" }))
+  expect(editorText()).toContain('On <html>: data-radius="none"')
+  await user.click(screen.getByRole("button", { name: "Reset" }))
+  expect(editorText()).not.toContain("data-radius")
 })
 
 test("an agent sets the density and the radius by their labels", async () => {
@@ -187,7 +211,7 @@ test("an agent sets the density and the radius by their labels", async () => {
 })
 
 test("glass turns on for the whole page, its strength is a rule on glass scopes, and both reach the CSS", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { appearance } = renderEditor()
   await settle()
   expect(screen.queryByRole("slider", { name: "Glass strength" })).toBeNull()
@@ -215,7 +239,7 @@ test("glass turns on for the whole page, its strength is a rule on glass scopes,
 })
 
 test("picking a preset keeps the glass strength", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { store } = renderEditor()
   await settle()
   act(() => store.set({ glass: 70, brand: "oklch(0.5 0.1 140)" }))

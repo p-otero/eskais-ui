@@ -80,7 +80,7 @@ test("renders image thumbnails in both schemes and file chips with type and size
 })
 
 test("clicking an image opens the lightbox at it, and focus returns to that thumbnail", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onOpen = vi.fn()
   render(<AttachmentStrip aria-label="Attachments" attachments={files} onOpen={onOpen} />)
   const thumb = screen.getByRole("button", { name: "Open receipt.png" })
@@ -95,7 +95,7 @@ test("clicking an image opens the lightbox at it, and focus returns to that thum
 })
 
 test("a cancelled open keeps the link from following", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   let defaultPrevented: boolean | undefined
   render(
     <AttachmentStrip
@@ -115,7 +115,7 @@ test("a cancelled open keeps the link from following", async () => {
 })
 
 test("max shows a +N button that reveals the rest and focuses the first one", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<AttachmentStrip aria-label="Attachments" attachments={files} max={2} size="sm" />)
   expect(screen.queryByRole("link", { name: /build-log/ })).toBeNull()
   const more = screen.getByRole("button", { name: "Show 2 more attachments" })
@@ -135,7 +135,9 @@ test("an agent can open an attachment by id", async () => {
   render(<AttachmentStrip aria-label="Attachments" attachments={files} />)
   await settle()
 
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const strip = components.find((entry) => entry.component === "attachments")
   expect(strip?.label).toBe("Attachments")

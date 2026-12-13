@@ -26,8 +26,8 @@ const id = useRoute().params.id ?? null
 
 <MasterDetail
   label="Devices"
-  selectedId={id}
-  onSelectedIdChange={(next) => navigate(next === null ? "/devices" : \`/devices/\${next}\`)}
+  selected={id}
+  onSelectedChange={(next) => navigate(next === null ? "/devices" : \`/devices/\${next}\`)}
   …
 />`
 
@@ -118,7 +118,7 @@ export default function Routing() {
       <Pre code={controlled} />
       <Ul>
         <li>
-          <Code>MasterDetail selectedId onSelectedIdChange</Code>: the route opens the item; a press, Close, Back or an
+          <Code>MasterDetail selected onSelectedChange</Code>: the route opens the item; a press, Close, Back or an
           agent calls back, and <Code>details.cancel()</Code> refuses.
         </li>
         <li>

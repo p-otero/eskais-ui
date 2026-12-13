@@ -267,7 +267,7 @@ test("it fetches again every refreshMs while visible", async () => {
 })
 
 test("a failed fetch says so and offers a retry", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const fetchWeather = vi
     .fn()
     .mockRejectedValueOnce(new Error("offline"))
@@ -279,7 +279,7 @@ test("a failed fetch says so and offers a retry", async () => {
 })
 
 test("the place search waits for typing to pause, then a chosen place shows its sky", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const searchPlaces = vi.fn(() =>
     Promise.resolve([
       { id: "1", name: "A Coruña", latitude: 43.37, longitude: -8.4, region: "Galicia", country: "Spain" },
@@ -298,7 +298,7 @@ test("the place search waits for typing to pause, then a chosen place shows its 
 })
 
 test("the location button asks the browser, and an agent's geolocate fails with why once access is denied", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const getCurrentPosition = vi.fn((_found: PositionCallback, failed?: PositionErrorCallback | null) =>
     failed?.({
       code: 1,
@@ -323,7 +323,7 @@ test("the location button asks the browser, and an agent's geolocate fails with 
 })
 
 test("geolocated, it rounds the position and names it", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const getCurrentPosition = vi.fn((found: PositionCallback) =>
     found({ coords: { latitude: 43.371_234, longitude: -8.395_678 } } as GeolocationPosition),
   )
@@ -343,7 +343,9 @@ test("an agent reads the summary and moves the sky by coordinates or by name", a
   render(
     <LiveSky label="Sky" fetchWeather={fetchWeather} searchPlaces={searchPlaces} onLocationChange={onLocationChange} />,
   )
-  const entries = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const entries = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const sky = entries.find((entry) => entry.label === "Sky")
   expect(sky?.actions).toEqual(expect.arrayContaining(["setLocation", "geolocate", "refresh"]))

@@ -1,6 +1,7 @@
 import { announce, createChange, definePrimitive, type ChangeDetails } from "@ui-sdk/core"
 
 import { unavailable } from "@/lib/action-refusal"
+import { isThenable } from "@/lib/narrow"
 
 type ConfirmButtonArmedChangeReason =
   | "trigger-press"
@@ -29,10 +30,6 @@ type ConfirmButtonOptions = {
 }
 
 const defaultTimeout = 4000
-
-function isThenable(value: unknown): value is PromiseLike<unknown> {
-  return typeof value === "object" && value !== null && "then" in value && typeof value.then === "function"
-}
 
 const confirmButton = definePrimitive({
   name: "confirm-button",
@@ -104,7 +101,9 @@ const confirmButton = definePrimitive({
         const result = context.options().onConfirm?.({ reason, event })
         if (isThenable(result)) {
           context.store.set({ pending: true })
-          const settle = () => context.store.set({ pending: false })
+          const settle = () => {
+            context.store.set({ pending: false })
+          }
           result.then(settle, settle)
         }
         return true
@@ -156,7 +155,7 @@ const confirmButton = definePrimitive({
       }),
       on: {
         keydown: (event, { api, store }) => {
-          const keyboard = event as KeyboardEvent
+          const keyboard = event
           if (keyboard.key === "Escape" && store.get().armed) {
             keyboard.preventDefault()
             keyboard.stopPropagation()
@@ -165,13 +164,21 @@ const confirmButton = definePrimitive({
             api.startHold(keyboard)
           }
         },
-        keyup: (_event, { api }) => api.endHold(),
-        pointerdown: (event, { api }) => {
-          if ((event as PointerEvent).button === 0) api.startHold(event)
+        keyup: (_event, { api }) => {
+          api.endHold()
         },
-        pointerup: (_event, { api }) => api.endHold(),
-        pointerleave: (_event, { api }) => api.endHold(),
-        pointercancel: (_event, { api }) => api.endHold(),
+        pointerdown: (event, { api }) => {
+          if (event.button === 0) api.startHold(event)
+        },
+        pointerup: (_event, { api }) => {
+          api.endHold()
+        },
+        pointerleave: (_event, { api }) => {
+          api.endHold()
+        },
+        pointercancel: (_event, { api }) => {
+          api.endHold()
+        },
         focusout: (event, { api }) => {
           api.endHold()
           api.disarm("focus-out", event)

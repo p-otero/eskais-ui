@@ -63,7 +63,7 @@ function status() {
 }
 
 test("shows the first page, loads more on the button and keeps focus there", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   renderList({ key: "button", infinite: false })
   await waitFor(() => expect(rowCount()).toBe(20))
   expect(status()).toBe("Showing 1–20 of 312")
@@ -90,7 +90,7 @@ test("loads the next page when the end scrolls into view", async () => {
 })
 
 test("rows are one tab stop with arrow keys; search filters on the server", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   renderList({ key: "keys", infinite: false })
   await waitFor(() => expect(rowCount()).toBe(20))
   const rows = within(screen.getByRole("list", { name: "Tasks" })).getAllByRole("button")
@@ -106,7 +106,7 @@ test("rows are one tab stop with arrow keys; search filters on the server", asyn
 })
 
 test("an error offers a retry", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   let failing = true
   renderList({ key: "error", fail: () => failing })
   await waitFor(() => expect(screen.getByText("Couldn't load tasks")).toBeTruthy(), { timeout: 3000 })

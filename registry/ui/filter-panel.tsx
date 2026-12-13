@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, type FormEvent, type ReactNode, type Ref } from "react"
+import { useState, type SyntheticEvent, type ReactNode, type Ref } from "react"
 import { SlidersHorizontalIcon } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
@@ -57,7 +57,7 @@ type FormProps = {
 
 function FilterPanelForm({ schema, keys, values, labels, valueLabels, locale, onApply }: FormProps) {
   const [draft, setDraft] = useState(() => Object.fromEntries(keys.map((key) => [key, values[key]])))
-  const submit = (event: FormEvent<HTMLFormElement>) => {
+  const submit = (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault()
     onApply(draft)
   }
@@ -73,7 +73,9 @@ function FilterPanelForm({ schema, keys, values, labels, valueLabels, locale, on
             value={draft[key]}
             labels={labels.field}
             valueLabels={valueLabels}
-            onValueChange={(value) => setDraft((previous) => ({ ...previous, [key]: value }))}
+            onValueChange={(value) => {
+              setDraft((previous) => ({ ...previous, [key]: value }))
+            }}
           />
         ) : null
       })}
@@ -168,7 +170,9 @@ function FilterPanelTrigger({ open, onOpenChange, count = 0, ref, children, clas
       variant="outline"
       aria-expanded={open}
       render={(part) => <button {...part} data-slot="filter-panel-trigger" />}
-      onClick={() => onOpenChange(!open)}
+      onClick={() => {
+        onOpenChange(!open)
+      }}
       className={className}
     >
       <SlidersHorizontalIcon />

@@ -113,7 +113,7 @@ test("a log named by its label holds articles named by their author", async () =
 })
 
 test("scrolling up stops following and counts new messages below, the pill jumps back", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Thread />)
   await flush()
   const log = screen.getByRole("log", { name: "Thread with Atlas" })
@@ -138,7 +138,7 @@ test("scrolling up stops following and counts new messages below, the pill jumps
 
 test("under reduced motion the jump is instant", async () => {
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduce") }) as MediaQueryList)
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Thread />)
   await flush()
   const log = screen.getByRole("log", { name: "Thread with Atlas" })
@@ -150,7 +150,7 @@ test("under reduced motion the jump is instant", async () => {
 })
 
 test("while following, new messages count for nothing", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Thread />)
   await flush()
   await user.click(screen.getByRole("button", { name: "Reply" }))
@@ -159,7 +159,7 @@ test("while following, new messages count for nothing", async () => {
 })
 
 test("the composer sends on Enter, keeps Shift+Enter for a line, empties and jumps back", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSend = vi.fn()
   render(<Thread onSend={onSend} />)
   await flush()
@@ -180,7 +180,7 @@ test("the composer sends on Enter, keeps Shift+Enter for a line, empties and jum
 })
 
 test("a send that returns false keeps the text", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Thread onSend={() => false} />)
   const field = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message" })
   await user.type(field, "Retry me{Enter}")
@@ -191,7 +191,7 @@ test("a send that returns false keeps the text", async () => {
 test("a streaming message is busy, so screen readers wait for all of it", () => {
   render(
     <Conversation label="Thread">
-      <ConversationMessage from="assistant" author="Atlas" streaming>
+      <ConversationMessage from="assistant" author="Atlas" status="streaming">
         Thinking
       </ConversationMessage>
     </Conversation>,
@@ -217,7 +217,7 @@ function Older() {
 }
 
 test("older messages load above without counting as new", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Older />)
   await flush()
   await scrollUp(screen.getByRole("log", { name: "Thread" }))
@@ -239,7 +239,9 @@ test("an agent reads the messages, jumps to the latest and sends through the com
   await flush()
   await scrollUp(screen.getByRole("log", { name: "Thread with Atlas" }))
 
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const thread = components.find((entry) => entry.component === "conversation")
   expect(thread?.label).toBe("Thread with Atlas")

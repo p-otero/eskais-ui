@@ -12,6 +12,8 @@ type SetTableState = {
   active: SetTableCell | null
   removed: SetTableRemoved | null
   missing: { id: string; columns: readonly string[] } | null
+  /** Cells whose typed text isn't one number, kept as typed until it's fixed. */
+  unreadable: readonly SetTableDraft[]
 }
 
 type SetTableView = Pick<SetTableState, "sets" | "columns" | "locale" | "active"> & {
@@ -53,5 +55,8 @@ function steppedCell(state: SetTableState): SetTableCell | undefined {
   return id === undefined || column === undefined ? undefined : { id, column: column.id }
 }
 
-export { currentRow, openOffer, rowName, steppedCell, synced }
+const withoutCell = (cells: readonly SetTableDraft[], { id, column }: SetTableCell) =>
+  cells.filter((cell) => cell.id !== id || cell.column !== column)
+
+export { currentRow, openOffer, rowName, steppedCell, synced, withoutCell }
 export type { SetTableCell, SetTableState, SetTableView }

@@ -17,6 +17,7 @@ import {
   type TeletextSpan,
 } from "@/components/ui/teletext-page"
 import { teletext, type TeletextOptions } from "@/components/ui/teletext-primitive"
+import { prefersReducedMotion } from "@/components/ui/use-media-query"
 import { useTeletextClock } from "@/components/ui/use-teletext-clock"
 import { useTeletextSearch } from "@/components/ui/use-teletext-search"
 import { useTeletextSubpages } from "@/components/ui/use-teletext-subpages"
@@ -153,9 +154,6 @@ const Rows = memo(function Rows({ rows }: { rows: readonly TeletextRow[] }) {
   return lines
 })
 
-const prefersReducedMotion = () =>
-  typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
-
 const dataAttributes = (values: Record<string, string | undefined>): Record<`data-${string}`, string | undefined> =>
   Object.fromEntries(Object.entries(values).map(([key, value]) => [`data-${key}`, value]))
 
@@ -230,7 +228,13 @@ function Teletext({
   const region = useRef<HTMLDivElement>(null)
   const current = pages[shown]
   const count = subpageCount(current)
-  useTeletextSubpages(region, { count, intervalMs: subpageMs, onTurn: () => handle.api.turnSubpage(1) })
+  useTeletextSubpages(region, {
+    count,
+    intervalMs: subpageMs,
+    onTurn: () => {
+      handle.api.turnSubpage(1)
+    },
+  })
   const rows = current ? rowsOf(current, subpage) : []
   const hasHeading = rows.some((row) => normalRow(row).heading)
   const searching = shown !== tuned

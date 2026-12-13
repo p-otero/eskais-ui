@@ -9,6 +9,7 @@ import { afterEach, beforeAll, describe, expect, test, vi } from "vitest"
 import { ModelScan, type ModelScanProps } from "@/components/ui/model-scan"
 import { pointGroups, pointsAspect } from "@/components/ui/model-scan-points"
 import { modelScan } from "@/components/ui/model-scan-primitive"
+import { preloadModelViewer } from "@/components/ui/model-viewer"
 import { modelViewerLabels } from "@/components/ui/model-viewer-labels"
 import { readAnnouncements } from "@/lib/test-utils"
 
@@ -42,8 +43,11 @@ vi.mock("@/components/ui/model-scan-intro", () => import("./fixtures/model/fake-
 
 const agent = createAgent()
 
-beforeAll(() => {
+// Spec: the viewer imports its scene and ModelScan its intro on first use; a cold import can outlast a tick, and a
+// render that suspends on one keeps the last stage on screen. Load both before any test renders.
+beforeAll(async () => {
   HTMLCanvasElement.prototype.getContext = (() => ({ getExtension: () => null })) as never
+  await Promise.all([preloadModelViewer(), import("@/components/ui/model-scan-intro")])
 })
 
 afterEach(() => {
@@ -200,7 +204,7 @@ test("photo: the photo, named by its alt, with no scene loaded and no progress",
 })
 
 test("detecting: points light up, a determinate bar, Cancel, and the scene starts loading", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onCancel = vi.fn()
   render(<Scan stage="detecting" points={points} progress={0.5} onCancel={onCancel} />)
   await tick()
@@ -302,7 +306,7 @@ function StartableScan() {
 }
 
 test("start: Make 3D goes while a run goes, focus moves to Cancel, and back to Make 3D after cancelling", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<StartableScan />)
   await tick()
   await user.click(screen.getByRole("button", { name: "Make 3D" }))
@@ -314,7 +318,7 @@ test("start: Make 3D goes while a run goes, focus moves to Cancel, and back to M
 })
 
 test("focus the person moved away stays there when the stage changes", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <>
       <StartableScan />
@@ -339,7 +343,7 @@ test("building and refining hand the model and the weights to the viewer; ready 
   expect(screen.getByRole("progressbar", { name: "Building the 3D model" }).getAttribute("aria-valuenow")).toBeNull()
   rerender(<Scan stage="refining" model="figure.glb" weights={{ Smile: 0.5 }} progress={0.25} statusText="Fitting" />)
   expect(fakeScene.props?.weights).toEqual({ Smile: 0.5 })
-  expect(screen.getByRole("progressbar", { name: "Fitting" }).getAttribute("aria-valuenow")).toBe("25")
+  expect((await screen.findByRole("progressbar", { name: "Fitting" })).getAttribute("aria-valuenow")).toBe("25")
   expect(screen.queryByRole("group", { name: "3D view controls" })).toBeNull()
   rerender(<Scan stage="ready" model="figure.glb" weights={{ Smile: 1 }} modelAlt="A 3D figure" />)
   await tick()
@@ -351,7 +355,7 @@ test("building and refining hand the model and the weights to the viewer; ready 
 })
 
 test("error: the message, Retry, and an assertive announcement", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onRetry = vi.fn()
   const { rerender } = render(<Scan stage="building" model="figure.glb" onRetry={onRetry} onCancel={() => {}} />)
   rerender(<Scan stage="error" error="No face in this photo" onRetry={onRetry} onCancel={() => {}} />)
@@ -479,7 +483,8 @@ test("the fake engine emits the engine's events, and toModelScanProps maps them;
   const onRetry = vi.fn()
   const { rerender, unmount } = render(<Scan stage="detecting" onCancel={onCancel} onRetry={onRetry} />)
   await tick()
-  const entries = () => agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const entries = () =>
+    agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of entries()) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const scan = entries().find((entry) => entry.component === "model-scan")
   expect(scan?.actions).toEqual(expect.arrayContaining(["start", "cancel", "retry", "restart", "download"]))

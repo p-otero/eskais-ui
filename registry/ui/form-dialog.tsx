@@ -7,6 +7,7 @@ import type { FieldValues, UseFormReturn } from "react-hook-form"
 
 import { Button, type buttonVariants } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
+import { frameProps, type DialogFrameProps } from "@/components/ui/dialog-window"
 import {
   Dialog,
   DialogBackdrop,
@@ -23,7 +24,9 @@ import {
   FormActions,
   FormRootError,
   toFormErrors,
+  type FormActionsLabels,
   type FormActionsProps,
+  type FormLabels,
   type FormProps,
 } from "@/components/ui/form"
 import { assumeType, isRecord } from "@/lib/narrow"
@@ -42,14 +45,18 @@ type ReviewState<Values> = {
   values: Values
   /** What the last confirm threw, until the review opens again. */
   error: unknown
-  pending: boolean
+  isPending: boolean
 }
 
 type ReviewStep<Values, Input extends FieldValues = FieldValues> = {
-  /** What the person checks before confirming, from the parsed (or prepared) values. */
+  /** What the person checks before confirming, from the parsed (or prepared) values, sensitive ones masked. */
   render: (values: Values) => ReactNode
-  editLabel: ReactNode
-  confirmLabel: ReactNode
+  labels: {
+    /** Goes back from the review to the fields. */
+    edit: ReactNode
+    /** Submits what was reviewed. */
+    confirm: ReactNode
+  }
   /**
    * Runs after validation, before the review, with the submit pending. Returned `{ values }` are reviewed, submitted
    * and written into the form for Edit; they win over fields set through `form`, whose values are otherwise parsed
@@ -63,7 +70,14 @@ type ReviewStep<Values, Input extends FieldValues = FieldValues> = {
   editable?: boolean | ((state: ReviewState<Values>) => boolean)
   /** The dialog's title while reviewing, or a function of the step for both. The dialog's `title` by default. */
   title?: ReactNode | ((step: "form" | "review") => ReactNode)
+  /**
+   * What the review gets in place of a sensitive field's value, at the field's name; `••••••••` by default. The
+   * value itself stays in its control and reaches `onSubmit` on confirm.
+   */
+  maskedValue?: string
 }
+
+const defaultMaskedValue = "••••••••"
 
 /**
  * Why the dialog opened or closed: `submit` once `onSubmit` resolved, `cancel` from the Cancel button, `escape`,
@@ -78,6 +92,35 @@ type FormDialogOpenChangeDetails = {
   dialogReason?: DialogOpenChangeReason
 }
 
+function throwAsIs(error: unknown): never {
+  throw error
+}
+
+function withValueAt<Values>(values: Values, path: readonly string[], value: unknown): Values {
+  const [key, ...rest] = path
+  if (key === undefined || !isRecord(values) || !(key in values)) return values
+  const copy = Array.isArray(values) ? Object.assign([], values) : { ...values }
+  Reflect.set(copy, key, rest.length === 0 ? value : withValueAt(values[key], rest, value))
+  return copy
+}
+
+function valueAt(values: unknown, path: readonly string[]): unknown {
+  let current = values
+  for (const key of path) current = isRecord(current) ? current[key] : undefined
+  return current
+}
+
+function maskSecrets<Values>(values: Values, names: readonly string[], masked: string) {
+  return names.reduce((result, name) => withValueAt(result, name.split("."), masked), values)
+}
+
+function withSecrets<Values>(reviewed: Values, submitted: unknown, names: readonly string[]) {
+  return names.reduce((result, name) => {
+    const path = name.split(".")
+    return withValueAt(result, path, valueAt(submitted, path))
+  }, reviewed)
+}
+
 function toReason(open: boolean, reason: DialogOpenChangeReason): FormDialogOpenChangeReason {
   if (open) return reason === "imperative" ? "imperative" : "trigger"
   if (reason === "escape-key") return "escape"
@@ -86,11 +129,21 @@ function toReason(open: boolean, reason: DialogOpenChangeReason): FormDialogOpen
   return "dismiss"
 }
 
+type FormDialogLabels = FormLabels &
+  FormActionsLabels & {
+    cancel: ReactNode
+    /** With `confirmDiscard`: closes and loses the changes. "Discard" by default. */
+    discard?: ReactNode
+    /** With `confirmDiscard`: goes back to the form. "Keep editing" by default. */
+    keepEditing?: ReactNode
+  }
+
 type FormDialogProps<Schema extends StandardSchemaV1> = Omit<
   FormProps<Schema>,
-  "onPendingChange" | "onDirtyChange" | "className" | "children"
+  "onPendingChange" | "onDirtyChange" | "className" | "children" | "labels"
 > &
-  Pick<FormActionsProps, "tone" | "confirm" | "secondaryAction"> & {
+  Pick<FormActionsProps, "tone" | "confirm" | "secondaryAction" | "submitDisabled" | "submitDisabledReason"> &
+  DialogFrameProps & {
     open?: boolean
     defaultOpen?: boolean
     /** `details.reason` says why: `submit`, `cancel`, `escape`, `outside`, `dismiss`, or `trigger` when it opens. */
@@ -103,16 +156,11 @@ type FormDialogProps<Schema extends StandardSchemaV1> = Omit<
     title: ReactNode
     description?: ReactNode
     size?: DialogSize
-    submitLabel: ReactNode
-    cancelLabel: ReactNode
-    /** What screen readers hear once the submit has been pending for a second. */
-    pendingLabel?: string
+    labels: FormDialogLabels
     /** Where focus goes once the dialog closes; the trigger by default. */
     returnFocus?: ComponentProps<typeof DialogContent>["finalFocus"]
     /** With unsaved changes, closing asks this question first. */
     confirmDiscard?: string
-    discardLabel?: string
-    keepEditingLabel?: string
     /** Submit validates and shows a review; confirming it runs `onSubmit`. */
     reviewStep?: ReviewStep<StandardSchemaV1.InferOutput<Schema>, StandardSchemaV1.InferInput<Schema> & FieldValues>
     rootErrorTitle?: ReactNode
@@ -130,21 +178,25 @@ function FormDialog<Schema extends StandardSchemaV1>({
   title,
   description,
   size = "md",
-  submitLabel,
-  cancelLabel,
-  pendingLabel,
+  labels,
   secondaryAction,
   returnFocus,
   confirmDiscard,
-  discardLabel = "Discard",
-  keepEditingLabel = "Keep editing",
   reviewStep,
   rootErrorTitle,
   tone,
   confirm,
+  submitDisabled,
+  submitDisabledReason,
   onSubmit,
   className,
   children,
+  closeButton,
+  maximizable,
+  maximized,
+  defaultMaximized,
+  onMaximizedChange,
+  dialogLabels,
   ...form
 }: FormDialogProps<Schema>) {
   type Output = StandardSchemaV1.InferOutput<Schema>
@@ -156,15 +208,21 @@ function FormDialog<Schema extends StandardSchemaV1>({
   const [review, setReview] = useState<{ values: Output; error: unknown } | null>(null)
   const open = openProp ?? ownOpen
   const guarded = Boolean(confirmDiscard) && dirty
-  const lastChange = useRef<FormDialogOpenChangeDetails>({ reason: "imperative" })
+  const lastChange = useRef<{ open: boolean; details: FormDialogOpenChangeDetails }>({
+    open,
+    details: { reason: "imperative" },
+  })
   const askedBy = useRef<FormDialogOpenChangeDetails>({ reason: "cancel" })
+  const clearKeptSecrets = useRef<(() => void) | null>(null)
 
   const setOpen = (next: boolean, details: FormDialogOpenChangeDetails) => {
     if (!next) {
+      clearKeptSecrets.current?.()
+      clearKeptSecrets.current = null
       setReview(null)
       setAsking(false)
     }
-    lastChange.current = details
+    lastChange.current = { open: next, details }
     if (openProp === undefined) setOwnOpen(next)
     onOpenChange?.(next, details)
   }
@@ -182,18 +240,18 @@ function FormDialog<Schema extends StandardSchemaV1>({
 
   const startReview = async (values: Output, instance: UseFormReturn<Input>) => {
     if (!reviewStep?.prepare) return values
-    let wrote = false
+    let writes = 0
     const stop = instance.subscribe({
       formState: { values: true },
       callback: () => {
-        wrote = true
+        writes += 1
       },
     })
     // Workaround: React Compiler 1.0 can't compile try/finally.
     const prepared: ReviewPrepareResult<Output> | void = await Promise.resolve(
       reviewStep.prepare(values, { form: instance }),
     ).finally(stop)
-    if (prepared && prepared.error !== undefined) throw prepared.error
+    if (prepared && prepared.error !== undefined) throwAsIs(prepared.error)
     if (prepared?.values !== undefined) {
       // Workaround: react-hook-form types setValue by the form's paths, which TypeScript can't relate to the schema output's keys.
       const setValueByFieldName = assumeType<(name: string, value: unknown, options: { shouldDirty: boolean }) => void>(
@@ -204,9 +262,10 @@ function FormDialog<Schema extends StandardSchemaV1>({
           setValueByFieldName(name, value, { shouldDirty: true })
       return prepared.values
     }
-    if (!wrote) return values
+    if (writes === 0) return values
     const result = await form.schema["~standard"].validate(instance.getValues())
-    if (result.issues) throw { issues: result.issues }
+    if (result.issues)
+      throw Object.assign(new Error("The values don't match the form's schema."), { issues: result.issues })
     // Workaround: a generic Schema's validate is typed by its constraint, StandardSchemaV1<unknown>, not by its output.
     return assumeType<Output>(result.value)
   }
@@ -218,10 +277,15 @@ function FormDialog<Schema extends StandardSchemaV1>({
 
   const submit: FormProps<Schema>["onSubmit"] = async (values, helpers) => {
     if (reviewStep && !review) {
-      setReview({ values: await startReview(values, helpers.form), error: undefined })
+      const reviewed = await startReview(values, helpers.form)
+      clearKeptSecrets.current = helpers.keepSecrets()
+      setReview({
+        values: maskSecrets(reviewed, helpers.sensitiveFields, reviewStep.maskedValue ?? defaultMaskedValue),
+        error: undefined,
+      })
       return
     }
-    const submitted = review ? review.values : values
+    const submitted = review ? withSecrets(review.values, values, helpers.sensitiveFields) : values
     // Workaround: React Compiler 1.0 can't compile a conditional inside try.
     try {
       await onSubmit(submitted, helpers)
@@ -235,7 +299,7 @@ function FormDialog<Schema extends StandardSchemaV1>({
   const reviewing = Boolean(review && reviewStep)
   const editable =
     review && typeof reviewStep?.editable === "function"
-      ? reviewStep.editable({ values: review.values, error: review.error, pending })
+      ? reviewStep.editable({ values: review.values, error: review.error, isPending: pending })
       : reviewStep?.editable !== false
   const stepTitle = reviewStep?.title
   const shownTitle =
@@ -248,15 +312,25 @@ function FormDialog<Schema extends StandardSchemaV1>({
   const actions = (
     <FormActions
       {...(tone === "destructive" ? { tone, confirm: confirm! } : { confirm })}
-      submitLabel={reviewing ? reviewStep!.confirmLabel : submitLabel}
-      pendingLabel={pendingLabel}
-      cancel={cancelLabel}
-      onCancel={() => requestClose({ reason: "cancel" })}
+      labels={{ submit: reviewing ? reviewStep!.labels.confirm : labels.submit, pending: labels.pending }}
+      submitDisabled={submitDisabled}
+      submitDisabledReason={submitDisabledReason}
+      cancel={labels.cancel}
+      onCancel={() => {
+        requestClose({ reason: "cancel" })
+      }}
       secondaryAction={
         reviewing ? (
           editable ? (
-            <Button type="button" variant="ghost" disabled={pending} onClick={() => setReview(null)}>
-              {reviewStep!.editLabel}
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={pending}
+              onClick={() => {
+                setReview(null)
+              }}
+            >
+              {reviewStep!.labels.edit}
             </Button>
           ) : null
         ) : (
@@ -272,12 +346,17 @@ function FormDialog<Schema extends StandardSchemaV1>({
       open={open}
       onOpenChange={(next, details) => {
         if (!next && pending) details.cancel()
-        else setOpen(next, { reason: toReason(next, details.reason), dialogReason: details.reason })
+        else if (!next && guarded && details.reason === "close-press") {
+          details.cancel()
+          ask({ reason: "cancel", dialogReason: details.reason })
+        } else setOpen(next, { reason: toReason(next, details.reason), dialogReason: details.reason })
       }}
       onOpenChangeComplete={(next) => {
-        const details = lastChange.current
-        lastChange.current = { reason: "imperative" }
-        onOpenChangeComplete?.(next, details)
+        // Spec: an opening that finishes after a quick close mustn't take the close's reason.
+        const change = lastChange.current
+        if (change.open !== next) return onOpenChangeComplete?.(next, { reason: "imperative" })
+        lastChange.current = { open: next, details: { reason: "imperative" } }
+        onOpenChangeComplete?.(next, change.details)
       }}
       dismissible={!pending && !guarded}
       onDismissAttempt={(attempt) => {
@@ -287,6 +366,7 @@ function FormDialog<Schema extends StandardSchemaV1>({
       {trigger === undefined ? null : <DialogTrigger variant={triggerVariant}>{trigger}</DialogTrigger>}
       <DialogBackdrop />
       <DialogContent
+        {...frameProps({ closeButton, maximizable, maximized, defaultMaximized, onMaximizedChange, dialogLabels })}
         size={size}
         finalFocus={returnFocus}
         aria-busy={pending || undefined}
@@ -298,19 +378,31 @@ function FormDialog<Schema extends StandardSchemaV1>({
         </DialogHeader>
         <Form
           {...form}
+          labels={labels}
           onSubmit={submit}
           onPendingChange={setPending}
           onDirtyChange={setDirty}
           className="min-h-0 flex-1"
         >
           <DialogBody>
-            {review && reviewStep ? (
-              <div data-slot="form-dialog-review" className="flex flex-col gap-group">
-                {reviewStep.render(review.values)}
+            {reviewStep ? (
+              <div
+                data-slot="form-dialog-fields"
+                hidden={reviewing}
+                inert={reviewing}
+                data-agent-hidden={reviewing ? "" : undefined}
+                className={reviewing ? undefined : "contents"}
+              >
+                {children}
               </div>
             ) : (
               children
             )}
+            {review && reviewStep ? (
+              <div data-slot="form-dialog-review" className="flex flex-col gap-group">
+                {reviewStep.render(review.values)}
+              </div>
+            ) : null}
             <FormRootError title={rootErrorTitle} />
           </DialogBody>
           {actions}
@@ -320,9 +412,10 @@ function FormDialog<Schema extends StandardSchemaV1>({
             open={asking}
             onOpenChange={setAsking}
             title={confirmDiscard}
-            confirmLabel={discardLabel}
-            labels={{ cancel: keepEditingLabel }}
-            onConfirm={() => setOpen(false, askedBy.current)}
+            labels={{ confirm: labels.discard ?? "Discard", cancel: labels.keepEditing ?? "Keep editing" }}
+            onConfirm={() => {
+              setOpen(false, askedBy.current)
+            }}
           />
         )}
       </DialogContent>
@@ -332,6 +425,7 @@ function FormDialog<Schema extends StandardSchemaV1>({
 
 export { FormDialog }
 export type {
+  FormDialogLabels,
   FormDialogOpenChangeDetails,
   FormDialogOpenChangeReason,
   FormDialogProps,

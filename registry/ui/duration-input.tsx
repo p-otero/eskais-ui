@@ -2,7 +2,7 @@
 
 import { useFieldControl } from "@ui-sdk/react/field"
 import { createParts } from "@ui-sdk/react/primitive"
-import type { ComponentProps } from "react"
+import type { AriaAttributes, ComponentProps } from "react"
 
 import {
   durationInput,
@@ -88,7 +88,7 @@ function DurationInput({
       min={min}
       max={max}
       messages={text}
-      render={(input, state) => (
+      render={(input: { "data-problem"?: unknown; "aria-invalid"?: AriaAttributes["aria-invalid"] }, state) => (
         <>
           <input {...input} aria-invalid={input["data-problem"] === undefined ? input["aria-invalid"] : true} />
           {submitName === undefined ? null : (

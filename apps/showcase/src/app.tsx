@@ -42,6 +42,7 @@ import { SearchField } from "@/components/ui/search-field"
 import { SkipLink } from "@/components/ui/skip-link"
 import { Spinner } from "@/components/ui/spinner"
 
+import { AgentOutput } from "./agent-output"
 import { agent, approval, type ApprovalRequest } from "./agent"
 import { AppearanceControls, appearance, palettes, themeEditor } from "./appearance"
 import { Section } from "./section"
@@ -155,7 +156,7 @@ function DeleteProject() {
       trigger="Delete project"
       title="Delete Apollo?"
       description="The project, its files and its deployment history are deleted for everyone. The first attempt fails on purpose."
-      confirmLabel="Delete forever"
+      labels={{ confirm: "Delete forever" }}
       tone="destructive"
       agentConfirm="Deletes the Apollo project and its files"
       pendingAnnouncement="Deleting project"
@@ -229,7 +230,7 @@ function AgentPanel() {
           ])
         }
       >
-        Agent: search for atlas
+        Search atlas
       </Button>
       <Button
         variant="secondary"
@@ -238,9 +239,7 @@ function AgentPanel() {
         Agent: delete Apollo
       </Button>
       <AgentApproval />
-      <pre className="max-h-64 w-full overflow-auto rounded-md bg-muted p-3 text-xs" aria-label="Agent output">
-        {output}
-      </pre>
+      <AgentOutput>{output}</AgentOutput>
     </Section>
   )
 }
@@ -273,6 +272,7 @@ function App() {
             <Button variant="secondary">Secondary</Button>
             <Button variant="outline">Outline</Button>
             <Button variant="ghost">Ghost</Button>
+            {/* oxlint-disable-next-line eskais/destructive-needs-confirm -- shows the variant's look; it runs nothing */}
             <Button variant="destructive">Destructive</Button>
             <Button variant="link">Link</Button>
             <Button size="sm">Small</Button>

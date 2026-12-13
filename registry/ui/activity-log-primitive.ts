@@ -13,7 +13,7 @@ function stateOf(log: ActivityLogOptions["log"]) {
   return {
     value: snapshot?.position ?? 0,
     count: snapshot?.entries.length ?? 0,
-    busy: snapshot?.busy ?? false,
+    busy: snapshot?.isPending ?? false,
   }
 }
 
@@ -31,13 +31,17 @@ const activityLog = definePrimitive({
   state: (options: ActivityLogOptions) => stateOf(options.log),
   api: (context) => {
     const log = () => context.options().log
-    let unsubscribe = log()?.subscribe(() => context.store.set(stateOf(log())))
+    let unsubscribe = log()?.subscribe(() => {
+      context.store.set(stateOf(log()))
+    })
     let current = log()
     context.onOptions((options) => {
       if (options.log === current) return
       unsubscribe?.()
       current = options.log
-      unsubscribe = current?.subscribe(() => context.store.set(stateOf(current)))
+      unsubscribe = current?.subscribe(() => {
+        context.store.set(stateOf(current))
+      })
       context.store.set(stateOf(current))
     })
     context.onDestroy(() => unsubscribe?.())

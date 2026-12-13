@@ -35,7 +35,7 @@ function Board({ onTabChange }: { onTabChange?: (value: string | null) => void }
 }
 
 test("arrow keys move between tabs, select them and skip the disabled one", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onTabChange = vi.fn()
   render(<Board onTabChange={onTabChange} />)
   const board = screen.getByRole("tab", { name: "Board" })
@@ -67,7 +67,7 @@ test("only the selected tab is a tab stop", () => {
 })
 
 test("the collapsible trigger toggles its panel with a click and with Enter", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Board />)
   const trigger = screen.getByRole("button", { name: "Done column" })
   expect(trigger.getAttribute("aria-expanded")).toBe("false")
@@ -87,7 +87,9 @@ test("the collapsible trigger toggles its panel with a click and with Enter", as
 
 test("an agent can find the tabs and the collapsible and drive both", async () => {
   render(<Board />)
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }

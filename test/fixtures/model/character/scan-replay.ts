@@ -1,8 +1,9 @@
-import type { ModelScanPointGroup, ModelScanProps, ModelScanStage } from "@/components/ui/model-scan"
+import type { ModelScanMask, ModelScanPointGroup, ModelScanProps, ModelScanStage } from "@/components/ui/model-scan"
 
 type RecordedEvent = { at: number } & (
   | { type: "stage"; stage: string; ms?: number }
   | { type: "landmarks"; source: "face" | "body"; aspect: number; points: number[] }
+  | { type: "mask"; source: "face" | "body"; width: number; height: number; data: string }
   | { type: "model"; glb: string; targetNames: string[] }
   | { type: "progress"; value: number; weights: number[] }
   | {
@@ -22,6 +23,7 @@ type ScanRecording = {
 type ScanEvent =
   | { type: "stage"; stage: string; ms?: number }
   | { type: "landmarks"; source: "face" | "body"; aspect: number; points: Float32Array }
+  | { type: "mask"; source: "face" | "body"; width: number; height: number; data: Uint8Array }
   | { type: "model"; glb: string; targetNames: string[] }
   | { type: "progress"; value: number; weights: Float32Array }
   | { type: "done"; character: { glb: string; weights: Float32Array; hair: string } }
@@ -29,11 +31,19 @@ type ScanEvent =
 type ReplayOptions = {
   /** The URL of a GLB the recording names by file. */
   glb: (file: string) => string
-  /** How many times slower than recorded: the engine ran the whole scan in 340 ms. */
+  /** How many times slower than recorded: the engine ran the whole scan in 600 ms. */
   slowdown?: number
   /** Stops the replay: nothing more is emitted, and it rejects with an AbortError. */
   signal?: AbortSignal
+  /**
+   * Holds the run at this stage: every event up to the one that would leave it is emitted, and the replay resolves
+   * after the last of them. For checks, which then judge the stage as it stands rather than race its timing.
+   */
+  holdAt?: ModelScanStage
 }
+
+/** The recording holds each mask's bytes as base64. */
+const maskBytes = (base64: string) => Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
 
 const abortError = () => new DOMException("The run was cancelled.", "AbortError")
 
@@ -43,6 +53,14 @@ function toLive(event: RecordedEvent, glb: (file: string) => string): ScanEvent 
       return { type: "stage", stage: event.stage, ms: event.ms }
     case "landmarks":
       return { type: "landmarks", source: event.source, aspect: event.aspect, points: Float32Array.from(event.points) }
+    case "mask":
+      return {
+        type: "mask",
+        source: event.source,
+        width: event.width,
+        height: event.height,
+        data: maskBytes(event.data),
+      }
     case "model":
       return { type: "model", glb: glb(event.glb), targetNames: event.targetNames }
     case "progress":
@@ -73,9 +91,9 @@ function replayScan(recording: ScanRecording, emit: (event: ScanEvent) => void, 
       },
       { once: true },
     )
-    const last = recording.events.at(-1)?.at ?? 0
-    for (const event of recording.events)
-      timers.push(setTimeout(() => emit(toLive(event, options.glb)), event.at * slowdown))
+    const events = heldEvents(recording.events, options)
+    const last = events.at(-1)?.at ?? 0
+    for (const event of events) timers.push(setTimeout(() => emit(toLive(event, options.glb)), event.at * slowdown))
     timers.push(setTimeout(resolve, last * slowdown))
   })
 }
@@ -85,12 +103,13 @@ type ScanState = {
   /** The engine's own name for what it's doing now, like `fit-face`. */
   step?: string
   landmarks: readonly Extract<ScanEvent, { type: "landmarks" }>[]
+  masks: readonly ModelScanMask[]
   model?: Extract<ScanEvent, { type: "model" }>
   progress?: Extract<ScanEvent, { type: "progress" }>
   character?: Extract<ScanEvent, { type: "done" }>["character"]
 }
 
-const idleScan: ScanState = { started: false, landmarks: [] }
+const idleScan: ScanState = { started: false, landmarks: [], masks: [] }
 
 function reduceScan(state: ScanState, event: ScanEvent): ScanState {
   switch (event.type) {
@@ -98,6 +117,8 @@ function reduceScan(state: ScanState, event: ScanEvent): ScanState {
       return { ...state, started: true, step: event.stage }
     case "landmarks":
       return { ...state, landmarks: [...state.landmarks.filter((group) => group.source !== event.source), event] }
+    case "mask":
+      return { ...state, masks: [...state.masks.filter((mask) => mask.source !== event.source), event] }
     case "model":
       return { ...state, model: event }
     case "progress":
@@ -114,9 +135,24 @@ function scanStage(state: ScanState): ModelScanStage {
   return state.started ? "detecting" : "photo"
 }
 
+function heldEvents(events: readonly RecordedEvent[], { holdAt, glb }: ReplayOptions) {
+  if (!holdAt) return events
+  let state: ScanState = { ...idleScan, started: true }
+  let reached = scanStage(state) === holdAt
+  const kept: RecordedEvent[] = []
+  for (const event of events) {
+    const next = reduceScan(state, toLive(event, glb))
+    if (reached && scanStage(next) !== holdAt) break
+    reached ||= scanStage(next) === holdAt
+    state = next
+    kept.push(event)
+  }
+  return kept
+}
+
 function toModelScanProps(state: ScanState): Pick<
   ModelScanProps,
-  "stage" | "points" | "model" | "weights" | "scaledWeights" | "progress" | "expressions"
+  "stage" | "points" | "masks" | "model" | "weights" | "scaledWeights" | "progress" | "expressions"
 > & {
   stage: ModelScanStage
 } {
@@ -124,6 +160,7 @@ function toModelScanProps(state: ScanState): Pick<
   return {
     stage,
     points: state.landmarks as readonly ModelScanPointGroup[],
+    masks: state.masks,
     model: state.character ?? state.model,
     weights: state.character?.weights ?? state.progress?.weights,
     scaledWeights: true,

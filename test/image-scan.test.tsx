@@ -134,14 +134,14 @@ describe("primitive", () => {
       expect(region.getAttribute("style")).toContain("width: 50%")
       expect(region.getAttribute("data-edge")).toBe("top")
       await view.click(region)
-      expect(view.state.selectedRegion).toBe("a")
+      expect(view.state.selected).toBe("a")
       expect(region.getAttribute("aria-pressed")).toBe("true")
       await view.click(region)
-      expect(view.state.selectedRegion).toBe(null)
+      expect(view.state.selected).toBe(null)
       expect(view.changes.map((change) => change.reason)).toEqual(["item-press", "item-press"])
       expect(() => view.api.selectRegion("missing")).toThrow('No region "missing". Its regions: A.')
       expect(view.api.selectRegion("A")).toBe(true)
-      expect(view.state.selectedRegion).toBe("a")
+      expect(view.state.selected).toBe("a")
     } finally {
       view.unmount()
     }
@@ -187,7 +187,7 @@ function Scan(props: Partial<ImageScanProps>) {
 }
 
 test("uploaded: a preview with Scan, which calls onScan", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onScan = vi.fn()
   render(<Scan onScan={onScan} />)
   const group = screen.getByRole("group", { name: "A potted plant" })
@@ -201,7 +201,7 @@ test("uploaded: a preview with Scan, which calls onScan", async () => {
 })
 
 test("scanning: an indeterminate bar, then a determinate one with steps, and Cancel", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onCancel = vi.fn()
   const steps = [
     { id: "load", label: "Load" },
@@ -239,9 +239,9 @@ test("scanning: an indeterminate bar, then a determinate one with steps, and Can
 })
 
 test("result: regions are named toggle buttons in reading order, and the legend mirrors the selection", async () => {
-  const user = userEvent.setup()
-  const onSelectedRegionChange = vi.fn()
-  render(<Scan status="result" regions={regions} onSelectedRegionChange={onSelectedRegionChange} />)
+  const user = userEvent.setup({ delay: null })
+  const onSelectedChange = vi.fn()
+  render(<Scan status="result" regions={regions} onSelectedChange={onSelectedChange} />)
   const list = screen.getByRole("list", { name: "Detected regions" })
   const buttons = [...list.querySelectorAll("button")]
   expect(buttons.map((button) => button.textContent)).toEqual(["Stem", "Spot", "Leaf 92%"])
@@ -250,7 +250,7 @@ test("result: regions are named toggle buttons in reading order, and the legend 
   await user.tab()
   expect(document.activeElement).toBe(buttons[0])
   await user.keyboard("{Enter}")
-  expect(onSelectedRegionChange).toHaveBeenLastCalledWith("stem", expect.objectContaining({ reason: "item-press" }))
+  expect(onSelectedChange).toHaveBeenLastCalledWith("stem", expect.objectContaining({ reason: "item-press" }))
   expect(buttons[0]?.getAttribute("aria-pressed")).toBe("true")
   const legendItems = document.querySelectorAll('[data-slot="image-scan-legend-item"]')
   expect(legendItems[0]?.hasAttribute("data-selected")).toBe(true)
@@ -258,12 +258,12 @@ test("result: regions are named toggle buttons in reading order, and the legend 
 
   await user.tab()
   await user.keyboard(" ")
-  expect(onSelectedRegionChange).toHaveBeenLastCalledWith("spot", expect.anything())
+  expect(onSelectedChange).toHaveBeenLastCalledWith("spot", expect.anything())
 
   fireEvent.pointerEnter(legendItems[2] as Element)
   expect(buttons[2]?.hasAttribute("data-highlighted")).toBe(true)
   await user.click(legendItems[2] as Element)
-  expect(onSelectedRegionChange).toHaveBeenLastCalledWith("leaf", expect.anything())
+  expect(onSelectedChange).toHaveBeenLastCalledWith("leaf", expect.anything())
   expect(await axeViolations(document.body)).toEqual([])
 })
 
@@ -273,14 +273,14 @@ function Controlled() {
     <Scan
       status="result"
       regions={regions}
-      selectedRegion={selected}
-      onSelectedRegionChange={(next, details) => (next === "spot" ? details.cancel() : setSelected(next))}
+      selected={selected}
+      onSelectedChange={(next, details) => (next === "spot" ? details.cancel() : setSelected(next))}
     />
   )
 }
 
 test("a controlled selection follows the prop and can be refused", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Controlled />)
   const leaf = screen.getByRole("button", { name: "Leaf 92%" })
   expect(leaf.getAttribute("aria-pressed")).toBe("true")
@@ -292,7 +292,7 @@ test("a controlled selection follows the prop and can be refused", async () => {
 })
 
 test("error: the message, Retry, and an assertive announcement", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onRetry = vi.fn()
   const { rerender } = render(<Scan status="scanning" onRetry={onRetry} />)
   rerender(<Scan status="error" error="The model could not read this image" onRetry={onRetry} />)
@@ -351,12 +351,13 @@ test("an agent can scan, cancel, select a region and retry", async () => {
   const onScan = vi.fn()
   const onCancel = vi.fn()
   const onRetry = vi.fn()
-  const onSelectedRegionChange = vi.fn()
-  const handlers = { onScan, onCancel, onRetry, onSelectedRegionChange }
+  const onSelectedChange = vi.fn()
+  const handlers = { onScan, onCancel, onRetry, onSelectedChange }
   const { rerender, unmount } = render(<Scan {...handlers} />)
   await tick()
 
-  const entries = () => agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const entries = () =>
+    agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of entries()) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const scan = entries().find((entry) => entry.component === "image-scan")
   expect(scan?.label).toBe("A potted plant")
@@ -376,7 +377,7 @@ test("an agent can scan, cancel, select a region and retry", async () => {
   expect(items?.map((item) => item.label)).toEqual(["Stem", "Spot", "Leaf"])
   const select = await agent.act({ steps: [{ ref: "A potted plant", action: "selectRegion", args: ["Leaf"] }] })
   expect(select.ok, select.error?.message).toBe(true)
-  expect(onSelectedRegionChange).toHaveBeenLastCalledWith("leaf", expect.objectContaining({ source: "agent" }))
+  expect(onSelectedChange).toHaveBeenLastCalledWith("leaf", expect.objectContaining({ source: "agent" }))
 
   rerender(<Scan status="error" {...handlers} />)
   await tick()
@@ -399,8 +400,8 @@ test("agent: a scan, cancel, retry or selection the app refuses fails the step a
   const onScan = vi.fn(refuse)
   const onCancel = vi.fn(refuse)
   const onRetry = vi.fn(refuse)
-  const onSelectedRegionChange = vi.fn((_region: string | null, details: ImageScanChangeDetails) => refuse(details))
-  const handlers = { onScan, onCancel, onRetry, onSelectedRegionChange }
+  const onSelectedChange = vi.fn((_region: string | null, details: ImageScanChangeDetails) => refuse(details))
+  const handlers = { onScan, onCancel, onRetry, onSelectedChange }
   const { rerender } = render(<Scan {...handlers} />)
   await tick()
 

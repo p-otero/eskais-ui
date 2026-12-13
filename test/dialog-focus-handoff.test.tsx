@@ -63,7 +63,7 @@ function TwoDialogs() {
 
 test("a dialog that finishes closing while another dialog is open leaves focus in the other one", async () => {
   const exit = holdExitAnimations()
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<TwoDialogs />)
   await user.click(screen.getByRole("button", { name: "Edit" }))
   await settle()
@@ -101,7 +101,7 @@ function ThirdParty() {
 
 test("a third-party modal opened while a dialog closes keeps focus when the dialog finishes closing", async () => {
   const exit = holdExitAnimations()
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<ThirdParty />)
   await user.click(screen.getByRole("button", { name: "Edit" }))
   await settle()
@@ -156,7 +156,7 @@ test.each([false, true])(
   "with autoFocus (controlled %s), a modal opened during the exit keeps focus",
   async (controlled) => {
     const exit = holdExitAnimations()
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     render(<AutoFocusThenThirdParty controlled={controlled} />)
     await user.click(screen.getByRole("button", { name: "Rename" }))
     await settle()
@@ -225,7 +225,7 @@ function UnmountIntoThirdParty() {
 }
 
 test("a dialog that leaves while another modal opens doesn't pull focus back behind that modal", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<UnmountIntoThirdParty />)
   await user.click(screen.getByRole("button", { name: "Rename" }))
   await settle()

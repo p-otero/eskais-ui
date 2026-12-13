@@ -6,7 +6,7 @@ import { DataTableCheckbox, type DataTableColumn } from "@/components/ui/data-ta
 import { NavigableCell, useCellNavigationActive } from "@/components/ui/cell-navigation"
 import { NavigableRow } from "@/components/ui/row-navigation"
 import { Empty } from "@/components/ui/empty"
-import { Skeleton } from "@/components/ui/skeleton"
+import { SkeletonLine } from "@/components/ui/skeleton"
 import { TableCell, TableRow } from "@/components/ui/table"
 import { assumeType } from "@/lib/narrow"
 import { cn } from "@/lib/utils"
@@ -47,9 +47,13 @@ const DataTableRow = assumeType<GenericDataTableRow>(
   }),
 )
 
-function assignRef(ref: unknown, node: HTMLElement | null) {
-  if (typeof ref === "function") return Reflect.apply(ref, undefined, [node])
+function assignRef(ref: unknown, node: HTMLElement | null): unknown {
+  if (typeof ref === "function") {
+    const cleanup: unknown = Reflect.apply(ref, undefined, [node])
+    return cleanup
+  }
   if (ref && typeof ref === "object") Reflect.set(ref, "current", node)
+  return undefined
 }
 
 function DataTableRowElement<Row>({
@@ -72,7 +76,7 @@ function DataTableRowElement<Row>({
       const unmeasure = measure?.(node)
       return () => {
         if (typeof unmeasure === "function") unmeasure()
-        if (typeof cleanup === "function") cleanup()
+        if (typeof cleanup === "function") Reflect.apply(cleanup, undefined, [])
         else assignRef(ref, null)
       }
     },
@@ -148,9 +152,7 @@ function DataTableLoadingRows({ rows, columns }: { rows: number; columns: number
     <TableRow key={`loading-${row}`} data-slot="data-table-loading-row" className="hover:bg-transparent">
       {Array.from({ length: columns }, (_cell, column) => (
         <TableCell key={column}>
-          <div className="flex h-lh items-center">
-            <Skeleton className="h-4 w-full max-w-40" />
-          </div>
+          <SkeletonLine className="max-w-40" />
         </TableCell>
       ))}
     </TableRow>

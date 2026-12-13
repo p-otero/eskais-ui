@@ -83,7 +83,7 @@ export default function Theming() {
           ],
           [
             <Code key="a">data-theme="compact"</Code>,
-            "alias",
+            "preset",
             "Compact density with the md radius and flatter surfaces, as before the axes split. data-density or data-radius on the same element wins.",
           ],
         ]}
@@ -102,6 +102,12 @@ appearance.radius.set("full")`}
         language="ts"
         title="src/appearance.ts"
       />
+      <P>
+        A switch restyles the whole page, so <Code>createAppearance</Code> turns transitions off while it applies one:
+        it marks <Code>&lt;html&gt;</Code> with <Code>data-appearance-switching</Code> until the next frame, and nothing
+        fades from the old look to the new. Wrap a switch of your own in <Code>withoutTransitions(() =&gt; …)</Code> to
+        get the same.
+      </P>
       <P>
         Both nest, so one region can differ from the page. A <Code>Sidebar</Code> takes <Code>density="compact"</Code>{" "}
         (a <Code>Shell</Code>, <Code>sidebarDensity</Code>) to go compact in a default page, or <Code>"default"</Code>{" "}
@@ -132,7 +138,7 @@ appearance.radius.set("full")`}
           [
             <Code key="i">theme-compact</Code>,
             <Code key="a">data-density="compact"</Code>,
-            'Compact density at any width, and the data-theme="compact" alias (compact density with the md radius).',
+            'Compact density at any width, and the data-theme="compact" preset (compact density with the md radius).',
           ],
           [
             <Code key="i">theme-glass</Code>,
@@ -188,12 +194,35 @@ appearance.radius.set("full")`}
         </li>
       </Ul>
 
+      <H2 id="print-and-contrast">Print and contrast modes</H2>
+      <Ul>
+        <li>
+          <strong>Print.</strong> A printed page takes the light tokens in any scheme, theme or palette, without
+          shadows, blur or translucent fills. The sidebar, the topbar, the bottom bar, <Code>Floating</Code> bars,
+          toasts, skip links and scrollbars stay off the paper, and so does anything with <Code>data-print-hidden</Code>
+          : put it on filters and bulk actions. Scroll areas print in full, table headers repeat on every page, rows,
+          cards and stats don't split across pages, an external link in <Code>&lt;main&gt;</Code> prints its address
+          after its text, and an open modal dialog prints alone.
+        </li>
+        <li>
+          <strong>Forced colours.</strong> In a Windows contrast theme every control keeps a system-colour edge, a
+          selected state takes <Code>Highlight</Code>, focus is a 2px <Code>Highlight</Code> outline, disabled controls
+          turn <Code>GrayText</Code> and status dots take a shape per tone, so status never rests on colour.
+        </li>
+        <li>
+          <strong>More contrast.</strong> With <Code>prefers-contrast: more</Code>, muted text reaches 7:1 and control
+          edges 4.5:1, and borders get stronger. Nothing changes for everyone else.
+        </li>
+      </Ul>
+
       <H3 id="elevation">Elevation</H3>
       <P>
         Two levels: in-page surfaces (<Code>shadow-surface</Code>, <Code>rounded-surface</Code>) and floating UI (
-        <Code>surface-floating</Code>: border, radius, translucent popover fill, shadow and backdrop).{" "}
-        <Code>data-elevation="flat"</Code> on any ancestor drops the floating shadow, blur and translucency. See{" "}
-        <A to="/docs/tokens#elevation">Spacing and tokens</A>.
+        <Code>surface-floating</Code>: border, radius, translucent popover fill, shadow and backdrop). Controls lift
+        with <Code>shadow-control</Code> (fields, checkboxes, radios) and <Code>shadow-control-thumb</Code> (switch,
+        slider and segmented-control thumbs). <Code>data-elevation="flat"</Code> on any ancestor renders all of it flat,
+        in every theme: no surface, floating or control shadow, no backdrop blur, no glass sheen, and opaque fills.
+        Borders stay, so surfaces still separate. See <A to="/docs/tokens#elevation">Spacing and tokens</A>.
       </P>
     </Article>
   )

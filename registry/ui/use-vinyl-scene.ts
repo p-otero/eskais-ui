@@ -50,7 +50,9 @@ function useVinylScene(deck: RefObject<HTMLElement | null>, { time, duration, pl
       frame = requestAnimationFrame(step)
     }
     frame = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(frame)
+    return () => {
+      cancelAnimationFrame(frame)
+    }
   }, [playing, duration])
 }
 

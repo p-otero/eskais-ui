@@ -107,8 +107,8 @@ const devices = [
 ]
 
 function Devices(props: {
-  selectedId?: string | null
-  onSelectedIdChange?: (id: string | null) => void
+  selected?: string | null
+  onSelectedChange?: (id: string | null) => void
   router?: UrlRouter
 }) {
   return (
@@ -116,8 +116,8 @@ function Devices(props: {
       label="Devices"
       items={devices.map((device) => ({ id: device.id, label: device.name }))}
       url={props.router ? createUrlParam("device", { router: props.router }) : undefined}
-      selectedId={props.selectedId}
-      onSelectedIdChange={props.onSelectedIdChange}
+      selected={props.selected}
+      onSelectedChange={props.onSelectedChange}
       renderList={(state) => (
         <List aria-label="All devices">
           {devices.map((device) => (
@@ -134,7 +134,7 @@ function Devices(props: {
 }
 
 test("MasterDetail keeps its selection in an app router's query through the adapter", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const router = memoryRouter("/devices?view=grid")
   render(<Devices router={router} />)
   await user.click(screen.getByRole("button", { name: "Hall camera" }))
@@ -149,8 +149,8 @@ function RoutedDevices({ router }: { router: UrlRouter }) {
   const id = /^\/devices\/([^/]+)$/.exec(path)?.[1] ?? null
   return (
     <Devices
-      selectedId={id}
-      onSelectedIdChange={(next) =>
+      selected={id}
+      onSelectedChange={(next) =>
         router.navigate(
           { path: next === null ? "/devices" : `/devices/${next}`, params: new URLSearchParams() },
           {
@@ -163,7 +163,7 @@ function RoutedDevices({ router }: { router: UrlRouter }) {
 }
 
 test("controlled selection follows a route of the app's own shape", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   history.replaceState(null, "", "/#/devices/d2")
   const router = hashRouter()
   render(<RoutedDevices router={router} />)

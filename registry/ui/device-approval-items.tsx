@@ -78,7 +78,7 @@ const sameIds = (a: readonly string[], b: readonly string[]) => a.length === b.l
 const confirmationsOf = (item: DeviceConsentItem): readonly ReactNode[] => {
   const confirm = item.marker?.confirm
   if (confirm === undefined) return []
-  return Array.isArray(confirm) ? confirm : [confirm]
+  return [confirm].flat()
 }
 
 const keysOf = (item: DeviceConsentItem) => confirmationsOf(item).map((_, index) => confirmationKey(item.id, index))
@@ -108,7 +108,9 @@ function useConsentItems({ items, selected, defaultSelected, onSelectedChange }:
       onSelectedChange?.(ids, details)
       if (!details.canceled && selected === undefined) setOwnSelected(ids)
     },
-    tick: (keys: string[]) => setConfirmation({ selectedIds, ticked: keys }),
+    tick: (keys: string[]) => {
+      setConfirmation({ selectedIds, ticked: keys })
+    },
   }
 }
 
@@ -192,7 +194,9 @@ function MarkerConfirmations({
     selectedIds,
     locked,
     ticked,
-    onTickedChange: (keys) => onTickedChange(keys),
+    onTickedChange: (keys) => {
+      onTickedChange(keys)
+    },
   })
   return usePart(
     handle,

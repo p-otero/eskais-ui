@@ -153,8 +153,12 @@ function useModelScanIntro({ src, ratio, fit, mask, person, onHandOff, onDone }:
     if (loaded) invalidate()
   }, [loaded, invalidate])
 
-  const handOff = () => onHandOff()
-  const done = () => onDone()
+  const handOff = () => {
+    onHandOff()
+  }
+  const done = () => {
+    onDone()
+  }
   const clock = useRef({ frames: 0, start: -1, aimed: false, finished: false })
   const center = useMemo(() => new Vector3(), [])
 

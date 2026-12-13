@@ -7,7 +7,12 @@ import { afterEach, beforeAll, describe, expect, test, vi } from "vitest"
 import { ModelScan, type ModelScanProps } from "@/components/ui/model-scan"
 import { landmarkHull, personCells, personMask, sampleMask, type ModelScanMask } from "@/components/ui/model-scan-mask"
 import { pointGroups, poseEdges } from "@/components/ui/model-scan-points"
-import { ModelViewer, useModelViewerControls, type ModelViewerHandle } from "@/components/ui/model-viewer"
+import {
+  ModelViewer,
+  preloadModelViewer,
+  useModelViewerControls,
+  type ModelViewerHandle,
+} from "@/components/ui/model-viewer"
 
 import { axeViolations } from "./axe"
 import { fakeIntro } from "./fixtures/model/fake-intro"
@@ -17,8 +22,11 @@ vi.mock("@/components/ui/model-scan-intro", () => import("./fixtures/model/fake-
 
 const agent = createAgent()
 
-beforeAll(() => {
+// Spec: the viewer imports its scene and ModelScan its intro on first use; a cold import can outlast a tick, and a
+// render that suspends on one keeps the last stage on screen. Load both before any test renders.
+beforeAll(async () => {
   HTMLCanvasElement.prototype.getContext = (() => ({ getExtension: () => null })) as never
+  await Promise.all([preloadModelViewer(), import("@/components/ui/model-scan-intro")])
 })
 
 afterEach(() => {
@@ -104,14 +112,29 @@ const layer = () => document.querySelector('[data-slot="model-scan-points"]')
 
 describe("controls", () => {
   test("photo: the style picker on top and Make 3D, both named, with no axe violations", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const onStart = vi.fn()
     const onStyleChange = vi.fn()
-    render(<Scan onStart={onStart} styles={styles} selectedStyle="soft" onStyleChange={onStyleChange} />)
+    function Styled() {
+      const [style, setStyle] = useState("soft")
+      return (
+        <Scan
+          onStart={onStart}
+          styles={styles}
+          selectedStyle={style}
+          onStyleChange={(next, details) => {
+            setStyle(next)
+            onStyleChange(next, details)
+          }}
+        />
+      )
+    }
+    render(<Styled />)
     await tick()
     const picker = screen.getByRole("radiogroup", { name: "Style" })
     await user.click(within(picker).getByRole("radio", { name: "Cel outline" }))
     expect(onStyleChange).toHaveBeenCalledWith("cel", expect.objectContaining({ reason: expect.any(String) as string }))
+    expect(within(picker).getByRole("radio", { name: "Cel outline" }).getAttribute("aria-checked")).toBe("true")
     await user.click(screen.getByRole("button", { name: "Make 3D" }))
     expect(onStart).toHaveBeenCalledWith(expect.objectContaining({ reason: "trigger-press" }))
     expect(await axeViolations(document.body)).toEqual([])
@@ -128,7 +151,7 @@ describe("controls", () => {
   })
 
   test("ready: the style picker and one toolbar of views, the clip, Download and Start over", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const onDownload = vi.fn()
     const onStartOver = vi.fn()
     render(
@@ -161,20 +184,24 @@ describe("controls", () => {
     expect(await axeViolations(document.body)).toEqual([])
   })
 
-  test("ready: the views are one tab stop with their own arrows, then the toolbar's buttons", async () => {
-    const user = userEvent.setup()
+  test("ready: the toolbar is one tab stop, the arrows move through the views and buttons, Space picks a view", async () => {
+    const user = userEvent.setup({ delay: null })
     render(<Scan stage="ready" model="figure.glb" onDownload={() => {}} onStartOver={() => {}} />)
     const toolbar = await screen.findByRole("toolbar", { name: "3D model controls" })
     const tabbable = () =>
       [...toolbar.querySelectorAll<HTMLElement>("button")]
         .filter((element) => element.tabIndex === 0)
         .map((element) => element.getAttribute("aria-label") ?? element.textContent)
-    expect(tabbable()).toEqual(["Front", "Play animation"])
+    expect(tabbable()).toEqual(["Front"])
     within(toolbar).getByRole("radio", { name: "Front" }).focus()
     await user.keyboard("{ArrowRight}")
-    expect(document.activeElement).toBe(within(toolbar).getByRole("radio", { name: "¾" }))
-    expect(within(toolbar).getByRole("radio", { name: "¾" }).getAttribute("aria-checked")).toBe("true")
-    within(toolbar).getByRole("button", { name: "Play animation" }).focus()
+    const threeQuarter = within(toolbar).getByRole("radio", { name: "¾" })
+    expect(document.activeElement).toBe(threeQuarter)
+    expect(threeQuarter.getAttribute("aria-checked")).toBe("false")
+    await user.keyboard(" ")
+    expect(threeQuarter.getAttribute("aria-checked")).toBe("true")
+    await user.keyboard("{ArrowRight}{ArrowRight}")
+    expect(document.activeElement).toBe(within(toolbar).getByRole("button", { name: "Play animation" }))
     await user.keyboard("{ArrowRight}")
     expect(document.activeElement).toBe(within(toolbar).getByRole("button", { name: "Download 3D model" }))
     await user.keyboard("{End}")
@@ -182,7 +209,7 @@ describe("controls", () => {
   })
 
   test("error: the message over the stage, Try again and Start over", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const onRetry = vi.fn()
     const onStartOver = vi.fn()
     render(<Scan stage="error" error="No full body in this photo" onRetry={onRetry} onStartOver={onStartOver} />)
@@ -224,7 +251,9 @@ describe("agents", () => {
     const ref = "A front photo of a figure"
     expect((await agent.act({ steps: [{ ref, action: "start" }] })).ok).toBe(true)
     await tick()
-    for (const entry of agent.snapshot().filter((each) => !each.offPage && each.component !== "more")) {
+    for (const entry of agent
+      .snapshot()
+      .filter((each) => !each.offPage && each.component !== "more" && each.component !== "closed")) {
       expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
     }
     const scan = () => screen.getByRole("group", { name: ref })
@@ -322,7 +351,7 @@ describe("edges", () => {
 
 describe("viewer controls", () => {
   test('controls="gestures" keeps keys on the stage without the bar, and hands over the handle', async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const handles: (ModelViewerHandle | null)[] = []
     render(<Gestures onHandle={(handle) => handles.push(handle)} />)
     await tick()

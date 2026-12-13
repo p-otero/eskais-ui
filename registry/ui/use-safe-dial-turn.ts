@@ -12,7 +12,12 @@ function useSafeDialTurn(rotor: RefObject<HTMLElement | null>) {
   const target = useRef(0)
   const frame = useRef(0)
 
-  useEffect(() => () => cancelAnimationFrame(frame.current), [])
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(frame.current)
+    },
+    [],
+  )
 
   const write = (degrees: number) => {
     shown.current = degrees

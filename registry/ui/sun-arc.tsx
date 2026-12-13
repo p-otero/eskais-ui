@@ -300,7 +300,13 @@ function SunArc({
           controller={slider}
           value={minutes}
           onValueChange={onChange}
-          onValueCommit={onValueCommit ? (next: number) => onValueCommit(next) : undefined}
+          onValueCommit={
+            onValueCommit
+              ? (next: number) => {
+                  onValueCommit(next)
+                }
+              : undefined
+          }
           min={0}
           max={minutesPerDay - 1}
           step={step}

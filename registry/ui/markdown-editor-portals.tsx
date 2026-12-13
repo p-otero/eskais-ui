@@ -14,7 +14,7 @@ import { MarkdownView, type MarkdownViewProps } from "@/components/ui/markdown-v
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { useRequestMeasure } from "@/components/ui/use-markdown-editor"
 
-type ViewOptions = Pick<MarkdownViewProps, "resolveWikilink" | "taskLabel" | "renderEmbed">
+type ViewOptions = Pick<MarkdownViewProps, "resolveWikilink" | "labels" | "renderEmbed">
 
 function fenceAt(view: EditorView, host: HTMLElement) {
   const pos = view.posAtDOM(host)

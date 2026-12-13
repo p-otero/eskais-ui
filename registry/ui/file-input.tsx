@@ -110,7 +110,7 @@ function FileInputItemRemove({
       <FileInputItemRemovePrimitive
         aria-label={ariaLabel}
         className={cnState(
-          "touch-target absolute -end-inline -top-inline inline-flex size-5 cursor-pointer items-center justify-center rounded-full border bg-background text-muted-foreground shadow-xs transition-colors outline-none hover:bg-accent hover:text-accent-foreground data-disabled:hidden [&_svg]:size-3",
+          "touch-target absolute -end-inline -top-inline inline-flex size-5 cursor-pointer items-center justify-center rounded-full border bg-background text-muted-foreground shadow-control transition-colors outline-none hover:bg-accent hover:text-accent-foreground data-disabled:hidden [&_svg]:size-3",
           className,
         )}
         {...props}
@@ -200,23 +200,13 @@ type FileUploadProps = Omit<ComponentProps<typeof FileInputPrimitive>, "children
   title: ReactNode
   /** What it takes, like "PNG or PDF, up to 5 MB". */
   description?: ReactNode
-  /** The trigger's text, like "Browse files". */
-  browseLabel: ReactNode
-  labels?: Partial<FileInputLabels>
+  /** `browse` is the trigger's text, like "Browse files". */
+  labels: Partial<FileInputLabels> & { browse: ReactNode }
   locale?: string
 }
 
 /** Drops, pastes inside the zone and the picker all go through `accept`, `maxSize`, `minSize`, `maxFiles` and `validate`. */
-function FileUpload({
-  title,
-  description,
-  browseLabel,
-  labels,
-  locale,
-  onValueChange,
-  onReject,
-  ...props
-}: FileUploadProps) {
+function FileUpload({ title, description, labels, locale, onValueChange, onReject, ...props }: FileUploadProps) {
   const [rejections, setRejections] = useState<readonly FileRejection[]>([])
   const { maxSize, minSize, maxFiles } = props
   return (
@@ -237,7 +227,7 @@ function FileUpload({
           <span className="text-body font-medium text-foreground">{title}</span>
           {description === undefined ? null : <span>{description}</span>}
         </span>
-        <FileInputTrigger>{browseLabel}</FileInputTrigger>
+        <FileInputTrigger>{labels.browse}</FileInputTrigger>
       </FileInputDropzone>
       <FileInputRejections
         rejections={rejections}

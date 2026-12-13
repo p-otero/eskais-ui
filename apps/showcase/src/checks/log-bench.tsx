@@ -21,6 +21,8 @@ declare global {
 const params = new URLSearchParams(location.search)
 const maxLines = Number(params.get("max") ?? 10_000)
 const wrap = params.get("wrap") === "true"
+const highlights = ["levels", "full", "none"] as const
+const highlight = highlights.find((mode) => mode === params.get("highlight")) ?? "levels"
 
 function createBench() {
   const store = createLogStore({ maxLines })
@@ -53,6 +55,7 @@ function LogBench() {
         sources={["frontend", "backend", "db"]}
         timestamps
         defaultWrap={wrap}
+        highlight={highlight}
         className="min-h-0 flex-1"
       />
     </main>

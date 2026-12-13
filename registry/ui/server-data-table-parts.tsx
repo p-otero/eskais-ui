@@ -17,6 +17,20 @@ import { Select } from "@/components/ui/select"
 import { useMediaQuery } from "@/components/ui/use-media-query"
 import { formatCount, pageStatusLabels, type Navigation, type PageStatusLabels } from "@/lib/page-source"
 
+/** The built-in filter UI of a `ServerDataTable`. */
+const ServerDataTableFilterUi = {
+  search: "search",
+  chips: "chips",
+  panel: "panel",
+  bar: "bar",
+  none: "none",
+} as const
+type ServerDataTableFilterUi = (typeof ServerDataTableFilterUi)[keyof typeof ServerDataTableFilterUi]
+
+/** What a `ServerDataTable`'s footer status says: the rows shown or the page. */
+const ServerDataTableFooter = { range: "range", page: "page" } as const
+type ServerDataTableFooter = (typeof ServerDataTableFooter)[keyof typeof ServerDataTableFooter]
+
 type ServerDataTableLabels = {
   errorTitle: ReactNode
   retry: ReactNode
@@ -24,6 +38,8 @@ type ServerDataTableLabels = {
   emptyDescription?: ReactNode
   /** The live region after each load: "Showing 21–40 of 312". */
   range?: PageStatusLabels["range"]
+  /** The status with `footer={ServerDataTableFooter.page}`: "Page 2 of 16". */
+  pageOf?: PageStatusLabels["pageOf"]
   noResults?: string
   /** Said once a load has taken 400 ms. */
   loading?: string
@@ -34,18 +50,24 @@ type ServerDataTableLabels = {
   pagination?: (label: string) => string
   previousPage?: string
   nextPage?: string
-  page?: (page: number) => string
+  page?: (page: number, pageCount: number) => string
   loadMore?: string
   /** Names the filters for agents. */
   filters?: (label: string) => string
   /** The search field's placeholder: "Search Tasks…". Its accessible name stays the field's label. */
   searchPlaceholder?: (label: string) => string
+  /** `reset` also names the `"bar"` filter UI's reset button. */
   chips?: Partial<FilterChipsLabels>
   panel?: Partial<FilterPanelLabels>
+  /** A row's selection checkbox: "Select Acme", from `getRowLabel`. */
+  selectRow?: (rowLabel: string) => string
+  /** The header checkbox that selects the page's rows. */
+  selectAll?: string
 }
 
 const serverDataTableLabels = {
   range: pageStatusLabels.range,
+  pageOf: pageStatusLabels.pageOf,
   noResults: pageStatusLabels.empty,
   loading: pageStatusLabels.loading,
   refreshing: "Refreshing",
@@ -59,10 +81,16 @@ const serverDataTableLabels = {
   searchPlaceholder: (label: string) => `Search ${label}…`,
 } satisfies Omit<
   Required<ServerDataTableLabels>,
-  "errorTitle" | "retry" | "emptyTitle" | "emptyDescription" | "chips" | "panel"
+  "errorTitle" | "retry" | "emptyTitle" | "emptyDescription" | "chips" | "panel" | "selectRow" | "selectAll"
 >
 
 type ResolvedLabels = typeof serverDataTableLabels & ServerDataTableLabels
+
+function selectionLabelsOf(labels: ServerDataTableLabels) {
+  const { selectRow, selectAll } = labels
+  if (selectRow === undefined && selectAll === undefined) return undefined
+  return { ...(selectRow === undefined ? {} : { selectRow }), ...(selectAll === undefined ? {} : { selectAll }) }
+}
 
 type ServerTableNavigationProps = {
   /** The table's label, for the navigation's name. */
@@ -75,6 +103,8 @@ type ServerTableNavigationProps = {
   loadingMore: boolean
   onLoadMore: () => unknown
   labels: ResolvedLabels
+  /** No rows to page through: a lone first page shows no pager, a later one keeps it to go back. */
+  empty?: boolean
 }
 
 function ServerTableNavigation({
@@ -87,6 +117,7 @@ function ServerTableNavigation({
   loadingMore,
   onLoadMore,
   labels,
+  empty = false,
 }: ServerTableNavigationProps) {
   const narrow = useMediaQuery("(width <= 47.5rem)")
   const paginationLabels = {
@@ -96,12 +127,14 @@ function ServerTableNavigation({
     page: labels.page,
   }
   if (navigation === "pages") {
-    if (pageCount <= 1) return null
+    if (empty && pageCount <= 1) return null
     return (
       <Pagination
         page={page}
         pageCount={pageCount}
-        onPageChange={(next) => onPageChange(next)}
+        onPageChange={(next) => {
+          onPageChange(next)
+        }}
         labels={paginationLabels}
         siblings={narrow ? 0 : 1}
         data-agent-hidden=""
@@ -110,12 +143,14 @@ function ServerTableNavigation({
     )
   }
   if (navigation === "prev-next") {
-    if (pageCount <= 1) return null
+    if (empty && pageCount <= 1) return null
     return (
       <Pagination
         page={page}
         pageCount={pageCount}
-        onPageChange={(next) => onPageChange(next)}
+        onPageChange={(next) => {
+          onPageChange(next)
+        }}
         aria-label={labels.pagination(label)}
         data-agent-hidden=""
         className="w-auto"
@@ -174,5 +209,12 @@ function ServerTablePageSize({ size, sizes, onSizeChange, label, locale }: Serve
   )
 }
 
-export { ServerTableNavigation, ServerTablePageSize, serverDataTableLabels }
+export {
+  selectionLabelsOf,
+  ServerDataTableFilterUi,
+  ServerDataTableFooter,
+  ServerTableNavigation,
+  ServerTablePageSize,
+  serverDataTableLabels,
+}
 export type { ResolvedLabels, ServerDataTableLabels, ServerTableNavigationProps, ServerTablePageSizeProps }

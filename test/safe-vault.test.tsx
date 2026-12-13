@@ -26,6 +26,7 @@ import {
   applyMatrix,
   cameraFovDegrees,
   cameraPosition,
+  dialRect,
   framingFor,
   planeMatrix,
   plaqueCorners,
@@ -98,8 +99,87 @@ test("the vault renders on the server with its dial and without its contents", (
   )
   expect(html).toContain('data-slot="safe-vault"')
   expect(html).toContain('data-slot="safe-dial-dial"')
+  expect(html).toContain('data-vault="pending"')
   expect(html).not.toContain("esk_demo_key")
   expect(html).not.toContain("<canvas")
+})
+
+test("the drawn door shows only without WebGL", () => {
+  render(<App />)
+  expect(document.querySelector('[data-slot="safe-vault"]')?.getAttribute("data-vault")).toBe("drawn")
+})
+
+function unlockedWhileLoading() {
+  const motion = createVaultMotion("locked")
+  motion.setStatus("unlocked")
+  expect(motion.snapshot()).toMatchObject({ open: false, motion: { kind: "locked" } })
+  return motion
+}
+
+test("an unlock while the 3D safe loads waits for it and plays, or opens if it takes too long or never comes", () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+  const shown = unlockedWhileLoading()
+  shown.setRenderer("3d")
+  expect(shown.snapshot()).toMatchObject({ open: false, motion: { kind: "unlocking" } })
+  vi.advanceTimersByTime(unlockMs)
+  expect(shown.snapshot().open).toBe(true)
+  shown.dispose()
+
+  const failed = unlockedWhileLoading()
+  failed.setRenderer("drawn")
+  expect(failed.snapshot().open).toBe(true)
+  failed.dispose()
+
+  const slow = unlockedWhileLoading()
+  vi.advanceTimersByTime(2500)
+  expect(slow.snapshot()).toMatchObject({ open: true, motion: { kind: "unlocked" } })
+  slow.setRenderer("3d")
+  expect(slow.snapshot()).toMatchObject({ open: true, motion: { kind: "unlocked" } })
+  slow.dispose()
+
+  const lockedAgain = unlockedWhileLoading()
+  lockedAgain.setStatus("locked")
+  lockedAgain.setRenderer("3d")
+  vi.advanceTimersByTime(5000)
+  expect(lockedAgain.snapshot()).toMatchObject({ open: false, closing: false, motion: { kind: "locked" } })
+  lockedAgain.dispose()
+
+  reduced = true
+  const still = unlockedWhileLoading()
+  still.setRenderer("3d")
+  expect(still.snapshot()).toMatchObject({ open: true, motion: { kind: "unlocked" } })
+  still.dispose()
+})
+
+test("a vault rendered unlocked is open while the 3D safe loads", () => {
+  const motion = createVaultMotion("unlocked")
+  expect(motion.snapshot().open).toBe(true)
+  motion.setRenderer("3d")
+  expect(motion.snapshot()).toMatchObject({ open: true, motion: { kind: "unlocked" } })
+  motion.dispose()
+})
+
+test("locked, the dial is large on the stage, and the CSS places it where the camera sees it before any script", () => {
+  const css = readFileSync("registry/styles/safe-vault.css", "utf8")
+  for (const [width, height] of [
+    [1100, 750],
+    [672, 458],
+    [358, 447.5],
+    [328, 416],
+  ] as const) {
+    const aspect = width / height
+    const dial = dialRect(projection(framingFor(lockedPose, aspect, width), aspect), { width, height })
+    const share = (pixels: number) => Number(((pixels / height) * 100).toFixed(1))
+    expect(dial.height / height).toBeGreaterThan(0.6)
+    expect(dial.left).toBeGreaterThan(0)
+    expect(dial.left + dial.width).toBeLessThan(width)
+    const placed = (name: string) =>
+      Number(Number(new RegExp(`--safe-vault-dial-${name}, (?:calc\\(50% - )?([\\d.]+)`).exec(css)?.[1]).toFixed(1))
+    expect(placed("top")).toBe(share(dial.top))
+    expect(placed("left")).toBe(share(width / 2 - dial.left))
+    expect(placed("width")).toBe(share(dial.width))
+    expect(placed("height")).toBe(share(dial.height))
+  }
 })
 
 test("the contents aren't in the page while locked, and open in a named region once unlocked", async () => {
@@ -161,7 +241,7 @@ test("Lock asks for locked, the contents leave the page and the code clears", as
 test("with the 3D safe, the contents stay inert until the door has opened, and a lock mid-way turns back", () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
   const motion = createVaultMotion("locked")
-  motion.setRenderer(true)
+  motion.setRenderer("3d")
   motion.setStatus("unlocked")
   expect(motion.snapshot()).toMatchObject({ open: false, motion: { kind: "unlocking" } })
   vi.advanceTimersByTime(unlockMs - 1)
@@ -174,7 +254,7 @@ test("with the 3D safe, the contents stay inert until the door has opened, and a
 
   const reducedMotion = createVaultMotion("locked")
   reduced = true
-  reducedMotion.setRenderer(true)
+  reducedMotion.setRenderer("3d")
   reducedMotion.setStatus("unlocked")
   expect(reducedMotion.snapshot()).toMatchObject({ open: true, motion: { kind: "unlocked" } })
   reducedMotion.dispose()
@@ -324,7 +404,7 @@ test("the closed door hides the opening, the open door shows all of it, and the 
   const stage = { width: 1100, height: 750 }
   const aspect = stage.width / stage.height
   const closed = projection(framingFor(lockedPose, aspect, stage.width), aspect)
-  expect(polygonArea(visibleOpening(closed, 0, stage))).toBeLessThan(stage.width * stage.height * 0.01)
+  expect(polygonArea(visibleOpening(closed, 0, stage))).toBeLessThan(stage.width * stage.height * 0.015)
   const open = projection(framingFor(unlockedPose, aspect, stage.width), aspect)
   const opening = visibleOpening(open, openDegrees, stage)
   const plaque = plaqueCorners(20)

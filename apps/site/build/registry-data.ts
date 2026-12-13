@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url"
 
 import type { Plugin } from "vite"
 
+import { extractAgentActions } from "../src/lib/extract-agent-actions.ts"
 import { extractApi } from "../src/lib/extract-api.ts"
 
 type Item = {
@@ -30,15 +31,21 @@ const summary = (item: Item) => Object.fromEntries(Object.entries(item).filter((
 
 function details({ docs, dependencies = [], registryDependencies = [], files = [] }: Item) {
   const sources = files.filter((file) => sourceOf.test(file.path))
-  const modules = sources.map(({ path }) => ({ path, api: extractApi(readFileSync(`${root}${path}`, "utf8")) }))
-  return { docs, dependencies, registryDependencies, modules }
+  const texts = sources.map(({ path }) => ({ path, text: readFileSync(`${root}${path}`, "utf8") }))
+  const modules = texts.map(({ path, text }) => {
+    const siblings = texts.filter((other) => other.path !== path).map((other) => other.text)
+    return { path, api: extractApi(text, siblings.join("\n")) }
+  })
+  const agentActions = texts.flatMap(({ text }) => extractAgentActions(text))
+  return { docs, dependencies, registryDependencies, modules, agentActions }
 }
 
 const asModule = (value: unknown) => `export default ${JSON.stringify(value)}`
 
 /**
  * What the site shows of the registry, worked out in the build: `registry.json` as a list of names and descriptions,
- * and `virtual:item-details`, a loader per item for its docs, dependencies and the API of its files.
+ * and `virtual:item-details`, a loader per item for its docs, dependencies, the API of its files and the actions its
+ * primitives offer agents.
  */
 function registryData(): Plugin {
   return {

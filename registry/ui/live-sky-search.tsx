@@ -50,11 +50,13 @@ function LiveSkySearch({ searchPlaces, onPlace, labels }: LiveSkySearchProps) {
   )
 
   return (
-    <Combobox<string>
+    <Combobox
       items={places.items}
       filter={false}
       status={places.status}
-      onQueryChange={(query: string) => places.setQuery(query)}
+      onQueryChange={(query: string) => {
+        places.setQuery(query)
+      }}
       itemToLabel={(value: string) => found.current.get(value)?.name ?? value}
       onValueChange={(value: string | null) => {
         const place = value === null ? undefined : found.current.get(value)

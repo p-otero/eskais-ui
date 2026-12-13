@@ -11,16 +11,18 @@ import {
   type ParamsInit,
   type RestCall,
   type SortStyle,
+  type SortWriteOptions,
   type SourceContext,
 } from "@/lib/page-source"
 import { assumeType } from "@/lib/narrow"
 
-type CursorSourceOptions<T, F, Raw> = {
+type CursorSourceOptions<T, F, Raw> = SortWriteOptions & {
   key: readonly unknown[]
   getId: (item: T) => string
   request: (call: RestCall<F>) => Promise<Raw>
   params?: (filter: F) => ParamsInit
   sortStyle?: SortStyle
+  /** Default `sort`, and `sortField` with `SortStyle.pair`. */
   sortParam?: string
   /** The param a forward cursor goes in. Default `"cursor"`. */
   afterParam?: string
@@ -69,7 +71,7 @@ function cursorSource<T, F = unknown, Raw = PageResult<T>>(options: CursorSource
     async (request, context) => {
       const position = cursorPositionOf(request)
       const params = appendParams(new URLSearchParams(), options.params?.(request.filter))
-      writeSort(params, request.sort, options.sortStyle, options.sortParam)
+      writeSort(params, request.sort, options.sortStyle, options.sortParam, options)
       if (position.cursor !== null)
         params.set(position.direction === "forward" ? afterParam : beforeParam, position.cursor)
       params.set(sizeParam, String(keyset ? request.size + 1 : request.size))

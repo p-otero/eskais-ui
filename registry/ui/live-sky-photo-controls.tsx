@@ -86,7 +86,9 @@ function LiveSkyCalibration({ view, marking, labels, onView, onMarking, format }
         min={0}
         max={359}
         text={`${format(heading)}°`}
-        onValue={(next) => onView({ heading: next })}
+        onValue={(next) => {
+          onView({ heading: next })
+        }}
       />
       <CalibrationSlider
         label={labels.fov}
@@ -94,7 +96,9 @@ function LiveSkyCalibration({ view, marking, labels, onView, onMarking, format }
         min={20}
         max={130}
         text={`${format(Math.round(view.fov))}°`}
-        onValue={(fov) => onView({ fov })}
+        onValue={(fov) => {
+          onView({ fov })
+        }}
       />
       <CalibrationSlider
         label={labels.horizon}
@@ -102,7 +106,9 @@ function LiveSkyCalibration({ view, marking, labels, onView, onMarking, format }
         min={0}
         max={100}
         text={`${format(Math.round(view.horizon * 100))}%`}
-        onValue={(percent) => onView({ horizon: percent / 100 })}
+        onValue={(percent) => {
+          onView({ horizon: percent / 100 })
+        }}
       />
     </div>
   )

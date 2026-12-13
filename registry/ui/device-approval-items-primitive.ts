@@ -161,7 +161,7 @@ const deviceApprovalItems = definePrimitive({
         const details = { reason: call.reason ?? "imperative", event: call.event }
         const next = toggled(current, item.value, checked)
         const changed = change("selectedIds", next, details)
-        if (changed !== false) selection.asked(next)
+        if (changed) selection.asked(next)
         return settled(changed, "select", details)
       },
       agentItems() {
@@ -222,7 +222,7 @@ const deviceApprovalMarkers = definePrimitive({
         const details = { reason: call.reason ?? "imperative", event: call.event }
         const next = toggled(current, key, checked)
         const changed = change("ticked", next, details)
-        if (changed !== false) {
+        if (changed) {
           ticking.asked(next)
           if (context.options().ticked === undefined) context.store.set(markersState(context.options(), next))
         }

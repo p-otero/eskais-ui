@@ -11,6 +11,7 @@ import { arraySource } from "@/lib/array-source"
 import { defineFilters, toFilterAst, type FilterValues } from "@/lib/filter-schema"
 import { matchesFilter } from "@/lib/filter-ast"
 import type { PageSource } from "@/lib/page-source"
+import { UrlPageStyle, UrlSortSyntax } from "@/lib/url-grammar"
 import { memoryUrlState } from "@/lib/url-state"
 
 import { axeViolations } from "./axe"
@@ -86,7 +87,7 @@ function status() {
 
 describe("ServerDataTable", () => {
   test("loads, says what is shown, pages with the previous rows kept and focus on the pressed control", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderTable({ source: source({ delay: 30 }) })
     expect(screen.getByRole("table").getAttribute("aria-busy")).toBe("true")
     await waitFor(() => expect(titles()).toEqual(["Task A", "Task B", "Task C"]))
@@ -107,7 +108,7 @@ describe("ServerDataTable", () => {
   })
 
   test("sorts on the server and goes back to page 1; multi sort adds with Shift", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const tableSource = source()
     const fetchPage = vi.spyOn(tableSource, "fetchPage")
     renderTable({ source: tableSource, sortMode: "multi" })
@@ -132,7 +133,7 @@ describe("ServerDataTable", () => {
   })
 
   test("search is debounced and resets the page", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const tableSource = source()
     const fetchPage = vi.spyOn(tableSource, "fetchPage")
     renderTable({ source: tableSource })
@@ -147,7 +148,7 @@ describe("ServerDataTable", () => {
   })
 
   test("an error offers a retry, and empty is never shown while loading or after an error", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     let failing = true
     renderTable({
       source: source({ fail: () => (failing ? Object.assign(new Error("Bad gateway"), { status: 400 }) : undefined) }),
@@ -173,7 +174,7 @@ describe("ServerDataTable", () => {
   })
 
   test("reads and writes the URL", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const adapter = memoryUrlState("tab=1&status=done&sort=points.desc&page=1")
     renderTable({ source: source(), urlState: adapter })
     await waitFor(() => expect(titles()).toEqual(["Task F", "Task D", "Task B"]))
@@ -184,8 +185,51 @@ describe("ServerDataTable", () => {
     await waitFor(() => expect(titles()).toEqual(["Task A", "Task C", "Task E"]))
   })
 
+  test("reads and writes a URL in another grammar", async () => {
+    const user = userEvent.setup({ delay: null })
+    const adapter = memoryUrlState("state=done&sort=-pts")
+    renderTable({
+      source: source(),
+      urlState: {
+        adapter,
+        grammar: {
+          params: { status: { name: "state" } },
+          sort: { syntax: "signed", aliases: { pts: "points" } },
+          page: { name: "p" },
+        },
+      },
+    })
+    await waitFor(() => expect(titles()).toEqual(["Task F", "Task D", "Task B"]))
+    await user.click(screen.getByRole("button", { name: "Sort by Title" }))
+    await waitFor(() => expect(adapter.read().get("sort")).toBe("title"))
+    await user.click(screen.getByRole("button", { name: "Sort by Points" }))
+    await waitFor(() => expect(adapter.read().get("sort")).toBe("pts"))
+    expect(adapter.read().get("state")).toBe("done")
+  })
+
+  test("reads and writes offset paging and a two-param sort", async () => {
+    const user = userEvent.setup({ delay: null })
+    const adapter = memoryUrlState("offset=4&limit=3&sortField=points&sortOrder=DESC")
+    renderTable({
+      source: source(),
+      urlState: {
+        adapter,
+        grammar: {
+          page: { style: UrlPageStyle.offset },
+          sort: { syntax: UrlSortSyntax.pair, directions: { asc: "ASC", desc: "DESC" } },
+        },
+      },
+    })
+    await waitFor(() => expect(titles()).toEqual(["Task D", "Task C", "Task B"]))
+    await user.click(screen.getByRole("button", { name: "Next page" }))
+    await waitFor(() => expect(titles()).toEqual(["Task A"]))
+    expect(adapter.read().get("offset")).toBe("6")
+    await user.click(screen.getByRole("button", { name: "Sort by Title" }))
+    await waitFor(() => expect(adapter.read().toString()).toBe("sortField=title&sortOrder=ASC"))
+  })
+
   test("previous and next without a total; page size changes go back to page 1", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderTable({ source: source({ total: "none" }) })
     await waitFor(() => expect(titles()).toHaveLength(3))
     expect(screen.queryByRole("button", { name: "Page 2" })).toBeNull()
@@ -198,7 +242,7 @@ describe("ServerDataTable", () => {
   })
 
   test("a cursor source loads more into the table", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderTable({ source: source({ position: "cursor", total: "none" }) })
     await waitFor(() => expect(titles()).toHaveLength(3))
     const loadMore = screen.getByRole("button", { name: "Load more" })
@@ -214,7 +258,9 @@ describe("ServerDataTable", () => {
   test("agents sort, page and filter by name", async () => {
     renderTable({ source: source() })
     await waitFor(() => expect(titles()).toHaveLength(3))
-    const entries = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+    const entries = agent
+      .snapshot()
+      .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
     for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
     const names = entries.map((entry) => entry.label)
     for (const name of ["Tasks", "Tasks filters", "Search tasks", "Rows per page"]) expect(names).toContain(name)

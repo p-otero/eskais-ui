@@ -7,6 +7,7 @@ import { TaskCard } from "@/components/ui/task-card"
 
 import { axeViolations } from "./axe"
 import { GENERATED_AT, sampleTasks } from "./fixtures/agent-tasks"
+import { hoverPastDelay } from "./hover-tooltip"
 
 const evidence = "No output for 25 min; the process is still alive"
 
@@ -23,26 +24,26 @@ function withLiveness(liveness: Liveness, livenessEvidence?: string): TaskView {
 const chip = (container: HTMLElement) => container.querySelector<HTMLElement>('[data-slot="task-card-liveness"]')!
 
 test("a stuck attempt with evidence explains its verdict in a tooltip", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(
     <TaskCard task={withLiveness("suspect_dead", evidence)} now={GENERATED_AT} locale="en-US" />,
   )
   expect(chip(container).getAttribute("title")).toBeNull()
   expect(screen.getByRole("button", { name: "Possibly stuck" })).toBe(chip(container))
-  await user.hover(chip(container))
-  const tooltip = await screen.findByRole("tooltip")
+  await hoverPastDelay(user, chip(container))
+  const tooltip = screen.getByRole("tooltip")
   expect(tooltip.textContent).toContain("Possibly stuck")
   expect(tooltip.textContent).toContain(evidence)
   expect(await axeViolations(container)).toEqual([])
 })
 
 test("a waiting attempt with evidence explains it too", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(
     <TaskCard task={withLiveness("waiting_input", "Asked to approve a migration")} now={GENERATED_AT} />,
   )
-  await user.hover(chip(container))
-  expect((await screen.findByRole("tooltip")).textContent).toContain("Asked to approve a migration")
+  await hoverPastDelay(user, chip(container))
+  expect(screen.getByRole("tooltip").textContent).toContain("Asked to approve a migration")
 })
 
 test("without evidence, or for a routine state, the chip keeps its title", () => {

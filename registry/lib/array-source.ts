@@ -1,5 +1,4 @@
 import {
-  abortError,
   isPagePosition,
   type PageRequest,
   type PageResult,
@@ -7,7 +6,7 @@ import {
   type SortSpec,
   type SourceCapabilities,
 } from "@/lib/page-source"
-import { isRecord } from "@/lib/narrow"
+import { isRecord, stringOf } from "@/lib/narrow"
 
 type ArraySortValue = string | number | bigint | boolean | Date | null | undefined
 
@@ -60,28 +59,31 @@ function asSortValue(value: unknown): ArraySortValue {
   if (value === null || value === undefined || value instanceof Date) return value
   if (typeof value === "string" || typeof value === "number" || typeof value === "bigint" || typeof value === "boolean")
     return value
-  return String(value)
+  return stringOf(value)
+}
+
+function throwAsIs(error: unknown): never {
+  throw error
 }
 
 function defaultId(item: unknown) {
-  if (typeof item === "object" && item !== null && "id" in item) return String((item as { id: unknown }).id)
+  if (typeof item === "object" && item !== null && "id" in item) return String(item.id)
   return String(item)
 }
 
-function wait(ms: number, signal: AbortSignal) {
-  return new Promise<void>((resolve, reject) => {
-    if (signal.aborted) return reject(abortError(signal))
-    if (ms <= 0) return resolve()
-    const onAbort = () => {
-      clearTimeout(timer)
-      reject(abortError(signal))
-    }
-    const timer = setTimeout(() => {
-      signal.removeEventListener("abort", onAbort)
-      resolve()
-    }, ms)
-    signal.addEventListener("abort", onAbort, { once: true })
-  })
+async function wait(ms: number, signal: AbortSignal) {
+  signal.throwIfAborted()
+  if (ms > 0)
+    await new Promise<void>((resolve) => {
+      const end = () => {
+        clearTimeout(timer)
+        signal.removeEventListener("abort", end)
+        resolve()
+      }
+      const timer = setTimeout(end, ms)
+      signal.addEventListener("abort", end, { once: true })
+    })
+  signal.throwIfAborted()
 }
 
 /** An in-memory `PageSource` for demos, tests and mockups: filters, searches, sorts and pages an array. */
@@ -135,7 +137,7 @@ function arraySource<T, F = Record<string, unknown>>(
     const ms = typeof options.delay === "function" ? options.delay(request) : (options.delay ?? 0)
     await wait(ms, signal)
     const error = options.fail?.(request, call)
-    if (error !== undefined && error !== null) throw error
+    if (error !== undefined && error !== null) throwAsIs(error)
   }
 
   const source: PageSource<T, F> = {

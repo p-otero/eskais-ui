@@ -66,6 +66,13 @@ function checkHead(path, document) {
   for (const rel of ["icon", "manifest", "apple-touch-icon"]) {
     if (!document.head.querySelector(`link[rel="${rel}"]`)) fail(path, `no ${rel} link`)
   }
+  const icons = [...document.head.querySelectorAll('link[rel="icon"]')]
+  if (icons[0]?.getAttribute("href") !== "/favicon.svg" || icons[0]?.getAttribute("type") !== "image/svg+xml") {
+    fail(path, "the first icon isn't /favicon.svg")
+  }
+  if (!icons.some((icon) => icon.getAttribute("href") === "/favicon.ico" && !icon.hasAttribute("type"))) {
+    fail(path, "no /favicon.ico fallback without a type")
+  }
   const data = [...document.querySelectorAll('script[type="application/ld+json"]')].map((script) =>
     JSON.parse(script.textContent),
   )
@@ -106,7 +113,7 @@ function checkContent(path, document) {
   for (const id of ["installation", "usage", "api", "agents"]) {
     if (!main.querySelector(`h2#${id}`)) fail(path, `no ${id} section`)
   }
-  if (!main.querySelector('section[aria-labelledby="api"] :is(table, code, a)')) fail(path, "no API")
+  if (!main.querySelector('section[aria-labelledby="api"] :is(table, code, a, h3)')) fail(path, "no API")
   if (root.querySelector('[data-slot="spinner"]') && text.includes("Loading example")) fail(path, "a loading example")
 }
 
@@ -154,7 +161,7 @@ function checkReach() {
 
 function checkFiles() {
   for (const file of published) {
-    if (!/\.(html|js|css|xml|txt|webmanifest|json)$/.test(file)) continue
+    if (!/\.(html|js|css|xml|txt|md|webmanifest|json)$/.test(file)) continue
     if (readFileSync(join(dist, file), "utf8").includes(formerOrigin)) fail(file, `mentions ${formerOrigin}`)
   }
   for (const path of listed) if (!published.has(`${path}index.html`)) fail("sitemap.xml", `${path} isn't published`)
@@ -168,6 +175,75 @@ function checkFiles() {
     fail("robots.txt", "no sitemap")
   }
   if (statSync(join(dist, "og.png")).size > 300_000) fail("og.png", "over 300 kB")
+}
+
+const markdownOf = (path) => `${path.slice(0, -1)}.md`
+const documented = listed.filter((path) => path.startsWith("/docs/") && path !== "/docs/components/")
+const llmsBudget = 1_000_000
+
+function prose(markdown) {
+  let fence = ""
+  const lines = markdown.split("\n").filter((line) => {
+    const opening = /^(`{3,})/.exec(line)?.[1]
+    if (fence === "" && opening) fence = opening
+    else if (fence !== "" && line.trim() === fence) fence = ""
+    else return fence === ""
+    return false
+  })
+  return lines.join("\n").replaceAll(/(`+)[\s\S]*?\1/g, "")
+}
+
+function checkMarkdownLinks(scope, markdown) {
+  for (const [, url] of markdown.matchAll(/\]\((https:\/\/ui\.eskais\.com[^)\s]*)\)/g)) {
+    const [target] = url.slice(siteOrigin.length).split("#")
+    if (!published.has(target) && !published.has(`${target}index.html`)) fail(scope, `${url} leads nowhere`)
+  }
+}
+
+function checkMarkdown() {
+  for (const path of documented) {
+    const file = markdownOf(path)
+    const { document } = pages.get(path)
+    const alternate = document.head.querySelector('link[rel="alternate"][type="text/markdown"]')?.getAttribute("href")
+    if (alternate !== siteOrigin + file) fail(path, `the Markdown alternate is ${alternate}`)
+    if (!published.has(file)) {
+      fail(file, "isn't published")
+      continue
+    }
+    const markdown = readFileSync(join(dist, file), "utf8")
+    const title = document.querySelector("#root h1")?.textContent.trim()
+    if (markdown.trim().length < 300) fail(file, `only ${markdown.trim().length} characters`)
+    if (!markdown.startsWith(`# ${title}\n`)) fail(file, `doesn't start with the page's title, "# ${title}"`)
+    if (/<(div|span|section|button)[\s>]/.test(prose(markdown))) fail(file, "has markup outside code")
+    checkMarkdownLinks(file, markdown)
+    const component = /^\/docs\/components\/(.+)\/$/.exec(path)?.[1]
+    if (!component) continue
+    if (!markdown.includes(`shadcn@latest add @eskais/${component}`)) fail(file, "no install command")
+    for (const heading of ["## Installation", "## Usage", "## API reference", "## Agent actions"]) {
+      if (!markdown.includes(`\n${heading}\n`)) fail(file, `no "${heading}"`)
+    }
+  }
+  for (const path of ["/", "/docs/components/", "/404.html"]) {
+    if (pages.get(path).document.head.querySelector('link[rel="alternate"][type="text/markdown"]')) {
+      fail(path, "has a Markdown alternate but no .md")
+    }
+  }
+  const index = readFileSync(join(dist, "llms.txt"), "utf8")
+  if (!index.startsWith("# Eskais UI\n\n> ")) fail("llms.txt", "doesn't open with the site's name and summary")
+  for (const path of documented) {
+    if (!index.includes(`](${siteOrigin}${markdownOf(path)}): `)) fail("llms.txt", `doesn't list ${markdownOf(path)}`)
+  }
+  checkMarkdownLinks("llms.txt", index)
+  const full = readFileSync(join(dist, "llms-full.txt"), "utf8")
+  if (full.length > llmsBudget) fail("llms-full.txt", `${full.length} bytes, over ${llmsBudget}`)
+  for (const path of documented) {
+    if (!full.includes(`Source: ${siteOrigin}${markdownOf(path)}\n`))
+      fail("llms-full.txt", `has no ${markdownOf(path)}`)
+  }
+  if (!readFileSync(join(dist, "robots.txt"), "utf8").includes(`${siteOrigin}/llms.txt`)) {
+    fail("robots.txt", "doesn't point at llms.txt")
+  }
+  console.log(`${documented.length} Markdown pages, llms.txt and llms-full.txt (${full.length} bytes) read`)
 }
 
 function checkTitles() {
@@ -195,14 +271,23 @@ async function checkHydration(browser, origin) {
     for (let path = queue.shift(); path !== undefined; path = queue.shift()) {
       const page = await context.newPage()
       const errors = []
+      const loaded = []
       page.on("console", (message) => message.type() === "error" && errors.push(message.text()))
       page.on("pageerror", (error) => errors.push(error.message))
+      page.on("request", (request) => loaded.push(request.url()))
       const response = await page.goto(origin + path.slice(1))
       if (response.status() !== 200) fail(path, `status ${response.status()}`)
       await page.waitForLoadState("load")
       await page.waitForFunction(() => !document.querySelector("[data-prerendered], [data-slot=client-only]"))
       await page.waitForTimeout(250)
       for (const error of errors) fail(path, `console ${error}`)
+      // Security: the site sets no cookies, has no analytics and asks no third party; the photo scanner's models load
+      // only once a person starts a scan.
+      for (const url of loaded) {
+        if (!url.startsWith(origin) && !/^(data|blob):/.test(url)) fail(path, `asks ${url} on load`)
+        else if (/\.(bin|task|wasm)$|\/worker-[^/]*\.js$/.test(url)) fail(path, `loads the scanner's ${url} on load`)
+      }
+      if ((await context.cookies()).length > 0) fail(path, "sets a cookie")
       if (!(await page.locator("main h1").first().isVisible())) fail(path, "the h1 isn't visible once hydrated")
       await page.close()
     }
@@ -233,7 +318,10 @@ const checkedFill = (page) =>
   page
     .locator('[data-slot="segmented-control-item"][data-checked]')
     .first()
-    .evaluate((item) => getComputedStyle(item).backgroundColor)
+    .evaluate(async (item) => {
+      await Promise.all(item.getAnimations().map((animation) => animation.finished))
+      return getComputedStyle(item).backgroundColor
+    })
 
 async function checkCheckedItem(browser, origin) {
   const page = await browser.newPage()
@@ -242,8 +330,18 @@ async function checkCheckedItem(browser, origin) {
   if ((await checkedFill(page)) === "rgba(0, 0, 0, 0)") fail("/", "the checked segment has no fill before hydration")
   await page.unroute("**/assets/*.js")
   await page.goto(origin)
-  await page.waitForLoadState("networkidle")
-  if ((await checkedFill(page)) !== "rgba(0, 0, 0, 0)")
+  // Spec: the item's own fill steps aside once the indicator is measured, which hydration does on its own schedule.
+  const measured = await page
+    .locator('[data-slot="segmented-control"]:has([data-slot="segmented-control-item"][data-checked])')
+    .first()
+    .locator('[data-slot="segmented-control-indicator"][style*="--segmented-control"]')
+    .waitFor({ state: "attached", timeout: 30_000 })
+    .then(
+      () => true,
+      () => false,
+    )
+  if (!measured) fail("/", "the segmented control's indicator is never measured")
+  else if ((await checkedFill(page)) !== "rgba(0, 0, 0, 0)")
     fail("/", "the checked segment keeps its own fill under the indicator")
   await page.close()
 }
@@ -283,6 +381,7 @@ const painted = (page) =>
       hydrated: document.querySelector("[data-prerendered]") === null,
       scheme: document.documentElement.dataset.colorScheme,
       theme: document.documentElement.dataset.theme ?? "default",
+      density: document.documentElement.dataset.density ?? "default",
       background: `#${[red, green, blue].map((value) => value.toString(16).padStart(2, "0")).join("")}`,
       color: document.querySelector(
         `meta[name=theme-color][media*=${document.documentElement.classList.contains("dark") ? "dark" : "light"}]`,
@@ -296,6 +395,7 @@ async function checkFirstPaint(browser, origin) {
     [{}, "dark", true],
     [{ "eskais-site-scheme": "dark", "eskais-site-theme": "glass" }, "light", true],
     [{ "eskais-site-scheme": "light" }, "dark", false],
+    [{ "eskais-site-density": "compact" }, "light", false],
   ]) {
     const context = await browser.newContext({ colorScheme: system })
     await context.addInitScript((values) => {
@@ -309,11 +409,92 @@ async function checkFirstPaint(browser, origin) {
     if (first.hydrated) fail(scope, "measured after hydration")
     if (first.scheme !== (saved["eskais-site-scheme"] ?? "system")) fail(scope, `scheme ${first.scheme}`)
     if (first.theme !== (saved["eskais-site-theme"] ?? "default")) fail(scope, `theme ${first.theme}`)
+    if (first.density !== (saved["eskais-site-density"] ?? "default")) fail(scope, `density ${first.density}`)
     if (first.background !== first.color) fail(scope, `background ${first.background}, theme-color ${first.color}`)
     if (dark !== (first.background !== "#ffffff")) fail(scope, `background ${first.background}`)
     await context.close()
   }
   console.log("first paint follows the saved and the system appearance")
+}
+
+const savedLayout = {
+  "eskais-site-density": "compact",
+  "eskais-site-radius": "sm",
+  "eskais-site-sidebar": "collapsed",
+}
+
+const savedLayoutBoxes = (page) =>
+  page.evaluate(() => {
+    const elements = [
+      document.querySelector('nav[aria-label="Main"]'),
+      ...document.querySelector("main table").rows[1].cells,
+    ]
+    const [nav, ...cells] = elements.map((element) => {
+      const rect = element?.getBoundingClientRect()
+      return rect && rect.width > 0 ? [rect.x, rect.y, rect.width].map(Math.round).join(",") : "hidden"
+    })
+    return { nav, cells: cells.join(" ") }
+  })
+
+// Spec: Chrome may paint a long page before it has parsed it all, and the table of contents comes after the article.
+async function checkPrerenderedLayout(context, origin, scope) {
+  const page = await context.newPage()
+  await page.route("**/assets/*.js", (route) => route.abort())
+  await page.goto(`${origin}docs/components/data-table/`)
+  const prerendered = await savedLayoutBoxes(page)
+  await page.evaluate(() =>
+    document
+      .querySelectorAll('[data-slot="docs-layout-columns"] > :not([data-slot="docs-layout-main"])')
+      .forEach((element) => element.remove()),
+  )
+  const unparsed = await savedLayoutBoxes(page)
+  if (unparsed.cells !== prerendered.cells) {
+    fail(
+      scope,
+      `before the table of contents is parsed the table's cells are at ${unparsed.cells}, then ${prerendered.cells}`,
+    )
+  }
+  await page.close()
+  return prerendered
+}
+
+async function checkSavedLayout(browser, origin) {
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    const scope = `saved compact layout at ${viewport.width}px`
+    const context = await browser.newContext({ viewport })
+    await context.addInitScript((values) => {
+      for (const [key, value] of Object.entries(values)) localStorage.setItem(key, value)
+      globalThis.loadShifts = []
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) {
+          if (!entry.hadRecentInput) globalThis.loadShifts.push(entry.value)
+        }
+      }).observe({ type: "layout-shift", buffered: true })
+    }, savedLayout)
+    const prerendered = await checkPrerenderedLayout(context, origin, scope)
+    const page = await context.newPage()
+    await page.goto(`${origin}docs/components/data-table/`)
+    await page.waitForLoadState("networkidle")
+    await page.waitForTimeout(1000)
+    const hydrated = await savedLayoutBoxes(page)
+    for (const part of ["nav", "cells"]) {
+      if (hydrated[part] !== prerendered[part]) {
+        fail(scope, `hydration moved the ${part} from ${prerendered[part]} to ${hydrated[part]}`)
+      }
+    }
+    const { density, radius, shift } = await page.evaluate(() => ({
+      density: document.documentElement.dataset.density,
+      radius: document.documentElement.dataset.radius,
+      shift: globalThis.loadShifts.reduce((sum, value) => sum + value, 0),
+    }))
+    if (density !== "compact" || radius !== "sm") fail(scope, `density ${density}, radius ${radius}`)
+    if (shift > 0.01) fail(scope, `the page shifted by ${shift.toFixed(4)} while it loaded`)
+    await context.close()
+  }
+  console.log("a saved density, radius and sidebar don't move the prerendered page")
 }
 
 async function checkNavigation(browser, origin) {
@@ -356,6 +537,7 @@ for (const [path, { document }] of pages) {
 checkTitles()
 checkReach()
 checkFiles()
+checkMarkdown()
 console.log(`${pages.size} prerendered pages read`)
 
 await withSite(async ({ browser, origin }) => {
@@ -363,6 +545,7 @@ await withSite(async ({ browser, origin }) => {
   await checkCheckedItem(browser, origin)
   await checkNotFound(browser, origin)
   await checkFirstPaint(browser, origin)
+  await checkSavedLayout(browser, origin)
   await checkNavigation(browser, origin)
   await checkHydration(browser, origin)
 })

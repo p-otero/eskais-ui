@@ -1,4 +1,4 @@
-import { withShowcase } from "./showcase-browser.mjs"
+import { withShowcaseDemo } from "./showcase-browser.mjs"
 
 const failures = []
 
@@ -102,7 +102,7 @@ async function checkMode(page, mode) {
   })
 }
 
-await withShowcase(async (page) => {
+await withShowcaseDemo(async (page) => {
   await checkMode(page, "light")
   await checkMode(page, "dark")
 })

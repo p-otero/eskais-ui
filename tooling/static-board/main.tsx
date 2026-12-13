@@ -17,7 +17,7 @@ appearance.apply()
 
 createRoot(root).render(
   <Appearance appearance={appearance}>
-    <main className="bg-background p-surface text-foreground">
+    <main className="bg-background p-inset-surface text-foreground">
       <AgentTaskBoard
         tasks={data.tasks}
         stages={data.stages}

@@ -32,12 +32,14 @@ function microphoneError(cause: unknown): MicrophoneError {
  * showing that the microphone is in use.
  */
 async function requestMicrophone(audio: MediaTrackConstraints | true = defaultConstraints): Promise<MicrophoneResult> {
-  if (typeof navigator === "undefined" || typeof navigator.mediaDevices?.getUserMedia !== "function") {
+  // Workaround: `mediaDevices` is missing outside a secure context, which the DOM types leave out.
+  const devices: MediaDevices | undefined = typeof navigator === "undefined" ? undefined : navigator.mediaDevices
+  if (!devices) {
     const insecure = typeof isSecureContext === "boolean" && !isSecureContext
     return { state: "error", error: insecure ? "insecure-context" : "unsupported" }
   }
   try {
-    return { state: "listening", stream: await navigator.mediaDevices.getUserMedia({ audio }) }
+    return { state: "listening", stream: await devices.getUserMedia({ audio }) }
   } catch (cause) {
     const error = microphoneError(cause)
     return { state: error === "not-allowed" ? "denied" : "error", error, cause }

@@ -48,10 +48,18 @@ const plaqueMinHeight = 14
 const plaqueMaxHeight = 24
 const plaqueFace = panelFace + 0.25
 const screwInset = 1.5
-const dialRadius = 9.8
+const dialScale = 1.35
+const dialRadius = 9.8 * dialScale
+const dialFaceHeight = 2.6 * dialScale
 const dialOnDoor: Vector = { x: doorCenter.x, y: 4, z: doorFrontZ - pivot.z }
 const boltCount = 5
 
+const lockedFraming: Framing = {
+  azimuthDegrees: -12,
+  elevationDegrees: 5,
+  distance: 90,
+  target: { x: 0, y: bodyCenterY + dialOnDoor.y - 2.6, z: doorFrontZ + dialFaceHeight },
+}
 const closedFraming: Framing = {
   azimuthDegrees: -24,
   elevationDegrees: 11,
@@ -64,6 +72,7 @@ const openFraming: Framing = {
   distance: 232,
   target: { x: 10, y: 32, z: 44 },
 }
+const lockedSpan = 30
 const closedSpan = 70
 const openSpan = 82
 const minPlaquePixels = 340
@@ -106,13 +115,17 @@ function settledFraming(aspect: number, stageWidth: number): Framing {
   }
 }
 
-/** The camera for a pose on a stage: from the closed safe to the open door as it swings, then into the plaque. */
+/**
+ * The camera for a pose on a stage: close on the dial while locked, back to the whole safe as the bolts draw, to the
+ * open door as it swings, then into the plaque.
+ */
 function framingFor(pose: Pose, aspect: number, stageWidth: number): Framing {
-  const swung = mixFraming(
+  const back = mixFraming(
+    backedOffToFit(lockedFraming, lockedSpan, aspect),
     backedOffToFit(closedFraming, closedSpan, aspect),
-    backedOffToFit(openFraming, openSpan, aspect),
-    clamp01(pose.doorDegrees / openDegrees),
+    clamp01(pose.bolts),
   )
+  const swung = mixFraming(back, backedOffToFit(openFraming, openSpan, aspect), clamp01(pose.doorDegrees / openDegrees))
   return pose.zoom > 0 ? mixFraming(swung, settledFraming(aspect, stageWidth), easeInOutCubic(pose.zoom)) : swung
 }
 
@@ -305,9 +318,9 @@ function applyMatrix(matrix: number[], x: number, y: number): StagePoint {
   }
 }
 
-/** The bounding box of the dial on the closed door, in stage pixels. */
+/** The box of the dial's rim on the closed door, in stage pixels. */
 function dialRect(project: Projection, stage: { width: number; height: number }): Rect {
-  const center = onDoor(dialOnDoor, 0)
+  const center = onDoor({ ...dialOnDoor, z: dialOnDoor.z + dialFaceHeight }, 0)
   const points = [
     { ...center, x: center.x - dialRadius },
     { ...center, x: center.x + dialRadius },
@@ -352,6 +365,7 @@ export {
   dialOnDoor,
   dialRadius,
   dialRect,
+  dialScale,
   doorCenter,
   doorDepth,
   doorEdges,

@@ -1,0 +1,38 @@
+# Back office example: agent instructions
+
+This app is a back office on Next.js 16 built with `@eskais/app-sdk` and the Eskais UI `resource-*` and `nav-*` blocks. Treat it as a consumer project: a screen over data starts from a resource, an action or the navigation manifest in `src/admin`, never from a hand-written fetch, table or form.
+
+## Skills
+
+Load these before changing a screen:
+
+| Skill            | For                                                                                |
+| ---------------- | ---------------------------------------------------------------------------------- |
+| `eskais-app-sdk` | resources, actions, permissions, navigation, forms, files, jobs, sessions, Next.js |
+| `eskais-ui`      | which component to use, tokens and spacing, the registry                           |
+| `ui-sdk`         | parts, controllers and agent actions under every component                         |
+
+In a project that installs Eskais UI, they live in `.agents/skills/`:
+
+```bash
+npx shadcn@latest add @eskais/eskais-ui-skill @eskais/eskais-app-sdk-skill
+cp -r node_modules/@ui-sdk/core/skills/ui-sdk .agents/skills/
+```
+
+Any App SDK block installs `eskais-app-sdk` on its own. `node_modules/@eskais/app-sdk/skills/eskais-app-sdk` holds the copy for the installed version. Claude Code reads `.claude/skills`, so link each folder:
+
+```bash
+mkdir -p .claude/skills
+for skill in eskais-app-sdk eskais-ui ui-sdk; do ln -s "../../.agents/skills/$skill" ".claude/skills/$skill"; done
+```
+
+In this repository, the skills' sources are `../../packages/app-sdk/skills/eskais-app-sdk`, `../../skills/eskais-ui` and `../../node_modules/@ui-sdk/core/skills/ui-sdk`.
+
+## Where things go
+
+- `src/admin/resources.tsx`, `nav.ts` and `permissions.ts` are the definitions. The server and the browser both load them, so the nav has no router.
+- `src/admin/backend.ts` is what the server calls; the browser reaches it only through `src/app/api/<key>/[[...id]]/route.ts` (`resourceHandler`).
+- `src/app/(admin)/[[...path]]/page.tsx` (`navPage`) serves every resource screen; a page of your own goes beside it.
+- `src/admin/providers.tsx` holds the `DataLayer`, with `useNextRouter` and the session from `usePermissionSession`.
+- Every text a person reads comes from `src/messages/<locale>.json`: App SDK's under `eskais`, the app's under `app`.
+- Signatures: `node_modules/@eskais/app-sdk/docs/api.md`.

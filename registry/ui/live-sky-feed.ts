@@ -82,7 +82,7 @@ function createWeatherFeed() {
 
   return {
     get: () => snapshot,
-    subscribe(listener: () => void) {
+    subscribe: (listener: () => void) => {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },

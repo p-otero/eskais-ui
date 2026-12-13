@@ -97,6 +97,7 @@ function summarizeFilter(
       return values.length > 2 ? labels.selected(values.length, locale) : values.map(name).join(", ")
     }
     case "boolean":
+      if (field.checkbox === true && value === true) return ""
       return value === true ? (field.trueLabel ?? labels.yes) : (field.falseLabel ?? labels.no)
     case "number": {
       if (!isNumberFilter(value)) return String(value)
@@ -161,16 +162,28 @@ function FilterChips<S extends FilterSchema>({
   )
   const available = offered.filter((key) => !shown.includes(key))
 
-  const apply = (key: string, value: unknown) =>
+  const apply = (key: string, value: unknown) => {
     // Workaround: the controller's filter type is invariant, so it can't widen to a record of what each field's editor produced.
     assumeType<PageController<Record<string, unknown>>>(controller).setFilterValue(key, value)
+  }
+
+  // Spec: a removed chip sends focus to Add filter on the next frame, unless an editor opens first: taking focus from
+  // it would close it.
+  const refocus = useRef<number | undefined>(undefined)
+  const refocusAddLater = () => {
+    refocus.current = requestAnimationFrame(() => addButton.current?.focus())
+  }
+  const startEditing = (key: string, draft: unknown) => {
+    if (refocus.current !== undefined) cancelAnimationFrame(refocus.current)
+    setEditing({ key, draft })
+  }
 
   const close = (key: string) => {
     if (editing?.key !== key) return
     apply(key, editing.draft)
     setEditing(null)
     const chipGoesAway = !isActiveValue(editing.draft)
-    if (chipGoesAway) requestAnimationFrame(() => addButton.current?.focus())
+    if (chipGoesAway) refocusAddLater()
   }
 
   return (
@@ -182,7 +195,7 @@ function FilterChips<S extends FilterSchema>({
         setOrderAddedHere([])
         for (const key of active) apply(key, undefined)
       }}
-      resetLabel={labels.reset}
+      labels={{ reset: labels.reset }}
       className={className}
     >
       {shown.map((key) => {
@@ -193,7 +206,13 @@ function FilterChips<S extends FilterSchema>({
         const summary = summarizeFilter(field, values[key], labels, valueLabels, locale)
         return (
           <span key={key} data-slot="filter-chip" className="inline-flex items-center">
-            <Popover open={open} onOpenChange={(next) => (next ? setEditing({ key, draft: values[key] }) : close(key))}>
+            <Popover
+              open={open}
+              onOpenChange={(next) => {
+                if (next) startEditing(key, values[key])
+                else close(key)
+              }}
+            >
               <FilterBarButton
                 render={<PopoverTrigger />}
                 size="sm"
@@ -213,8 +232,12 @@ function FilterChips<S extends FilterSchema>({
                     setEditing({ key, draft: next })
                     if (appliesAtOnce(field)) apply(key, next)
                   }}
-                  onSubmit={() => close(key)}
-                  onValueLabels={(found) => setValueLabels((previous) => ({ ...previous, ...found }))}
+                  onSubmit={() => {
+                    close(key)
+                  }}
+                  onValueLabels={(found) => {
+                    setValueLabels((previous) => ({ ...previous, ...found }))
+                  }}
                 />
               </PopoverContent>
             </Popover>
@@ -226,7 +249,7 @@ function FilterChips<S extends FilterSchema>({
                 if (open) setEditing(null)
                 setOrderAddedHere(shown.filter((other) => other !== key))
                 apply(key, undefined)
-                requestAnimationFrame(() => addButton.current?.focus())
+                refocusAddLater()
               }}
             >
               <XIcon />
@@ -237,9 +260,9 @@ function FilterChips<S extends FilterSchema>({
       {available.length > 0 && (
         <DropdownMenu
           onAction={(value) => {
-            const key = String(value)
+            const key = value
             setOrderAddedHere([...shown, key])
-            setEditing({ key, draft: undefined })
+            startEditing(key, undefined)
           }}
         >
           <FilterBarButton ref={addButton} render={<MenuTrigger />} variant="ghost" size="sm">

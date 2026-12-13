@@ -15,7 +15,7 @@ import {
   type PairingCodeGroupMatch,
 } from "@/components/ui/pairing-code-format"
 import { pairingCode, type PairingCodeCompare, type PairingCodeState } from "@/components/ui/pairing-code-primitive"
-import { cn } from "@/lib/utils"
+import { cn, hasContent } from "@/lib/utils"
 
 /** Names and announcements for screen readers and agents; English by default. */
 type PairingCodeLabels = {
@@ -111,10 +111,6 @@ const groupIcon: Record<PairingCodeGroupMatch, ReactNode> = {
 
 type CodeGroup = { start: number; text: string; match: PairingCodeGroupMatch | undefined }
 
-function hasContent(node: ReactNode) {
-  return node !== undefined && node !== null && node !== false
-}
-
 function CodeValue({
   groups,
   separator,
@@ -138,11 +134,6 @@ function CodeValue({
       <span aria-hidden="true" className="flex flex-wrap items-center gap-inline">
         {groups.map((group, index) => (
           <span key={group.start} className="flex items-center gap-inline">
-            {index > 0 ? (
-              <span data-slot="pairing-code-separator" className="text-muted-foreground">
-                {separator}
-              </span>
-            ) : null}
             <span
               data-slot="pairing-code-group"
               data-match={group.match}
@@ -160,6 +151,11 @@ function CodeValue({
                 </span>
               )}
             </span>
+            {index < groups.length - 1 ? (
+              <span data-slot="pairing-code-separator" className="text-muted-foreground">
+                {separator}
+              </span>
+            ) : null}
           </span>
         ))}
       </span>
@@ -189,14 +185,18 @@ function ConfirmAnswers({
       <div className="flex flex-wrap gap-items narrow:flex-col">
         <Button
           variant={matches === true ? "default" : "outline"}
-          onClick={(event) => onAnswer(true, event.nativeEvent)}
+          onClick={(event) => {
+            onAnswer(true, event.nativeEvent)
+          }}
         >
           <CheckIcon />
           {text.matches}
         </Button>
         <Button
           variant={matches === false ? "destructive" : "outline"}
-          onClick={(event) => onAnswer(false, event.nativeEvent)}
+          onClick={(event) => {
+            onAnswer(false, event.nativeEvent)
+          }}
         >
           <XIcon />
           {text.mismatch}

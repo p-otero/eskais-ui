@@ -10,7 +10,6 @@ import {
   ShaderMaterial,
   SkinnedMesh,
   Vector3,
-  type Material,
   type Object3D,
   type Texture,
 } from "three"
@@ -159,18 +158,22 @@ const seeded = (start: number) => {
   }
 }
 
+// Perf: three's own flag, rather than `instanceof`, which types a generic class's parameters as `any`.
+const isMesh = (object: Object3D): object is Mesh => "isMesh" in object && object.isMesh === true
+const isSkinnedMesh = (mesh: Mesh): mesh is SkinnedMesh => "isSkinnedMesh" in mesh && mesh.isSkinnedMesh === true
+
 function surfacePoints(root: Object3D, count: number) {
   root.updateMatrixWorld(true)
   const meshes: Mesh[] = []
   root.traverse((object) => {
-    if (object instanceof Mesh && !(object.userData as { outline?: boolean }).outline) meshes.push(object)
+    if (isMesh(object) && !(object.userData as { outline?: boolean }).outline) meshes.push(object)
   })
   const triangles: { mesh: Mesh; a: number; b: number; c: number }[] = []
   const areas: number[] = []
   const [pa, pb, pc] = [new Vector3(), new Vector3(), new Vector3()]
   let total = 0
   for (const mesh of meshes) {
-    if (mesh instanceof SkinnedMesh) mesh.skeleton.update()
+    if (isSkinnedMesh(mesh)) mesh.skeleton.update()
     const geometry = mesh.geometry
     const position = geometry.getAttribute("position")
     const index = geometry.getIndex()
@@ -215,9 +218,10 @@ function surfacePoints(root: Object3D, count: number) {
       .addScaledVector(pc, v)
       .applyMatrix4(mesh.matrixWorld)
     points.set([pa.x, pa.y, pa.z], i * 3)
-    const vertexColors = (mesh.geometry as BufferGeometry).getAttribute("color")
-    const material = [mesh.material].flat()[0] as (Material & { color?: Color }) | undefined
-    tint.set(material?.color ?? 0xffffff)
+    const { geometry } = mesh
+    const vertexColors = geometry.hasAttribute("color") ? geometry.getAttribute("color") : undefined
+    const [material] = [mesh.material].flat()
+    tint.set(material && "color" in material && material.color instanceof Color ? material.color : 0xffffff)
     if (vertexColors) {
       ca.fromBufferAttribute(vertexColors, a)
       cb.fromBufferAttribute(vertexColors, b)
@@ -314,7 +318,9 @@ function createCloud({ texture, ratio, accent, model, person, bounds, dark }: Cl
     spots.set(spotOf(cell, true), i * 4)
     spots.set(spotOf(cell, true), i * 4 + 2)
   })
-  background.forEach((cell, i) => spots.set(spotOf(cell, false), (people + i) * 2))
+  background.forEach((cell, i) => {
+    spots.set(spotOf(cell, false), (people + i) * 2)
+  })
   const indices = Array.from({ length: people }, (_, i) => i)
   const surface =
     people > 0
@@ -379,7 +385,7 @@ function createCloud({ texture, ratio, accent, model, person, bounds, dark }: Cl
   cloud.frustumCulled = false
   cloud.renderOrder = 2
   cloud.visible = count > 0
-  const material = cloud.material as ShaderMaterial
+  const { material } = cloud
   return {
     objects: [photo, cloud] as Object3D[],
     particles: count,
@@ -414,9 +420,9 @@ function createCloud({ texture, ratio, accent, model, person, bounds, dark }: Cl
     },
     dispose() {
       photo.geometry.dispose()
-      ;(photo.material as ShaderMaterial).dispose()
+      photo.material.dispose()
       geometry.dispose()
-      ;(cloud.material as ShaderMaterial).dispose()
+      cloud.material.dispose()
     },
   }
 }

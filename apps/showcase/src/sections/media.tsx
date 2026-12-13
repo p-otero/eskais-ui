@@ -5,6 +5,7 @@ import { AttachmentStrip, type Attachment } from "@/components/ui/attachments"
 import { Lightbox, ThemedImage } from "@/components/ui/lightbox"
 
 import { Section } from "../section"
+import { DocumentViewerSection } from "./document-viewer"
 import { ImageScanSection } from "./image-scan"
 import { ModelScanSection, ModelViewerSection } from "./model-viewer"
 import { screenshots } from "./media-fixtures"
@@ -83,6 +84,7 @@ function MediaSections() {
     <>
       <LightboxSection />
       <AttachmentsSection />
+      <DocumentViewerSection />
       <ImageScanSection />
       <ModelScanSection />
       <ModelViewerSection />

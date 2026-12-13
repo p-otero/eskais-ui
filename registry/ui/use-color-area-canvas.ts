@@ -28,7 +28,9 @@ function useColorAreaCanvas(canvas: RefObject<HTMLCanvasElement | null> | null, 
     paint(element, hue, gamut)
     const observer = new ResizeObserver(() => {
       cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => paint(element, hue, gamut))
+      frame = requestAnimationFrame(() => {
+        paint(element, hue, gamut)
+      })
     })
     observer.observe(element)
     return () => {

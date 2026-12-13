@@ -37,21 +37,16 @@ function FilterSearch<S extends FilterSchema>({ label, placeholder, className, .
     }
   }
   return (
-    <InputGroup
-      render={<search />}
-      aria-label={name}
-      data-slot="filter-search"
-      className={cn("w-full min-h-field-control sm:max-w-72 sm:flex-1", className)}
-    >
+    <InputGroup render={<search />} className={cn("w-full min-h-field-control sm:max-w-72 sm:flex-1", className)}>
       <SearchIcon />
       <Input
         type="search"
         aria-label={name}
         placeholder={placeholder ?? searchPlaceholder}
         value={state.searchText}
-        onValueChange={(value, details) =>
+        onValueChange={(value, details) => {
           controller.setSearch(value, { immediate: (details as { source?: string } | undefined)?.source === "agent" })
-        }
+        }}
         onKeyDown={onKeyDown}
         className="[&::-webkit-search-cancel-button]:hidden"
       />

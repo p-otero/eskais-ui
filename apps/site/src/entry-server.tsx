@@ -1,10 +1,16 @@
 import { StrictMode } from "react"
 import { prerender } from "react-dom/static"
 
+import { appearanceScript } from "@/components/ui/appearance"
+
 import { App } from "./app"
+import { appearance } from "./appearance"
+import { pageMarkdown } from "./docs/page-markdown"
+import { markdownPath } from "./paths"
 import { startAt } from "./router"
 import { notFound, routes } from "./routes"
 import { siteFiles } from "./seo/files"
+import { llmsFiles } from "./seo/llms"
 import { headHtml } from "./seo/html"
 
 /** The page's markup, with everything lazy in place. One route at a time: the current one is module state. */
@@ -26,4 +32,7 @@ async function renderPage(path: string) {
   return { html, errors }
 }
 
-export { headHtml, notFound, renderPage, routes, siteFiles }
+/** The inline script that puts the reader's saved appearance on `<html>` before the first paint. */
+const appearanceHead = () => appearanceScript(appearance)
+
+export { appearanceHead, headHtml, llmsFiles, markdownPath, notFound, pageMarkdown, renderPage, routes, siteFiles }

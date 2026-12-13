@@ -34,7 +34,7 @@ test("the label names the checkbox, the description describes it, and the traili
 })
 
 test("the whole label toggles it, and Space toggles it from the keyboard", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onCheckedChange = vi.fn()
   render(<CheckboxRow label="Upload the GitHub token" onCheckedChange={onCheckedChange} />)
   await user.tab()
@@ -46,7 +46,7 @@ test("the whole label toggles it, and Space toggles it from the keyboard", async
 })
 
 test("disabled with a reason turns the checkbox off, shows why and describes the checkbox with it", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onCheckedChange = vi.fn()
   render(
     <CheckboxRow

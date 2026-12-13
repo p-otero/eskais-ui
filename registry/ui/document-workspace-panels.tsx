@@ -19,7 +19,14 @@ type WorkspaceDrawerProps = {
 
 function WorkspaceDrawer({ open, onOpenChange, side, title, finalFocus, onClosed, children }: WorkspaceDrawerProps) {
   return (
-    <Drawer open={open} onOpenChange={onOpenChange} onOpenChangeComplete={(next) => next || onClosed()} side={side}>
+    <Drawer
+      open={open}
+      onOpenChange={onOpenChange}
+      onOpenChangeComplete={(next) => {
+        if (!next) onClosed()
+      }}
+      side={side}
+    >
       <DrawerBackdrop />
       <DrawerContent finalFocus={finalFocus} className="gap-0 p-0 data-[side=left]:max-w-80 data-[side=right]:max-w-80">
         <DrawerTitle className="sr-only">{title}</DrawerTitle>
@@ -55,7 +62,6 @@ function WorkspaceColumns({ state, explorer, aside, children }: PanelsProps & { 
             maxSize="45%"
             defaultSize={state.explorer.open ? (stored.explorerSize ?? "256px") : 0}
             render={<nav aria-label={labels.explorer} />}
-            data-slot="document-workspace-explorer"
             className="overflow-hidden bg-muted/(--glass-opacity)"
           >
             <PanelScroll>{explorer}</PanelScroll>
@@ -77,7 +83,6 @@ function WorkspaceColumns({ state, explorer, aside, children }: PanelsProps & { 
             maxSize="45%"
             defaultSize={state.aside.open ? (stored.asideSize ?? "288px") : 0}
             render={<aside aria-label={labels.aside} />}
-            data-slot="document-workspace-aside"
             className="overflow-hidden"
           >
             <PanelScroll>{aside}</PanelScroll>
@@ -90,7 +95,9 @@ function WorkspaceColumns({ state, explorer, aside, children }: PanelsProps & { 
 
 function WorkspaceDrawers({ state, explorer, aside }: PanelsProps) {
   const { ids, labels, context } = state
-  const onClosed = () => context.refocusDocument()
+  const onClosed = () => {
+    context.refocusDocument()
+  }
 
   const closeExplorerWhenALinkIsFollowed = (event: MouseEvent<HTMLElement>) => {
     if (event.target instanceof Element && event.target.closest("a[href]")) state.explorer.setOpen(false)

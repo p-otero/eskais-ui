@@ -115,7 +115,7 @@ test('narrow="sheet" stays a side panel on a wide screen', () => {
 
 test('narrow="sheet" on a narrow screen is a modal bottom sheet: focus moves in, shortcuts run, Escape returns focus', async () => {
   mockNarrow(true)
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { baseElement } = render(<Panel narrow="sheet" />)
   await user.click(screen.getByRole("button", { name: "Open detail" }))
   await settle(50)

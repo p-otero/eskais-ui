@@ -67,13 +67,13 @@ function ProjectForm({
         <Switch />
       </FormField>
       <FormRootError />
-      <FormActions submitLabel="Create project" />
+      <FormActions labels={{ submit: "Create project" }} />
     </Form>
   )
 }
 
 test("shows translated errors and focuses the first invalid field", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSubmit = vi.fn()
   render(<ProjectForm onSubmit={onSubmit} messages={formMessagesEs} />)
   await user.click(screen.getByRole("button", { name: "Create project" }))
@@ -92,7 +92,7 @@ test("shows translated errors and focuses the first invalid field", async () => 
 })
 
 test("submits parsed values and maps a server error to its field", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSubmit = vi.fn(async () => {
     throw new FormServerError("Could not create the project.", { email: "That owner is already on another plan." })
   })
@@ -121,7 +121,9 @@ test("submits parsed values and maps a server error to its field", async () => {
 test("an agent fills and submits the form", async () => {
   const onSubmit = vi.fn()
   render(<ProjectForm onSubmit={onSubmit} />)
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const result = await agent.act({
     steps: [
@@ -138,7 +140,7 @@ test("an agent fills and submits the form", async () => {
 })
 
 test("has no axe violations with errors shown", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(<ProjectForm onSubmit={() => {}} />)
   await user.click(screen.getByRole("button", { name: "Create project" }))
   await screen.findAllByText("This field is required.", { ignore: ignoreAnnouncer })

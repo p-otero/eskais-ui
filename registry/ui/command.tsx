@@ -162,7 +162,7 @@ function CommandList({ className, ...props }: ComponentProps<typeof CommandListP
   return (
     <ScrollArea className="flex min-h-0 flex-col">
       <ScrollAreaViewport
-        render={(viewport) => (
+        render={(viewport: { className?: string }) => (
           <CommandListPrimitive
             {...mergeProps(viewport, props)}
             className={cnState(
@@ -204,7 +204,7 @@ function CommandGroupLabel({ className, ...props }: ComponentProps<typeof Comman
 }
 
 const commandItemClassName =
-  "relative flex h-control-sm shrink-0 cursor-default items-center gap-inline rounded-control px-inset-item text-sm outline-none select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:opacity-50 data-pending:cursor-progress [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0"
+  "relative flex h-control-sm shrink-0 cursor-default items-center gap-inline rounded-control px-inset-item text-sm outline-none select-none data-highlighted:item-highlight data-disabled:opacity-50 data-pending:cursor-progress [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0"
 
 type CommandItemFollowDetails = { event: Event }
 
@@ -268,10 +268,10 @@ function CommandLinkItem({
   const fastRef = useFastLink<HTMLAnchorElement>({
     enabled: fast !== false && !native,
     anchorRole: "option",
-    onFollow: onFollow && ((authored, { event }) => onFollow(authored, { event })),
+    onFollow,
   })
-  const select = (event: Event) => {
-    const result = onSelect?.(event)
+  const select: NonNullable<CommandItemProps["onSelect"]> = (event, details) => {
+    const result = onSelect?.(event, details)
     if (event.defaultPrevented || native || (event instanceof MouseEvent && !isPlainClick(event))) return result
     event.preventDefault()
     followCommandLink(anchor, href, event, onFollow)
@@ -321,8 +321,7 @@ function CommandRows<Item extends CommandDataItem = CommandDataItem>({
   estimateItemSize,
 }: CommandRowsProps<Item>) {
   const highlight = use(HighlightContext)
-  const { rows, anchor, virtual, ready } = useCommandRows<Item>(items, highlight, virtualize, estimateItemSize)
-  if (!ready) return null
+  const { rows, anchor, virtual } = useCommandRows<Item>(items, highlight, virtualize, estimateItemSize)
   const command = (row: CommandRowData<Item>, at: number) => (
     <CommandRow key={row.key} row={row} at={at} measure={virtual.measureElement} render={children} />
   )

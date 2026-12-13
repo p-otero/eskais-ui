@@ -1,8 +1,7 @@
 // Spec: Node's package `imports` and `exports` maps: exact keys, one-star patterns (longest prefix wins),
 // condition objects in key order and fallback arrays, as in the PACKAGE_TARGET_RESOLVE algorithm.
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
+import { isRecord } from "./narrow"
 
 /**
  * The source of an app's own files, as TypeScript's bundler resolution and Bun read them. "types" is left out

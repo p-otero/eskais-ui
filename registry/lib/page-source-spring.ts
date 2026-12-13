@@ -32,7 +32,10 @@ type SpringSlice<T> = {
   hasNext?: boolean
 }
 
-type SpringSourceOptions<T, F, Raw> = Omit<RestSourceOptions<T, F, Raw>, "sortStyle" | "total"> & {
+type SpringSourceOptions<T, F, Raw> = Omit<
+  RestSourceOptions<T, F, Raw>,
+  "sortStyle" | "orderParam" | "sortDirections" | "sortRepeat" | "total"
+> & {
   /** Where the page sits in your response, when it isn't the body itself. */
   select?: (raw: Raw) => SpringPage<T>
 }

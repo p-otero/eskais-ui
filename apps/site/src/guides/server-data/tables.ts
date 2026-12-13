@@ -4,7 +4,7 @@ const styles = [
     "Page numbers, Showing 21–40 of 312",
     "Jump to any page; easy to cache and share",
     "Rows drift when others insert; a COUNT per query; deep pages are slow",
-    "pagedSource({ base }), offsetSource",
+    "pagedSource({ base, pageStyle }), offsetSource",
     "page-source-rest",
   ],
   [

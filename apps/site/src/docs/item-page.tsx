@@ -4,6 +4,7 @@ import { Code, CodeBlock } from "@/components/ui/code-block"
 import { CodeTabs } from "@/components/ui/code-tabs"
 import { Link } from "@/components/ui/link"
 import { MarkdownView } from "@/components/ui/markdown-view"
+import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
@@ -11,6 +12,8 @@ import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from "@/components/
 import { categoryOf } from "../content/categories"
 import { clientOnlyExamples } from "../content/client-only"
 import { itemNotes } from "../content/items"
+import { usePackageManager } from "../hooks/use-package-manager"
+import { shadcnAdd, shadcnAddWithRegistry, type PackageManagerName } from "../package-manager"
 import { adaptersOf, findItem, type RegistryItem } from "../registry"
 import { pageOfItem } from "../pages"
 import { componentPath } from "../paths"
@@ -18,13 +21,11 @@ import { linkTo } from "../router"
 import { AgentPanel } from "./agent-panel"
 import { ClientOnly } from "./client-only"
 import { ApiSection, importSnippet } from "./api-section"
+import { InstallTabs } from "./install-tabs"
 import { loadDetails, loadExample } from "./docs-modules"
+import { exampleSourceFiles } from "./example-sources"
 import type { ItemDetails } from "./item-details"
 import { DocTitle, H2, H3, P, Ul } from "./prose"
-
-const exampleSources = import.meta.glob<string>("../examples/*.tsx", { query: "?raw", import: "default" })
-
-const sourceCache = new Map<string, Promise<string>>()
 
 const noDetails: ItemDetails = { dependencies: [], registryDependencies: [], modules: [] }
 
@@ -41,34 +42,18 @@ function Example({ name }: { name: string }) {
   return reserved ? <ClientOnly {...reserved}>{example}</ClientOnly> : example
 }
 
-function exampleSource(name: string) {
-  let promise = sourceCache.get(name)
-  const load = exampleSources[`../examples/${name}.tsx`]
-  if (!promise && load) {
-    promise = load()
-    sourceCache.set(name, promise)
-  }
-  return promise
-}
-
-const consumerSource = (source: string) => source.replace(/\n*$/, "\n")
-
 function ExampleSource({ name }: { name: string }) {
-  const promise = exampleSource(name)
+  const promise = exampleSourceFiles(name)
   if (!promise) return null
-  return <CodeBlock code={consumerSource(use(promise))} language="tsx" title={`${name}-demo.tsx`} maxHeight="28rem" />
+  const files = use(promise)
+  const [single] = files
+  if (files.length === 1 && single)
+    return <CodeBlock code={single.code} language="tsx" title={single.title} maxHeight="28rem" />
+  return <CodeTabs aria-label="Example files" files={files} maxHeight="28rem" />
 }
 
-const runners = [
-  { title: "npm", run: "npx" },
-  { title: "pnpm", run: "pnpm dlx" },
-  { title: "bun", run: "bunx" },
-] as const
-
-const installCommand = (name: string, run: string = runners[0].run) => `${run} shadcn@latest add @eskais/${name}`
-
-const installAllCommand = (names: readonly string[]) =>
-  `${runners[0].run} shadcn@latest add ${names.map((name) => `@eskais/${name}`).join(" ")}`
+const installCommand = (names: readonly string[], manager: PackageManagerName) =>
+  shadcnAdd(manager, names.map((name) => `@eskais/${name}`).join(" "))
 
 function Preview({ item, preview }: { item: RegistryItem; preview: RefObject<HTMLDivElement | null> }) {
   return (
@@ -80,17 +65,18 @@ function Preview({ item, preview }: { item: RegistryItem; preview: RefObject<HTM
         <TabsTab value="code">Code</TabsTab>
       </TabsList>
       <TabsPanel value="preview" keepMounted>
-        <div
-          ref={preview}
-          data-slot="preview"
-          className="relative flex min-h-64 items-center justify-center overflow-x-auto rounded-surface border bg-card px-section py-section narrow:px-group"
-        >
+        <div ref={preview} data-slot="preview" className="relative rounded-surface border bg-card">
           <div className="pointer-events-none absolute inset-0 bg-grid-lines opacity-60" aria-hidden="true" />
-          <div className="relative flex w-full min-w-0 justify-center">
-            <Suspense fallback={<Spinner label="Loading example" />}>
-              <Example name={item.name} />
-            </Suspense>
-          </div>
+          <ScrollArea>
+            <ScrollAreaViewport className="flex min-h-64 items-center justify-center px-section py-section narrow:px-group">
+              <div className="flex w-full min-w-0 justify-center">
+                <Suspense fallback={<Spinner label="Loading example" />}>
+                  <Example name={item.name} />
+                </Suspense>
+              </div>
+            </ScrollAreaViewport>
+            <ScrollAreaScrollbar orientation="horizontal" data-agent-hidden="" className="z-sticky" />
+          </ScrollArea>
         </div>
       </TabsPanel>
       <TabsPanel value="code" keepMounted>
@@ -151,11 +137,12 @@ function Dependencies({ details }: { details: ItemDetails }) {
 }
 
 function ExampleAdapters({ names }: { names: readonly string[] }) {
+  const manager = usePackageManager()
   if (names.length === 0) return null
   return (
     <>
       <P>The example also uses the {names.join(", ")} adapters:</P>
-      <CodeBlock code={installAllCommand(names)} language="bash" title="Example adapters" />
+      <CodeBlock code={installCommand(names, manager)} language="bash" title="Example adapters" />
     </>
   )
 }
@@ -167,6 +154,7 @@ function AdapterDocs({ name }: { name: string }) {
 
 function Adapters({ item }: { item: RegistryItem }) {
   const adapters = adaptersOf(item.name)
+  const manager = usePackageManager()
   if (adapters.length === 0) return null
   return (
     <section className="flex flex-col gap-items" aria-labelledby="adapters">
@@ -177,12 +165,25 @@ function Adapters({ item }: { item: RegistryItem }) {
           <li key={adapter.name} className="flex flex-col gap-items">
             <H3 id={adapter.name}>{adapter.title ?? adapter.name}</H3>
             {adapter.description && <MarkdownView markdown={adapter.description} className="max-w-prose" />}
-            <CodeBlock code={installCommand(adapter.name)} language="bash" title={adapter.name} />
+            <CodeBlock code={installCommand([adapter.name], manager)} language="bash" title={adapter.name} />
             <AdapterDocs name={adapter.name} />
           </li>
         ))}
       </ul>
     </section>
+  )
+}
+
+function PrimitiveActions({ actions }: { actions: NonNullable<ItemDetails["agentActions"]> }) {
+  if (actions.length === 0) return null
+  return (
+    <Ul>
+      {actions.map(({ primitive, actions: names }) => (
+        <li key={primitive}>
+          <Code>{primitive}</Code>: {names.join(", ")}
+        </li>
+      ))}
+    </Ul>
   )
 }
 
@@ -232,14 +233,7 @@ function ItemBody({ item }: { item: RegistryItem }) {
 
       <section className="flex flex-col gap-items" aria-labelledby="installation">
         <H2 id="installation">Installation</H2>
-        <CodeTabs
-          aria-label="Package manager"
-          files={runners.map((runner) => ({
-            title: runner.title,
-            code: installCommand(item.name, runner.run),
-            language: "bash",
-          }))}
-        />
+        <InstallTabs command={(manager) => shadcnAddWithRegistry(manager.name, `@eskais/${item.name}`)} />
         <Dependencies details={details} />
         <ExampleAdapters names={notes?.exampleAdapters ?? []} />
       </section>
@@ -272,6 +266,7 @@ function ItemBody({ item }: { item: RegistryItem }) {
       <section className="flex flex-col gap-items" aria-labelledby="agents">
         <H2 id="agents">Agent actions</H2>
         {notes?.agent && <P>{notes.agent}</P>}
+        <PrimitiveActions actions={details.agentActions ?? []} />
         <AgentPanel preview={preview} />
       </section>
 
@@ -297,4 +292,4 @@ function ItemBody({ item }: { item: RegistryItem }) {
   )
 }
 
-export { installCommand, ItemPage }
+export { ItemPage }

@@ -88,7 +88,9 @@ test("it has no axe violations", async () => {
 test("an agent finds the sign by its label and turns it off and on", async () => {
   const onOnChange = vi.fn()
   render(<NeonSign label="Studio" text="On air" onOnChange={onOnChange} />)
-  const entries = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const entries = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   expect(entries.find((entry) => entry.label === "Studio")?.actions).toEqual(
     expect.arrayContaining(["turnOn", "turnOff"]),

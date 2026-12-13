@@ -15,6 +15,7 @@ import type { TaskStatus, TaskView } from "@/lib/agent-task-types"
 import { sampleStages, sampleTasks } from "../../../../test/fixtures/agent-tasks"
 import { agent } from "../agent"
 import { Section } from "../section"
+import { PromptComposerSection } from "./prompt-composer"
 
 const log = createActivityLog(agent, { within: () => document.getElementById("agent-workspace-board") })
 
@@ -146,7 +147,7 @@ function AgentWorkspace() {
               }
               time={message.at}
               now={now}
-              streaming={message.streaming}
+              status={message.streaming ? "streaming" : undefined}
             >
               {message.text}
             </ConversationMessage>
@@ -156,7 +157,7 @@ function AgentWorkspace() {
       <div id="agent-workspace-board" className="flex min-w-0 flex-col gap-items">
         <div className="flex flex-wrap items-center gap-items">
           <Button variant="outline" onClick={agentTurn}>
-            Let the agent work
+            Run agent
           </Button>
           <Field>
             <Switch />
@@ -174,12 +175,15 @@ function AgentWorkspace() {
 
 function AgentWorkspaceSection() {
   return (
-    <Section
-      title="Conversation and activity log"
-      description="An agent thread that follows its newest message and shows a pill when you scroll up, beside a task board; the activity log records the agent's moves and your own changes, with undo, redo, Cmd/Ctrl+Z and jumping back to any point."
-    >
-      <AgentWorkspace />
-    </Section>
+    <>
+      <Section
+        title="Conversation and activity log"
+        description="An agent thread that follows its newest message and shows a pill when you scroll up, beside a task board; the activity log records the agent's moves and your own changes, with undo, redo, Cmd/Ctrl+Z and jumping back to any point."
+      >
+        <AgentWorkspace />
+      </Section>
+      <PromptComposerSection />
+    </>
   )
 }
 

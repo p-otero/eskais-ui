@@ -158,8 +158,7 @@ function SampleFormDialog({ report, copy }: { report: Report; copy: Copy }) {
       trigger="Open FormDialog"
       title="New task"
       description={<Described copy={copy}>An agent picks it up from the backlog.</Described>}
-      submitLabel="Create task"
-      cancelLabel="Cancel"
+      labels={{ submit: "Create task", cancel: "Cancel" }}
       onSubmit={() => {}}
     >
       <FormField name="title" label="Title">

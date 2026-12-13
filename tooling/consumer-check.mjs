@@ -1,13 +1,19 @@
 import { spawn, spawnSync } from "node:child_process"
+import { createHash } from "node:crypto"
 import { createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { createServer } from "node:http"
 import { tmpdir } from "node:os"
-import { dirname, extname, join, normalize, resolve } from "node:path"
+import { basename, dirname, extname, join, normalize, resolve } from "node:path"
 
 import { createRequire } from "node:module"
 import { pathToFileURL } from "node:url"
 
-import { unversionedDependencies, youngDependencyExceptions } from "./check-dependency-age.mjs"
+import {
+  ownPackages,
+  parseDependency,
+  unversionedDependencies,
+  youngDependencyExceptions,
+} from "./check-dependency-age.mjs"
 
 const pm = process.argv[2] ?? "npm"
 if (pm !== "npm" && pm !== "pnpm" && pm !== "bun") throw new Error(`Unsupported package manager: ${pm}`)
@@ -126,8 +132,18 @@ const allItems = [
   "filter-bar",
   "chart",
   "markdown-view",
+  "conversation",
+  "conversation-markdown",
+  "visible-text",
+  "tool-approval",
+  "memory-card",
+  "kill-switch",
+  "conversation-list",
+  "elapsed-seconds",
+  "announce-change",
   "markdown-editor",
   "markdown-editor-languages",
+  "terminal",
   "lightbox",
   "attachments",
   "stage-track",
@@ -191,12 +207,120 @@ const devDependencies = [
 const pick = (names) => Object.fromEntries(names.map((name) => [name, versions[name]]))
 
 const installedTypes = new Set(["registry:ui", "registry:lib", "registry:hook", "registry:component"])
-const itemsWithCode = JSON.parse(readFileSync(join(repo, "registry.json"), "utf8"))
-  .items.filter((item) => (item.files ?? []).some((file) => installedTypes.has(file.type)))
+const registryItems = JSON.parse(readFileSync(join(repo, "registry.json"), "utf8")).items
+
+// Spec: an item that depends on one of this repository's packages (packages/*) pins the version the release publishes.
+// Until that version is on npm, the scenarios install it from a tarball packed here, served as an npm registry for the
+// @eskais scope: shadcn and the package manager resolve, verify and install it exactly as they will from npm.
+async function unpublishedOwnPackages() {
+  const pinned = new Set(
+    registryItems.flatMap((item) => (item.dependencies ?? []).map((spec) => parseDependency(spec).name)),
+  )
+  const names = Object.keys(ownPackages).filter((name) => pinned.has(name))
+  const answers = await Promise.all(
+    names.map((name) =>
+      fetch(`https://registry.npmjs.org/${name.replace("/", "%2F")}/${ownPackages[name]}`, {
+        signal: AbortSignal.timeout(20_000),
+      })
+        .then((response) => (response.status === 404 ? name : undefined))
+        .catch(() => name),
+    ),
+  )
+  return answers.filter(Boolean)
+}
+
+function packOwnPackage(name, destination) {
+  const dir = join(repo, "packages", name.replace(/^@eskais\//, ""))
+  if (existsSync(join(dir, "build.mjs"))) {
+    const built = spawnSync(process.execPath, [join(dir, "build.mjs")], {
+      stdio: "inherit",
+    })
+    if (built.status !== 0) throw new Error(`Building ${name} failed`)
+  }
+  const packed = spawnSync("npm", ["pack", "--ignore-scripts", "--json", "--pack-destination", destination], {
+    cwd: dir,
+    encoding: "utf8",
+    shell: process.platform === "win32",
+  })
+  if (packed.status !== 0) throw new Error(`npm pack of ${name} failed\n${packed.stderr}`)
+  const [{ filename }] = JSON.parse(packed.stdout)
+  const file = join(destination, filename.replace(/^.*\//, ""))
+  const bytes = readFileSync(file)
+  const manifest = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"))
+  return {
+    file,
+    tarball: basename(file),
+    manifest,
+    integrity: `sha512-${createHash("sha512").update(bytes).digest("base64")}`,
+    shasum: createHash("sha1").update(bytes).digest("hex"),
+  }
+}
+
+const unpublished = await unpublishedOwnPackages()
+const packedDir = mkdtempSync(join(tmpdir(), "eskais-consumer-packages-"))
+const localPackages = new Map(unpublished.map((name) => [name, packOwnPackage(name, packedDir)]))
+for (const [name, { manifest }] of localPackages)
+  console.log(`${name}@${String(manifest.version)} isn't on npm yet: installing the tarball packed from packages/`)
+
+const itemsWithCode = registryItems
+  .filter((item) =>
+    (item.files ?? []).some(
+      (file) => installedTypes.has(file.type) || (file.target !== undefined && !file.target.startsWith("~/")),
+    ),
+  )
   .map((item) => item.name)
 
+function packument(name, origin) {
+  const { manifest, tarball, integrity, shasum } = localPackages.get(name)
+  const published = new Date().toISOString()
+  const meta = { ...manifest }
+  delete meta.scripts
+  return {
+    name,
+    "dist-tags": { latest: manifest.version },
+    versions: {
+      [manifest.version]: {
+        ...meta,
+        dist: { tarball: `${origin}/npm/-/${tarball}`, integrity, shasum },
+      },
+    },
+    time: {
+      created: published,
+      modified: published,
+      [manifest.version]: published,
+    },
+  }
+}
+
+// Spec: npm, pnpm and Bun ask for `<registry>/@scope%2fname` and then the tarball's URL from its packument; any other
+// @eskais package goes on to npm.
+function serveNpm(path, response, origin) {
+  const tarball = [...localPackages.values()].find((entry) => path === `/npm/-/${entry.tarball}`)
+  if (tarball) {
+    response.writeHead(200, { "content-type": "application/octet-stream" })
+    createReadStream(tarball.file).pipe(response)
+    return
+  }
+  const name = path.slice("/npm/".length)
+  if (localPackages.has(name)) {
+    response.writeHead(200, { "content-type": "application/json" })
+    response.end(JSON.stringify(packument(name, origin)))
+    return
+  }
+  response
+    .writeHead(302, {
+      location: `https://registry.npmjs.org/${name.replace("/", "%2F")}`,
+    })
+    .end()
+}
+
 const server = createServer((request, response) => {
-  const file = normalize(join(registryDir, decodeURIComponent(new URL(request.url, "http://x").pathname)))
+  const path = decodeURIComponent(new URL(request.url, "http://x").pathname)
+  if (path.startsWith("/npm/")) {
+    serveNpm(path, response, `http://${request.headers.host}`)
+    return
+  }
+  const file = normalize(join(registryDir, path))
   if (!file.startsWith(registryDir) || !existsSync(file)) {
     response.writeHead(404).end()
     return
@@ -207,7 +331,12 @@ const server = createServer((request, response) => {
 await new Promise((ready) => server.listen(0, "127.0.0.1", ready))
 const { port } = server.address()
 
-const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2" }
+const types = {
+  ".html": "text/html",
+  ".js": "text/javascript",
+  ".css": "text/css",
+  ".woff2": "font/woff2",
+}
 
 const probes = `
 function Probes() {
@@ -304,7 +433,9 @@ async function withPage(dist, callback) {
     const path = new URL(request.url, "http://x").pathname
     const file = normalize(join(dist, path === "/" ? "index.html" : decodeURIComponent(path)))
     if (!file.startsWith(dist) || !existsSync(file)) return response.writeHead(404).end()
-    response.writeHead(200, { "content-type": types[extname(file)] ?? "application/octet-stream" })
+    response.writeHead(200, {
+      "content-type": types[extname(file)] ?? "application/octet-stream",
+    })
     createReadStream(file).pipe(response)
   })
   await new Promise((ready) => site.listen(0, "127.0.0.1", ready))
@@ -314,16 +445,22 @@ async function withPage(dist, callback) {
     await page.addInitScript(() => {
       const Native = globalThis.Worker
       globalThis.workersStarted = 0
+      globalThis.workerReads = []
       globalThis.Worker = class extends Native {
         constructor(...args) {
           super(...args)
           globalThis.workersStarted += 1
+          this.addEventListener("message", (event) => {
+            if (event.data?.type === "read") globalThis.workerReads.push(String(args[0]))
+          })
         }
       }
     })
     await page.goto(`http://127.0.0.1:${site.address().port}/`)
     await page.locator("[data-probe]").first().waitFor()
-    await page.addStyleTag({ content: "*, ::before, ::after { transition: none !important; }" })
+    await page.addStyleTag({
+      content: "*, ::before, ::after { transition: none !important; }",
+    })
     await callback(page)
     await checkProbes(page)
   } finally {
@@ -394,7 +531,12 @@ async function checkEverything(page) {
         workers: globalThis.workersStarted,
         patch: document.querySelector('[aria-label="Patch diff"] [data-slot="diff-file-header"]')?.textContent ?? null,
       },
-      code: keyword ? { text: keyword.textContent, color: rgb(getComputedStyle(keyword).color) } : null,
+      code: keyword
+        ? {
+            text: keyword.textContent,
+            color: rgb(getComputedStyle(keyword).color),
+          }
+        : null,
       blocks: ["hero", "bento", "steps", "site-footer", "section-heading"].filter(
         (slot) => !document.querySelector(`[data-slot="${slot}"]`),
       ),
@@ -416,7 +558,10 @@ async function checkEverything(page) {
       shell: [...document.querySelectorAll('[data-slot="shell"] nav[aria-label="Shell"] a[aria-current="page"]')]
         .map((link) => link.textContent)
         .join(),
-      border: { card: rgb(card.borderTopColor), token: rgb(getComputedStyle(html).getPropertyValue("--border")) },
+      border: {
+        card: rgb(card.borderTopColor),
+        token: rgb(getComputedStyle(html).getPropertyValue("--border")),
+      },
       spacing: { compact: compactSpacing, default: defaultSpacing },
       font: [...document.fonts].some((font) => font.family.includes("Geist") && font.status === "loaded"),
       neutral,
@@ -495,7 +640,10 @@ function checkStylesheet(css) {
   )
   const selectors = rules.map(({ selector }) => selector)
   if (new Set(selectors).size !== selectors.length) throw new Error(`Duplicated base rules: ${selectors.join(" | ")}`)
-  const expected = { "*": "@apply border-border outline-ring/50;", body: "@apply bg-background text-foreground;" }
+  const expected = {
+    "*": "@apply border-border outline-ring/50;",
+    body: "@apply bg-background text-foreground;",
+  }
   for (const [selector, body] of Object.entries(expected)) {
     const found = rules.find((rule) => rule.selector === selector)?.body
     if (found !== body) throw new Error(`The base rule for ${selector} is ${JSON.stringify(found)}, not ${body}`)
@@ -545,6 +693,7 @@ import { SiteHeader } from "@/components/ui/site-header"
 import { SkipLink } from "@/components/ui/skip-link"
 import { Topbar } from "@/components/ui/topbar"
 import { Spinner } from "@/components/ui/spinner"
+import { Terminal } from "@/components/ui/terminal"
 import { StatusDot } from "@/components/ui/status-pill"
 import { TokenInput, TokenInputEditor } from "@/components/ui/token-input"
 import { Carousel, CarouselContent, CarouselItem, CarouselStatus, CarouselViewport } from "@/components/ui/carousel"
@@ -599,10 +748,11 @@ function App() {
     <AgentTaskBoard tasks={tasks} mode="snapshot" generatedAt="2026-11-15T18:42:00Z" timeZone="UTC" />
     <CommitHistory aria-label="History" className="max-h-64" now="2026-11-15T19:00:00Z" commits={[{ id: "c2", parents: ["c1"], message: "Fix \`src/a.ts\`", date: "2026-11-15T18:00:00Z" }, { id: "c1", parents: [], message: "Initial commit", date: "2026-11-15T17:00:00Z" }]} />
     <GitTree aria-label="Changes" className="max-h-64" files={[{ path: "src/a.ts", status: "modified" }, "README.md"]} />
+    <Terminal label="Shell" readOnly className="h-48" />
     <Card data-theme="glass">
       <CardHeader><CardTitle className="narrow:text-title">Consumer</CardTitle></CardHeader>
       <CardContent>
-        <Badge variant="success">Ready</Badge>
+        <Badge tone="success">Ready</Badge>
         <Badge tone="warning">Stale</Badge>
         <StatusDot tone="success" label="Online" pulse />
         <Button onClick={() => Promise.resolve()}>Save</Button>
@@ -614,15 +764,15 @@ function App() {
         <Form schema={profileSchema} defaultValues={{ name: "" }} onSubmit={() => {}} messages={formMessagesEs} label="Profile">
           <FormField name="name" label="Display name"><Input /></FormField>
           <FormRootError />
-          <FormActions submitLabel="Save profile" />
+          <FormActions labels={{ submit: "Save profile" }} />
         </Form>
         <MarkdownEditor label="Notes" defaultValue={"# Notes\\n\\n**Bold** and [[link]]\\n"} codeLanguages={markdownCodeLanguages} />
         <MarkdownView markdown="- [x] done" />
-        <FormDialog schema={profileSchema} defaultValues={{ name: "" }} onSubmit={() => {}} trigger="Edit profile" title="Profile" submitLabel="Save" cancelLabel="Cancel" confirmDiscard="Discard changes?" reviewStep={{ render: (values) => <p>{values.name}</p>, editLabel: "Edit", confirmLabel: "Confirm" }}>
+        <FormDialog schema={profileSchema} defaultValues={{ name: "" }} onSubmit={() => {}} trigger="Edit profile" title="Profile" labels={{ submit: "Save", cancel: "Cancel" }} confirmDiscard="Discard changes?" reviewStep={{ render: (values) => <p>{values.name}</p>, labels: { edit: "Edit", confirm: "Confirm" } }}>
           <FormField name="name" label="Profile name"><Input /></FormField>
         </FormDialog>
         <Dialog><DialogTrigger>Open</DialogTrigger><DialogContent><DialogTitle>Hi</DialogTitle></DialogContent></Dialog>
-        <ConfirmDialog trigger="Delete" title="Delete?" confirmLabel="Delete" tone="destructive" agentConfirm="Deletes it" onConfirm={() => {}} />
+        <ConfirmDialog trigger="Delete" title="Delete?" labels={{ confirm: "Delete" }} tone="destructive" agentConfirm="Deletes it" onConfirm={() => {}} />
       </CardContent>
     </Card>
     <Hero headingLevel={2} title="Blocks" install="npx shadcn add @eskais/hero" actions={<Link href="#docs" onFollow={() => {}}>Docs</Link>} />
@@ -647,10 +797,28 @@ createRoot(document.getElementById("root")!).render(<App />)
 // Spec: valid as main.tsx and as main.jsx, for a project with `tsx: false`: no type syntax at all.
 const liveSkyMain = `import { createRoot } from "react-dom/client"
 import { LiveSky } from "@/components/ui/live-sky"
+import { analyzeSkyPhoto } from "@/lib/sky-photo"
 import { cn } from "@/lib/utils"
 import "./index.css"
 ${probes}
 let frames = 0
+const photo = document.createElement("canvas")
+photo.width = 320
+photo.height = 240
+const paint = photo.getContext("2d")
+if (paint) {
+  paint.fillStyle = "#6a9be0"
+  paint.fillRect(0, 0, 320, 140)
+  paint.fillStyle = "#3b3d44"
+  paint.fillRect(0, 140, 320, 100)
+}
+photo.toBlob((blob) => {
+  if (!blob) return
+  analyzeSkyPhoto(blob, { windows: true }).then(
+    (analysis) => (document.body.dataset.skyPhoto = String(analysis.mask.horizon)),
+    (error) => (document.body.dataset.skyPhoto = "failed: " + String(error)),
+  )
+})
 const coruna = { latitude: 43.37, longitude: -8.4, name: "A Coruña" }
 const downpour = { weatherCode: 65, precipitation: 9, rain: 9, cloudCover: 100, windSpeed: 30 }
 
@@ -682,7 +850,17 @@ async function checkLiveSky(page) {
   )
   const framesNow = () => page.evaluate(() => Number(document.body.dataset.skyFrames ?? 0))
   const before = await framesNow()
-  await page.waitForTimeout(1500)
+  // Spec: a slow runner draws fewer frames in a fixed window, so the worker proves it draws by the frames it goes on
+  // drawing while the sky runs, however long that takes.
+  await page
+    .waitForFunction(
+      ([from, least]) =>
+        document.querySelector('[data-slot="live-sky-scene"]')?.dataset.mode === "running" &&
+        Number(document.body.dataset.skyFrames ?? 0) - from >= least,
+      [before, framesProvingTheWorkerDraws],
+      { timeout: 30_000 },
+    )
+    .catch(() => {})
   const drawn = (await framesNow()) - before
   const sky = await page.evaluate(() => {
     const scene = document.querySelector('[data-slot="live-sky-scene"]')
@@ -694,10 +872,20 @@ async function checkLiveSky(page) {
     }
   })
   console.log("LiveSky:", JSON.stringify({ ...sky, frames: drawn }))
+  await page.waitForFunction(() => document.body.dataset.skyPhoto !== undefined, undefined, { timeout: 30_000 })
+  const photo = await page.evaluate(() => ({
+    read: document.body.dataset.skyPhoto,
+    workers: globalThis.workerReads,
+  }))
+  console.log("Sky photo:", JSON.stringify(photo))
+  if (photo.read.startsWith("failed") || !photo.workers.some((url) => url.includes("sky-photo-worker")))
+    throw new Error(
+      `analyzeSkyPhoto didn't read the photo in its worker in the production build: ${JSON.stringify(photo)}`,
+    )
   if (sky.thread !== "worker" || sky.workers < 1)
     throw new Error(`LiveSky didn't draw in its worker in the production build: ${JSON.stringify(sky)}`)
   if (sky.mode !== "running" || drawn < framesProvingTheWorkerDraws)
-    throw new Error(`LiveSky drew ${String(drawn)} frames in 1.5 s, in mode ${String(sky.mode)}`)
+    throw new Error(`LiveSky drew ${String(drawn)} frames in 30 s, in mode ${String(sky.mode)}`)
 }
 
 const vinylMain = `import { createRoot } from "react-dom/client"
@@ -972,7 +1160,7 @@ function App() {
           <SettingsFacts aria-label="This device"><DescriptionItem><DescriptionTerm>Browser</DescriptionTerm><DescriptionDetails>Chrome</DescriptionDetails></DescriptionItem></SettingsFacts>
         </SettingsSection>
         <SettingsDangerZone id="danger" title="Danger zone">
-          <SettingsDangerAction label="Delete account" trigger="Delete account" title="Delete it?" confirmLabel="Delete forever" agentConfirm="Deletes the account" onConfirm={() => {}} />
+          <SettingsDangerAction label="Delete account" trigger="Delete account" title="Delete it?" labels={{ confirm: "Delete forever" }} agentConfirm="Deletes the account" onConfirm={() => {}} />
         </SettingsDangerZone>
       </SettingsPage>
       <Probes />
@@ -1111,6 +1299,46 @@ async function checkServerData(page) {
   await page.locator('[data-slot="server-list-footer"] output').filter({ hasText: "Showing 1–10 of 12" }).waitFor()
 }
 
+const appSdkMain = `import { createRoot } from "react-dom/client"
+import { defineResource, hashRouter, memoryService } from "@eskais/app-sdk"
+import { DataLayer } from "@eskais/app-sdk/react"
+import { z } from "zod"
+import { ResourcePage } from "@/components/ui/resource-page"
+import { createDataClient } from "@/components/ui/server-data"
+import { cn } from "@/lib/utils"
+import "./index.css"
+${probes}
+const customer = z.object({ id: z.number(), name: z.string().min(1).meta({ title: "Name" }) })
+const customers = defineResource<z.infer<typeof customer>>()({
+  key: "customers",
+  label: { one: "Customer", other: "Customers" },
+  schema: customer,
+  service: memoryService(customer, { seed: 7, count: 12 }),
+  title: (row) => row.name,
+})
+
+function App() {
+  return (
+    <DataLayer client={createDataClient()} router={hashRouter()}>
+      <main className="flex flex-col gap-items p-inset-surface">
+        <ResourcePage resource={customers} />
+        <Probes />
+      </main>
+    </DataLayer>
+  )
+}
+
+createRoot(document.getElementById("root")!).render(<App />)
+`
+
+async function checkAppSdk(page) {
+  const table = page.getByRole("table", { name: "Customers" })
+  await table.getByRole("row").nth(5).waitFor()
+  const rows = await table.locator("tbody tr").count()
+  if (rows < 5) throw new Error(`ResourcePage showed ${String(rows)} rows of 12`)
+  console.log("app-sdk: ResourcePage lists the resource from the installed @eskais/app-sdk")
+}
+
 const mockupCliMain = `import { createRoot } from "react-dom/client"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -1167,10 +1395,12 @@ const scenarios = {
       "src/components/ui/live-sky-engine.ts",
       "src/components/ui/live-sky-runner.ts",
       "src/components/ui/live-sky-worker.js",
+      "src/lib/sky-photo-reader.ts",
+      "src/lib/sky-photo-worker.js",
     ],
   },
-  // Spec: shadcn writes a `tsx: false` project's TypeScript as JavaScript and copies the worker entry as it is; its
-  // extensionless import of the runner has to find live-sky-runner.js.
+  // Spec: shadcn writes a `tsx: false` project's TypeScript as JavaScript and copies the worker entries as they are; their
+  // extensionless imports have to find live-sky-runner.js and sky-photo-reader.js.
   "live-sky-js": {
     ...liveSkyScenario,
     tsx: false,
@@ -1179,8 +1409,10 @@ const scenarios = {
       "src/components/ui/live-sky-engine.js",
       "src/components/ui/live-sky-runner.js",
       "src/components/ui/live-sky-worker.js",
+      "src/lib/sky-photo-reader.js",
+      "src/lib/sky-photo-worker.js",
     ],
-    absent: ["src/components/ui/live-sky.tsx", "src/components/ui/live-sky-runner.ts"],
+    absent: ["src/components/ui/live-sky.tsx", "src/components/ui/live-sky-runner.ts", "src/lib/sky-photo-reader.ts"],
   },
   "vinyl-scrubber": {
     ...vinylScenario,
@@ -1306,7 +1538,13 @@ const scenarios = {
       "#lib/*": "./src/lib/*",
       "#hooks/*": "./src/hooks/*",
     },
-    aliases: { components: "#components", ui: "#ui", utils: "#lib/utils", lib: "#lib", hooks: "#hooks" },
+    aliases: {
+      components: "#components",
+      ui: "#ui",
+      utils: "#lib/utils",
+      lib: "#lib",
+      hooks: "#hooks",
+    },
     rewrite: (source) =>
       source
         .replaceAll(/from "@\/components\/ui\/(form-messages)"/g, 'from "#ui/$1.ts"')
@@ -1336,7 +1574,13 @@ const scenarios = {
       "#lib/*": "./src/lib/*",
       "#hooks/*": "./src/hooks/*",
     },
-    aliases: { components: "#components", ui: "#ui", utils: "#lib/utils", lib: "#lib", hooks: "#hooks" },
+    aliases: {
+      components: "#components",
+      ui: "#ui",
+      utils: "#lib/utils",
+      lib: "#lib",
+      hooks: "#hooks",
+    },
     rewrite: (source) =>
       source
         .replaceAll(/from "@\/components\/ui\/(form-messages)"/g, 'from "#ui/$1.ts"')
@@ -1355,7 +1599,10 @@ const scenarios = {
       "src/components/form-context.ts",
     ],
     absent: ["src/components/ui"],
-    writes: { file: "src/components/form-actions.tsx", specifier: 'from "#components/form-context.ts"' },
+    writes: {
+      file: "src/components/form-actions.tsx",
+      specifier: 'from "#components/form-context.ts"',
+    },
   },
   // Workaround: shadcn writes `#ui/components/form-context` without an extension under a mapping that appends `.tsx`,
   // and `ui` holds `.ts` files too; kept so the README's advice stays true.
@@ -1373,7 +1620,13 @@ const scenarios = {
       "#lib/*": "./src/lib/*.ts",
       "#hooks/*": "./src/hooks/*.ts",
     },
-    aliases: { components: "#components", ui: "#ui/components", utils: "#lib/utils", lib: "#lib", hooks: "#hooks" },
+    aliases: {
+      components: "#components",
+      ui: "#ui/components",
+      utils: "#lib/utils",
+      lib: "#lib",
+      hooks: "#hooks",
+    },
     rewrite: (source) =>
       source
         .replaceAll(/from "@\/components\/ui\//g, 'from "#ui/components/')
@@ -1385,6 +1638,42 @@ const scenarios = {
     check: async () => {},
     literals: ["@", "#components", "#ui", "#lib"],
     files: ["src/components/ui/form-context.ts"],
+  },
+  "app-sdk": {
+    css: `@layer ui-sdk;
+@import "tailwindcss";
+`,
+    items: ["theme", "resource-page"],
+    dependencies: ["zod"],
+    main: appSdkMain,
+    builtCss: ["--brand"],
+    check: checkAppSdk,
+    literals: ["@"],
+    files: ["src/components/ui/resource-page.tsx", "src/components/ui/resource-kit.ts"],
+    installedSkills: ["eskais-app-sdk-skill"],
+  },
+  // Spec: the one-step wiring of an App Router app over a backend it doesn't own: `shadcn add` writes it into a fresh
+  // Next.js project, `next build` compiles it untouched, and a person signs in and reads the first list. Then the
+  // skill's recipe adds tenants to the same app: its files, as the skill prints them, build and keep tenants apart.
+  "app-next": {
+    next: true,
+    items: ["theme", "app-next-backend"],
+    files: [
+      "src/admin/app.ts",
+      "src/admin/messages/en.json",
+      "src/admin/permissions.ts",
+      "src/admin/resources.ts",
+      "src/admin/providers.tsx",
+      "src/app/sign-in/page.tsx",
+      "src/app/(app)/layout.tsx",
+      "src/app/(app)/[...path]/page.tsx",
+      "src/app/api/[...path]/route.ts",
+      "src/components/ui/nav-shell.tsx",
+      "src/components/ui/resource-page.tsx",
+    ],
+    absent: ["src/admin/tenant.ts", "src/components/ui/nav-tenant-switcher.tsx"],
+    literals: ["@"],
+    installedSkills: ["eskais-app-sdk-skill"],
   },
   "server-data": {
     css: `@layer ui-sdk;
@@ -1446,6 +1735,21 @@ const scenarios = {
     ],
     check: checkLiquid,
   },
+  // Spec: what the skills' install sections tell a project to write before its first `shadcn add`, so the items' pins
+  // stay exact and an exact pin the project already had isn't turned into a range (npm writes `^` without it).
+  "exact-pins": {
+    exactPins: true,
+    dependencySpecs: { "class-variance-authority": "0.7.1" },
+    seed: {
+      ".npmrc": "save-exact=true\n",
+      "bunfig.toml": "[install]\nexact = true\n",
+    },
+    css: `@layer ui-sdk;\n@import "tailwindcss";\n`,
+    items: ["theme", "dialog"],
+    main: releaseAgeMain,
+    builtCss: ["--brand", ".text-title{"],
+    check: checkLucideIcon,
+  },
   "existing-lucide": {
     dependencies: ["lucide-react"],
     dependencySpecs: { "class-variance-authority": "^0.7.1" },
@@ -1474,7 +1778,8 @@ function checkLucideDependency(app, scenario) {
   if (spec === undefined && installed === undefined) return
   const floor = unversionedDependencies["lucide-react"]
   const had = (scenario.dependencies ?? []).includes("lucide-react")
-  const expected = had ? versions["lucide-react"] : installed === undefined ? undefined : `^${installed}`
+  const fresh = scenario.exactPins ? installed : `^${String(installed)}`
+  const expected = had ? versions["lucide-react"] : installed === undefined ? undefined : fresh
   if (spec !== expected || installed === undefined || (had && installed !== versions["lucide-react"]))
     throw new Error(`lucide-react: package.json has ${String(spec)} and ${String(installed)} is installed`)
   if (compareVersions(installed, floor) < 0) throw new Error(`lucide-react ${installed} is older than ${floor}`)
@@ -1502,16 +1807,35 @@ function checkPins(app, scenario) {
     if (at <= 0) continue
     const [name, version] = [dependency.slice(0, at), dependency.slice(at + 1)]
     const had = scenario.dependencySpecs?.[name]
-    const expected = pm === "npm" && had ? had : pinnedSpec(version, had)
+    const expected = scenario.exactPins ? version : pm === "npm" && had ? had : pinnedSpec(version, had)
     // Workaround: pnpm 12 kept a consumer's own range on Windows and wrote the pin over it on the Linux CI, so accept
     // either for a dependency the consumer already had.
-    const accepted = pm === "pnpm" && had ? [had, version] : [expected]
+    const accepted = pm === "pnpm" && had && !scenario.exactPins ? [had, version] : [expected]
     if (!accepted.includes(specs[name])) {
       throw new Error(`${name}: package.json has ${String(specs[name])}, expected ${expected} for ${dependency}`)
     }
   }
   const shown = ["@ui-sdk/core", "@ui-sdk/react", ...Object.keys(scenario.dependencySpecs ?? {})]
   console.log(`pins: ${shown.map((name) => `${name} ${String(specs[name])}`).join(", ")}`)
+}
+
+// Spec: an own package an item pins installs at that version, with the built entries its exports name.
+function checkOwnPackages(app) {
+  const specs = JSON.parse(readFileSync(join(app, "package.json"), "utf8")).dependencies ?? {}
+  for (const [name, version] of Object.entries(ownPackages)) {
+    if (!(name in specs)) continue
+    const dir = join(app, "node_modules", ...name.split("/"))
+    const installed = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"))
+    if (installed.version !== version) throw new Error(`${name} ${String(installed.version)} installed, not ${version}`)
+    const targets = Object.values(installed.exports ?? {}).flatMap((target) =>
+      typeof target === "string" ? [target] : Object.values(target),
+    )
+    for (const target of targets)
+      if (!existsSync(join(dir, target))) throw new Error(`${name} names ${target} in its exports, and lacks it`)
+    console.log(
+      `${name}: ${String(specs[name])} in package.json, ${version} installed${localPackages.has(name) ? " from the local tarball" : ""}`,
+    )
+  }
 }
 
 function checkPlacement(app, scenario) {
@@ -1525,7 +1849,10 @@ function checkPlacement(app, scenario) {
     if (existsSync(join(app, literal))) throw new Error(`shadcn wrote files into a literal "${literal}" folder`)
   }
   if (!scenario.alias && !scenario.aliases) return
-  const sources = readdirSync(join(app, "src"), { recursive: true, withFileTypes: true })
+  const sources = readdirSync(join(app, "src"), {
+    recursive: true,
+    withFileTypes: true,
+  })
     .filter((entry) => entry.isFile() && /\.[jt]sx?$/.test(entry.name))
     .map((entry) => join(entry.parentPath, entry.name))
   const stale = sources.filter((file) => readFileSync(file, "utf8").includes('from "@/'))
@@ -1551,7 +1878,10 @@ function captured(app, command, args) {
   return new Promise((done) => {
     console.log(`$ ${command} ${args.join(" ")}`)
     let output = ""
-    const child = spawn(command, args, { cwd: app, shell: process.platform === "win32" })
+    const child = spawn(command, args, {
+      cwd: app,
+      shell: process.platform === "win32",
+    })
     child.stdout.on("data", (chunk) => (output += chunk))
     child.stderr.on("data", (chunk) => (output += chunk))
     child.on("exit", (code) => done({ code, output }))
@@ -1561,7 +1891,10 @@ function captured(app, command, args) {
 async function checkInstalledLint(app) {
   writeFileSync(
     join(app, ".oxlintrc.json"),
-    JSON.stringify({ extends: ["./eskais-ui.oxlintrc.json"], options: { reportUnusedDisableDirectives: "error" } }),
+    JSON.stringify({
+      extends: ["./eskais-ui.oxlintrc.json"],
+      options: { reportUnusedDisableDirectives: "error" },
+    }),
   )
   const [command, ...prefix] = pm === "pnpm" ? ["pnpm", "exec"] : [pm === "npm" ? "npx" : "bunx"]
   const { output } = await captured(app, command, [...prefix, "oxlint", "--format", "default", "src"])
@@ -1584,7 +1917,10 @@ async function checkMockupCli(app, run) {
   }
   const cli = ".agents/tools/eskais-mockup/cli.ts"
   const { version } = JSON.parse(readFileSync(join(repo, "package.json"), "utf8"))
-  const printed = spawnSync("bun", [cli, "--version"], { cwd: app, encoding: "utf8" }).stdout.trim()
+  const printed = spawnSync("bun", [cli, "--version"], {
+    cwd: app,
+    encoding: "utf8",
+  }).stdout.trim()
   if (printed !== `eskais-mockup ${version}`) throw new Error(`The CLI printed "${printed}" for --version`)
   await run("bun", [cli, "inspect", "Button", "Card"])
   mkdirSync(join(app, ".mockups", "hello"), { recursive: true })
@@ -1593,6 +1929,293 @@ async function checkMockupCli(app, run) {
   if (!readFileSync(join(app, ".mockups", "hello", "out.html"), "utf8").includes('<div id="root"></div>')) {
     throw new Error("validate didn't write .mockups/hello/out.html")
   }
+}
+
+const nextVersions = {
+  next: "16.4.6",
+  "@types/node": "26.6.6",
+  "@tailwindcss/postcss": "4.3.5",
+}
+const fakeTenants = [
+  { id: "atlas", name: "Atlas", role: "Owner" },
+  { id: "birch", name: "Birch", role: "Member" },
+  { id: "cedar", name: "Cedar" },
+]
+// Spec: Ada belongs to Atlas and Birch; Cedar exists, so a check can ask for a tenant she isn't a member of.
+const adaTenants = fakeTenants.slice(0, 2)
+const fakeProjects = new Map(
+  fakeTenants.map((tenant) => [
+    tenant.id,
+    Array.from({ length: 30 }, (_, index) => ({
+      id: index + 1,
+      name: `${tenant.name} project ${String(index + 1)}`,
+      archived: index === 1,
+    })),
+  ]),
+)
+
+const json = (response, status, body, headers = {}) =>
+  response.writeHead(status, { "content-type": "application/json", ...headers }).end(JSON.stringify(body))
+
+// Spec: the backend's contract the wiring assumes: a cookie session at /api/session and a REST list at /api/projects.
+// With tenants, also the person's at /api/tenants, and the list in the tenant `X-Tenant-Id` names.
+function fakeBackend({ tenants }) {
+  const user = { id: 1, name: "Ada", email: "ada@example.com" }
+  return createServer((request, response) => {
+    const url = new URL(request.url, "http://backend")
+    const signedIn = /(?:^|;\s*)session=ada(?:;|$)/.test(request.headers.cookie ?? "")
+    if (url.pathname === "/api/session") {
+      if (request.method === "POST") {
+        let body = ""
+        request.on("data", (chunk) => (body += chunk))
+        request.on("end", () => {
+          const email = String(JSON.parse(body || "{}").email ?? "")
+          if (email !== user.email) {
+            json(response, 422, {
+              message: "Validation failed.",
+              code: "validation_failed",
+              errors: [
+                {
+                  field: "email",
+                  code: "unknown_email",
+                  message: "No account with this email.",
+                },
+              ],
+            })
+            return
+          }
+          json(response, 200, { user }, { "set-cookie": "session=ada; Path=/; HttpOnly; SameSite=Lax" })
+        })
+        return
+      }
+      if (request.method === "DELETE") return json(response, 204, {}, { "set-cookie": "session=; Path=/; Max-Age=0" })
+      return signedIn
+        ? json(response, 200, { user })
+        : json(response, 401, {
+            message: "Not signed in.",
+            code: "unauthenticated",
+          })
+    }
+    if (!signedIn)
+      return json(response, 401, {
+        message: "Not signed in.",
+        code: "unauthenticated",
+      })
+    if (tenants && url.pathname === "/api/tenants") return json(response, 200, adaTenants)
+    const tenant = tenants
+      ? adaTenants.find((entry) => entry.id === request.headers["x-tenant-id"])
+      : request.headers["x-tenant-id"] === undefined && adaTenants[0]
+    if (!tenant) return json(response, 404, { message: "No such tenant.", code: "not_found" })
+    const projects = fakeProjects.get(tenant.id)
+    if (url.pathname === "/api/projects") {
+      const page = Number(url.searchParams.get("page") ?? "1")
+      const size = Number(url.searchParams.get("size") ?? "25")
+      const items = projects.slice((page - 1) * size, page * size)
+      return json(response, 200, { items, total: projects.length })
+    }
+    const one = /^\/api\/projects\/(\d+)$/.exec(url.pathname)
+    const project = one && projects.find((entry) => String(entry.id) === one[1])
+    return project ? json(response, 200, project) : json(response, 404, { message: "Not found.", code: "not_found" })
+  })
+}
+
+function listen(httpServer) {
+  return new Promise((ready) => httpServer.listen(0, "127.0.0.1", () => ready(httpServer.address().port)))
+}
+
+function stopTree(child) {
+  // Workaround: npx starts Next as a grandchild that keeps the pipes open, so the whole tree is killed.
+  if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"])
+  else process.kill(-child.pid, "SIGTERM")
+}
+
+async function checkTenants(page, table) {
+  const outsider = await page.evaluate(async () => (await fetch("/t/cedar/projects")).status)
+  if (outsider !== 404) throw new Error(`A tenant Ada isn't a member of answered ${String(outsider)}, not 404`)
+  await page.getByRole("button", { name: "Workspace: Atlas" }).click()
+  await page.getByRole("menuitemradio", { name: "Birch" }).click()
+  await page.waitForURL(/\/t\/birch\/projects$/)
+  await table
+    .getByRole("row", { name: /Birch project 1\b/ })
+    .first()
+    .waitFor()
+  if (await table.getByRole("row", { name: /Atlas project/ }).count())
+    throw new Error("Atlas's projects still show after switching to Birch")
+}
+
+// Spec: the recipe a person or an agent follows, read from the skill `shadcn add` installed: each `ts` block is a whole
+// file named by its first line, and the `diff` block adds lines to admin/resources.ts.
+function addTenants(app) {
+  const recipe = readFileSync(join(app, ".agents/skills/eskais-app-sdk/references/starter-tenants.md"), "utf8")
+  const files = [...recipe.matchAll(/```tsx?\r?\n\/\/ (\S+)\r?\n([\s\S]*?)```/g)]
+  if (files.length !== 5) throw new Error(`The tenants recipe has ${String(files.length)} files, not 5`)
+  for (const [, path, code] of files) {
+    mkdirSync(dirname(join(app, "src", path)), { recursive: true })
+    writeFileSync(join(app, "src", path), code)
+  }
+  const added = [...recipe.matchAll(/^\+(.*)$/gm)].map(([, line]) => line.trimEnd())
+  const [importLine, contractLine, ...rest] = added
+  if (!importLine?.startsWith("import ") || !contractLine?.includes("tenant:") || rest.length > 0)
+    throw new Error(`The tenants recipe's edit of admin/resources.ts changed: ${added.join(" | ")}`)
+  const resources = join(app, "src/admin/resources.ts")
+  const anchor = "    query: defineQueryCodec({ preset: QueryPreset.rest }),"
+  const source = readFileSync(resources, "utf8")
+  if (!source.includes(anchor)) throw new Error("admin/resources.ts no longer has the line the recipe edits")
+  writeFileSync(resources, `${importLine}\n${source.replace(anchor, `${anchor}\n${contractLine}`)}`)
+}
+
+async function checkNextApp(app, { tenants }) {
+  const backend = fakeBackend({ tenants })
+  const backendPort = await listen(backend)
+  const probe = createServer()
+  const appPort = await listen(probe)
+  await new Promise((closed) => probe.close(closed))
+  const [command, ...prefix] = pm === "pnpm" ? ["pnpm", "exec"] : [pm === "npm" ? "npx" : "bunx"]
+  console.log(`$ ${command} ${[...prefix, "next", "start"].join(" ")} (BACKEND_URL on ${String(backendPort)})`)
+  const next = spawn(command, [...prefix, "next", "start", "--port", String(appPort)], {
+    cwd: app,
+    shell: process.platform === "win32",
+    detached: process.platform !== "win32",
+    env: {
+      ...process.env,
+      BACKEND_URL: `http://127.0.0.1:${String(backendPort)}`,
+    },
+    stdio: ["ignore", "pipe", "inherit"],
+  })
+  try {
+    await new Promise((ready, fail) => {
+      next.stdout.on("data", (chunk) => String(chunk).includes("Ready") && ready())
+      next.on("exit", (code) => fail(new Error(`next start exited with ${String(code)}`)))
+    })
+    const origin = `http://127.0.0.1:${String(appPort)}`
+    const own = await fetch(`${origin}/`).then((response) => response.text())
+    if (!own.includes("Consumer home")) throw new Error("The app's own / page no longer renders")
+    const playwright = await import(pathToFileURL(createRequire(join(app, "package.json")).resolve("playwright")).href)
+    const { chromium } = playwright.default ?? playwright
+    const browser = await chromium.launch({ channel: "chrome" })
+    try {
+      const page = await browser.newPage()
+      const errors = []
+      page.on("pageerror", (error) => errors.push(error.message))
+      await page.goto(`${origin}/projects`)
+      await page.waitForURL(/\/sign-in\?next=%2Fprojects/)
+      await page.getByRole("textbox", { name: /email/i }).fill("ada@example.com")
+      await page.getByRole("button", { name: /sign in/i }).click()
+      await page.waitForURL(tenants ? `${origin}/t/atlas/projects` : `${origin}/projects`)
+      const table = page.getByRole("table", { name: "Projects" })
+      await table
+        .getByRole("row", { name: /Atlas project 1\b/ })
+        .first()
+        .waitFor()
+      const html = await page.evaluate(async () => (await fetch(location.href)).text())
+      if (!html.includes("Atlas project 25")) throw new Error("The first page of projects isn't in the server's HTML")
+      if (tenants) await checkTenants(page, table)
+      if (errors.length > 0) throw new Error(`The page threw: ${errors.join("; ")}`)
+      console.log(
+        tenants
+          ? "app-next with tenants: read Atlas's projects rendered on the server, got a 404 for Cedar and switched to Birch"
+          : "app-next: signed in through NavSignIn and read the projects rendered on the server",
+      )
+    } finally {
+      await browser.close()
+    }
+  } finally {
+    stopTree(next)
+    backend.close()
+  }
+}
+
+async function runNextScenario(name, scenario) {
+  const app = mkdtempSync(join(tmpdir(), `eskais-consumer-${pm}-${name}-`))
+  console.log(`\n== ${name} scenario in ${app}`)
+  const write = (path, content) => {
+    mkdirSync(dirname(join(app, path)), { recursive: true })
+    writeFileSync(join(app, path), typeof content === "string" ? content : JSON.stringify(content, null, 2))
+  }
+  const run = runner(app)
+  const exec = (args) => (pm === "pnpm" ? run("pnpm", ["exec", ...args]) : run(pm === "npm" ? "npx" : "bunx", args))
+  write("package.json", {
+    name: "eskais-consumer-next",
+    private: true,
+    type: "module",
+    dependencies: { ...pick(["react", "react-dom"]), next: nextVersions.next },
+    devDependencies: {
+      ...pick(["@types/react", "@types/react-dom", "tailwindcss", "typescript", "shadcn", "playwright"]),
+      "@types/node": nextVersions["@types/node"],
+      "@tailwindcss/postcss": nextVersions["@tailwindcss/postcss"],
+    },
+  })
+  write("tsconfig.json", {
+    compilerOptions: {
+      target: "ES2022",
+      lib: ["dom", "dom.iterable", "ES2024"],
+      strict: true,
+      noEmit: true,
+      module: "esnext",
+      moduleResolution: "bundler",
+      resolveJsonModule: true,
+      isolatedModules: true,
+      jsx: "react-jsx",
+      skipLibCheck: true,
+      incremental: true,
+      plugins: [{ name: "next" }],
+      paths: { "@/*": ["./src/*"] },
+    },
+    include: ["next-env.d.ts", "src/**/*.ts", "src/**/*.tsx", ".next/types/**/*.ts"],
+    exclude: ["node_modules"],
+  })
+  write(
+    "next.config.ts",
+    'import type { NextConfig } from "next"\n\nconst config: NextConfig = {}\n\nexport default config\n',
+  )
+  write("postcss.config.mjs", 'export default { plugins: { "@tailwindcss/postcss": {} } }\n')
+  write("src/app/globals.css", `@layer ui-sdk;\n@import "tailwindcss";\n`)
+  write(
+    "src/app/layout.tsx",
+    `import type { ReactNode } from "react"\nimport "./globals.css"\n\nexport default function RootLayout({ children }: { children: ReactNode }) {\n  return (\n    <html lang="en">\n      <body>{children}</body>\n    </html>\n  )\n}\n`,
+  )
+  write("src/app/page.tsx", "export default function Home() {\n  return <main>Consumer home</main>\n}\n")
+  write("components.json", {
+    $schema: "https://ui.shadcn.com/schema.json",
+    style: "new-york",
+    rsc: true,
+    tsx: true,
+    tailwind: {
+      config: "",
+      css: "src/app/globals.css",
+      baseColor: "neutral",
+      cssVariables: true,
+    },
+    aliases: {
+      components: "@/components",
+      ui: "@/components/ui",
+      utils: "@/lib/utils",
+      lib: "@/lib",
+      hooks: "@/hooks",
+    },
+    registries: { "@eskais": `http://127.0.0.1:${port}/{name}.json` },
+  })
+  if (pm === "pnpm") write("pnpm-workspace.yaml", "minimumReleaseAge: 0\n")
+  if (localPackages.size > 0) write(".npmrc", `@eskais:registry=http://127.0.0.1:${String(port)}/npm/\n`)
+  await run(pm, ["install"])
+  await exec(["shadcn", "add", ...scenario.items.map((item) => `@eskais/${item}`), "--yes", "--overwrite"])
+  checkPins(app, scenario)
+  checkOwnPackages(app)
+  checkPlacement(app, scenario)
+  checkSkills(app, scenario.installedSkills)
+  for (const file of ["src/admin/providers.tsx", "src/admin/screen.tsx", "src/admin/sign-in-screen.tsx"]) {
+    if (!readFileSync(join(app, file), "utf8").startsWith('"use client"')) throw new Error(`${file} lost "use client"`)
+  }
+  // Spec: the starter passes, untouched, the two checks its skill asks for before a step is done.
+  await exec(["app-sdk", "check", "--strict"])
+  await exec(["app-sdk", "i18n", "check", "--strict"])
+  await exec(["next", "build"])
+  await checkNextApp(app, { tenants: false })
+  addTenants(app)
+  await exec(["shadcn", "add", "@eskais/nav-tenant-switcher", "--yes"])
+  await exec(["next", "build"])
+  await checkNextApp(app, { tenants: true })
+  console.log(`Consumer check (${name}) passed with ${pm} in ${app}`)
 }
 
 const requested = process.argv.slice(3)
@@ -1627,7 +2250,10 @@ async function runScenario(name, scenario) {
     name: "eskais-consumer",
     private: true,
     type: "module",
-    dependencies: { ...pick(["react", "react-dom", ...(scenario.dependencies ?? [])]), ...scenario.dependencySpecs },
+    dependencies: {
+      ...pick(["react", "react-dom", ...(scenario.dependencies ?? [])]),
+      ...scenario.dependencySpecs,
+    },
     devDependencies: pick([...devDependencies, ...(scenario.devDependencies ?? [])]),
     ...(scenario.imports && { imports: scenario.imports }),
   })
@@ -1673,7 +2299,12 @@ export default defineConfig({
     style: "new-york",
     rsc: false,
     tsx: typescript,
-    tailwind: { config: "", css: "src/index.css", baseColor: "neutral", cssVariables: true },
+    tailwind: {
+      config: "",
+      css: "src/index.css",
+      baseColor: "neutral",
+      cssVariables: true,
+    },
     aliases: scenario.aliases ?? {
       components: `${alias}/components`,
       ui: `${alias}/components/ui`,
@@ -1693,7 +2324,7 @@ export default defineConfig({
         ? `minimumReleaseAge: ${String(releaseAge.minutes)}\nminimumReleaseAgeExclude:\n${releaseAge.exclude
             .map((spec) => `  - "${spec}"\n`)
             .join("")}`
-        : "minimumReleaseAge: 0\n",
+        : `minimumReleaseAge: 0\n${scenario.exactPins ? "saveExact: true\n" : ""}`,
     )
   // Spec: Bun sets no minimum by default, and its excludes are package names, so an exception covers every version.
   if (pm === "bun" && releaseAge) {
@@ -1703,12 +2334,15 @@ export default defineConfig({
       `[install]\nminimumReleaseAge = ${String(releaseAge.minutes * 60)}\nminimumReleaseAgeExcludes = ${JSON.stringify(names)}\n`,
     )
   }
+  if (localPackages.size > 0)
+    write(".npmrc", `${scenario.seed?.[".npmrc"] ?? ""}@eskais:registry=http://127.0.0.1:${String(port)}/npm/\n`)
   await run(pm, ["install"])
   const items = [...scenario.items, ...(scenario.skills ?? [])]
   const add = () => exec(["shadcn", "add", ...items.map((item) => `@eskais/${item}`), "--yes", "--overwrite"])
   await add()
   checkLucideDependency(app, scenario)
   checkPins(app, scenario)
+  checkOwnPackages(app)
   const readStylesheet = () => readFileSync(join(app, "src", "index.css"), "utf8")
   checkStylesheet(readStylesheet())
   const addAgain = async (message, format = async () => {}) => {
@@ -1729,6 +2363,7 @@ export default defineConfig({
 
   if (scenario.files) checkPlacement(app, scenario)
   if (scenario.skills) checkSkills(app, scenario.skills)
+  if (scenario.installedSkills) checkSkills(app, scenario.installedSkills)
   if (scenario.lintOnly) {
     await checkInstalledLint(app)
     console.log(`Consumer check (${name}) passed with ${pm} in ${app}`)
@@ -1775,7 +2410,8 @@ try {
     return false
   })
   await selected.reduce(
-    (previous, [name, scenario]) => previous.then(() => runScenario(name, scenario)),
+    (previous, [name, scenario]) =>
+      previous.then(() => (scenario.next ? runNextScenario(name, scenario) : runScenario(name, scenario))),
     Promise.resolve(),
   )
 } finally {

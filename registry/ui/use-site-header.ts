@@ -25,7 +25,9 @@ function useOverflowCount() {
     })
     observer.observe(container)
     observer.observe(measure)
-    return () => observer.disconnect()
+    return () => {
+      observer.disconnect()
+    }
   }, [])
 
   return { containerRef, measureRef, count }
@@ -38,9 +40,13 @@ function useScrolled() {
   useEffect(() => {
     const sentinel = sentinelRef.current
     if (!sentinel || typeof IntersectionObserver !== "function") return
-    const observer = new IntersectionObserver(([entry]) => setScrolled(entry ? !entry.isIntersecting : false))
+    const observer = new IntersectionObserver(([entry]) => {
+      setScrolled(entry ? !entry.isIntersecting : false)
+    })
     observer.observe(sentinel)
-    return () => observer.disconnect()
+    return () => {
+      observer.disconnect()
+    }
   }, [])
   return { sentinelRef, scrolled }
 }

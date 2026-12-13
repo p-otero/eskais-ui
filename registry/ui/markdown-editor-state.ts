@@ -1,16 +1,17 @@
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands"
 import { commonmarkLanguage, markdownKeymap } from "@codemirror/lang-markdown"
-import {
-  Language,
-  LanguageDescription,
-  LanguageSupport,
-  ParseContext,
-  syntaxHighlighting,
-  syntaxTree,
-} from "@codemirror/language"
+import { Language, LanguageDescription, LanguageSupport, ParseContext, syntaxHighlighting } from "@codemirror/language"
 import { parseCode, type MarkdownParser } from "@lezer/markdown"
 import { Annotation, Compartment, EditorState, Text, type Extension } from "@codemirror/state"
-import { EditorView, placeholder as placeholderText, type KeyBinding, type ViewUpdate } from "@codemirror/view"
+import {
+  EditorView,
+  ViewPlugin,
+  placeholder as placeholderText,
+  type KeyBinding,
+  type PluginValue,
+  type ViewUpdate,
+} from "@codemirror/view"
+import type { SyntaxNode } from "@lezer/common"
 import { classHighlighter } from "@lezer/highlight"
 
 import { menuAwareKeymap } from "@/components/ui/markdown-editor-adapter"
@@ -18,7 +19,7 @@ import { blockPreview } from "@/components/ui/markdown-editor-blocks"
 import { lineSeparatorExtension, toggleFormat } from "@/components/ui/markdown-editor-commands"
 import { deleteMarker, indentList, outdentList, setHeading } from "@/components/ui/markdown-editor-lines"
 import { livePreview, previewConfig, toggleTaskAt, type PreviewConfig } from "@/components/ui/markdown-editor-preview"
-import { caretOutOfPrefix, frontmatterEnd } from "@/components/ui/markdown-editor-structure"
+import { caretOutOfPrefix, frontmatterEnd, parsedThrough } from "@/components/ui/markdown-editor-structure"
 import { provisionalTriggers } from "@/components/ui/markdown-editor-provisional"
 import { markdownEditorTheme } from "@/components/ui/markdown-editor-theme"
 import { markdownExtensions } from "@/components/ui/markdown-syntax"
@@ -84,11 +85,11 @@ const protectFrontmatter = EditorState.changeFilter.of((transaction) => {
   const end = frontmatterEnd(startState)
   if (end < 0) return true
   const guard = Math.min(end + 1, startState.doc.length)
-  let breaksFence = false
+  let atStart = 0
   transaction.changes.iterChangedRanges((from, to) => {
-    if (from === 0 && to === 0) breaksFence = true
+    if (from === 0 && to === 0) atStart += 1
   })
-  return breaksFence ? false : [0, guard]
+  return atStart > 0 ? false : [0, guard]
 })
 
 const startsWithLineBreak = (text: Text) => text.lines > 1 && text.line(1).length === 0
@@ -122,12 +123,9 @@ const nonceExtension = (nonce?: string) => (nonce ? EditorView.cspNonce.of(nonce
 const placeholderExtension = (text?: string) => (text ? placeholderText(text) : [])
 
 function wikilinkAt(state: EditorState, pos: number) {
+  const tree = parsedThrough(state, state.doc.lineAt(pos).to)
   for (const side of [1, -1] as const) {
-    for (
-      let node: ReturnType<typeof syntaxTree>["topNode"] | null = syntaxTree(state).resolveInner(pos, side);
-      node;
-      node = node.parent
-    ) {
+    for (let node: SyntaxNode | null = tree.resolveInner(pos, side); node; node = node.parent) {
       if (node.name !== "Wikilink" && node.name !== "Embed") continue
       const target = node.getChild("WikilinkTarget")
       if (target) return { slug: state.sliceDoc(target.from, target.to).trim(), from: node.from, to: node.to }
@@ -178,6 +176,63 @@ function editorKeymap(hooks: EditorHooks): KeyBinding[] {
   ]
 }
 
+const caretScrollMargin = 5
+
+function caretOverflow(view: EditorView) {
+  const scroller = view.dom.closest("[data-slot=markdown-editor-viewport]")
+  const caret = view.coordsAtPos(view.state.selection.main.head)
+  if (!scroller || !caret) return null
+  const bounds = scroller.getBoundingClientRect()
+  if (caret.bottom > bounds.bottom) return { scroller, by: caret.bottom - bounds.bottom + caretScrollMargin }
+  if (caret.top < bounds.top) return { scroller, by: caret.top - bounds.top - caretScrollMargin }
+  return null
+}
+
+// Workaround: the editor scrolls in its ScrollArea, an ancestor of CodeMirror's own scroller. When a key moves the
+// caret past lines CodeMirror hasn't measured (PageDown), it scrolls by estimated heights; once it measures them it keeps
+// its own scroller anchored but not an ancestor, so a taller line on the way (a heading) pushed the caret below the edge.
+// After a key scrolls the caret into view, every height change brings it back in, until the person scrolls or types.
+class CaretStaysInView implements PluginValue {
+  private pinned = false
+  private scroller: Element | null = null
+  private readonly release = () => {
+    this.pinned = false
+  }
+
+  constructor(readonly view: EditorView) {}
+
+  update(update: ViewUpdate) {
+    if (update.transactions.some((transaction) => transaction.scrollIntoView)) this.pin()
+    else if (update.selectionSet || update.docChanged) this.pinned = false
+    if (this.pinned && (update.heightChanged || update.geometryChanged || update.viewportChanged)) {
+      this.view.requestMeasure({
+        key: this,
+        read: () => caretOverflow(this.view),
+        write: (overflow) => {
+          if (overflow) overflow.scroller.scrollTop += overflow.by
+        },
+      })
+    }
+  }
+
+  private pin() {
+    this.pinned = true
+    if (this.scroller) return
+    this.scroller = this.view.dom.closest("[data-slot=markdown-editor-viewport]")?.parentElement ?? null
+    for (const type of ["wheel", "pointerdown", "touchstart"]) {
+      this.scroller?.addEventListener(type, this.release, { capture: true, passive: true })
+    }
+  }
+
+  destroy() {
+    for (const type of ["wheel", "pointerdown", "touchstart"]) {
+      this.scroller?.removeEventListener(type, this.release, { capture: true })
+    }
+  }
+}
+
+const caretStaysInView = ViewPlugin.fromClass(CaretStaysInView)
+
 function createEditorState(
   doc: string,
   settings: EditorSettings,
@@ -199,6 +254,7 @@ function createEditorState(
       livePreview,
       blockPreview,
       caretOutOfPrefix,
+      caretStaysInView,
       nonceSlot.of(nonceExtension(settings.cspNonce)),
       readOnlySlot.of(readOnlyExtension(settings.readOnly)),
       attributesSlot.of(attributesExtension(settings)),
@@ -237,5 +293,5 @@ function reconfigure(view: EditorView, settings: EditorSettings) {
   })
 }
 
-export { createEditorState, fromValue, reconfigure, toggleTaskOnLine, wikilinkAt }
+export { caretStaysInView, createEditorState, fromValue, reconfigure, toggleTaskOnLine, wikilinkAt }
 export type { CodeLanguages, EditorHooks, EditorSettings, FrontmatterEditing, InitialCaret }

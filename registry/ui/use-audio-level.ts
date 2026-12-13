@@ -1,6 +1,7 @@
 "use client"
 
-import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react"
+import { reducedMotionQuery, useMediaQuery } from "@/components/ui/use-media-query"
+import { useEffect, useEffectEvent, useRef, useState } from "react"
 
 import { createAudioMeter, type AudioLevelFrame, type AudioMeter, type AudioMeterOptions } from "@/lib/audio-meter"
 
@@ -11,17 +12,6 @@ type UseAudioLevelOptions = Omit<AudioMeterOptions, "target" | "steps"> & {
   reducedMotionSteps?: number
 }
 
-const reducedMotionQuery = "(prefers-reduced-motion: reduce)"
-
-function subscribeReducedMotion(notify: () => void) {
-  if (typeof matchMedia !== "function") return () => {}
-  const list = matchMedia(reducedMotionQuery)
-  list.addEventListener("change", notify)
-  return () => list.removeEventListener("change", notify)
-}
-
-const prefersReducedMotion = () => typeof matchMedia === "function" && matchMedia(reducedMotionQuery).matches
-
 /**
  * The microphone level of `stream`, for a visual of your own, without a React render per frame. Put `ref` on the
  * element to style: it gets `--voice-level` (0–1) and, with `bars`, `--voice-bar-0`… as custom properties. Or draw in
@@ -31,7 +21,7 @@ const prefersReducedMotion = () => typeof matchMedia === "function" && matchMedi
 function useAudioLevel(stream: MediaStream | null | undefined, options: UseAudioLevelOptions = {}) {
   const { active = true, reducedMotionSteps = 4, bars = 0, barInterval, floorDb, ceilingDb, attack, release } = options
   const [element, setElement] = useState<HTMLElement | null>(null)
-  const reduced = useSyncExternalStore(subscribeReducedMotion, prefersReducedMotion, () => false)
+  const reduced = useMediaQuery(reducedMotionQuery)
   const meter = useRef<AudioMeter | null>(null)
   const onFrame = useEffectEvent((frame: AudioLevelFrame) => options.onFrame?.(frame))
   const onEnd = useEffectEvent(() => options.onEnd?.())

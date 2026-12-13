@@ -105,7 +105,7 @@ const DialFace = memo(function DialFace({ numbers }: { numbers: number }) {
 function pointerAngle(event: ReactPointerEvent<HTMLElement>) {
   const rect = event.currentTarget.getBoundingClientRect()
   const x = event.clientX - (rect.left + rect.width / 2)
-  const y = event.clientY - (rect.top + rect.height / 2)
+  const y = (event.clientY - (rect.top + rect.height / 2)) * (rect.height > 0 ? rect.width / rect.height : 1)
   return { angle: (Math.atan2(y, x) * 180) / Math.PI, distance: Math.hypot(x, y), radius: rect.width / 2 }
 }
 
@@ -267,10 +267,22 @@ function SafeDial({
         <OTPInput
           controller={code}
           value={current}
-          onValueChange={(next, details) =>
-            onCodeChange(next, { reason: details.reason, event: details.event, cancel: () => details.cancel() })
+          onValueChange={(next, details) => {
+            onCodeChange(next, {
+              reason: details.reason,
+              event: details.event,
+              cancel: () => {
+                details.cancel()
+              },
+            })
+          }}
+          onValueCommit={
+            onComplete
+              ? (next) => {
+                  onComplete(next)
+                }
+              : undefined
           }
-          onValueCommit={onComplete ? (next) => onComplete(next) : undefined}
           maxLength={maxLength}
           pattern="digits"
           inputMode="numeric"

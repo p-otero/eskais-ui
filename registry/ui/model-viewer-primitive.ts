@@ -16,6 +16,7 @@ import {
   wrapDegrees,
   type ModelViewerView,
 } from "@/components/ui/model-viewer-math"
+import { supportsWebGL } from "@/components/ui/model-viewer-webgl"
 
 /** `unsupported`: the browser has no WebGL, so the poster and a message stand in. */
 type ModelViewerStatus = "idle" | "loading" | "ready" | "error" | "unsupported"
@@ -24,6 +25,13 @@ type ModelViewerStatus = "idle" | "loading" | "ready" | "error" | "unsupported"
 type ModelViewerChangeReason = "trigger-press" | "input-change" | "keyboard" | "drag" | "imperative"
 
 type ModelViewerMotion = "tween" | "jump"
+
+type ModelViewerInitialState = Omit<ModelViewerControlsState, "playing"> &
+  Record<"yaw" | "pitch" | "zoom" | "turn", number> &
+  Record<"dragging" | "reducedMotion" | "inView" | "pageHidden" | "seen" | "interactive" | "load", boolean> & {
+    motion: ModelViewerMotion
+    playing: boolean | null
+  }
 
 type ModelViewerOptions = {
   view?: ModelViewerView | null
@@ -47,17 +55,6 @@ const keyStepDegrees = 15
 const dragDegreesPerPixel = 0.4
 const zoomFactorPerStep = 1.25
 
-let webgl: boolean | undefined
-
-function supportsWebGL(doc: Document) {
-  if (webgl !== undefined) return webgl
-  const canvas = doc.createElement("canvas")
-  const context = canvas.getContext("webgl2") ?? canvas.getContext("webgl")
-  webgl = context !== null
-  context?.getExtension("WEBGL_lose_context")?.loseContext()
-  return webgl
-}
-
 type ModelViewerControlsState = {
   status: ModelViewerStatus
   view: ModelViewerView | null
@@ -67,7 +64,7 @@ type ModelViewerControlsState = {
   playing: boolean
 }
 
-const reasonOf = (event: Event | undefined, fallback: ModelViewerChangeReason): ModelViewerChangeReason =>
+const refusalReason = (event: Event | undefined, fallback: ModelViewerChangeReason): ModelViewerChangeReason =>
   event ? fallback : "imperative"
 
 const zoomKeys: Record<string, number> = { "+": 1, "=": 1, "-": -1, _: -1 }
@@ -90,7 +87,7 @@ const modelViewer = definePrimitive({
   },
   controlled: ["view", "clip", "playing"],
   live: ["yaw", "pitch", "zoom", "motion", "turn", "dragging"],
-  state: (options: ModelViewerOptions) => {
+  state: (options: ModelViewerOptions): ModelViewerInitialState => {
     const view = options.view === undefined ? (options.defaultView ?? "front") : options.view
     const angles = viewAngles[view ?? "front"]
     return {
@@ -98,13 +95,13 @@ const modelViewer = definePrimitive({
       yaw: angles.yaw,
       pitch: angles.pitch,
       zoom: 1,
-      motion: "jump" as ModelViewerMotion,
+      motion: "jump",
       turn: 0,
       dragging: false,
       clip: options.clip ?? options.defaultClip ?? null,
-      clips: [] as readonly string[],
-      playing: (options.playing ?? options.defaultPlaying ?? null) as boolean | null,
-      status: "idle" as ModelViewerStatus,
+      clips: [],
+      playing: options.playing ?? options.defaultPlaying ?? null,
+      status: "idle",
       reducedMotion: false,
       inView: false,
       pageHidden: false,
@@ -168,7 +165,7 @@ const modelViewer = definePrimitive({
       rotate(yaw: number, pitch = 0, event?: Event) {
         ready("rotate")
         const state = store.get()
-        freeView(reasonOf(event, "keyboard"), event)
+        freeView(refusalReason(event, "keyboard"), event)
         move({ yaw: state.yaw - yaw, pitch: state.pitch + pitch }, event?.type === "pointermove" ? "jump" : "tween")
         return true
       },
@@ -182,7 +179,7 @@ const modelViewer = definePrimitive({
       reset(event?: Event) {
         ready("reset")
         const view = context.options().defaultView ?? "front"
-        change("view", view, { reason: reasonOf(event, "trigger-press"), event })
+        change("view", view, { reason: refusalReason(event, "trigger-press"), event })
         const angles = viewAngles[view]
         move({ yaw: nearestAngle(store.get().yaw, angles.yaw), pitch: angles.pitch, zoom: 1 }, "tween")
         return true
@@ -190,17 +187,17 @@ const modelViewer = definePrimitive({
       /** Turns to a named view: front, three-quarter, side or back. */
       setView(view: ModelViewerView, event?: Event) {
         if (!modelViewerViews.includes(view)) {
-          throw new Error(`No view "${String(view)}". Views: ${modelViewerViews.join(", ")}.`)
+          throw new Error(`No view "${view}". Views: ${modelViewerViews.join(", ")}.`)
         }
-        return change("view", view, { reason: reasonOf(event, "trigger-press"), event })
+        return change("view", view, { reason: refusalReason(event, "trigger-press"), event })
       },
       play(event?: Event) {
         loadedClips("play")
-        return change("playing", true, { reason: reasonOf(event, "trigger-press"), event })
+        return change("playing", true, { reason: refusalReason(event, "trigger-press"), event })
       },
       pause(event?: Event) {
         loadedClips("pause")
-        return change("playing", false, { reason: reasonOf(event, "trigger-press"), event })
+        return change("playing", false, { reason: refusalReason(event, "trigger-press"), event })
       },
       /** Chooses an animation clip by name; it plays if clips are playing. */
       selectClip(clip: string, event?: Event) {
@@ -208,7 +205,7 @@ const modelViewer = definePrimitive({
         const match =
           clips.find((name) => name === clip) ?? clips.find((name) => name.toLowerCase() === clip.toLowerCase())
         if (match === undefined) throw new Error(`No clip "${clip}". Clips: ${clips.join(", ")}.`)
-        const reason = reasonOf(event, event?.type === "change" ? "input-change" : "trigger-press")
+        const reason = refusalReason(event, event?.type === "change" ? "input-change" : "trigger-press")
         return change("clip", match, { reason, event })
       },
       /** Whether the clip plays now: the choice made, or by default unless motion is reduced. */
@@ -224,14 +221,24 @@ const modelViewer = definePrimitive({
       errorMessage: () => context.options().errorMessage,
       clipItems: () => store.get().clips.map((name) => ({ value: name, label: name })),
       /** The scene is loading the model. */
-      loading: () => store.set({ status: "loading" }),
+      loading: () => {
+        store.set({ status: "loading" })
+      },
       /** The scene has the model, with these clips. */
-      loaded: (clips: readonly string[]) => store.set({ status: "ready", clips }),
-      failed: () => store.set({ status: "error" }),
+      loaded: (clips: readonly string[]) => {
+        store.set({ status: "ready", clips })
+      },
+      failed: () => {
+        store.set({ status: "error" })
+      },
       /** A drag or pinch started or ended; auto-rotation waits while it lasts. */
-      setDragging: (dragging: boolean) => store.set({ dragging }),
+      setDragging: (dragging: boolean) => {
+        store.set({ dragging })
+      },
       /** Turns the camera without counting as a person's rotation, for auto-rotation. */
-      spin: (degrees: number) => store.set({ yaw: wrapDegrees(store.get().yaw + degrees), motion: "jump" }),
+      spin: (degrees: number) => {
+        store.set({ yaw: wrapDegrees(store.get().yaw + degrees), motion: "jump" })
+      },
       /** Turns the camera to a view's angles without changing the chosen view, for a scripted move; a jump also resets the zoom. */
       aim,
     }
@@ -248,9 +255,14 @@ const modelViewer = definePrimitive({
         const doc = el.ownerDocument
         const win = doc.defaultView
         prepareAnnouncements(doc)
-        const motion = win?.matchMedia?.("(prefers-reduced-motion: reduce)")
-        const readMotion = () => part.store.set({ reducedMotion: motion?.matches ?? false })
-        const readHidden = () => part.store.set({ pageHidden: doc.visibilityState === "hidden" })
+        const motion =
+          win && typeof win.matchMedia === "function" ? win.matchMedia("(prefers-reduced-motion: reduce)") : undefined
+        const readMotion = () => {
+          part.store.set({ reducedMotion: motion?.matches ?? false })
+        }
+        const readHidden = () => {
+          part.store.set({ pageHidden: doc.visibilityState === "hidden" })
+        }
         readMotion()
         readHidden()
         if (!supportsWebGL(doc)) part.store.set({ status: "unsupported" })
@@ -297,7 +309,7 @@ const modelViewer = definePrimitive({
       on: {
         keydown: (event, { api, store }) => {
           const { interactive, status } = store.get()
-          const key = event as KeyboardEvent
+          const key = event
           if (!interactive || status !== "ready" || key.altKey || key.ctrlKey || key.metaKey) return
           const turns: Record<string, [number, number]> = {
             ArrowLeft: [-keyStepDegrees, 0],
@@ -326,7 +338,7 @@ const modelViewer = definePrimitive({
         }
         const down = (event: PointerEvent) => {
           if (!active() || (event.pointerType === "mouse" && event.button !== 0)) return
-          el.setPointerCapture?.(event.pointerId)
+          if (typeof el.setPointerCapture === "function") el.setPointerCapture(event.pointerId)
           pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
           spread = distance()
           part.api.setDragging(true)

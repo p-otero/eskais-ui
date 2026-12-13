@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from "@/components/ui/use-media-query"
 import { createStickToBottom, definePrimitive } from "@ui-sdk/core"
 
 import { unavailable } from "@/lib/action-refusal"
@@ -17,12 +18,8 @@ type ConversationMessageItem = { value: string; label: string }
 const MESSAGE = '[data-slot="conversation-message"]'
 const LOG = '[data-slot="conversation-log"]'
 
-function prefersReducedMotion() {
-  return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
-}
-
 function textOf(element: Element | null) {
-  return element?.textContent?.replace(/\s+/g, " ").trim() ?? ""
+  return element?.textContent.replace(/\s+/g, " ").trim() ?? ""
 }
 
 /** Its author, then its text cut to 200 characters. */
@@ -48,7 +45,9 @@ function countArrivalsAfterNewest(log: HTMLElement, onArrive: (count: number) =>
     if (arrived > 0) onArrive(arrived)
   })
   observer.observe(log, { childList: true, subtree: true })
-  return () => observer.disconnect()
+  return () => {
+    observer.disconnect()
+  }
 }
 
 const conversation = definePrimitive({
@@ -106,8 +105,12 @@ const conversation = definePrimitive({
         if (loadingOlder) return unavailable("loadOlder", "isn't available while older messages load", { event })
         store.set({ loadingOlder: true })
         stick.prepend()
-        const settle = () => store.set({ loadingOlder: false })
-        return new Promise<unknown>((resolve) => resolve(load())).then(
+        const settle = () => {
+          store.set({ loadingOlder: false })
+        }
+        return new Promise<unknown>((resolve) => {
+          resolve(load())
+        }).then(
           () => {
             settle()
             return true

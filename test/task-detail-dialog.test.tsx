@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react"
+import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { createAgent } from "@ui-sdk/react/agent"
 import { useState } from "react"
@@ -44,7 +44,8 @@ test("renderHeader, renderBeforeBody and renderAfterBody render around the defau
   const dialog = screen.getByRole("dialog", { name: new RegExp(task.title) })
   const header = dialog.querySelector('[data-slot="task-detail-header"]')!
   expect(within(header as HTMLElement).getByTestId("header").textContent).toBe(`Stats of ${task.id}`)
-  expect(within(header as HTMLElement).getByRole("button", { name: "Close task details" })).toBeTruthy()
+  expect(within(dialog).getByRole("button", { name: "Close task details" })).toBeTruthy()
+  expect(within(header as HTMLElement).queryByRole("button", { name: "Close task details" })).toBeNull()
 
   const body = dialog.querySelector('[data-slot="dialog-body"]')!
   const order = [...body.children].map(
@@ -64,7 +65,7 @@ test("without slots it renders the same title row and body as before", async () 
 })
 
 test("keeps focus, Escape and the close button with slots", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onClose = vi.fn()
   const { unmount } = render(<Detail onClose={onClose} renderHeader={() => <Button>Branch history</Button>} />)
   await settle(20)
@@ -102,9 +103,7 @@ test("an agent presses a control in the header slot and closes the dialog", asyn
   const pressed = await agent.act({ steps: [{ ref: "Branch history", action: "press" }] })
   expect(pressed.ok, pressed.error?.message).toBe(true)
   expect(onHistory).toHaveBeenCalledOnce()
-  await act(async () => {
-    const closed = await agent.act({ steps: [{ ref: dialog!.ref, action: "setOpen", args: [false] }] })
-    expect(closed.ok, closed.error?.message).toBe(true)
-  })
+  const closed = await agent.act({ steps: [{ ref: dialog!.ref, action: "setOpen", args: [false] }] })
+  expect(closed.ok, closed.error?.message).toBe(true)
   expect(onClose).toHaveBeenCalledWith("imperative")
 })

@@ -136,7 +136,9 @@ function DeviceCodePrompt(props: DeviceCodePromptProps) {
   })
   const { api } = handle
   const expiry = expiresAt instanceof Date ? expiresAt.getTime() : expiresAt
-  useExpiry(expiry, () => api.expire())
+  useExpiry(expiry, () => {
+    api.expire()
+  })
   const hidden = agentHidden ? "" : undefined
 
   return usePart(
@@ -174,7 +176,7 @@ function DeviceCodePrompt(props: DeviceCodePromptProps) {
                     href={verificationUri}
                     external
                     newTab
-                    newTabLabel={labels.newTab}
+                    labels={{ newTab: labels.newTab }}
                     fast={false}
                     translate="no"
                     className="font-medium break-all"

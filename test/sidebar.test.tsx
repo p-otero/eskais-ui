@@ -74,7 +74,7 @@ test("a sidebar is a named navigation landmark with groups and a current item", 
 })
 
 test("the toggle collapses it to a rail of items named by tooltips, and expands it again", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onCollapsedChange = vi.fn()
   const { container } = render(<Main onCollapsedChange={onCollapsedChange} />)
   await settle()
@@ -109,7 +109,7 @@ test("a controlled sidebar follows the app, and collapsible={false} has no toggl
 
 test("on a narrow screen it opens in a drawer that closes when a link is followed", async () => {
   mockNarrow(true)
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { baseElement } = render(<Main labels={{ open: "Open menu" }} />)
   await settle()
   expect(screen.queryByRole("navigation")).toBeNull()
@@ -137,7 +137,7 @@ test("density gives the sidebar its own data-density, and follows the page when 
 
 test("on a narrow screen the drawer takes the sidebar's density, title and close button included", async () => {
   mockNarrow(true)
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Main density="compact" />)
   await settle()
   await user.click(screen.getByRole("button", { name: "Open navigation" }))
@@ -170,7 +170,9 @@ test("compact group knobs mark the root, and a length sets the token for every g
 test("an agent collapses and expands the sidebar by name", async () => {
   render(<Main />)
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }
@@ -181,7 +183,9 @@ test("an agent collapses and expands the sidebar by name", async () => {
   const collapsed = await act(() => agent.act({ steps: [{ ref: "Main", action: "collapse" }] }))
   expect(collapsed.ok, collapsed.error?.message).toBe(true)
   expect(screen.getByRole("navigation", { name: "Main" }).hasAttribute("data-collapsed")).toBe(true)
-  for (const rail of agent.snapshot().filter((candidate) => !candidate.offPage && candidate.component !== "more")) {
+  for (const rail of agent
+    .snapshot()
+    .filter((candidate) => !candidate.offPage && candidate.component !== "more" && candidate.component !== "closed")) {
     expect(rail.label, `${rail.component} ${rail.ref} has no name`).toBeTruthy()
   }
   const expanded = await act(() => agent.act({ steps: [{ ref: "Main", action: "expand" }] }))
@@ -215,7 +219,7 @@ test("the body scrolls in a ScrollArea named by the sidebar", async () => {
 })
 
 test("a collapsible group folds its items under a button named by its label", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(<Docs />)
   await settle()
   const start = screen.getByRole("button", { name: "Get started" })
@@ -240,7 +244,7 @@ test("a collapsible group folds its items under a button named by its label", as
 })
 
 test("a controlled group follows open and reports presses", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onOpenChange = vi.fn()
   const { rerender } = render(<Docs open={false} onOpenChange={onOpenChange} />)
   await settle()
@@ -270,7 +274,9 @@ test("in the icon rail a collapsible group shows its items", async () => {
 test("an agent opens and closes a collapsible group by its label", async () => {
   render(<Docs />)
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }

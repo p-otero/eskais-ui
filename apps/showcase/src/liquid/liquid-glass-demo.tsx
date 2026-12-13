@@ -30,6 +30,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Floating, FloatingContent } from "@/components/ui/floating"
+import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { createSidebarController, Sidebar, SidebarGroup, SidebarItem, SidebarTrigger } from "@/components/ui/sidebar"
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs"
@@ -151,54 +152,59 @@ function LiquidGlassDemo() {
             </SidebarItem>
           </SidebarGroup>
         </Sidebar>
-        <main className="relative flex min-w-0 flex-1 flex-col gap-group overflow-y-auto p-inset-surface">
-          <AppearanceControls />
-          <div className="flex flex-col gap-items">
-            <h1 className="text-display-sm tracking-tight">Overview</h1>
-            <Tabs defaultValue="Projects">
-              <TabsList aria-label="Views" scrollable={false}>
-                {["Projects", "Deployments", "Logs", "Usage"].map((view) => (
-                  <TabsTab key={view} value={view}>
-                    {view}
-                  </TabsTab>
+        <ScrollArea className="min-w-0 flex-1">
+          <ScrollAreaViewport>
+            <main className="relative flex min-h-full flex-col gap-group p-inset-surface">
+              <AppearanceControls />
+              <div className="flex flex-col gap-items">
+                <h1 className="text-display-sm tracking-tight">Overview</h1>
+                <Tabs defaultValue="Projects">
+                  <TabsList aria-label="Views" scrollable={false}>
+                    {["Projects", "Deployments", "Logs", "Usage"].map((view) => (
+                      <TabsTab key={view} value={view}>
+                        {view}
+                      </TabsTab>
+                    ))}
+                  </TabsList>
+                </Tabs>
+              </div>
+              <Controls />
+              <div className="grid grid-cols-3 gap-section narrow:grid-cols-1">
+                {projects.map((project) => (
+                  <Card key={project.name}>
+                    <CardHeader>
+                      <CardTitle headingLevel={2}>{project.name}</CardTitle>
+                      <CardDescription>{project.detail}</CardDescription>
+                      <Badge tone={project.tone} className="w-fit">
+                        {project.state}
+                      </Badge>
+                    </CardHeader>
+                  </Card>
                 ))}
-              </TabsList>
-            </Tabs>
-          </div>
-          <Controls />
-          <div className="grid grid-cols-3 gap-section narrow:grid-cols-1">
-            {projects.map((project) => (
-              <Card key={project.name}>
-                <CardHeader>
-                  <CardTitle headingLevel={2}>{project.name}</CardTitle>
-                  <CardDescription>{project.detail}</CardDescription>
-                  <Badge tone={project.tone} className="w-fit">
-                    {project.state}
-                  </Badge>
-                </CardHeader>
-              </Card>
-            ))}
-          </div>
-          <Floating side="bottom" align="center">
-            <FloatingContent>
-              <Button variant="ghost" size="icon" aria-label="Previous">
-                <SkipBackIcon />
-              </Button>
-              <Button variant="secondary" size="icon" aria-label="Play">
-                <PlayIcon />
-              </Button>
-              <Button variant="ghost" size="icon" aria-label="Next">
-                <SkipForwardIcon />
-              </Button>
-              <Button variant="ghost" size="icon" aria-label="Copy link">
-                <CopyIcon />
-              </Button>
-              <Button variant="ghost" size="icon" aria-label="Delete" data-agent-confirm="Deletes the track">
-                <TrashIcon />
-              </Button>
-            </FloatingContent>
-          </Floating>
-        </main>
+              </div>
+              <Floating side="bottom" align="center">
+                <FloatingContent>
+                  <Button variant="ghost" size="icon" aria-label="Previous">
+                    <SkipBackIcon />
+                  </Button>
+                  <Button variant="secondary" size="icon" aria-label="Play">
+                    <PlayIcon />
+                  </Button>
+                  <Button variant="ghost" size="icon" aria-label="Next">
+                    <SkipForwardIcon />
+                  </Button>
+                  <Button variant="ghost" size="icon" aria-label="Copy link">
+                    <CopyIcon />
+                  </Button>
+                  <Button variant="ghost" size="icon" aria-label="Delete" data-agent-confirm="Deletes the track">
+                    <TrashIcon />
+                  </Button>
+                </FloatingContent>
+              </Floating>
+            </main>
+          </ScrollAreaViewport>
+          <ScrollAreaScrollbar data-agent-hidden="" />
+        </ScrollArea>
       </div>
       <ToastStack />
     </div>

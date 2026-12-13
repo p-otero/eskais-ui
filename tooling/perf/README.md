@@ -22,27 +22,39 @@ bun run perf --only=list-1k,table --cpu=1 --skip=held,overlays,mount,site,bundle
 
 ## Budgets in CI
 
-`bun run perf:ci` checks `tooling/perf/budgets.json` in about a minute: React renders per key press (the most any of
+`bun run perf:ci` checks `tooling/perf/budgets.json` in a few minutes: React renders per key press (the most any of
 20 presses caused, counted as the press's frame starts, so work a component defers past the paint never counts) and forced layouts per press in each listed scenario, the board's composited layers, and every
 registry item's gzip size. Counts are exact on any machine, except that forced layouts get 0.1 per press of slack and
 render counts above 20 get 5% (a virtualized list renders a few more rows when a scroll event lands a frame later);
-sizes get 5% of headroom when written. A scenario whose forced layouts move from run to run, like a virtualized list
+sizes get 5% of headroom when written. Each press waits for the transitions the one before started to end, followed
+by their `transitionrun` and `transitionend` events (asking the page for its animations would restyle it inside the
+trace): a press whose scroll event lands while a scrollbar still fades in restyles inside the scroll listeners, and how
+many presses landed in one depended on the machine's speed (Command's ↓ read 1.7 to 1.85 forced layouts per press on one
+machine and up to 2.2 on CI; it reads 1.7 every time now). A scenario whose forced layouts move from run to run, like a virtualized list
 measuring the rows a scroll brings in, declares its own `forcedSlack` (0.3 for the 10k list, ServerList,
 MasterDetail, the combobox and the board's Tab, whose counts varied by that much on one build). `test:browser` runs it on the showcase it has just built; CI runs it in the `perf` job.
 
-It also loads each showcase fixture under `vitals` in `budgets.json` cold three times on the slow 4G profile at 1×
-and holds the median CLS at 0.01 or less and LCP under its budget, 15% over the value it was written with (LCP there
-is mostly the transfer, so it moves less between machines than render-bound times).
+It also loads each showcase fixture under `vitals` in `budgets.json` cold five times on the slow 4G profile at 1×, in a
+browser of its own (loads right after the key presses ran slower in the same browser, one of them 50% over the median),
+and holds the median CLS at 0.01 or less. It shows the median LCP without judging it: on that profile LCP is the
+transfer, which the gzip budgets already hold exactly, plus the render, whose wall time a busy machine stretches without
+the page doing more (an LCP budget went over on a loaded machine). The shell loads three ways: at 1280px, on a 390px phone (`shell-phone`), and with a compact theme and a collapsed sidebar saved (`shell-compact-collapsed`). A fixture with `interactions` (the shell opens its search with Ctrl/Cmd+K and closes it) also holds `inputShift`, the shifts within 500 ms of those presses, which CLS leaves out, at 0.01: opening an overlay mustn't move the page.
 
 - Over budget: make the change fit, or raise the number in `budgets.json` and say why in the commit.
 - A new registry item or scenario: `bun run perf:ci --update` writes today's values; commit them.
 - A change that lowers a count: run `--update` too, so the budget holds the gain.
 
-A scenario can also set `paintP95`, a ceiling in ms on key to next paint (PrismPicker sets 24). CI's runner has no
-GPU, so Chrome composites there in software and a canvas, filter or blend that a GPU makes cheap can cost a frame
-more. `PERF_SOFTWARE=1 bun run perf:ci` (`--disable-gpu`) reproduces it locally; `PERF_SOFTWARE=swiftshader` emulates
-GL in software too, the worst case. Compare with another scenario run the same way: the frame itself sets a floor near
-16 ms there.
+On a pull request CI passes `--select={"labels":[…],"layers":[…],"vitals":[…],"bundles":[…]}`: only the scenarios whose fixture reaches a changed file and the gzip size of the affected items (`tooling/ci/README.md`). A change under `tooling/perf/` measures everything, and `--update` refuses a selection.
+
+A scenario can also set `pressCpuShare`, a ceiling on a key press's main-thread CPU time to its paint, p95 over 20
+presses, as a share of a reference render (a fixed DOM of 600 paragraphs built, laid out and dropped) in the same page:
+PrismPicker sets 0.45. CPU time is the page's own work, and the reference scales with the machine, so neither a slower
+runner nor a busy one moves it (the medians stayed within 0.08 to 0.29 alone, with three runs at once and without a
+GPU). It replaced key to next paint in wall time, which one busy moment on a shared runner moved by a frame or more
+(VinylScrubber read 36.8 ms on CI and 10.1 ms on the rerun of the same commit). CI's runner has no GPU, so Chrome draws
+a canvas there in software, on the main thread: `PERF_SOFTWARE=1 bun run perf:ci` (`--disable-gpu`) reproduces it
+locally, `PERF_SOFTWARE=swiftshader` emulates GL in software too. The scenario's value is the median of five runs' p95,
+each in a fresh page without the trace, and the output lists the lowest and highest run.
 
 ## Load and layout shift
 
@@ -56,9 +68,9 @@ bun run perf:vitals --builds=normal --sites=current --cpu=1,4 --repeat=3   # sho
 bun run perf:vitals --builds=normal@before,normal@after --sites=before:<dist>,after:apps/site/dist --name=vitals-ab
 ```
 
-Showcase targets: `shell`, `dashboard-grid`, `settings-page`, `document-workspace`, `master-detail`, and the
+Showcase targets: `shell` (also `shell-phone` and `shell-compact-collapsed`), `dashboard-grid`, `settings-page`, `document-workspace`, `master-detail`, and the
 ServerDataTable and ServerList fixtures with an 800 ms server delay (`?delay=`), from loading to data. Site targets:
-the landing page, the DataTable page and the Server data guide. `--network=none` drops the 4G profile, `--only=` picks
+the landing page, the DataTable page and the Server data guide, and the DataTable page on a 390px phone and with a compact density, a small radius and a collapsed sidebar saved. `--network=none` drops the 4G profile, `--only=` picks
 targets, `--name=` names `results/<name>.json`.
 
 ## Comparing two versions
@@ -73,6 +85,18 @@ node tooling/perf/compare.mjs ab   # medians, before → after
 
 Other tools:
 
+- `node tooling/perf/appearance-bench.mjs [--rounds=7]`: switches the showcase home page's theme to compact and back,
+  and dark mode on and off, from its own controls (after `bun run build:showcase`): style recalculation, layout and
+  main-thread ms in the second after each click with the idle page's subtracted, click to the next frame, and the
+  transitions started, medians.
+- `node tooling/perf/text-restyle.mjs [--rounds=7] [--mutation=text|data|element] [--drop=<regex> | --keep=<regex>] [--explain]`:
+  the elements one DOM change on the showcase home page restyles, and the ms, from the trace's style recalculations
+  (after `bun run build:showcase`). `--drop` deletes the rules whose selector matches before measuring, `--keep` every
+  other rule, to bisect the stylesheet; `--explain` prints the invalidations Chrome scheduled and why.
+- `node tooling/perf/board-agent-bench.mjs [--rounds=9] [--cpu=1]`: an agent's snapshot, `selectTask`, closing the
+  task, `filter` and clearing it on the 200-task AgentTaskBoard, in the board and the table view: the page's CPU ms per
+  call, medians (after `bun run build:showcase`; `SHOWCASE_OUT_DIR=tooling/perf/.builds/<build>` runs a perf build).
+  `&agent` on a perf fixture's URL puts the agent on the page.
 - `node tooling/perf/bundle.mjs [items…]`: gzip size of registry items with their dependencies, and the UI SDK
   share.
 - `node tooling/perf/layers.mjs <scenario> [build] [--glass | --theme=<name>] [--css=<rules>] [--settle=<ms>]`: composited layers and their
@@ -81,6 +105,8 @@ Other tools:
   board while the board moves under it every frame, in glass, liquid without the lens and liquid, on the GPU and the
   `--disable-gpu` path, each at 1× and 4× CPU: frame times and busy ms per frame on the renderer main and compositor
   threads, the GPU main thread and the Viz compositor, from a trace.
+- `node tooling/perf/three-first-frame.mjs [--dir=apps/site/dist] [--runs=5] [--software]`: visit to first 3D frame of
+  `safe-vault` and `vinyl-scrubber` on the built docs site, cold and warm cache, CPU ×1 and ×4.
 - `node tooling/perf/trace-chart.mjs <trace.json> <out.png> [press] [title]`: one key press as a flame chart.
 
 Fixtures are `?demo=perf&scenario=<id>` in the showcase (`apps/showcase/src/perf/`). Run nothing else on the

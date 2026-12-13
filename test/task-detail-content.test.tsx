@@ -79,7 +79,9 @@ test("has no axe violations with sections hidden", async () => {
 test("an agent reads every remaining control by name", async () => {
   renderContent({ hide: ["status", "cost", "attemptsSummary", "acceptance"] })
   await settle()
-  const entries = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const entries = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   expect(entries.length).toBeGreaterThan(0)
   for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
 })

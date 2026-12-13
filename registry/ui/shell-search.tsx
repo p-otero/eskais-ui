@@ -4,6 +4,7 @@ import type { ReactNode } from "react"
 
 import { RouteIcon, type NavigateTo } from "@/components/ui/shell-nav"
 import type { ShellRouteSection } from "@/components/ui/shell-routes"
+import { ShortcutHint } from "@/components/ui/shortcuts"
 import {
   Command,
   CommandEmpty,
@@ -14,13 +15,18 @@ import {
   CommandItem,
   CommandItemIcon,
   CommandList,
+  CommandStatus,
   type CommandProps,
 } from "@/components/ui/command"
 import { CommandDialog, CommandDialogContent, type CommandDialogController } from "@/components/ui/command-dialog"
+import { frameProps, type DialogButtonsProps } from "@/components/ui/dialog-window"
 
 const goToPrefix = "shell:go-to:"
 
 type ShellSearchLabels = { palette: string; search: string; searchPlaceholder?: string; empty: string; goTo: string }
+
+/** Whether the commands a search fills in are loading or failed, and what says so under the input. */
+type ShellSearchStatus = { status: NonNullable<CommandProps["status"]>; text?: ReactNode }
 
 type ShellSearchProps = {
   controller: CommandDialogController
@@ -29,15 +35,16 @@ type ShellSearchProps = {
   navigate: NavigateTo
   labels: ShellSearchLabels
   commandGroups?: ReactNode
-  onCommand?: (value: string) => unknown
+  onCommand?: (value: string, details: { event?: Event | undefined }) => unknown
   /** The search text, to control it. Without it, every open starts from `defaultQuery`. */
   query?: string
   /** The search text each open starts from, when `query` doesn't control it. Empty by default. */
   defaultQuery?: string
   onQueryChange?: CommandProps["onQueryChange"]
+  status?: ShellSearchStatus
   /** Under the list, like key hints. Nothing by default. */
   footer?: ReactNode
-}
+} & DialogButtonsProps
 
 function ShellSearch({
   controller,
@@ -50,11 +57,15 @@ function ShellSearch({
   query,
   defaultQuery,
   onQueryChange,
+  status,
   footer,
+  closeButton,
+  maximizable,
+  dialogLabels,
 }: ShellSearchProps) {
-  const run = async (value: string) => {
-    await onCommand?.(value)
-    controller.close()
+  const run = (value: string, details: { event?: Event | undefined }) => {
+    const ran = onCommand?.(value, details)
+    return Promise.resolve(ran).then(() => controller.close())
   }
   const follow = (id: string) => {
     controller.close()
@@ -62,10 +73,17 @@ function ShellSearch({
   }
   return (
     <CommandDialog controller={controller}>
-      <CommandDialogContent title={labels.palette}>
-        <Command onAction={run} query={query} defaultQuery={defaultQuery} onQueryChange={onQueryChange}>
+      <CommandDialogContent title={labels.palette} {...frameProps({ closeButton, maximizable, dialogLabels })}>
+        <Command
+          onAction={run}
+          query={query}
+          defaultQuery={defaultQuery}
+          onQueryChange={onQueryChange}
+          status={status?.status}
+        >
           <CommandInput aria-label={labels.search} placeholder={labels.searchPlaceholder} />
-          <CommandEmpty>{labels.empty}</CommandEmpty>
+          {status === undefined ? null : <CommandStatus>{status.text}</CommandStatus>}
+          <CommandEmpty>{status?.status === "loading" ? null : labels.empty}</CommandEmpty>
           <CommandList>
             <CommandGroup>
               <CommandGroupLabel>{labels.goTo}</CommandGroupLabel>
@@ -77,9 +95,15 @@ function ShellSearch({
                       key={route.id}
                       value={`${goToPrefix}${route.id}`}
                       href={route.href}
-                      onFollow={() => follow(route.id)}
+                      onFollow={() => {
+                        follow(route.id)
+                      }}
                       label={route.label}
-                      keywords={[...(route.keywords ?? []), ...(section.label === undefined ? [] : [section.label])]}
+                      keywords={[
+                        ...(route.keywords ?? []),
+                        ...(route.shortLabel === undefined ? [] : [route.shortLabel]),
+                        ...(section.label === undefined ? [] : [section.label]),
+                      ]}
                       aria-current={current ? "page" : undefined}
                       data-current={current ? "" : undefined}
                       className="group/shell-command"
@@ -90,6 +114,7 @@ function ShellSearch({
                         </CommandItemIcon>
                       )}
                       <span className="min-w-0 flex-1 truncate">{route.label}</span>
+                      {route.shortcut === undefined ? null : <ShortcutHint keys={route.shortcut} />}
                       <span
                         aria-hidden="true"
                         data-slot="shell-command-current"
@@ -110,4 +135,4 @@ function ShellSearch({
 }
 
 export { ShellSearch, goToPrefix }
-export type { ShellSearchLabels, ShellSearchProps }
+export type { ShellSearchLabels, ShellSearchProps, ShellSearchStatus }

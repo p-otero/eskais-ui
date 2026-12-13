@@ -61,7 +61,7 @@ export default function Tokens() {
         Choose by relationship, not by look: parts of the same thing use <Code>gap-inline</Code> or{" "}
         <Code>gap-items</Code>, distinct groups <Code>gap-group</Code>, separate surfaces <Code>gap-section</Code>.
         Every spacing utility takes the roles: <Code>p-inline</Code>, <Code>pb-group</Code>, <Code>-mx-inline</Code>.
-        The Compact column is <Code>data-density="compact"</Code> (or the <Code>data-theme="compact"</Code> alias), at
+        The Compact column is <Code>data-density="compact"</Code> (or the <Code>data-theme="compact"</Code> preset), at
         any radius; <A to="/docs/theming#density-and-radius">Theming</A> covers both axes.
       </P>
       <DocTable
@@ -103,10 +103,20 @@ export default function Tokens() {
         In-page surfaces (cards, board columns, panels) use <Code>shadow-surface</Code> and <Code>rounded-surface</Code>
         . Anything that floats above the page uses <Code>surface-floating</Code>: popovers, menus, select lists, hover
         cards and toasts. Dialogs and drawers take the floating shadow, border and radius but stay opaque reading
-        surfaces in every theme.
+        surfaces in every theme. Controls keep a small lift of their own: <Code>shadow-control</Code> (
+        <Code>--control-shadow</Code>) on fields, checkboxes, radios and the switch track, and{" "}
+        <Code>shadow-control-thumb</Code> (<Code>--control-thumb-shadow</Code>) on the switch, slider and
+        segmented-control thumbs and the colour picker's handle.
+      </P>
+      <P>
+        <Code>data-elevation="flat"</Code> on <Code>&lt;html&gt;</Code> or any element renders every level flat: it
+        drops the surface, floating and control shadows, the backdrop blur and the glass sheen and rims, and makes
+        translucent fills opaque, also inside a glass or liquid scope. Borders stay. Draw depth only with these tokens,
+        so flat reaches it.
       </P>
       <div className="grid grid-cols-2 gap-section max-sm:grid-cols-1">
         <div className="rounded-surface border bg-card p-inset-surface text-body-sm shadow-surface">shadow-surface</div>
+        {/* oxlint-disable-next-line eskais/floating-elevation -- a sample of the token this section documents */}
         <div className="surface-floating p-inset-surface text-body-sm">surface-floating</div>
       </div>
 

@@ -66,7 +66,7 @@ describe("useServerPage", () => {
     const { source, calls } = fakeSource()
     const { wrapper } = setup()
     const { result } = renderHook(() => useServerPage(source, pageRequest(1)), { wrapper })
-    expect(result.current).toMatchObject({ status: "pending", fetching: true, items: [] })
+    expect(result.current).toMatchObject({ status: "pending", isFetching: true, items: [] })
     await waitFor(() => expect(calls).toHaveLength(1))
     act(() => calls[0]?.resolve({ items: rows("a", "b"), total: 5 }))
     await waitFor(() => expect(result.current.status).toBe("success"))
@@ -91,7 +91,7 @@ describe("useServerPage", () => {
 
     rerender({ page: 2 })
     await waitFor(() => expect(calls).toHaveLength(2))
-    expect(result.current).toMatchObject({ items: rows("a", "b"), previous: true, fetching: true, status: "success" })
+    expect(result.current).toMatchObject({ items: rows("a", "b"), previous: true, isFetching: true, status: "success" })
 
     rerender({ page: 3 })
     await waitFor(() => expect(calls).toHaveLength(3))
@@ -193,7 +193,7 @@ describe("invalidation and mutations", () => {
 
     act(() => result.current.rename.mutate({ id: "a", name: "Renamed" }))
     await waitFor(() => expect(result.current.page.items[0]?.name).toBe("Renamed"))
-    expect(result.current.rename.pending).toBe(true)
+    expect(result.current.rename.isPending).toBe(true)
     await waitFor(() => expect(saves).toHaveLength(1))
     act(() => saves[0]?.reject(new HttpError(409)))
     await waitFor(() => expect(result.current.page.items[0]?.name).toBe("a"))
@@ -229,7 +229,7 @@ describe("invalidation and mutations", () => {
     await waitFor(() => expect(calls).toHaveLength(2))
     expect(onSuccess).toHaveBeenCalledWith("a", "a")
     expect(result.current.page.items).toEqual(rows("a"))
-    expect(result.current.remove.pending).toBe(true)
+    expect(result.current.remove.isPending).toBe(true)
     act(() => calls[1]?.resolve({ items: [], total: 0 }))
     await waitFor(() => expect(result.current.remove.status).toBe("success"))
     expect(result.current.page.items).toEqual([])

@@ -47,7 +47,8 @@ let stopGestureResume: (() => void) | undefined
 const primeHoldMs = 10_000
 
 function audioContextClass() {
-  const scope = globalThis as typeof globalThis & { webkitAudioContext?: AudioContextClass }
+  // Workaround: Safari before 14.1 has only the prefixed constructor, and some runtimes have neither.
+  const scope: { AudioContext?: AudioContextClass; webkitAudioContext?: AudioContextClass } = globalThis
   return scope.AudioContext ?? scope.webkitAudioContext
 }
 
@@ -55,16 +56,17 @@ function audioContextClass() {
 function resumeOnGesture(context: AudioContext) {
   if (stopGestureResume || typeof document === "undefined") return
   const events = ["pointerdown", "keydown", "touchend"] as const
+  const doc = document
   const resume = () => {
     if (context.state === "suspended") context.resume().catch(() => {})
   }
   const settle = () => {
     if (context.state !== "suspended") stopGestureResume?.()
   }
-  for (const type of events) document.addEventListener(type, resume, { capture: true })
+  for (const type of events) doc.addEventListener(type, resume, { capture: true })
   context.addEventListener("statechange", settle)
   stopGestureResume = () => {
-    for (const type of events) document.removeEventListener(type, resume, { capture: true })
+    for (const type of events) doc.removeEventListener(type, resume, { capture: true })
     context.removeEventListener("statechange", settle)
     stopGestureResume = undefined
   }
@@ -217,7 +219,10 @@ function createAudioMeter(stream: MediaStream, options: AudioMeterOptions = {}):
     clear()
   }
 
-  const onVisibility = () => (document.visibilityState === "hidden" ? detach() : attach())
+  const onVisibility = () => {
+    if (document.visibilityState === "hidden") detach()
+    else attach()
+  }
 
   const stop = () => {
     if (stopped) return

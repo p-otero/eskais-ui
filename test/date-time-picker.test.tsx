@@ -71,7 +71,7 @@ function Controlled({ onValueChange }: { onValueChange: (value: string | null) =
 }
 
 test("reports a value once both parts are set, by keyboard", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(<Controlled onValueChange={onValueChange} />)
   await user.type(screen.getByRole("textbox", { name: "Starts" }), "11/03/2026{Enter}")
@@ -101,7 +101,7 @@ test("an agent sets the date and the time; it binds inside a FormField", async (
       <FormField name="departure" label="Departure">
         <DateTimePicker locale="en-US" />
       </FormField>
-      <FormActions submitLabel="Book" />
+      <FormActions labels={{ submit: "Book" }} />
     </Form>,
   )
   screen.getByRole("button", { name: "Book" }).click()

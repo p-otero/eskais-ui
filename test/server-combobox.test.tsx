@@ -54,7 +54,7 @@ function optionNames() {
 }
 
 test("loads the first page and searches on the server once typing pauses", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const source = peopleSource({ delay: 20 })
   const fetchPage = vi.spyOn(source, "fetchPage")
   const onValueChange = vi.fn()
@@ -77,7 +77,7 @@ test("loads the first page and searches on the server once typing pauses", async
 })
 
 test("asks for the next page when the list reaches its end", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const source = peopleSource()
   const fetchPage = vi.spyOn(source, "fetchPage")
   render(<Single source={source} />)
@@ -91,7 +91,7 @@ test("asks for the next page when the list reaches its end", async () => {
 })
 
 test("follows cursors for a cursor source", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const source = peopleSource({ position: "cursor", total: "none" })
   const fetchPage = vi.spyOn(source, "fetchPage")
   render(<Single source={source} />)
@@ -104,7 +104,7 @@ test("follows cursors for a cursor source", async () => {
 })
 
 test("multiple shows chips named for removal, with labels for values that haven't loaded", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(
     <Field>

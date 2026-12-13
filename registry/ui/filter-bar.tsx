@@ -21,18 +21,10 @@ type FilterBarProps = Omit<ComponentProps<typeof Toolbar>, "aria-label" | "child
   children?: ReactNode
   isFiltered?: boolean
   onReset?: (event: MouseEvent) => void
-  resetLabel?: string
+  labels?: { /** The reset button's text. */ reset?: string }
 }
 
-function FilterBar({
-  label,
-  isFiltered = false,
-  onReset,
-  resetLabel = "Reset filters",
-  className,
-  children,
-  ...props
-}: FilterBarProps) {
+function FilterBar({ label, isFiltered = false, onReset, labels, className, children, ...props }: FilterBarProps) {
   return (
     <Toolbar
       aria-label={label}
@@ -44,9 +36,11 @@ function FilterBar({
         <FilterBarButton
           variant="ghost"
           render={(part) => <button {...part} data-slot="filter-bar-reset" />}
-          onClick={(event) => onReset(event.nativeEvent)}
+          onClick={(event) => {
+            onReset(event.nativeEvent)
+          }}
         >
-          {resetLabel}
+          {labels?.reset ?? "Reset filters"}
         </FilterBarButton>
       )}
     </Toolbar>
@@ -73,11 +67,7 @@ type FilterBarSearchProps = Omit<ComponentProps<typeof Input>, "aria-label" | "t
 
 function FilterBarSearch({ label, className, ...props }: FilterBarSearchProps) {
   return (
-    <InputGroup
-      render={<search />}
-      aria-label={label}
-      className={cn("w-full min-h-field-control sm:max-w-64 sm:flex-1", className)}
-    >
+    <InputGroup render={<search />} className={cn("w-full min-h-field-control sm:max-w-64 sm:flex-1", className)}>
       <SearchIcon />
       <ToolbarInput
         render={

@@ -20,6 +20,7 @@ const types = {
   ".webp": "image/webp",
   ".xml": "application/xml",
   ".txt": "text/plain; charset=utf-8",
+  ".md": "text/markdown; charset=utf-8",
   ".webmanifest": "application/manifest+json",
   ".glb": "model/gltf-binary",
 }
@@ -59,9 +60,9 @@ async function serve() {
   return { origin: `http://127.0.0.1:${port}${base}`, close: () => new Promise((done) => server.close(done)) }
 }
 
-async function withSite(run, { colorScheme = "light" } = {}) {
+async function withSite(run, { colorScheme = "light", args = [] } = {}) {
   const site = await serve()
-  const browser = await chromium.launch({ channel: "chrome" })
+  const browser = await chromium.launch({ channel: "chrome", args })
   try {
     await run({ browser, origin: site.origin, colorScheme })
   } finally {

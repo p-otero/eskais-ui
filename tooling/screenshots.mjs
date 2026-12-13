@@ -12,13 +12,13 @@ async function shot(target, file) {
 }
 
 await withShowcase(async (page) => {
-  const section = (name) => page.getByRole("region", { name })
+  const section = (name) => page.getByRole("region", { name, exact: true })
 
   await shot(section("Button"), "01-button.png")
   await page.getByRole("button", { name: "Save (async)" }).click()
   await shot(section("Button"), "02-button-pending.png")
 
-  await page.getByRole("textbox", { name: "Email" }).focus()
+  await section("Input").getByRole("textbox", { name: "Email", exact: true }).focus()
   await shot(section("Input"), "03-input.png")
 
   const search = page.getByRole("searchbox", { name: "Search projects" })

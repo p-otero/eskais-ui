@@ -25,7 +25,7 @@ function PasswordField({ onValueChange }: { onValueChange?: (value: string) => v
 const password = () => screen.getByLabelText<HTMLInputElement>(/^Password/, { selector: "input" })
 
 test("the toggle shows and hides the password and keeps its name", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<PasswordField />)
   await user.type(password(), "hunter2")
   expect(password().type).toBe("password")
@@ -50,7 +50,7 @@ test("the toggle's name is overridable, and composed parts take a placeholder", 
 })
 
 test("FormField binds the value and floats the label", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSubmit = vi.fn()
   render(
     <Form
@@ -62,7 +62,7 @@ test("FormField binds the value and floats the label", async () => {
       <FormField name="password" label="Password" labelPlacement="in">
         <PasswordInput autoComplete="new-password" />
       </FormField>
-      <FormActions submitLabel="Sign in" />
+      <FormActions labels={{ submit: "Sign in" }} />
     </Form>,
   )
   expect(document.querySelector("[data-slot=field]")?.getAttribute("data-label-placement")).toBe("in")
@@ -83,7 +83,9 @@ test("no axe violations", async () => {
 test("an agent finds the password field by its label and shows it", async () => {
   render(<PasswordField />)
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const entry = components.find((component) => component.label === "Password")
   expect(entry?.actions).toEqual(expect.arrayContaining(["setValue", "toggleVisible"]))

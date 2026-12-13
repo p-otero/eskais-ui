@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { createAgent } from "@ui-sdk/react/agent"
 import { expect, test, vi } from "vitest"
 
-import { Button } from "@/components/ui/button"
+import { Button, ButtonLabel } from "@/components/ui/button"
 
 import { axeViolations } from "./axe"
 
@@ -22,7 +22,7 @@ test("variant and size are exposed as data attributes and classes", () => {
 })
 
 test("an async click keeps the button pending and ignores repeated presses", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const work = Promise.withResolvers<void>()
   const save = vi.fn(() => work.promise)
   render(<Button onClick={save}>Save</Button>)
@@ -42,7 +42,7 @@ test("an async click keeps the button pending and ignores repeated presses", asy
 })
 
 test("a state function className still receives the part state", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const work = Promise.withResolvers<void>()
   render(
     <Button
@@ -62,7 +62,7 @@ test("a state function className still receives the part state", async () => {
 })
 
 test("focusableWhenDisabled keeps it in the tab order without running the handler", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const publish = vi.fn()
   render(
     <Button disabled focusableWhenDisabled onClick={publish}>
@@ -77,7 +77,7 @@ test("focusableWhenDisabled keeps it in the tab order without running the handle
 })
 
 test("loading marks the button busy, keeps focus and ignores presses and submits", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const save = vi.fn()
   const submit = vi.fn((event: SubmitEvent) => event.preventDefault())
   const { rerender } = render(
@@ -124,7 +124,7 @@ test("loading marks the button busy, keeps focus and ignores presses and submits
 })
 
 test("an idle button renders no spinner; one appears while it's busy", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const pending = Promise.withResolvers<void>()
   render(<Button onClick={() => pending.promise}>Save</Button>)
   const button = screen.getByRole("button", { name: "Save" })
@@ -147,7 +147,7 @@ test("the spinner takes the leading icon's place, so the width holds", () => {
   expect(spinner!.getAttribute("data-slot")).toBe("spinner")
   expect(spinner!.getAttribute("data-show")).toBe("pending")
   expect(icon).toBe(screen.getByTestId("icon"))
-  expect(button.className).toContain("data-pending:[&>[data-slot=spinner]+*]:hidden")
+  expect(button.className).toContain("data-pending:[&>[data-slot=spinner]:not([data-overlay])+*]:hidden")
   expect(container.querySelector("[data-slot=spinner]")?.hasAttribute("data-overlay")).toBe(false)
 })
 
@@ -179,7 +179,7 @@ test("an icon button keeps its name and swaps its icon for the spinner", () => {
 })
 
 test("a Promise from onClick still shows the spinner while pending", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const work = Promise.withResolvers<void>()
   render(<Button onClick={() => work.promise}>Sync</Button>)
   const button = screen.getByRole("button", { name: "Sync" })
@@ -237,4 +237,24 @@ test("wrap lets a text button shrink and wrap its label; icon buttons ignore it"
   expect(text.contains("whitespace-nowrap")).toBe(false)
   expect(text.contains("shrink-0")).toBe(false)
   expect(screen.getByRole("button", { name: "Close" }).classList.contains("whitespace-nowrap")).toBe(true)
+})
+
+test("ButtonLabel keeps every label in one cell, names the button with the shown one, and stays under a busy overlay", () => {
+  const { rerender } = render(
+    <Button>
+      <ButtonLabel alternatives={["Copied"]}>Copy</ButtonLabel>
+    </Button>,
+  )
+  const button = screen.getByRole("button", { name: "Copy" })
+  const label = button.querySelector("[data-slot=button-label]")!
+  expect(label.className).toContain("inline-grid")
+  const hidden = label.querySelector('[aria-hidden="true"]')!
+  expect(hidden.textContent).toBe("Copied")
+  expect(hidden.className).toContain("invisible")
+  rerender(
+    <Button loading>
+      <ButtonLabel alternatives={["Copied"]}>Copy</ButtonLabel>
+    </Button>,
+  )
+  expect(screen.getByRole("button", { name: "Copy" }).querySelector("[data-overlay]")).not.toBeNull()
 })

@@ -1,6 +1,7 @@
 import { createRequire } from "node:module"
 
 import { openPage, withSite } from "./site-browser.mjs"
+import { checkGallery } from "./site-gallery-check.mjs"
 
 const axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js")
 
@@ -21,6 +22,9 @@ const pages = [
   "docs/mockups/",
   "docs/agent-skills/",
   "docs/server-data/",
+  "docs/app-sdk/",
+  "docs/app-sdk-demo/",
+  "docs/app-sdk-forms/",
   "docs/components/server-data-table/",
   "docs/components/filter-panel/",
   "docs/git-views/",
@@ -146,7 +150,7 @@ async function checkBreadcrumbs(browser, origin) {
 
 function shellGeometry(page) {
   return page.evaluate(() => {
-    const topbar = document.querySelector('[data-slot="docs-layout"] > [data-slot="topbar"]')
+    const topbar = document.querySelector('[data-slot="docs-layout-column"] > [data-slot="topbar"]')
     const sidebar = document.querySelector('[data-slot="docs-layout-sidebar"] nav[aria-label="Documentation"]')
     const main = document.querySelector('[data-slot="docs-layout-main"]')
     const crumbs = document.querySelector('nav[aria-label="Breadcrumb"]')
@@ -156,7 +160,12 @@ function shellGeometry(page) {
     const bar = topbar.getBoundingClientRect()
     const side = sidebar.getBoundingClientRect()
     const problems = []
-    if (Math.abs(side.top - bar.bottom) > 0.5) problems.push(`sidebar top ${side.top}px, topbar bottom ${bar.bottom}px`)
+    const column = sidebar.closest('[data-slot="docs-layout-sidebar"]').getBoundingClientRect()
+    if (column.width > 0) {
+      if (Math.abs(column.top) > 0.5) problems.push(`the sidebar starts at ${column.top}px, not at the top`)
+      if (bar.left < column.right - 0.5)
+        problems.push(`the topbar starts at ${bar.left}px, over the sidebar (${column.right}px)`)
+    }
     if (Math.abs(side.bottom - innerHeight) > 0.5) problems.push(`sidebar ends at ${side.bottom}px of ${innerHeight}px`)
     for (const element of sidebar.querySelectorAll('a, [data-slot="sidebar-group-label"]')) {
       const box = element.getBoundingClientRect()
@@ -167,9 +176,9 @@ function shellGeometry(page) {
         problems.push(`"${element.textContent}" is under the topbar`)
     }
     if (!main.contains(crumbs)) problems.push("the breadcrumb isn't in the main column")
-    const column = main.getBoundingClientRect()
+    const content = main.getBoundingClientRect()
     const trail = crumbs.getBoundingClientRect()
-    if (trail.left < column.left - 0.5 || trail.right > column.right + 0.5) {
+    if (trail.left < content.left - 0.5 || trail.right > content.right + 0.5) {
       problems.push("the breadcrumb leaves the main column")
     }
     for (let node = crumbs; node; node = node.parentElement) {
@@ -239,10 +248,15 @@ async function checkThemeEditor(browser, origin) {
         }
         return false
       }
+      // oxlint-disable-next-line unicorn/consistent-function-scoping -- runs in the page, which can't see module scope
+      const paintsNothing = (element) => {
+        const style = getComputedStyle(element)
+        return style.opacity === "0" || style.clipPath === "inset(50%)"
+      }
       const problems = []
       for (const element of card.querySelectorAll("*")) {
         const box = element.getBoundingClientRect()
-        if (box.width === 0 || box.height === 0 || clipped(element)) continue
+        if (box.width === 0 || box.height === 0 || clipped(element) || paintsNothing(element)) continue
         if (box.left < edge.left - 0.5 || box.right > edge.right + 0.5) {
           const name = element.dataset.slot ?? element.tagName.toLowerCase()
           problems.push(`${name} spans ${box.left}-${box.right}px, the card ${edge.left}-${edge.right}px`)
@@ -437,6 +451,7 @@ await withSite(async ({ browser, origin }) => {
   await checkBreadcrumbs(browser, origin)
   await checkShortcutsDialog(browser, origin)
   await checkPhotos(browser, origin)
+  await checkGallery(browser, origin, failures)
 })
 
 if (failures.length > 0) {

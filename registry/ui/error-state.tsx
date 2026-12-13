@@ -20,23 +20,24 @@ type RetryProps =
   | {
       /** Runs again what failed. A returned Promise keeps the button pending until it settles. */
       onRetry: () => unknown
-      retryLabel: ReactNode
+      labels: { retry: ReactNode }
     }
-  | { onRetry?: undefined; retryLabel?: undefined }
+  | { onRetry?: undefined }
 
 type DetailsProps =
   | {
-      /** Technical detail (a status code, a request id), collapsed behind `detailsLabel`. */
+      /** Technical detail (a status code, a request id), collapsed behind `labels.details`. */
       details: ReactNode
-      detailsLabel: ReactNode
+      labels: { details: ReactNode }
     }
-  | { details?: undefined; detailsLabel?: undefined }
+  | { details?: undefined }
 
 type ErrorStateProps = Omit<ComponentProps<"div">, "title"> &
   RetryProps &
   DetailsProps & {
     title: ReactNode
     message?: ReactNode
+    labels?: { retry?: ReactNode; details?: ReactNode }
     size?: EmptySize
   }
 
@@ -44,9 +45,8 @@ function ErrorState({
   title,
   message,
   onRetry,
-  retryLabel,
   details,
-  detailsLabel,
+  labels,
   size = "panel",
   className,
   ...props
@@ -73,13 +73,13 @@ function ErrorState({
         <EmptyContent>
           {onRetry === undefined ? null : (
             <Button variant="outline" size="sm" onClick={() => onRetry()}>
-              {retryLabel}
+              {labels.retry}
             </Button>
           )}
           {details === undefined ? null : (
             <Collapsible className="w-full items-center group-data-[size=inline]/empty:items-start">
               <CollapsibleTrigger className="min-h-control-sm text-muted-foreground">
-                {detailsLabel}
+                {labels.details}
                 <CollapsibleIcon />
               </CollapsibleTrigger>
               <CollapsiblePanel>

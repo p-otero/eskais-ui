@@ -15,6 +15,8 @@ const metaDescriptions: Record<string, string> = {
     "A React text input with groups, inline addons and a clear button that gives focus back to the field it empties.",
   "password-input":
     "A React password field with a reveal toggle that keeps its name, a tooltip, floating labels and FormField binding.",
+  "signature-pad":
+    "A React signature pad: draw with a pen, mouse or finger with pressure-aware strokes, or type a name, with undo and PNG or SVG export.",
   "search-field":
     "A React search landmark: Enter runs the search, Escape clears only when there is text, and AI agents get a submit action.",
   "voice-input":
@@ -22,7 +24,7 @@ const metaDescriptions: Record<string, string> = {
   "inline-edit":
     "Rename text in place in React: press, Enter, F2 or type to edit, Enter or Tab to save, Escape to undo, with validation and an agent rename action.",
   dialog:
-    "An accessible React modal dialog: focus trap, Escape, focus restore, outside presses and a controller to open it from code.",
+    "An accessible React modal dialog: focus trap, Escape and focus restore, close and maximize buttons, and a controller to open it from code.",
   "confirm-dialog":
     "A React alert dialog that runs an async action: pending state, no double submit, inline errors, and a person's approval for agents.",
   "confirm-button":
@@ -69,9 +71,9 @@ const metaDescriptions: Record<string, string> = {
   toast:
     "React toasts in an announced region: a tone icon per type, actions, cancel and timed dismissal, from toast() or your own toaster.",
   select:
-    "An accessible React select: items with a check, groups, a clearable none choice, or options as data. AI agents choose by label.",
+    "An accessible React select: items with a check, groups, an optional none choice, or options as data. AI agents choose by label.",
   "native-select":
-    "A styled native select for mobile-heavy React forms, with a placeholder, a clearable none choice and the same options as Select.",
+    "A styled native select for mobile-heavy React forms, with a placeholder, an optional none choice and the same options as Select.",
   combobox:
     "A React combobox: a filtering input with clear and trigger buttons and a popup list, inside a field, that agents choose from by label.",
   autocomplete:
@@ -88,7 +90,7 @@ const metaDescriptions: Record<string, string> = {
   quantity:
     "Honest numbers for React: unknown values show a dash, estimates a tilde with screen reader text, and the source is in the title.",
   "relative-time":
-    "Relative times for React on Intl: a time element with the absolute instant in its title and a clock that pauses on hidden pages.",
+    "Relative times and deadline countdowns for React on Intl: the exact instant in the title, overdue in words, a clock that pauses.",
   "acceptance-list":
     "Pass, fail and unverified criteria with evidence for React, a segmented bar with an accessible summary, and a compact popover.",
   stat: "Summary figures for React dashboards: a label, a value, a hint, a change with its direction in words and an icon chip.",
@@ -161,6 +163,10 @@ const metaDescriptions: Record<string, string> = {
   alert: "A React alert with shared tones, a trailing action slot, long text that wraps and an opt-in live role.",
   calendar:
     "An accessible React calendar: full keyboard support, single, multiple or range selection, several months, limits, locale and time zone.",
+  "day-schedule":
+    "An accessible React day schedule: time slots by room or person, bookings by start and end, keyboard grid, agent actions and locale times.",
+  "schedule-gantt":
+    "A React gantt schedule: tasks by person across days or weeks, drag or keyboard to move and resize, lanes, a today line and agent actions.",
   "date-picker":
     "A React date picker: type a date in the locale's format or pick one or a range from a calendar, with ISO values.",
   "date-input":
@@ -202,7 +208,7 @@ const metaDescriptions: Record<string, string> = {
   resizable:
     "Resizable React panels: named separators that move by pointer or arrow keys, collapse with Enter and save their layout.",
   sidebar:
-    "A React app sidebar: grouped links, the current page marked, an icon rail or hidden when collapsed, and a drawer on narrow screens.",
+    "A full-height React app sidebar: a brand, grouped links, the current page marked, an account menu, an icon rail and a drawer on phones.",
   "data-table":
     "A typed React data table: sortable columns, row selection, loading and empty states and pagination that AI agents can drive.",
   "skip-link":
@@ -254,10 +260,70 @@ const metaDescriptions: Record<string, string> = {
     "Every filter of a schema in one React form, applied together: a side panel on wide screens, a bottom sheet on phones.",
   "filter-field":
     "The React control for one filter schema field: text, options, booleans, number comparisons, dates or remote options.",
+  "resource-page":
+    "A React screen for a resource from App SDK: header, scopes with counts, table, list on phones, and create, edit and detail views.",
+  "resource-table":
+    "A React table for an App SDK resource: server search and filters, saved views, columns, CSV export, row menus and bulk actions.",
+  "resource-list":
+    "A React card list for an App SDK resource that loads as you scroll, each card from the columns' mobile slots and its status.",
+  "resource-board":
+    "A React kanban for an App SDK resource: cards moved by drag or keyboard are saved at once, reverted on failure, within WIP limits.",
+  "resource-dashboard":
+    "A React dashboard of App SDK metrics: stat tiles with change and target, bar and line charts, each linked to its filtered list.",
+  "resource-form":
+    "A React form for an App SDK resource: fields from its Zod schema, server errors on their fields, drafts, dialogs and drawers.",
+  "resource-action-form":
+    "A React form for an App SDK action: its input fields, the server's field errors worded by code, a retry on a partial answer.",
+  "resource-record":
+    "A React read-only view of an App SDK record: each field formatted as its columns show it, in cards, for roles that can't edit.",
+  "resource-flow":
+    "A React wizard for an App SDK flow: one step's fields at a time, async guards, skipped steps and progress that resumes.",
+  "resource-consent":
+    "A React consent checkbox for App SDK: the document linked inside the sentence, a versioned record, and no submit unchecked.",
+  "resource-detail":
+    "A React record page for an App SDK resource: title, status, actions, properties in description lists, tabs and audit dates.",
+  "resource-combobox":
+    "A React combobox over an App SDK resource: searched on the server as you type, with chosen records named before they load.",
+  "resource-import":
+    "A React CSV and Excel import for an App SDK resource: columns paired with fields, rows checked with its schema, batches with progress.",
+  "resource-lines":
+    "React order lines for an App SDK form: add, remove and reorder from the keyboard, a running total, and each line's server errors.",
+  "resource-schedule":
+    "A React day schedule over an App SDK resource: a day's bookings by room, and a press on a free slot opens the create form with its times.",
+  "resource-thread":
+    "A React reply and internal-note thread on an App SDK record: a composer with Reply and Note, Cmd+Enter to send, and the server's errors.",
+  "resource-upload":
+    "A React file field for an App SDK upload: each file sent as it's chosen, with progress, Cancel and Retry, keeping the stored reference.",
+  "nav-shell":
+    "A React app frame from an App SDK navigation manifest: sidebar groups, favourites, live counts, the palette and the page title.",
+  "nav-breadcrumb":
+    "A React breadcrumb from an App SDK navigation manifest, with the record's name in place of its id: Customers › Acme › Edit.",
+  "nav-screen":
+    "A React screen for the current path from an App SDK manifest: list, new, record or edit, for one Next.js catch-all route.",
+  "nav-dialogs":
+    "Promise-based confirm, alert and prompt dialogs for App SDK apps in React: one at a time, Escape is false, agent-confirmed deletes.",
+  "nav-jobs":
+    "Background jobs for App SDK apps in React: progress, cancel and download in a popover, toasts when one ends, resumed after a reload.",
+  "nav-notifications":
+    "An in-app notification inbox for App SDK apps in React: unseen badge, read and archive, snooze, inline actions, toasts once.",
+  "nav-idle-timeout":
+    "An idle sign-out for App SDK apps in React: one timer, activity shared across tabs, a countdown warning and named holds.",
+  "nav-sign-in":
+    "A React sign-in page for a backend that owns the session: email checked here, backend field errors on the field, sign-out.",
+  "nav-settings":
+    "A React settings screen from an App SDK schema: catalog labels, optimistic saves that roll back, and agents that set values.",
+  "nav-appearance":
+    "App SDK appearance settings in React: colour scheme, theme, palette, density and corners, an organisation default and live preview.",
+  "nav-locale":
+    "An App SDK language switcher in React: each language named in itself, a switch without a reload, the choice kept in a cookie.",
+  "nav-tenant-switcher":
+    "A React workspace switcher for App SDK tenants: a menu for a topbar or sidebar, isolated caches on switch, refusals agents read.",
   "server-combobox":
     "A React combobox searched on the server as you type: debounced, aborted when replaced, paged as you scroll, single or multiple.",
   chart:
     "Recharts in React with theme tokens: named figures, popover tooltips, legends and the same data as a table for screen readers.",
+  "document-viewer":
+    "A React document viewer for PDF, Word, XLSX, XLS and CSV files: virtualized pages and cells, zoom, find, sheet tabs and download.",
   lightbox:
     "A React lightbox for a set of images: previous and next, arrow keys, a counter, captions, actual size and dark variants.",
   "image-cropper":
@@ -267,7 +333,7 @@ const metaDescriptions: Record<string, string> = {
   "model-viewer":
     "A React 3D model viewer for glTF and GLB: drag, wheel, pinch and keys, views, animation clips, morph weights and a poster.",
   "model-scan":
-    "A photo becoming a 3D character in React, driven by your engine's events: landmarks, a point cloud, a reveal and an orbit.",
+    "A photo becoming a 3D character in React, from your engine's events. Try it on your own photo, scanned in your browser and never uploaded.",
   attachments:
     "A React strip of image thumbnails and file chips: images open a lightbox, files open their link, and the rest fold into +N.",
   "file-input":
@@ -286,6 +352,10 @@ const metaDescriptions: Record<string, string> = {
   "markdown-editor-languages":
     "Every code language CodeMirror knows for the React Markdown editor's fenced blocks, each loaded when a block first names it.",
   link: "A React text link that never relies on colour: variants, external and new-tab handling, router links and press navigation.",
+  "prompt-composer":
+    "A React chat prompt with @ mentions and / commands as tokens, file attachments, a model picker, a voice slot and Send that turns into Stop.",
+  "json-viewer":
+    "A React JSON viewer: a collapsible tree with syntax colours, search across keys and values, copy path or value and virtualized rows.",
   "code-block":
     "React code blocks with syntax highlighting at 4.5:1: a filename, copy, line numbers, marked lines, wrapping and tabs.",
   diff: "A dependency-free line diff in TypeScript: histogram or Myers, word changes, whitespace options and a Web Worker for long text.",
@@ -317,6 +387,8 @@ const metaDescriptions: Record<string, string> = {
     "Who changed what in React, with undo: records control changes from people, agents and the app, and steps through them.",
   "log-viewer":
     "A live React log viewer: virtualized lines, follow the end, filter by source, search, ANSI colours and error steps.",
+  terminal:
+    "A React terminal on xterm.js in your theme's colours, connected to a PTY over a WebSocket or Electron IPC, ready for agents.",
   inbox:
     "A keyboard-first React inbox: a virtualized list, j and k, a side panel with single-key actions and bulk selection.",
   "master-detail":
@@ -335,6 +407,18 @@ const metaDescriptions: Record<string, string> = {
     "Stored secrets such as API keys as React rows: a fingerprint, status, dates, Replace and Delete, and never the value itself.",
   "pairing-code":
     "Pair a device by code in React, as in OAuth device authorization: a grouped code that is spelled out, and a field to type it.",
+  "conversation-markdown":
+    "Render an agent's Markdown reply in React safely: no remote images, real link destinations, punycode hosts, streamed without flicker.",
+  "tool-approval":
+    "A React approval for an agent's tool call: exact signed arguments with hidden characters shown, review again on change, no stray presses.",
+  "memory-card":
+    "A React card for what an AI agent remembers: accept proposals, edit, pause, mark reviewed, and forget with an option to delete conversations.",
+  "kill-switch":
+    "A React stop button for everything an AI agent does: one press, never a false stopped, says when the order hasn't arrived and retries online.",
+  "conversation-list":
+    "A React list of agent conversations for phones: running and unread marks, rename in place and delete from a row menu, keyboard and VoiceOver.",
+  "visible-text":
+    "Show untrusted text in React with bidi overrides, zero-width and look-alike characters drawn as their codes, for approvals and links.",
   "device-approval":
     "Approve or deny a device that asked to pair in React: compare codes, choose what it gets and see the request expire.",
   "timer-bar":

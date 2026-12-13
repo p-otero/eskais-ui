@@ -92,6 +92,7 @@ test("shows the code in groups, hides them from screen readers and spells it out
   const groups = root.querySelectorAll("[data-slot=pairing-code-group]")
   expect(Array.from(groups, (group) => group.textContent)).toEqual(["BCDF", "GHJK"])
   expect(root.querySelector("[data-slot=pairing-code-separator]")?.textContent).toBe("-")
+  expect(groups[0]?.nextElementSibling?.getAttribute("data-slot")).toBe("pairing-code-separator")
   expect(groups[0]?.closest("[aria-hidden=true]")).toBeTruthy()
   expect(root.querySelector(".sr-only")?.textContent).toBe("B C D F, G H J K")
   expect(root.querySelector("[data-slot=pairing-code-value]")?.getAttribute("translate")).toBe("no")
@@ -428,7 +429,9 @@ test("every control is named, and there are no axe violations in each mode", asy
       <CodeInput error="Not found" />
     </>,
   )
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   expect(within(container).getAllByRole("group").length).toBeGreaterThanOrEqual(3)
   expect(await axeViolations(container)).toEqual([])

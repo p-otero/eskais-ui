@@ -2,7 +2,7 @@
 import { mkdirSync } from "node:fs"
 import { join, resolve } from "node:path"
 
-import { withShowcase } from "./showcase-browser.mjs"
+import { withShowcaseDemo } from "./showcase-browser.mjs"
 
 const failures = []
 const shotsArg = process.argv.find((arg) => arg.startsWith("--screenshots="))
@@ -14,6 +14,7 @@ function check(label, ok, detail = "") {
   if (!ok) failures.push(label)
 }
 
+const cpuRate = Math.max(1, Number(process.env.CHECK_CPU_THROTTLE ?? 1))
 const threeChunk = /model-viewer-(scene|rig)|model-scan-(intro|cloud)|\.glb$/
 
 const countDraws = () => {
@@ -51,6 +52,24 @@ const countDraws = () => {
 }
 
 const draws = (page) => page.evaluate(() => ({ ...globalThis.modelDraws }))
+// Spec: a moving scene draws once per browser frame, and a loaded CI box may give it few frames in a wall-clock window:
+// "keeps drawing" counts draws over a number of frames, so a slow frame rate can't pass for a stopped loop.
+const drawsOverFrames = (page, frames) =>
+  page.evaluate(
+    (count) =>
+      new Promise((done) => {
+        const start = globalThis.modelDraws.all
+        let left = count
+        const tick = () => {
+          left -= 1
+          if (left === 0) done(globalThis.modelDraws.all - start)
+          else requestAnimationFrame(tick)
+        }
+        requestAnimationFrame(tick)
+      }),
+    frames,
+  )
+
 async function drawsDuring(page, ms) {
   const before = await draws(page)
   await page.waitForTimeout(ms)
@@ -58,14 +77,27 @@ async function drawsDuring(page, ms) {
   return { all: after.all - before.all, points: after.points - before.points }
 }
 
-// Perf: CI renders in software, where easing the character's weights takes several times longer than on a GPU and one
-// frame (a new model's shaders) can take over 300 ms: wait until the canvas stays still for several windows in a row (or
-// the time runs out) before measuring that it stays still.
-async function untilStill(page, timeout = 8000) {
-  const deadline = Date.now() + timeout
-  let quiet = 0
-  while (quiet < 3 && Date.now() < deadline) quiet = (await drawsDuring(page, 300)).all > 0 ? 0 : quiet + 1
-}
+// Spec: the canvas draws on demand, once per browser frame while something moves, so a frame that passes without a
+// draw means its loop has stopped. CI renders in software, where frames can come seconds apart: count frames, not time.
+// A canvas that never stops is left to the next measurement to report.
+const untilStill = (page) =>
+  page.evaluate(
+    (limit) =>
+      new Promise((still) => {
+        const deadline = performance.now() + limit
+        let seen = globalThis.modelDraws.all
+        let quiet = 0
+        const tick = () => {
+          const now = globalThis.modelDraws.all
+          quiet = now === seen ? quiet + 1 : 0
+          seen = now
+          if (quiet >= 2 || performance.now() > deadline) still()
+          else requestAnimationFrame(tick)
+        }
+        requestAnimationFrame(tick)
+      }),
+    30_000 * cpuRate,
+  )
 
 function trackRequests(page) {
   const urls = []
@@ -247,14 +279,22 @@ const auditControls = (page) =>
     return { controls, texts }
   })
 
+// Spec: the page opens with `hold=detecting`, so the replay stops before the model arrives and the check judges the
+// detecting stage with every landmark and mask in, once the points have drawn in.
 async function detectBoth(page) {
   await page.getByRole("button", { name: "Make 3D" }).click()
   await page.waitForFunction(
-    () => document.querySelectorAll("[data-testid=scan] [data-slot=model-scan-points] [data-source]").length === 2,
+    () => JSON.parse(document.querySelector("[data-testid=scan]")?.dataset.replay ?? "{}").held === true,
     undefined,
-    { timeout: 20_000 },
+    { timeout: 30_000 * cpuRate },
   )
-  await page.waitForTimeout(1200)
+  await page.evaluate(async () => {
+    const layer = document.querySelector("[data-testid=scan] [data-slot=model-scan-points]")
+    for (let pending = layer.getAnimations({ subtree: true }); pending.length > 0;) {
+      await Promise.allSettled(pending.map((animation) => animation.finished))
+      pending = layer.getAnimations({ subtree: true })
+    }
+  })
 }
 
 const scanCamera = (page) => page.getByTestId("scan").locator("canvas").getAttribute("data-camera")
@@ -288,7 +328,7 @@ async function untilReady(page, label, errors = [], timeout = 60_000) {
   }
 }
 
-await withShowcase(
+await withShowcaseDemo(
   async (page) => {
     await page.addInitScript(countDraws)
 
@@ -305,18 +345,24 @@ await withShowcase(
       await page.setViewportSize({ width: 1440, height: 900 })
       const requests = trackRequests(page)
       await page.goto(new URL(page.url()).origin)
-      await page.waitForTimeout(2000)
+      await page
+        .getByRole("heading", { name: "Model viewer" })
+        .waitFor({ state: "attached", timeout: 60_000 * cpuRate })
       const early = requests.urls.filter((url) => threeChunk.test(url))
       check(
         "the showcase defers the three.js chunk while the viewer is off screen",
         early.length === 0,
         early.join(", "),
       )
-      await page.getByRole("heading", { name: "Model viewer" }).scrollIntoViewIfNeeded()
+      // Spec: the home page keeps laying out its sections as they mount, which can move the viewer away again.
       await page.waitForFunction(
-        () => [...document.querySelectorAll("[data-slot=model-viewer]")].some((v) => v.dataset.status === "ready"),
+        () => {
+          const heading = [...document.querySelectorAll("h2, h3")].find((h) => h.textContent === "Model viewer")
+          heading?.scrollIntoView({ block: "start" })
+          return [...document.querySelectorAll("[data-slot=model-viewer]")].some((v) => v.dataset.status === "ready")
+        },
         undefined,
-        { timeout: 20_000 },
+        { timeout: 60_000 * cpuRate, polling: 250 },
       )
       requests.stop()
       check(
@@ -328,8 +374,8 @@ await withShowcase(
 
     await open(page, { width: 1440 })
     await viewerReady(page)
-    const playing = await drawsDuring(page, 600)
-    check("a playing clip keeps drawing", playing.all > 10, JSON.stringify(playing))
+    const playing = await drawsOverFrames(page, 30)
+    check("a playing clip keeps drawing", playing >= 20, `${String(playing)} draws in 30 frames`)
 
     await page.getByTestId("spacer").evaluate((element) => element.scrollIntoView({ block: "end" }))
     await untilStill(page)
@@ -337,13 +383,13 @@ await withShowcase(
     check("off screen, the canvas draws nothing", away.all === 0, JSON.stringify(away))
     await page.evaluate(() => window.scrollTo(0, 0))
     await page.waitForTimeout(300)
-    check("back in view, it draws again", (await drawsDuring(page, 500)).all > 5)
+    check("back in view, it draws again", (await drawsOverFrames(page, 20)) >= 10)
 
     await page.evaluate(() => {
       Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" })
       document.dispatchEvent(new Event("visibilitychange"))
     })
-    await page.waitForTimeout(200)
+    await untilStill(page)
     const hidden = await drawsDuring(page, 1000)
     check("in a hidden tab, the canvas draws nothing", hidden.all === 0, JSON.stringify(hidden))
     await page.evaluate(() => {
@@ -362,14 +408,25 @@ await withShowcase(
       await page.waitForTimeout(400)
       const waving = await probe(page, "expr.jawOpen")
       check("the wave clip plays", wave?.clip === "wave" && waving.time !== wave.time, JSON.stringify([wave, waving]))
-      check("waving keeps drawing", (await drawsDuring(page, 500)).all > 5)
+      check("waving keeps drawing", (await drawsOverFrames(page, 20)) >= 10)
       if (shots) await page.getByTestId("viewer").screenshot({ path: join(shots, "model-viewer-wave.png") })
     }
 
     await page.getByRole("button", { name: "Play animation" }).click()
-    await page.waitForTimeout(600)
+    await untilStill(page)
     const idle = await drawsDuring(page, 1000)
     check("paused and still, the canvas draws nothing", idle.all === 0, JSON.stringify(idle))
+    {
+      await page.getByTestId("viewer").getByRole("combobox", { name: "Animation" }).selectOption("idle")
+      await untilStill(page)
+      const rest = await probe(page, "expr.jawOpen")
+      check(
+        "a clip chosen while paused shows its first frame",
+        rest?.clip === "idle" && rest.time === 0,
+        JSON.stringify(rest),
+      )
+      if (shots) await page.getByTestId("viewer").screenshot({ path: join(shots, "model-viewer-paused-idle.png") })
+    }
     const commitsBefore = await page.evaluate(() => globalThis.reactCommits)
     const drawsBefore = await draws(page)
     await page.getByRole("button", { name: "Morph", exact: true }).click()
@@ -404,8 +461,12 @@ await withShowcase(
       const requests = trackRequests(page)
       const swapCommitsBefore = await page.evaluate(() => globalThis.reactCommits)
       const swapDrawsBefore = await draws(page)
+      await page.evaluate(() => {
+        globalThis.rigBeforeSwap = globalThis.modelProbes?.viewer
+      })
       await page.getByRole("button", { name: "Swap model" }).click()
-      await page.waitForTimeout(1500)
+      await page.waitForFunction(() => globalThis.modelProbes?.viewer !== globalThis.rigBeforeSwap)
+      await untilStill(page)
       requests.stop()
       const swapDraws = (await draws(page)).all - swapDrawsBefore.all
       const swapCommits = (await page.evaluate(() => globalThis.reactCommits)) - swapCommitsBefore
@@ -419,22 +480,23 @@ await withShowcase(
         swapCommits <= 8,
         `${String(swapCommits)} commits, ${String(swapDraws)} draws`,
       )
-      await untilStill(page)
       const after = await drawsDuring(page, 800)
       check("once swapped, drawing stops", after.all === 0, JSON.stringify(after))
     }
 
     await page.getByTestId("viewer").locator("[data-slot=model-viewer-stage]").focus()
     await page.keyboard.press("ArrowRight")
+    // Spec: the camera's glide advances at most 50 ms a frame and writes `data-camera` once it settles, so on software GL,
+    // where a frame can take hundreds of ms, the wait follows the frame rate, not a fixed 5 s.
     await page.waitForFunction(
       () => document.querySelector("[data-testid=viewer] canvas")?.dataset.camera === "-15.0 0.0 1.00",
       undefined,
-      { timeout: 5000 },
+      { timeout: 30_000 * cpuRate },
     )
     check("an arrow turns the camera 15°", true)
 
     {
-      await open(page, { width: 1440, query: "&slowdown=40" })
+      await open(page, { width: 1440, query: "&hold=detecting" })
       await page.getByRole("button", { name: "Make 3D" }).focus()
       await page.keyboard.press("Enter")
       await scanRoot(page).and(page.locator("[data-stage=detecting]")).waitFor()
@@ -448,7 +510,7 @@ await withShowcase(
     }
 
     for (const query of ["", "&fit=cover&stage=1"]) {
-      await open(page, { width: 1440, query: `${query}&slowdown=40` })
+      await open(page, { width: 1440, query: `${query}&hold=detecting` })
       await detectBoth(page)
       const placement = await pointPlacement(page)
       check("the points show while detecting", (await scanRoot(page).getAttribute("data-stage")) === "detecting")
@@ -474,18 +536,14 @@ await withShowcase(
       ["", "mask"],
       ["&mask=off", "landmarks"],
     ]) {
-      await open(page, { width: 1440, query: `${query}&slowdown=40` })
+      await open(page, { width: 1440, query: `${query}&hold=detecting` })
       await detectBoth(page)
-      const found = await page
-        .waitForFunction(
-          (source) =>
-            document.querySelector("[data-testid=scan] [data-slot=model-scan-points]")?.dataset.person === source,
-          from,
-          { timeout: 10_000 },
-        )
-        .then(() => true)
-        .catch(() => false)
-      check(`${from}: the person comes from the ${from === "mask" ? "mask" : "landmarks' hull"}`, found)
+      const person = await page.getByTestId("scan").locator("[data-slot=model-scan-points]").getAttribute("data-person")
+      check(
+        `${from}: the person comes from the ${from === "mask" ? "mask" : "landmarks' hull"}`,
+        person === from,
+        person,
+      )
       const layers = await page.locator("[data-testid=scan] [data-slot=model-scan-points] > span").count()
       check(`${from}: the background dims around the person`, layers === 2, String(layers))
       if (shots) await page.getByTestId("scan").screenshot({ path: join(shots, `model-scan-person-${from}.png`) })
@@ -534,35 +592,37 @@ await withShowcase(
           (await scan.getByRole("group", { name: "3D view controls" }).count()) === 0,
       )
       check("ready: the style picker shows", await scan.getByRole("radiogroup", { name: "Style" }).isVisible())
+      const tips = page.locator('[role="tooltip"]:visible')
       for (const name of ["Wave", "Download 3D model", "Start over"]) {
         await toolbar(page).getByRole("button", { name }).hover()
-        const tip = await page
-          .locator('[role="tooltip"]:visible')
-          .first()
-          .textContent({ timeout: 3000 })
-          .catch(() => null)
-        check(`ready: ${name} shows its name in a tooltip`, tip?.trim() === name, String(tip))
+        const shown = await tips
+          .filter({ hasText: name })
+          .waitFor({ timeout: 3000 * cpuRate })
+          .then(() => true)
+          .catch(() => false)
+        const tip = await tips.allTextContents()
+        check(`ready: ${name} shows its name in a tooltip`, shown && tip.length === 1, JSON.stringify(tip))
         await page.mouse.move(0, 0)
-        await page.waitForTimeout(200)
+        await tips.first().waitFor({ state: "hidden", timeout: 3000 * cpuRate })
       }
       await toolbar(page).getByRole("button", { name: "Download 3D model" }).click()
       check("ready: Download calls onDownload", (await scan.getAttribute("data-downloads")) === "1")
-      const requests = trackRequests(page)
+      const celModel = page
+        .waitForRequest(/character-cel-outline.*\.glb$/, { timeout: 15_000 * cpuRate })
+        .then(() => true)
+        .catch(() => false)
       await scan.getByRole("radio", { name: "Cel outline" }).click()
-      await page.waitForTimeout(1500)
-      requests.stop()
-      check(
-        "ready: another style loads its model",
-        requests.urls.some((url) => /character-cel-outline.*\.glb$/.test(url)),
-      )
+      check("ready: another style loads its model", await celModel)
       await toolbar(page).getByRole("button", { name: "Wave" }).click()
       await untilStill(page)
-      const still = await draws(page)
+      const still = (await draws(page)).all
       await page.evaluate(() => document.documentElement.classList.add("dark"))
-      await page.waitForTimeout(600)
-      const themed = { all: (await draws(page)).all - still.all }
+      const themed = await page
+        .waitForFunction((before) => globalThis.modelDraws.all > before, still, { timeout: 15_000 * cpuRate })
+        .then(() => true)
+        .catch(() => false)
       await page.evaluate(() => document.documentElement.classList.remove("dark"))
-      check("a theme change redraws the floor in the new colours", themed.all > 0, JSON.stringify(themed))
+      check("a theme change redraws the floor in the new colours", themed)
       await toolbar(page).getByRole("button", { name: "Start over" }).click()
       await scanRoot(page).and(page.locator("[data-stage=photo]")).waitFor()
       check("Start over goes back to the photo", await scan.getByRole("button", { name: "Make 3D" }).isVisible())
@@ -571,7 +631,6 @@ await withShowcase(
     {
       let photos = 0
       const hold = async (route) => {
-        if (route.request().url().includes("photo-body-mask")) return route.continue()
         photos += 1
         if (photos >= 2) await new Promise((done) => setTimeout(done, 6000))
         await route.continue()
@@ -601,13 +660,17 @@ await withShowcase(
 
     await open(page, { width: 1440, query: "&slowdown=10", reducedMotion: "reduce" })
     const reducedBefore = (await draws(page)).points
-    let barWhileBuilding = false
-    await runScan(page, {
-      capture: async (stage) => {
-        if (stage === "building") barWhileBuilding = await page.getByTestId("scan").getByRole("progressbar").isVisible()
-      },
+    // Spec: building lasts a few hundred milliseconds of the replay, so its bar is read in the page as the stage changes.
+    await scanRoot(page).evaluate((root) => {
+      new MutationObserver(() => {
+        if (root.dataset.stage !== "building") return
+        const bar = root.querySelector("[role=progressbar]")
+        globalThis.barWhileBuilding = Boolean(bar && bar.getClientRects().length > 0)
+      }).observe(root, { attributes: true, attributeFilter: ["data-stage"] })
     })
+    await runScan(page)
     await scanRoot(page).and(page.locator("[data-intro=done]")).waitFor({ timeout: 30_000 })
+    const barWhileBuilding = await page.evaluate(() => globalThis.barWhileBuilding === true)
     await page.waitForTimeout(300)
     check("reduced motion: the progress shows while building", barWhileBuilding)
     check("reduced motion: no cloud", (await draws(page)).points - reducedBefore === 0)

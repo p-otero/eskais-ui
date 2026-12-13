@@ -3,7 +3,7 @@
 import { CheckIcon, CopyIcon } from "lucide-react"
 import { useId } from "react"
 
-import { Button } from "@/components/ui/button"
+import { Button, ButtonLabel } from "@/components/ui/button"
 import type { InvitationPanelLabels, InvitationPanelText } from "@/components/ui/invitation-panel"
 import type { InvitationLinkState } from "@/components/ui/invitation-panel-primitive"
 import { RelativeTime } from "@/components/ui/relative-time"
@@ -19,6 +19,7 @@ function InvitationNewLink({
   onRevoke,
   onDismiss,
   onExpire,
+  agentConfirm,
   locale,
 }: {
   locale: string | undefined
@@ -29,6 +30,8 @@ function InvitationNewLink({
   labels: InvitationPanelLabels
   onCopy: (event: Event) => void
   onRevoke: (event: Event) => void
+  /** On the revoke button when a press revokes at once. */
+  agentConfirm: string | undefined
   onDismiss: () => void
   onExpire: () => void
 }) {
@@ -66,9 +69,16 @@ function InvitationNewLink({
       )}
       <div className="flex flex-wrap items-center gap-items">
         {shown ? (
-          <Button size="sm" onClick={(event) => onCopy(event.nativeEvent)}>
+          <Button
+            size="sm"
+            onClick={(event) => {
+              onCopy(event.nativeEvent)
+            }}
+          >
             {copied ? <CheckIcon /> : <CopyIcon />}
-            {copied ? text.copied : text.copy}
+            <ButtonLabel alternatives={[copied ? text.copy : text.copied]}>
+              {copied ? text.copied : text.copy}
+            </ButtonLabel>
           </Button>
         ) : null}
         {link.expired ? null : (
@@ -81,8 +91,11 @@ function InvitationNewLink({
             <Button
               size="sm"
               variant="outline"
+              data-agent-confirm={agentConfirm}
               aria-label={labels.revokeNewLink}
-              onClick={(event) => onRevoke(event.nativeEvent)}
+              onClick={(event) => {
+                onRevoke(event.nativeEvent)
+              }}
             >
               {text.revoke}
             </Button>

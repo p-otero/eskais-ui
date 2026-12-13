@@ -30,7 +30,7 @@ function PillDialogDemo() {
             trigger="Run migration"
             title="Migrate the database?"
             description="After the migration you can't go back to the previous version."
-            confirmLabel="Migrate"
+            labels={{ confirm: "Migrate" }}
             agentConfirm="Migrates the production database; it can't be undone"
             pendingAnnouncement="Migrating"
             onOpenChange={(open, details) => {

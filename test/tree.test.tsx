@@ -45,7 +45,7 @@ test("treeFileIcon picks folders open or closed and files by extension", () => {
 })
 
 test("arrow keys move and expand, and Enter runs the action", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onAction = vi.fn()
   render(<Tree aria-label="Project" paths={paths} onAction={onAction} />)
   await user.tab()
@@ -57,7 +57,7 @@ test("arrow keys move and expand, and Enter runs the action", async () => {
 })
 
 test("checkable trees cascade and report mixed branches", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onCheckedChange = vi.fn()
   const items: TreeItemData[] = [
     {
@@ -124,7 +124,9 @@ test("no axe violations", async () => {
 test("an agent finds the tree by name and expands and selects an item", async () => {
   render(<Tree aria-label="Project" paths={paths} />)
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const tree = components.find((entry) => entry.label === "Project")
   expect(tree?.actions.length).toBeGreaterThan(0)

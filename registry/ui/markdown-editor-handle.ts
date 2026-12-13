@@ -98,7 +98,7 @@ function toEditorPos(state: EditorState, offset: number) {
   const extra = lineBreakSize(state)
   const { doc } = state
   const length = doc.length + extra * (doc.lines - 1)
-  const clamped = Math.max(0, Math.min(Math.trunc(Number(offset)) || 0, length))
+  const clamped = Math.max(0, Math.min(Math.trunc(offset) || 0, length))
   if (!extra) return clamped
   let low = 1
   let high = doc.lines
@@ -118,7 +118,7 @@ function toOffset(state: EditorState, pos: number) {
 
 function runCommand(view: EditorView, name: MarkdownEditorCommand) {
   if (!COMMANDS.includes(name)) {
-    throw new RangeError(`Unknown command "${String(name)}". Commands: ${COMMANDS.join(", ")}.`)
+    throw new RangeError(`Unknown command "${name}". Commands: ${COMMANDS.join(", ")}.`)
   }
   if (isOneOf(BLOCK_KINDS, name)) return insertBlock(view, name)
   if (isOneOf(LEVELS, name)) return setHeading(view, LEVELS.indexOf(name))
@@ -127,7 +127,9 @@ function runCommand(view: EditorView, name: MarkdownEditorCommand) {
 
 function createEditorHandle(view: EditorView, menus: HandleMenus): MarkdownEditorHandle {
   return {
-    focus: () => view.focus(),
+    focus: () => {
+      view.focus()
+    },
     getValue: () => committedDoc(view.state),
     getSelection: () => {
       const { state } = view
@@ -151,16 +153,16 @@ function createEditorHandle(view: EditorView, menus: HandleMenus): MarkdownEdito
         scrollIntoView: true,
       })
     },
-    insertText: (text, options) => insertAtCaret(view, String(text), options?.userEvent ?? "input"),
+    insertText: (text, options) => insertAtCaret(view, text, options?.userEvent ?? "input"),
     openWikilinkSuggestions: () => menus.openWikilinkSuggestions(),
-    insertWikilink: (target, alias) => insertWikilink(view, String(target), alias),
-    insertLink: (href, text) => insertLink(view, String(href), text),
-    wrapSelection: (before, after) => wrapSelection(view, String(before), after),
+    insertWikilink: (target, alias) => insertWikilink(view, target, alias),
+    insertLink: (href, text) => insertLink(view, href, text),
+    wrapSelection: (before, after) => wrapSelection(view, before, after),
     runCommand: (name) => runCommand(view, name),
     insertBlock: (kind) => insertBlock(view, kind),
     scrollToLine: (line) => {
       const { doc } = view.state
-      const number = Math.max(1, Math.min(Math.trunc(Number(line)) || 1, doc.lines))
+      const number = Math.max(1, Math.min(Math.trunc(line) || 1, doc.lines))
       view.dispatch({ effects: EditorView.scrollIntoView(doc.line(number).from, { y: "start" }) })
     },
     getScrollLine: () => {

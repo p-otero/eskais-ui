@@ -51,7 +51,7 @@ function UnmountingDialog({ finalFocus }: Pick<DialogContentProps, "finalFocus">
 }
 
 test("a dialog unmounted while open returns focus to the element that opened it", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<UnmountingDialog />)
   await user.click(screen.getByRole("button", { name: "Edit" }))
   expect(screen.getByRole("dialog", { name: "Edit project" }).contains(document.activeElement)).toBe(true)
@@ -62,7 +62,7 @@ test("a dialog unmounted while open returns focus to the element that opened it"
 })
 
 test("it also works under StrictMode, and Escape still closes through onOpenChange", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <StrictMode>
       <UnmountingDialog />
@@ -75,7 +75,7 @@ test("it also works under StrictMode, and Escape still closes through onOpenChan
 })
 
 test('finalFocus="none" leaves focus alone when the dialog unmounts', async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<UnmountingDialog finalFocus="none" />)
   await user.click(screen.getByRole("button", { name: "Edit" }))
   await user.click(screen.getByRole("button", { name: "Done" }))
@@ -84,12 +84,12 @@ test('finalFocus="none" leaves focus alone when the dialog unmounts', async () =
 })
 
 test("a ConfirmDialog unmounted while open returns focus", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <Opener>
       {(open, close) =>
         open ? (
-          <ConfirmDialog open title="Archive?" confirmLabel="Archive" cancelLabel="Keep" onConfirm={close} />
+          <ConfirmDialog open title="Archive?" labels={{ confirm: "Archive", cancel: "Keep" }} onConfirm={close} />
         ) : null
       }
     </Opener>,
@@ -101,7 +101,7 @@ test("a ConfirmDialog unmounted while open returns focus", async () => {
 })
 
 test("a Drawer unmounted while open returns focus", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <Opener>
       {(open, close) =>
@@ -142,7 +142,7 @@ function AutoFocusDialog() {
 }
 
 test("a React autoFocus field inside doesn't break focus return", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<AutoFocusDialog />)
   await user.click(screen.getByRole("button", { name: "Rename" }))
   expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Name" }))
@@ -168,7 +168,7 @@ function CustomFinalFocus() {
 }
 
 test("a finalFocus you pass still wins", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<CustomFinalFocus />)
   await user.click(screen.getByRole("button", { name: "Rename" }))
   await user.keyboard("{Escape}")
@@ -187,14 +187,13 @@ test("closing overlays let presses through: Dialog, ConfirmDialog, FormDialog, C
           <DialogTitle>Plain</DialogTitle>
         </DialogContent>
       </Dialog>
-      <ConfirmDialog defaultOpen title="Archive?" confirmLabel="Archive" onConfirm={() => {}} />
+      <ConfirmDialog defaultOpen title="Archive?" labels={{ confirm: "Archive" }} onConfirm={() => {}} />
       <FormDialog
         open
         schema={z.object({ name: z.string() })}
         defaultValues={{ name: "" }}
         title="Create"
-        submitLabel="Create"
-        cancelLabel="Cancel"
+        labels={{ submit: "Create", cancel: "Cancel" }}
         onSubmit={() => {}}
       >
         <FormField name="name" label="Name">

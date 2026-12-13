@@ -56,9 +56,9 @@ function useMarkdownEditorView(props: MarkdownEditorProps, settings: EditorSetti
       state: createEditorState(initial, settingsRef.current, hooks, languages, latest.current.initialCaret),
       parent: host,
     })
-    const detach = sync.attach(editor, initial, (markdown) =>
-      editor.setState(createEditorState(markdown, settingsRef.current, hooks, languages, latest.current.initialCaret)),
-    )
+    const detach = sync.attach(editor, initial, (markdown) => {
+      editor.setState(createEditorState(markdown, settingsRef.current, hooks, languages, latest.current.initialCaret))
+    })
     const attached = bridge.attach(editor)
     setView(editor)
     setAdapter(attached.adapter)
@@ -102,15 +102,21 @@ function useResizeObserver<Element extends HTMLElement>(
   useLayoutEffect(() => {
     const element = ref.current
     if (!element || typeof ResizeObserver === "undefined") return
-    const observer = new ResizeObserver(() => resized(element))
+    const observer = new ResizeObserver(() => {
+      resized(element)
+    })
     observer.observe(element)
-    return () => observer.disconnect()
+    return () => {
+      observer.disconnect()
+    }
   }, [ref])
 }
 
 /** Asks CodeMirror to measure again after every render, since a widget's React content can change its height. */
 function useRequestMeasure(view: EditorView) {
-  useLayoutEffect(() => view.requestMeasure())
+  useLayoutEffect(() => {
+    view.requestMeasure()
+  })
 }
 
 export { useEditorHandle, useMarkdownEditorView, useRequestMeasure, useResizeObserver }

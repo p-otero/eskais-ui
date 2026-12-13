@@ -139,9 +139,7 @@ function SidePanel({
               title={<DrawerTitle className="text-title-sm tracking-tight wrap-anywhere">{title}</DrawerTitle>}
               description={
                 description === undefined ? null : (
-                  <DrawerDescription data-slot="side-panel-description" className="text-body-sm">
-                    {description}
-                  </DrawerDescription>
+                  <DrawerDescription className="text-body-sm">{description}</DrawerDescription>
                 )
               }
               actions={actions}

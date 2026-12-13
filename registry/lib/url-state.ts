@@ -8,7 +8,7 @@ type UrlWriteOptions = { replace: boolean }
 type UrlStateAdapter = {
   read(): URLSearchParams
   write(params: URLSearchParams, options: UrlWriteOptions): void
-  subscribe(callback: () => void): () => void
+  subscribe: (callback: () => void) => () => void
 }
 
 type UrlStateWindow = Pick<Window, "location" | "history" | "addEventListener" | "removeEventListener">
@@ -141,8 +141,9 @@ function useUrlState(adapter: UrlStateAdapter) {
   )
   const params = useMemo(() => new URLSearchParams(query), [query])
   const setParams = useCallback(
-    (next: URLSearchParams, options: Partial<UrlWriteOptions> = {}) =>
-      adapter.write(next, { replace: options.replace ?? true }),
+    (next: URLSearchParams, options: Partial<UrlWriteOptions> = {}) => {
+      adapter.write(next, { replace: options.replace ?? true })
+    },
     [adapter],
   )
   return [params, setParams] as const

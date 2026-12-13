@@ -42,7 +42,7 @@ test("renders a named navigation with the current page marked and the first step
 })
 
 test("Next, a page button and the keyboard move the current page and report why", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onPageChange = vi.fn()
   render(<Results onPageChange={onPageChange} />)
 
@@ -80,7 +80,9 @@ test("an agent can drive the pagination to a given page", async () => {
   const onPageChange = vi.fn()
   render(<Results onPageChange={onPageChange} />)
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }

@@ -11,6 +11,8 @@ import {
   removedFrom,
   repeated,
   stepCell,
+  unreadableAnnouncement,
+  unreadableCell,
   withDraft,
   withValue,
   type SetTableColumn,
@@ -23,6 +25,7 @@ import {
   rowName,
   steppedCell,
   synced,
+  withoutCell,
   type SetTableCell,
   type SetTableState,
   type SetTableView,
@@ -30,11 +33,15 @@ import {
 import { settled, unavailable } from "@/lib/action-refusal"
 import { isElementOf } from "@/lib/narrow"
 
-type Call = { event?: Event }
+type Call = { event?: Event; after?: Partial<SetTableState> }
 
 const PARENT_ANSWERS_WITHIN_MS = 100
 
 const none: readonly never[] = []
+
+const preventDefault = (event: Event) => {
+  event.preventDefault()
+}
 
 const unknownSet = (action: string, ref: unknown, call: Call) =>
   unavailable(action, `has no set ${JSON.stringify(ref)}`, call)
@@ -57,11 +64,12 @@ const setTable = definePrimitive({
     active: null,
     removed: null,
     missing: null,
+    unreadable: none,
   }),
   sync: (options) => synced(options),
   api: (context) => {
     let awaitingParent: { shown: SetTableOptions["sets"]; next: readonly SetTableSet[]; until: number } | null = null
-    let pressingControl = false
+    let press: AbortController | undefined
     let focusNext: { slot: "offer" | "done" | "cell"; id: string } | null = null
 
     const shown = () => context.options().sets ?? none
@@ -76,11 +84,11 @@ const setTable = definePrimitive({
     const nameOf = (id: string, sets: readonly SetTableSet[] = latest()) => rowName(sets, id, context.options())
     const drafted = () => withDraft(latest(), context.store.get().draft, columns(), locale())
 
-    const emit = (next: readonly SetTableSet[], reason: SetTableChangeReason, id: string, { event }: Call) => {
+    const emit = (next: readonly SetTableSet[], reason: SetTableChangeReason, id: string, { event, after }: Call) => {
       const before = context.options().sets
       if (dispatch(context, "onSetsChange", [...next], { reason, id, event })) return false
       awaitingParent = { shown: before, next, until: Date.now() + PARENT_ANSWERS_WITHIN_MS }
-      context.store.set({ draft: null, removed: null, missing: null })
+      context.store.set({ draft: null, removed: null, missing: null, ...after })
       return true
     }
 
@@ -104,19 +112,27 @@ const setTable = definePrimitive({
       context.store.set({ missing: { id: set.id, columns: missing.map((column) => column.id) } })
       const first = missing[0]
       if (event && first) inputOf({ id: set.id, column: first.id })?.focus()
-      announce(
-        text()?.missing(
-          nameOf(set.id),
-          missing.map((column) => column.label),
-        ) ?? "",
-      )
+      const labels = missing.map((column) => column.label)
+      announce(text()?.missing(nameOf(set.id), labels) ?? "")
+    }
+
+    const unreadableBut = (cell: SetTableCell) => withoutCell(context.store.get().unreadable, cell)
+    const keptUnreadable = () => {
+      const { draft } = context.store.get()
+      const column = draft && findColumn(draft.column)
+      if (!draft || !column || !unreadableCell(draft.text, column, locale())) return false
+      context.store.set({ draft: null, unreadable: [...unreadableBut(draft), draft] })
+      const message = unreadableAnnouncement(text(), nameOf(draft.id), column, locale())
+      if (message) announce(message, { priority: "assertive" })
+      return true
     }
 
     const api = {
-      /** Ends the edit: the draft, if it changes anything, goes out as `edit`. */
+      /** Ends the edit: the draft, if it changes anything, goes out as `edit`. Text that isn't one number stays, invalid. */
       commit(event?: Event) {
         const { draft } = context.store.get()
         if (!draft) return true
+        if (keptUnreadable()) return false
         const next = drafted()
         const accepted = next === latest() || emit(next, "edit", draft.id, { event })
         context.store.set({ draft: null })
@@ -125,7 +141,8 @@ const setTable = definePrimitive({
       type(id: string, column: string, typed: string) {
         const { draft, missing } = context.store.get()
         if (draft && (draft.id !== id || draft.column !== column)) api.commit()
-        context.store.set({ draft: { id, column, text: typed }, missing: missing?.id === id ? null : missing })
+        const typing = { draft: { id, column, text: typed }, unreadable: unreadableBut({ id, column }) }
+        context.store.set({ ...typing, missing: missing?.id === id ? null : missing })
       },
       discard() {
         if (!context.store.get().draft) return false
@@ -165,20 +182,20 @@ const setTable = definePrimitive({
           return unavailable("setValue", `takes ${bounds} for ${cell.label}`, call)
         }
         const next = withValue(drafted(), target.id, cell.id, parsed)
-        return settled(emit(next, "edit", target.id, call), "setValue", call)
+        const after = { unreadable: withoutCell(context.store.get().unreadable, { id: target.id, column: cell.id }) }
+        return settled(emit(next, "edit", target.id, { ...call, after }), "setValue", call)
       },
       /** Marks a set done, or not with `false`. A set that still needs a value stays as it was. */
       complete(set: unknown, done: unknown = true, event?: Event) {
         const call: Call = { event }
         const target = findSet(set)
         if (!target) return unknownSet("complete", set, call)
-        if (typeof done !== "boolean") {
-          return unavailable("complete", "takes true for done and false to undo it", call)
-        }
+        if (typeof done !== "boolean") return unavailable("complete", "takes true for done and false to undo it", call)
+        if (context.store.get().draft?.id === target.id) keptUnreadable()
         const sets = drafted()
         const row = sets.find((candidate) => candidate.id === target.id) ?? target
         if (row.done === done) return true
-        const missing = done ? missingColumns(row, columns()) : []
+        const missing = done ? missingColumns(row, columns(), context.store.get().unreadable) : []
         if (missing.length > 0) {
           api.commit(event)
           askForMissing(row, missing, call)
@@ -263,20 +280,19 @@ const setTable = definePrimitive({
       pressControl(root: HTMLElement, event: Event) {
         const { target } = event
         if (!isElementOf(target, "Element") || !target.closest("button, [role='checkbox']")) return
-        pressingControl = true
+        const current = (press = new AbortController())
         const end = () => {
-          document.removeEventListener("pointerup", end)
-          document.removeEventListener("pointercancel", end)
+          current.abort()
           setTimeout(() => {
-            pressingControl = false
-            if (!root.contains(document.activeElement)) api.commit()
+            press = undefined
+            if (!root.contains(root.ownerDocument.activeElement)) api.commit()
           }, 0)
         }
-        document.addEventListener("pointerup", end)
-        document.addEventListener("pointercancel", end)
+        for (const type of ["pointerup", "pointercancel"])
+          document.addEventListener(type, end, { signal: current.signal })
       },
       leave(root: HTMLElement, next: unknown, event: Event) {
-        if (pressingControl || (isElementOf(next, "Element") && root.contains(next))) return
+        if (press || (isElementOf(next, "Element") && root.contains(next))) return
         api.commit(event)
       },
       /** Moves focus into a row that has just appeared, if a press asked for it. */
@@ -287,6 +303,7 @@ const setTable = definePrimitive({
         row.querySelector<HTMLElement>(selector)?.focus()
       },
     }
+    context.onDestroy(() => press?.abort())
     context.onOptions((options) => {
       const { removed } = context.store.get()
       if (!removed || awaitingParent?.shown === options.sets) return
@@ -340,7 +357,9 @@ const setTable = definePrimitive({
     }),
     offer: slot<{ value: string }>({
       props: { value: "string" },
-      bind: (el, { api, props }) => api.claimFocus("offer", props.value, el),
+      bind: (el, { api, props }) => {
+        api.claimFocus("offer", props.value, el)
+      },
     }),
     cell: slot<{ value: string; set: string; column: string }>({
       props: { value: "string", set: "string", column: "string" },
@@ -350,9 +369,11 @@ const setTable = definePrimitive({
         const stepped = steppedCell(state)
         const editing = draft?.id === props.set && draft.column === props.column
         const stored = state.sets.find((set) => set.id === props.set)?.values[props.column]
-        const invalid = missing?.id === props.set && missing.columns.includes(props.column)
+        const kept = state.unreadable.find((cell) => cell.id === props.set && cell.column === props.column)
+        const invalid = kept !== undefined || (missing?.id === props.set && missing.columns.includes(props.column))
+        const shown = kept?.text ?? (column ? formatCell(stored, column, state.locale) : "")
         return {
-          value: editing ? draft.text : column ? formatCell(stored, column, state.locale) : "",
+          value: editing ? draft.text : shown,
           "aria-invalid": invalid ? "true" : undefined,
           "aria-required": column?.optional ? undefined : "true",
           "data-active": stepped?.id === props.set && stepped.column === props.column ? "" : undefined,
@@ -367,7 +388,7 @@ const setTable = definePrimitive({
           if (isElementOf(el, "HTMLInputElement")) api.type(props.set, props.column, el.value)
         },
         keydown: (event, { api }) => {
-          const keyboard = event as KeyboardEvent
+          const keyboard = event
           if (keyboard.isComposing) return
           if (keyboard.key === "Enter") {
             keyboard.preventDefault()
@@ -387,7 +408,7 @@ const setTable = definePrimitive({
       focus: "native",
       press: { none: "bindRepeat steps on a press, a hold and a click" },
       attrs: () => ({ type: "button" }),
-      on: { mousedown: (event) => event.preventDefault() },
+      on: { mousedown: preventDefault },
       bind: (el, { api, props }) =>
         bindRepeat(el, {
           onStep: () => api.step(props.value === "increase" ? 1 : -1),

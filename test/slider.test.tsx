@@ -39,7 +39,7 @@ test("the field label names the thumb and the value part shows the formatted val
 })
 
 test("arrows step, Home and End jump, and each change reports step-key", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(<VolumeField onValueChange={onValueChange} />)
   await user.tab()
@@ -81,7 +81,9 @@ test("an agent finds the slider and sets it", async () => {
   const onValueChange = vi.fn()
   render(<VolumeField onValueChange={onValueChange} />)
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   expect(components.map((entry) => entry.label)).toContain("Volume")
 

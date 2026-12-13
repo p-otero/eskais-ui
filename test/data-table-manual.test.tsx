@@ -61,7 +61,7 @@ function ManualInvoices({
 }
 
 test("manual: shows the rows as given and only reports sort and page changes", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSortChange = vi.fn()
   const onPageChange = vi.fn()
   render(<ManualInvoices onSortChange={onSortChange} onPageChange={onPageChange} />)
@@ -90,7 +90,7 @@ test("manual: pageCount wins over total, busy marks the table, secondary sorts s
       total={1000}
       pageCount={4}
       pageSize={2}
-      busy
+      fetching
       sort={{ columnId: "customer", direction: "ascending" }}
       secondarySorts={[{ columnId: "amount", direction: "descending" }]}
       columns={columns}

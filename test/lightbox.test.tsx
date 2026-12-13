@@ -60,7 +60,7 @@ test("shows one image with its caption, counter and original link", async () => 
 })
 
 test("previous and next buttons, arrow keys and the zoom toggle", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onIndexChange = vi.fn()
   render(<Opened onIndexChange={onIndexChange} />)
   await screen.findByRole("dialog")
@@ -105,7 +105,7 @@ function Thumbs() {
 }
 
 test("focus returns to the thumbnail that opened it", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Thumbs />)
   const thumb = screen.getByRole("button", { name: "Open Mobile layout" })
   await user.click(thumb)
@@ -120,7 +120,9 @@ test("an agent can page through the images", async () => {
   await screen.findByRole("dialog")
   await settle()
 
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const viewer = components.find((entry) => entry.component === "lightbox")
   expect(viewer?.label).toBe("Image viewer")

@@ -116,14 +116,14 @@ test("tabs: a pen selects on press too; touch, other buttons and disabled tabs d
 })
 
 test("tabs: touch still selects on release", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Settings activateOnPress />)
   await user.pointer({ keys: "[TouchA]", target: screen.getByRole("tab", { name: "Password" }) })
   expect(selected("Password")).toBe(true)
 })
 
 test("tabs: without activateOnPress, a press without release selects nothing", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(<Settings onValueChange={onValueChange} />)
   const password = screen.getByRole("tab", { name: "Password" })
@@ -154,7 +154,7 @@ test("tabs: a caller's controller keeps working with activateOnPress", () => {
 })
 
 test("tabs: keyboard and agents are unchanged with activateOnPress", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Settings activateOnPress />)
   await user.tab()
   await user.keyboard("{ArrowRight}")
@@ -192,7 +192,7 @@ test("segmented control: touch, disabled items and read-only don't check on pres
 })
 
 test("segmented control: without activateOnPress, a press without release checks nothing", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<View />)
   const table = screen.getByRole("radio", { name: "Table" })
   await user.pointer({ keys: "[MouseLeft>]", target: table })

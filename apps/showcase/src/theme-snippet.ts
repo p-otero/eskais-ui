@@ -1,6 +1,11 @@
 type Seeds = { brand: string; linkBrand: string; neutralHue: number; neutralChroma: number; radius: number }
 
-type Attributes = { density: string; radius: string; glass?: number | undefined }
+type Attributes = {
+  density: string
+  /** `null` leaves the shape to the theme: no `data-radius` and no `--radius`. */
+  radius: string | null
+  glass?: number | undefined
+}
 
 /** `strength` from 0 (opaque and sharp) to 100 (clear behind a 50px blur). */
 function glassTokens(strength: number) {
@@ -11,7 +16,7 @@ function themeSnippet(seeds: Seeds, attributes: Attributes = { density: "default
   const steps = [
     attributes.glass === undefined ? "" : 'data-theme="glass"',
     attributes.density === "default" ? "" : `data-density="${attributes.density}"`,
-    attributes.radius === "default" ? "" : `data-radius="${attributes.radius}"`,
+    attributes.radius === "default" || attributes.radius === null ? "" : `data-radius="${attributes.radius}"`,
   ].filter(Boolean)
   const lines = [
     ...(steps.length > 0 ? [`/* On <html>: ${steps.join(" ")} */`, ""] : []),

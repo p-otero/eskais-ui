@@ -32,14 +32,13 @@ type AuthPageProps = Omit<ComponentProps<"div">, "title" | "children"> & {
   as?: "main" | "div"
   description?: ReactNode
   /**
-   * `working` marks the primary action pending and announces `workingLabel`; `error` shows `error` in a destructive
+   * `working` marks the primary action pending and announces `labels.working`; `error` shows `error` in a destructive
    * alert with `retry`; `success` replaces the actions with `success`. `idle` by default.
    */
   status?: AuthStatus
   /** The button that does the page's one job: sign in with a passkey, create the account, recover it. */
   action?: AuthPageAction
-  /** Read politely while `status` is `working`, like "Waiting for your passkey". */
-  workingLabel?: string
+  labels?: { /** Read politely while `status` is `working`, like "Waiting for your passkey". */ working?: string }
   /** Shown in a live destructive alert while `status` is `error`. */
   error?: ReactNode
   /** The alert's retry button, while `status` is `error`. */
@@ -68,7 +67,7 @@ function AuthPage({
   description,
   status = "idle",
   action,
-  workingLabel,
+  labels,
   error,
   retry,
   alert,
@@ -160,7 +159,7 @@ function AuthPage({
           </>
         )}
         <output data-slot="auth-page-announcer" className="sr-only">
-          {working ? workingLabel : null}
+          {working ? labels?.working : null}
         </output>
       </Main>
       {footer === undefined ? null : (

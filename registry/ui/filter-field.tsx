@@ -7,20 +7,22 @@ import { DatePicker } from "@/components/ui/date-picker"
 import { Field, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { NumberInput, NumberInputControl, NumberInputGroup } from "@/components/ui/number-input"
 import { Select } from "@/components/ui/select"
 import { filterFieldLabels, type FilterFieldLabels } from "@/components/ui/filter-field-labels"
+import { NumberBox } from "@/components/ui/filter-field-number-box"
 import { ServerCombobox } from "@/components/ui/server-combobox"
 import {
   isNumberFilter,
   type DateRange,
   type FilterField as FilterFieldDefinition,
-  type NumberField,
   type NumberOp,
 } from "@/lib/filter-schema"
 import { useLocale } from "@/lib/locale"
-import { isStringArray } from "@/lib/narrow"
+import { isStringArray, stringOf } from "@/lib/narrow"
 import { cn } from "@/lib/utils"
+
+const legendClassName = "text-body-sm font-medium"
+const quieterThanLegendClassName = "font-normal text-muted-foreground"
 
 type FilterFieldProps = {
   field: FilterFieldDefinition
@@ -38,9 +40,6 @@ type FilterFieldProps = {
   className?: string
 }
 
-const legendClassName = "text-body-sm font-medium"
-const quieterThanLegendClassName = "font-normal text-muted-foreground"
-
 function TextControl({ field, value, onValueChange, onSubmit, className }: FilterFieldProps) {
   return (
     <Field className={className}>
@@ -48,7 +47,9 @@ function TextControl({ field, value, onValueChange, onSubmit, className }: Filte
       <Input
         value={typeof value === "string" ? value : ""}
         placeholder={field.kind === "text" ? field.placeholder : undefined}
-        onValueChange={(next) => onValueChange(next === "" ? undefined : next)}
+        onValueChange={(next) => {
+          onValueChange(next === "" ? undefined : next)
+        }}
         onKeyDown={(event) => {
           if (event.key === "Enter") onSubmit?.()
         }}
@@ -81,9 +82,11 @@ function OptionsControl({
         <Select
           options={field.options}
           value={typeof value === "string" ? value : null}
-          onValueChange={(next) => onValueChange(next ?? undefined)}
-          placeholder={labels.any}
-          clearable={labels.any}
+          onValueChange={(next) => {
+            onValueChange(next ?? undefined)
+          }}
+          placeholder={field.allLabel ?? labels.any}
+          emptyOption={field.allLabel ?? labels.any}
         />
       </Field>
     )
@@ -95,7 +98,9 @@ function OptionsControl({
       <CheckboxGroup
         aria-labelledby={labelId}
         value={checked}
-        onValueChange={(next) => onValueChange(next.length === 0 ? undefined : next)}
+        onValueChange={(next) => {
+          onValueChange(next.length === 0 ? undefined : next)
+        }}
         className="flex flex-col gap-items"
       >
         {field.options.map((option) => (
@@ -122,6 +127,20 @@ function BooleanControl({
   className,
 }: FilterFieldProps & { labels: FilterFieldLabels }) {
   if (field.kind !== "boolean") return null
+  if (field.checkbox === true)
+    return (
+      <Label className={cn("flex items-center gap-items pointer-coarse:min-h-(--control-height-touch)", className)}>
+        <Checkbox
+          checked={value === true}
+          onCheckedChange={(checked) => {
+            onValueChange(checked === true ? true : undefined)
+          }}
+        >
+          <CheckboxIndicator />
+        </Checkbox>
+        {field.label}
+      </Label>
+    )
   const options = [
     { value: "true", label: field.trueLabel ?? labels.yes },
     { value: "false", label: field.falseLabel ?? labels.no },
@@ -132,48 +151,12 @@ function BooleanControl({
       <Select
         options={options}
         value={typeof value === "boolean" ? String(value) : null}
-        onValueChange={(next) => onValueChange(next === null ? undefined : next === "true")}
-        placeholder={labels.any}
-        clearable={labels.any}
+        onValueChange={(next) => {
+          onValueChange(next === null ? undefined : next === "true")
+        }}
+        placeholder={field.allLabel ?? labels.any}
+        emptyOption={field.allLabel ?? labels.any}
       />
-    </Field>
-  )
-}
-
-function NumberBox({
-  label,
-  locale,
-  value,
-  onChange,
-  field,
-  onSubmit,
-}: {
-  label: string
-  locale?: string
-  value: number | undefined
-  onChange: (value: number | undefined) => void
-  field: NumberField
-  onSubmit?: () => void
-}) {
-  return (
-    <Field className="min-w-0 flex-1">
-      <FieldLabel className={quieterThanLegendClassName}>{label}</FieldLabel>
-      <NumberInput
-        locale={locale}
-        value={value ?? null}
-        min={field.min}
-        max={field.max}
-        step={field.step}
-        onValueChange={(next) => onChange(next ?? undefined)}
-      >
-        <NumberInputGroup>
-          <NumberInputControl
-            onKeyDown={(event) => {
-              if (event.key === "Enter") onSubmit?.()
-            }}
-          />
-        </NumberInputGroup>
-      </NumberInput>
     </Field>
   )
 }
@@ -198,8 +181,9 @@ function NumberControl({
   if (field.kind !== "number") return null
   const single = current && current.op !== "between" ? current.value : undefined
   const range = current?.op === "between" ? current : rangeEndsTyped
-  const setSingle = (next: number | undefined) =>
+  const setSingle = (next: number | undefined) => {
     onValueChange(next === undefined ? undefined : { op: op === "between" ? "eq" : op, value: next })
+  }
   const setRange = (min: number | undefined, max: number | undefined) => {
     setRangeEndsTyped({ min, max })
     onValueChange(min === undefined || max === undefined ? undefined : { op: "between", min, max })
@@ -218,7 +202,10 @@ function NumberControl({
               onValueChange={(next) => {
                 if (!next) return
                 setOp(next)
-                if (next === "between") return onValueChange(undefined)
+                if (next === "between") {
+                  onValueChange(undefined)
+                  return
+                }
                 const kept = single ?? range.min
                 if (kept !== undefined) onValueChange({ op: next, value: kept })
               }}
@@ -233,7 +220,9 @@ function NumberControl({
               value={range.min}
               field={field}
               onSubmit={onSubmit}
-              onChange={(min) => setRange(min, range.max)}
+              onChange={(min) => {
+                setRange(min, range.max)
+              }}
             />
             <NumberBox
               locale={locale}
@@ -241,7 +230,9 @@ function NumberControl({
               value={range.max}
               field={field}
               onSubmit={onSubmit}
-              onChange={(max) => setRange(range.min, max)}
+              onChange={(max) => {
+                setRange(range.min, max)
+              }}
             />
           </div>
         ) : (
@@ -262,7 +253,7 @@ function NumberControl({
 function dateText(value: unknown) {
   if (typeof value === "string") return value.slice(0, 10)
   if (value instanceof Date) return value.toISOString().slice(0, 10)
-  return value === undefined || value === null ? null : String(value).slice(0, 10)
+  return value === undefined || value === null ? null : stringOf(value).slice(0, 10)
 }
 
 function DateControl({
@@ -282,7 +273,9 @@ function DateControl({
           clearable
           hint={false}
           value={dateText(value)}
-          onValueChange={(next) => onValueChange(typeof next === "string" ? next : undefined)}
+          onValueChange={(next) => {
+            onValueChange(typeof next === "string" ? next : undefined)
+          }}
         />
       </Field>
     )
@@ -303,7 +296,9 @@ function DateControl({
             clearable
             hint={false}
             value={dateText(range.from)}
-            onValueChange={(next) => set({ from: typeof next === "string" ? next : undefined })}
+            onValueChange={(next) => {
+              set({ from: typeof next === "string" ? next : undefined })
+            }}
           />
         </Field>
         <Field className="min-w-0">
@@ -313,7 +308,9 @@ function DateControl({
             clearable
             hint={false}
             value={dateText(range.to)}
-            onValueChange={(next) => set({ to: typeof next === "string" ? next : undefined })}
+            onValueChange={(next) => {
+              set({ to: typeof next === "string" ? next : undefined })
+            }}
           />
         </Field>
       </div>
@@ -358,7 +355,7 @@ function RemoteControl({
           getLabel={(option) => field.getLabel(option)}
           getValue={getValue}
           valueLabels={valueLabels}
-          placeholder={labels.any}
+          placeholder={field.allLabel ?? labels.any}
           value={typeof value === "string" ? value : null}
           onValueChange={(next, change) => {
             onValueLabels?.(change.labels)

@@ -42,6 +42,7 @@ function ChalkboardDemo() {
       <div className="flex w-full max-w-3xl flex-col gap-group">
         <header className="flex flex-wrap items-end justify-between gap-items">
           <h1 className="text-display-sm tracking-tight">Chalkboard</h1>
+          {/* oxlint-disable-next-line eskais/destructive-needs-confirm -- swaps between two menus; nothing is lost */}
           <Button variant="outline" onClick={() => setContent(content === lunch ? evening : lunch)}>
             Wipe and rewrite
           </Button>

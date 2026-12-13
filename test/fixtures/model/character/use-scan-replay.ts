@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from "react"
-
-import type { ModelScanMask } from "@/components/ui/model-scan-mask"
+import { flushSync } from "react-dom"
 
 import cel from "./character-cel-outline.glb?url"
 import soft from "./character-soft-toon.glb?url"
-import maskUrl from "./photo-body-mask.png?url"
 import recordingUrl from "./scan-replay.json?url"
+import type { ModelScanStage } from "@/components/ui/model-scan"
+
 import {
   idleScan,
   onBodyPhoto,
@@ -25,45 +25,40 @@ const loadRecording = () =>
     return response.json() as Promise<ScanRecording>
   }))
 
-let decoded: Promise<ModelScanMask> | undefined
-const loadMask = () =>
-  (decoded ??= fetch(maskUrl)
-    .then((response) => response.blob())
-    .then((blob) => createImageBitmap(blob))
-    .then((bitmap) => {
-      const canvas = document.createElement("canvas")
-      canvas.width = bitmap.width
-      canvas.height = bitmap.height
-      const context = canvas.getContext("2d", { willReadFrequently: true })
-      if (!context) throw new Error("No 2D canvas to read the mask.")
-      context.drawImage(bitmap, 0, 0)
-      const { data } = context.getImageData(0, 0, bitmap.width, bitmap.height)
-      const bytes = new Uint8Array(bitmap.width * bitmap.height)
-      for (let i = 0; i < bytes.length; i += 1) bytes[i] = data[i * 4] ?? 0
-      return { source: "body" as const, width: bitmap.width, height: bitmap.height, data: bytes }
-    }))
-
-function useScanReplay({ slowdown = 15, mask: withMask = true }: { slowdown?: number; mask?: boolean } = {}) {
+function useScanReplay({
+  slowdown = 9,
+  mask: withMask = true,
+  holdAt,
+}: { slowdown?: number; mask?: boolean; holdAt?: ModelScanStage } = {}) {
   const [state, dispatch] = useReducer(
     (current: typeof idleScan, event: ScanEvent | "reset" | "start") =>
       event === "reset" ? idleScan : event === "start" ? { ...idleScan, started: true } : reduceScan(current, event),
     idleScan,
   )
+  // Spec: an engine's events each reach the page in a task of their own, so every stage renders. After a long task
+  // (CI's software renderer compiling the model's shaders), overdue timers fire back to back and React would batch
+  // them into one render that skips a stage.
+  const emit = (event: ScanEvent) => flushSync(() => dispatch(event))
   const [loaded, setLoaded] = useState<ScanRecording>()
-  const [mask, setMask] = useState<ModelScanMask>()
+  const [held, setHeld] = useState(false)
   const run = useRef<AbortController>(undefined)
   useEffect(() => () => run.current?.abort(), [])
   const start = () => {
     run.current?.abort()
+    setHeld(false)
     dispatch("start")
     const controller = new AbortController()
     run.current = controller
-    if (withMask) loadMask().then(setMask, () => undefined)
     loadRecording()
       .then((next) => {
         if (controller.signal.aborted) return
         setLoaded(next)
-        return replayScan(next, dispatch, { glb: (file) => glbs[file] ?? file, slowdown, signal: controller.signal })
+        return replayScan(next, emit, {
+          glb: (file) => glbs[file] ?? file,
+          slowdown,
+          signal: controller.signal,
+          holdAt,
+        }).then(() => setHeld(holdAt !== undefined))
       })
       .catch((error: unknown) => {
         if (!(error instanceof DOMException && error.name === "AbortError")) throw error
@@ -71,15 +66,15 @@ function useScanReplay({ slowdown = 15, mask: withMask = true }: { slowdown?: nu
   }
   const cancel = () => {
     run.current?.abort()
+    setHeld(false)
     dispatch("reset")
   }
   const place = useMemo(() => (loaded ? onBodyPhoto(loaded) : undefined), [loaded])
   const props = toModelScanProps(state)
   const points = useMemo(() => place?.(state.landmarks) ?? [], [place, state.landmarks])
   const running = props.stage === "detecting" || props.stage === "building" || props.stage === "refining"
-  const body = state.landmarks.some((group) => group.source === "body")
-  const masks = useMemo(() => (withMask && body && mask ? [mask] : undefined), [withMask, body, mask])
-  return { props: { ...props, points, masks }, state, start, cancel, running }
+  const masks = withMask ? state.masks : undefined
+  return { props: { ...props, points, masks }, state, start, cancel, running, held }
 }
 
 export { useScanReplay }

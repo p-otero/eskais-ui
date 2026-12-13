@@ -23,9 +23,9 @@ const focusedTask = () =>
   document.activeElement?.closest("[data-item-id]")?.getAttribute("data-item-id")
 
 test("the table's task buttons are one tab stop that j/k move through, and Enter opens the task", async () => {
-  const user = userEvent.setup({ pointerEventsCheck: 0 })
+  const user = userEvent.setup({ delay: null, pointerEventsCheck: 0 })
   const onSelect = vi.fn()
-  renderBoard({ defaultView: "table", onSelectTask: onSelect })
+  renderBoard({ defaultView: "table", onSelectedChange: onSelect })
   const buttons = [...document.querySelectorAll<HTMLElement>("[data-task-select]")]
   expect(buttons.filter((button) => button.tabIndex === 0)).toHaveLength(1)
   buttons.find((button) => button.tabIndex === 0)?.focus()
@@ -42,7 +42,7 @@ test("the table's task buttons are one tab stop that j/k move through, and Enter
 })
 
 test("the backlog's rows move with j/k across its groups", async () => {
-  const user = userEvent.setup({ pointerEventsCheck: 0 })
+  const user = userEvent.setup({ delay: null, pointerEventsCheck: 0 })
   renderBoard({ tasks: generateTasks(40, 30), defaultView: "backlog" })
   const rows = [...document.querySelectorAll<HTMLElement>('[data-slot="list-item-title"]')].flatMap((title) => {
     const button = title.closest("button")
@@ -61,9 +61,9 @@ const columnCards = () =>
     .filter((cards) => cards.length > 0)
 
 test("the board's cards are one tab stop: ←/→ cross columns keeping the row, ↑/↓ and j/k stay in a column", async () => {
-  const user = userEvent.setup({ pointerEventsCheck: 0 })
+  const user = userEvent.setup({ delay: null, pointerEventsCheck: 0 })
   const onSelect = vi.fn()
-  renderBoard({ tasks: generateTasks(40, 7), onSelectTask: onSelect })
+  renderBoard({ tasks: generateTasks(40, 7), onSelectedChange: onSelect })
   const columns = columnCards()
   const cards = columns.flat()
   expect(columns.length).toBeGreaterThan(2)
@@ -94,8 +94,8 @@ const owned = (card: Element | null | undefined) =>
   )
 
 test("only the card holding the stop keeps its own controls in the tab order", async () => {
-  const user = userEvent.setup({ pointerEventsCheck: 0 })
-  renderBoard({ tasks: generateTasks(40, 7), onSelectTask: vi.fn() })
+  const user = userEvent.setup({ delay: null, pointerEventsCheck: 0 })
+  renderBoard({ tasks: generateTasks(40, 7), onSelectedChange: vi.fn() })
   const articles = [...document.querySelectorAll('[data-slot="task-card"]')]
   const withControls = articles.filter((article) => owned(article).length > 0)
   expect(withControls.length).toBeGreaterThan(1)

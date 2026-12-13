@@ -163,7 +163,7 @@ const durationInput = definePrimitive({
         }
         return set(value, "setValue", call)
       },
-      // Workaround: UI SDK's bridge (0.1.0-beta.12) reads text for a numeric `setValue` as its leading number, so "1:30"
+      // Workaround: UI SDK's bridge (0.1.0-beta.25) reads text for a numeric `setValue` as its leading number, so "1:30"
       // would arrive as 1.
       /** Takes a time as a person types it, like `1:02:30`. */
       setText(text: unknown, event?: Event) {
@@ -205,16 +205,20 @@ const durationInput = definePrimitive({
         input: (event, { api, el }) => {
           if (isElementOf(el, "HTMLInputElement")) api.type(el.value, event)
         },
-        focusout: (_event, { api }) => api.settle(),
+        focusout: (_event, { api }) => {
+          api.settle()
+        },
         keydown: (event, { api }) => {
-          const keyboard = event as KeyboardEvent
+          const keyboard = event
           if (keyboard.key === "Enter" && !keyboard.isComposing) api.settle()
         },
       },
       bind: (el, part) => {
         if (!isElementOf(el, "HTMLInputElement")) return undefined
         const input = el
-        const validate = () => input.setCustomValidity(part.api.message())
+        const validate = () => {
+          input.setCustomValidity(part.api.message())
+        }
         const onReset = (event: Event) => {
           if (event.target === input.form) part.api.reset()
         }

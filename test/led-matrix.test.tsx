@@ -75,7 +75,7 @@ test("held messages take turns, and the text screen readers find follows the sig
 })
 
 test("the pause toggle stops the sign, and live polite reads each message", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onPausedChange = vi.fn()
   render(<LedMatrix label="Pharmacy" live="polite" defaultMessages={["Open"]} onPausedChange={onPausedChange} />)
   expect(sign().getAttribute("aria-live")).toBe("polite")
@@ -101,7 +101,9 @@ test("it has no axe violations", async () => {
 
 test("an agent finds the sign, sets its messages, pauses and resumes it", async () => {
   render(<LedMatrix label="Pharmacy" defaultMessages={["Open"]} />)
-  const entries = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const entries = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   expect(entries.find((entry) => entry.label === "Pharmacy")?.actions).toEqual(
     expect.arrayContaining(["setMessages", "pause", "resume"]),

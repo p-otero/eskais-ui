@@ -107,7 +107,7 @@ test("chips without onSelect are plain list items with the full label in title",
 })
 
 test("with onSelect, each chip is a button reachable and pressed by keyboard", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSelect = vi.fn()
   render(<DependencyChips aria-label="Blocked by" items={blockers} onSelect={onSelect} />)
   const buttons = screen.getAllByRole("button")
@@ -169,7 +169,9 @@ test("an agent can find every chip and press one", async () => {
   render(<DependencyChips aria-label="Blocked by" items={blockers} onSelect={onSelect} />)
   await settle()
 
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }

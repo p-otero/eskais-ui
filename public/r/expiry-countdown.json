@@ -4,7 +4,7 @@
   "title": "Expiry Countdown",
   "description": "ExpiryCountdown and useExpiry: the time left until a code or request expires in a role=\"timer\", shown each second and announced politely once a minute and at 30, 20 and 10 seconds, with one timeout per second while the page is visible and none while it's hidden; useExpiry runs a callback once when the time passes.",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12"
+    "@ui-sdk/core@0.1.0-beta.25"
   ],
   "registryDependencies": [
     "@eskais/utils",

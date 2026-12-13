@@ -70,9 +70,9 @@ type ImageScanProps = Omit<PartProps<"div">, "children"> & {
   /** The id of the step running now; the steps before it show as done. */
   step?: string
   regions?: readonly ImageScanRegion[]
-  selectedRegion?: string | null
-  defaultSelectedRegion?: string | null
-  onSelectedRegionChange?: (region: string | null, details: ImageScanChangeDetails) => void
+  selected?: string | null
+  defaultSelected?: string | null
+  onSelectedChange?: (region: string | null, details: ImageScanChangeDetails) => void
   /** Without it, no Cancel while scanning. */
   onCancel?: (details: ImageScanEventDetails) => void
   /** Without it, no Retry after an error. */
@@ -149,9 +149,9 @@ function ImageScan({
   steps,
   step,
   regions = noRegions,
-  selectedRegion,
-  defaultSelectedRegion,
-  onSelectedRegionChange,
+  selected,
+  defaultSelected,
+  onSelectedChange,
   onCancel,
   onRetry,
   onScan,
@@ -177,12 +177,24 @@ function ImageScan({
     status,
     progress,
     regions: items,
-    selectedRegion,
-    defaultSelectedRegion,
-    onSelectedRegionChange,
-    onCancel: onCancel && ((_value, details) => onCancel(details)),
-    onRetry: onRetry && ((_value, details) => onRetry(details)),
-    onScan: onScan && ((_value, details) => onScan(details)),
+    selected,
+    defaultSelected,
+    onSelectedChange,
+    onCancel:
+      onCancel &&
+      ((_value, details) => {
+        onCancel(details)
+      }),
+    onRetry:
+      onRetry &&
+      ((_value, details) => {
+        onRetry(details)
+      }),
+    onScan:
+      onScan &&
+      ((_value, details) => {
+        onScan(details)
+      }),
     ratio: width && height ? width / height : undefined,
     aspectRatio,
     fit,
@@ -270,7 +282,7 @@ function ImageScan({
               tone={region.tone}
               className={cn(
                 regionColor,
-                "flex min-w-0 cursor-pointer items-center gap-inline rounded-full border px-inset-chip py-inset-chip text-caption transition-colors duration-micro hover:bg-accent hover:text-accent-foreground data-highlighted:bg-accent data-highlighted:text-accent-foreground data-selected:border-(--region-color) data-selected:font-medium",
+                "flex min-w-0 cursor-pointer items-center gap-inline rounded-full border px-inset-chip py-inset-chip text-caption transition-colors duration-micro hover:item-highlight data-highlighted:item-highlight data-selected:border-(--region-color) data-selected:font-medium",
               )}
             >
               <span className="size-2 shrink-0 rounded-full bg-(--region-color)" />

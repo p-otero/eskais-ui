@@ -21,7 +21,14 @@
       "@/lib/*": ["./registry/lib/*"],
       "@/components/ui/*": ["./registry/ui/*"],
       "@/components/ui": ["./registry/ui"],
-      "@/components/*": ["./registry/blocks/*"]
+      "@/components/*": ["./registry/blocks/*"],
+      "@eskais/app-sdk": ["./packages/app-sdk/src/index.ts"],
+      "@eskais/app-sdk/react": ["./packages/app-sdk/src/react/index.ts"],
+      "@eskais/app-sdk/next": ["./packages/app-sdk/src/next/index.ts"],
+      "@eskais/app-sdk/next/server": ["./packages/app-sdk/src/next/server/index.ts"],
+      "@eskais/app-sdk/openapi": ["./packages/app-sdk/src/openapi/index.ts"],
+      "@eskais/app-sdk/testing": ["./packages/app-sdk/src/testing/index.ts"],
+      "@eskais/app-sdk/locales/*": ["./packages/app-sdk/locales/*"]
     }
   },
   "include": [
@@ -33,8 +40,10 @@
     "apps/site/src",
     "apps/site/vite.config.ts",
     "apps/site/build",
+    "apps/next-example/src",
+    "apps/next-example/next.config.ts",
     "vitest.config.ts",
     "tooling"
   ],
-  "exclude": ["test/fixtures/register-error"]
+  "exclude": ["test/fixtures/register-error", "packages/app-sdk/test/fixtures/register-operations", "packages/*/dist"]
 }

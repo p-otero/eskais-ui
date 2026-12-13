@@ -56,7 +56,7 @@ function leafText(leaf: FilterLeaf, options: SpringFilterOptions): string {
       return `${field} ${leaf.op === "in" ? "in" : "not in"} ${list}`
     }
     default:
-      return `${field} ${comparison[leaf.op]} ${literal(leaf.value as FilterScalar, leaf, options)}`
+      return `${field} ${comparison[leaf.op]} ${literal(leaf.value, leaf, options)}`
   }
 }
 

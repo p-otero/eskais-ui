@@ -19,7 +19,7 @@ function readPanels(key: string | undefined): StoredPanels {
   try {
     const raw = localStorage.getItem(key)
     const parsed: unknown = raw ? JSON.parse(raw) : null
-    return parsed && typeof parsed === "object" ? (parsed as StoredPanels) : {}
+    return parsed && typeof parsed === "object" ? parsed : {}
   } catch {
     return {}
   }
@@ -42,20 +42,35 @@ function openSizes(controller: ResizableController, layout: number[], panels: Re
   return sizes
 }
 
-/** Whether `ref`'s element is at most `width` px wide; false until it has been measured. */
+/** Whether `ref`'s element is at most `width` px wide; undefined until it has been measured. */
 function useContainerNarrow(ref: RefObject<HTMLElement | null>, width: number) {
-  const [narrow, setNarrow] = useState(false)
+  const [narrow, setNarrow] = useState<boolean>()
   useLayoutEffect(() => {
     const element = ref.current
     if (!element) return
-    const measure = () => setNarrow(element.getBoundingClientRect().width <= width)
+    const measure = () => {
+      setNarrow(element.getBoundingClientRect().width <= width)
+    }
     measure()
     if (typeof ResizeObserver === "undefined") return
     const observer = new ResizeObserver(measure)
     observer.observe(element)
-    return () => observer.disconnect()
+    return () => {
+      observer.disconnect()
+    }
   }, [ref, width])
   return narrow
+}
+
+/** Calls `onChange` with whether a panel shows, once the layout is measured and then on every change. */
+function useVisibleReport(shown: boolean, measured: boolean, onChange: ((visible: boolean) => void) | undefined) {
+  const report = useEffectEvent((visible: boolean) => onChange?.(visible))
+  const last = useRef<boolean | undefined>(undefined)
+  useEffect(() => {
+    if (!measured || last.current === shown) return
+    last.current = shown
+    report(shown)
+  }, [shown, measured])
 }
 
 /** A value the parent may control: `value` wins when set, and `onChange` hears every change. */
@@ -101,7 +116,9 @@ function usePanel({ narrow, open, setOpen, controller, panelId }: PanelOptions) 
       if (restore !== open) setOpen(restore)
     }
   })
-  useEffect(() => onLayout(narrow), [narrow])
+  useEffect(() => {
+    onLayout(narrow)
+  }, [narrow])
 
   useEffect(() => {
     if (narrow) return
@@ -170,7 +187,9 @@ function eachFrame(step: () => boolean) {
     frame = requestAnimationFrame(run)
   }
   frame = requestAnimationFrame(run)
-  return () => cancelAnimationFrame(frame)
+  return () => {
+    cancelAnimationFrame(frame)
+  }
 }
 
 function revealHeading(container: HTMLElement | null, heading: DocumentHeading | number) {
@@ -232,6 +251,7 @@ function useModeScroll({ mode, headings, editorRef, documentRef }: ModeScrollOpt
 }
 
 export {
+  useVisibleReport,
   focusWhenReady,
   openSizes,
   readPanels,

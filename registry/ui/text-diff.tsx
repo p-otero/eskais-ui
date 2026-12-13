@@ -41,7 +41,7 @@ function TextDiff({
   className,
   ...props
 }: TextDiffProps) {
-  const { diff, pending } = useTextDiff(oldText, newText, {
+  const { diff, isPending } = useTextDiff(oldText, newText, {
     algorithm,
     context,
     ignoreWhitespace,
@@ -73,7 +73,7 @@ function TextDiff({
       {...props}
       files={files}
       labels={labels}
-      aria-busy={pending || undefined}
+      aria-busy={isPending || undefined}
       className={cn("aria-busy:opacity-80", className)}
     />
   )

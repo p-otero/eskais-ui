@@ -54,7 +54,7 @@ function Filters({ onReset }: { onReset?: () => void }) {
         setMine(false)
         onReset?.()
       }}
-      resetLabel="Clear all"
+      labels={{ reset: "Clear all" }}
     >
       <FilterBarSearch label="Search deployments" value={query} onValueChange={setQuery} />
       <FilterBarSeparator />
@@ -66,7 +66,7 @@ function Filters({ onReset }: { onReset?: () => void }) {
 }
 
 test("a filter bar is one toolbar tab stop, and its reset shows only while filtered", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onReset = vi.fn()
   const { container } = render(<Filters onReset={onReset} />)
   await settle()
@@ -90,7 +90,9 @@ test("a filter bar is one toolbar tab stop, and its reset shows only while filte
 test("an agent searches and resets the filters", async () => {
   render(<Filters />)
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }
@@ -107,7 +109,7 @@ test("an agent searches and resets the filters", async () => {
 })
 
 test("a page header shows an eyebrow above the title and a tabs slot under the title row", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(
     <Tabs defaultValue="overview">
       <PageHeader
@@ -165,6 +167,7 @@ test("a labelled filter keeps its control height in a column and the bar aligns 
   const search = container.querySelector("search")
   expect(search?.className).toContain("min-h-field-control")
   expect(search?.className).toContain("sm:flex-1")
+  expect(search?.hasAttribute("aria-label")).toBe(false)
   expect(screen.getByRole("searchbox", { name: "Search repositories" })).toBeTruthy()
   expect(await axeViolations(container)).toEqual([])
 })

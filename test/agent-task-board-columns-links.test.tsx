@@ -8,6 +8,7 @@ import { AgentTaskBoard, agentTaskBoardLabelsEs } from "@/components/ui/agent-ta
 
 import { axeViolations } from "./axe"
 import { GENERATED_AT, sampleTasks } from "./fixtures/agent-tasks"
+import { hoverPastDelay } from "./hover-tooltip"
 
 const agent = createAgent()
 const tick = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
@@ -55,7 +56,7 @@ test("columns carry their tone by default; columnTones overrides it and the card
 })
 
 test("the collapse toggle ends the column header, names its column and shows a tooltip; an agent collapses by name", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onColumnsChange = vi.fn()
   render(<AgentTaskBoard {...snapshotBoard} labels={agentTaskBoardLabelsEs} onColumnsChange={onColumnsChange} />)
   await tick()
@@ -67,8 +68,8 @@ test("the collapse toggle ends the column header, names its column and shows a t
   const icon = () => toggle.querySelector('[data-slot="board-column-collapse-icon"]')?.getAttribute("data-icon")
   expect(icon()).toBe("circle-minus")
 
-  await user.hover(toggle)
-  expect((await screen.findByRole("tooltip")).textContent).toBe("Contraer columna")
+  await hoverPastDelay(user, toggle)
+  expect(screen.getByRole("tooltip").textContent).toBe("Contraer columna")
 
   const result = await act(() => agent.act({ steps: [{ ref: "Contraer Hechas", action: "press" }] }))
   expect(result.ok, result.error?.message).toBe(true)
@@ -78,9 +79,9 @@ test("the collapse toggle ends the column header, names its column and shows a t
 })
 
 test("a thread opens from an 'Open thread' button that keeps its id in a tooltip, never as its text", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onOpenThread = vi.fn()
-  render(<AgentTaskBoard {...snapshotBoard} defaultSelectedTaskId="T-014" onOpenThread={onOpenThread} />)
+  render(<AgentTaskBoard {...snapshotBoard} defaultSelected="T-014" onOpenThread={onOpenThread} />)
   await tick()
   const dialog = screen.getByRole("dialog", { name: "T-014 Index the docs for search" })
   const button = within(dialog).getByRole("button", { name: "Open thread th-2" })
@@ -92,11 +93,9 @@ test("a thread opens from an 'Open thread' button that keeps its id in a tooltip
 })
 
 test("links list in the detail with their state, the card gets a pull request link, and renderLink replaces them", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onOpenLink = vi.fn()
-  const { unmount } = render(
-    <AgentTaskBoard {...snapshotBoard} defaultSelectedTaskId="T-014" onOpenLink={onOpenLink} />,
-  )
+  const { unmount } = render(<AgentTaskBoard {...snapshotBoard} defaultSelected="T-014" onOpenLink={onOpenLink} />)
   await tick()
   const dialog = screen.getByRole("dialog", { name: "T-014 Index the docs for search" })
   const links = within(dialog).getByRole("list", { name: "Links of T-014" })
@@ -128,7 +127,7 @@ test("links list in the detail with their state, the card gets a pull request li
   render(
     <AgentTaskBoard
       {...snapshotBoard}
-      defaultSelectedTaskId="T-014"
+      defaultSelected="T-014"
       renderLink={(link: TaskLink) => <span data-testid="custom-link">{link.label}</span>}
       renderAttachments={(task) => <p>Files of {task.id}</p>}
       renderLocation={(task) => <p>Checkout of {task.id}</p>}
@@ -176,8 +175,8 @@ test("an agent opens a task's link by label or href; the action refuses unknown 
 })
 
 test("the detail dialog is xl and splits into a main and a side column; acceptance evidence is a disclosure", async () => {
-  const user = userEvent.setup()
-  render(<AgentTaskBoard {...snapshotBoard} defaultSelectedTaskId="T-014" />)
+  const user = userEvent.setup({ delay: null })
+  render(<AgentTaskBoard {...snapshotBoard} defaultSelected="T-014" />)
   await tick()
   const dialog = screen.getByRole("dialog", { name: "T-014 Index the docs for search" })
   expect(dialog.getAttribute("data-size")).toBe("xl")
@@ -197,7 +196,7 @@ test("the detail dialog is xl and splits into a main and a side column; acceptan
 })
 
 test("the drawer keeps one column", async () => {
-  render(<AgentTaskBoard {...snapshotBoard} defaultSelectedTaskId="T-014" detailPresentation="drawer" />)
+  render(<AgentTaskBoard {...snapshotBoard} defaultSelected="T-014" detailPresentation="drawer" />)
   await tick()
   const content = document.querySelector('[data-slot="task-detail-content"]')
   expect(content?.getAttribute("data-layout")).toBe("stack")

@@ -45,7 +45,7 @@ type MasterDetailView = {
 }
 
 type MasterDetailState = {
-  selectedId: string | null
+  selected: string | null
   /** Opens an item's detail, as a press on its row does. */
   open: (id: string) => void
   close: () => void
@@ -99,7 +99,9 @@ function MasterDetailListPane({
       <ScrollArea className="flex min-h-0 flex-1 flex-col">
         <ScrollAreaViewport
           className="h-auto min-h-0 flex-1 p-inline"
-          onFocus={(event) => onFocusRow(event.target)}
+          onFocus={(event) => {
+            onFocusRow(event.target)
+          }}
           render={(part) => <div {...part} data-slot="master-detail-list-body" />}
         >
           {children}

@@ -4,14 +4,15 @@
   "title": "Neon Sign",
   "description": "A neon tube sign on a brick or dark wall, for a status read at a glance: on air, open, recording. Each letter is a tube of tinted glass that strikes with a flicker when the sign turns on, then glows steady, casting its colour on the wall, with a rare buzz on one letter; reduced motion fades it on and never buzzes. A status named by its label, with turnOn and turnOff for agents. Tilt Neon from npm (OFL-1.1).",
   "dependencies": [
-    "@ui-sdk/core@0.1.0-beta.12",
-    "@ui-sdk/react@0.1.0-beta.12",
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
     "@fontsource-variable/tilt-neon@5.3.0"
   ],
   "registryDependencies": [
     "@eskais/utils",
     "@eskais/theme",
-    "@eskais/action-refusal"
+    "@eskais/action-refusal",
+    "@eskais/use-media-query"
   ],
   "files": [
     {
@@ -26,7 +27,7 @@
     },
     {
       "path": "registry/ui/use-neon-buzz.ts",
-      "content": "import { useEffect, type RefObject } from \"react\"\n\nconst quietestMs = 3500\nconst loudestMs = 9000\n\nconst prefersReducedMotion = () =>\n  typeof matchMedia === \"function\" && matchMedia(\"(prefers-reduced-motion: reduce)\").matches\n\n/**\n * Now and then dims one lit letter for a few frames, as a tired transformer does: a timer picks the letter and CSS\n * plays the flicker, so nothing runs between buzzes, off screen, in a hidden tab or under reduced motion.\n */\nfunction useNeonBuzz(sign: RefObject<HTMLElement | null>, active: boolean) {\n  useEffect(() => {\n    const root = sign.current\n    if (!root || !active || prefersReducedMotion()) return\n    let timer: ReturnType<typeof setTimeout> | undefined\n    let onScreen = true\n    const letters = () => root.querySelectorAll<HTMLElement>('[data-letter=\"lit\"]')\n\n    const buzz = () => {\n      const lit = [...letters()].filter((letter) => letter.textContent?.trim())\n      const letter = lit[Math.floor(Math.random() * lit.length)]\n      if (letter) {\n        letter.dataset.buzz = \"\"\n        letter.addEventListener(\"animationend\", () => delete letter.dataset.buzz, { once: true })\n      }\n      schedule()\n    }\n    const schedule = () => {\n      clearTimeout(timer)\n      if (!onScreen || document.visibilityState === \"hidden\") return\n      timer = setTimeout(buzz, quietestMs + Math.random() * (loudestMs - quietestMs))\n    }\n\n    const visibility =\n      typeof IntersectionObserver === \"function\"\n        ? new IntersectionObserver(([entry]) => {\n            onScreen = entry?.isIntersecting ?? true\n            schedule()\n          })\n        : undefined\n    visibility?.observe(root)\n    // oxlint-disable-next-line p-otero/prefer-sync-external-store -- the listener reschedules a timer; no value is copied into state\n    document.addEventListener(\"visibilitychange\", schedule)\n    schedule()\n    return () => {\n      clearTimeout(timer)\n      visibility?.disconnect()\n      document.removeEventListener(\"visibilitychange\", schedule)\n    }\n  }, [sign, active])\n}\n\nexport { useNeonBuzz }\n",
+      "content": "import { useEffect, type RefObject } from \"react\"\n\nimport { prefersReducedMotion } from \"@/components/ui/use-media-query\"\n\nconst quietestMs = 3500\nconst loudestMs = 9000\n\n/**\n * Now and then dims one lit letter for a few frames, as a tired transformer does: a timer picks the letter and CSS\n * plays the flicker, so nothing runs between buzzes, off screen, in a hidden tab or under reduced motion.\n */\nfunction useNeonBuzz(sign: RefObject<HTMLElement | null>, active: boolean) {\n  useEffect(() => {\n    const root = sign.current\n    if (!root || !active || prefersReducedMotion()) return\n    let timer: ReturnType<typeof setTimeout> | undefined\n    let onScreen = true\n    const letters = () => root.querySelectorAll<HTMLElement>('[data-letter=\"lit\"]')\n\n    const buzz = () => {\n      const lit = [...letters()].filter((letter) => letter.textContent.trim())\n      const letter = lit[Math.floor(Math.random() * lit.length)]\n      if (letter) {\n        letter.dataset.buzz = \"\"\n        letter.addEventListener(\"animationend\", () => delete letter.dataset.buzz, { once: true })\n      }\n      schedule()\n    }\n    const schedule = () => {\n      clearTimeout(timer)\n      if (!onScreen || document.visibilityState === \"hidden\") return\n      timer = setTimeout(buzz, quietestMs + Math.random() * (loudestMs - quietestMs))\n    }\n\n    const visibility =\n      typeof IntersectionObserver === \"function\"\n        ? new IntersectionObserver(([entry]) => {\n            onScreen = entry?.isIntersecting ?? true\n            schedule()\n          })\n        : undefined\n    visibility?.observe(root)\n    // oxlint-disable-next-line p-otero/prefer-sync-external-store -- the listener reschedules a timer; no value is copied into state\n    document.addEventListener(\"visibilitychange\", schedule)\n    schedule()\n    return () => {\n      clearTimeout(timer)\n      visibility?.disconnect()\n      document.removeEventListener(\"visibilitychange\", schedule)\n    }\n  }, [sign, active])\n}\n\nexport { useNeonBuzz }\n",
       "type": "registry:ui"
     }
   ],

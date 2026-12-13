@@ -4,6 +4,8 @@ import type { AppearanceState, Density, Radius } from "@/components/ui/appearanc
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@/components/ui/segmented-control"
 
+import { SideScroll } from "./side-scroll"
+
 const densityOptions: { value: Density; label: string }[] = [
   { value: "default", label: "Default" },
   { value: "compact", label: "Compact" },
@@ -17,7 +19,14 @@ const radiusOptions: { value: Exclude<Radius, "default">; label: string }[] = [
   { value: "full", label: "Full" },
 ]
 
-function ShapeControls({ appearance }: { appearance: Pick<AppearanceState, "density" | "radius"> }) {
+function ShapeControls({
+  appearance,
+  onRadiusPick,
+}: {
+  appearance: Pick<AppearanceState, "density" | "radius">
+  /** Runs on every press of a radius, the checked one too, which changes nothing but still counts as a choice. */
+  onRadiusPick?: (radius: Radius) => void
+}) {
   const density = usePreference(appearance.density).value
   const radius = usePreference(appearance.radius).value
   return (
@@ -36,19 +45,23 @@ function ShapeControls({ appearance }: { appearance: Pick<AppearanceState, "dens
       </Field>
       <Field>
         <FieldLabel>Corner radius</FieldLabel>
-        <div className="-m-1 overflow-x-auto p-1">
+        <SideScroll>
           <SegmentedControl<Radius>
             value={radius === "default" ? "lg" : radius}
             onValueChange={(next) => next && appearance.radius.set(next)}
           >
             <SegmentedControlIndicator />
             {radiusOptions.map((option) => (
-              <SegmentedControlItem key={option.value} value={option.value}>
+              <SegmentedControlItem
+                key={option.value}
+                value={option.value}
+                onClick={() => onRadiusPick?.(option.value)}
+              >
                 {option.label}
               </SegmentedControlItem>
             ))}
           </SegmentedControl>
-        </div>
+        </SideScroll>
       </Field>
     </>
   )

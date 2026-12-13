@@ -51,7 +51,7 @@ export default function ServerDataDemo() {
         status={page.status}
         data={page.result?.items}
         error={page.error}
-        fetching={page.fetching}
+        fetching={page.isFetching}
         onRetry={page.retry}
         labels={{ errorTitle: "Couldn't load cities", retry: "Try again", emptyTitle: "No cities" }}
         size="inline"

@@ -86,7 +86,7 @@ const navigationMenuLinkVariants = cva("outline-none [&_svg]:pointer-events-none
   variants: {
     variant: {
       panel:
-        "flex flex-col gap-inline rounded-control px-inset-item py-inset-item text-sm transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring data-has-icon:flex-row data-has-icon:items-center data-current:font-semibold",
+        "flex flex-col gap-inline rounded-control px-inset-item py-inset-item text-sm transition-colors hover:item-highlight focus-visible:item-highlight data-has-icon:flex-row data-has-icon:items-center data-current:font-semibold",
       top: `${navigationMenuItemClassName} data-current:nav-current`,
     },
   },
@@ -113,7 +113,11 @@ function NavigationMenuLink({
 }: NavigationMenuLinkProps) {
   const ref = useFastLink<HTMLAnchorElement>({
     enabled: fast && !props.render && (onNavigate !== undefined || !props.onClick),
-    onFollow: onNavigate ? (href, { event }) => onNavigate(href, event) : undefined,
+    onFollow: onNavigate
+      ? (href, { event }) => {
+          onNavigate(href, event)
+        }
+      : undefined,
   })
   const intent = useLinkIntent(props.href, onIntent)
   const route = onNavigate && {
@@ -145,8 +149,8 @@ function NavigationMenuIndicator({ className, ...props }: ComponentProps<typeof 
   return (
     <NavigationMenuIndicatorPrimitive
       className={cnState(
-        // oxlint-disable-next-line shadcn/no-arbitrary-values -- transitions only the properties that move; transition-all also eased every colour and shadow change
-        "pointer-events-none absolute bottom-(--active-item-bottom) left-(--active-item-left) h-0.5 w-(--active-item-width) rounded-full bg-primary opacity-0 transition-[left,bottom,width,opacity] duration-panel ease-standard data-visible:opacity-100 motion-reduce:transition-none",
+        // oxlint-disable-next-line shadcn/no-arbitrary-values, eskais/no-layout-transition -- moves by translate; the width follows the item, one absolute line with no children to lay out
+        "pointer-events-none absolute bottom-0 left-0 h-0.5 w-(--active-item-width) translate-x-(--active-item-left) -translate-y-(--active-item-bottom) rounded-full bg-primary opacity-0 transition-[translate,width,opacity] duration-panel ease-standard data-visible:opacity-100 motion-reduce:transition-none",
         className,
       )}
       {...props}

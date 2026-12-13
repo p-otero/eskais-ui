@@ -1,5 +1,5 @@
 /* oxlint-disable no-await-in-loop -- each pointer move waits for the frame the one before painted */
-import { withShowcase } from "./showcase-browser.mjs"
+import { withShowcaseDemo } from "./showcase-browser.mjs"
 
 const moveToFrameP95Ms = 16
 const software = process.argv.includes("--software")
@@ -72,9 +72,9 @@ const paintsAfter = async (page, action) => {
   return page.evaluate(() => window.prismProbe.paints.length)
 }
 
-await withShowcase(
+await withShowcaseDemo(
   async (page) => {
-    await page.goto(page.url().replace(/\/$/, "/?demo=prism-picker"))
+    await page.goto(new URL("/?demo=prism-picker", page.url()).href)
     await page.waitForSelector('[data-slot="slider-thumb"]')
     await page.waitForTimeout(300)
     const client = await page.context().newCDPSession(page)

@@ -1,7 +1,7 @@
 "use client"
 
 import type { CommandData, CommandDataItem, CommandValueChangeReason } from "@ui-sdk/react/command"
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useCallback, useLayoutEffect, useMemo, useRef, type ReactNode } from "react"
 
 import { useVirtualRows, type Virtualize } from "@/components/ui/virtual-rows"
 import { assumeType } from "@/lib/narrow"
@@ -54,7 +54,7 @@ function rowsOf<Item extends CommandDataItem>(items: CommandData) {
   for (const [position, entry] of items.entries()) {
     if (typeof entry === "object" && "type" in entry && entry.type === "separator") {
       rows.push({ type: "separator", key: `separator:${String(position)}` })
-    } else if (typeof entry === "object" && "type" in entry && entry.type === "group") {
+    } else if (typeof entry === "object" && "type" in entry) {
       const key = `group:${String(position)}`
       rows.push({ type: "group", key, label: entry.label, first: rows.length === 0 })
       for (const item of entry.items) add(item, key)
@@ -114,14 +114,7 @@ function useCommandRows<Item extends CommandDataItem>(
   }, [rowOf, pin, scrollToIndex, highlight, follow])
   useLayoutEffect(() => highlight?.subscribe(follow), [highlight, follow])
 
-  // Workaround: UI SDK 0.1.0-beta.5 reads `items` in an effect of `Command`, after the effects of the commands inside it: a data
-  // command that mounts in the same commit registers as a composed one, and the arrow keys never highlight it. The
-  // rows mount in the next commit instead, still before paint.
-  const [ready, setReady] = useState(false)
-  // oxlint-disable-next-line react/set-state-in-effect -- one render after mount, the workaround above for UI SDK 0.1.0-beta.5
-  useLayoutEffect(() => setReady(true), [])
-
-  return { rows, anchor, virtual, ready }
+  return { rows, anchor, virtual }
 }
 
 export { COMMAND_VIRTUALIZE_THRESHOLD, createCommandHighlight, useCommandRows }

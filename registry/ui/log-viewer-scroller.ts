@@ -62,11 +62,19 @@ function createLogScroller(options: LogScrollerOptions) {
     rowHeight: () => rowHeight,
     connected: () => scroller !== undefined,
     refresh(removedAbove = 0, averageRow = rowHeight) {
+      if (scroller && options.following()) {
+        // Perf: one pass over the rows: the box takes its new height and the end is scrolled to before the
+        // virtualizer reads the lines again.
+        writeSize()
+        const end = scroller.scrollHeight - scroller.clientHeight
+        if (Math.abs(scroller.scrollTop - end) >= 1) setTop(end)
+        virtual.refresh()
+        return
+      }
       virtual.refresh()
       writeSize()
       if (!scroller) return
-      if (options.following()) toEnd()
-      else if (removedAbove > 0) {
+      if (removedAbove > 0) {
         const keepTextUnderReader = scroller.scrollTop - removedAbove * averageRow
         setTop(Math.max(0, keepTextUnderReader))
         virtual.refresh()
@@ -151,15 +159,17 @@ function createLogScroller(options: LogScrollerOptions) {
         if (scroller === el) scroller = undefined
       }
     },
-    bindRows(el: HTMLElement | null) {
+    bindRows: (el: HTMLElement | null) => {
       rows = el ?? undefined
       written = -1
       writeSize()
     },
-    measureRow(el: HTMLElement | null) {
+    measureRow: (el: HTMLElement | null) => {
       if (!el || typeof ResizeObserver !== "function") return undefined
       const observer = new ResizeObserver(([entry]) => {
-        const height = entry?.borderBoxSize?.[0]?.blockSize ?? el.getBoundingClientRect().height
+        // Workaround: Safari before 15.4 has no `borderBoxSize`, which the DOM types always give.
+        const sizes = entry?.borderBoxSize
+        const height = sizes?.[0]?.blockSize ?? el.getBoundingClientRect().height
         if (!height || Math.abs(height - rowHeight) < 0.01) return
         rowHeight = height
         virtual.reset()
@@ -168,7 +178,9 @@ function createLogScroller(options: LogScrollerOptions) {
         if (options.following()) toEnd()
       })
       observer.observe(el)
-      return () => observer.disconnect()
+      return () => {
+        observer.disconnect()
+      }
     },
   }
 }

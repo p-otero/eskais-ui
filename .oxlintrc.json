@@ -27,7 +27,15 @@
       "note": "Use the semantic tokens in registry/styles/theme.css; see AGENTS.md."
     }
   },
-  "ignorePatterns": ["public/r/**", "node_modules/**", "dist/**", ".agents/**"],
+  "ignorePatterns": [
+    "public/r/**",
+    "node_modules/**",
+    "dist/**",
+    ".agents/**",
+    "**/.next/**",
+    "**/next-env.d.ts",
+    "registry/rules/eskais-theme-utilities.js"
+  ],
   "rules": {
     "react/rules-of-hooks": "error",
     "react/exhaustive-deps": "error",
@@ -104,9 +112,19 @@
       }
     ],
     "eskais/icon-button-needs-label": "error",
-    "eskais/comment-tags": "error"
+    "eskais/no-ignored-props": "error",
+    "eskais/comment-tags": "error",
+    "eskais/theme-utilities": "error",
+    "eskais/action-label": "error",
+    "eskais/action-order": "error",
+    "eskais/no-bare-interactive": "error",
+    "eskais/destructive-needs-confirm": "error"
   },
   "overrides": [
+    {
+      "files": ["apps/**", "registry/**"],
+      "rules": { "eskais/data-through-resource": "error" }
+    },
     {
       "files": ["registry/**"],
       "rules": {
@@ -148,7 +166,14 @@
           }
         ],
         "eskais/no-inline-icons": "error",
-        "eskais/scroll-area": "error"
+        "eskais/scroll-area": "error",
+        "eskais/no-layout-transition": "error",
+        "eskais/viewport-units": "error",
+        "eskais/no-hover-font-weight": "error",
+        "eskais/skeleton-line-height": "error",
+        "eskais/image-size": "error",
+        "eskais/no-mount-gate": "error",
+        "eskais/floating-elevation": "error"
       }
     },
     {
@@ -158,15 +183,44 @@
       }
     },
     {
+      "files": ["test/**", "packages/*/test/**"],
+      "rules": {
+        "eskais/action-label": "off",
+        "eskais/no-bare-interactive": "off",
+        "eskais/destructive-needs-confirm": "off"
+      }
+    },
+    {
       "files": ["registry/ui/scroll-area.tsx"],
       "rules": {
         "eskais/scroll-area": "off"
       }
     },
     {
+      "files": ["registry/rules/**"],
+      "rules": {
+        "eskais/no-layout-transition": "off",
+        "eskais/viewport-units": "off"
+      }
+    },
+    {
       "files": ["apps/**"],
       "rules": {
-        "eskais/no-inline-icons": "error"
+        "eskais/no-inline-icons": "error",
+        "eskais/scroll-area": "error",
+        "eskais/no-layout-transition": "error",
+        "eskais/viewport-units": "error",
+        "eskais/no-hover-font-weight": "error",
+        "eskais/skeleton-line-height": "error",
+        "eskais/image-size": "error",
+        "eskais/no-mount-gate": "error",
+        "eskais/floating-elevation": "error"
+      }
+    },
+    {
+      "files": ["apps/showcase/src/checks/**", "apps/showcase/src/perf/**"],
+      "rules": {
+        "eskais/scroll-area": "off"
       }
     },
     {
@@ -187,6 +241,7 @@
         "tooling/contrast-check.mjs",
         "tooling/showcase-browser.mjs",
         "tooling/site-check.mjs",
+        "tooling/site-gallery-check.mjs",
         "tooling/list-bench.mjs",
         "tooling/diff-bench.mjs",
         "tooling/touch-check.mjs",
@@ -196,9 +251,12 @@
         "tooling/markdown-check.mjs",
         "tooling/document-workspace-check.mjs",
         "tooling/server-data-check.mjs",
+        "tooling/app-sdk-check.mjs",
         "tooling/find-check.mjs",
         "tooling/log-bench.mjs",
         "tooling/log-viewer-check.mjs",
+        "tooling/terminal-check.mjs",
+        "tooling/agent-chat-check.mjs",
         "tooling/perf/**"
       ],
       "rules": {
@@ -217,9 +275,71 @@
       }
     },
     {
-      "files": ["test/**", "tooling/**", "apps/site/src/content/**", "registry/**/*-labels.ts", "packages/mockup/**"],
+      "files": [
+        "test/**",
+        "tooling/**",
+        "apps/site/src/content/**",
+        "registry/**/*-labels.ts",
+        "packages/app-sdk/src/**/*-labels.ts",
+        "packages/mockup/**"
+      ],
       "rules": {
         "max-lines": "off"
+      }
+    },
+    {
+      "files": ["packages/app-sdk/**"],
+      "rules": {
+        "p-otero/no-loose-semantic-literals": [
+          "error",
+          {
+            "roots": ["packages/app-sdk"]
+          }
+        ],
+        "typescript/no-explicit-any": "error",
+        "typescript/no-non-null-assertion": "off",
+        "no-console": "error",
+        "eskais/comment-tags": "error"
+      }
+    },
+    {
+      "files": ["packages/app-sdk/**", "registry/**"],
+      "rules": {
+        "p-otero/import-boundaries": [
+          "error",
+          {
+            "workspacePackages": {
+              "@eskais/app-sdk": "packages/app-sdk/src"
+            },
+            "boundaries": [
+              {
+                "id": "app-sdk-core",
+                "from": "^packages/app-sdk/src/(?!react/|next/)",
+                "to": "^(react|react-dom|react/.*|next|next/.*|@tanstack/.*|@ui-sdk/.*|@/.*|@eskais/app-sdk/react|@eskais/app-sdk/next(/.*)?)$|^registry/|^packages/app-sdk/src/(react|next)/",
+                "message": "The App SDK core is framework-free: no React, Next.js, TanStack, UI SDK, registry code or its bindings."
+              },
+              {
+                "id": "app-sdk-react",
+                "from": "^packages/app-sdk/src/react/",
+                "to": "^(next|next/.*|@ui-sdk/.*|@/.*|@tanstack/react-router|@eskais/app-sdk/next(/.*)?)$|^registry/|^packages/app-sdk/src/next/",
+                "message": "The App SDK's React bindings stay below the registry and apart from Next.js: no registry code, UI SDK or Next."
+              },
+              {
+                "id": "app-sdk-next",
+                "from": "^packages/app-sdk/src/next/",
+                "to": "^(@ui-sdk/.*|@/.*|@tanstack/react-router)$|^registry/",
+                "message": "The App SDK's Next.js entry stays below the registry: no registry code or UI SDK."
+              },
+              {
+                "id": "eskais-ui-below-app-sdk",
+                "from": "^registry/",
+                "fromNot": "^registry/ui/((resource|nav)-[^/]+|(use-)?app-command[^/]*)$|^registry/blocks/app-next-backend/",
+                "to": "^@eskais/app-sdk(/.*)?$|^packages/app-sdk/",
+                "message": "Eskais UI never imports App SDK; only the resource-* and nav-* blocks, the app command palette and the app-next-backend wiring build on it."
+              }
+            ]
+          }
+        ]
       }
     }
   ]

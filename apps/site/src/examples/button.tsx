@@ -23,7 +23,13 @@ export default function ButtonDemo() {
         <Button variant="ghost" size="icon" aria-label="Archive">
           <ArchiveIcon />
         </Button>
-        <Button variant="ghost" size="icon" aria-label="Delete" tooltip="Moves the draft to the trash">
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Delete"
+          tooltip="Moves the draft to the trash"
+          data-agent-confirm="Moves the draft to the trash"
+        >
           <Trash2Icon />
         </Button>
       </div>

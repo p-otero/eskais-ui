@@ -121,7 +121,7 @@ test("primitive: a disabled voice input doesn't start, and it renders on the ser
 })
 
 test("the toggle starts listening, the ring follows the level and pressing it again keeps what was said", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onStart = vi.fn()
   const onConfirm = vi.fn()
   render(<Harness onStart={onStart} onConfirm={onConfirm} />)
@@ -158,7 +158,7 @@ test("the level reaches the page without a React render per frame", async () => 
 })
 
 test("Space and Enter toggle from the keyboard; Escape cancels and keeps focus on the toggle", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onCancel = vi.fn()
   render(<Harness variant="bar" onCancel={onCancel} />)
   await user.tab()
@@ -174,7 +174,7 @@ test("Space and Enter toggle from the keyboard; Escape cancels and keeps focus o
 })
 
 test("the bar: cancel discards and hands focus to the toggle; the timer reads the elapsed time", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onCancel = vi.fn()
   render(<Harness initial="listening" variant="bar" elapsed={75} onCancel={onCancel} />)
   expect(screen.getByText("1:15").closest("time")?.getAttribute("datetime")).toBe("PT75S")
@@ -206,7 +206,7 @@ test("startedAt counts whole seconds and holds still once listening stops", () =
 })
 
 test("denied and error show in the destructive tone, say why, and the toggle tries again", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onStart = vi.fn()
   render(<Harness variant="bar" outcome="denied" onStart={onStart} />)
   await user.click(dictate())
@@ -221,7 +221,7 @@ test("denied and error show in the destructive tone, say why, and the toggle tri
 })
 
 test("labels translate every name and announcement", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <Harness
       variant="bar"

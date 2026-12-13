@@ -164,7 +164,9 @@ function SunArcCalibration({ view, marking, disabled, labels, onView, onMarking,
         max={359}
         disabled={disabled}
         text={`${format(Math.round(view.heading) % 360)}°`}
-        onValue={(heading) => onView({ heading })}
+        onValue={(heading) => {
+          onView({ heading })
+        }}
       />
       <CalibrationSlider
         label={labels.fov}
@@ -173,7 +175,9 @@ function SunArcCalibration({ view, marking, disabled, labels, onView, onMarking,
         max={130}
         disabled={disabled}
         text={`${format(Math.round(view.fov))}°`}
-        onValue={(fov) => onView({ fov })}
+        onValue={(fov) => {
+          onView({ fov })
+        }}
       />
       <CalibrationSlider
         label={labels.horizon}
@@ -182,7 +186,9 @@ function SunArcCalibration({ view, marking, disabled, labels, onView, onMarking,
         max={100}
         disabled={disabled}
         text={`${format(Math.round(view.horizon * 100))}%`}
-        onValue={(percent) => onView({ horizon: percent / 100 })}
+        onValue={(percent) => {
+          onView({ horizon: percent / 100 })
+        }}
       />
     </div>
   )

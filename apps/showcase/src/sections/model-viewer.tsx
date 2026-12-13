@@ -97,10 +97,11 @@ function ModelViewerSection() {
 function ModelScanSection() {
   const { props, start, cancel, running } = useScanReplay()
   const [style, setStyle] = useState<keyof typeof character>("soft")
+  const [waving, setWaving] = useState(true)
   return (
     <Section
       title="Model scan"
-      description="A photo becomes a 3D character, from an engine's events: points and their mesh over the photo while the background dims around the person, then the person's pixels fly as a cloud onto the model while the camera turns, and weights stream in. This one replays a recorded scan of a synthetic person, 15 times slower than the engine ran it."
+      description="A photo becomes a 3D character, from an engine's events: points and their mesh over the photo while the background dims around the person, then the person's pixels fly as a cloud onto the model while the camera turns, and weights stream in. This one replays a recorded scan of a synthetic person, 9 times slower than the engine ran it."
     >
       <div className="flex w-full max-w-sm flex-col gap-group">
         <ModelScan
@@ -111,8 +112,11 @@ function ModelScanSection() {
           {...props}
           model={props.stage === "ready" ? { glb: character[style] } : props.model}
           modelAlt="A 3D character made from the photo"
-          idleClip="wave"
-          viewer={{ onModelLoad: restyle }}
+          viewer={{
+            onModelLoad: restyle,
+            clip: waving ? "wave" : "idle",
+            onPlayingChange: (playing) => setWaving(playing !== false),
+          }}
           labels={{ play: "Wave" }}
           styles={characterStyles}
           selectedStyle={style}

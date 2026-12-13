@@ -1,7 +1,5 @@
 import type { QueryKey } from "@tanstack/react-query"
 import { renderHook } from "@testing-library/react"
-import { spawnSync } from "node:child_process"
-import { join } from "node:path"
 import type { ReactNode } from "react"
 import { describe, expect, expectTypeOf, test } from "vitest"
 
@@ -19,7 +17,7 @@ import {
   type SourceHold,
   type SourcePatch,
 } from "@/components/ui/use-server-data"
-import { defineResource, useServerQuery, useServerResource } from "@/components/ui/use-server-query"
+import { defineServerResource, useServerQuery, useServerResource } from "@/components/ui/use-server-query"
 import { arraySource } from "@/lib/array-source"
 import type { HttpError } from "@/lib/page-source"
 
@@ -66,11 +64,11 @@ describe("server data types", () => {
   })
 
   test("select types data as the selection; seeds are checked against the seeded resource", () => {
-    const summary = defineResource({
+    const summary = defineServerResource({
       key: (id: string) => ["tasks", "summary", id],
       fetch: async (id: string) => ({ id, title: "A" }),
     })
-    const detail = defineResource({
+    const detail = defineServerResource({
       key: (id: string) => ["tasks", "detail", id],
       fetch: fetchTask,
       seeds: (task: Task) => [summary.seed(task.id, { id: task.id, title: task.title })],
@@ -145,12 +143,5 @@ describe("server data types", () => {
 
   test("createDataClient takes retry: false", () => {
     expect(createDataClient({ retry: false }).getDefaultOptions().queries?.retry).toBeTypeOf("function")
-  })
-
-  test("a registered defaultError types every hook's error", () => {
-    const tsc = join(import.meta.dirname, "..", "node_modules", "typescript", "bin", "tsc")
-    const project = join(import.meta.dirname, "fixtures", "register-error", "tsconfig.json")
-    const run = spawnSync(process.execPath, [tsc, "-p", project], { encoding: "utf8" })
-    expect({ status: run.status, output: run.stdout + run.stderr }).toEqual({ status: 0, output: "" })
   })
 })

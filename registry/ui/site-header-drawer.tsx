@@ -22,8 +22,7 @@ type SiteHeaderDrawerProps = {
   title: string
   items: readonly SiteHeaderItem[]
   renderLink?: SiteHeaderRenderLink
-  menuLabel: string
-  closeLabel: string
+  labels: { menu: string; close: string }
 }
 
 function SiteHeaderGroup({ item, renderLink }: { item: SiteHeaderItem; renderLink?: SiteHeaderRenderLink }) {
@@ -38,11 +37,11 @@ function SiteHeaderGroup({ item, renderLink }: { item: SiteHeaderItem; renderLin
   )
 }
 
-function SiteHeaderDrawer({ label, title, items, renderLink, menuLabel, closeLabel }: SiteHeaderDrawerProps) {
+function SiteHeaderDrawer({ label, title, items, renderLink, labels }: SiteHeaderDrawerProps) {
   const [open, setOpen] = useState(false)
   return (
     <Drawer side="end" open={open} onOpenChange={setOpen}>
-      <DrawerTrigger variant="ghost" size="icon" aria-label={menuLabel} className="hidden narrow:inline-flex">
+      <DrawerTrigger variant="ghost" size="icon" aria-label={labels.menu} className="hidden narrow:inline-flex">
         <MenuIcon />
       </DrawerTrigger>
       <DrawerBackdrop />
@@ -54,7 +53,7 @@ function SiteHeaderDrawer({ label, title, items, renderLink, menuLabel, closeLab
       >
         <div className="flex items-center gap-inline">
           <DrawerTitle className="flex-1 truncate px-inset-item text-title-sm">{title}</DrawerTitle>
-          <DrawerClose variant="ghost" size="icon" aria-label={closeLabel}>
+          <DrawerClose variant="ghost" size="icon" aria-label={labels.close}>
             <XIcon />
           </DrawerClose>
         </div>

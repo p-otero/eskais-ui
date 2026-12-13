@@ -19,13 +19,13 @@ function NameForm({ onSubmit, ...actions }: BusyProps & { onSubmit: () => unknow
       <FormField name="name" label="Name">
         <Input />
       </FormField>
-      <FormActions submitLabel="Save" cancel="Cancel" onCancel={() => {}} {...actions} />
+      <FormActions labels={{ submit: "Save" }} cancel="Cancel" onCancel={() => {}} {...actions} />
     </Form>
   )
 }
 
 test("submitDisabled disables only submit, and no submit runs from Enter, code or an agent", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSubmit = vi.fn()
   render(<NameForm onSubmit={onSubmit} submitDisabled />)
   const save = screen.getByRole("button", { name: "Save" })

@@ -12,9 +12,12 @@ function tree(css: string): CssTree {
   function parse(): CssTree {
     const node: CssTree = {}
     let buffer = ""
+    let quoted = false
     while (index < css.length) {
       const char = css[index++]
-      if (char === "{") {
+      if (char === '"') quoted = !quoted
+      if (quoted) buffer += char
+      else if (char === "{") {
         node[buffer.trim().replaceAll(/\s+/g, " ")] = parse()
         buffer = ""
       } else if (char === "}") {
@@ -144,5 +147,6 @@ for (const name of ["led-matrix", "neon-sign", "chalkboard", "teletext"])
   item(name).css = oneSelectorPerRule(tree(read(`${name}.css`)))
 item("retro-tv").css = oneSelectorPerRule(tree(read("retro-tv.css")))
 item("pill-dialog").css = oneSelectorPerRule(tree(read("pill-dialog.css")))
+item("terminal").css = oneSelectorPerRule(tree(read("terminal.css")))
 
 writeFileSync(registryPath, `${JSON.stringify(registry, null, 2)}\n`)

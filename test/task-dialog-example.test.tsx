@@ -32,7 +32,7 @@ const diffLabel = () =>
 const allChanges = () => screen.getByRole("button", { name: /^All changes/ })
 
 test("the changes section lists the branch's commits beside all changes against the base", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<TaskDialog task={withBranch} onClose={() => {}} onOpenHistory={() => {}} />)
   await settle(20)
   const trigger = screen.getByRole("button", { name: /^Changes/ })
@@ -49,7 +49,7 @@ test("the changes section lists the branch's commits beside all changes against 
 })
 
 test("selecting a commit shows its diff, and All changes clears the selection", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<TaskDialog task={withBranch} onClose={() => {}} onOpenHistory={() => {}} changesOpen />)
   await settle(20)
   const commit = screen.getByRole("treeitem", { name: /^Back off webhook retries exponentially/ })
@@ -111,7 +111,9 @@ test("an agent opens the acceptance popover and presses Branch history by name",
   const onOpenHistory = vi.fn()
   render(<TaskDialog task={withBranch} onClose={() => {}} onOpenHistory={onOpenHistory} />)
   await settle(20)
-  const entries = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const entries = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const opened = await agent.act({ steps: [{ ref: "Acceptance: 1 of 3 passed, 1 failed", action: "press" }] })
   expect(opened.ok, opened.error?.message).toBe(true)
@@ -126,7 +128,9 @@ test("an agent opens the acceptance popover and presses Branch history by name",
 test("an agent selects a commit by its subject and goes back to all changes", async () => {
   render(<TaskDialog task={withBranch} onClose={() => {}} onOpenHistory={() => {}} changesOpen />)
   await settle(20)
-  const entries = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const entries = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const selected = await agent.act({
     steps: [{ ref: "Commits on fix/webhook-backoff", action: "select", args: ["Cap webhook retries at 8 attempts"] }],

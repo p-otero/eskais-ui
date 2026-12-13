@@ -45,7 +45,7 @@ test("the field label names the group and each label names its radio", () => {
 })
 
 test("arrows check the next radio and a label press checks its radio, each with its reason", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(<PlanField onValueChange={onValueChange} />)
   await user.tab()
@@ -72,7 +72,9 @@ test("an agent finds the group with its options and picks one", async () => {
   const onValueChange = vi.fn()
   render(<PlanField onValueChange={onValueChange} />)
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const group = components.find((entry) => entry.component === "radio")
   expect(group?.label).toBe("Plan")

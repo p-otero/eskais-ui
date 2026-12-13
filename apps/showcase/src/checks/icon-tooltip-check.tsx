@@ -11,7 +11,7 @@ import {
 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import { Dialog, DialogBackdrop, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { ShortcutScope } from "@/components/ui/shortcuts"
 import { Toggle } from "@/components/ui/toggle"
@@ -36,6 +36,7 @@ export function IconTooltipCheck() {
           <Button variant="ghost" size="icon" aria-label="Archive">
             <ArchiveIcon />
           </Button>
+          {/* oxlint-disable-next-line eskais/destructive-needs-confirm -- a tooltip fixture; it runs nothing */}
           <Button variant="ghost" size="icon" aria-label="Delete" tooltip="Moves the draft to the trash">
             <Trash2Icon />
           </Button>
@@ -65,13 +66,10 @@ export function IconTooltipCheck() {
         <Dialog>
           <DialogTrigger>Open settings</DialogTrigger>
           <DialogBackdrop />
-          <DialogContent size="sm">
-            <div className="flex items-center justify-between gap-items">
+          <DialogContent size="sm" maximizable={false} labels={{ close: "Close settings" }}>
+            <DialogHeader>
               <DialogTitle>Settings</DialogTitle>
-              <DialogClose variant="ghost" size="icon" aria-label="Close settings">
-                <XIcon />
-              </DialogClose>
-            </div>
+            </DialogHeader>
           </DialogContent>
         </Dialog>
       </main>

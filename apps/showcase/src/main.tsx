@@ -21,6 +21,10 @@ const demo = params.get("demo")
 type Page = () => Promise<ComponentType>
 
 const pages: Record<string, Page> = {
+  blank: () =>
+    Promise.resolve(function Blank() {
+      return <main />
+    }),
   page: () =>
     Promise.all([import("./sections/page"), import("@/components/ui/skip-link")]).then(
       ([{ demoStatuses, PageDemo }, { SkipLink }]) => {
@@ -40,7 +44,9 @@ const pages: Record<string, Page> = {
   "overlay-check": () => import("./checks/overlay-check").then((module) => module.OverlayCheck),
   "dialog-mobile-check": () => import("./checks/dialog-mobile-check").then((module) => module.DialogMobileCheck),
   "dialog-matrix-check": () => import("./checks/dialog-matrix-check").then((module) => module.DialogMatrixCheck),
+  "dialog-body-check": () => import("./checks/dialog-body-check").then((module) => module.DialogBodyCheck),
   "sortable-check": () => import("./checks/sortable-check").then((module) => module.SortableCheck),
+  "schedule-gantt-check": () => import("./checks/schedule-gantt-check").then((module) => module.ScheduleGanttCheck),
   "tree-focus-check": () => import("./checks/tree-focus-check").then((module) => module.TreeFocusCheck),
   "git-view-check": () => import("./checks/git-view-check").then((module) => module.GitViewCheck),
   "voice-input-check": () => import("./checks/voice-input-check").then((module) => module.VoiceInputCheck),
@@ -48,12 +54,36 @@ const pages: Record<string, Page> = {
   "card-header-check": () => import("./checks/card-header-check").then((module) => module.CardHeaderCheck),
   "palette-reopen-check": () => import("./checks/palette-reopen-check").then((module) => module.PaletteReopenCheck),
   "field-placement-check": () => import("./checks/field-placement-check").then((module) => module.FieldPlacementCheck),
+  "markdown-stream-bench": () => import("./checks/markdown-stream-bench").then((module) => module.MarkdownStreamBench),
+  "agent-chat": () => import("./sections/agent-chat/agent-chat").then((module) => module.AgentChatDemo),
   "live-training": () => import("./sections/live-training").then((module) => module.LiveTrainingDemo),
   "mobile-nav-check": () => import("./checks/mobile-nav-check").then((module) => module.MobileNavCheck),
+  "mobile-nav-floating": () =>
+    import("./checks/mobile-nav-floating-check").then((module) => module.MobileNavFloatingCheck),
   "icon-tooltip-check": () => import("./checks/icon-tooltip-check").then((module) => module.IconTooltipCheck),
   inbox: () => import("./sections/inbox").then((module) => module.InboxDemo),
+  markdown: () =>
+    import("./sections/markdown").then(({ MarkdownSection }) => {
+      return function MarkdownPage() {
+        return (
+          <main className="p-inset-surface">
+            <MarkdownSection />
+          </main>
+        )
+      }
+    }),
   "list-bench": () => import("./checks/list-bench").then((module) => module.ListBench),
   "log-bench": () => import("./checks/log-bench").then((module) => module.LogBench),
+  "document-viewer": () =>
+    import("./sections/document-viewer").then(({ DocumentViewerSection }) => {
+      return function DocumentViewerPage() {
+        return (
+          <main className="p-inset-surface">
+            <DocumentViewerSection />
+          </main>
+        )
+      }
+    }),
   "log-viewer": () =>
     import("./sections/log-viewer").then(({ LogViewerDemo }) => {
       return function LogViewerPage() {
@@ -64,11 +94,25 @@ const pages: Record<string, Page> = {
         )
       }
     }),
+  terminal: () =>
+    import("./sections/terminal").then(({ TerminalDemo }) => {
+      return function TerminalPage() {
+        return (
+          <main className="p-inset-surface">
+            <TerminalDemo />
+          </main>
+        )
+      }
+    }),
   "diff-bench": () => import("./checks/diff-bench").then((module) => module.DiffBench),
   "calendar-check": () => import("./checks/calendar-check").then((module) => module.CalendarCheck),
   "press-check": () => import("./checks/press-check").then((module) => module.PressCheck),
   "color-picker-check": () => import("./checks/color-picker-check").then((module) => module.ColorPickerCheck),
   "popover-check": () => import("./checks/popover-check").then((module) => module.PopoverCheck),
+  "popup-typography-check": () =>
+    import("./checks/popup-typography-check").then((module) => module.PopupTypographyCheck),
+  "print-check": () => import("./checks/print-check").then((module) => module.PrintCheck),
+  "contrast-modes-check": () => import("./checks/contrast-modes-check").then((module) => module.ContrastModesCheck),
   "task-dialog": () =>
     import("./sections/task-dialog").then(({ TaskDialogPage }) => {
       return function TaskDialog() {
@@ -89,6 +133,7 @@ const pages: Record<string, Page> = {
   "dashboard-grid": () => import("./sections/layout-blocks/dashboard-grid").then((module) => module.DashboardGridDemo),
   "settings-page": () => import("./sections/layout-blocks/settings-page").then((module) => module.SettingsPageDemo),
   "settings-page-check": () => import("./checks/settings-page-check").then((module) => module.SettingsPageCheck),
+  backoffice: () => import("./backoffice/backoffice").then((module) => module.BackofficeDemo),
   "shell-block": () => import("./shell/shell-block-demo").then((module) => module.ShellBlockDemo),
   "auth-page": () => import("./sections/auth/auth-page").then((module) => module.AuthPageDemo),
   "account-menu": () => import("./sections/auth/account-menu").then((module) => module.AccountMenuDemo),

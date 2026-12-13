@@ -60,9 +60,9 @@ function Devices(props: Partial<MasterDetailProps>) {
 const row = (name: string) => screen.getByRole("button", { name })
 
 test("MasterDetail: a click opens the detail and focuses its heading; Close returns focus to the row", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onChange = vi.fn()
-  const { container } = render(<Devices onSelectedIdChange={onChange} />)
+  const { container } = render(<Devices onSelectedChange={onChange} />)
   expect(screen.getByRole("region", { name: "Device list" })).toBeTruthy()
   expect(screen.getByRole("region", { name: "Detail" }).textContent).toContain("Pick a device")
 
@@ -80,7 +80,7 @@ test("MasterDetail: a click opens the detail and focuses its heading; Close retu
 })
 
 test("MasterDetail: Enter opens; with followFocus, j/k move the open item and focus stays in the list", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Devices followFocus />)
   row("Kitchen sensor").focus()
   await user.keyboard("{Enter}")
@@ -95,7 +95,7 @@ test("MasterDetail: Enter opens; with followFocus, j/k move the open item and fo
 
 test("MasterDetail: stacked, only one pane shows; Back and Escape return to the row", async () => {
   width = 390
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Devices />)
   const root = document.querySelector('[data-slot="master-detail"]')!
   expect(root.hasAttribute("data-stacked")).toBe(true)
@@ -117,8 +117,8 @@ function Controlled() {
   const [id, setId] = useState<string | null>("d1")
   return (
     <Devices
-      selectedId={id}
-      onSelectedIdChange={(next, details) => {
+      selected={id}
+      onSelectedChange={(next, details) => {
         if (next === "d3") details.cancel()
         else setId(next)
       }}
@@ -127,7 +127,7 @@ function Controlled() {
 }
 
 test("MasterDetail: controlled selection follows the parent, which can refuse a change", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Controlled />)
   expect(screen.getByRole("region", { name: "Kitchen sensor" })).toBeTruthy()
   await user.click(row("Garage door"))
@@ -137,7 +137,7 @@ test("MasterDetail: controlled selection follows the parent, which can refuse a 
 })
 
 test("MasterDetail: URL sync writes the selection, reads deep links and follows Back, in a hash route too", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   history.replaceState(null, "", "/#/devices?device=d2")
   const url = createUrlParam("device", { in: "hash" })
   render(<Devices url={url} />)
@@ -174,8 +174,8 @@ test("createUrlParam: search mode keeps the hash route and replace mode adds no 
 })
 
 test("MasterDetail: collapses to a rail and remembers it; a press on a row expands it", async () => {
-  const user = userEvent.setup()
-  const { unmount } = render(<Devices collapsible storageKey="devices" defaultSelectedId="d1" />)
+  const user = userEvent.setup({ delay: null })
+  const { unmount } = render(<Devices collapsible storageKey="devices" defaultSelected="d1" />)
   await user.click(screen.getByRole("button", { name: "Collapse detail" }))
   const expand = screen.getByRole("button", { name: "Expand detail" })
   expect(expand.getAttribute("aria-expanded")).toBe("false")
@@ -198,7 +198,9 @@ test("MasterDetail: agents open and close items by the block's name", async () =
   render(<Devices />)
   await settle()
   const agent = createAgent()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   expect(components.map((entry) => entry.label)).toContain("Devices")
 
@@ -216,7 +218,7 @@ test("MasterDetail: agents open and close items by the block's name", async () =
 
 test("MasterDetail: idleDetail visible keeps the idle detail under a stacked list, collapsible to its bar", async () => {
   width = 390
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Devices idleDetail="visible" emptyDetailTitle="Monitor" storageKey="monitor" />)
   const pane = screen.getByRole("region", { name: "Monitor" })
   expect(pane.textContent).toContain("Pick a device")
@@ -247,7 +249,7 @@ test("MasterDetail: by default a stacked idle detail is hidden and has no collap
 })
 
 test("MasterDetail: beside the list, a visible collapsible idle detail collapses to the rail", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<Devices idleDetail="visible" collapsible labels={{ collapse: "Hide monitor", expand: "Show monitor" }} />)
   await user.click(screen.getByRole("button", { name: "Hide monitor" }))
   expect(document.querySelector('[data-slot="master-detail-rail"]')).toBeTruthy()
@@ -260,7 +262,9 @@ test("MasterDetail: agents collapse and expand a visible idle detail by name", a
   render(<Devices idleDetail="visible" />)
   await settle()
   const agent = createAgent()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   let result = await act(() => agent.act({ steps: [{ ref: "Collapse detail", action: "press" }] }))
   expect(result.ok, result.error?.message).toBe(true)

@@ -6,10 +6,12 @@ import { afterEach, describe, expect, test, vi } from "vitest"
 
 import { FilterChips } from "@/components/ui/filter-chips"
 import { FilterField } from "@/components/ui/filter-field"
+import { FilterFields } from "@/components/ui/filter-fields"
 import { FilterPanel, FilterPanelTrigger } from "@/components/ui/filter-panel"
 import { FilterScope } from "@/components/ui/filter-scope"
+import { FilterSearch } from "@/components/ui/filter-search"
 import { createDataClient, DataProvider } from "@/components/ui/server-data"
-import { ServerDataTable } from "@/components/ui/server-data-table"
+import { ServerDataTable, type ServerDataTableLabels } from "@/components/ui/server-data-table"
 import { usePageController } from "@/components/ui/use-server-data"
 import type { FilterField as FilterFieldDefinition } from "@/lib/filter-schema"
 
@@ -69,11 +71,12 @@ function Editor({
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 describe("FilterField", () => {
   test("multiple options are checkboxes named by the field", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const onChange = vi.fn()
     render(<Editor field={schema.status} onChange={onChange} />)
     expect(screen.getByRole("group", { name: "Status" })).toBeTruthy()
@@ -86,7 +89,7 @@ describe("FilterField", () => {
   })
 
   test("a single option and a boolean are selects with Any", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const onChange = vi.fn()
     render(
       <>
@@ -103,7 +106,7 @@ describe("FilterField", () => {
   })
 
   test("a number takes a comparison; between takes two numbers", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const onChange = vi.fn()
     render(<Editor field={schema.points} onChange={onChange} />)
     expect(screen.getByText("Value").tagName).toBe("LABEL")
@@ -123,7 +126,7 @@ describe("FilterField", () => {
   })
 
   test("a date range has a From and a To", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const onChange = vi.fn()
     render(<Editor field={schema.created} onChange={onChange} />)
     const group = screen.getByRole("group", { name: "Created" })
@@ -150,7 +153,7 @@ function chipNames(toolbar: HTMLElement) {
 
 describe("FilterChips", () => {
   test("one chip per active filter; a pick applies at once; remove returns focus to Add filter", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     render(
       <Scope filter={{ status: ["open", "blocked"], q: "login" }}>
         <FilterChips />
@@ -175,7 +178,7 @@ describe("FilterChips", () => {
   })
 
   test("Add filter opens the field's editor; leaving it empty adds nothing; reset clears the chips", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     render(
       <Scope>
         <FilterChips />
@@ -202,7 +205,7 @@ describe("FilterChips", () => {
   })
 
   test("a chip keeps the place it was added in, not the schema's order, when set and when edited", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     render(
       <Scope filter={{ points: { op: "gte", value: 3 } }}>
         <FilterChips />
@@ -236,6 +239,32 @@ describe("FilterChips", () => {
     await waitFor(() => expect(chipNames(toolbar)).toEqual(["Status: Done", "Points: = 8"]))
   })
 
+  test("a chip opened before the frame after a removal keeps its editor open", async () => {
+    const user = userEvent.setup({ delay: null })
+    render(
+      <Scope filter={{ points: { op: "gte", value: 3 } }}>
+        <FilterChips />
+      </Scope>,
+    )
+    const toolbar = screen.getByRole("toolbar", { name: "Filters" })
+    const frames = new Map<number, FrameRequestCallback>()
+    let next = 0
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      next += 1
+      frames.set(next, callback)
+      return next
+    })
+    vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => void frames.delete(id))
+    await user.click(within(toolbar).getByRole("button", { name: "Remove Points filter" }))
+    await user.click(within(toolbar).getByRole("button", { name: "Add filter" }))
+    await user.click(await screen.findByRole("menuitem", { name: "Points" }))
+    const value = await screen.findByRole("textbox", { name: "Value" })
+    act(() => {
+      for (const frame of frames.values()) frame(performance.now())
+    })
+    expect(value.isConnected).toBe(true)
+  })
+
   test("a filter an agent adds goes after the chips already there", async () => {
     render(
       <Scope filter={{ points: { op: "gte", value: 3 } }}>
@@ -253,7 +282,7 @@ describe("FilterChips", () => {
 
 describe("FilterPanel", () => {
   test("a side panel on wide screens: the draft applies on Apply, Reset clears its fields", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const { container } = render(<Panel />)
     await user.click(screen.getByRole("button", { name: /Filters/ }))
     const panel = screen.getByRole("complementary", { name: "Filters" })
@@ -273,7 +302,7 @@ describe("FilterPanel", () => {
       addEventListener: () => {},
       removeEventListener: () => {},
     }))
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     render(<Panel />)
     await user.click(screen.getByRole("button", { name: /Filters/ }))
     const sheet = await screen.findByRole("dialog", { name: "Filters" })
@@ -285,11 +314,89 @@ describe("FilterPanel", () => {
   })
 })
 
+describe("FilterFields", () => {
+  test("a choice applies as it changes; a typed number on Enter or when focus leaves it", async () => {
+    const user = userEvent.setup({ delay: null })
+    render(
+      <Scope>
+        <FilterFields fields={["archived", "points"]} />
+        <button type="button">Elsewhere</button>
+      </Scope>,
+    )
+    await user.click(screen.getByRole("combobox", { name: "Archived" }))
+    await user.click(await screen.findByRole("option", { name: "Active" }))
+    expect(current()).toEqual({ archived: false })
+    const value = screen.getByRole("textbox", { name: "Value" })
+    await user.type(value, "5")
+    expect(current().points).toBeUndefined()
+    await user.click(screen.getByRole("button", { name: "Elsewhere" }))
+    await waitFor(() => expect(current().points).toEqual({ op: "eq", value: 5 }))
+    await user.clear(value)
+    await user.type(value, "8{Enter}")
+    await waitFor(() => expect(current().points).toEqual({ op: "eq", value: 8 }))
+  })
+
+  test("a reset button shows while a field it shows is set, clears them and leaves focus on the first", async () => {
+    const user = userEvent.setup({ delay: null })
+    render(
+      <Scope filter={{ archived: true, status: ["open"] }}>
+        <FilterFields fields={["q", "archived", "points"]} />
+      </Scope>,
+    )
+    await user.type(screen.getByRole("searchbox", { name: "Search" }), "task")
+    await user.click(screen.getByRole("button", { name: "Reset filters" }))
+    expect(current()).toEqual({ status: ["open"] })
+    expect(screen.getByRole<HTMLInputElement>("searchbox", { name: "Search" }).value).toBe("")
+    expect(screen.queryByRole("button", { name: "Reset filters" })).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "Search" }))
+  })
+
+  test("an agent finds the reset button by its label and presses it", async () => {
+    render(
+      <Scope filter={{ priority: "high" }}>
+        <FilterFields labels={{ reset: "Clear the filters" }} />
+      </Scope>,
+    )
+    const entries = agent.snapshot().filter((entry) => !entry.offPage)
+    expect(entries.map((entry) => entry.label)).toContain("Clear the filters")
+    const result = await agent.act({ steps: [{ ref: "Clear the filters", action: "press" }] })
+    expect(result.ok, result.error?.message).toBe(true)
+    expect(current()).toEqual({})
+    expect(screen.queryByRole("button", { name: "Clear the filters" })).toBeNull()
+  })
+
+  test("reset={false} leaves the button out", () => {
+    render(
+      <Scope filter={{ priority: "high" }}>
+        <FilterFields reset={false} />
+      </Scope>,
+    )
+    expect(screen.queryByRole("button", { name: "Reset filters" })).toBeNull()
+  })
+})
+
+describe("FilterSearch", () => {
+  test("the search landmark leaves the name to its input, so a label finds the input alone", () => {
+    const { container } = render(
+      <Scope>
+        <FilterSearch />
+      </Scope>,
+    )
+    expect(container.querySelector("search")?.hasAttribute("aria-label")).toBe(false)
+    expect(screen.getAllByLabelText("Search")).toEqual([screen.getByRole("searchbox", { name: "Search" })])
+    const named = agent
+      .snapshot()
+      .filter((entry) => !entry.offPage && entry.label === "Search")
+      .map((entry) => entry.component)
+    expect(named).toEqual(["input"])
+  })
+})
+
 describe("ServerDataTable filter UIs", () => {
   const labels = { errorTitle: "Couldn't load", retry: "Retry", emptyTitle: "Nothing" }
   const columns = [{ id: "id", header: "Task", cell: (task: { id: string }) => task.id }]
 
-  function renderTable(filterUi: "chips" | "panel") {
+  function renderTable(filterUi: "chips" | "panel" | "bar", more: Partial<ServerDataTableLabels> = {}) {
     const client = createDataClient({ retryDelay: 0 })
     return render(
       <DataProvider client={client}>
@@ -300,7 +407,7 @@ describe("ServerDataTable filter UIs", () => {
           filters={schema}
           filterUi={filterUi}
           pageSize={5}
-          labels={labels}
+          labels={{ ...labels, ...more }}
         />
       </DataProvider>,
     )
@@ -318,7 +425,7 @@ describe("ServerDataTable filter UIs", () => {
   })
 
   test("panel: a trigger with the count, the panel beside the table", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     renderTable("panel")
     await user.click(screen.getByRole("button", { name: "Filters" }))
     const panel = screen.getByRole("complementary", { name: "Filters" })
@@ -329,5 +436,19 @@ describe("ServerDataTable filter UIs", () => {
       within(panel).getByRole("button", { name: "Close" }).click()
     })
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Filters 1" }))
+  })
+
+  test("bar: a reset button named by the chips' reset label once a filter applies", async () => {
+    renderTable("bar", { chips: { reset: "Quitar filtros" } })
+    expect(screen.queryByRole("button", { name: "Quitar filtros" })).toBeNull()
+    const result = await agent.act({
+      steps: [{ ref: "Tasks filters", action: "filter", args: ["Priority", "Urgent"] }],
+    })
+    expect(result.ok, result.error?.message).toBe(true)
+    const reset = await screen.findByRole("button", { name: "Quitar filtros" })
+    act(() => {
+      reset.click()
+    })
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Quitar filtros" })).toBeNull())
   })
 })

@@ -1,213 +1,107 @@
-import { createHash } from "node:crypto"
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path"
-import { fileURLToPath } from "node:url"
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { basename, dirname, join, relative, resolve } from "node:path"
 
 import { importsOf } from "./checks"
+import { itemStylesheet, resolveIcons } from "./registry-css"
 import {
+  RegistrySources,
+  splitAddress,
+  type FoundItem,
+  type RegistryItem,
+  type RegistrySource,
+} from "./registry-sources"
+import {
+  bareName,
   checkTsconfig,
+  installedAbove,
+  locatePackage,
+  type LocatedPackage,
+  declaredPackages,
   displayPath,
   EnvironmentError,
+  matchPaths,
+  pathSpecifierOf,
   projectSourceFiles,
   readTsconfigPaths,
   sourceBasenames,
+  sourceFileAt,
   specifierOf,
   toPosix,
   type MockupProject,
 } from "./project"
 
-export type RegistryItemFile = {
-  path: string
-  type?: string
-  content?: string
-}
-
-export type RegistryItem = {
-  name: string
-  type?: string
-  description?: string
-  dependencies?: string[]
-  registryDependencies?: string[]
-  files?: RegistryItemFile[]
-}
-
-export type RegistryIndex = {
-  items: RegistryItem[]
-}
-
-export type RegistrySource = {
-  key: string
-  template: string
-  ref: string
-  dir: string
-  index: RegistryIndex
-}
+export type { RegistryItem, RegistryItemFile, RegistrySource } from "./registry-sources"
 
 export type InstallEntry = {
   item: string
   command: string
 }
 
-type LoadedItem = {
-  item: RegistryItem
-  source: RegistrySource
-  files: Map<string, string>
+/** Where an import starting with prefix finds the fetched files: "@registry/" or one namespace's "@registry/@acme/". */
+export type RegistryCache = {
+  prefix: string
+  dir: string
 }
 
 type RegistryLoad = {
-  sources: RegistrySource[]
-  items: Map<string, LoadedItem>
-  cache: Map<string, LoadedItem>
+  sources: RegistrySources
+  items: Map<string, FoundItem>
 }
 
 export type PreparedRegistry = {
   install: InstallEntry[]
-  cacheDirs: string[]
+  cache: RegistryCache[]
+  css: string
 }
 
-const FETCH_TIMEOUT = 20_000
+export const REGISTRY_PREFIX = "@registry/"
+
 const SOURCE_FILE = /\.(tsx|ts)$/
-
-function parseDocument(text: string, label: string): unknown {
-  try {
-    return JSON.parse(text)
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    throw new EnvironmentError(`${label} is not JSON: ${message}`)
-  }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-}
-
-function asItem(value: unknown, label: string): RegistryItem {
-  if (!isRecord(value) || typeof value["name"] !== "string") {
-    throw new EnvironmentError(`${label} does not describe a registry item`)
-  }
-  return value as RegistryItem
-}
-
-function asIndex(value: unknown, label: string): RegistryIndex {
-  if (!isRecord(value) || !Array.isArray(value["items"])) {
-    throw new EnvironmentError(`${label} does not describe a registry index`)
-  }
-  return { items: value["items"].map((item) => asItem(item, label)) }
-}
-
-function registryRef(template: string): string {
-  const commit = /\/([0-9a-f]{40})\//.exec(template)?.[1]
-  return commit ?? createHash("sha1").update(template).digest("hex").slice(0, 12)
-}
-
-async function readRegistryText(project: MockupProject, template: string, name: string): Promise<string> {
-  const href = template.replaceAll("{name}", name)
-  if (/^https?:\/\//.test(href)) {
-    let response: Response
-    try {
-      response = await fetch(href, { signal: AbortSignal.timeout(FETCH_TIMEOUT) })
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      throw new EnvironmentError(
-        `could not reach the registry at ${href} (${message}); the cache under .mockups/.registry is reused when this succeeds once`,
-      )
-    }
-    if (!response.ok) throw new EnvironmentError(`the registry at ${href} answered ${response.status}`)
-    return await response.text()
-  }
-  const path = href.startsWith("file:") ? fileURLToPath(href) : isAbsolute(href) ? href : resolve(project.root, href)
-  if (!existsSync(path)) throw new EnvironmentError(`the registry file ${path} does not exist`)
-  return readFileSync(path, "utf8")
-}
-
-async function loadSource(project: MockupProject, key: string, template: string): Promise<RegistrySource> {
-  if (!template.includes("{name}")) {
-    throw new EnvironmentError(`the ${key} registry URL needs a {name} placeholder: ${template}`)
-  }
-  const ref = registryRef(template)
-  const dir = join(project.root, ".mockups", ".registry", ref)
-  const cached = join(dir, "registry.json")
-  let text: string
-  if (existsSync(cached)) {
-    text = readFileSync(cached, "utf8")
-  } else {
-    text = await readRegistryText(project, template, "registry")
-    mkdirSync(dir, { recursive: true })
-    writeFileSync(cached, text)
-  }
-  return { key, template, ref, dir, index: asIndex(parseDocument(text, cached), cached) }
-}
-
-async function loadSources(project: MockupProject): Promise<RegistrySource[]> {
-  const entries = Object.entries(project.registries)
-  if (entries.length === 0) {
-    throw new EnvironmentError(
-      'components.json has no registries entry; add one, for example "registries": { "@eskais": "https://raw.githubusercontent.com/p-otero/eskais-ui/refs/tags/<tag>/public/r/{name}.json" }',
-    )
-  }
-  return Promise.all(entries.map(([key, template]) => loadSource(project, key, template)))
-}
 
 function sourceBase(path: string): string {
   return basename(path).replace(/\.(tsx|ts)$/, "")
 }
 
-async function loadItem(project: MockupProject, load: RegistryLoad, name: string): Promise<LoadedItem> {
-  const cached = load.cache.get(name)
-  if (cached !== undefined) return cached
-  const source = load.sources.find((candidate) => candidate.index.items.some((item) => item.name === name))
-  if (source === undefined) {
-    const known = load.sources.flatMap((candidate) => candidate.index.items.map((item) => item.name)).toSorted()
-    throw new EnvironmentError(
-      `no configured registry has the item "${name}"; available: ${known.slice(0, 12).join(", ")}${known.length > 12 ? ", …" : ""}`,
-    )
-  }
-  const path = join(source.dir, "items", `${name}.json`)
-  let text: string
-  if (existsSync(path)) {
-    text = readFileSync(path, "utf8")
-  } else {
-    text = await readRegistryText(project, source.template, name)
-    mkdirSync(dirname(path), { recursive: true })
-    writeFileSync(path, text)
-  }
-  const item = asItem(parseDocument(text, path), path)
-  if (item.name !== name) throw new EnvironmentError(`${path} describes the item "${item.name}", not "${name}"`)
-  const files = new Map<string, string>()
-  for (const file of item.files ?? []) {
-    if (typeof file.content !== "string") continue
-    files.set(sourceBase(file.path), file.path)
-  }
-  const loaded: LoadedItem = { item, source, files }
-  load.cache.set(name, loaded)
-  return loaded
+/** The file of "@registry/badge" or "@registry/@acme/badge" among the fetched ones, the longest prefix first. */
+export function cachedFile(cache: RegistryCache[], specifier: string): string | undefined {
+  return cache
+    .filter(({ prefix }) => specifier.startsWith(prefix))
+    .toSorted((left, right) => right.prefix.length - left.prefix.length)
+    .flatMap(({ prefix, dir }) => {
+      const path = join(dir, specifier.slice(prefix.length))
+      return [`${path}.tsx`, `${path}.ts`]
+    })
+    .find((path) => sourceFileAt(path) !== undefined)
 }
 
-function dependencyName(specifier: string): string {
-  return specifier.split("/").at(-1) ?? specifier
+export function missingCachedFile(specifier: string): string {
+  return `${specifier} is not in the registry cache; inspect --registry lists the item names`
+}
+
+function shipsFiles(item: RegistryItem): boolean {
+  return (item.files ?? []).some((file) => typeof file.content === "string")
 }
 
 async function ensureItem(
-  project: MockupProject,
   load: RegistryLoad,
-  name: string,
+  found: FoundItem,
   installed: Set<string>,
   visiting: Set<string>,
-  force: boolean,
 ): Promise<void> {
-  if (load.items.has(name) || (!force && installed.has(name)) || visiting.has(name)) return
-  visiting.add(name)
-  const loaded = await loadItem(project, load, name)
-  if (loaded.files.size === 0) {
-    visiting.delete(name)
-    return
-  }
-  for (const dependency of loaded.item.registryDependencies ?? []) {
+  if (load.items.has(found.address) || visiting.has(found.address) || !shipsFiles(found.item)) return
+  visiting.add(found.address)
+  for (const dependency of found.item.registryDependencies ?? []) {
+    const name =
+      splitAddress(dependency)
+        .name.replace(/\.json$/, "")
+        .split("/")
+        .at(-1) ?? dependency
+    if (installed.has(name)) continue
     // oxlint-disable-next-line no-await-in-loop -- the recursion shares one cache and visiting set
-    await ensureItem(project, load, dependencyName(dependency), installed, visiting, false)
+    await ensureItem(load, await load.sources.findDependency(dependency, found.source), installed, visiting)
   }
-  visiting.delete(name)
-  load.items.set(name, loaded)
+  visiting.delete(found.address)
+  load.items.set(found.address, found)
 }
 
 export type ShippedFile = {
@@ -242,13 +136,13 @@ export function shippedFiles(items: Iterable<{ item: RegistryItem; dir: string }
   return shipped
 }
 
-function writeFiles(load: RegistryLoad): Map<string, string> {
+function writeFiles(project: MockupProject, load: RegistryLoad): Map<string, string> {
   const shipped = shippedFiles([...load.items.values()].map(({ item, source }) => ({ item, dir: source.dir })))
   const files = new Map<string, string>()
   for (const [base, file] of shipped) {
     const target = join(file.dir, "files", basename(file.path))
     mkdirSync(dirname(target), { recursive: true })
-    writeFileSync(target, file.content)
+    writeFileSync(target, resolveIcons(file.content, project.iconLibrary))
     files.set(base, target)
   }
   return files
@@ -259,14 +153,17 @@ function rewriteCachedImports(
   files: Map<string, string>,
   installed: Map<string, string | null>,
 ) {
-  const keepsAt = project.pathPrefixes.some((prefix) => prefix.startsWith("@/"))
+  const paths = readTsconfigPaths(project.tsconfig)
   for (const file of files.values()) {
     const source = readFileSync(file, "utf8")
-    const rewritten = source.replaceAll(/(["'])@\/([^"'\n]+)\1/g, (match: string, quote: string, path: string) => {
+    const rewritten = source.replaceAll(/(["'])(@\/[^"'\n]+)\1/g, (match: string, quote: string, path: string) => {
       const base = basename(path).replace(/\.(tsx|ts)$/, "")
       if (base === "") return match
       const own = installed.get(base)
-      if (own !== undefined) return keepsAt || own === null ? match : `${quote}${own}${quote}`
+      if (own !== undefined) {
+        const resolves = matchPaths(paths, path).some((candidate) => sourceFileAt(candidate) !== undefined)
+        return resolves || own === null ? match : `${quote}${own}${quote}`
+      }
       const target = files.get(base)
       if (target === undefined) return match
       const shown = toPosix(relative(dirname(file), target)).replace(/\.(tsx|ts)$/, "")
@@ -277,10 +174,13 @@ function rewriteCachedImports(
 }
 
 function installedSpecifiers(project: MockupProject, files: string[]): Map<string, string | null> {
+  const paths = readTsconfigPaths(project.tsconfig)
   const found = new Map<string, string | null>()
   for (const file of files) {
     const base = basename(file).replace(/\.(tsx|ts|jsx|js)$/, "")
-    if (!found.has(base) || found.get(base) === null) found.set(base, specifierOf(project, file))
+    if (!found.has(base) || found.get(base) === null) {
+      found.set(base, specifierOf(project, file) ?? pathSpecifierOf(paths, file))
+    }
   }
   return found
 }
@@ -294,11 +194,12 @@ function packageName(specifier: string): string {
 }
 
 function missingDependencies(project: MockupProject, load: RegistryLoad): string[] {
+  const declared = declaredPackages(project)
   const missing = new Set<string>()
   for (const { item } of load.items.values()) {
     for (const dependency of item.dependencies ?? []) {
       const name = packageName(dependency)
-      if (!project.dependencies.has(name)) missing.add(name)
+      if (!declared.has(name)) missing.add(name)
     }
   }
   return [...missing].toSorted()
@@ -313,26 +214,63 @@ export function mockupTsconfigPath(mockup: string): string {
   return join(mockup, "tsconfig.json")
 }
 
-function writeMockupTsconfig(project: MockupProject, mockup: string, cacheDirs: string[]) {
+// Spec: what a fetched file imports may be installed for a sibling package only, where TypeScript doesn't look.
+function siblingPackages(project: MockupProject, files: Iterable<string>): LocatedPackage[] {
+  const names = new Set(
+    [...files].flatMap((file) =>
+      importsOf(readFileSync(file, "utf8"))
+        .map(({ specifier }) => bareName(specifier))
+        .filter((name) => name !== null),
+    ),
+  )
+  return [...names]
+    .filter((name) => !installedAbove(project.root, name))
+    .map((name) => locatePackage(project.resolution, name))
+    .filter((located) => located !== null)
+}
+
+function writeMockupTsconfig(
+  project: MockupProject,
+  mockup: string,
+  cache: RegistryCache[],
+  siblings: LocatedPackage[] = [],
+) {
   const target = mockupTsconfigPath(mockup)
-  if (cacheDirs.length === 0) {
+  if (cache.length === 0) {
     rmSync(target, { force: true })
     return
   }
   const paths = readTsconfigPaths(project.tsconfig)
   const from = dirname(target)
   const mapped: Record<string, string[]> = {}
-  for (const entry of paths.entries) {
-    const absolute = resolve(paths.base, entry.target)
-    mapped[entry.pattern] ??= []
-    mapped[entry.pattern]?.push(relativeFrom(from, absolute))
+  const add = (pattern: string, path: string) => {
+    mapped[pattern] ??= []
+    mapped[pattern]?.push(relativeFrom(from, path))
   }
-  mapped["@registry/*"] = cacheDirs.map((dir) => relativeFrom(from, join(dir, "*")))
+  for (const entry of paths.entries) add(entry.pattern, resolve(paths.base, entry.target))
+  for (const { name, dir } of siblings) {
+    add(name, dir)
+    add(`${name}/*`, join(dir, "*"))
+  }
+  for (const { prefix, dir } of cache) add(`${prefix}*`, join(dir, "*"))
   const document = {
     extends: relativeFrom(from, checkTsconfig(project.tsconfig)),
     compilerOptions: { paths: mapped },
   }
   writeFileSync(target, `${JSON.stringify(document, null, 2)}\n`)
+}
+
+function registryCache(found: FoundItem[]): RegistryCache[] {
+  const sources = new Map(found.map(({ source }) => [source.key, join(source.dir, "files")]))
+  const shared = [...new Set(sources.values())].toSorted().map((dir) => ({ prefix: REGISTRY_PREFIX, dir }))
+  const namespaced = [...sources]
+    .filter(([key]) => key.startsWith("@"))
+    .map(([key, dir]) => ({ prefix: `${REGISTRY_PREFIX}${key}/`, dir }))
+  return [...shared, ...namespaced]
+}
+
+function installAddress({ address }: FoundItem): string {
+  return address.startsWith("@shadcn/") ? address.slice("@shadcn/".length) : address
 }
 
 export async function prepareRegistry(
@@ -344,40 +282,43 @@ export async function prepareRegistry(
     files.flatMap((file) =>
       importsOf(readFileSync(file, "utf8"))
         .map(({ specifier }) => specifier)
-        .filter((specifier) => specifier.startsWith("@registry/"))
-        .map((specifier) => specifier.slice("@registry/".length)),
+        .filter((specifier) => specifier.startsWith(REGISTRY_PREFIX))
+        .map((specifier) => specifier.slice(REGISTRY_PREFIX.length)),
     ),
   )
   if (wanted.size === 0) {
     writeMockupTsconfig(project, mockup, [])
-    return { install: [], cacheDirs: [] }
+    return { install: [], cache: [], css: "" }
   }
-  const sources = await loadSources(project)
-  const load: RegistryLoad = { sources, items: new Map(), cache: new Map() }
+  const load: RegistryLoad = { sources: new RegistrySources(project), items: new Map() }
   const ownFiles = projectSourceFiles(project)
   const installed = sourceBasenames(ownFiles)
-  // oxlint-disable-next-line no-await-in-loop -- each fetch fills the same cache and dependency chain
-  for (const name of [...wanted].toSorted()) await ensureItem(project, load, name, installed, new Set(), true)
-  const filesByBase = writeFiles(load)
-  rewriteCachedImports(project, filesByBase, installedSpecifiers(project, ownFiles))
+  for (const address of [...wanted].toSorted()) {
+    // oxlint-disable-next-line no-await-in-loop -- each fetch fills the same cache and dependency chain
+    await ensureItem(load, await load.sources.find(address), installed, new Set())
+  }
+  const found = [...load.items.values()]
+  const cachedFiles = writeFiles(project, load)
+  rewriteCachedImports(project, cachedFiles, installedSpecifiers(project, ownFiles))
   const missing = missingDependencies(project, load)
   if (missing.length > 0) {
     throw new EnvironmentError(
       `the fetched registry items need npm packages the project does not declare: ${missing.join(", ")}\ninstall them in ${project.root} (bun add ${missing.join(" ")} or npm install ${missing.join(" ")}) and build again`,
     )
   }
-  const install = [...load.items.values()]
-    .map(({ item, source }) => ({
-      item: item.name,
-      command: `npx shadcn@latest add ${source.key}/${item.name}`,
+  const install = found
+    .map((entry) => ({
+      item: entry.item.name,
+      command: `npx shadcn@latest add ${installAddress(entry)}`,
     }))
     .toSorted((left, right) => left.item.localeCompare(right.item))
-  const cacheDirs = [...new Set([...load.items.values()].map(({ source }) => join(source.dir, "files")))].toSorted()
-  writeMockupTsconfig(project, mockup, cacheDirs)
-  return { install, cacheDirs }
+  const cache = registryCache(found)
+  writeMockupTsconfig(project, mockup, cache, siblingPackages(project, cachedFiles.values()))
+  return { install, cache, css: found.map(({ item }) => itemStylesheet(item)).join("") }
 }
 
 function componentItem(item: RegistryItem): boolean {
+  if (item.type === "registry:example" || item.type === "registry:internal") return false
   return (item.files ?? []).some((file) => SOURCE_FILE.test(file.path))
 }
 
@@ -393,13 +334,23 @@ function oneLine(description: string | undefined): string {
   return sentence.length > 110 ? `${sentence.slice(0, 109)}…` : sentence
 }
 
-export async function registryMissing(
-  project: MockupProject,
-): Promise<{ source: RegistrySource; items: RegistryItem[]; total: number }[]> {
-  const sources = await loadSources(project)
+type RegistryListing = { source: RegistrySource; items: RegistryItem[]; total: number }
+
+export async function registryMissing(project: MockupProject, namespaces: string[] = []): Promise<RegistryListing[]> {
+  const sources = new RegistrySources(project)
+  for (const namespace of namespaces) {
+    if (sources.has(namespace)) continue
+    throw new EnvironmentError(`inspect --registry takes namespaces of components.json or @shadcn, not "${namespace}"`)
+  }
+  const loaded = await Promise.all(
+    (namespaces.length === 0 ? sources.configured : namespaces).map((key) => sources.load(key)),
+  )
+  if (loaded.every(({ index }) => index === null)) {
+    throw new EnvironmentError(loaded.map(({ key, indexError }) => `${key}: ${indexError ?? "no index"}`).join("\n"))
+  }
   const basenames = sourceBasenames(projectSourceFiles(project))
-  return sources.map((source) => {
-    const components = source.index.items.filter(componentItem)
+  return loaded.map((source) => {
+    const components = (source.index?.items ?? []).filter(componentItem)
     return {
       source,
       total: components.length,
@@ -410,10 +361,18 @@ export async function registryMissing(
   })
 }
 
-export async function registryListText(project: MockupProject, cwd: string): Promise<string> {
-  const missing = await registryMissing(project)
+export async function registryListText(
+  project: MockupProject,
+  cwd: string,
+  namespaces: string[] = [],
+): Promise<string> {
+  const missing = await registryMissing(project, namespaces)
   const lines: string[] = []
   for (const { source, items, total } of missing) {
+    if (source.index === null) {
+      lines.push(`${source.key} ${source.ref}  no index (${source.indexError ?? "unknown"}); import its items by name`)
+      continue
+    }
     lines.push(
       `${source.key} ${source.ref}  ${items.length} of ${total} component items not installed  (${displayPath(source.dir, cwd)})`,
     )
@@ -422,8 +381,8 @@ export async function registryListText(project: MockupProject, cwd: string): Pro
   return lines.join("\n")
 }
 
-export async function registryListJson(project: MockupProject, cwd: string) {
-  const missing = await registryMissing(project)
+export async function registryListJson(project: MockupProject, cwd: string, namespaces: string[] = []) {
+  const missing = await registryMissing(project, namespaces)
   return missing.map(({ source, items, total }) => ({
     registry: source.key,
     ref: source.ref,

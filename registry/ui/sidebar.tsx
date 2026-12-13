@@ -25,7 +25,6 @@ import {
   setSidebarDrawerOpen,
   SidebarTrigger,
   sidebarLabels,
-  useNarrow,
   useSidebarDrawerOpen,
   type SidebarLabels,
   type SidebarTriggerProps,
@@ -37,7 +36,9 @@ import {
   ScrollAreaThumb,
   ScrollAreaViewport,
 } from "@/components/ui/scroll-area"
+import { SidebarBrand, type SidebarBrandProps } from "@/components/ui/sidebar-brand"
 import { ControlTooltip } from "@/components/ui/tooltip"
+import { useMediaQuery } from "@/components/ui/use-media-query"
 import { cn, cssVars } from "@/lib/utils"
 import { useSidebarState, type SidebarState, type SidebarStateOptions } from "@/components/ui/use-sidebar-state"
 
@@ -85,7 +86,18 @@ type SidebarProps = {
   narrowTrigger?: boolean
   controller?: SidebarController
   narrowQuery?: string
+  /**
+   * At the top, usually a `SidebarBrand`: it stays in the icon rail (a SidebarBrand shrinks to its icon) and heads the
+   * narrow drawer.
+   */
+  brand?: ReactNode
+  /** Below the brand, like a caption or a search. Hidden in the icon rail. */
   header?: ReactNode
+  /**
+   * At the bottom, like an `AccountMenu placement="sidebar"` or a plan. In the icon rail only what carries
+   * `data-sidebar-rail` stays, with what's inside it and the elements around it: the account menu's avatar does.
+   * Give it to an element built for the rail's width, like an icon button; everything else hides there.
+   */
   footer?: ReactNode
   labels?: Partial<SidebarLabels>
   className?: string
@@ -93,6 +105,11 @@ type SidebarProps = {
 }
 
 const surfaceClassName = "group/sidebar flex min-h-0 flex-col gap-group text-foreground"
+
+const railFooterClassName = cn(
+  "flex min-w-0 flex-col gap-items",
+  "group-data-collapsed/sidebar:**:[&:not([data-sidebar-rail],[data-sidebar-rail]_*,:has([data-sidebar-rail]))]:hidden group-data-collapsed/sidebar:not-has-[[data-sidebar-rail]]:hidden",
+)
 
 function exactValue(spacing: SidebarGroupSpacing | undefined) {
   return spacing === undefined || spacing === "default" || spacing === "compact" ? undefined : spacing
@@ -128,6 +145,7 @@ function Sidebar({
   narrowQuery = defaultNarrowQuery,
   trigger = true,
   narrowTrigger = trigger,
+  brand,
   header,
   footer,
   labels: labelOverrides,
@@ -135,16 +153,28 @@ function Sidebar({
   children,
 }: SidebarProps) {
   const labels = { ...sidebarLabels, ...labelOverrides }
-  const narrow = useNarrow(narrowQuery)
+  const narrow = useMediaQuery(narrowQuery)
   const [ownCollapsed, setOwnCollapsed] = useState(defaultCollapsed)
   const [ownDrawerOpen, setOwnDrawerOpen] = useState(false)
   const sharedDrawerOpen = useSidebarDrawerOpen(controller, narrowQuery)
   const drawerOpen = controller ? sharedDrawerOpen : ownDrawerOpen
-  const setDrawerOpen = (open: boolean) =>
-    controller ? setSidebarDrawerOpen(controller, open) : setOwnDrawerOpen(open)
+  const setDrawerOpen = (open: boolean) => {
+    if (controller) setSidebarDrawerOpen(controller, open)
+    else setOwnDrawerOpen(open)
+  }
   const collapsed = collapsible && !narrow && (collapsedProp ?? ownCollapsed)
   const rail = collapsed && collapse === "rail"
   const scale = sidebarScale(density, groupGap, groupHeaderHeight)
+  const toggle = collapsible && trigger && (
+    <ControlTooltip label={collapsed ? labels.expand : labels.collapse}>
+      <SidebarToggle
+        aria-label={collapsed ? labels.expand : labels.collapse}
+        className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "rtl:[&_svg]:-scale-x-100")}
+      >
+        <PanelLeftIcon />
+      </SidebarToggle>
+    </ControlTooltip>
+  )
 
   const body = (
     <ScrollArea className="flex min-h-0 flex-1 flex-col">
@@ -176,7 +206,14 @@ function Sidebar({
           }}
         >
           <div className="flex items-center gap-inline">
-            <DrawerTitle className="flex-1 truncate px-inset-item text-base">{label}</DrawerTitle>
+            {brand !== undefined && (
+              <div data-slot="sidebar-header" className="min-w-0 flex-1">
+                {brand}
+              </div>
+            )}
+            <DrawerTitle className={cn("flex-1 truncate px-inset-item text-base", brand !== undefined && "sr-only")}>
+              {label}
+            </DrawerTitle>
             <DrawerClose variant="ghost" size="icon" aria-label={labels.close}>
               <XIcon />
             </DrawerClose>
@@ -204,37 +241,58 @@ function Sidebar({
       }}
       className={cn(
         surfaceClassName,
-        // oxlint-disable-next-line shadcn/no-arbitrary-values -- transitions only the properties that move; transition-all also eased every colour and shadow change
+        // oxlint-disable-next-line shadcn/no-arbitrary-values, eskais/no-layout-transition -- the rail narrows on a press, and the main column follows it by design
         "h-full w-(--sidebar-width) shrink-0 overflow-hidden border-e bg-muted/(--glass-opacity) p-items backdrop-surface transition-[width] duration-panel ease-standard data-collapsed:w-(--sidebar-rail-width) motion-reduce:transition-none",
         collapse === "hide" &&
           "data-collapsed:invisible data-collapsed:w-0 data-collapsed:border-e-0 data-collapsed:px-0",
         className,
       )}
     >
-      <div data-slot="sidebar-header" className="flex items-center gap-inline group-data-collapsed/sidebar:flex-col">
-        <div className="min-w-0 flex-1 group-data-collapsed/sidebar:hidden">{header}</div>
-        {collapsible && trigger && (
-          <ControlTooltip label={collapsed ? labels.expand : labels.collapse}>
-            <SidebarToggle
-              aria-label={collapsed ? labels.expand : labels.collapse}
-              className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "rtl:[&_svg]:-scale-x-100")}
-            >
-              <PanelLeftIcon />
-            </SidebarToggle>
-          </ControlTooltip>
+      <SidebarRailContext value={rail}>
+        {brand === undefined ? (
+          <div
+            data-slot="sidebar-header"
+            className="flex items-center gap-inline group-data-collapsed/sidebar:flex-col"
+          >
+            <div className="min-w-0 flex-1 group-data-collapsed/sidebar:hidden">{header}</div>
+            {toggle}
+          </div>
+        ) : (
+          <div data-slot="sidebar-header" className="flex min-w-0 flex-col gap-items">
+            <div className="flex min-w-0 items-center gap-inline group-data-collapsed/sidebar:flex-col">
+              <div
+                data-slot="sidebar-brand-container"
+                className="flex min-w-0 flex-1 group-data-collapsed/sidebar:w-full"
+              >
+                {brand}
+              </div>
+              {toggle}
+            </div>
+            {header !== undefined && <div className="min-w-0 group-data-collapsed/sidebar:hidden">{header}</div>}
+          </div>
         )}
-      </div>
-      <SidebarRailContext value={rail}>{body}</SidebarRailContext>
-      {footer !== undefined && (
-        <div data-slot="sidebar-footer" className="group-data-collapsed/sidebar:hidden">
-          {footer}
-        </div>
-      )}
+        {body}
+        {footer !== undefined && (
+          <div data-slot="sidebar-footer" className={railFooterClassName}>
+            {footer}
+          </div>
+        )}
+      </SidebarRailContext>
     </SidebarRoot>
   )
 }
 
-export { createSidebarController, Sidebar, SidebarGroup, SidebarItem, sidebarLabels, SidebarTrigger, useSidebarState }
+export {
+  createSidebarController,
+  Sidebar,
+  SidebarBrand,
+  SidebarGroup,
+  SidebarItem,
+  sidebarLabels,
+  SidebarTrigger,
+  useSidebarState,
+}
+export type { SidebarBrandProps }
 export type { SidebarState, SidebarStateOptions }
 export type { SidebarController, SidebarDensity, SidebarGroupSpacing, SidebarLabels, SidebarProps }
 export type { SidebarTriggerProps }

@@ -58,7 +58,7 @@ const row = (name: RegExp) => screen.getByRole("treeitem", { name })
 
 describe("branches view", () => {
   test("the select lists every active branch with its lane dot, arrows that read in words, and last update", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     render(<History />)
     await user.click(screen.getByRole("combobox", { name: "Branches shown" }))
     const options = await screen.findAllByRole("option")
@@ -79,7 +79,7 @@ describe("branches view", () => {
   })
 
   test("typing in the select filters branches by name, with an empty state", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     render(<History />)
     await user.click(screen.getByRole("combobox", { name: "Branches shown" }))
     const search = screen.getByRole("combobox", { name: "Search branches" })
@@ -110,7 +110,7 @@ describe("branches view", () => {
   })
 
   test("choosing a branch focuses its head and, with filterBranch, shows only main and that branch", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     render(<History filterBranch />)
     expect(screen.getAllByRole("treeitem")).toHaveLength(9)
     await user.click(screen.getByRole("combobox", { name: "Branches shown" }))
@@ -125,7 +125,7 @@ describe("branches view", () => {
   })
 
   test("pressing a branch's pill in the trail shows only it; pressing it again shows every branch", async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup({ delay: null })
     const onFocusedBranchChange = vi.fn()
     render(<History filterBranch onFocusedBranchChange={onFocusedBranchChange} />)
     const pill = () => row(/^Back off with jitter/).querySelector<HTMLElement>("[data-branch=webhooks]") as HTMLElement

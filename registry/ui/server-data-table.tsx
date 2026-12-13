@@ -12,21 +12,26 @@ import {
 } from "@/components/ui/data-table"
 import { DataState } from "@/components/ui/data-state"
 import { FilterChips } from "@/components/ui/filter-chips"
+import { FilterFields } from "@/components/ui/filter-fields"
 import { countActiveFilters, FilterPanel, FilterPanelTrigger } from "@/components/ui/filter-panel"
 import { FilterScope } from "@/components/ui/filter-scope"
 import { FilterSearch } from "@/components/ui/filter-search"
 import {
+  selectionLabelsOf,
+  ServerDataTableFilterUi,
+  ServerDataTableFooter,
   ServerTableNavigation,
   ServerTablePageSize,
   serverDataTableLabels,
   type ServerDataTableLabels,
 } from "@/components/ui/server-data-table-parts"
+import type { RefetchTrigger } from "@/components/ui/server-data-options"
 import { usePageController, useServerInfinite, useServerPage } from "@/components/ui/use-server-data"
 import { useDelayedFlag, useReachEnd } from "@/components/ui/use-server-table"
 import { searchFieldOf, type FilterSchema, type FilterValues } from "@/lib/filter-schema"
 import { assumeType } from "@/lib/narrow"
 import { createUrlCodec } from "@/lib/filter-url"
-import type { PageController, UrlHistory } from "@/lib/page-controller"
+import type { PageCodecLike, PageController, UrlHistory } from "@/lib/page-controller"
 import {
   isPagePosition,
   pageCountOf,
@@ -36,27 +41,30 @@ import {
   type PageSource,
   type SortSpec,
 } from "@/lib/page-source"
+import type { UrlGrammar } from "@/lib/url-grammar"
 import type { UrlStateAdapter } from "@/lib/url-state"
 import { useLocale } from "@/lib/locale"
 import { cn } from "@/lib/utils"
 
-type ServerTableUrlState = {
+type ServerTableUrlState<S extends FilterSchema = FilterSchema> = {
   adapter: UrlStateAdapter
   /** Prefixes the table's params, for two tables on one page. */
   prefix?: string
   history?: UrlHistory
   format?: "fields" | "encoded"
+  /** Param names and values, sort syntax, page style and base for a URL a spec fixed: `createUrlCodec`'s `grammar`. */
+  grammar?: UrlGrammar<FilterValues<S>>
+  /** A codec of your own instead of `createUrlCodec`'s; `prefix`, `format` and `grammar` are then unused. */
+  codec?: PageCodecLike<FilterValues<S>>
 }
-
-type ServerDataTableFilterUi = "search" | "chips" | "panel" | "none"
 
 type ServerDataTableProps<T, S extends FilterSchema> = Pick<
   DataTableProps<T>,
   | "getRowLabel"
   | "selectable"
-  | "selection"
-  | "defaultSelection"
-  | "onSelectionChange"
+  | "selected"
+  | "defaultSelected"
+  | "onSelectedChange"
   | "onRowOpen"
   | "virtualize"
   | "estimateSize"
@@ -71,8 +79,8 @@ type ServerDataTableProps<T, S extends FilterSchema> = Pick<
   filters?: S
   /**
    * The built-in filter UI: `"search"` (default when the schema has a text field), `"chips"` (search and
-   * `FilterChips`) or `"panel"` (search and a `FilterPanel` beside the table, a sheet on narrow screens).
-   * Ignored with `toolbar`.
+   * `FilterChips`), `"panel"` (search and a `FilterPanel` beside the table, a sheet on narrow screens) or `"bar"`
+   * (every filter always visible above the table, each a labelled control: `FilterFields`). Ignored with `toolbar`.
    */
   filterUi?: ServerDataTableFilterUi
   /** Filter UIs of your own, composed from the parts; they find the schema and controller from the table. */
@@ -85,8 +93,13 @@ type ServerDataTableProps<T, S extends FilterSchema> = Pick<
   pageSizes?: readonly number[]
   /** Default `"auto"`: page numbers with an exact total, previous and next without, load more for a cursor. */
   navigation?: NavigationMode
+  /**
+   * What the footer's status says after each load: `ServerDataTableFooter.range` (default) the rows shown, "Showing 21–40 of 312"
+   * (`labels.range`); `"page"` the page, "Page 2 of 16" (`labels.pageOf`). Loading more always shows the range.
+   */
+  footer?: ServerDataTableFooter
   /** Keeps filters, sort and page in the URL: `hashUrlState()`, `historyUrlState()` or your router's adapter. */
-  urlState?: UrlStateAdapter | ServerTableUrlState
+  urlState?: UrlStateAdapter | ServerTableUrlState<S>
   /**
    * Reloads the shown rows every so many ms while the document is visible, as the hooks' `refetchInterval`: the rows
    * stay, unmarked, and the status announces nothing. Default false.
@@ -94,6 +107,12 @@ type ServerDataTableProps<T, S extends FilterSchema> = Pick<
   refetchInterval?: number | false
   /** Keeps polling while the document is hidden, as the hooks' `refetchIntervalInBackground`. Default false. */
   refetchIntervalInBackground?: boolean
+  /** Reloads stale rows when the window gets focus, as the hooks' `refetchOnWindowFocus`; otherwise the client's. */
+  refetchOnWindowFocus?: RefetchTrigger
+  /** Reloads stale rows when the browser is back online; otherwise the client's. */
+  refetchOnReconnect?: RefetchTrigger
+  /** How long the rows count as fresh, in ms; otherwise the client's. */
+  staleTime?: number
   /** A controller of your own, from `usePageController`, to drive the table from outside. */
   controller?: PageController<FilterValues<S>>
   labels: ServerDataTableLabels
@@ -112,8 +131,15 @@ function urlOptions<S extends FilterSchema>(
   defaults: { size: number; sort: readonly SortSpec[] },
 ) {
   if (!urlState) return undefined
-  const options = "adapter" in urlState ? urlState : { adapter: urlState }
-  const codec = createUrlCodec(schema, { prefix: options.prefix, format: options.format, defaults })
+  const options: ServerTableUrlState<S> = "adapter" in urlState ? urlState : { adapter: urlState }
+  const codec =
+    options.codec ??
+    createUrlCodec(schema, {
+      prefix: options.prefix,
+      format: options.format,
+      defaults,
+      ...(options.grammar ? { grammar: options.grammar } : {}),
+    })
   return { adapter: options.adapter, codec, history: options.history }
 }
 
@@ -135,9 +161,13 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
   pageSize = 25,
   pageSizes = defaultPageSizes,
   navigation: navigationMode = "auto",
+  footer = ServerDataTableFooter.range,
   urlState,
   refetchInterval = false,
   refetchIntervalInBackground = false,
+  refetchOnWindowFocus,
+  refetchOnReconnect,
+  staleTime,
   controller: controllerProp,
   labels: labelOverrides,
   locale: localeProp,
@@ -146,6 +176,7 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
   ...tableProps
 }: ServerDataTableProps<T, S>) {
   const labels = { ...serverDataTableLabels, ...labelOverrides }
+  const selectionLabels = selectionLabelsOf(labels)
   const locale = useLocale(localeProp)
   // Workaround: without `filters` the schema is empty, which TypeScript can't confirm is an `S` for a generic `S`.
   const schema = filters ?? assumeType<S>({})
@@ -170,7 +201,13 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
   const panelTrigger = useRef<HTMLButtonElement>(null)
 
   const accumulating = ["load-more", "infinite"].includes(resolveNavigation(source.capabilities, navigationMode))
-  const poll = { refetchInterval, refetchIntervalInBackground }
+  const poll = {
+    refetchInterval,
+    refetchIntervalInBackground,
+    ...(refetchOnWindowFocus === undefined ? {} : { refetchOnWindowFocus }),
+    ...(refetchOnReconnect === undefined ? {} : { refetchOnReconnect }),
+    ...(staleTime === undefined ? {} : { staleTime }),
+  }
   const paged = useServerPage(source, state.request, { enabled: !accumulating, navigation: navigationMode, ...poll })
   const more = useServerInfinite(
     source,
@@ -179,7 +216,7 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
   )
   const view = accumulating ? more : paged
   const navigation = accumulating ? resolveNavigation(source.capabilities, navigationMode) : paged.navigation
-  const reachEnd = useReachEnd(more.loadMore, navigation === "infinite" && more.hasMore && !more.fetching)
+  const reachEnd = useReachEnd(more.loadMore, navigation === "infinite" && more.hasMore && !more.isFetching)
 
   const cursorMode = !isPagePosition(state.request.position)
   const index = cursorMode ? state.cursorIndex + 1 : state.page
@@ -188,8 +225,8 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
       ? pageCountOf(view.total.value, state.size)
       : index + (paged.result?.hasMore ? 1 : 0)
   const offset = accumulating ? 0 : (index - 1) * state.size
-  const range = pageRange(offset, view.items.length, view.total)
-  const slow = useDelayedFlag(view.fetching && !view.polling, JSON.stringify(state.request))
+  const range = pageRange(offset, view.items.length, view.total, accumulating ? undefined : state.size)
+  const slow = useDelayedFlag(view.isFetching && !view.isPolling, JSON.stringify(state.request))
   const statusText =
     view.status === "error"
       ? ""
@@ -198,7 +235,9 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
           ? labels.loading
           : ""
         : range
-          ? labels.range(range, locale)
+          ? footer === ServerDataTableFooter.page && !accumulating
+            ? labels.pageOf(range, locale)
+            : labels.range(range, locale)
           : labels.noResults
 
   const goToPage = (next: number) => {
@@ -213,12 +252,17 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
     return columnId ? [{ columnId, direction: toDirection[spec.direction] }] : []
   })
   const onSortChange = (next: DataTableSort | null, details: ChangeDetails) => {
-    if (!next) return controller.setSort([])
+    if (!next) {
+      controller.setSort([])
+      return
+    }
     const field = columns.find((column) => column.id === next.columnId)?.sortField
     if (!field) return
     const event = details.event
-    if (sortMode === "multi" && event instanceof MouseEvent && event.shiftKey)
-      return controller.toggleSort(field, { additive: true })
+    if (sortMode === "multi" && event instanceof MouseEvent && event.shiftKey) {
+      controller.toggleSort(field, { additive: true })
+      return
+    }
     controller.setSort([{ field, direction: next.direction === "ascending" ? "asc" : "desc" }])
   }
 
@@ -234,14 +278,17 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
       pageSize={state.size}
       pageCount={accumulating ? 1 : pageCount}
       page={accumulating ? 1 : index}
-      onPageChange={(next) => goToPage(next)}
+      onPageChange={(next) => {
+        goToPage(next)
+      }}
       sort={sorts[0] ?? null}
       secondarySorts={sorts.slice(1)}
       onSortChange={onSortChange}
       loading={loading}
       loadingRows={tableProps.loadingRows ?? Math.min(state.size, 25)}
-      busy={view.fetching && !view.polling && !loading}
+      fetching={view.isFetching && !view.isPolling && !loading}
       empty={empty}
+      {...(selectionLabels === undefined ? {} : { labels: selectionLabels })}
       renderPagination={() => null}
       tableClassName={tableClassName}
     />
@@ -259,6 +306,11 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
         {search}
         <FilterChips labels={labels.chips} locale={locale} />
       </>
+    ) : ui === "bar" ? (
+      <FilterFields
+        locale={locale}
+        labels={{ reset: labels.chips?.reset, ...(labels.panel?.field ?? labels.chips?.field) }}
+      />
     ) : ui === "panel" ? (
       <>
         {search}
@@ -281,7 +333,7 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
           controller={controller}
           label={labels.filters(label)}
           searchPlaceholder={labels.searchPlaceholder(label)}
-          className="flex flex-wrap items-center gap-items"
+          className={cn("flex flex-wrap gap-items", ui === "bar" ? "items-end" : "items-center")}
         >
           {filterContent}
         </FilterScope>
@@ -313,7 +365,9 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
                   locale={locale}
                   size={state.size}
                   sizes={controller.pageSizes}
-                  onSizeChange={(size) => controller.setPageSize(size)}
+                  onSizeChange={(size) => {
+                    controller.setPageSize(size)
+                  }}
                   label={labels.pageSize}
                 />
               )}
@@ -323,8 +377,9 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
                 page={index}
                 pageCount={pageCount}
                 onPageChange={goToPage}
+                empty={view.status === "error" || (view.status === "success" && view.items.length === 0)}
                 hasMore={more.hasMore}
-                loadingMore={more.loadingMore}
+                loadingMore={more.isLoadingMore}
                 onLoadMore={more.loadMore}
                 labels={labels}
               />
@@ -348,5 +403,5 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
   )
 }
 
-export { ServerDataTable }
-export type { ServerDataTableFilterUi, ServerDataTableLabels, ServerDataTableProps, ServerTableUrlState }
+export { ServerDataTable, ServerDataTableFilterUi, ServerDataTableFooter }
+export type { ServerDataTableLabels, ServerDataTableProps, ServerTableUrlState }

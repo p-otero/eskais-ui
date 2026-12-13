@@ -7,12 +7,14 @@ type FormRootOptions = {
   named?: boolean
   /** A destructive submit needs a person: agents then press the submit button instead. */
   confirm?: boolean
+  /** Why submit is held (an upload still running): an agent's submit is refused with it. */
+  blocked?: string | undefined
   onResetRequest?: () => void
 }
 
 const formRoot = definePrimitive({
   name: "form",
-  options: { named: "boolean", confirm: "boolean", onResetRequest: "callback" },
+  options: { named: "boolean", confirm: "boolean", blocked: "string", onResetRequest: "callback" },
   state: (options: FormRootOptions) => ({ named: Boolean(options.named), confirm: Boolean(options.confirm) }),
   sync: (options) => ({ named: Boolean(options.named), confirm: Boolean(options.confirm) }),
   api: (context) => ({
@@ -20,6 +22,9 @@ const formRoot = definePrimitive({
       const form = context.element("root")
       if (!(form instanceof HTMLFormElement))
         return unavailable("submit", "isn't available: the form isn't on the page")
+      const blocked = context.options().blocked
+      if (blocked !== undefined && blocked !== "")
+        return unavailable("submit", `isn't available: ${blocked.replace(/\.$/u, "")}`)
       form.requestSubmit()
       return true
     },

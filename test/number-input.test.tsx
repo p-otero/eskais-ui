@@ -55,7 +55,7 @@ test("the field label names the input and the step buttons have overridable name
 })
 
 test("arrows step, the buttons step, and min stops it, each with its reason", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(<SeatsField onValueChange={onValueChange} />)
   await user.tab()
@@ -70,7 +70,7 @@ test("arrows step, the buttons step, and min stops it, each with its reason", as
 })
 
 test("typed text commits clamped on Enter", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(<SeatsField />)
   await user.clear(seats())
   await user.type(seats(), "42{Enter}")
@@ -90,7 +90,9 @@ test("an agent finds the number input and sets it", async () => {
   const onValueChange = vi.fn()
   render(<SeatsField onValueChange={onValueChange} />)
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const entry = components.find((component) => component.label === "Seats")
   expect(entry?.actions).toEqual(expect.arrayContaining(["setValue", "increment", "decrement"]))
@@ -130,7 +132,7 @@ test("without a unit, the control has no description of its own", async () => {
 })
 
 test("in es-ES a comma is the decimal separator, on a decimal keypad", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onValueChange = vi.fn()
   render(
     <NumberInput locale="es-ES" step={0.5} defaultValue={62.5} onValueChange={onValueChange}>

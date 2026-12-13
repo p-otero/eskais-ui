@@ -59,7 +59,7 @@ test("primitive: renders on the server", () => {
 })
 
 test("Enter searches, Escape clears and keeps focus", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSearch = vi.fn()
   render(<SearchField label="Search projects" onSearch={onSearch} />)
   const input = screen.getByRole<HTMLInputElement>("searchbox", { name: "Search projects" })
@@ -75,7 +75,7 @@ test("Enter searches, Escape clears and keeps focus", async () => {
 })
 
 test("Escape on an empty field still closes the enclosing dialog", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <Dialog>
       <DialogTrigger>Find</DialogTrigger>
@@ -100,7 +100,9 @@ test("an agent can find the search field, type a query and run it", async () => 
   render(<SearchField label="Search projects" onSearch={onSearch} />)
   await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
 
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }

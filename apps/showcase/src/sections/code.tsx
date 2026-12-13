@@ -5,9 +5,11 @@ import { CodeTabs } from "@/components/ui/code-tabs"
 import { toast } from "@/components/ui/toast"
 
 import { Section } from "../section"
+import { JsonViewerSection } from "./json-viewer"
 
 // Perf: loads apart so the log viewer stays out of the page chunk the vitals measure.
 const LogViewerSection = lazy(() => import("./log-viewer").then((module) => ({ default: module.LogViewerSection })))
+const TerminalSection = lazy(() => import("./terminal").then((module) => ({ default: module.TerminalSection })))
 
 const everySyntaxToneSample = `import { Card, type CardProps } from "@/components/ui/card"
 
@@ -54,8 +56,12 @@ function CodeSection() {
           </p>
         </div>
       </Section>
+      <JsonViewerSection />
       <Suspense>
         <LogViewerSection />
+      </Suspense>
+      <Suspense>
+        <TerminalSection />
       </Suspense>
     </>
   )

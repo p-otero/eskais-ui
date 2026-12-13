@@ -1,4 +1,4 @@
-import { assumeType } from "@/lib/narrow"
+import { assumeType, stringOf } from "@/lib/narrow"
 
 type SortDirection = "asc" | "desc"
 
@@ -89,7 +89,15 @@ function capPageSizes(sizes: readonly number[], capabilities: SourceCapabilities
   return [...new Set(sizes.map((size) => capPageSize(size, capabilities)))].toSorted((a, b) => a - b)
 }
 
-type PageRange = { from: number; to: number; total: TotalInfo }
+type PageRange = {
+  from: number
+  to: number
+  total: TotalInfo
+  /** The page shown, 1-based. */
+  page?: number
+  /** How many pages there are, when the total is exact. */
+  pageCount?: number
+}
 
 type PageStatusLabels = {
   /**
@@ -97,6 +105,8 @@ type PageStatusLabels = {
    * page's language in the components, from `useLocale`).
    */
   range: (range: PageRange, locale?: string) => string
+  /** "Page 2 of 16", or "Page 2" without an exact total: the footer's status with `footer={ServerDataTableFooter.page}`. */
+  pageOf: (range: PageRange, locale?: string) => string
   empty: string
   loading: string
 }
@@ -121,14 +131,24 @@ const pageStatusLabels: PageStatusLabels = {
     if (total.kind === "estimate") return `${shown} of about ${formatCount(total.value, locale)}`
     return shown
   },
+  pageOf: ({ page = 1, pageCount }, locale) => {
+    const current = `Page ${formatCount(page, locale)}`
+    return pageCount === undefined ? current : `${current} of ${formatCount(pageCount, locale)}`
+  },
   empty: "No results",
   loading: "Loading…",
 }
 
-/** The first and last row shown, 1-based, for the live region. `offset` is how many rows come before the page. */
-function pageRange(offset: number, count: number, total: TotalInfo): PageRange | undefined {
+/**
+ * The first and last row shown, 1-based, and the page, for the live region. `offset` is how many rows come before the
+ * page; `size` the page size, which the page number and count need (without it the range is page 1 of 1).
+ */
+function pageRange(offset: number, count: number, total: TotalInfo, size = offset + count): PageRange | undefined {
   if (count === 0) return undefined
-  return { from: offset + 1, to: offset + count, total }
+  const perPage = Math.max(1, size)
+  const page = Math.floor(offset / perPage) + 1
+  const pageCount = total.kind === "exact" ? Math.max(page, pageCountOf(total.value, perPage)) : undefined
+  return { from: offset + 1, to: offset + count, total, page, ...(pageCount === undefined ? {} : { pageCount }) }
 }
 
 type ParamValue = string | number | boolean | null | undefined
@@ -146,24 +166,92 @@ function appendParams(target: URLSearchParams, init: ParamsInit | undefined) {
   for (const [name, value] of entries) {
     for (const item of Array.isArray(value) ? (value as unknown[]) : [value]) {
       if (item === undefined || item === null) continue
-      target.append(name, String(item))
+      target.append(name, stringOf(item))
     }
   }
   return target
 }
 
-type SortStyle = "comma" | "dot" | "sign" | ((sort: readonly SortSpec[], params: URLSearchParams) => void)
+/**
+ * How sort goes on the wire: `comma` repeats `sort=name,asc` (Spring), `dot` writes `sort=name.asc,id.desc`, `sign`
+ * writes `sort=name,-id` (JSON:API), `pair` writes `sortField=name&sortOrder=asc`, the field and its direction in two
+ * params, for the first column only unless `sortRepeat` writes a pair per column.
+ */
+const SortStyle = { comma: "comma", dot: "dot", sign: "sign", pair: "pair" } as const
+type SortStyle =
+  | (typeof SortStyle)[keyof typeof SortStyle]
+  | ((sort: readonly SortSpec[], params: URLSearchParams) => void)
+
+/** How a direction is written with `SortStyle.pair`: `{ asc: "ASC", desc: "DESC" }`. */
+type SortWords = Readonly<Record<SortDirection, string>>
+
+type SortWriteOptions = {
+  /** `SortStyle.pair`'s direction param. Default `sortOrder`. */
+  orderParam?: string
+  /** `SortStyle.pair`'s direction words. Default `asc` and `desc`. */
+  sortDirections?: SortWords
+  /** A field and direction pair per column with `SortStyle.pair`, and one param per column with `dot` and `sign`. */
+  sortRepeat?: boolean
+}
 
 /**
- * How sort goes on the wire: `"comma"` repeats `sort=name,asc` (Spring), `"dot"` writes `sort=name.asc,id.desc`,
- * `"sign"` writes `sort=name,-id` (JSON:API).
+ * `number`: the page's number and size, `page=2&size=25`. `offset`: the rows to skip and the most to return,
+ * `offset=25&limit=25`.
  */
-function writeSort(params: URLSearchParams, sort: readonly SortSpec[], style: SortStyle = "comma", name = "sort") {
-  if (typeof style === "function") return style(sort, params)
+const PageStyle = { number: "number", offset: "offset" } as const
+type PageStyle = (typeof PageStyle)[keyof typeof PageStyle]
+
+const sortWords: SortWords = { asc: "asc", desc: "desc" }
+
+/** `SortStyle.pair`'s params in order: `[["sortField", "name"], ["sortOrder", "asc"]]`, every column with `repeat`. */
+function sortPairEntries(
+  sort: readonly SortSpec[],
+  names: { sort: string; order: string },
+  words: SortWords = sortWords,
+  repeat = false,
+): [string, string][] {
+  return (repeat ? sort : sort.slice(0, 1)).flatMap((spec): [string, string][] => [
+    [names.sort, spec.field],
+    [names.order, words[spec.direction]],
+  ])
+}
+
+/** The sort param's default name: `sortField` with `SortStyle.pair`, `sort` otherwise. */
+function sortParamOf(style: SortStyle | undefined) {
+  return style === SortStyle.pair ? "sortField" : "sort"
+}
+
+function writeSort(
+  params: URLSearchParams,
+  sort: readonly SortSpec[],
+  style: SortStyle = SortStyle.comma,
+  name = sortParamOf(style),
+  options: SortWriteOptions = {},
+) {
+  if (typeof style === "function") {
+    style(sort, params)
+    return
+  }
   if (sort.length === 0) return
-  if (style === "comma") for (const spec of sort) params.append(name, `${spec.field},${spec.direction}`)
-  else if (style === "dot") params.set(name, sort.map((spec) => `${spec.field}.${spec.direction}`).join(","))
-  else params.set(name, sort.map((spec) => (spec.direction === "desc" ? `-${spec.field}` : spec.field)).join(","))
+  if (style === SortStyle.pair) {
+    const names = { sort: name, order: options.orderParam ?? "sortOrder" }
+    for (const [param, value] of sortPairEntries(sort, names, options.sortDirections, options.sortRepeat))
+      params.append(param, value)
+    return
+  }
+  if (style === SortStyle.comma) {
+    for (const spec of sort) params.append(name, `${spec.field},${spec.direction}`)
+    return
+  }
+  const tokens = sort.map((spec) =>
+    style === SortStyle.dot
+      ? `${spec.field}.${spec.direction}`
+      : spec.direction === "desc"
+        ? `-${spec.field}`
+        : spec.field,
+  )
+  if (options.sortRepeat === true) for (const token of tokens) params.append(name, token)
+  else params.set(name, tokens.join(","))
 }
 
 type CursorPosition = Exclude<PagePosition, { page: number }>
@@ -177,7 +265,7 @@ type RestCall<F> = {
   signal: AbortSignal
 }
 
-type RestSourceOptions<T, F, Raw> = {
+type RestSourceOptions<T, F, Raw> = SortWriteOptions & {
   key: readonly unknown[]
   getId: (item: T) => string
   /** Sends the call: `fetch(\`/api/tasks?${call.query}\`, { signal: call.signal }).then(readJson)`. */
@@ -185,6 +273,7 @@ type RestSourceOptions<T, F, Raw> = {
   /** The filter as query params, usually a serializer's output. */
   params?: (filter: F) => ParamsInit
   sortStyle?: SortStyle
+  /** Default `sort`, and `sortField` with `SortStyle.pair`. */
   sortParam?: string
   maxPageSize?: number
   /** Whether responses carry an exact total. Default `"exact"`. */
@@ -253,10 +342,6 @@ function abortError(signal: AbortSignal): unknown {
   return signal.reason ?? new DOMException("The operation was aborted.", "AbortError")
 }
 
-function isAbortError(error: unknown) {
-  return error instanceof DOMException && error.name === "AbortError"
-}
-
 export {
   abortError,
   adapterSource,
@@ -266,15 +351,18 @@ export {
   cursorPositionOf,
   formatCount,
   HttpError,
-  isAbortError,
   isPagePosition,
   pageCountOf,
   pageNumberOf,
   pageRange,
   pageStatusLabels,
+  PageStyle,
   readJson,
   resolveNavigation,
   restCallOf,
+  SortStyle,
+  sortPairEntries,
+  sortParamOf,
   totalOf,
   writeSort,
 }
@@ -295,7 +383,8 @@ export type {
   RestSourceOptions,
   SortDirection,
   SortSpec,
-  SortStyle,
+  SortWords,
+  SortWriteOptions,
   SourceCapabilities,
   SourceContext,
   TotalInfo,

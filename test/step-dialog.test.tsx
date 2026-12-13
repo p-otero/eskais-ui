@@ -73,7 +73,7 @@ function Wizard(props: Partial<StepDialogProps<typeof schema>>) {
 const heading = (name: string) => screen.getByRole("heading", { name })
 
 test("next validates only the current step's fields and focuses the next heading", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onStepChange = vi.fn()
   render(<Wizard onStepChange={onStepChange} />)
   await user.click(screen.getByRole("button", { name: "New project" }))
@@ -99,7 +99,7 @@ test("next validates only the current step's fields and focuses the next heading
 })
 
 test("back keeps values; submit runs once with every step's values", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSubmit = vi.fn()
   render(<Wizard onSubmit={onSubmit} />)
   await user.click(screen.getByRole("button", { name: "New project" }))
@@ -122,7 +122,7 @@ test("back keeps values; submit runs once with every step's values", async () =>
 const rejectName = () => Promise.reject(new FormServerError("", { name: "Taken." }))
 
 test("a server error on an earlier step's field returns to that step", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onStepChange = vi.fn()
   render(
     <StepForm
@@ -148,7 +148,9 @@ test("an agent goes through the steps with Next and Back", async () => {
   render(<Wizard onSubmit={onSubmit} />)
   const opened = await agent.act({ steps: [{ ref: "New project", action: "press" }] })
   expect(opened.ok, opened.error?.message).toBe(true)
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const first = await agent.act({
     steps: [
@@ -182,7 +184,7 @@ test("an agent goes through the steps with Next and Back", async () => {
 })
 
 test("a submit that fails validation on an earlier step goes back to it", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onSubmit = vi.fn()
   render(
     <StepForm

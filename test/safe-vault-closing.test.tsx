@@ -6,12 +6,17 @@ import { afterEach, expect, test, vi } from "vitest"
 
 import { Button } from "@/components/ui/button"
 import { SafeVault, type SafeVaultStatus } from "@/components/ui/safe-vault"
+import type { SafeVaultRenderer } from "@/components/ui/use-safe-vault-motion"
 import { lockMs } from "@/components/ui/safe-vault-timeline"
 
-const stage = vi.hoisted(() => ({ onRenderer: (_webgl: boolean) => {} }))
+const stage = vi.hoisted(() => ({ onRenderer: (_renderer: SafeVaultRenderer) => {} }))
 
 vi.mock("@/components/ui/use-safe-vault-stage", () => ({
-  useSafeVaultStage: (_host: unknown, _layer: unknown, input: { onRenderer: (webgl: boolean) => void }) => {
+  useSafeVaultStage: (
+    _host: unknown,
+    _layer: unknown,
+    input: { onRenderer: (renderer: SafeVaultRenderer) => void },
+  ) => {
     stage.onRenderer = input.onRenderer
   },
 }))
@@ -19,7 +24,7 @@ vi.mock("@/components/ui/use-safe-vault-stage", () => ({
 async function renderWithTheSafeShown() {
   render(<App />)
   await act(async () => {
-    stage.onRenderer(true)
+    stage.onRenderer("3d")
   })
 }
 

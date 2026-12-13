@@ -91,7 +91,7 @@ test("an overflowing list marks the edges it can scroll to, and the buttons scro
 })
 
 test("the buttons stay out of the tab order and the accessibility tree; arrow keys still move through every tab", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(<Views />)
   await settle()
   expect(screen.queryByRole("button", { name: /Scroll tabs/ })).toBeNull()
@@ -113,7 +113,9 @@ test("scrollable={false} keeps a plain list", () => {
 test("an agent sees only the tablist and selects a tab by name", async () => {
   render(<Views />)
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }

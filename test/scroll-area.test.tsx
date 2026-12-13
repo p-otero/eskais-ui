@@ -96,7 +96,7 @@ test("primitive: a scroller inside the viewport doesn't make it measure again", 
 test("primitive: an overflowing viewport with nothing focusable is a tab stop, until something focusable arrives", async () => {
   const { viewport } = mountArea()
   const { scrollTo } = layOut(viewport, { client: 100, scroll: 400 })
-  expect(viewport.hasAttribute("tabindex")).toBe(false)
+  expect(viewport.getAttribute("tabindex")).toBe("-1")
   scrollTo(0)
   expect(viewport.getAttribute("tabindex")).toBe("0")
   const button = document.createElement("button")
@@ -159,6 +159,25 @@ test("primitive: inert content holds no focus, and an authored tabindex is left 
   expect(own.getAttribute("tabindex")).toBe("-1")
 })
 
+test("primitive: content a modal made inert still holds focus, and keeps the viewport out of the tab order", async () => {
+  // Spec: UI SDK records what its modals make inert in this registry, shared by every copy of core on a page.
+  const registry: { inert?: WeakMap<Element, number> } = Reflect.get(globalThis, Symbol.for("ui-sdk.modal@2")) ?? {}
+  Reflect.set(globalThis, Symbol.for("ui-sdk.modal@2"), registry)
+  registry.inert ??= new WeakMap()
+  const { viewport } = mountArea(`<div role="log">Deployed</div><div><button type="button">Retry</button></div>`)
+  layOut(viewport, { client: 100, scroll: 400 }).scrollTo(0)
+  expect(viewport.hasAttribute("tabindex")).toBe(false)
+  const behind = viewport.querySelector("div:not([role])")!
+  registry.inert.set(behind, 1)
+  behind.setAttribute("inert", "")
+  await tick()
+  expect(viewport.getAttribute("tabindex")).toBe("-1")
+  registry.inert.delete(behind)
+  behind.removeAttribute("inert")
+  await tick()
+  expect(viewport.hasAttribute("tabindex")).toBe(false)
+})
+
 test("primitive: a tabindex another behaviour writes after binding wins, so the two never take turns", async () => {
   const { viewport } = mountArea(`<div><a href="#/a">A</a></div>`)
   viewport.setAttribute("tabindex", "-1")
@@ -186,6 +205,113 @@ test("primitive: a hidden scrollbar lets presses through, and type always keeps 
   fits.append(document.createElement("p"))
   await tick()
   expect(always.part("scrollbar")!.hasAttribute("data-visible")).toBe(true)
+})
+
+const sized = (target: Element, width: number, height: number) =>
+  ({
+    target,
+    contentRect: new DOMRect(0, 0, width, height),
+    borderBoxSize: [{ inlineSize: width + 4, blockSize: height + 4 }],
+  }) as unknown as ResizeObserverEntry
+
+test("primitive: every scroll area shares one ResizeObserver, which watches a scrollbar only while its axis overflows", async () => {
+  const observers: { notify: ResizeObserverCallback; targets: Set<Element> }[] = []
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      readonly targets = new Set<Element>()
+      constructor(notify: ResizeObserverCallback) {
+        observers.push({ notify, targets: this.targets })
+      }
+      observe(target: Element) {
+        this.targets.add(target)
+      }
+      unobserve(target: Element) {
+        this.targets.delete(target)
+      }
+      disconnect() {
+        this.targets.clear()
+      }
+    },
+  )
+  try {
+    const first = mountArea()
+    const second = mountArea()
+    expect(observers).toHaveLength(1)
+    const [{ notify, targets }] = observers as [(typeof observers)[number]]
+    const scrollbar = first.view.part("scrollbar")!
+    expect(targets.has(first.viewport)).toBe(true)
+    expect(targets.has(first.viewport.firstElementChild!)).toBe(true)
+    expect(targets.has(second.viewport)).toBe(true)
+    expect(targets.has(scrollbar)).toBe(false)
+
+    const sizes = layOut(first.viewport, { client: 100, scroll: 400 })
+    act(() => notify([sized(first.viewport, 100, 100)], {} as ResizeObserver))
+    await tick()
+    expect(targets.has(scrollbar)).toBe(true)
+    expect(targets.has(second.view.part("scrollbar")!)).toBe(false)
+    act(() => notify([sized(scrollbar, 4, 96)], {} as ResizeObserver))
+    expect(scrollbar.style.getPropertyValue("--scroll-area-thumb-height")).toBe("24px")
+
+    layOut(first.viewport, { client: 100, scroll: 100 })
+    sizes.scrollTo(0)
+    await tick()
+    expect(first.view.state.overflowY).toBe(false)
+    expect(targets.has(scrollbar)).toBe(false)
+    views = views.filter((view) => view !== first.view)
+    first.view.unmount()
+    expect(targets.has(first.viewport)).toBe(false)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+test("primitive: in one resize frame, every scroll area reads its sizes before any of them writes", () => {
+  const observers: ResizeObserverCallback[] = []
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(notify: ResizeObserverCallback) {
+        observers.push(notify)
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  )
+  try {
+    const areas = [mountArea(), mountArea()]
+    const log: string[] = []
+    areas.forEach(({ view, viewport }, index) => {
+      const sizes = { client: 100, scroll: 400 + index }
+      layOut(viewport, sizes)
+      Object.defineProperty(viewport, "scrollHeight", {
+        configurable: true,
+        get: () => {
+          log.push(`read ${String(index)}`)
+          return sizes.scroll
+        },
+      })
+      const setProperty = view.root.style.setProperty.bind(view.root.style)
+      view.root.style.setProperty = (...args: Parameters<CSSStyleDeclaration["setProperty"]>) => {
+        log.push(`write ${String(index)}`)
+        setProperty(...args)
+      }
+    })
+    const [notify] = observers as [ResizeObserverCallback]
+    act(() =>
+      notify(
+        areas.map(({ viewport }) => sized(viewport, 100, 100)),
+        {} as ResizeObserver,
+      ),
+    )
+    const firstWrite = log.findIndex((entry) => entry.startsWith("write"))
+    expect(firstWrite).toBeGreaterThan(0)
+    expect(log.slice(0, firstWrite)).toEqual(["read 0", "read 1"])
+    expect(log.slice(firstWrite).some((entry) => entry.startsWith("read"))).toBe(false)
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })
 
 test("controller and agents scroll to either end", async () => {

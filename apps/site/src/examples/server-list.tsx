@@ -1,5 +1,6 @@
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { ListItem } from "@/components/ui/list-item"
+import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
 import { ServerList } from "@/components/ui/server-list"
 import { StatusPill } from "@/components/ui/status-pill"
 
@@ -19,8 +20,8 @@ function initials(name: string) {
 
 export default function ServerListDemo() {
   return (
-    <div className="flex h-96 w-full max-w-xl flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto">
+    <ScrollArea className="h-96 w-full max-w-xl">
+      <ScrollAreaViewport>
         <ServerList<ServerTask, typeof serverTaskFilters>
           aria-label="Tasks"
           source={source}
@@ -43,7 +44,8 @@ export default function ServerListDemo() {
           )}
           labels={{ errorTitle: "Couldn't load tasks", retry: "Try again", emptyTitle: "No tasks match" }}
         />
-      </div>
-    </div>
+      </ScrollAreaViewport>
+      <ScrollAreaScrollbar data-agent-hidden="" />
+    </ScrollArea>
   )
 }

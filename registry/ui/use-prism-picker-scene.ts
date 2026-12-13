@@ -123,7 +123,9 @@ function usePrismPickerScene(canvases: PrismCanvases, { wavelength, instant, onP
     const started = performance.now()
     if (paint(canvases, glowBuffersOf(buffers), size.current, at)) onPaint?.(performance.now() - started)
   })
-  const repaint = useEffectEvent(() => paintAt(shown.current ?? wavelength))
+  const repaint = useEffectEvent(() => {
+    paintAt(shown.current ?? wavelength)
+  })
 
   useEffect(() => {
     const stage = canvases.stage.current
@@ -162,7 +164,9 @@ function usePrismPickerScene(canvases: PrismCanvases, { wavelength, instant, onP
       if (t < 1) frame = requestAnimationFrame(step)
     }
     frame = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(frame)
+    return () => {
+      cancelAnimationFrame(frame)
+    }
   }, [canvases, wavelength, instant])
 }
 

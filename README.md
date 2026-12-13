@@ -15,47 +15,105 @@ Agent-native React components on [Vercel UI SDK](https://ui-sdk.dev), shipped as
 - **Built on UI SDK.** Behaviour, focus, keyboard and ARIA come from `@ui-sdk/react`; Eskais UI adds styles, semantic tokens, themes and composed components (a task board, data tables, an editor, app layouts). Every operable control is a UI SDK part, so nothing is invisible to an agent.
 - **Agents operate it, people approve.** `createAgent` reads the page by accessible names and acts on it. Destructive actions carry `data-agent-confirm` and wait for a person; tests cover the refused and approved paths.
 - **Accessibility checked in CI.** axe and pixel contrast in Chrome, in the default and compact themes, light and dark, and every colour palette; 44px touch targets and no zoom-on-focus on phones.
-- **Installs clean.** CI adds every item to a fresh npm app and a fresh pnpm app (no Bun), and every pinned dependency is at least 7 days old, for package managers that hold back young releases. Registry code imports nothing from Node or Bun.
+- **Installs clean.** CI adds every item to a fresh npm app and a fresh pnpm app, and every pinned dependency is at least 7 days old, for package managers that hold back young releases. Registry code imports nothing from Node or Bun, so it runs with npm, pnpm or Bun.
 - **React Compiler-clean and fast by default.** The showcase builds with `babel-plugin-react-compiler` and runs the browser checks on it; long lists and tables virtualize past 200 rows and stay reachable by keyboard, agents and find in page.
-- **One design system.** Spacing, type, elevation, tone and motion are role tokens; compact, glass and colour palettes are runtime attributes, not reinstalls.
+- **One design system.** Spacing, type, elevation, tone and motion are role tokens; density, radius, glass, liquid glass, flat elevation and colour palettes are runtime attributes, not reinstalls, and can differ per region of a page.
+- **More than components.** [App SDK](#app-sdk) turns declared resources into screens, and [`@eskais/mockup`](#mockups) sketches a screen from your own components before you build it.
 
 ## Quick start
 
-Add the registry to `components.json` (from `npx shadcn@latest init`):
+Requires React 19, Tailwind CSS v4 and a `components.json` (from `shadcn init`). Add the registry there, pinned to a release:
 
 ```json
 {
   "registries": {
-    "@eskais": "https://raw.githubusercontent.com/p-otero/eskais-ui/refs/tags/v0.2.21/public/r/{name}.json"
+    "@eskais": "https://raw.githubusercontent.com/p-otero/eskais-ui/refs/tags/v0.3.2/public/r/{name}.json"
   }
 }
 ```
 
-Put `@layer ui-sdk;` first in your global CSS, above `@import "tailwindcss"`, then add components:
+`shadcn registry add "@eskais=<that URL>"` writes the same line. To follow the latest release instead, use `https://ui.eskais.com/r/{name}.json`.
+
+Put `@layer ui-sdk;` first in your global CSS, above `@import "tailwindcss"`, then add the theme, a font and components:
 
 ```bash
 npx shadcn@latest add @eskais/theme @eskais/font-geist @eskais/agent-task-board
+pnpm dlx shadcn@latest add @eskais/theme @eskais/font-geist @eskais/agent-task-board
+bunx --bun shadcn@latest add @eskais/theme @eskais/font-geist @eskais/agent-task-board
 ```
 
-The [installation guide](https://ui.eskais.com/docs/installation/) covers aliases and subpath imports, `utils`, fonts, the appearance setup and known shadcn caveats; [Theming](https://ui.eskais.com/docs/theming/) covers seed tokens, palettes, compact and glass; [Agents](https://ui.eskais.com/docs/agents/) covers the agent bridge. Requires React 19, Tailwind CSS v4 and Node with npm or pnpm.
+With npm, set `@ui-sdk/react` and `@ui-sdk/core` in `package.json` back to the exact version after an `add`: npm writes a caret range, pnpm and Bun keep the pin. The [installation guide](https://ui.eskais.com/docs/installation/) covers aliases, `utils`, fonts, the appearance setup and the lint rules (`@eskais/lint-rules`); [Theming](https://ui.eskais.com/docs/theming/) covers tokens, palettes, compact, glass and liquid; [Agents](https://ui.eskais.com/docs/agents/) covers the agent bridge. The [home page](https://ui.eskais.com/) has a prompt that sets all of it up through your coding agent.
 
 ## Status
 
-Version **0.2.21**. Before 1.0 a minor version can break compatibility. UI SDK is in beta and pinned to an exact version (`0.1.0-beta.12`); see the [changelog](CHANGELOG.md) and [releases](https://github.com/p-otero/eskais-ui/releases). The URL above pins a release through `refs/tags/`; change the tag to upgrade.
+Version **0.3.2**. Before 1.0 a minor version can break compatibility. UI SDK is in beta and pinned to an exact version (`0.1.0-beta.25`); see the [changelog](CHANGELOG.md) and [releases](https://github.com/p-otero/eskais-ui/releases). The URL above pins a release through `refs/tags/`; change the tag to upgrade.
 
 ## Highlights
 
-The [full catalog](https://ui.eskais.com/docs/components/) has 140+ registry items, each with a live demo, its API and the actions an agent can take.
+The [full catalog](https://ui.eskais.com/docs/components/) has 200+ components and blocks, each with a live demo, its API and the actions an agent can take.
 
 - **Agent work:** [agent-task-board](https://ui.eskais.com/docs/components/agent-task-board/), [task-card](https://ui.eskais.com/docs/components/task-card/), [attempt-timeline](https://ui.eskais.com/docs/components/attempt-timeline/), [usage](https://ui.eskais.com/docs/components/usage/), [proposal-actions](https://ui.eskais.com/docs/components/proposal-actions/), [inbox](https://ui.eskais.com/docs/components/inbox/)
+- **Agent chat:** [conversation](https://ui.eskais.com/docs/components/conversation/), [conversation-markdown](https://ui.eskais.com/docs/components/conversation-markdown/), [tool-approval](https://ui.eskais.com/docs/components/tool-approval/), [memory-card](https://ui.eskais.com/docs/components/memory-card/), [kill-switch](https://ui.eskais.com/docs/components/kill-switch/), [conversation-list](https://ui.eskais.com/docs/components/conversation-list/), [terminal](https://ui.eskais.com/docs/components/terminal/)
 - **Data:** [server-data-table](https://ui.eskais.com/docs/components/server-data-table/), [data-table](https://ui.eskais.com/docs/components/data-table/), [filter-panel](https://ui.eskais.com/docs/components/filter-panel/), [chart](https://ui.eskais.com/docs/components/chart/), and the [server data guide](https://ui.eskais.com/docs/server-data/)
-- **Layout blocks:** [shell](https://ui.eskais.com/docs/components/shell/), [master-detail](https://ui.eskais.com/docs/components/master-detail/), [dashboard-grid](https://ui.eskais.com/docs/components/dashboard-grid/), [settings-page](https://ui.eskais.com/docs/components/settings-page/), [document-workspace](https://ui.eskais.com/docs/components/document-workspace/)
+- **Layout blocks:** [shell](https://ui.eskais.com/docs/components/shell/) (a full-height sidebar with its brand and account menu), [master-detail](https://ui.eskais.com/docs/components/master-detail/), [dashboard-grid](https://ui.eskais.com/docs/components/dashboard-grid/), [settings-page](https://ui.eskais.com/docs/components/settings-page/), [document-workspace](https://ui.eskais.com/docs/components/document-workspace/)
 - **Accounts:** [auth-page](https://ui.eskais.com/docs/components/auth-page/), [account-menu](https://ui.eskais.com/docs/components/account-menu/), [invitation-panel](https://ui.eskais.com/docs/components/invitation-panel/), [pairing-code](https://ui.eskais.com/docs/components/pairing-code/), [device-approval](https://ui.eskais.com/docs/components/device-approval/), [secret-list](https://ui.eskais.com/docs/components/secret-list/), [secret-fingerprint](https://ui.eskais.com/docs/components/secret-fingerprint/)
-- **Editing and forms:** [markdown-editor](https://ui.eskais.com/docs/components/markdown-editor/), [form](https://ui.eskais.com/docs/components/form/), [command](https://ui.eskais.com/docs/components/command/), [confirm-dialog](https://ui.eskais.com/docs/components/confirm-dialog/)
+- **Editing and forms:** [markdown-editor](https://ui.eskais.com/docs/components/markdown-editor/), [form](https://ui.eskais.com/docs/components/form/), [command](https://ui.eskais.com/docs/components/command/), [dialog](https://ui.eskais.com/docs/components/dialog/) (close and maximize built in), [confirm-dialog](https://ui.eskais.com/docs/components/confirm-dialog/)
+
+## App SDK
+
+Describe a resource once and get its table, form and detail page, wired to your API. [`@eskais/app-sdk`](packages/app-sdk) takes your resources (schema, service, relations, permissions, actions) and navigation, and the `resource-*` and `nav-*` blocks render the lists, forms, records, sidebar, command palette, breadcrumbs, notifications and appearance settings.
+
+```ts
+import { belongsTo, defineNav, defineResource, navItem, restService } from "@eskais/app-sdk"
+
+export const orders = defineResource<Order>()({
+  key: "orders",
+  label: { one: "Order", other: "Orders" },
+  schema: order, // a Zod schema: columns, fields and filters left out come from it
+  service: restService("/api/orders"),
+  title: (o) => o.number,
+  relations: { customer: belongsTo(() => customers, { key: "customerId" }) },
+  columns: [{ key: "number" }, { key: "customer" }, { key: "customer.email" }, { key: "total" }],
+})
+
+export const nav = defineNav({ items: [navItem(customers), navItem(orders)] })
+```
+
+Relations (`belongsTo`, `hasMany`, `manyToMany`, `embeds`) give typed column paths. It runs in any React app, with TanStack Router, the browser's history, a hash or a router of your own, over any backend: `npx app-sdk openapi` writes the OpenAPI contract it implements. With the Next.js adapter (App Router, 15 or 16), `navPage(nav, …)` from `@eskais/app-sdk/next/server` serves every resource from one catch-all route, rendered on the server.
+
+```bash
+npm install @eskais/app-sdk @tanstack/react-query zod   # pnpm add, bun add
+npx shadcn@latest add @eskais/resource-page @eskais/nav-shell @eskais/nav-screen   # pnpm dlx, bunx --bun
+```
+
+Your backend's shape stays yours: page or offset paging, any sort parameters, your own error bodies and messages, your own transport and session, and one server-sent events stream shared by every live resource and job. The [App SDK guide](https://ui.eskais.com/docs/app-sdk/) covers screens, backends (REST, Spring Boot), sessions, actions, views, import and Next.js. The showcase has a whole back office built with it (`?demo=backoffice`).
+
+## Mockups
+
+[`@eskais/mockup`](packages/mockup) (the `eskais-mockup` command) builds an offline HTML mockup of one screen from your project's own components, before you build it, and checks it. It works in any shadcn project with React, Tailwind CSS v4 and TypeScript, and needs Node 22.12 or newer.
+
+```bash
+npm install -D -E @eskais/mockup@<version>   # or: pnpm add -D -E, bun add -d -E
+npx eskais-mockup inspect                    # or: pnpm exec, bunx
+npx eskais-mockup validate team
+```
+
+`<version>` is an Eskais UI release, like the tag in the registry URL without its `v`.
+
+`inspect` lists your components and their props, or the registry items you haven't installed; `validate` builds `.mockups/<name>/screen.tsx` into `out.html` and checks it; `gallery` collects the screenshots of every state and theme into one page; `classes` lists every class in your sources that Tailwind doesn't generate. Install the package before `npx eskais-mockup`: the unscoped name on npm is another package. See the [mockups guide](https://ui.eskais.com/docs/mockups/).
 
 ## Built with agents
 
-This repository is designed to be developed by coding agents. [AGENTS.md](AGENTS.md) holds the design-system rules (spacing and type roles, elevation, tone, icons, touch targets, accessibility) that lint rules and tests enforce, and the same conventions ship to consumers as [agent skills](https://ui.eskais.com/docs/agent-skills/) installed with Vercel's [skills CLI](https://github.com/vercel-labs/skills) (`npx skills add p-otero/eskais-ui@<tag> --full-depth`) or shadcn.
+This repository is designed to be developed by coding agents. [AGENTS.md](AGENTS.md) holds the design-system rules (spacing and type roles, elevation, tone, icons, touch targets, accessibility) that lint rules and tests enforce. The same conventions ship to consumers:
+
+- **Agent skills:** `eskais-ui`, `eskais-app-sdk`, `eskais-perf` and `eskais-mockup`, installed into `.agents/skills` with Vercel's [skills CLI](https://github.com/vercel-labs/skills) or shadcn. See [agent skills](https://ui.eskais.com/docs/agent-skills/).
+
+  ```bash
+  npx skills@1.8.1 add p-otero/eskais-ui@<tag> --full-depth --skill eskais-ui --skill eskais-app-sdk --skill eskais-perf --skill eskais-mockup -a universal -y
+  # pnpm dlx skills@1.8.1 …, bunx --bun skills@1.8.1 …; <tag> is the release in the registry URL
+  ```
+
+- **Lint rules:** `@eskais/lint-rules` installs an oxlint preset (`eskais-ui.oxlintrc.json`) that flags off-token spacing, theme utilities that don't exist, floating elevation on in-page cards, hand-drawn icons, icon buttons without a name and more.
 
 ## Develop
 

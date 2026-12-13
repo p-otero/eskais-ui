@@ -115,7 +115,7 @@ test("onCreate's request is typed by the schema's output", () => {
 })
 
 test("create validates the fields first and passes their values with the role, then resets them", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onCreate = vi.fn((_request: Created) => Promise.resolve(link()))
   render(<Invite onCreate={onCreate} />)
   await fill(user)
@@ -131,7 +131,7 @@ test("create validates the fields first and passes their values with the role, t
 })
 
 test("invalid fields stop create: errors show on the fields and onCreate never runs", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const onCreate = vi.fn(() => Promise.resolve(link()))
   render(<Invite onCreate={onCreate} />)
   await user.type(screen.getByLabelText(/^Email/), "not-an-email")
@@ -143,7 +143,7 @@ test("invalid fields stop create: errors show on the fields and onCreate never r
 })
 
 test("a FormServerError lands on its field, and its message shows in the live alert", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   render(
     <Invite
       onCreate={() =>
@@ -198,7 +198,7 @@ test("an agent's create with invalid fields returns, and the errors show on the 
 })
 
 test("has no axe violations with fields, empty and after a link is created", async () => {
-  const user = userEvent.setup()
+  const user = userEvent.setup({ delay: null })
   const { container } = render(
     <main>
       <Invite onCreate={() => Promise.resolve(link())} />
