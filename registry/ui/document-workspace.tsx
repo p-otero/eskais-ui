@@ -39,8 +39,9 @@ type DocumentWorkspaceProps = {
   explorer?: ReactNode
   /** Open documents, like a `TabsList`, in the header. */
   tabs?: ReactNode
+  /** Where the document is: in the header, or in the status bar when `tabs` already name the document there. */
   breadcrumb?: ReactNode
-  /** Document actions, like a menu or a `MarkdownEditorToolbar` of your own, beside the breadcrumb. */
+  /** Document actions, like a menu or a `MarkdownEditorToolbar` of your own, in the header. */
   toolbar?: ReactNode
   /** Word count, cursor position: before the save status. */
   statusBar?: ReactNode

@@ -16,7 +16,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event"
 import { createAgent } from "@ui-sdk/react/agent"
 import type { ReactNode } from "react"
-import { afterEach, describe, expect, test } from "vitest"
+import { afterEach, describe, expect, test, vi } from "vitest"
 import { z } from "zod"
 
 import { Form } from "@/components/ui/form"
@@ -133,6 +133,25 @@ describe("ResourceLines", () => {
     expect(within(lines).getByText(/90,00\s€/u)).toBeTruthy()
     await user.click(within(lines).getByRole("button", { name: "Añadir línea" }))
     expect(within(lines).getByRole("textbox", { name: /^Cantidad 2\b/u })).toBeTruthy()
+  })
+
+  test("a narrow screen draws each line as a group of labelled fields, with the total under them", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("47.5rem"),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }))
+    const { orders } = shop()
+    render(
+      <Layer>
+        <ResourceForm resource={orders} defaults={defaults} draft={false} />
+      </Layer>,
+    )
+    const lines = await screen.findByRole("group", { name: "Líneas" })
+    expect(within(lines).queryByRole("table")).toBeNull()
+    expect(within(lines).getByRole("group", { name: "Línea 2" })).toBeTruthy()
+    expect(within(lines).getByText(/93,00\s€/u)).toBeTruthy()
+    vi.unstubAllGlobals()
   })
 
   test("the server's error on a line shows on its cell, and the body keeps the lines nested", async () => {

@@ -24,6 +24,7 @@ import { ResourceCombobox } from "@/components/ui/resource-combobox"
 import { resourceLines, type ResourceLinesHandle } from "@/components/ui/resource-lines-primitive"
 import { Select } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { narrowQuery, useMediaQuery } from "@/components/ui/use-media-query"
 import { isRecord, stringOf } from "@/lib/narrow"
 import { cn } from "@/lib/utils"
 
@@ -47,7 +48,10 @@ type ResourceLinesProps = {
   total?: LinesTotal
   /** A new line's values. Empty by default. */
   newLine?: () => Line
-  /** `LinesLayout.table` by default; `groups` draws each line as a group named "Line 1" with labelled fields. */
+  /**
+   * `LinesLayout.table` by default, and `groups` on a narrow screen: each line as a group named "Line 1" with labelled
+   * fields. Given, it stays at every width.
+   */
   layout?: LinesLayout
   /** This form's own words over the catalog's: `add` ("Add line"), `remove`, `line`, `total`. */
   labels?: Partial<LinesLabels>
@@ -171,7 +175,7 @@ function ResourceLines({
   readOnly = false,
   total,
   newLine,
-  layout = LinesLayout.table,
+  layout: givenLayout,
   labels: ownLabels,
   control,
   className,
@@ -191,6 +195,8 @@ function ResourceLines({
   const descriptionId = useId()
   const shown = columns.filter((column) => !column.hidden({}))
   const count = lines.fields.length
+  const narrow = useMediaQuery(narrowQuery)
+  const layout = givenLayout ?? (narrow ? LinesLayout.groups : LinesLayout.table)
   const grouped = layout === LinesLayout.groups
 
   const listError = errorAt(errors, name)
@@ -332,11 +338,14 @@ function ResourceLines({
               >
                 <legend className="sr-only">{text.line(index + 1)}</legend>
                 {shown.map((column) => (
-                  <div key={column.key} className="flex min-w-0 flex-1 basis-40">
+                  <div
+                    key={column.key}
+                    className={cn("flex min-w-0 flex-1", isAmount(column) ? "basis-28" : "basis-56")}
+                  >
                     {cell(column, index, column.label, false)}
                   </div>
                 ))}
-                {buttons(index)}
+                <div className="ms-auto">{buttons(index)}</div>
               </fieldset>
             ))}
             {sumText === undefined ? null : (
@@ -384,11 +393,13 @@ function ResourceLines({
             {sumText === undefined ? null : (
               <TableFooter>
                 <TableRow>
-                  <TableCell colSpan={shown.length} className="text-end font-medium">
-                    {text.total}{" "}
-                    <output data-slot="resource-lines-total" aria-live="polite" className="ms-group tabular-nums">
-                      {sumText}
-                    </output>
+                  <TableCell colSpan={shown.length} className="overflow-visible text-end font-medium">
+                    <span className="sticky end-(--item-padding-x) inline-block">
+                      {text.total}{" "}
+                      <output data-slot="resource-lines-total" aria-live="polite" className="ms-group tabular-nums">
+                        {sumText}
+                      </output>
+                    </span>
                   </TableCell>
                   <TableCell />
                 </TableRow>

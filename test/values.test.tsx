@@ -106,6 +106,15 @@ test("relative time renders a time element with the absolute instant in its titl
   expect(screen.getByText("5 minutes ago").title).toBe("Nov 15, 2026, 12:55 PM")
 })
 
+test("relative time reads a moment its clock hasn't ticked to yet as now, and a later one as the future", () => {
+  const { rerender } = render(<RelativeTime value="2026-11-15T12:00:22Z" now={now} locale="en-US" />)
+  expect(screen.getByText("now").tagName).toBe("TIME")
+  rerender(<RelativeTime value="2026-11-15T12:00:22Z" now={now} intervalMs={1000} locale="en-US" />)
+  expect(screen.getByText("in 22 seconds")).toBeTruthy()
+  rerender(<RelativeTime value="2026-11-15T12:05:00Z" now={now} locale="en-US" />)
+  expect(screen.getByText("in 5 minutes")).toBeTruthy()
+})
+
 test("acceptance list and bar expose results to screen readers", () => {
   render(
     <>
