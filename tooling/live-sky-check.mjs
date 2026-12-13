@@ -228,7 +228,13 @@ await withShowcaseDemo(
     console.log(`Renderer: ${String(renderer)}`)
     expect(renderer === "webgl-software", `SwiftShader should be detected as software GL, not ${String(renderer)}`)
 
-    await page.waitForFunction(() => document.querySelector('[data-slot="live-sky-scene"]').dataset.staticPaints >= 3)
+    // Spec: the third paint is the traced street, which gets 2 ms of work a frame, so it takes as long as software GL
+    // takes to draw those frames: a second on a desktop, most of ten on a CI runner.
+    await page.waitForFunction(
+      () => document.querySelector('[data-slot="live-sky-scene"]').dataset.staticPaints >= 3,
+      undefined,
+      { timeout: 60_000 },
+    )
     await page.waitForTimeout(2500)
     const paintsBefore = await scene(page).getAttribute("data-static-paints")
     const running = await framesDrawn(page)
