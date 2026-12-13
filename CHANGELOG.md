@@ -4,6 +4,18 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Breaking changes` when it has any, `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Changed
+
+- `document-workspace`: one header row instead of two. `toolbar` moves beside the mode switch, and `breadcrumb` to the status bar when there are `tabs`, which already name the document; without `tabs` it takes their place in the header.
+- `resource-lines`: on a narrow screen each line is a group of labelled fields, with the total always in view, instead of a table that scrolls sideways. `layout: LinesLayout.table` keeps the table at every width.
+
+### Fixed
+
+- `relative-time`: something newer than the last tick of its clock says "now". A row that had just arrived could read "in 22 seconds" for up to half a minute.
+- `resource-lines`: in a table wider than its space, the total stays in view while the columns scroll.
+
 ## 0.4.0 (2026-12-13)
 
 The pages the `resource-*` blocks draw are simpler by default: one toolbar, one main button, rows that open, and nothing said twice. You don't change any code to get it. Update the `resource-*` items with `@eskais/app-sdk` 0.11.0, and check the tests of yours that look for a button that moved (see "Changed").

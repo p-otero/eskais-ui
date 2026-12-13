@@ -144,7 +144,7 @@ export type FieldDef<T> = {
   altField?: Path<T> | (string & {})
   /** For `FieldKind.rows`: a running total under the lines. */
   total?: LinesTotal
-  /** For `FieldKind.rows`: `LinesLayout.table` by default; `groups` draws each line as a group of labelled fields. */
+  /** For `FieldKind.rows`: `LinesLayout.table` by default, `groups` (a group of labelled fields per line) on a narrow screen. */
   layout?: LinesLayout
   /**
    * Only in the form, never sent: a repeated password. It's checked and shown, and dropped before the save; a schema

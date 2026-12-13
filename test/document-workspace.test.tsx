@@ -76,6 +76,19 @@ function Harness({ editor, onOpen = ignore, ...props }: HarnessProps) {
   )
 }
 
+test("one header row: the breadcrumb goes to the status bar beside tabs, and takes their place without them", async () => {
+  const { container, rerender } = render(<Harness narrow={-1} toolbar={<Button>Insert</Button>} />)
+  await settle()
+  const header = () => container.querySelector<HTMLElement>("[data-slot=document-workspace-header]")!
+  const status = () => container.querySelector<HTMLElement>("[data-slot=document-workspace-status]")!
+  expect(within(header()).getByRole("button", { name: "Insert" })).toBeTruthy()
+  expect(within(header()).queryByText("Notes / Plan")).toBeNull()
+  expect(within(status()).getByText("Notes / Plan")).toBeTruthy()
+  rerender(<Harness narrow={-1} tabs={undefined} />)
+  expect(within(header()).getByText("Notes / Plan")).toBeTruthy()
+  expect(within(status()).queryByText("Notes / Plan")).toBeNull()
+})
+
 test("landmarks and named toggles that expose their state, in the wide layout", async () => {
   render(<Harness narrow={-1} />)
   await settle()

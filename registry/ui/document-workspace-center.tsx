@@ -11,6 +11,7 @@ import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } fro
 import { StatusDot } from "@/components/ui/status-pill"
 import type { DocumentWorkspaceState } from "@/components/ui/use-document-workspace-state"
 import type { Tone } from "@/lib/tone"
+import { cn } from "@/lib/utils"
 
 const SAVE_TONES: Record<DocumentSaveState, Tone> = {
   saved: "success",
@@ -23,7 +24,8 @@ const toggleClassName = "shrink-0 text-muted-foreground aria-expanded:text-foreg
 
 type WorkspaceHeaderProps = {
   state: DocumentWorkspaceState
-  tabs: ReactNode
+  title: ReactNode
+  toolbar: ReactNode
   hasExplorer: boolean
   hasAside: boolean
   hasQuickOpen: boolean
@@ -32,7 +34,8 @@ type WorkspaceHeaderProps = {
 
 function WorkspaceHeader({
   state,
-  tabs,
+  title,
+  toolbar,
   hasExplorer,
   hasAside,
   hasQuickOpen,
@@ -60,18 +63,23 @@ function WorkspaceHeader({
         </Button>
       )}
       <div
-        data-slot="document-workspace-tabs"
+        data-slot="document-workspace-title"
         className="min-w-0 flex-1 @max-xl/center:order-last @max-xl/center:basis-full"
       >
-        {tabs}
+        {title}
       </div>
+      {toolbar !== undefined && (
+        <div data-slot="document-workspace-toolbar" className="ms-auto flex max-w-full min-w-0 items-center gap-inline">
+          {toolbar}
+        </div>
+      )}
       <SegmentedControl<DocumentWorkspaceMode>
         aria-label={labels.mode}
         value={context.mode}
         onValueChange={(next) => {
           if (next) context.setMode(next)
         }}
-        className="ms-auto shrink-0"
+        className={cn("shrink-0", toolbar === undefined && "ms-auto")}
       >
         <SegmentedControlIndicator />
         <SegmentedControlItem value="edit" className="@max-xl:px-inline">
@@ -114,7 +122,7 @@ function WorkspaceHeader({
   )
 }
 
-type WorkspaceCenterProps = Omit<WorkspaceHeaderProps, "tabs"> & {
+type WorkspaceCenterProps = Omit<WorkspaceHeaderProps, "title" | "toolbar"> & {
   tabs?: ReactNode
   breadcrumb?: ReactNode
   toolbar?: ReactNode
@@ -141,16 +149,7 @@ function WorkspaceCenter({
   const Document = documentAs === "main" ? "main" : "section"
   return (
     <div data-slot="document-workspace-center" className="@container/center flex size-full min-h-0 min-w-0 flex-col">
-      <WorkspaceHeader state={state} tabs={tabs} {...header} />
-      {(breadcrumb !== undefined || toolbar !== undefined) && (
-        <div
-          data-slot="document-workspace-bar"
-          className="flex min-w-0 flex-wrap items-center gap-items border-b px-inset-item py-inline"
-        >
-          <div className="min-w-0 flex-1">{breadcrumb}</div>
-          {toolbar !== undefined && <div className="flex shrink-0 items-center gap-inline">{toolbar}</div>}
-        </div>
-      )}
+      <WorkspaceHeader state={state} title={tabs ?? breadcrumb} toolbar={toolbar} {...header} />
       <ScrollArea className="flex min-h-0 flex-1 flex-col">
         <ScrollAreaViewport
           ref={(element) => {
@@ -177,7 +176,10 @@ function WorkspaceCenter({
         data-slot="document-workspace-status"
         className="flex min-w-0 items-center gap-items border-t px-inset-item py-inline text-caption text-muted-foreground"
       >
-        <div className="flex min-w-0 flex-1 items-center gap-items">{statusBar}</div>
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-group gap-y-inline [&_[data-slot=breadcrumb-list]]:text-caption">
+          {tabs === undefined ? null : breadcrumb}
+          {statusBar}
+        </div>
         <output data-state={saveState} className="inline-flex shrink-0 items-center gap-inline">
           {saveState && (
             <>

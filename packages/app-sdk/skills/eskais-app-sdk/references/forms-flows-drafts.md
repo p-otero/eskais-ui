@@ -332,7 +332,7 @@ export const purchaseOrders = defineResource<PurchaseOrder>()({
 - A line field's `resource` makes its id a combobox; `as` sets any other control. `total` adds a running total, formatted in the `DataLayer`'s language.
 - Lines are added, removed and moved up or down from the keyboard. Agents use the lines' group: `add({ productId, quantity })`, `remove(2)`, `moveUp(2)`, `moveDown(2)`, refused with why.
 - The server's error on a line, `lines[2].quantity` as Spring writes it or `lines.2.quantity`, shows on that cell; one at `lines` ("Add at least one line.") under the table. `fieldPathOf` reads both forms the same.
-- `layout: LinesLayout.groups` on the field draws each line as a group named "Line 1" with plain field labels (Product, Quantity), instead of table rows whose cells are named "Product 1". Add line puts the focus in the new line's first field and Remove line gives it back to Add line.
+- Without a `layout`, lines are a table, and groups on a narrow screen. `layout: LinesLayout.groups` on the field always draws each line as a group named "Line 1" with plain field labels (Product, Quantity), instead of table rows whose cells are named "Product 1". Add line puts the focus in the new line's first field and Remove line gives it back to Add line.
 - In a form of your own, render `ResourceLines name label fields layout` inside the registry `Form`; `labels={{ add, remove, line, total }}` changes the words for this form, and `control={(column, line) => …}` puts a control of your own in a cell (a `NativeSelect` whose options read "Wing nut M6 (WN-M6)"), still bound, validated and named by the cell's `FormField`. Don't rebuild the lines with `useFormFieldArray` because a label didn't fit.
 
 ```tsx

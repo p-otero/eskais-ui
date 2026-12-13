@@ -6668,7 +6668,7 @@ type FieldDef<T> = {
   altField?: Path<T> | (string & {})
   /** For `FieldKind.rows`: a running total under the lines. */
   total?: LinesTotal
-  /** For `FieldKind.rows`: `LinesLayout.table` by default; `groups` draws each line as a group of labelled fields. */
+  /** For `FieldKind.rows`: `LinesLayout.table` by default, `groups` (a group of labelled fields per line) on a narrow screen. */
   layout?: LinesLayout
   /**
    * Only in the form, never sent: a repeated password. It's checked and shown, and dropped before the save; a schema
@@ -11352,7 +11352,7 @@ fields: [
 ```
 
 - An embedded list's `fields` set a line field's control: `resource` makes an id a combobox, `as` any other kind. `total` shows a running total under the lines, formatted with `useFormat` (`linesTotal` sums any list; a line whose amount isn't a number counts as 0).
-- `layout: LinesLayout.groups` draws each line as a group named by `lines.line` ("Line 1") with plain field labels, instead of table rows whose cells read "Product 1". Add (`lines.add`, "Add line") puts the focus in the new line's first field, and a line's Remove (`lines.remove`, "Remove line 2") gives it back to Add.
+- Without a `layout`, lines are a table, and groups on a narrow screen. `layout: LinesLayout.groups` always draws each line as a group named by `lines.line` ("Line 1") with plain field labels, instead of table rows whose cells read "Product 1". Add (`lines.add`, "Add line") puts the focus in the new line's first field, and a line's Remove (`lines.remove`, "Remove line 2") gives it back to Add.
 - The block itself takes `labels` (any of `LinesLabels`, for one form's words) and `control(column, line)`, a cell's own control inside its `FormField`: a `NativeSelect` whose options read "Wing nut M6 (WN-M6)".
 - Lines are added, removed and moved up or down with buttons named by the line's number, from the keyboard; agents use the lines' group (`add`, `remove`, `moveUp`, `moveDown`), refused with why.
 - A server's field error that names a line, `lines[2].quantity` as Spring writes it or `lines.2.quantity`, lands on that cell; one at `lines` shows under the table. `fieldPathOf(path)` reads both as `lines.2.quantity`, `fieldErrorsByPath(fields)` keys a `ServiceError`'s fields that way for a form, and `rowErrorsOf(fields, "rows")` gives the errors under a collection by the row's index. `moveItem(list, from, to)` moves an item in a copy.
