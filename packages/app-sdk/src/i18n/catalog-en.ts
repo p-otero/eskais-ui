@@ -58,6 +58,7 @@ export const catalogEn: Catalog = {
   pageSize: "Rows per page",
   addFilter: "Add filter",
   resetFilters: "Reset filters",
+  applyFilters: "Apply filters",
   removeFilter: "Remove {field} filter",
   previousPage: "Previous page",
   nextPage: "Next page",
@@ -68,6 +69,7 @@ export const catalogEn: Catalog = {
   columns: "Columns",
   views: "{Other} views",
   allRows: "All",
+  standardView: "Default view",
   saveView: "Save view",
   viewName: "View name",
   removeView: "Delete view {label}",
@@ -145,6 +147,7 @@ export const catalogEn: Catalog = {
   goTo: "Go to",
   pages: "Pages",
   actions: "Actions",
+  moreActions: "More actions",
   breadcrumb: "Breadcrumb",
   audit: {
     createdAt: "Created",
@@ -159,6 +162,9 @@ export const catalogEn: Catalog = {
   notSet: "Not set",
   dropFile: "Drop a file here",
   browseFiles: "Browse files",
+  fileColumns: "Columns: {names}",
+  fileUpTo: "up to {size}",
+  imageFiles: "images",
   controls: {
     refreshing: "Refreshing",
     filters: {

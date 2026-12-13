@@ -63,11 +63,20 @@ function useLoadedOptions(resource: AnyResource): LoadedOptions {
   })
 }
 
-/** A block's filters, with the options of resource filters that have tokens once their rows load. */
-function useFilterSchema(resource: AnyResource): FilterSchema {
+const noKeys: readonly string[] = []
+
+function useFilterSchema(resource: AnyResource, fixed: readonly string[] = noKeys): FilterSchema {
   const { labels, session } = useDataLayer()
   const loaded = useLoadedOptions(resource)
-  return useMemo(() => filterSchemaOf(resource, labels, session, loaded), [resource, labels, session, loaded])
+  return useMemo(() => {
+    const schema = filterSchemaOf(resource, labels, session, loaded)
+    if (fixed.length === 0) return schema
+    const isFixed = (key: string) => {
+      const relation = resource.relations[key]
+      return fixed.includes(key) || (relation !== undefined && "key" in relation && fixed.includes(relation.key))
+    }
+    return Object.fromEntries(Object.entries(schema).filter(([key]) => !isFixed(key)))
+  }, [resource, labels, session, loaded, fixed])
 }
 
 function filterField(filter: ResolvedFilter, session?: Session, loaded: readonly Option[] = []): FilterField {

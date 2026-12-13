@@ -143,11 +143,11 @@ function Inbox({ items: initialItems, locale: localeProp, timeZone, className }:
                       <StatusDot tone="info" label={inboxCopy.unread} className={item.read ? "invisible" : undefined} />
                     }
                     subtitle={`${item.from} · ${item.preview}`}
-                    status={item.label && <Badge tone={item.label.tone}>{item.label.text}</Badge>}
                     trailing={
                       <>
+                        {item.label && <Badge tone={item.label.tone}>{item.label.text}</Badge>}
                         {item.pinned && <Badge variant="outline">{inboxCopy.pinned}</Badge>}
-                        <time dateTime={item.receivedAt} className="tabular-nums">
+                        <time dateTime={item.receivedAt} className="min-w-12 text-end tabular-nums">
                           {time.format(new Date(item.receivedAt))}
                         </time>
                       </>

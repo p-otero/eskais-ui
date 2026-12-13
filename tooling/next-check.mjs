@@ -148,13 +148,8 @@ try {
   )
   await fetch(`${origin}/api/backend-calls`, { method: "DELETE" })
   await html.goto(`${origin}/customers/3/orders`)
-  const ordersTab = html.getByRole("tab", { name: "Pedidos" })
   const tabRows = await html.getByRole("table", { name: "Pedidos" }).getByRole("row").count()
-  check(
-    "a hasMany tab's path server-renders the tab with its records",
-    (await ordersTab.getAttribute("aria-selected")) === "true" && tabRows > 1,
-    `${String(tabRows)} rows`,
-  )
+  check("a hasMany section's path server-renders it with its records", tabRows > 1, `${String(tabRows)} rows`)
   const tabCalls = await backendCalls()
   check("the tab's page reads its records in one list", tabCalls["orders.list"] === 1, JSON.stringify(tabCalls))
   check("Spanish is the default language", (await html.getAttribute("html", "lang")) === "es")

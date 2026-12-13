@@ -94,12 +94,15 @@ type DashboardStatsProps = ComponentProps<typeof StatGroup> & {
   loading?: boolean
 }
 
+const fourAsPairsClassName =
+  "@max-4xl/dashboard:[&>li:first-child:nth-last-child(4)]:basis-2/5 @max-4xl/dashboard:[&>li:first-child:nth-last-child(4)~li]:basis-2/5"
+
 function DashboardStats({ loading = false, className, ...props }: DashboardStatsProps) {
   return (
     <StatGroup
       data-slot="dashboard-stats"
       aria-busy={loading || undefined}
-      className={cn("[&>li]:min-w-48", className)}
+      className={cn("[&>li]:min-w-48", fourAsPairsClassName, className)}
       {...props}
     />
   )

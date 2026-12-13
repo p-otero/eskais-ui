@@ -256,14 +256,15 @@ describe("the resource blocks offer the history", () => {
     }
   })
 
-  test("the record page has a History tab, unless history={false}", async () => {
+  test("the record page shows the history, under a heading when it has no other tab, unless history={false}", async () => {
     const orders = ordersWith(historySource())
     render(
       <Layer path="/historyOrders/1">
         <ResourceDetail resource={orders} id={1} />
       </Layer>,
     )
-    fireEvent.click(await screen.findByRole("tab", { name: "Historial" }))
+    expect(await screen.findByRole("heading", { name: "Historial" })).toBeTruthy()
+    expect(screen.queryByRole("tab")).toBeNull()
     expect(await screen.findByRole("group", { name: "Historial de P-1" })).toBeTruthy()
     cleanup()
     render(
@@ -272,7 +273,7 @@ describe("the resource blocks offer the history", () => {
       </Layer>,
     )
     await screen.findByRole("heading", { name: "P-1" })
-    expect(screen.queryByRole("tab", { name: "Historial" })).toBeNull()
+    expect(screen.queryByText("Historial")).toBeNull()
   })
 
   test("the History tab has its own path: it opens there, and back and links reach it", async () => {
@@ -302,7 +303,6 @@ describe("the resource blocks offer the history", () => {
         <ResourceDetail resource={ordersWith(historySource())} id={1} />
       </Layer>,
     )
-    expect(await screen.findByRole("tab", { name: "Historial", selected: true })).toBeTruthy()
     expect(await screen.findByRole("group", { name: "Historial de P-1" })).toBeTruthy()
   })
 
@@ -318,7 +318,7 @@ describe("the resource blocks offer the history", () => {
     await screen.findByRole("group", { name: "Historial de P-1" })
     cleanup()
     const html = renderToString(page())
-    expect(html).toContain('aria-selected="true"')
+    expect(html).toContain("Historial</h2>")
     const container = document.createElement("div")
     container.innerHTML = html
     document.body.append(container)
@@ -352,8 +352,9 @@ describe("the resource blocks offer the history", () => {
         />
       </Layer>,
     )
-    expect(await screen.findByRole("tab", { name: "Notas", selected: true })).toBeTruthy()
-    expect(screen.queryByRole("tab", { name: "Historial" })).toBeNull()
+    expect(await screen.findByText("Sin notas")).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Notas" })).toBeTruthy()
+    expect(screen.queryByText("Historial")).toBeNull()
   })
 
   test("a resource without history says so in the app's language", async () => {

@@ -95,14 +95,18 @@ await withShowcaseDemo(async (page) => {
   await heading.waitFor()
   const name = (await heading.textContent()) ?? ""
   const crumbs = page.getByRole("navigation", { name: "Migas de pan" })
-  await crumbs.getByText(name).waitFor()
-  check("the record's page names it in the breadcrumb", (await crumbs.textContent())?.includes("Clientes") === true)
-  await page.getByRole("tab", { name: "Pedidos" }).waitFor()
-  check("the record's page has its orders tab", true)
+  await crumbs.getByRole("link", { name: "Clientes" }).waitFor()
+  check(
+    "the record's breadcrumb leads to the list and leaves the name to the heading",
+    !(await crumbs.textContent())?.includes(name),
+  )
+  await page.getByRole("table", { name: "Pedidos" }).waitFor()
+  check("the record's page has its orders", true)
 
   await open(page, "#/customers/3/edit")
   const form = page.getByRole("form", { name: /^Editar / })
   await form.waitFor()
+  await crumbs.getByRole("link", { name }).waitFor()
   check("the edit route shows the form with the record", (await form.getByRole("textbox").first().inputValue()) !== "")
 
   await open(page, "#/orders-table")

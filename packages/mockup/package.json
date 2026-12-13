@@ -1,6 +1,6 @@
 {
   "name": "@eskais/mockup",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "description": "Builds offline HTML mockups of a project's own React components, and checks them.",
   "keywords": [
     "agents",

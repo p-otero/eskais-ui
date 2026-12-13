@@ -5,6 +5,7 @@ import {
   actionsOf,
   ActionTargetKind,
   ColumnKind,
+  FormLayout,
   FormStage,
   permitted,
   refusalReason,
@@ -13,31 +14,32 @@ import {
   ResourceTab,
   ServiceErrorKind,
   TargetKind,
+  valueAt,
   type AnyResource,
   type ResolvedColumn,
   type Resource,
 } from "@eskais/app-sdk"
 import { useResource, useResourceLayer, useResourceMutations } from "@eskais/app-sdk/react"
-import { lazy, Suspense, useCallback, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react"
+import { lazy, Suspense, useCallback, useState, useSyncExternalStore, type ComponentType } from "react"
 
-import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
-import { DescriptionDetails, DescriptionItem, DescriptionList, DescriptionTerm } from "@/components/ui/description-list"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { LoadingState } from "@/components/ui/loading-state"
 import { PageHeader } from "@/components/ui/page-header"
 import { ResourceActionAgent } from "@/components/ui/resource-action-agent"
-import { ResourceActionButton, type AnyAction } from "@/components/ui/resource-actions"
+import type { AnyAction } from "@/components/ui/resource-actions"
 import { ResourceAgent } from "@/components/ui/resource-agent"
 import { renderCell } from "@/components/ui/resource-cell"
 import { useCanRead, useRelationLink } from "@/components/ui/resource-kit"
+import { DetailTabs, type DetailTab } from "@/components/ui/resource-detail-tabs"
+import { ResourceAuditLine, ResourceDetailActions } from "@/components/ui/resource-detail-parts"
 import { ResourceEmbedded } from "@/components/ui/resource-embedded"
 import { ResourceForm } from "@/components/ui/resource-form"
 import { nodeOf, ResourceRecord } from "@/components/ui/resource-record"
 import { ResourceRelatedRows } from "@/components/ui/resource-related-rows"
-import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 import { toast } from "@/components/ui/toast"
 import { useNow } from "@/components/ui/use-now"
+import { cn } from "@/lib/utils"
 
 const noTabs: readonly never[] = []
 const noUnsubscribe = () => {}
@@ -79,12 +81,12 @@ function historyTabOf<T, Id, F>(
 
 type DetailSection = { id: string; title?: string; fields: readonly string[] }
 
-type DetailTab<T> = { id: string; label: string; content: (row: T) => ReactNode }
-
 type ResourceDetailProps<T, Id, F> = {
   resource: Resource<T, Id, F>
   id: Id
   actions?: readonly AnyAction[]
+  /** The id of the action shown as the page's main button; the resource's `detail.primary` by default. */
+  primary?: string
   sections?: readonly DetailSection[]
   tabs?: readonly DetailTab<T>[]
   /** Editing it: its edit page by default. */
@@ -103,13 +105,16 @@ type ResourceDetailProps<T, Id, F> = {
 }
 
 /**
- * A record's page. The resource's `detail` adds sections, a side column and tabs, before its `hasMany` tabs, each on
- * its own path. A record that doesn't exist and one the session can't see get states of their own.
+ * A record's page: its title and status, one main button, Edit and the other actions in a menu, then its values. The
+ * resource's `detail` adds sections, a side column and tabs, before its `hasMany` tabs, each on its own path; with
+ * tabs and no sections of its own, the tabs lead and the values go in the side column. A record that doesn't exist
+ * and one the session can't see get states of their own.
  */
 function ResourceDetail<T, Id, F>({
   resource: resourceProp,
   id,
   actions: actionsProp,
+  primary,
   sections,
   tabs = noTabs,
   onEdit,
@@ -122,10 +127,8 @@ function ResourceDetail<T, Id, F>({
   const { labels, localeCode, session, router, locale, resource } = useResourceLayer(resourceProp)
   const columns = permitted(resource.columns(), session, resource)
   const status = columns.find((column) => column.kind === ColumnKind.status)
-  const groups: readonly DetailSection[] = sections ?? [
-    { id: "main", fields: columns.filter((column) => !column.hidden && column !== status).map((column) => column.key) },
-  ]
-  const shownPaths = groups.flatMap((section) => section.fields)
+  const valueKeys = columns.filter((column) => !column.hidden && column !== status).map((column) => column.key)
+  const shownPaths = sections?.flatMap((section) => section.fields) ?? valueKeys
   const record = useResource(resource, id, { paths: shownPaths })
   const actions = actionsProp ?? actionsOf(resource)
   const mutations = useResourceMutations(resource)
@@ -139,6 +142,7 @@ function ResourceDetail<T, Id, F>({
     () => router?.location().pathname ?? "",
   )
   const routedTab = resource.match(pathname)?.tab
+  const [removing, setRemoving] = useState(false)
   const [ownTab, setOwnTab] = useState<string | undefined>()
   const one = resource.label(1)
   if (record.isLoading) return <LoadingState label={labels.loading} />
@@ -211,89 +215,28 @@ function ResourceDetail<T, Id, F>({
   )
   const target = { kind: ActionTargetKind.row, row } as const
   const own = actions.filter((action) => action.scopes.includes(ActionScope.row))
-  const audit = resource.audit
-  const auditEntries = audit
-    ? (
-        [
-          [labels.audit.createdAt, audit.createdAt],
-          [labels.audit.createdBy, audit.createdBy],
-          [labels.audit.updatedAt, audit.updatedAt],
-          [labels.audit.updatedBy, audit.updatedBy],
-        ] as const
-      ).flatMap(([term, key]) => (key === undefined ? [] : [{ term, key }]))
-    : []
-
-  return (
-    <ResourceAgent resource={resource} className={className}>
-      {own.map((action) => (
-        <ResourceActionAgent key={action.id} action={action} resource={resource} selection={() => target} />
-      ))}
-      <PageHeader
-        title={title}
-        eyebrow={one}
-        headingLevel={headingLevel}
-        description={resource.description(row)}
-        actions={
-          <div className="flex flex-wrap items-center gap-items">
-            {status ? cell(status) : null}
-            {edit && canEdit === undefined && !asForm ? (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  edit(row)
-                }}
-              >
-                {labels.edit}
-              </Button>
-            ) : null}
-            {own.map((action) => (
-              <ResourceActionButton key={action.id} action={action} target={target} />
-            ))}
-            {canRemove === undefined ? (
-              <ConfirmDialog
-                tone="destructive"
-                agentConfirm={labels.removeAgentConfirm(title)}
-                title={labels.confirmRemove(title)}
-                description={labels.confirmRemoveDescription}
-                labels={{ confirm: labels.remove, cancel: labels.cancel }}
-                trigger={labels.remove}
-                onConfirm={async () => {
-                  await mutations.remove({ kind: TargetKind.ids, ids: [id] })
-                  toast.success(labels.removed(1, one, localeCode))
-                  if (onRemoved) onRemoved()
-                  else router?.navigate(resource.paths.list())
-                }}
-              />
-            ) : null}
-          </div>
-        }
-      />
-      <div data-slot="resource-detail-body" className="@container min-w-0">
-        <div className="flex min-w-0 flex-col gap-section @3xl:flex-row">
-          {asForm ? (
-            <div data-slot="resource-detail-form" className="flex min-w-0 flex-1 flex-col gap-group">
-              <ResourceForm resource={resource} id={id} />
-              {ownSections.length > 0 ? <ResourceRecord resource={resource} row={row} sections={ownSections} /> : null}
-            </div>
-          ) : (
-            <ResourceRecord
-              resource={resource}
-              row={row}
-              sections={[...groups, ...resource.detail.sections]}
-              className="flex-1"
-            />
-          )}
-          {aside ? (
-            <aside
-              data-slot="resource-detail-aside"
-              className="flex min-w-0 flex-col gap-group @3xl:w-80 @3xl:shrink-0"
-            >
-              {nodeOf(aside(row))}
-            </aside>
-          ) : null}
-        </div>
-      </div>
+  const heading = [title, resource.description(row)]
+  const groups: readonly DetailSection[] = sections ?? [
+    {
+      id: "main",
+      title: one,
+      fields: valueKeys.filter((key) => {
+        const value = valueAt(row, key)
+        return typeof value !== "string" || !heading.includes(value)
+      }),
+    },
+  ]
+  const tabsLead = named.length > 0 && sections === undefined && resource.detail.sections.length === 0 && !asForm
+  const values = asForm ? (
+    <div data-slot="resource-detail-form" className="flex min-w-0 flex-col gap-group">
+      <ResourceForm resource={resource} id={id} layout={FormLayout.grid} />
+      {ownSections.length > 0 ? <ResourceRecord resource={resource} row={row} sections={ownSections} /> : null}
+    </div>
+  ) : (
+    <ResourceRecord resource={resource} row={row} sections={[...groups, ...resource.detail.sections]} />
+  )
+  const related = (
+    <>
       <ResourceEmbedded
         resource={resource}
         relations={embedded}
@@ -303,44 +246,81 @@ function ResourceDetail<T, Id, F>({
         labels={labels}
         locale={localeCode}
       />
-      {allTabs.length > 0 ? (
-        <Tabs
-          value={currentTab}
-          onValueChange={(tab) => {
-            chooseTab(String(tab))
-          }}
-        >
-          <TabsList>
-            {allTabs.map((tab) => (
-              <TabsTab key={tab.id} value={tab.id}>
-                {tab.label}
-              </TabsTab>
-            ))}
-          </TabsList>
-          {allTabs.map((tab) => (
-            <TabsPanel key={tab.id} value={tab.id}>
-              {tab.content(row)}
-            </TabsPanel>
-          ))}
-        </Tabs>
-      ) : null}
-      {auditEntries.length > 0 ? (
-        <DescriptionList
-          layout="inline"
-          labels={{ empty: labels.notSet }}
-          data-slot="resource-detail-audit"
-          className="text-body-sm"
-        >
-          {auditEntries.map((entry) => (
-            <DescriptionItem key={entry.key}>
-              <DescriptionTerm>{entry.term}</DescriptionTerm>
-              <DescriptionDetails>
-                {cell({ key: entry.key, label: entry.term, kind: ColumnKind.datetime, hidden: false })}
-              </DescriptionDetails>
-            </DescriptionItem>
-          ))}
-        </DescriptionList>
-      ) : null}
+      <DetailTabs tabs={allTabs} current={currentTab} onChoose={chooseTab} row={row} />
+    </>
+  )
+  const audit = (
+    <ResourceAuditLine resource={resource} row={row} cell={cell} shown={groups.flatMap((group) => group.fields)} />
+  )
+  const hasSide = tabsLead || aside !== undefined
+
+  return (
+    <ResourceAgent resource={resource} className={cn("gap-section", className)}>
+      {own.map((action) => (
+        <ResourceActionAgent key={action.id} action={action} resource={resource} selection={() => target} />
+      ))}
+      <PageHeader
+        title={title}
+        headingLevel={headingLevel}
+        description={resource.description(row)}
+        status={status ? cell(status) : undefined}
+        actions={
+          <ResourceDetailActions
+            actions={own}
+            primary={primary ?? resource.detail.primary}
+            target={target}
+            {...(edit && canEdit === undefined && !asForm
+              ? {
+                  onEdit: () => {
+                    edit(row)
+                  },
+                }
+              : {})}
+            {...(canRemove === undefined
+              ? {
+                  onRemove: () => {
+                    setRemoving(true)
+                  },
+                }
+              : {})}
+          />
+        }
+      />
+      <ConfirmDialog
+        tone="destructive"
+        agentConfirm={labels.removeAgentConfirm(title)}
+        title={labels.confirmRemove(title)}
+        description={labels.confirmRemoveDescription}
+        labels={{ confirm: labels.remove, cancel: labels.cancel }}
+        open={removing}
+        onOpenChange={setRemoving}
+        onConfirm={async () => {
+          await mutations.remove({ kind: TargetKind.ids, ids: [id] })
+          toast.success(labels.removed(1, one, localeCode))
+          if (onRemoved) onRemoved()
+          else router?.navigate(resource.paths.list())
+        }}
+      />
+      <div data-slot="resource-detail-body" className="@container min-w-0">
+        <div className="flex min-w-0 flex-col gap-section @3xl:flex-row @3xl:items-start">
+          <div className="flex min-w-0 flex-1 flex-col gap-section">
+            {tabsLead ? null : values}
+            {related}
+            {hasSide ? null : audit}
+          </div>
+          {hasSide ? (
+            <aside
+              data-slot="resource-detail-aside"
+              aria-label={one}
+              className="flex min-w-0 flex-col gap-group @3xl:w-80 @3xl:shrink-0"
+            >
+              {tabsLead ? values : null}
+              {aside ? nodeOf(aside(row)) : null}
+              {audit}
+            </aside>
+          ) : null}
+        </div>
+      </div>
     </ResourceAgent>
   )
 }

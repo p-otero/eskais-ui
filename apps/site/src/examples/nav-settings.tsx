@@ -2,6 +2,7 @@ import { defineNotificationPreferences, defineSettings, memoryPreferences } from
 import { z } from "zod"
 
 import { NavSettings } from "@/components/ui/nav-settings"
+import { SettingsSection } from "@/components/ui/settings-page"
 
 import { Backoffice } from "./app-sdk-backoffice"
 
@@ -35,8 +36,12 @@ export default function NavSettingsDemo() {
     <Backoffice>
       {() => (
         <div className="flex max-w-xl flex-col gap-section">
-          <NavSettings settings={preferences} />
-          <NavSettings settings={alerts} />
+          <SettingsSection id="preferences" title="Preferences">
+            <NavSettings settings={preferences} className="py-inset-surface" />
+          </SettingsSection>
+          <SettingsSection id="alerts" title="Alerts">
+            <NavSettings settings={alerts} className="py-inset-surface" />
+          </SettingsSection>
         </div>
       )}
     </Backoffice>

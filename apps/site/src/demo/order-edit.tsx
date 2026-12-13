@@ -1,10 +1,11 @@
-import { DraftPersist, FlushOn, type DraftOptions, type Resource } from "@eskais/app-sdk"
-import { useDataLayer } from "@eskais/app-sdk/react"
+import { DraftPersist, FlushOn, FormLayout, type DraftOptions, type Resource } from "@eskais/app-sdk"
+import { useResource, useResourceLayer } from "@eskais/app-sdk/react"
 import { UserPenIcon } from "lucide-react"
 import { useState } from "react"
 
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { PageHeader } from "@/components/ui/page-header"
 import { PageLayout } from "@/components/ui/page-layout"
 import { ResourceForm } from "@/components/ui/resource-form"
 
@@ -30,14 +31,25 @@ async function colleagueSaves(id: number) {
  */
 export function orderEditScreen(resourceOf: () => Resource<Order, number>) {
   return function OrderEdit({ id }: { id: number }) {
-    const { router } = useDataLayer()
+    const { labels, router, resource } = useResourceLayer(resourceOf())
     const text = useText()
     const [saved, setSaved] = useState(false)
-    const resource = resourceOf()
+    const order = useResource(resource, id)
     const toDetail = () => router?.navigate(resource.paths.detail(id))
     return (
-      <PageLayout>
-        <div className="flex flex-col gap-group">
+      <PageLayout variant="workspace" className="max-w-2xl">
+        <div className="flex flex-col gap-section">
+          <PageHeader
+            title={labels.editRecord(order.row === undefined ? resource.label(1) : resource.title(order.row))}
+          />
+          <ResourceForm
+            resource={resource}
+            id={id}
+            layout={FormLayout.grid}
+            draft={draft}
+            onSaved={toDetail}
+            onCancel={toDetail}
+          />
           <Alert
             tone="info"
             action={
@@ -56,7 +68,6 @@ export function orderEditScreen(resourceOf: () => Resource<Order, number>) {
               {saved ? text("demo.orderEdit.colleagueSaved") : text("demo.orderEdit.hint")}
             </AlertDescription>
           </Alert>
-          <ResourceForm resource={resource} id={id} draft={draft} onSaved={toDetail} onCancel={toDetail} />
         </div>
       </PageLayout>
     )

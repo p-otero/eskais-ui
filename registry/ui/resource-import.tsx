@@ -213,6 +213,9 @@ function ResourceImport<T, Id, F>({
             {stage === ImportStage.file ? (
               <FileUpload
                 title={labels.dropFile}
+                description={labels.fileColumns(
+                  fields.map((field) => (field.required ? `${field.label}*` : field.label)).join(", "),
+                )}
                 labels={{ browse: labels.browseFiles }}
                 accept={[...importer.accept]}
                 onValueChange={(files) => void choose(files[0])}

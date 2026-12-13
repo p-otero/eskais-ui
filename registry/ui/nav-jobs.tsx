@@ -79,14 +79,13 @@ function RunRow({ run, label, job }: { run: JobRun; label: string; job: AnyJob |
           </Link>
         )}
         {going && job?.checkCancel(run.key) === true ? (
-          <Button variant="ghost" size="sm" onClick={() => void job.cancel(run.key)}>
-            {work.cancelJob(label)}
+          <Button variant="ghost" size="sm" aria-label={work.cancelJob(label)} onClick={() => void job.cancel(run.key)}>
+            {labels.cancel}
           </Button>
         ) : null}
         {going ? null : (
-          <Button variant="ghost" size="sm" onClick={() => job?.dismiss(run.key)}>
+          <Button variant="ghost" size="icon" aria-label={work.dismissJob(label)} onClick={() => job?.dismiss(run.key)}>
             <XIcon />
-            {work.dismissJob(label)}
           </Button>
         )}
       </div>

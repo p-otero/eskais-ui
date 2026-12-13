@@ -174,6 +174,8 @@ function renderCell<T>(column: ResolvedColumn<T>, row: T, options: CellOptions):
     <Link
       href={to.href}
       data-slot="resource-record-link"
+      variant="nav"
+      className="font-medium text-foreground"
       onNavigate={() => {
         to.follow()
       }}

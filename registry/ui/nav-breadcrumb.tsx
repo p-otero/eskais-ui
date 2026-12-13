@@ -30,19 +30,28 @@ function EntryLabel({ entry }: { entry: TrailEntry }) {
   return label
 }
 
+type NavBreadcrumbProps<Route> = {
+  nav: Nav<Route>
+  /** Ends the trail with the current page, not a link, for a page whose title doesn't name it. Default false. */
+  currentPage?: boolean
+  className?: string
+}
+
 /**
- * The trail to the current page from the manifest, with a record's name where the path has its id:
- * `Customers › Acme S.L. › Edit`. Each step but the last is a link that goes through the router.
+ * The way back up from the current page, from the manifest, with a record's name where the path has its id:
+ * `Customers › Acme S.L.` on that customer's edit page. Each step is a link that goes through the router. Nothing on a
+ * top-level page, whose title already says where it is.
  */
-function NavBreadcrumb<Route>({ nav, className }: { nav: Nav<Route>; className?: string }) {
+function NavBreadcrumb<Route>({ nav, currentPage = false, className }: NavBreadcrumbProps<Route>) {
   const { labels } = useDataLayer()
   const state = useNav(nav)
-  if (state.trail.length === 0) return null
+  if (state.trail.length < 2) return null
+  const steps = currentPage ? state.trail : state.trail.slice(0, -1)
   return (
     <Breadcrumb aria-label={labels.breadcrumb} className={className}>
       <BreadcrumbList>
-        {state.trail.map((entry, index) => {
-          const last = index === state.trail.length - 1
+        {steps.map((entry, index) => {
+          const last = currentPage && index === steps.length - 1
           return (
             <Fragment key={entry.id}>
               {index > 0 ? <BreadcrumbSeparator /> : null}
@@ -71,3 +80,4 @@ function NavBreadcrumb<Route>({ nav, className }: { nav: Nav<Route>; className?:
 }
 
 export { NavBreadcrumb }
+export type { NavBreadcrumbProps }

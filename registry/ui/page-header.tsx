@@ -11,6 +11,8 @@ type PageHeaderProps = Omit<ComponentProps<"div">, "title"> & {
   eyebrow?: ReactNode
   headingLevel?: PageHeadingLevel
   description?: ReactNode
+  /** Beside the title, like a record's StatusPill. */
+  status?: ReactNode
   actions?: ReactNode
   breadcrumb?: ReactNode
   /** A slot under the title row for a TabsList. Wrap the page in Tabs so the list and its panels share one root. */
@@ -23,6 +25,7 @@ function PageHeader({
   eyebrow,
   headingLevel = 1,
   description,
+  status,
   actions,
   breadcrumb,
   tabs,
@@ -40,20 +43,27 @@ function PageHeader({
           {breadcrumb}
         </div>
       )}
-      <div className="flex flex-wrap items-start justify-between gap-group narrow:flex-col narrow:items-stretch">
-        <div className="flex min-w-0 flex-1 flex-col gap-inline">
+      <div className="flex flex-wrap items-start justify-between gap-x-group gap-y-items">
+        <div className="flex min-w-0 flex-1 basis-40 flex-col gap-inline">
           {eyebrow !== undefined && (
             <p data-slot="page-header-eyebrow" className="text-meta tracking-meta text-muted-foreground uppercase">
               {eyebrow}
             </p>
           )}
-          <Heading
-            id={titleId}
-            data-slot="page-header-title"
-            className="text-display-sm tracking-tight text-balance wrap-anywhere"
-          >
-            {title}
-          </Heading>
+          <div className="flex min-h-control flex-wrap items-center gap-x-items gap-y-inline">
+            <Heading
+              id={titleId}
+              data-slot="page-header-title"
+              className="text-display-sm tracking-tight text-balance wrap-anywhere"
+            >
+              {title}
+            </Heading>
+            {status !== undefined && (
+              <div data-slot="page-header-status" className="flex shrink-0 items-center">
+                {status}
+              </div>
+            )}
+          </div>
           {description !== undefined && (
             <p data-slot="page-header-description" className="text-sm text-muted-foreground">
               {description}

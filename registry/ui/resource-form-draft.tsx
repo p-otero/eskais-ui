@@ -29,7 +29,7 @@ function DraftControls({ draft, label }: { draft: ReturnType<typeof useDraft<Val
   }
   const handle: ResourceDraftHandle = { restore, discard, refusal: labels.refusal }
   return (
-    <DraftRoot handle={handle} aria-label={label}>
+    <DraftRoot handle={handle} aria-label={label} className="empty:absolute">
       {stored ? (
         <Alert tone="info">
           <AlertDescription className="flex flex-wrap items-center gap-items">

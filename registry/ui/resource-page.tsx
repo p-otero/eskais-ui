@@ -5,6 +5,7 @@ import {
   actionsOf,
   appShortcuts,
   defineView,
+  FormLayout,
   refusalReason,
   ResourceAction,
   ResourceDetailMode,
@@ -16,7 +17,7 @@ import {
   type View,
   type ViewOptions,
 } from "@eskais/app-sdk"
-import { useDataLayer, useResourceCount, useResourceLayer, useView } from "@eskais/app-sdk/react"
+import { useDataLayer, useResource, useResourceCount, useResourceLayer, useView } from "@eskais/app-sdk/react"
 import { PlusIcon } from "lucide-react"
 import { useState, useSyncExternalStore, type ReactNode } from "react"
 
@@ -36,6 +37,7 @@ import { ResourceTable, type SelectionBarVisibility } from "@/components/ui/reso
 import type { ServerDataTableFilterUi, ServerDataTableFooter } from "@/components/ui/server-data-table"
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs"
 import { narrowQuery, useMediaQuery } from "@/components/ui/use-media-query"
+import { cn } from "@/lib/utils"
 
 /** What the page shows below 47.5rem: a card list (`cards`, the default) or the table, scrolling sideways (`table`). */
 const NarrowLayout = { cards: "cards", table: "table" } as const
@@ -125,6 +127,32 @@ function ScopeTab<T, Id, F>({
   )
 }
 
+function PageFrame({ className, children }: { className?: string; children: ReactNode }) {
+  return (
+    <PageLayout variant="workspace">
+      <div className={cn("flex min-h-0 w-full min-w-0 flex-1 flex-col gap-group", className)}>{children}</div>
+    </PageLayout>
+  )
+}
+
+function EditScreen<T, Id, F>({ resource: resourceProp, id }: { resource: Resource<T, Id, F>; id: Id }) {
+  const { labels, router, resource } = useResourceLayer(resourceProp)
+  const { row } = useResource(resource, id)
+  const toRecord = () => router?.navigate(resource.paths.detail(id))
+  return (
+    <PageFrame className="max-w-2xl gap-section">
+      {row === undefined ? null : <PageHeader title={labels.editRecord(resource.title(row))} />}
+      <ResourceForm
+        resource={resource}
+        id={id}
+        layout={FormLayout.grid}
+        onSaved={(saved) => router?.navigate(resource.paths.detail(resource.idOf(saved)))}
+        onCancel={toRecord}
+      />
+    </PageFrame>
+  )
+}
+
 /**
  * A resource's whole screen. With a router in the `DataLayer` it resolves `/customers/new`, `/customers/7` and
  * `/customers/7/edit` itself.
@@ -185,7 +213,10 @@ function ResourcePage<T, Id, F>({
   const canCreate =
     refusalReason(resource.check(ResourceAction.create, undefined, { session, notAllowed: labels.notAllowed })) ===
     undefined
-  const actions = [...rowActions, ...bulkActions.filter((action) => !rowActions.includes(action))]
+  const actions = [
+    ...rowActions,
+    ...bulkActions.filter((action) => !rowActions.some((known) => known.id === action.id)),
+  ]
   const toList = () => router?.navigate(resource.paths.list())
   const created = (row: T) => {
     setCreating(false)
@@ -203,28 +234,18 @@ function ResourcePage<T, Id, F>({
     return <OwnDetail key={match.id} id={resource.parseId(match.id)} />
   if (match?.screen === ResourceScreen.create)
     return (
-      <PageLayout
-        header={<PageHeader title={resource.createLabel ?? labels.create(resource.label(1))} eyebrow={other} />}
-      >
-        <ResourceForm resource={resource} onSaved={created} onCancel={toList} />
-      </PageLayout>
+      <PageFrame className="max-w-2xl gap-section">
+        <PageHeader title={resource.createLabel ?? labels.create(resource.label(1))} />
+        <ResourceForm resource={resource} layout={FormLayout.grid} onSaved={created} onCancel={toList} />
+      </PageFrame>
     )
   if (match?.screen === ResourceScreen.edit && match.id !== undefined)
-    return (
-      <PageLayout>
-        <ResourceForm
-          resource={resource}
-          id={resource.parseId(match.id)}
-          onSaved={(row) => router?.navigate(resource.paths.detail(resource.idOf(row)))}
-          onCancel={() => router?.navigate(resource.paths.detail(resource.parseId(match.id ?? "")))}
-        />
-      </PageLayout>
-    )
+    return <EditScreen key={match.id} resource={resource} id={resource.parseId(match.id)} />
   if (match?.screen === ResourceScreen.detail && match.id !== undefined)
     return (
-      <PageLayout>
+      <PageFrame>
         <ResourceDetail resource={resource} id={resource.parseId(match.id)} actions={rowActions} history={history} />
-      </PageLayout>
+      </PageFrame>
     )
 
   const pageForms = form === ResourceFormMode.page
@@ -273,24 +294,20 @@ function ResourcePage<T, Id, F>({
     ) : undefined
 
   const content = (
-    <PageLayout
-      variant="workspace"
-      header={
-        <PageHeader
-          title={title ?? other}
-          eyebrow={eyebrow}
-          description={description}
-          actions={
-            <div className="flex flex-wrap items-center gap-items">
-              {headerActions}
-              {importer ? <ResourceImport importer={importer} /> : null}
-              {createButton}
-            </div>
-          }
-          tabs={tabs}
-        />
-      }
-    >
+    <PageFrame>
+      <PageHeader
+        title={title ?? other}
+        eyebrow={eyebrow}
+        description={description}
+        actions={
+          <div className="flex flex-wrap items-center gap-items">
+            {headerActions}
+            {importer ? <ResourceImport importer={importer} /> : null}
+            {createButton}
+          </div>
+        }
+        tabs={tabs}
+      />
       {narrow && narrowLayout === NarrowLayout.cards ? (
         <ResourceList resource={resource} view={view} {...(openRow === undefined ? {} : { onItemOpen: openRow })} />
       ) : (
@@ -337,7 +354,7 @@ function ResourcePage<T, Id, F>({
           )}
         </>
       ) : null}
-    </PageLayout>
+    </PageFrame>
   )
   return tabs ? (
     <Tabs value={snapshot.state.scope ?? null} onValueChange={(scope) => view.setScope(scope ?? undefined)}>

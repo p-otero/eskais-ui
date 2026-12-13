@@ -6,6 +6,7 @@ import { OrderStatus } from "./schemas"
 export const DashboardStatus = { all: "all", ...OrderStatus } as const
 
 export const Period = { day: "day", week: "week", month: "month" } as const
+export type Period = (typeof Period)[keyof typeof Period]
 
 /** The dashboard's filter, in the URL (`/dashboard?status=pending&period=week`), so a link reproduces it. */
 export const dashboardFilter = z.object({

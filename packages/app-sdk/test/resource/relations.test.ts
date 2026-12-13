@@ -335,7 +335,7 @@ describe("relations", () => {
     expect(fields.lines).toMatchObject({ kind: FieldKind.rows, label: "Líneas" })
     expect(fields.lines?.fields?.map((field) => field.key)).toEqual(["product", "quantity"])
     expect(fields.address).toMatchObject({ kind: FieldKind.object })
-    expect(fields.address?.fields?.map((field) => field.label)).toEqual(["Calle", "city"])
+    expect(fields.address?.fields?.map((field) => field.label)).toEqual(["Calle", "City"])
     expect(orders.filters()[0]).toMatchObject({ key: "customerId", kind: FilterKind.resource, label: "Cliente" })
     expect(orders.paths.tab(12, "lines")).toBe("/rel-orders/12/lines")
     expect(orders.match("/rel-orders/12/lines")).toEqual({ screen: ResourceScreen.detail, id: "12", tab: "lines" })

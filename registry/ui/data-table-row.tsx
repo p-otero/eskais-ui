@@ -20,6 +20,8 @@ type DataTableRowProps<Row> = {
   /** The checkbox's name; without it the row has no checkbox. */
   selectLabel?: string
   selected?: boolean
+  /** A press on the row opens it. */
+  pressable?: boolean
   /** Checks or unchecks the row by id; undefined `checked` flips it. */
   onToggle?: (id: string, checked?: boolean, event?: Event) => void
   /** The row's place among all rows, while the table is virtualized. */
@@ -62,6 +64,7 @@ function DataTableRowElement<Row>({
   columns,
   selectLabel,
   selected = false,
+  pressable = false,
   onToggle,
   index,
   position,
@@ -92,7 +95,7 @@ function DataTableRowElement<Row>({
       aria-rowindex={index === undefined ? undefined : index + 2}
       data-row-id={id}
       data-selected={selected ? "" : undefined}
-      className={rowClassName}
+      className={cn(rowClassName, pressable && "cursor-pointer")}
     >
       {selectLabel !== undefined &&
         cellAt(
@@ -114,7 +117,7 @@ function DataTableRowElement<Row>({
             data-align={column.align}
             wrap={column.wrap}
             className={cn(
-              "data-[align=center]:text-center data-[align=end]:text-end",
+              "data-[align=center]:text-center data-[align=end]:text-end not-last:data-[align=end]:pe-section",
               cells && cellClassName,
               column.cellClassName,
             )}

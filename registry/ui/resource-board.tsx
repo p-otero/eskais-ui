@@ -208,7 +208,12 @@ function ResourceBoard<T, F, Id>({
           <BoardItemHandle label={title} />
           <div className="flex min-w-0 flex-1 flex-col gap-inline">
             {link ? (
-              <Link href={link.href} onFollow={link.follow} variant="nav" className="truncate font-medium">
+              <Link
+                href={link.href}
+                onFollow={link.follow}
+                variant="nav"
+                className="truncate font-medium text-foreground"
+              >
                 {title}
               </Link>
             ) : (
@@ -222,10 +227,18 @@ function ResourceBoard<T, F, Id>({
   )
 
   return (
-    <div data-slot="resource-board" className={cn("flex min-w-0 flex-col gap-items", className)}>
+    <div data-slot="resource-board" className={cn("flex min-w-0 flex-col gap-group", className)}>
       <ResourceViewAgent view={view} />
-      {toolbar === true ? <ResourceSavedViews view={view} snapshot={view.getSnapshot()} /> : toolbar}
-      <ResourceFilters resource={board.resource} view={view} {...(filterUi === undefined ? {} : { filterUi })} />
+      <div data-slot="resource-board-toolbar" className="flex flex-wrap items-center gap-items empty:hidden">
+        <ResourceFilters resource={board.resource} view={view} {...(filterUi === undefined ? {} : { filterUi })} />
+        {toolbar === true ? (
+          <div className="ms-auto flex flex-wrap items-center gap-items empty:hidden">
+            <ResourceSavedViews view={view} snapshot={view.getSnapshot()} />
+          </div>
+        ) : (
+          toolbar
+        )}
+      </div>
       <AgentRoot handle={handle} aria-label={labels.cards(other)} className="sr-only" />
       {state.truncated ? (
         <output data-slot="resource-board-truncated" className="text-body-sm text-muted-foreground">

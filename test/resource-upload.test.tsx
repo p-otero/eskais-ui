@@ -57,6 +57,20 @@ function refOf(component: string) {
 }
 
 describe("ResourceUpload", () => {
+  test("the drop zone says once each kind of file it takes, and how big", () => {
+    const upload = defineUpload<string>({
+      accept: [".pdf", "application/pdf", "image/*", "application/vnd.oasis.opendocument.text"],
+      maxSize: 5_000_000,
+      transport: { kind: UploadTransportKind.custom, send: async (file) => stored(file) },
+    })
+    render(
+      <Layer>
+        <ResourceUpload upload={upload} label="Factura" value={undefined} onValueChange={() => {}} />
+      </Layer>,
+    )
+    expect(screen.getByText(/^PDF, imágenes, hasta 5\sMB$/iu)).toBeTruthy()
+  })
+
   test("a form's file field sends the file as it's chosen and saves the stored reference", async () => {
     const user = userEvent.setup({ delay: null, pointerEventsCheck: 0, applyAccept: false })
     const service = memoryService(invoice, { rows: [] })

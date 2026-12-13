@@ -216,6 +216,7 @@ function build(given: Locale, gender: string, resource: string | undefined): Dat
     pageSize: t("pageSize"),
     addFilter: t("addFilter"),
     resetFilters: t("resetFilters"),
+    applyFilters: t("applyFilters"),
     removeFilter: (field) => t("removeFilter", { field }),
     previousPage: t("previousPage"),
     nextPage: t("nextPage"),
@@ -226,6 +227,7 @@ function build(given: Locale, gender: string, resource: string | undefined): Dat
     columns: t("columns"),
     views: (name) => t("views", other(name)),
     allRows: t("allRows"),
+    standardView: t("standardView"),
     saveView: t("saveView"),
     viewName: t("viewName"),
     removeView: (label) => t("removeView", { label }),
@@ -288,6 +290,7 @@ function build(given: Locale, gender: string, resource: string | undefined): Dat
     goTo: t("goTo"),
     pages: t("pages"),
     actions: t("actions"),
+    moreActions: t("moreActions"),
     breadcrumb: t("breadcrumb"),
     audit: {
       createdAt: t("audit.createdAt"),
@@ -300,6 +303,9 @@ function build(given: Locale, gender: string, resource: string | undefined): Dat
     notSet: t("notSet"),
     dropFile: t("dropFile"),
     browseFiles: t("browseFiles"),
+    fileColumns: (names) => t("fileColumns", { names }),
+    fileUpTo: (size) => t("fileUpTo", { size }),
+    imageFiles: t("imageFiles"),
     controls: controlsOf(t),
     issues: ({ code: issue, params, label }) =>
       lookup(locale, `issues.${issue}`, { ...params, ...(label === undefined ? {} : { label }) }),

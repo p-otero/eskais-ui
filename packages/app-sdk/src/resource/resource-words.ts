@@ -1,4 +1,5 @@
 import { ColumnKind, FieldKind, FilterKind, FormStage, JsonType, RelationKind, RowsMode } from "../core/constants.ts"
+import { readable } from "../core/readable.ts"
 import { isFunction, isString } from "../core/guards.ts"
 import { isAction } from "../action/action.ts"
 import { localeOr } from "../i18n/app-locale.ts"
@@ -9,6 +10,7 @@ import {
   fieldHidden,
   fieldKindOf,
   fieldReadOnly,
+  hasFewChoices,
   isGroup,
   optionsOfEnum,
   propertyAt,
@@ -86,7 +88,8 @@ export function resourceWords<T, Id, F, Key extends string>({
       const local = values.in(texts.locale)
       return local.list.map((value: string) => ({
         value,
-        label: texts.text(labels?.[value]) ?? local.ownLabel(value) ?? valueLabel(key, labels)(value) ?? value,
+        label:
+          texts.text(labels?.[value]) ?? local.ownLabel(value) ?? valueLabel(key, labels)(value) ?? readable(value),
       }))
     }
 
@@ -122,7 +125,7 @@ export function resourceWords<T, Id, F, Key extends string>({
           ? reached.rest === undefined
             ? related?.label(reached.relation.kind === RelationKind.belongsTo ? 1 : 2)
             : `${related?.label(1) ?? reached.relation.name} · ${
-                propertyAt(related?.properties() ?? [], reached.rest)?.title ?? reached.rest
+                propertyAt(related?.properties() ?? [], reached.rest)?.title ?? readable(reached.rest)
               }`
           : undefined
         const sortable =
@@ -233,6 +236,9 @@ export function resourceWords<T, Id, F, Key extends string>({
       const description =
         texts.text(field.description) ?? texts.own(`descriptions.${field.key}`) ?? property?.description
       const placeholder = texts.text(field.placeholder)
+      const column = options.columns?.find((entry) => entry.key === field.key)
+      const isMoney = field.as === FieldKind.currency || (field.as === undefined && column?.as === ColumnKind.currency)
+      const currency = isMoney ? (column?.currency ?? texts.locale?.currency) : undefined
       const groupLabel = group
         ? (texts.text(group.label) ?? texts.own(`groups.${group.group}`) ?? group.group)
         : undefined
@@ -242,15 +248,17 @@ export function resourceWords<T, Id, F, Key extends string>({
         label: texts.text(field.label) ?? texts.field(field.key) ?? texts.fallback(field.key, property?.title),
         kind:
           field.as ??
-          (field.resource
-            ? FieldKind.resource
-            : field.upload
-              ? FieldKind.file
-              : values
-                ? values.list.length <= 4
-                  ? FieldKind.radio
-                  : FieldKind.select
-                : fieldKindOf(property)),
+          (isMoney
+            ? FieldKind.currency
+            : field.resource
+              ? FieldKind.resource
+              : field.upload
+                ? FieldKind.file
+                : values
+                  ? hasFewChoices(values.list)
+                    ? FieldKind.radio
+                    : FieldKind.select
+                  : fieldKindOf(property)),
         required: property?.required ?? false,
         multiple: field.multiple ?? property?.type === JsonType.array,
         ...(field.upload ? { upload: field.upload } : {}),
@@ -262,6 +270,7 @@ export function resourceWords<T, Id, F, Key extends string>({
         ...(placeholder === undefined ? {} : { placeholder }),
         ...(field.resource ? { resource: field.resource } : {}),
         ...(field.create === undefined ? {} : { create: field.create }),
+        ...(currency === undefined ? {} : { currency }),
         ...(fieldOptions ? { options: fieldOptions } : {}),
         ...(field.render ? { render: field.render } : {}),
         ...(field.total ? { total: field.total } : {}),

@@ -1,13 +1,22 @@
 "use client"
 
-import { ColumnKind, MobileSlot, parentFilter, permitted, type Resource, type View } from "@eskais/app-sdk"
+import {
+  ColumnKind,
+  MobileSlot,
+  parentFilter,
+  permitted,
+  type ResolvedColumn,
+  type Resource,
+  type View,
+} from "@eskais/app-sdk"
 import { useResourceLayer, useView } from "@eskais/app-sdk/react"
-import { useMemo, useState, type ReactNode } from "react"
+import { Fragment, useMemo, useState, type ReactNode } from "react"
 
 import { ListItem } from "@/components/ui/list-item"
 import { ResourceAgent } from "@/components/ui/resource-agent"
 import { renderCell } from "@/components/ui/resource-cell"
 import { rangeLabel, useCanRead, useResourceSource, viewPageController } from "@/components/ui/resource-kit"
+import { ResourceListToolbar } from "@/components/ui/resource-list-toolbar"
 import { useFilterSchema } from "@/components/ui/resource-filter-schema"
 import { ResourceViewSelect } from "@/components/ui/resource-view-select"
 import { ServerList } from "@/components/ui/server-list"
@@ -33,7 +42,7 @@ type ResourceListProps<T, Id, F> = {
   item?: (row: T) => ResourceListItem
   /** Opening an item: the record's page by default; `false` for a resource with no page per record. */
   onItemOpen?: ((row: T) => void) | false
-  /** Shows a compact picker of saved views and presets above the cards. Default true. */
+  /** Offers the saved views and presets: beside the filters, in their sheet on a narrow screen. Default true. */
   views?: boolean
   /**
    * A read-only list of the records, `ul` and `li`: no views picker, no search and items that don't open, for a short
@@ -43,7 +52,11 @@ type ResourceListProps<T, Id, F> = {
   className?: string
 }
 
-/** A resource as cards that load as it scrolls, from the columns' `mobile` slots unless `item` says otherwise. */
+function isAmount(column: { kind: ColumnKind }) {
+  return column.kind === ColumnKind.currency || column.kind === ColumnKind.number
+}
+
+/** A resource as cards that load as it scrolls, from the columns' `mobile` slots unless `item` says otherwise: the description's columns under the title, and the meta and status at the end. */
 function ResourceList<T, Id, F>({
   resource: resourceProp,
   view: viewProp,
@@ -83,32 +96,55 @@ function ResourceList<T, Id, F>({
               router.navigate(resource.paths.record(row))
             }
           : undefined))
-  const slot = (row: T, name: MobileSlot) => {
-    const column = columns.find((entry) => entry.mobile === name)
-    return column ? renderCell(column, row, { labels, locale, now, canRead }) : undefined
+  const inSlot = (name: MobileSlot) => columns.filter((entry) => entry.mobile === name)
+  const cell = (column: ResolvedColumn<T>, row: T) => renderCell(column, row, { labels, locale, now, canRead })
+  const descriptionOf = (row: T) => {
+    const [first, ...rest] = inSlot(MobileSlot.description)
+    if (first === undefined) return resource.description(row)
+    return [first, ...rest].map((column, index) => (
+      <Fragment key={column.key}>
+        {index > 0 ? " · " : null}
+        {cell(column, row)}
+      </Fragment>
+    ))
   }
-  const status = (row: T) => {
-    const column = columns.find((entry) => entry.kind === ColumnKind.status)
-    return column ? renderCell(column, row, { labels, locale, now }) : undefined
+  const status = columns.find((entry) => entry.kind === ColumnKind.status)
+  const endOf = (row: T) => {
+    const figures = inSlot(MobileSlot.meta)
+    if (figures.length === 0 && status === undefined) return undefined
+    return (
+      <span className="flex flex-col items-end gap-inline">
+        {figures.map((column) => (
+          <span
+            key={column.key}
+            className={cn(isAmount(column) && "text-body font-medium text-foreground tabular-nums")}
+          >
+            {cell(column, row)}
+          </span>
+        ))}
+        {status ? cell(status, row) : null}
+      </span>
+    )
   }
   const card = (row: T): ResourceListItem =>
     item?.(row) ?? {
       title: resource.title(row),
-      description: slot(row, MobileSlot.description) ?? resource.description(row),
-      meta: slot(row, MobileSlot.meta),
-      status: status(row),
+      description: descriptionOf(row),
+      trailing: endOf(row),
     }
+  const picks = views && (view.presets.length > 0 || snapshot.views.length > 0)
+  const toolbar = (
+    <ResourceListToolbar
+      resource={resource}
+      views={picks ? <ResourceViewSelect view={view} snapshot={snapshot} /> : undefined}
+    />
+  )
   return (
     <ResourceAgent resource={resource} className={cn("gap-items", className)}>
-      {views ? (
-        <div data-slot="resource-list-views" className="flex flex-wrap items-center gap-items">
-          <ResourceViewSelect view={view} snapshot={snapshot} />
-        </div>
-      ) : null}
       <ServerList
         aria-label={other}
         source={source}
-        {...(plain ? {} : { filters: schema })}
+        {...(plain ? {} : { filters: schema, toolbar })}
         controller={controller}
         itemText={(row) => [resource.title(row), resource.description(row) ?? ""].join(" ").trim()}
         renderItem={(row) => {

@@ -255,6 +255,11 @@ export type DetailOptions<T> = {
    * update it; one that can't sees its values. Default false: the values, and an Edit button.
    */
   editable?: boolean
+  /**
+   * The id of the action the record's page highlights, beside Edit; the others go in its "More actions" menu. Without
+   * one, or while it can't run on the record, Edit is the highlighted button.
+   */
+  primary?: string
 }
 
 export type DetailTab<T> = { id: string; label: string; content: (row: T) => unknown }
@@ -264,6 +269,7 @@ export type ResolvedDetail<T> = {
   sections: readonly DetailSection<T>[]
   aside?: (row: T) => unknown
   editable: boolean
+  primary?: string
 }
 
 export type ResourceAudit<T, Id = unknown> = {
@@ -457,6 +463,8 @@ export type ResolvedField<T> = {
   colSpan: 1 | 2
   min?: number
   max?: number
+  /** A `FieldKind.currency` field's, from its column or the locale: its symbol shows beside the number. */
+  currency?: string
   valueType?: JsonType
   /** An array's item type: a multiple choice over numbers gives back numbers. */
   itemType?: JsonType

@@ -179,6 +179,7 @@ export type DataLabels = {
   pageSize: string
   addFilter: string
   resetFilters: string
+  applyFilters: string
   removeFilter: (field: string) => string
   previousPage: string
   nextPage: string
@@ -190,6 +191,8 @@ export type DataLabels = {
   columns: string
   views: (other: string) => string
   allRows: string
+  /** The view picker's first option: the list as it starts, with no saved view applied. */
+  standardView: string
   saveView: string
   viewName: string
   removeView: (label: string) => string
@@ -255,6 +258,7 @@ export type DataLabels = {
   goTo: string
   pages: string
   actions: string
+  moreActions: string
   breadcrumb: string
   audit: { createdAt: string; createdBy: string; updatedAt: string; updatedBy: string }
   yes: string
@@ -262,6 +266,12 @@ export type DataLabels = {
   notSet: string
   dropFile: string
   browseFiles: string
+  /** Under an import's drop zone, the columns it can fill: "Columns: Name, Email". */
+  fileColumns: (names: string) => string
+  /** Under an upload's drop zone, after the types it takes: "up to 5 MB". */
+  fileUpTo: (size: string) => string
+  /** `image/*` in words, under an upload's drop zone. */
+  imageFiles: string
   controls: ControlLabels
   /** `undefined` keeps the form's own English text. */
   issues: (issue: IssueText) => string | undefined
@@ -494,6 +504,7 @@ export const dataLabelsEn: DataLabels = {
   pageSize: "Rows per page",
   addFilter: "Add filter",
   resetFilters: "Reset filters",
+  applyFilters: "Apply filters",
   removeFilter: (field) => `Remove ${field} filter`,
   previousPage: "Previous page",
   nextPage: "Next page",
@@ -504,6 +515,7 @@ export const dataLabelsEn: DataLabels = {
   columns: "Columns",
   views: (other) => `${other} views`,
   allRows: "All",
+  standardView: "Default view",
   saveView: "Save view",
   viewName: "View name",
   removeView: (label) => `Delete view ${label}`,
@@ -570,6 +582,7 @@ export const dataLabelsEn: DataLabels = {
   goTo: "Go to",
   pages: "Pages",
   actions: "Actions",
+  moreActions: "More actions",
   breadcrumb: "Breadcrumb",
   audit: { createdAt: "Created", createdBy: "Created by", updatedAt: "Updated", updatedBy: "Updated by" },
   yes: "Yes",
@@ -577,6 +590,9 @@ export const dataLabelsEn: DataLabels = {
   notSet: "Not set",
   dropFile: "Drop a file here",
   browseFiles: "Browse files",
+  fileColumns: (names) => `Columns: ${names}`,
+  fileUpTo: (size) => `up to ${size}`,
+  imageFiles: "images",
   controls: {
     refreshing: "Refreshing",
     filters: {
@@ -896,6 +912,7 @@ export const dataLabelsEs: DataLabels = {
   pageSize: "Filas por página",
   addFilter: "Añadir filtro",
   resetFilters: "Quitar filtros",
+  applyFilters: "Aplicar filtros",
   removeFilter: (field) => `Quitar el filtro ${field}`,
   previousPage: "Página anterior",
   nextPage: "Página siguiente",
@@ -906,6 +923,7 @@ export const dataLabelsEs: DataLabels = {
   columns: "Columnas",
   views: (other) => `Vistas de ${other.toLocaleLowerCase()}`,
   allRows: "Todos",
+  standardView: "Vista predeterminada",
   saveView: "Guardar vista",
   viewName: "Nombre de la vista",
   removeView: (label) => `Eliminar la vista ${label}`,
@@ -972,6 +990,7 @@ export const dataLabelsEs: DataLabels = {
   goTo: "Ir a",
   pages: "Páginas",
   actions: "Acciones",
+  moreActions: "Más acciones",
   breadcrumb: "Migas de pan",
   audit: { createdAt: "Alta", createdBy: "Creado por", updatedAt: "Modificado", updatedBy: "Modificado por" },
   yes: "Sí",
@@ -979,6 +998,9 @@ export const dataLabelsEs: DataLabels = {
   notSet: "Sin valor",
   dropFile: "Suelta un archivo aquí",
   browseFiles: "Elegir archivos",
+  fileColumns: (names) => `Columnas: ${names}`,
+  fileUpTo: (size) => `hasta ${size}`,
+  imageFiles: "imágenes",
   controls: {
     refreshing: "Actualizando",
     filters: {

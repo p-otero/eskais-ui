@@ -30,6 +30,13 @@ import { Op } from "./permissions"
 import { order, OrderStatus, type Order } from "./schemas"
 import { orderService } from "./services"
 
+export const orderTones = {
+  [OrderStatus.pending]: Tone.warning,
+  [OrderStatus.paid]: Tone.info,
+  [OrderStatus.shipped]: Tone.success,
+  [OrderStatus.cancelled]: Tone.neutral,
+}
+
 export const orders = defineResource<Order>()({
   key: "orders",
   icon: PackageIcon,
@@ -52,21 +59,22 @@ export const orders = defineResource<Order>()({
     {
       key: "status",
       as: ColumnKind.status,
-      tones: {
-        [OrderStatus.pending]: Tone.warning,
-        [OrderStatus.paid]: Tone.info,
-        [OrderStatus.shipped]: Tone.success,
-        [OrderStatus.cancelled]: Tone.neutral,
-      },
+      tones: orderTones,
     },
-    { key: "placedAt", as: ColumnKind.relativeTime, sortable: true },
+    { key: "placedAt", as: ColumnKind.relativeTime, sortable: true, mobile: MobileSlot.description },
   ],
   filters: [{ key: "status", as: FilterKind.multiSelect }, { key: "customer" }],
-  fields: [{ key: "number" }, { key: "customer" }, { key: "total" }, { key: "status" }, { key: "placedAt" }],
+  fields: [
+    { key: "customer", colSpan: 2 },
+    { key: "number" },
+    { key: "status" },
+    { key: "total" },
+    { key: "placedAt" },
+  ],
   defaultSort: [{ field: "placedAt", direction: SortDirection.desc }],
   audit: { updatedAt: "updatedAt" },
   actions: (): readonly unknown[] => [markOrderPaid, approveOrder, cancelOrder, exportSelectedOrders],
-  detail: { aside: (row) => <OrderAside order={row} /> },
+  detail: { primary: "orders.markPaid", aside: (row) => <OrderAside order={row} /> },
   routes: { edit: orderEditScreen((): Resource<Order, number> => orders) },
   refresh: { onFocus: true, staleTime: 10_000 },
 })

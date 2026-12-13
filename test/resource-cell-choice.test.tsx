@@ -131,7 +131,7 @@ describe("ResourceTable cells that edit by choosing", () => {
 
   test("a date opens its calendar", async () => {
     const { stored, user } = await setup()
-    await user.click(await screen.findByRole("button", { name: /^due, F-7/u }))
+    await user.click(await screen.findByRole("button", { name: /^Due, F-7/u }))
     const calendar = await screen.findByRole("dialog")
     await user.click(within(calendar).getByRole("gridcell", { name: /November 20/u }))
     await waitFor(async () => expect((await stored()).due).toBe("2026-11-20"))

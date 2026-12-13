@@ -3,6 +3,7 @@ import {
   belongsTo,
   ColumnKind,
   defineResource,
+  defineView,
   embeds,
   FormStage,
   memoryRouter,
@@ -131,16 +132,27 @@ describe("review fixes", () => {
     expect(within(form).getByRole("radio", { name: "Pendiente" })).toBeTruthy()
   })
 
-  test("the card list has a views picker, and Spanish status text", async () => {
+  test("the card list has a views picker once there is a view to pick", async () => {
     const user = userEvent.setup({ delay: null })
     const { orders } = store()
-    render(
+    const { unmount } = render(
       <Layer>
         <ResourceList resource={orders} />
       </Layer>,
     )
+    expect(await screen.findByText("L-1")).toBeTruthy()
+    expect(screen.queryByRole("combobox", { name: "Vistas de líneas" })).toBeNull()
+    unmount()
+    const view = defineView(orders, {
+      presets: [{ id: "pending", label: "Pendientes", state: { filter: { status: Status.pending } } }],
+    })
+    render(
+      <Layer>
+        <ResourceList resource={orders} view={view} />
+      </Layer>,
+    )
     const picker = await screen.findByRole("combobox", { name: "Vistas de líneas" })
     await user.click(picker)
-    expect(await screen.findByRole("option", { name: "Todos" })).toBeTruthy()
+    expect(await screen.findByRole("option", { name: "Vista predeterminada" })).toBeTruthy()
   })
 })

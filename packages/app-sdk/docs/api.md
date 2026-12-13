@@ -997,6 +997,7 @@ type DataLabels = {
   pageSize: string
   addFilter: string
   resetFilters: string
+  applyFilters: string
   removeFilter: (field: string) => string
   previousPage: string
   nextPage: string
@@ -1008,6 +1009,8 @@ type DataLabels = {
   columns: string
   views: (other: string) => string
   allRows: string
+  /** The view picker's first option: the list as it starts, with no saved view applied. */
+  standardView: string
   saveView: string
   viewName: string
   removeView: (label: string) => string
@@ -1073,6 +1076,7 @@ type DataLabels = {
   goTo: string
   pages: string
   actions: string
+  moreActions: string
   breadcrumb: string
   audit: {
     createdAt: string
@@ -1085,6 +1089,12 @@ type DataLabels = {
   notSet: string
   dropFile: string
   browseFiles: string
+  /** Under an import's drop zone, the columns it can fill: "Columns: Name, Email". */
+  fileColumns: (names: string) => string
+  /** Under an upload's drop zone, after the types it takes: "up to 5 MB". */
+  fileUpTo: (size: string) => string
+  /** `image/*` in words, under an upload's drop zone. */
+  imageFiles: string
   controls: ControlLabels
   /** `undefined` keeps the form's own English text. */
   issues: (issue: IssueText) => string | undefined
@@ -6116,7 +6126,7 @@ export const orders = defineResource<Order>()({
 - `routes` names the paths (`base`, a `create` or `edit` segment such as `"nuevo"`) and may replace a screen with a component; `detail` adds `tabs`, `sections` and an `aside` to the record page. `shortcuts` gives the keys that go to the list (`"g o"`) and open a new record (`"n"`).
 - `actions` lists the resource's own actions ([Actions](#9-actions)); a function when they refer back to the resource.
 - A field's `transient: true` is only in the form: shown and checked, dropped before the save, and never refused by a create or update schema that lacks it (a strict object included). A field's `validate(value, values)` is a rule over the whole form that runs on submit and when the field loses focus, and puts its message on the field: a string, or `msg(…)` worded in the app's language. `matches("password")` is the ready one for a repeat, with the catalog's `issues.mismatch`: `{ key: "passwordAgain", as: FieldKind.password, transient: true, validate: matches("password") }`. A string property with `format: "password"` (`JsonFormat.password`) is a masked `FieldKind.password` field. A field's `options` may be a function that loads them; the blocks read it once and cache it with the app's queries.
-- A column's `link: true` makes its value a link to the row's own page (`paths.record(row)`), followed on mouse press and named by the value.
+- The column that shows the record's title is a link to its own page (`paths.record(row)`) in a table; `link: true` does it for another column. It's followed on mouse press and named by the value.
 - Filters the blocks draw: `FilterKind.checkbox` is one checkbox (checked filters by `true`, unchecked doesn't filter; a codec's `flagParam({ on: "overdue" })` writes it as a word); `allLabel` names the choice that clears a filter ("All statuses", "Anyone"); `tokens` are fixed choices before its options, for values the query reads as words (Me and Unassigned, written `me` and `none` with a `tokenParam`), and a resource filter with `tokens` offers every row of the target as an option after them.
 - `scope: { parent, key }` lists the resource under a parent record. `resource.at(id)` is the resource bound to that parent, cached per id: its lists filter by `key`, its creates send it, the parent's column, field and filter go, and its paths start at the parent's record (`/projects/7/tasks`, `/projects/7/tasks/12/edit`). `match` reads those nested paths with the parent's id (`parent` on the match), `paths.record(row)` is a row's page under its own parent, and `nav.resources()` serves the scoped resources of the manifest's resources before them, so `NavScreen` and `navPage` open `/projects/7/tasks` bound to project 7. `parentFilter(resource)` is `{ projectId: 7 }` for a bound resource. `parent` is a function when the two modules import each other.
 
@@ -6809,6 +6819,11 @@ type DetailOptions<T> = {
    * update it; one that can't sees its values. Default false: the values, and an Edit button.
    */
   editable?: boolean
+  /**
+   * The id of the action the record's page highlights, beside Edit; the others go in its "More actions" menu. Without
+   * one, or while it can't run on the record, Edit is the highlighted button.
+   */
+  primary?: string
 }
 
 type ResolvedDetail<T> = {
@@ -6816,6 +6831,7 @@ type ResolvedDetail<T> = {
   sections: readonly DetailSection<T>[]
   aside?: (row: T) => unknown
   editable: boolean
+  primary?: string
 }
 
 type ResourceAudit<T, Id = unknown> = {
@@ -7012,6 +7028,8 @@ type ResolvedField<T> = {
   colSpan: 1 | 2
   min?: number
   max?: number
+  /** A `FieldKind.currency` field's, from its column or the locale: its symbol shows beside the number. */
+  currency?: string
   valueType?: JsonType
   /** An array's item type: a multiple choice over numbers gives back numbers. */
   itemType?: JsonType
@@ -9684,7 +9702,7 @@ export const orderViews = defineView(orders, {
 - A new filter, search, sort, size or scope goes back to page 1 and clears a select-all. `baseFilter` always applies and never shows. `size` defaults to 25.
 - `checkFilter(key)` and `checkPage(page, pageCount)` refuse a filter the resource doesn't declare or a page out of range, with the reason, for agents.
 - Selection: `SelectionMode.multiple` by default (`single`, `none`). `selection.selectAllMatching()` selects every row matching the filter (`SelectionKind.query`, with the rows unticked since in `except`); `selection.actionTarget(rows)` turns it into an action's target.
-- Scopes are tabs over the list (`count: true` shows their count); presets are fixed states shipped with the app. Saved views are the person's: `views.load({ session })` reads them and applies the default view when the state is still the initial one; `save`, `update`, `rename`, `setDefault` (only one is the default), `remove`, `apply` and `modified()` manage them, and `checkSaved(id)` refuses a preset or an unknown id. Each takes an optional `RunOptions` last (`save(label, { shared, isDefault, session })`), and `update`, `rename` or `setDefault` with an unknown id rejects with the tagged `AppActionRefusedError`. The view stays applied when the state moves away from it; `modified()` tells.
+- Scopes are tabs over the list (`count: true` shows their count); presets are fixed states shipped with the app. Saved views are the person's: `views.load({ session })` reads them and applies the default view when the state is still the initial one; `save`, `update`, `rename`, `setDefault` (only one is the default), `remove`, `apply`, `modified()` and `unsaved()` manage them, and `checkSaved(id)` refuses a preset or an unknown id. Each takes an optional `RunOptions` last (`save(label, { shared, isDefault, session })`), and `update`, `rename` or `setDefault` with an unknown id rejects with the tagged `AppActionRefusedError`. The view stays applied when the state moves away from it; `modified()` tells. `unsaved()` says whether there's anything to save as a view: a filter, search, sort or columns that differ from the applied view, or from the initial state with none applied.
 - `store` is a `ViewStore`; the default, `localViews()`, keeps them in this browser (`local` views no other device sees, which `checkShare` refuses to share). `restViews(base, { tenant })` keeps them on the backend, so they follow the person and reach colleagues.
 - `sharing` (`defineViewSharing(…)`, 10.2) decides who changes, deletes and shares a saved view, the same rules the server checks. Given, a new view keeps the session's user as its `owner`; `update`, `rename`, `setDefault`, `remove` and `share` reject with the tagged refusal when `checkEdit` (`checkRemove`, `checkShare`) refuses, and `audiences({ session })` lists the groups a share menu offers.
 - With `preferences`, the chosen columns are remembered per resource (`columns:<key>`) when the URL doesn't say.
@@ -10064,6 +10082,11 @@ type View<T, F, Id = unknown> = {
     current(): string | undefined
     /** Another filter, search, sort, scope or columns than the applied view's. */
     modified(): boolean
+    /**
+     * Whether there's something to save: the filter, search, sort or columns moved away from the applied view, or from
+     * the list's own with none applied. The tab (scope) alone doesn't count.
+     */
+    unsaved(): boolean
     /** Refuses a preset or an unknown id. */
     checkSaved(id: string): Allowed
     /** An unknown id rejects with the tagged refusal, as `rename`, `setDefault` and `remove` do. */
@@ -16592,7 +16615,7 @@ The npm package is headless. The screens are registry items, copied into the pro
 
 | Item                   | Exports                                                            | Renders                                                                                                                                                                                                        |
 | ---------------------- | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `resource-page`        | `ResourcePage`                                                     | A resource's whole screen: header with New, import and export, scopes as tabs with counts, `ResourceTable` (`ResourceList` on narrow screens), create and edit forms                                           |
+| `resource-page`        | `ResourcePage`                                                     | A resource's whole screen: header with New and import, scopes as tabs with counts, `ResourceTable` (`ResourceList` on narrow screens), create and edit forms                                                   |
 | `resource-table`       | `ResourceTable`                                                    | `ServerDataTable` with the resource's columns, search, filters, a view kept in the URL, saved views, cells that edit in place, row and bulk actions, "N new rows"                                              |
 | `resource-list`        | `ResourceList`                                                     | `ServerList` of `ListItem` cards from the columns' `mobile` slots, loading as it scrolls                                                                                                                       |
 | `resource-board`       | `ResourceBoard`                                                    | A `defineBoard` on `Board`: the table's search, filters and saved views, columns with counts and WIP limits, cards that open the record, keyboard moves saved at once and reverted on failure, its agent group |
@@ -16601,7 +16624,7 @@ The npm package is headless. The screens are registry items, copied into the pro
 | `resource-record`      | `ResourceRecord`                                                   | A record's values formatted as its columns show them, in cards of description lists, without a form                                                                                                            |
 | `resource-action-form` | `ActionForm`, `ActionFormDialog`                                   | A form bound to a `defineAction` with `input`: the server's field errors on their fields, a partial answer with a retry, the success sentence                                                                  |
 | `resource-combobox`    | `ResourceCombobox`                                                 | `ServerCombobox` searched on the server, each option the record's title, with "Create “x”"                                                                                                                     |
-| `resource-detail`      | `ResourceDetail`                                                   | A record's page: title, status, edit, actions, delete behind a destructive confirmation, sections, tabs (its `hasMany` ones too), audit                                                                        |
+| `resource-detail`      | `ResourceDetail`                                                   | A record's page: title and status, one main button (`detail.primary`, or Edit) and the other actions in a menu, delete behind a destructive confirmation, sections, tabs (its `hasMany` ones too), audit       |
 | `resource-actions`     | `ResourceActionButton`, `ResourceActionAgent`                      | Any `defineAction` as a button, behind a `ConfirmDialog` or an `ActionFormDialog`, with a toast and Undo; its agent group                                                                                      |
 | `resource-approvals`   | `ResourceApprovals`                                                | The calls waiting for a person (`defineApprovals`): who asked, why, the preview and the expiry, with Approve (a person's say-so for an agent) and Reject; a decided one whose run failed says why              |
 | `resource-audit-log`   | `ResourceAuditLog`                                                 | A `defineAudit` log, newest first: who did what and how it ended, filtered by outcome, people or agents and a search, with secrets hidden                                                                      |
@@ -16648,15 +16671,15 @@ Main props:
 <ResourceImport importer={customerImport} onDone={(summary) => announce(summary.created)} />
 ```
 
-- `ResourcePage`: `form` is where create and edit happen (`ResourceFormMode.dialog` by default, `drawer`, `page`, or `false`); `detail` is what opening a row does (the record's page by default, `false` edits it, and with `form={false}` too rows don't open). `inlineActions` puts each row's actions in the row as buttons, for a resource with no page per record. `exporter` is `true` ("Export CSV", the default), `false`, or `{ formats }` for a menu. `toolbar` is the table's bar of views, columns and export: `true` (the default), `false` for none, or a node of your own. `narrow` is what narrow screens show: `NarrowLayout.cards` (a `ResourceList`, the default) or `NarrowLayout.table`, the table scrolling sideways inside its own area. `importer` adds "Import file" ("Import CSV" when it takes CSV only). `view` takes a `defineView` or its options; `scopes`, `title`, `description`, `eyebrow` and `headerActions` fill the header.
-- `ResourceTable`: `view`, `filter` (fixed, for master–detail), `columns` (keys or `ColumnDef`s), `actions` (`false` for none), `selection`, `onRowOpen` (the record's page by default, `paths.record(row)`; `false` for a resource with no page per record), `onRowEdit`, `inlineActions` (the row's edit, actions and delete as buttons in a group named "Actions for …", not a menu), `toolbar` (`true` the bar, `false` none, or a node of your own), `exporter`, `pageSize`, `refresh`, and `labels` over `ServerDataTable`'s. Its page links' `page(page, pageCount)` label can say "Page 2 of 16". A bound resource (`tasks.at(7)`) lists only its parent's rows. A column with `editable: true` edits in place: text, email, number and currency fields on `InlineEdit`, select, radio, date and `belongsTo` fields through the form's own picker. Enter or F2 opens it, Escape leaves it as it was, and a save refused by the server puts the value back with the reason; a field that is `readOnly` or a session without `update` shows the value alone.
+- `ResourcePage`: `form` is where create and edit happen (`ResourceFormMode.dialog` by default, `drawer`, `page`, or `false`); `detail` is what opening a row does (the record's page by default, `false` edits it, and with `form={false}` too rows don't open). `inlineActions` puts each row's actions in the row as buttons, for a resource with no page per record. `exporter` is `true` ("Export CSV", the default), `false`, or `{ formats }` for a menu. `toolbar` is the views, columns and export at the end of the table's one toolbar row: `true` (the default), `false` for none, or a node of your own. `narrow` is what narrow screens show: `NarrowLayout.cards` (a `ResourceList`, the default) or `NarrowLayout.table`, the table scrolling sideways inside its own area. `importer` adds "Import file" ("Import CSV" when it takes CSV only). `view` takes a `defineView` or its options; `scopes`, `title`, `description`, `eyebrow` and `headerActions` fill the header.
+- `ResourceTable`: `view`, `filter` (fixed, for master–detail), `columns` (keys or `ColumnDef`s), `actions` (`false` for none), `selection`, `onRowOpen` (the record's page by default, `paths.record(row)`, on a press anywhere on the row but a control, or Enter; `false` for a resource with no page per record), `onRowEdit`, `inlineActions` (the row's edit, actions and delete as buttons in a group named "Actions for …", not a menu), `toolbar` (`true` the views, columns and export, `false` none, or a node of your own), a create button of your own at the end of that row, `exporter`, `pageSize`, `refresh`, and `labels` over `ServerDataTable`'s. Its page links' `page(page, pageCount)` label can say "Page 2 of 16". A bound resource (`tasks.at(7)`) lists only its parent's rows. A column with `editable: true` edits in place: text, email, number and currency fields on `InlineEdit`, select, radio, date and `belongsTo` fields through the form's own picker. Enter or F2 opens it, Escape leaves it as it was, and a save refused by the server puts the value back with the reason; a field that is `readOnly` or a session without `update` shows the value alone.
 - `ResourceBoard`: `board`, `view`, `filter`, `card(row)` (the card's content; the board's `card` columns by default), `onCardOpen` (the record's page by default), `toolbar` (`true` the search, filters and saved views, `false` none, or a node of your own), `filterUi` (`chips` by default, `search`, or `none`) and `labels` over the catalog's `board` texts.
 - `ResourceList`: `view`, `filter`, `item(row)` (`{ title, description, meta, status, avatar }`; the columns' `mobile` slots by default), `onItemOpen`, `views`.
 - `ResourceCombobox`: `value`/`onValueChange` (an id, or ids with `multiple`), `filter`, `placeholder`, `labels`. `all` offers every row of a small resource in a `Select` (`useResourceOptions`) instead of searching the server. `create` (`true` or `CreateMode.text`) creates from the typed text at once, in the resource's `titleField` unless a function prop builds the values from the text; `CreateMode.form` opens a quick-create form, from a `ResourceForm` or under `ResourceQuickCreate`. Either asks the session's `create` first, and the new record is chosen. `controller` and `onOpenChange` open it from your own code.
 - `ResourceForm`: without `id` it creates; `defaults`, `mode` (`ResourceFormMode.inline` by default), `trigger`, `open`/`onOpenChange`, `fields`, `layout` (`FormLayout.stack` by default, or `FormLayout.grid`), `draft` (on by default: a warning before changes are lost and a draft to restore), `onSaved`, `onCancel`. A conflicting save opens `ResourceConflictDialog`, or `ResourceConflictAlert` with `conflict={ConflictMode.alert}` (and `saveAnyway`). The submit button and the toast come from the resource's `form` or the catalog's `submit` and `success`. An inline edit the session may not make shows the reason and `ResourceRecord` instead of the form; `refused={RefusedEdit.form}` keeps the form with its fields off.
 - `ActionForm`: `action`, `target`, `defaults`, `fields` (keys of the input schema's fields) or `children`, `labels={{ submit }}`, `partial`, `values`, `onDone`, `resetOnDone`, `label`. `ActionFormDialog` takes `trigger`, `open`/`onOpenChange`, `title`, `description` and `onSuccess(result, message)` (a toast by default) instead of `label` and `resetOnDone`. Agents use the group named by the action's label: `submit(values)` fills the form and submits it, failing the step with the field errors, and `retry()` goes on after a partial answer; both refuse with the reason when the action isn't allowed.
 - `ResourceRecord`: `resource`, `row`, `fields` or `sections` (`{ id, title?, fields? , content? }`).
-- `ResourceDetail`: `id`, `actions`, `sections` (`{ id, title?, fields }`), `tabs` (`{ id, label, content(row) }`, before the resource's `detail` tabs and its `hasMany` ones), `onEdit`, `onRemoved`, `headingLevel`, `editable`. A record that doesn't exist and one the session can't see get states of their own. `editable` (the resource's `detail.editable` by default) shows the record's edit form in place of its values, with the actions, delete, history and tabs around it, for a session that may update it; one that can't sees the values. An `embeds` list is a table formatted by `resource.embeddedColumns(name)`: the relation's `columns` (`as`, `currency`, `label`…), or every field of its schema with the kind its form field (`FieldKind.currency`) or its type gives.
+- `ResourceDetail`: `id`, `actions`, `sections` (`{ id, title?, fields }`), `tabs` (`{ id, label, content(row) }`, before the resource's `detail` tabs and its `hasMany` ones), `primary` (the id of the action to highlight; the resource's `detail.primary` by default), `onEdit`, `onRemoved`, `headingLevel`, `editable`. Edit is the main button without a `primary`, or while that action can't run on the record; the other actions go in a "More actions" menu, the destructive ones last. With tabs and no `sections`, the facts go in the side column; a single tab is a section under its own heading. A record that doesn't exist and one the session can't see get states of their own. `editable` (the resource's `detail.editable` by default) shows the record's edit form in place of its values, with the actions, delete, history and tabs around it, for a session that may update it; one that can't sees the values. An `embeds` list is a table formatted by `resource.embeddedColumns(name)`: the relation's `columns` (`as`, `currency`, `label`…), or every field of its schema with the kind its form field (`FieldKind.currency`) or its type gives.
 - `ResourceActionButton`: `action`, `target`, `variant`, `size`, `open`/`onOpenChange`, `onDone`, `hideTrigger`. Off with the reason in its tooltip when the action isn't allowed. Agents run an action through the group named by its id: `run({ target, input })`, `target` being `{ id }`, `{ ids }`, `"selection"` (on a detail page, its record) or, for a global action, nothing. A run without a row, with the row outside `target` or with an id no record has fails the step with why, and the step ends once the action has run.
 - `ResourceImport`: `importer`, `trigger`, `onDone(summary)`.
 - `ResourceUpload`: `upload`, `value`, `onValueChange`, `label` (names the group for people and agents), `multiple` (from the upload's `maxFiles` by default), `image`, `disabled`. Agents `cancel`, `retry` and `remove` a file by id or name.

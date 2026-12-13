@@ -82,8 +82,10 @@ function Shop({ role, onRoleChange, language, onLanguageChange }: ShopProps) {
           >
             {signedIn ? (
               <div className="flex flex-col gap-group p-inset-surface">
-                <NavBreadcrumb nav={nav} />
-                <Screen />
+                <div className="flex min-w-0 flex-col gap-items">
+                  <NavBreadcrumb nav={nav} />
+                  <Screen />
+                </div>
                 <NavIdleTimeout
                   after={Number(values.idleMinutes) * minute}
                   warnFor={20_000}

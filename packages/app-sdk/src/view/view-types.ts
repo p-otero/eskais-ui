@@ -136,6 +136,11 @@ export type View<T, F, Id = unknown> = {
     current(): string | undefined
     /** Another filter, search, sort, scope or columns than the applied view's. */
     modified(): boolean
+    /**
+     * Whether there's something to save: the filter, search, sort or columns moved away from the applied view, or from
+     * the list's own with none applied. The tab (scope) alone doesn't count.
+     */
+    unsaved(): boolean
     /** Refuses a preset or an unknown id. */
     checkSaved(id: string): Allowed
     /** An unknown id rejects with the tagged refusal, as `rename`, `setDefault` and `remove` do. */

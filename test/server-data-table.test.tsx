@@ -107,6 +107,14 @@ describe("ServerDataTable", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Page 3" }))
   })
 
+  test("rows that all fit on the smallest page need no page size or page buttons", async () => {
+    renderTable({ source: source(), pageSize: 10, pageSizes: [10, 20] })
+    await waitFor(() => expect(titles()).toHaveLength(7))
+    expect(status()).toBe("Showing 1–7 of 7")
+    expect(screen.queryByRole("button", { name: "Next page" })).toBeNull()
+    expect(screen.queryByRole("combobox", { name: /per page/u })).toBeNull()
+  })
+
   test("sorts on the server and goes back to page 1; multi sort adds with Shift", async () => {
     const user = userEvent.setup({ delay: null })
     const tableSource = source()

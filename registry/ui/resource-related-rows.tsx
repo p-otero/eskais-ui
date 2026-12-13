@@ -24,32 +24,32 @@ function ResourceRelatedRows({ resource: resourceProp, foreignKey, parentId }: R
   )
   const canCreate = resource.check(ResourceAction.create, undefined, { session }) === true
   return (
-    <div data-slot="resource-related-rows" className="flex flex-col gap-items">
-      {canCreate ? (
-        <div className="flex justify-end">
-          <ResourceForm
-            resource={resource}
-            mode={ResourceFormMode.dialog}
-            defaults={{ [foreignKey]: parentId }}
-            fields={resource
-              .fields(FormStage.create)
-              .map((field) => field.key)
-              .filter((key) => key !== foreignKey)}
-            draft={false}
-            trigger={
-              <>
-                <PlusIcon />
-                {resource.createLabel ?? labels.create(resource.label(1))}
-              </>
-            }
-          />
-        </div>
-      ) : null}
+    <div data-slot="resource-related-rows" className="min-w-0">
       <ResourceTable
         resource={resource}
         filter={{ [foreignKey]: parentId }}
         columns={columns.map((column) => column.key)}
         toolbar={false}
+        createButton={
+          canCreate ? (
+            <ResourceForm
+              resource={resource}
+              mode={ResourceFormMode.dialog}
+              defaults={{ [foreignKey]: parentId }}
+              fields={resource
+                .fields(FormStage.create)
+                .map((field) => field.key)
+                .filter((key) => key !== foreignKey)}
+              draft={false}
+              trigger={
+                <>
+                  <PlusIcon />
+                  {resource.createLabel ?? labels.create(resource.label(1))}
+                </>
+              }
+            />
+          ) : undefined
+        }
       />
     </div>
   )

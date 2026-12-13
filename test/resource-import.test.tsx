@@ -54,6 +54,7 @@ describe("ResourceImport", () => {
     )
     await user.click(await screen.findByRole("button", { name: "Importar archivo" }))
     const dialog = await screen.findByRole("dialog", { name: "Importar clientes" })
+    expect(within(dialog).getByText(/Nombre\*, Email\*/u)).toBeTruthy()
     const input = dialog.querySelector<HTMLInputElement>('input[type="file"]')!
     await user.upload(input, new File([csv], "clientes.csv", { type: "text/csv" }))
     const email = await within(dialog).findByRole("combobox", { name: "Campo para E-mail" })

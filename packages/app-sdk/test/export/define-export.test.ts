@@ -54,7 +54,7 @@ describe("defineExport", () => {
     ).items.filter((row) => row.status === CustomerStatus.active)
     expect(lines[0]).toBe("Correo electrónico,Estado")
     expect(lines).toHaveLength(active.length + 1)
-    expect(lines.slice(1)).toEqual(active.map((row) => `${row.email},${row.status}`).toSorted())
+    expect(lines.slice(1)).toEqual(active.map((row) => `${row.email},Active`).toSorted())
     expect(outcome.mediaType).toBe("text/csv;charset=utf-8")
     expect(outcome.filename).toMatch(/^customers-\d{4}-\d{2}-\d{2}\.csv$/u)
     expect(outcome.rows).toBe(active.length)

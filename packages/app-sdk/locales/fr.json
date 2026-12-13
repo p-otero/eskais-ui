@@ -44,6 +44,7 @@
   "pageSize": "Lignes par page",
   "addFilter": "Ajouter un filtre",
   "resetFilters": "Réinitialiser les filtres",
+  "applyFilters": "Appliquer les filtres",
   "removeFilter": "Retirer le filtre {field}",
   "previousPage": "Page précédente",
   "nextPage": "Page suivante",
@@ -54,6 +55,7 @@
   "columns": "Colonnes",
   "views": "Vues des {other}",
   "allRows": "Tout",
+  "standardView": "Vue par défaut",
   "saveView": "Enregistrer la vue",
   "viewName": "Nom de la vue",
   "removeView": "Supprimer la vue {label}",
@@ -131,6 +133,7 @@
   "goTo": "Aller à",
   "pages": "Pages",
   "actions": "Actions",
+  "moreActions": "Plus d’actions",
   "breadcrumb": "Fil d'Ariane",
   "audit": {
     "createdAt": "Créé le",
@@ -174,6 +177,9 @@
   "notSet": "Non défini",
   "dropFile": "Déposez un fichier ici",
   "browseFiles": "Parcourir les fichiers",
+  "fileColumns": "Colonnes : {names}",
+  "fileUpTo": "jusqu’à {size}",
+  "imageFiles": "images",
   "controls": {
     "refreshing": "Actualisation",
     "filters": {
