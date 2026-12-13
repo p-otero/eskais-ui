@@ -4,11 +4,22 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Breaking changes` when it has any, `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
-## Unreleased
+## 0.4.1 (2026-12-14)
+
+Approvals, the audit log and the history say more on the first line and take less room. Update the `resource-*` items with `@eskais/app-sdk` 0.11.1, and check the tests of yours that read these texts (see "Changed").
+
+### Added
+
+- `alert`: `size="sm"`, for one line inside another surface.
+- App SDK: `historyWords(…).entry(entry)` words a history entry as a sentence: "Ana Ruiz changed Status and Total". Its text is new in the five languages, `history.entry`: a catalog of your own for another language needs it, and `app-sdk i18n check` lists it.
 
 ### Changed
 
 - `document-workspace`: one header row instead of two. `toolbar` moves beside the mode switch, and `breadcrumb` to the status bar when there are `tabs`, which already name the document; without `tabs` it takes their place in the header.
+- `resource-approvals`: each request is headed by what it would do ("Refunds SO-1160 in full"), with who asked and when it expires on one line, and its changes as "Total 1,890 → 0" instead of a table. Approve and Reject are named with the record when there's one: "Approve Refund SO-1160". A confirmation's preview lists its changes the same way.
+- `resource-audit-log`: search and filters share one row, the search says what it searches, and each entry takes fewer lines.
+- `resource-history`: an entry says who changed what without opening it: "Ana Ruiz changed Status and Total".
+- `device-approval`: the time left is beside the device instead of near the buttons, and the warning takes less room.
 - `resource-lines`: on a narrow screen each line is a group of labelled fields, with the total always in view, instead of a table that scrolls sideways. `layout: LinesLayout.table` keeps the table at every width.
 
 ### Fixed

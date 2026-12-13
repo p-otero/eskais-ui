@@ -65,8 +65,7 @@ function ResourceHistory<T, Id, F>({
       return next
     })
   }
-  const describe = (entry: HistoryEntry<T>) =>
-    [words.kind(entry.kind), words.actor(entry), fmt.dateTime(entry.at)].join(" · ")
+  const describe = (entry: HistoryEntry<T>) => [words.entry(entry), fmt.dateTime(entry.at)].join(" · ")
   const handle: ResourceHistoryHandle = {
     refusal: labels.refusal,
     gate: () => refusal ?? (history.isLoading ? labels.loading : undefined),
@@ -127,8 +126,7 @@ function ResourceHistory<T, Id, F>({
             >
               <CollapsibleTrigger className="w-full px-inset-item">
                 <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-inline">
-                  <span className="text-body font-medium">{words.kind(entry.kind)}</span>
-                  <span className="text-body-sm text-muted-foreground">{words.actor(entry)}</span>
+                  <span className="line-clamp-2 text-body">{words.entry(entry)}</span>
                   <RelativeTime
                     value={entry.at}
                     now={now}
@@ -137,10 +135,11 @@ function ResourceHistory<T, Id, F>({
                     className="text-caption text-muted-foreground"
                   />
                 </span>
-                <span className="text-caption text-muted-foreground">
-                  {entry.changes.length === 0 ? text.noChanges : text.changes(entry.changes.length, locale)}
-                </span>
-                {entry.changes.length === 0 ? null : <CollapsibleIcon />}
+                {entry.changes.length === 0 ? (
+                  <span className="text-caption text-muted-foreground">{text.noChanges}</span>
+                ) : (
+                  <CollapsibleIcon />
+                )}
               </CollapsibleTrigger>
               <CollapsiblePanel>
                 <Table aria-label={describe(entry)}>

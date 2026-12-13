@@ -1398,6 +1398,8 @@ type HistoryLabels = {
   removed: string
   /** A revision with no actor. */
   someone: string
+  /** What an entry did, in a sentence: "Ana Ruiz changed Status and Total". */
+  entry: (kind: string, actor: string, fields: string) => string
   /** "Status: Draft → Paid". */
   change: (field: string, before: string, after: string) => string
   /** A changed field whose values never show (a password). */
@@ -7754,7 +7756,7 @@ const uses = { [ResourceAction.history]: Op.audit }
 - A source is any `{ list(id, query, context) }` answering a `Page<Revision<T>>`; `query` is `{ size, position }`, by page or, with `cursor: true`, by cursor. `restHistory` reads `GET url(id)?page=&size=` (or `?cursor=`) with the session's token, or through a `backend` client. Its default shape is an array or `{ items, total, hasMore, nextCursor }` of `{ id, at, actor: { id, name } | "id", kind, reason, snapshot | changes: [{ path, before, after }] }`; `map` reads any other revision, and `read` any other page.
 - A `Revision` holds either the whole record after it (`snapshot`, `null` once removed) or the fields it changed (`changes`). `historyEntries(resource, revisions, { complete })` gives `HistoryEntry`s: snapshots are compared with the next older one by `diffSnapshots` (nested paths, arrays of rows by `id`, a row added or removed as one change), without `id`, `version`, the audit stamps and the source's `ignore`. A `FieldKind.password`, transient or `format: "password"` field is `hidden`: changed, never its values, also when a change log sends them. The oldest snapshot waits for the next page before it shows.
 - `readHistory(resource, id, query, { session, row })` asks `resource.check(ResourceAction.history, row, { session })` first: a refusal, or a resource without `audit.history` ("this resource keeps no history"), rejects with `AppActionRefusedError` and reads nothing. `useResourceHistory(resource, id, { row, size })` is the feed: `entries`, `allowed`, `hasMore`, `loadMore()`.
-- `historyWords(resource.in(locale), { format, relationTitle })` words an entry in the resource's language: field labels, `defineValues` and options, dates and numbers, a related record's title when `relationTitle` finds it, rows as "Lines #7". `change(change)` is "Status: Draft → Paid", from the catalog's `history.*`.
+- `historyWords(resource.in(locale), { format, relationTitle })` words an entry in the resource's language: field labels, `defineValues` and options, dates and numbers, a related record's title when `relationTitle` finds it, rows as "Lines #7". `entry(entry)` is "Ana Ruiz changed Status and Total" and `change(change)` is "Status: Draft → Paid", from the catalog's `history.*`.
 - With `audit.history`, `ResourceTable` rows get "View history" (a dialog) and `ResourceDetail` a History tab, for a session the check allows; `history={false}` on `ResourcePage`, `ResourceTable`, `ResourceRowActions` or `ResourceDetail` leaves them out. `ResourceHistory resource id row` is the timeline on its own.
 
 <!-- reference . history -->
@@ -7786,6 +7788,8 @@ type HistoryWords = {
   kind(kind: RevisionKind): string
   /** The actor's name, else its id, else "Someone". */
   actor(entry: Pick<HistoryEntry, "actor">): string
+  /** Who did what: "Ana Ruiz changed Status and Total", "Leo Gil created the record". */
+  entry(entry: Pick<HistoryEntry, "actor" | "kind" | "changes">): string
 }
 
 /**

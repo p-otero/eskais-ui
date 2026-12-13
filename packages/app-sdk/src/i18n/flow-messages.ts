@@ -46,6 +46,7 @@ export function historyLabelsOf(t: Translate): HistoryLabels {
     updated: h("updated"),
     removed: h("removed"),
     someone: h("someone"),
+    entry: (kind, actor, fields) => h("entry", { kind, actor, fields }),
     change: (field, before, after) => h("change", { field, before, after }),
     hidden: (field) => h("hidden", { field }),
     field: h("field"),

@@ -308,14 +308,14 @@ function DeviceApproval(props: DeviceApprovalProps) {
         }
         return (
           <>
-            <div data-slot="device-approval-device" className="flex min-w-0 items-start gap-items">
+            <div data-slot="device-approval-device" className="flex min-w-0 flex-wrap items-start gap-items">
               <span
                 aria-hidden="true"
                 className="flex size-control shrink-0 items-center justify-center rounded-control border bg-muted text-muted-foreground [&_svg]:size-5"
               >
                 {device.icon ?? <MonitorSmartphoneIcon />}
               </span>
-              <div className="flex min-w-0 flex-col gap-inline">
+              <div className="flex min-w-0 flex-1 basis-48 flex-col gap-inline">
                 <div className="flex min-w-0 flex-wrap items-center gap-inline">
                   <h2 id={nameId} className="min-w-0 text-title-sm break-words">
                     {device.name}
@@ -326,13 +326,21 @@ function DeviceApproval(props: DeviceApprovalProps) {
                   <div className="text-body-sm text-muted-foreground">{device.detail}</div>
                 ) : null}
               </div>
+              {!state.expired && expiry !== undefined && text.expiresIn && state.decided === null ? (
+                <ExpiryCountdown
+                  data-slot="device-approval-countdown"
+                  expiresAt={expiry}
+                  expiresIn={text.expiresIn}
+                  className="ms-auto narrow:ms-0"
+                />
+              ) : null}
             </div>
             {hasContent(text.description) ? (
               <p className="text-body text-muted-foreground">{text.description}</p>
             ) : null}
             {pairing}
             {hasContent(warning) ? (
-              <Alert data-slot="device-approval-warning" tone="warning">
+              <Alert data-slot="device-approval-warning" tone="warning" size="sm">
                 <TriangleAlertIcon />
                 <AlertDescription>{warning}</AlertDescription>
               </Alert>
@@ -363,9 +371,6 @@ function DeviceApproval(props: DeviceApprovalProps) {
                 <ClockAlertIcon />
                 {text.expired}
               </p>
-            ) : null}
-            {!state.expired && expiry !== undefined && text.expiresIn && state.decided === null ? (
-              <ExpiryCountdown data-slot="device-approval-countdown" expiresAt={expiry} expiresIn={text.expiresIn} />
             ) : null}
             {state.error === null ? null : (
               <Alert data-slot="device-approval-error" tone="destructive" live>

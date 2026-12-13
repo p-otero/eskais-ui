@@ -148,8 +148,8 @@ describe("an action's preview", () => {
     const dialog = await screen.findByRole("alertdialog", { name: "Refund this order?" })
     const preview = await within(dialog).findByRole("region", { name: "What it changes" })
     expect(within(preview).getByText("Refunds A-1 in full")).toBeTruthy()
-    const change = within(preview).getByRole("row", { name: /A-1-R/u })
-    expect(change.textContent).toContain("A-1")
+    const change = within(preview).getByText("A-1-R").closest("li")
+    expect(change?.textContent).toBe("NumberA-1A-1-R")
     expect(runs).not.toHaveBeenCalled()
   })
 
@@ -239,17 +239,18 @@ describe("ResourceApprovals", () => {
     expect(waiting.error?.message).toContain("orders.refund isn't available: it's waiting for a person's approval.")
     approve = false
 
-    const item = await screen.findByRole("listitem", { name: "Refund" })
+    const item = await screen.findByRole("listitem", { name: /^Refunds A-[12] in full$/u })
     expect(within(item).getByText("Asked by Assistant for Ana Ruiz")).toBeTruthy()
     expect(within(item).getByText("Why: Refunds by an agent need a person")).toBeTruthy()
-    expect(within(item).getByText("Refunds A-1 in full")).toBeTruthy()
+    expect(within(item).getByRole("heading", { name: "Refunds A-1 in full" })).toBeTruthy()
+    expect(within(item).getByText("A-1-R").tagName).toBe("INS")
 
-    const approveButton = entryOf("button", "Approve Refund")
+    const approveButton = entryOf("button", "Approve Refund Order A-1")
     const unapproved = await agent.act({ steps: [{ ref: approveButton.ref, action: "press" }] })
     expect(unapproved.ok).toBe(false)
     expect(runs).not.toHaveBeenCalled()
 
-    fireEvent.click(within(item).getByRole("button", { name: "Approve Refund" }))
+    fireEvent.click(within(item).getByRole("button", { name: "Approve Refund Order A-1" }))
     await screen.findByText("Nothing is waiting for approval.")
     expect(runs).toHaveBeenCalledTimes(1)
     expect((await service.get(1, { signal: new AbortController().signal })).state).toBe(OrderState.refunded)
@@ -270,7 +271,7 @@ describe("ResourceApprovals", () => {
         <ToastRegion />
       </Layer>,
     )
-    fireEvent.click(await screen.findByRole("button", { name: "Approve Refund" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Approve Refund Order A-2" }))
     expect(await screen.findByText(/^Something went wrong: The bank is closed/u)).toBeTruthy()
     expect((await screen.findAllByText(/The bank is closed/u)).length).toBe(2)
     expect(runs).toHaveBeenCalledTimes(1)
@@ -293,10 +294,12 @@ describe("ResourceApprovals", () => {
         <ResourceApprovals resources={[orders]} />
       </Layer>,
     )
-    const item = await screen.findByRole("listitem", { name: "Refund" })
-    const button = within(item).getByRole("button", { name: "Approve Refund" })
+    const item = await screen.findByRole("listitem", { name: /^Refunds A-[12] in full$/u })
+    const button = within(item).getByRole("button", { name: "Approve Refund Order A-2" })
     expect(button.getAttribute("aria-disabled")).toBe("true")
-    expect(agent.snapshot().some((entry) => entry.label === "Reject Refund" && entry.confirm !== undefined)).toBe(false)
+    expect(
+      agent.snapshot().some((entry) => entry.label === "Reject Refund Order A-2" && entry.confirm !== undefined),
+    ).toBe(false)
     unmount()
 
     render(
@@ -304,8 +307,10 @@ describe("ResourceApprovals", () => {
         <ResourceApprovals />
       </Layer>,
     )
-    await screen.findByRole("listitem", { name: "Refund" })
-    const rejecting = await agent.act({ steps: [{ ref: entryOf("button", "Reject Refund").ref, action: "press" }] })
+    await screen.findByRole("listitem", { name: /^Refunds A-[12] in full$/u })
+    const rejecting = await agent.act({
+      steps: [{ ref: entryOf("button", "Reject Refund Order A-2").ref, action: "press" }],
+    })
     expect(rejecting.ok).toBe(true)
     await screen.findByText("Nothing is waiting for approval.")
     expect(runs).not.toHaveBeenCalled()

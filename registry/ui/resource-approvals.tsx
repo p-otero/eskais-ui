@@ -88,35 +88,37 @@ function ResourceApprovals({ source, status, resources = noResources, className 
           const busy = decision.decidingId === approval.id
           const titleId = `approval-${approval.id}`
           const sentence = approval.preview?.summary ?? approval.label
+          const records = approval.preview?.records ?? []
+          const name =
+            records.length === 1 ? [approval.label, records[0]?.title].filter(Boolean).join(" ") : approval.label
           return (
             <li
               key={approval.id}
               aria-labelledby={titleId}
               data-slot="approval-item"
               data-status={approval.status}
-              className="flex flex-col gap-items rounded-surface border bg-card px-inset-item py-inset-item"
+              className="flex flex-col gap-items rounded-surface border bg-card p-inset-surface"
             >
               <div className="flex flex-wrap items-baseline justify-between gap-inline">
                 <h3 id={titleId} className="text-title-sm">
-                  {approval.label}
+                  {sentence}
                 </h3>
+                {open ? null : <StatusPill tone={toneOf[approval.status]}>{text.status(approval.status)}</StatusPill>}
+              </div>
+              <p className="flex flex-wrap items-baseline gap-x-items gap-y-inline text-body-sm text-muted-foreground">
+                <span>{text.requestedBy(actorsName(approval.requestedBy, locale))}</span>
                 {open ? (
-                  <span className="text-caption text-muted-foreground">
+                  <span>
                     {text.expires} <RelativeTime value={approval.expiresAt} />
                   </span>
-                ) : (
-                  <StatusPill tone={toneOf[approval.status]}>{text.status(approval.status)}</StatusPill>
-                )}
-              </div>
-              <p className="text-body-sm text-muted-foreground">
-                {text.requestedBy(actorsName(approval.requestedBy, locale))}
+                ) : null}
               </p>
-              {approval.reason === undefined ? null : (
-                <p className="text-body-sm">{text.approvalReason(approval.reason)}</p>
-              )}
               {approval.preview ? (
-                <ActionPreviewView preview={approval.preview} resource={resourceOf(approval)} />
+                <ActionPreviewView preview={approval.preview} resource={resourceOf(approval)} hideSummary />
               ) : null}
+              {approval.reason === undefined ? null : (
+                <p className="text-body-sm text-muted-foreground">{text.approvalReason(approval.reason)}</p>
+              )}
               {approval.outcome?.ok === false ? (
                 <p data-slot="approval-failure" className="text-body-sm text-destructive">
                   {labels.failed}: {approval.outcome.message}
@@ -127,7 +129,7 @@ function ResourceApprovals({ source, status, resources = noResources, className 
                 <div className="flex flex-wrap gap-items">
                   <Button
                     size="sm"
-                    aria-label={text.approveItem(approval.label)}
+                    aria-label={text.approveItem(name)}
                     data-agent-confirm={text.approveItem(sentence)}
                     disabled={why !== undefined}
                     focusableWhenDisabled={why !== undefined}
@@ -140,7 +142,7 @@ function ResourceApprovals({ source, status, resources = noResources, className 
                   <Button
                     size="sm"
                     variant="outline"
-                    aria-label={text.rejectItem(approval.label)}
+                    aria-label={text.rejectItem(name)}
                     disabled={why !== undefined || busy}
                     focusableWhenDisabled={why !== undefined}
                     tooltip={why}

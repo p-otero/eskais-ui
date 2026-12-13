@@ -361,6 +361,7 @@
     "updated": "Geändert",
     "removed": "Gelöscht",
     "someone": "Jemand",
+    "entry": "{kind, select, created {{actor} hat den Datensatz erstellt} removed {{actor} hat den Datensatz gelöscht} other {{actor} hat {fields} geändert}}",
     "change": "{field}: {before} → {after}",
     "hidden": "{field}: geändert (verborgen)",
     "field": "Feld",

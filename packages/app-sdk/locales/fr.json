@@ -361,6 +361,7 @@
     "updated": "Modification",
     "removed": "Suppression",
     "someone": "Quelqu'un",
+    "entry": "{kind, select, created {{actor} a créé l''enregistrement} removed {{actor} a supprimé l''enregistrement} other {{actor} a modifié {fields}}}",
     "change": "{field} : {before} → {after}",
     "hidden": "{field} : modifié (masqué)",
     "field": "Champ",

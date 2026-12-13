@@ -29,6 +29,8 @@ export type HistoryWords = {
   kind(kind: RevisionKind): string
   /** The actor's name, else its id, else "Someone". */
   actor(entry: Pick<HistoryEntry, "actor">): string
+  /** Who did what: "Ana Ruiz changed Status and Total", "Leo Gil created the record". */
+  entry(entry: Pick<HistoryEntry, "actor" | "kind" | "changes">): string
 }
 
 type FieldNode = {
@@ -129,6 +131,10 @@ export function historyWords(resource: AnyResource, options: HistoryWordsOptions
     return row.whole ? row.label : text.inRow(labelOf(change.path), row.label)
   }
 
+  const kindText = (kind: RevisionKind) =>
+    kind === RevisionKind.created ? text.created : kind === RevisionKind.removed ? text.removed : text.updated
+  const actor = (entry: Pick<HistoryEntry, "actor">) => entry.actor?.name ?? entry.actor?.id ?? text.someone
+
   return {
     field,
     value: (change, side) => (change.hidden ? "" : show(change.path, change[side])),
@@ -138,8 +144,13 @@ export function historyWords(resource: AnyResource, options: HistoryWordsOptions
       if (row?.whole === true) return change.after === undefined ? text.rowRemoved(row.label) : text.rowAdded(row.label)
       return text.change(field(change), show(change.path, change.before), show(change.path, change.after))
     },
-    kind: (kind) =>
-      kind === RevisionKind.created ? text.created : kind === RevisionKind.removed ? text.removed : text.updated,
-    actor: (entry) => entry.actor?.name ?? entry.actor?.id ?? text.someone,
+    kind: kindText,
+    actor,
+    entry(entry) {
+      if (entry.kind === RevisionKind.updated && entry.changes.length === 0)
+        return `${kindText(entry.kind)} · ${actor(entry)}`
+      const names = [...new Set(entry.changes.map(field))]
+      return text.entry(entry.kind, actor(entry), fmt.list(names))
+    },
   }
 }
