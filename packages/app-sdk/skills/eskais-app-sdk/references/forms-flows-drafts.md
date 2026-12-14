@@ -329,7 +329,9 @@ export const purchaseOrders = defineResource<PurchaseOrder>()({
 ```
 
 - Don't widen the service to `Partial<PurchaseOrder>` or cast the body: `restService` and `springService` take `Create` and `Update` after `F`, and a resource whose service doesn't say keeps partial rows.
-- A line field's `resource` makes its id a combobox; `as` sets any other control. `total` adds a running total, formatted in the `DataLayer`'s language.
+- A line field's `resource` makes its id a combobox; `as` sets any other control. The rest of a field's options work on a line too: `options`, `values` and `valueLabels`, `placeholder`, `description`, `hidden` (`{ key: "id", hidden: true }`; the line keeps its value), `readOnly` (asked with the line's values), `requires`, `render`. Fields you don't name stay, in the schema's order.
+- A number is saved as it was typed or set by an agent, decimals included. One the schema refuses (2.6 in an `integer`) stays in the field with the schema's error. The arrows move by 1, or by the schema's `multipleOf`; a currency's still move by 1 when that is a fraction (0.01).
+- `total` adds a running total, formatted in the `DataLayer`'s language.
 - Lines are added, removed and moved up or down from the keyboard. Agents use the lines' group: `add({ productId, quantity })`, `remove(2)`, `moveUp(2)`, `moveDown(2)`, refused with why.
 - The server's error on a line, `lines[2].quantity` as Spring writes it or `lines.2.quantity`, shows on that cell; one at `lines` ("Add at least one line.") under the table. `fieldPathOf` reads both forms the same.
 - Without a `layout`, lines are a table, and groups on a narrow screen. `layout: LinesLayout.groups` on the field always draws each line as a group named "Line 1" with plain field labels (Product, Quantity), instead of table rows whose cells are named "Product 1". Add line puts the focus in the new line's first field and Remove line gives it back to Add line.

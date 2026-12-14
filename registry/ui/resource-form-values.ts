@@ -1,5 +1,6 @@
 import {
   FieldKind,
+  permitted,
   resolveText,
   type FieldDef,
   type Locale,
@@ -67,6 +68,17 @@ function pickFields<T>(
       },
     ]
   })
+}
+
+/** The fields the session may see, and within a relation's, the children it may. */
+function permittedFields<T>(
+  fields: readonly ResolvedField<T>[],
+  session: Session | undefined,
+  resource: { readonly key: string },
+): ResolvedField<T>[] {
+  return permitted(fields, session, resource).map((field) =>
+    field.fields ? { ...field, fields: permitted(field.fields, session, field.relation?.target() ?? resource) } : field,
+  )
 }
 
 const passThrough: StandardSchema<Values, Values> = {
@@ -148,6 +160,7 @@ export {
   formFieldsSchema,
   isBlank,
   passThrough,
+  permittedFields,
   pickFields,
   sameValue,
   sentValues,

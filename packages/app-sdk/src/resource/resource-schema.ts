@@ -3,6 +3,7 @@ import { isFunction } from "../core/guards.ts"
 import { readable } from "../core/readable.ts"
 import type { FieldDef, FieldGroup, Option, ResolvedField } from "./resource-types.ts"
 import { zodIntrospect, type Introspect, type SchemaProperty } from "./schema.ts"
+import type { AnyValues } from "../values/values.ts"
 
 export const optionsOfEnum = (
   property: SchemaProperty | undefined,
@@ -43,9 +44,42 @@ const formatKinds = new Map<string, FieldKind>([
   [JsonFormat.password, FieldKind.password],
 ])
 
+type NumberLimits = { min?: number; max?: number; multipleOf?: number }
+
+/**
+ * The schema's limits for a number field. An integer's own range (Zod writes ±(2^53 − 1) for `z.int()`) isn't one: a
+ * control that counts its steps from a minimum that far loses the digits near zero.
+ */
+export function numberLimits(property: SchemaProperty | undefined): NumberLimits {
+  const { minimum, maximum, multipleOf } = property ?? {}
+  return {
+    ...(minimum === undefined || minimum <= Number.MIN_SAFE_INTEGER ? {} : { min: minimum }),
+    ...(maximum === undefined || maximum >= Number.MAX_SAFE_INTEGER ? {} : { max: maximum }),
+    ...(multipleOf === undefined || multipleOf <= 0 ? {} : { multipleOf }),
+  }
+}
+
+function isMultiple(value: number, of: number) {
+  const times = value / of
+  return Math.abs(times - Math.round(times)) < 1e-9
+}
+
+/**
+ * How far one press of an arrow moves a number field: its schema's `multipleOf`. `undefined`, for the control's default
+ * of 1, without one, for an amount with cents, or where steps counted from `min` would miss the multiples.
+ */
+export function numberStep({ kind, min = 0, multipleOf }: NumberLimits & { kind: FieldKind }): number | undefined {
+  if (multipleOf === undefined || !isMultiple(min, multipleOf)) return undefined
+  return kind === FieldKind.currency && multipleOf < 1 ? undefined : multipleOf
+}
+
 /** Up to three choices fit beside each other in half a form's width, so they show as radio buttons; more, as a select. */
 export function hasFewChoices(choices: readonly unknown[]) {
   return choices.length <= 3
+}
+
+export function kindOfValues(values: AnyValues): FieldKind {
+  return hasFewChoices(values.list) ? FieldKind.radio : FieldKind.select
 }
 
 export function fieldKindOf(property: SchemaProperty | undefined): FieldKind {
@@ -89,7 +123,11 @@ export function schemaFields(
   schema: unknown,
   introspect: Introspect = zodIntrospect,
 ): ResolvedField<Record<string, unknown>>[] {
-  return (introspect(schema) ?? []).map((property) => {
+  return fieldsOfProperties(introspect(schema) ?? [])
+}
+
+export function fieldsOfProperties(properties: readonly SchemaProperty[]): ResolvedField<Record<string, unknown>>[] {
+  return properties.map((property) => {
     const options = optionsOfEnum(property) ?? optionsOfEnum(property.items)
     return {
       key: property.key,
@@ -102,8 +140,7 @@ export function schemaFields(
       colSpan: 1,
       ...(property.description === undefined ? {} : { description: property.description }),
       ...(options ? { options } : {}),
-      ...(property.minimum === undefined ? {} : { min: property.minimum }),
-      ...(property.maximum === undefined ? {} : { max: property.maximum }),
+      ...numberLimits(property),
       ...(property.type === undefined ? {} : { valueType: property.type }),
       ...(property.items?.type === undefined ? {} : { itemType: property.items.type }),
     }

@@ -111,8 +111,13 @@ export type FieldDef<T> = {
   as?: FieldKind
   /** For `FieldKind.resource`. */
   resource?: () => AnyResource
-  /** For `FieldKind.rows`; read from the relation by default. */
-  fields?: readonly FieldDef<unknown>[]
+  /**
+   * For a relation's lines or subdocument: what each child shows, over what its schema gives. It takes a field's
+   * words, options, `as`, `hidden`, `readOnly`, `render`, `only` and `requires`, not what acts on the whole form
+   * (`validate`, `transient`, `series`). The other children of an `embeds` stay, in the schema's order; an inline
+   * `hasMany` shows only those named here.
+   */
+  fields?: readonly FieldDef<Record<string, unknown>>[]
   /** For `FieldKind.resource`: creates what's typed, from the text or (`CreateMode.form`) in a form. */
   create?: boolean | CreateMode
   /** Shown in radios, selects and the column's pills; the stored value stays. */
@@ -155,6 +160,8 @@ export type FieldDef<T> = {
   validate?: FieldCheck
   /** For `FieldKind.recurrence`: the field with the first day, and how a retry skips the taken dates. */
   series?: SeriesFieldOptions
+  /** A field isn't a group: this tells TypeScript which one an entry of `fields` is. */
+  group?: undefined
 }
 
 /** What a resource field's `hidden` and `readOnly` are asked besides the form's values or the record. */
@@ -463,6 +470,8 @@ export type ResolvedField<T> = {
   colSpan: 1 | 2
   min?: number
   max?: number
+  /** The schema's, for a number: `numberStep(field)` says how far the arrows move. */
+  multipleOf?: number
   /** A `FieldKind.currency` field's, from its column or the locale: its symbol shows beside the number. */
   currency?: string
   valueType?: JsonType

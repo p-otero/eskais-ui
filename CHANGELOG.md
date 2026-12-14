@@ -4,6 +4,27 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Breaking changes` when it has any, `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+Forms save the number a person typed, and a line's fields do what you declare for them. Update `number-input` and the `resource-*` items together with `@eskais/app-sdk`.
+
+### Added
+
+- `number-input`: `snap={false}` keeps the number as it was typed, pasted or set by an agent. `step` then only says how far the arrows and buttons move; `min` and `max` still apply. Without it nothing changes: leaving the field rounds to `step`, which is 1 when not given. Check your own `NumberInput`s for amounts: one without a `step` turns 12.34 into 12.
+- App SDK: `multipleOf` on a resolved field, and `numberStep(field)`, how far its arrows move.
+
+### Changed
+
+- `resource-field-controls`: `choosesNumbers` and `numberChoice` moved to `resource-field-binding`, which `resource-lines` installs.
+- `resource-lines`: a new line no longer has a key for a hidden column, and a line's combobox offers to create the missing record when its field has `create`.
+
+### Fixed
+
+- `resource-form`, `resource-lines`: number and currency fields saved a rounded number: 12.34 as 12, 0.15 as 0, and 0.15 with a minimum of 0.01 as 0.01. They now save what was typed or set by an agent. A number the schema doesn't accept, like 2.6 in a whole-number field, stays in the field with the schema's error. A number past `min` or `max` goes to that limit exactly, so a maximum of 2.75 is no longer 2.
+- `filter-field`: a number filter without a `step` filters by the number typed, decimals included.
+- App SDK: the `fields` of an embedded list, a subdocument or an inline `hasMany` only used `label`, `as` and `resource`. They now use `options`, `values`, `valueLabels`, `placeholder`, `description`, `hidden`, `readOnly`, `requires`, `colSpan`, `render` and the rest, and the catalog's words for them (`values.lines.status.in_stock`). A line's `{ key: "id", hidden: true }` is no longer shown.
+- App SDK: a whole-number field with no limits (`z.int()`) no longer takes JavaScript's largest integers as its `min` and `max`.
+
 ## 0.4.1 (2026-12-14)
 
 Approvals, the audit log and the history say more on the first line and take less room. Update the `resource-*` items with `@eskais/app-sdk` 0.11.1, and check the tests of yours that read these texts (see "Changed").

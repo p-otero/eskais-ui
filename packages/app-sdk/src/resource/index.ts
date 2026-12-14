@@ -23,7 +23,7 @@ export {
   type RelationRows,
   type Relations,
 } from "./relations.ts"
-export { schemaFields } from "./resource-schema.ts"
+export { numberStep, schemaFields } from "./resource-schema.ts"
 export { parentFilter, scopedUnder } from "./scope.ts"
 export { checkWrite, resourceWriter, type ResourceWriterLayer, type WriteOptions } from "./resource-writer.ts"
 export { listAll, listAllLimit, type ListAll, type ListAllOptions } from "./list-all.ts"
