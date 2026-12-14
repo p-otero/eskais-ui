@@ -1,27 +1,22 @@
 "use client"
 
-import { ResourceFormMode, ResourceScreen, isRefusal, type AnyResource, type Nav } from "@eskais/app-sdk"
+import { ResourceFormMode, isRefusal, type AnyResource, type Nav, type NavPageProps } from "@eskais/app-sdk"
 import { useDataLayer, useLabels } from "@eskais/app-sdk/react"
-import { Fragment, useCallback, useSyncExternalStore, type ReactNode } from "react"
+import { useCallback, useSyncExternalStore, type ReactNode } from "react"
 
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { isScreen } from "@/components/ui/resource-kit"
 import { ResourcePage } from "@/components/ui/resource-page"
+import { ResourceOwnScreen } from "@/components/ui/resource-screen"
 
 type NavScreenProps<Route> = {
   nav: Nav<Route>
   /** Where create and edit happen. Default `ResourceFormMode.page`: `/customers/new` and `/customers/7/edit`. */
   form?: ResourceFormMode | false
-  /** What shows on a path no resource of the manifest has; `NavNotFound` by default. */
+  /** What shows on a path the manifest doesn't have; `NavNotFound` by default. */
   fallback?: ReactNode
   /** What shows on a path the session may not open; `NavForbidden` with the reason by default. */
   forbidden?: (reason: string) => ReactNode
-  /**
-   * A resource's list screen of your own, by its key, over the block's: `{ customers: <CustomersList /> }`, a
-   * `ResourcePage` with an importer or more export formats. Unlike the resource's `routes.list`, it keeps the
-   * resource's module from importing the screen.
-   */
-  lists?: Readonly<Record<string, ReactNode>>
 }
 
 type NavForbiddenProps = {
@@ -124,28 +119,29 @@ function NavGuard<Route>({ nav, pathname: given, forbidden, headingLevel, childr
 }
 
 /**
- * The current path's screen from the manifest: a resource's list, `new`, record or `edit` (nested under the parent for
- * a `scope`), or its `routes`' own screen, for one catch-all route (Next.js `app/[[...path]]/page.tsx`). A screen the
- * session may not open shows `NavForbidden`, and a path no resource has `NavNotFound`.
+ * The current path's screen from the manifest, for one catch-all route (Next.js `app/[[...path]]/page.tsx`): a
+ * resource's list, `new`, record or `edit` (nested under the parent for a `scope`), or the app's own component for it
+ * (the nav item's `screens`, the resource's `routes`), and the `screen` of an item that has no resource. A page the
+ * session may not open shows `NavForbidden`, and a path the manifest doesn't have `NavNotFound`.
  */
-function NavScreen<Route>({ nav, form = ResourceFormMode.page, fallback, forbidden, lists }: NavScreenProps<Route>) {
+function NavScreen<Route>({ nav, form = ResourceFormMode.page, fallback, forbidden }: NavScreenProps<Route>) {
   const { session, labels } = useDataLayer()
   const pathname = useRouterPath(nav)
-  const found = nav.resources().find((entry) => entry.match(pathname) !== undefined)
-  const match = found?.match(pathname)
-  if (!found || !match) return fallback === undefined ? <NavNotFound /> : fallback
-  const scope = found.scope
-  const resource = scope && match.parent !== undefined ? found.at(scope.parent().parseId(match.parent)) : found
-  const screenKey = match.parent === undefined ? resource.key : `${resource.key}:${match.parent}`
+  const place = nav.placeAt(pathname)
+  if (!place) return fallback === undefined ? <NavNotFound /> : fallback
   const allowed = nav.checkPath(pathname, { session, notAllowed: labels.notAllowed })
   if (isRefusal(allowed)) return forbidden ? forbidden(allowed.reason) : <NavForbidden reason={allowed.reason} />
-  const ownList = lists?.[resource.key]
-  if (match.screen === ResourceScreen.list && ownList !== undefined)
-    return <Fragment key={screenKey}>{ownList}</Fragment>
-  const OwnList = resource.screens.list
-  if (match.screen === ResourceScreen.list && isScreen<Record<never, never>>(OwnList))
-    return <OwnList key={screenKey} />
-  return <ResourcePage key={screenKey} resource={resource} form={form} />
+  if (place.resource === undefined) {
+    const Page = place.item.screen
+    return isScreen<NavPageProps>(Page) ? <Page key={place.item.id} item={place.item} pathname={pathname} /> : null
+  }
+  const { resource, screen, id } = place
+  const screenKey = resource.parent === undefined ? resource.key : `${resource.key}:${String(resource.parent.id)}`
+  return (
+    <ResourceOwnScreen key={screenKey} resource={resource} screen={screen} id={id} screens={nav.screensOf(resource)}>
+      <ResourcePage resource={resource} form={form} />
+    </ResourceOwnScreen>
+  )
 }
 
 export { NavForbidden, NavGuard, NavNotFound, NavScreen }

@@ -155,6 +155,7 @@ const categories = [
       "resource-page",
       "resource-table",
       "resource-list",
+      "resource-summary",
       "resource-board",
       "resource-dashboard",
       "resource-form",

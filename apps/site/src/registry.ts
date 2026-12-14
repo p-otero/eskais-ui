@@ -54,6 +54,7 @@ const guideItems = [
   "resource-approvals",
   "resource-audit-log",
   "resource-routes",
+  "resource-screen",
   "nav-command",
   "app-next-backend",
   "elapsed-seconds",

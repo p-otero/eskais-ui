@@ -9227,7 +9227,7 @@
           "type": "registry:ui"
         }
       ],
-      "docs": "Rows are one tab stop: arrows or j/k move, Home/End and PageUp/PageDown jump, Enter or a press on the row (not on a control in it, nor while selecting text) calls `onRowOpen(row)`, and with `selectable` Space or x toggles the focused row; a checkbox or button inside a row keeps its own keys. Past 200 rows (`virtualize=\"auto\"`, `estimateSize`, default 41) only the rows in view render, in `tbody` between gap rows, with `aria-rowcount` and `aria-rowindex`, a sticky header and find in page through hidden stubs. Bound its height (`className=\"max-h-96\"`) so it scrolls inside; otherwise it scrolls with the page. A column takes `wrap` (its cells wrap onto more lines instead of truncating), `cellClassName` (classes on every body cell, such as a width) and `headerClassName` (classes on its header cell). `manual` hands sorting and paging to a server: `rows` is the current page as given, sort and page changes are only reported (`onSortChange`, `onPageChange`), `pageCount` or `total` with `pageSize` sets the pages, and a column with `sortField` sorts without a `sortValue`. `busy` keeps the rows while marking the table `aria-busy`; `secondarySorts` shows the place of each sort after the first. `ServerDataTable` (from `server-data-table`) builds on it."
+      "docs": "Rows are one tab stop: arrows or j/k move, Home/End and PageUp/PageDown jump, Enter or a press on the row (not on a control in it, nor while selecting text) calls `onRowOpen(row)`, and with `selectable` Space or x toggles the focused row; a checkbox or button inside a row keeps its own keys. Past 200 rows (`virtualize=\"auto\"`, `estimateSize`, default 41) only the rows in view render, in `tbody` between gap rows, with `aria-rowcount` and `aria-rowindex`, a sticky header and find in page through hidden stubs. Bound its height (`className=\"max-h-96\"`) so it scrolls inside; otherwise it scrolls with the page. A column takes `wrap` (its cells wrap onto more lines instead of truncating), `cellClassName` (classes on every body cell, such as a width) and `headerClassName` (classes on its header cell). `manual` hands sorting and paging to a server: `rows` is the current page as given, sort and page changes are only reported (`onSortChange`, `onPageChange`), `pageCount` or `total` with `pageSize` sets the pages, and a column with `sortField` sorts without a `sortValue`. `busy` keeps the rows while marking the table `aria-busy`; `secondarySorts` shows the place of each sort after the first. `ServerDataTable` (from `server-data-table`) builds on it. `totals={{ amount: \"€1,200\" }}` adds a last row of figures by column id, named by `labels.totals` (\"Total\")."
     },
     {
       "name": "skip-link",
@@ -9768,7 +9768,7 @@
       "type": "registry:ui",
       "title": "Server Data Table",
       "description": "A DataTable over a PageSource: the server filters, sorts and pages; page numbers, previous and next, or load more follow what the source gives; DataState covers loading, error with retry and empty; a polite status says \"Showing 21–40 of 312\" after each load; filters, sort and page can live in the URL.",
-      "docs": "`<ServerDataTable label source columns filters labels={{ errorTitle, retry, emptyTitle }} />`. Columns are DataTable columns; `sortField` sorts one on the server, and `sortMode=\"multi\"` adds a column with Shift+click. `navigation=\"auto\"` shows page numbers with an exact total (or the source's `fetchTotal`), previous and next with an estimate or only `hasMore`, and load more for a cursor; `\"infinite\"` also loads when the end scrolls into view, beside the button. `pageSize` (25) and `pageSizes` (`[10, 25, 50, 100]`, capped by the source's `maxPageSize`) show a page size select. `filters` takes a `defineFilters` schema, `filterUi` picks the built-in filter UI: `\"search\"` (a `FilterSearch`, the default when the schema has a text field), `\"chips\"` (search and `FilterChips`) or `\"panel\"` (search and a `FilterPanelTrigger` that opens a `FilterPanel` beside the table, a bottom sheet on narrow screens), and `toolbar` composes your own from the parts. `urlState={hashUrlState()}` (or `historyUrlState()`, or `{ adapter, prefix, history, format }`) keeps filters, sort and page in readable params, and Back and Forward move through them. While a page loads its predecessor stays, marked `aria-busy`; it never shows empty while loading or after an error. The status says \"Loading…\" only once a load has taken 400 ms, and focus stays on the control pressed. Agents sort and page through the table (`sortBy`, `setPage`) and filter through the \"{label} filters\" group: `filter(\"Status\", [\"Open\"])`, `clearFilters()`. Visible copy has no default: `errorTitle`, `retry` and `emptyTitle` are required; `labels.searchPlaceholder` writes the search box's placeholder (\"Search {label}…\"), control names default to English (`labels.pageSize`, `loadMore`, `range`…), and the page navigation is named \"{label} pages\" (`labels.pagination`) so two tables on a page keep distinct landmarks. `refetchInterval` (ms) reloads the shown rows while the document is visible (`refetchIntervalInBackground` keeps going while hidden), with the rows kept, never marked busy and no status announced. Pass `controller` from `usePageController` to drive it from outside. Counts (\"Showing 1,001–1,020 of 12,345\"), the page sizes and the chips' numbers and dates follow the page's `<html lang>` through `useLocale`; `locale` overrides it, and `labels.range` receives it.",
+      "docs": "`<ServerDataTable label source columns filters labels={{ errorTitle, retry, emptyTitle }} />`. Columns are DataTable columns; `sortField` sorts one on the server, and `sortMode=\"multi\"` adds a column with Shift+click. `navigation=\"auto\"` shows page numbers with an exact total (or the source's `fetchTotal`), previous and next with an estimate or only `hasMore`, and load more for a cursor; `\"infinite\"` also loads when the end scrolls into view, beside the button. `pageSize` (25) and `pageSizes` (`[10, 25, 50, 100]`, capped by the source's `maxPageSize`) show a page size select. `filters` takes a `defineFilters` schema, `filterUi` picks the built-in filter UI: `\"search\"` (a `FilterSearch`, the default when the schema has a text field), `\"chips\"` (search and `FilterChips`) or `\"panel\"` (search and a `FilterPanelTrigger` that opens a `FilterPanel` beside the table, a bottom sheet on narrow screens), and `toolbar` composes your own from the parts. `urlState={hashUrlState()}` (or `historyUrlState()`, or `{ adapter, prefix, history, format }`) keeps filters, sort and page in readable params, and Back and Forward move through them. While a page loads its predecessor stays, marked `aria-busy`; it never shows empty while loading or after an error. The status says \"Loading…\" only once a load has taken 400 ms, and focus stays on the control pressed. Agents sort and page through the table (`sortBy`, `setPage`) and filter through the \"{label} filters\" group: `filter(\"Status\", [\"Open\"])`, `clearFilters()`. Visible copy has no default: `errorTitle`, `retry` and `emptyTitle` are required; `labels.searchPlaceholder` writes the search box's placeholder (\"Search {label}…\"), control names default to English (`labels.pageSize`, `loadMore`, `range`…), and the page navigation is named \"{label} pages\" (`labels.pagination`) so two tables on a page keep distinct landmarks. `refetchInterval` (ms) reloads the shown rows while the document is visible (`refetchIntervalInBackground` keeps going while hidden), with the rows kept, never marked busy and no status announced. Pass `controller` from `usePageController` to drive it from outside. Counts (\"Showing 1,001–1,020 of 12,345\"), the page sizes and the chips' numbers and dates follow the page's `<html lang>` through `useLocale`; `locale` overrides it, and `labels.range` receives it. `renderSummary={(page) => …}` sits between the filters and the table and `totals={(page) => ({ amount: … })}` is its last row, both from the page shown (its `summary` holds what the answer says beside the rows), kept while the next one loads, and called with `undefined` before the first.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25"
@@ -9808,7 +9808,7 @@
       "type": "registry:ui",
       "title": "Server List",
       "description": "A List over a PageSource that grows as you scroll: ListItem rows, virtualized past 200, one tab stop with row navigation, the next page when the end comes into view, and a visible Load more button for keyboards and agents.",
-      "docs": "`<ServerList aria-label source renderItem itemText labels={{ errorTitle, retry, emptyTitle }} />`, with `renderItem` returning a `ListItem`. It pages with `useServerInfinite`, by page number or cursor, `pageSize` (50) rows at a time. With `infinite` (default) the next page loads as the end of the list scrolls into view; the Load more button is always there too, so keyboards and agents reach every page, and it keeps focus while it loads and once there is no more. `DataState` covers loading, error with retry and empty, the list is `aria-busy` while a new search loads, and a polite status says \"Showing 1–50 of 312\" after each load (\"Loading…\" only past 400 ms). `filters` takes a schema (a `FilterSearch` by default, or your own `toolbar`), and the `List` props (`variant`, `value`, `onValueChange`, `onSelect`, `virtualize`, `estimateSize`) pass through. `refetchInterval` (ms) reloads the loaded pages while the document is visible (`refetchIntervalInBackground` keeps going while hidden), with the rows kept, never marked busy and no status announced. Agents select rows through the list's `select(id)` and press Load more. Its counts follow `<html lang>` through `useLocale`; `locale` overrides it.",
+      "docs": "`<ServerList aria-label source renderItem itemText labels={{ errorTitle, retry, emptyTitle }} />`, with `renderItem` returning a `ListItem`. It pages with `useServerInfinite`, by page number or cursor, `pageSize` (50) rows at a time. With `infinite` (default) the next page loads as the end of the list scrolls into view; the Load more button is always there too, so keyboards and agents reach every page, and it keeps focus while it loads and once there is no more. `DataState` covers loading, error with retry and empty, the list is `aria-busy` while a new search loads, and a polite status says \"Showing 1–50 of 312\" after each load (\"Loading…\" only past 400 ms). `filters` takes a schema (a `FilterSearch` by default, or your own `toolbar`), and the `List` props (`variant`, `value`, `onValueChange`, `onSelect`, `virtualize`, `estimateSize`) pass through. `refetchInterval` (ms) reloads the loaded pages while the document is visible (`refetchIntervalInBackground` keeps going while hidden), with the rows kept, never marked busy and no status announced. Agents select rows through the list's `select(id)` and press Load more. Its counts follow `<html lang>` through `useLocale`; `locale` overrides it. `renderSummary={(page) => …}` sits above the list, from the first page.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25"
@@ -13305,7 +13305,7 @@
       "type": "registry:ui",
       "title": "Resource kit",
       "description": "What the App SDK's resource blocks share: a resource's PageSource with the DataLayer's session, its filters as a defineFilters schema, a view as the PageController ServerDataTable takes, cells by column kind (status pills, badges, dates, money, tags), and ResourceAgent, the group agents use to list, read, create, update, restore and export records (a file, a link or a background job), with remove behind a person's approval.",
-      "docs": "Installed with the resource blocks. `ResourceAgent resource` wraps a block in a group named by `labels.records` (\"Customer records\"); agents call `list({ filter, search, sort, page })`, `get({ id })`, `create({ values })`, `update({ id, values })`, `restore({ ids })` and `export({ format, filter, search, sort, columns })`, which returns `{ url, filename, mediaType, rows, content }` (`content` for CSV and JSON) or `{ job }` when a `defineExport` runs it in the background, each checked against the resource's `can` and the session's first, and `remove({ id | ids | query })` on the \"Remove customers\" group, which carries `data-agent-confirm`. A refusal fails the step with why (`create isn't available: Read only.`), tagged for `parseActionRefusal`. `useAppShortcut(keys, handler, { id, tracker: appShortcuts })` runs and tracks a shortcut so two owners of one key in the same screen are reported. Relations: a source with `paths` (the columns shown) reads their related records in one request per relation through the query cache; `renderCell` shows a related record as a link with a preview, named \"Customer: Acme\"; agents `openRelated({ id, relation })` and `get` returns `related` titles.",
+      "docs": "Installed with the resource blocks. `ResourceAgent resource` wraps a block in a group named by `labels.records` (\"Customer records\"); agents call `list({ filter, search, sort, page })` (the rows, the total and the resource's `summary`), `get({ id })`, `create({ values })`, `update({ id, values })`, `restore({ ids })` and `export({ format, filter, search, sort, columns })`, which returns `{ url, filename, mediaType, rows, content }` (`content` for CSV and JSON) or `{ job }` when a `defineExport` runs it in the background, each checked against the resource's `can` and the session's first, and `remove({ id | ids | query })` on the \"Remove customers\" group, which carries `data-agent-confirm`. A refusal fails the step with why (`create isn't available: Read only.`), tagged for `parseActionRefusal`. `useAppShortcut(keys, handler, { id, tracker: appShortcuts })` runs and tracks a shortcut so two owners of one key in the same screen are reported. Relations: a source with `paths` (the columns shown) reads their related records in one request per relation through the query cache; `renderCell` shows a related record as a link with a preview, named \"Customer: Acme\"; agents `openRelated({ id, relation })` and `get` returns `related` titles.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
@@ -13942,11 +13942,39 @@
       ]
     },
     {
+      "name": "resource-summary",
+      "type": "registry:ui",
+      "title": "Resource Summary",
+      "description": "What an App SDK resource's list says over every row that matches, as its summary declares it: a sentence and figures above the rows, and the totals under a table's columns.",
+      "docs": "Installed with `ResourceTable` and `ResourceList`, which show it for a resource with a `summary`. In a list of your own: `const { rows, summary, isLoading } = useResourceList(orders)`, then `<ResourceSummary resource={orders} summary={summary} loading={isLoading} />`; `totals` adds the figures a table puts under its columns. Each figure formats as a column does, and its place is kept while the first page loads.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.25",
+        "@ui-sdk/react@0.1.0-beta.25",
+        "@eskais/app-sdk@0.11.1",
+        "@tanstack/react-query@5.107.1"
+      ],
+      "registryDependencies": [
+        "@eskais/resource-kit",
+        "@eskais/skeleton",
+        "@eskais/stat",
+        "@eskais/narrow",
+        "@eskais/page-source",
+        "@eskais/utils",
+        "@eskais/eskais-app-sdk-skill"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/resource-summary.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
       "name": "resource-table",
       "type": "registry:ui",
       "title": "Resource Table",
       "description": "An App SDK resource as a ServerDataTable: its columns, search and filters, a view kept in the URL, saved views (in this browser or a ViewStore), a column picker, export (CSV, Excel, JSON or a defineExport), a menu per row (open, edit, the row's actions, delete) and a selection bar whose bulk actions reach every row that matches. Agents get the records, the list and every action.",
-      "docs": "`<ResourceTable resource={orders} filter={{ customerId }} columns={[\"number\", \"total\"]} actions={[cancelOrder]} />`. `view` takes a `defineView` controller (scopes, presets, store); without one it makes its own. Search, filters, views, columns and export share one row, which the bulk actions take while rows are selected. A press on a row opens it, except on a control, and the title column is a link to it. `toolbar={false}` leaves out views, columns and export; `exporter={{ formats: [FileFormat.csv, FileFormat.xlsx] }}` offers an Excel workbook too, with numbers, booleans and dates as typed cells; `exporter={defineExport(customers, { formats, columns, filename, limit, background: { job } })}` exports the view through it: a file, a link from the service or a background job, refused past its `limit`. Agents use \"Customers list\" (`filter`, `search`, `sort`, `page`, `applyView`, `saveView`, `select`, `selectAllMatching`, `clearSelection`), refused with why: `filter isn't available: no filter named \"x\".`, `page isn't available: there are 4 pages.` Once there is a preset or a saved view, a picker offers them (the default and the browser-only ones say so); it shows \"Modified\" when the state moves away from the applied view, and saves changes, saves a new view, renames, deletes or makes it the default, which applies when the list opens untouched. Agents also `updateView`, `renameView`, `setDefaultView` and `shareView(id, [\"sales\"])`; `removeView` is on \"Delete customers views\", which needs a person. With `defineView({ store: restViews(\"/api/views\"), sharing: defineViewSharing() })`, a view's menu shares it with the tenant, a role or a team, the bar says with whom, and only its owner renames, shares or deletes it; a refused share fails with why. The backend keeps the views, as App SDK's OpenAPI contract describes. Relation columns (`customer`, `customer.country.name`, `tags`) are read with one request per relation per page, never one per row; one whose resource the session can't read shows the id, or hides with `denied: RelationDenied.hide`. A column with `editable: true` edits in place: Enter or F2 opens it and Escape puts it back. A text, textarea, email, number or currency field saves with Enter, and with Tab on the way to the next editable cell; an enum (`Select`), a date (`DatePicker`) and a belongsTo relation (`ResourceCombobox`) open their field's own picker and save what is chosen. The value is checked against the field and the schema, shows at once through the update op and goes back with a toast if the service refuses it; a session that can't update gets the cell disabled with the reason. Agents call `editCell(id, column, value)` on the list, with the same checks.",
+      "docs": "`<ResourceTable resource={orders} filter={{ customerId }} columns={[\"number\", \"total\"]} actions={[cancelOrder]} />`. `view` takes a `defineView` controller (scopes, presets, store); without one it makes its own. Search, filters, views, columns and export share one row, which the bulk actions take while rows are selected. A press on a row opens it, except on a control, and the title column is a link to it. `toolbar={false}` leaves out views, columns and export; `exporter={{ formats: [FileFormat.csv, FileFormat.xlsx] }}` offers an Excel workbook too, with numbers, booleans and dates as typed cells; `exporter={defineExport(customers, { formats, columns, filename, limit, background: { job } })}` exports the view through it: a file, a link from the service or a background job, refused past its `limit`. Agents use \"Customers list\" (`filter`, `search`, `sort`, `page`, `applyView`, `saveView`, `select`, `selectAllMatching`, `clearSelection`), refused with why: `filter isn't available: no filter named \"x\".`, `page isn't available: there are 4 pages.` Once there is a preset or a saved view, a picker offers them (the default and the browser-only ones say so); it shows \"Modified\" when the state moves away from the applied view, and saves changes, saves a new view, renames, deletes or makes it the default, which applies when the list opens untouched. Agents also `updateView`, `renameView`, `setDefaultView` and `shareView(id, [\"sales\"])`; `removeView` is on \"Delete customers views\", which needs a person. With `defineView({ store: restViews(\"/api/views\"), sharing: defineViewSharing() })`, a view's menu shares it with the tenant, a role or a team, the bar says with whom, and only its owner renames, shares or deletes it; a refused share fails with why. The backend keeps the views, as App SDK's OpenAPI contract describes. Relation columns (`customer`, `customer.country.name`, `tags`) are read with one request per relation per page, never one per row; one whose resource the session can't read shows the id, or hides with `denied: RelationDenied.hide`. A column with `editable: true` edits in place: Enter or F2 opens it and Escape puts it back. A text, textarea, email, number or currency field saves with Enter, and with Tab on the way to the next editable cell; an enum (`Select`), a date (`DatePicker`) and a belongsTo relation (`ResourceCombobox`) open their field's own picker and save what is chosen. The value is checked against the field and the schema, shows at once through the update op and goes back with a toast if the service refuses it; a session that can't update gets the cell disabled with the reason. Agents call `editCell(id, column, value)` on the list, with the same checks. A resource with a `summary` shows its sentence and figures above the table and its `totals` as the table's last row, over every row that matches. The actions column isn't there when no row has an action and the title already opens it.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
@@ -13981,6 +14009,7 @@
         "@eskais/filter-search",
         "@eskais/filter-chips",
         "@eskais/filter-panel",
+        "@eskais/resource-summary",
         "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
@@ -14035,7 +14064,7 @@
       "type": "registry:ui",
       "title": "Resource List",
       "description": "An App SDK resource as a ServerList of ListItem cards that loads as it scrolls, each from the columns' mobile slots (title, description, meta) and its status, for narrow screens and side panels.",
-      "docs": "`<ResourceList resource={customers} item={(c) => ({ title: c.name, description: c.email, meta: c.country })} onItemOpen={(c) => nav.navigate(customers.paths.detail(c.id))} />`. Without `item`, the card comes from the columns with `mobile`. `ResourcePage` shows it on narrow screens. Search and filters sit above the cards; on a narrow screen the filters, and the picker of presets and saved views when there are any (`views={false}` hides it), open in a sheet. Saved views load after mount.",
+      "docs": "`<ResourceList resource={customers} item={(c) => ({ title: c.name, description: c.email, meta: c.country })} onItemOpen={(c) => nav.navigate(customers.paths.detail(c.id))} />`. Without `item`, the card comes from the columns with `mobile`. `ResourcePage` shows it on narrow screens. Search and filters sit above the cards; on a narrow screen the filters, and the picker of presets and saved views when there are any (`views={false}` hides it), open in a sheet. Saved views load after mount. A resource with a `summary` shows its sentence, its figures and its `totals` above the cards.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
@@ -14053,6 +14082,7 @@
         "@eskais/filter-schema",
         "@eskais/use-media-query",
         "@eskais/utils",
+        "@eskais/resource-summary",
         "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
@@ -14138,11 +14168,36 @@
       ]
     },
     {
+      "name": "resource-screen",
+      "type": "registry:ui",
+      "title": "Resource Screen",
+      "description": "A component of the app's own in place of an App SDK resource's list, record, create or edit page: the record read and permitted, its loading, missing and forbidden states, and the block when there is none.",
+      "docs": "Installed with `NavScreen`, `ResourcePage` and `resourceRoutes`, which use it: declare the components in `navItem(orders, { screens: { detail: OrderScreen } })` or in the resource's `routes`. On a route of your own: `<ResourceOwnScreen resource={orders} screen={ResourceScreen.detail} id={id}><ResourceDetail resource={orders} id={id} /></ResourceOwnScreen>`, whose children show when the resource has no component for that screen. The component gets `resource`, and `id` and `row` on a record's page. `<ResourceRecordMissing resource={orders} error={error} />` is the page of a record that doesn't exist or that the session can't see.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.25",
+        "@ui-sdk/react@0.1.0-beta.25",
+        "@eskais/app-sdk@0.11.1",
+        "@tanstack/react-query@5.107.1"
+      ],
+      "registryDependencies": [
+        "@eskais/resource-kit",
+        "@eskais/empty",
+        "@eskais/states",
+        "@eskais/eskais-app-sdk-skill"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/resource-screen.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
       "name": "resource-detail",
       "type": "registry:ui",
       "title": "Resource Detail",
       "description": "An App SDK record's page: its title and status, edit, its own actions and delete behind a destructive confirmation, its properties in DescriptionLists by section, tabs, and when it was created and changed; a missing record and a forbidden one get states of their own.",
-      "docs": "`<ResourceDetail resource={customers} id={id} actions={[blockCustomer]} sections={[{ id: \"main\", fields: [\"email\", \"status\"] }]} tabs={[{ id: \"orders\", label: \"Orders\", content: (c) => <ResourceTable resource={orders} filter={{ customerId: c.id }} /> }]} />`. `primary` (the resource's `detail.primary` by default) is the id of the action it highlights; without one, or while it can't run, Edit is, and the other actions go in a More actions menu, the destructive ones last. The status is beside the title, and with tabs the facts go in the side column. Each `hasMany` (not inline) is a tab on a real path, `/orders/12/lines`, with a table of its records and New, whose form starts with the parent's id. A `belongsTo` shows as a link to the related record with a preview on hover. An `embeds` list is a table whose columns format their values as the resource's `embeddedColumns` say (`embeds(schema, { columns: [{ key: \"price\", as: ColumnKind.currency }] })`). `editable` (or the resource's `detail.editable`) makes the page the record's edit form, with its actions, delete and tabs around it, for a session that may update it; one that can't sees the values.",
+      "docs": "`<ResourceDetail resource={customers} id={id} actions={[blockCustomer]} sections={[{ id: \"main\", fields: [\"email\", \"status\"] }]} tabs={[{ id: \"orders\", label: \"Orders\", content: (c) => <ResourceTable resource={orders} filter={{ customerId: c.id }} /> }]} />`. `primary` (the resource's `detail.primary` by default) is the id of the action it highlights; without one, or while it can't run, Edit is, and the other actions go in a More actions menu, the destructive ones last. The status is beside the title, and with tabs the facts go in the side column. Each `hasMany` is a tab on a real path, `/orders/12/lines`, with a table of its records and New, whose form starts with the parent's id; with `mode: RowsMode.section` the table sits under the values instead, and with `RowsMode.list` a read-only list, like a log. A section with `content` in place of `fields` shows your own component between the others. A `belongsTo` shows as a link to the related record with a preview on hover. An `embeds` list is a table whose columns format their values as the resource's `embeddedColumns` say (`embeds(schema, { columns: [{ key: \"price\", as: ColumnKind.currency }] })`). `editable` (or the resource's `detail.editable`) makes the page the record's edit form, with its actions, delete and tabs around it, for a session that may update it; one that can't sees the values.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
@@ -14168,6 +14223,8 @@
         "@eskais/resource-form",
         "@eskais/table",
         "@eskais/resource-history",
+        "@eskais/resource-screen",
+        "@eskais/resource-list",
         "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
@@ -14305,7 +14362,8 @@
         "@eskais/badge",
         "@eskais/button",
         "@eskais/eskais-app-sdk-skill",
-        "@eskais/use-media-query"
+        "@eskais/use-media-query",
+        "@eskais/resource-screen"
       ],
       "files": [
         {
@@ -14319,7 +14377,7 @@
       "type": "registry:ui",
       "title": "Resource Routes",
       "description": "TanStack Router routes for App SDK resources with real paths (/customers, /customers/new, /customers/$id, /customers/$id/edit): resourceRoutes for code-based routes, tanstackRoutes as defineNav's route builder for nav.routes(), and resourceRoute.list, create, detail and edit for file-based routes, each with a loader that preloads the record.",
-      "docs": "`defineNav({ router: tanstackRouter(() => router), items, routes: tanstackRoutes({ parent: () => rootRoute, client }) })`, then `rootRoute.addChildren([...nav.routes()])`. A resource outside the menu: `resourceRoutes(auditLog, { parent: rootRoute })`. File routes: `export const Route = createFileRoute(\"/customers/$id/edit\")(resourceRoute.edit(customers))`.",
+      "docs": "`defineNav({ router: tanstackRouter(() => router), items, routes: tanstackRoutes({ parent: () => rootRoute, client }) })`, then `rootRoute.addChildren([...nav.routes()])`. The items' own `screens` and the pages that belong to no resource get their routes too. A resource outside the menu: `resourceRoutes(auditLog, { parent: rootRoute, screens: { detail: EntryScreen } })`. File routes: `export const Route = createFileRoute(\"/customers/$id/edit\")(resourceRoute.edit(customers))`.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
@@ -14334,6 +14392,8 @@
         "@eskais/page-layout",
         "@eskais/page-header",
         "@eskais/narrow",
+        "@eskais/resource-screen",
+        "@eskais/nav-screen",
         "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
@@ -14757,8 +14817,8 @@
       "name": "nav-screen",
       "type": "registry:ui",
       "title": "Nav Screen",
-      "description": "The screen of the current path from an App SDK navigation manifest: a resource's list, new, record or edit page, for one catch-all route (Next.js App Router, history or hash).",
-      "docs": "`<NavScreen nav={nav} />` inside a `DataLayer` with a router. It renders the resource's `ResourcePage` with page forms, or its `routes.detail` on a record's path; `fallback` shows on a path no resource has. In Next.js, render it from a `\"use client\"` file that `navPage` from `@eskais/app-sdk/next/server` renders. `lists={{ customers: <ResourcePage resource={customers} importer={customerImport} /> }}` draws a list screen of your own by the resource's key without the resource's module importing it.",
+      "description": "The screen of the current path from an App SDK navigation manifest: a resource's list, new, record or edit page, the app's own component in its place, or a page that belongs to no resource, for one catch-all route (Next.js App Router, history or hash).",
+      "docs": "`<NavScreen nav={nav} />` inside a `DataLayer` with a router. It renders the resource's `ResourcePage` with page forms; `fallback` shows on a path the manifest doesn't have. Components of your own go in the manifest: `navItem(orders, { screens: { list, create, detail, edit } })` in place of a resource's pages, with the record read, permitted and typed, and `{ id: \"today\", label, to: \"/today\", can, screen: Today }` for a page that belongs to no resource. In Next.js, render it from a `\"use client\"` file that `navPage` from `@eskais/app-sdk/next/server` renders.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
@@ -14768,6 +14828,7 @@
       "registryDependencies": [
         "@eskais/resource-page",
         "@eskais/empty",
+        "@eskais/resource-screen",
         "@eskais/eskais-app-sdk-skill"
       ],
       "files": [

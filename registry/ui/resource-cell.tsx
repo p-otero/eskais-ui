@@ -196,7 +196,7 @@ function cellContent<T>(column: ResolvedColumn<T>, row: T, options: CellOptions)
     return renderRelation(column.relation, row, {
       labels: column.empty === undefined ? options.labels : { ...options.labels, notSet: column.empty },
       columnLabel: column.label,
-      link: options.link,
+      link: column.link === false ? undefined : options.link,
       readable: options.canRead?.(column.relation.target()) ?? true,
     })
   const value = valueAt(row, column.key)

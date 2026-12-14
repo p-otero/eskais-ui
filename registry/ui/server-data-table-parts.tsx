@@ -63,6 +63,8 @@ type ServerDataTableLabels = {
   selectRow?: (rowLabel: string) => string
   /** The header checkbox that selects the page's rows. */
   selectAll?: string
+  /** The row of `totals`. */
+  totals?: string
 }
 
 const serverDataTableLabels = {
@@ -77,6 +79,7 @@ const serverDataTableLabels = {
   nextPage: defaultPaginationLabels.next,
   page: defaultPaginationLabels.page,
   loadMore: "Load more",
+  totals: "Total",
   filters: (label: string) => `${label} filters`,
   searchPlaceholder: (label: string) => `Search ${label}…`,
 } satisfies Omit<
@@ -86,10 +89,12 @@ const serverDataTableLabels = {
 
 type ResolvedLabels = typeof serverDataTableLabels & ServerDataTableLabels
 
-function selectionLabelsOf(labels: ServerDataTableLabels) {
-  const { selectRow, selectAll } = labels
-  if (selectRow === undefined && selectAll === undefined) return undefined
-  return { ...(selectRow === undefined ? {} : { selectRow }), ...(selectAll === undefined ? {} : { selectAll }) }
+function tableLabelsOf({ selectRow, selectAll, totals }: ServerDataTableLabels) {
+  return {
+    ...(selectRow === undefined ? {} : { selectRow }),
+    ...(selectAll === undefined ? {} : { selectAll }),
+    ...(totals === undefined ? {} : { totals }),
+  }
 }
 
 type ServerTableNavigationProps = {
@@ -210,7 +215,7 @@ function ServerTablePageSize({ size, sizes, onSizeChange, label, locale }: Serve
 }
 
 export {
-  selectionLabelsOf,
+  tableLabelsOf,
   ServerDataTableFilterUi,
   ServerDataTableFooter,
   ServerTableNavigation,

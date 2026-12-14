@@ -153,14 +153,14 @@ export const taskMessages = {
 } satisfies MessagesInput
 ```
 
-| To change                                      | Set                                                                                                         |
-| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| A record that doesn't exist, or can't be seen  | `resources.<key>.notFound`, `.forbidden`; `NavNotFound resource={tasks}` in a record's `not-found.tsx`      |
-| A page no route has, or the session can't open | `notFoundPage`, `forbiddenPage`; or `NavNotFound title description`, `NavForbidden title reason`            |
-| The delete confirmation                        | `resources.<key>.confirmRemove`, `.confirmRemoveDescription`, `.remove`, `.cancel`                          |
-| An action's confirmation                       | its `confirm: { title, description, confirmLabel, cancelLabel }` ("Keep order")                             |
-| The stale-save alert                           | `resources.<key>.editConflict.changed`, `.changedDescription`; or `ResourceConflictAlert title description` |
-| A countdown past a day ("2d 1h")               | `TimeLeft largestUnit="hour"`, `fmt.duration(ms, { largestUnit: DurationUnit.hour })`                       |
+| To change                                      | Set                                                                                                                                                             |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A record that doesn't exist, or can't be seen  | `resources.<key>.notFound`, `.forbidden`; `NavNotFound resource={tasks}` in a record's `not-found.tsx`                                                          |
+| A page no route has, or the session can't open | `notFoundPage`, `forbiddenPage`; or `NavNotFound title description`, `NavForbidden title reason`                                                                |
+| The delete confirmation                        | `resources.<key>.confirmRemove`, `.confirmRemoveDescription`, `.remove`, `.cancel`; `.confirmRemoveButton` when its button says more than the one that opens it |
+| An action's confirmation                       | its `confirm: { title, description, confirmLabel, cancelLabel }` ("Keep order")                                                                                 |
+| The stale-save alert                           | `resources.<key>.editConflict.changed`, `.changedDescription`; or `ResourceConflictAlert title description`                                                     |
+| A countdown past a day ("2d 1h")               | `TimeLeft largestUnit="hour"`, `fmt.duration(ms, { largestUnit: DurationUnit.hour })`                                                                           |
 
 A `labels` object given to the `DataLayer` replaces the catalog, and these with it.
 

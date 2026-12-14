@@ -140,6 +140,8 @@ export const invoices: ResourceService<Invoice, string, InvoiceFilter> = {
 
 A `Query` is what a list asks for: the resource's typed `filter`, a free-text `search`, `sort`, `size`, and a `position` that is a page number or a cursor (`isPagePosition` tells them apart). `include` names the relations the screen shows, so a server that can embeds them; the rest are read in batches. A `Page` is `PageSource`'s page (`items`, `total` or `totalEstimate`, `hasMore`, cursors), so every `ResourceService` also feeds `ServerDataTable`, `ServerList` and `ServerCombobox`, and `PageSourceLike` is the shape an existing `PageSource` already has.
 
+A page's `summary` is what the answer says beside its rows, over every row that matches. It's kept when the resource declares one ([8.10](#810-a-lists-summary)).
+
 `SourceCapabilities` tell the screens what the backend does: page or cursor positions (`PagePositionKind`), whether totals are exact, estimated or absent (`TotalKind`), the largest page, how many ids one `getMany` takes, and whether it sorts by a related field.
 
 ### 2.3 `ResourceService`
@@ -498,6 +500,8 @@ type RelationDenied = (typeof RelationDenied)[keyof typeof RelationDenied]
 
 declare const RowsMode: {
   readonly tab: "tab"
+  readonly section: "section"
+  readonly list: "list"
   readonly inline: "inline"
 }
 type RowsMode = (typeof RowsMode)[keyof typeof RowsMode]
@@ -689,6 +693,8 @@ type Page<T> = {
   hasPrevious?: boolean
   nextCursor?: string | null
   prevCursor?: string | null
+  /** What the answer says over every row that matches, for a resource with a `summary`. */
+  summary?: unknown
 }
 
 type SourceCapabilities = {
@@ -1052,6 +1058,8 @@ type DataLabels = {
   /** `count` is how many records it deletes: 1 for one record. */
   confirmRemove: (target: string, count?: number) => string
   confirmRemoveDescription: string
+  /** The confirmation's button, when it isn't `remove`: "Yes, delete it". */
+  confirmRemoveButton?: string
   removeAgentConfirm: (target: string) => string
   removed: (count: number, other: string, locale?: string) => string
   created: (title: string) => string
@@ -1693,6 +1701,7 @@ export const demoOrders = memoryService(orderSchema, { count: 200, latency: [80,
 - `version` sends a record's version back as `If-Match` or a body field (see [Version transport](#36-version-transport)). A version a resource's `concurrency` passes goes as `If-Match` without it, and a 412 to a write that sent one is an `ErrorReason.editConflict`.
 - RFC 9457 problems, Spring validation and JSON:API errors become `ServiceError`s with their fields; `errorFormat` picks a preset for a backend's own shape (see [Error formats](#35-error-formats)) and `mapError` adjusts the result.
 - `paths` gives an operation its own path when it isn't the base: `list`, `count`, `create`, and `get`, `update` and `remove`, each a base the id is appended to or a function of the id. `count` is only there when its path is: a `GET` with the filter's parameters and the search that answers a number, `{ count }`, `{ total }` or `{ totalElements }`.
+- A list's answer may carry a `summary`: `{ items, total, summary: { … } }`, or the members beside the page's own (`{ items, slots, inUse }`). The resource's `summary` says which of them to keep ([8.10](#810-a-lists-summary)); a `read` of your own sets `summary` on the page it returns. `springService` reads it the same way.
 - A collection under a parent: a `{name}` in the base or a path is filled from the filter (`list`, `count`, a delete or restore by query) or from the body (`create`), and that value leaves the query and the body. `list`, `count` and `create` also take a function of the filter or the body, and `get`, `update` and `remove` a path with `{id}` in it. A path whose value is missing fails as an `ErrorReason.validation` that names it, before any request, and so does a value or an id that is `.` or `..`, which would climb out of the collection. A batch read and a restore by ids have no filter to fill a `{name}` from: give them `paths.getMany` and `paths.restore`. With a resource's `scope` ([8.1](#81-defineresource)), the filter always carries the parent's id.
 
 ```ts
@@ -1719,7 +1728,7 @@ export const productService = restService<Product, number>("/api/products", {
 
 ### 3.3 `memoryService`
 
-`memoryService(schema, options)` keeps rows in memory, for tests, documentation, mockups and prototypes. Without `rows` it generates `count` rows (50) from the schema with a seeded `Rng` (`seed`, `generate` per field), so the same seed gives the same data. `latency` delays every call, `failRate` fails that share of calls with a retryable server error, `versioned` and `softDelete` turn on conflicts and restore, and `expand` adds computed fields on every read without storing them. It filters, searches, sorts and pages with `applyQuery` (also exported, with `matchesFilter`, `matchesSearch`, `sortRows` and `valueAt`). `rows()` reads what it holds and `reset()` starts over. `createRng(seed)` is the same generator on its own.
+`memoryService(schema, options)` keeps rows in memory, for tests, documentation, mockups and prototypes. Without `rows` it generates `count` rows (50) from the schema with a seeded `Rng` (`seed`, `generate` per field), so the same seed gives the same data. `latency` delays every call, `failRate` fails that share of calls with a retryable server error, `versioned` and `softDelete` turn on conflicts and restore, and `expand` adds computed fields on every read without storing them. It filters, searches, sorts and pages with `applyQuery` (also exported, with `matchesFilter`, `matchesSearch`, `sortRows` and `valueAt`). `summary: (rows, query) => ({ … })` answers each list with a [summary](#810-a-lists-summary) over every row that matches, not only the page. `rows()` reads what it holds and `reset()` starts over. `createRng(seed)` is the same generator on its own.
 
 ### 3.4 `readOnlyService` and `fromPageSource`
 
@@ -1858,6 +1867,11 @@ type MemoryServiceOptions<T> = {
   now?: Date
   /** The field with each record's id, `"id"` by default: `"code"` for records keyed by a code. */
   idField?: string
+  /**
+   * What a page says over every row that matches its filter and search, for a resource with a `summary`:
+   * `(rows) => ({ amount: sumOf(rows) })`.
+   */
+  summary?: (rows: readonly T[], query: Query<Record<string, unknown>>) => unknown
 }
 
 type MemoryService<T, Id> = ResourceService<T, Id> & {
@@ -2376,6 +2390,7 @@ A resource is described as its service calls it. `restService` and `springServic
 | Endpoint                                               | Described when                                                         | Client                            |
 | ------------------------------------------------------ | ---------------------------------------------------------------------- | --------------------------------- |
 | a list, a record, create, update, delete               | always; the writes only when the service isn't read-only               | `restService`, `springService`    |
+| the list's `summary`, required beside its rows         | the resource declares one ([8.10](#810-a-lists-summary))               | the same                          |
 | `?ids=`, `/count`, `/restore`, a delete by filter      | `batch`, `paths.count`, `restore` (or a soft delete), `bulkByQuery`    | the same                          |
 | `?export=csv\|xlsx\|json&columns=`                     | always, for `defineExport({ server: true })`                           | the same                          |
 | `?aggregate={"fn":"sum","field":"total"}`              | `aggregate: true`                                                      | `defineMetric`                    |
@@ -4302,6 +4317,42 @@ export const nav = defineNav({
 })
 ```
 
+- A component of the app's own replaces a resource's screen, or is the page of an item with no resource. It stays in the manifest, so `NavScreen`, the TanStack routes and `navPage` draw it with the session's permission, the title and the breadcrumb, and `navPage` prefetches a resource's data for it as for the block's screen:
+
+```tsx
+export const nav = defineNav({
+  items: [
+    {
+      group: "operations",
+      label: msg("nav.operations"),
+      items: [
+        { id: "today", label: msg("nav.today"), to: "/today", can: "orders.list", screen: TodayPage },
+        navItem(orders, { screens: { list: OrdersList, detail: OrderPage } }),
+      ],
+    },
+  ],
+})
+
+function OrderPage({ resource, id, row }: RecordScreenProps<Order>) {
+  return (
+    <PageLayout>
+      {row.status === OrderStatus.held ? <HeldNotice order={row} /> : null}
+      <ResourceDetail resource={resource} id={id} />
+    </PageLayout>
+  )
+}
+```
+
+| `screens`        | Gets                    | Mounts                                                                      |
+| ---------------- | ----------------------- | --------------------------------------------------------------------------- |
+| `list`, `create` | `resource`              | once the session may open it                                                |
+| `detail`, `edit` | `resource`, `id`, `row` | once the record is read and the session may see it, or change it for `edit` |
+
+- `resource` is in the app's language, and bound to the parent in the path for a resource with a `scope`. A record that is loading, missing, forbidden or failed shows the block's own states; the component never sees them. Type the props with `ListScreenProps<T, Id, F>` and `RecordScreenProps<T, Id, F>`.
+- Declare `screens` on the item when the component imports the resource, which a definition's `routes` can't without an import cycle. An item's screens win over the resource's `routes`.
+- Start from the block and change a part: `ResourcePage`, `ResourceDetail` and `ResourceForm` take the same `resource`, and a record they read is already in the cache.
+- An item's `screen` gets `{ item, pathname }` and serves its exact path; give it a `match` to serve more. `navPage` titles it with `nav.documentTitle`. A path under it that isn't a page stays a 404.
+- `nav.placeAt(pathname)` is the screen at a path, a resource's (`resource`, `screen`, `id`, `tab`) or a page's (`item`), and `nav.screensOf(resource)` its components, for a router of your own.
 - `visibleGroups()` and `visibleItems()` keep what the session may see; `check(item)`, `checkPath(pathname)` and `checkNavigate(id)` say why one is refused.
 - `navigate(id)` goes to the page when `checkNavigate` allows it and returns `true`; otherwise it stays and returns the refusal. `pin` and `unpin` return `Allowed` the same way.
 - An item's `shortLabel` is a shorter name for the bottom bar and its More ("Orders" for "Purchase orders"); the sidebar, breadcrumb and palette show `label`, and the palette also matches `shortLabel`.
@@ -4399,6 +4450,43 @@ type NavBadge =
   | string
   | number
 
+declare function count(
+  resource: AnyResource,
+  filter?: Record<string, unknown>,
+  options?: {
+    tone?: ToneName
+    refresh?: number
+  },
+): NavCount
+
+declare function isNavCount(badge: unknown): badge is NavCount
+
+/** A resource's screen at a path. */
+type ResourcePlace = {
+  /** Bound to the parent record in the path for a resource with a `scope`. */
+  resource: AnyResource
+  screen: ResourceScreen
+  /** As the resource parses it: a number for numeric ids. */
+  id: unknown
+  /** Without the mount `base`. */
+  pathname: string
+  /** The `hasMany` tab segment: `orders` in `/customers/7/orders`. */
+  tab?: string
+}
+
+/** A page of the app's own: an item with a `screen`. */
+type PagePlace = {
+  item: NavItem
+  pathname: string
+  resource?: undefined
+}
+
+type NavPlace = ResourcePlace | PagePlace
+
+type AnyResourceScreens = ResourceScreens<any, any, any>
+
+declare function screenUse(screen: ResourceScreen): ResourceAction
+
 type NavItem = {
   id: string
   label: Text
@@ -4419,8 +4507,23 @@ type NavItem = {
     | {
         order: number
       }
+  /** Where it shows: `sidebar`, `mobile`, `more` and `palette`. `[]` is a page off every menu, with its `screens`. */
   placements?: readonly string[]
   resource?: AnyResource
+  /** Components of the app's own in place of the resource's screens (`navItem` types them), over its `routes`. */
+  screens?: AnyResourceScreens
+  /**
+   * A page that belongs to no resource, like Today: `NavScreen`, `navPage` and `tanstackRoutes` show it at `to`, under
+   * the item's `can` and title. With a `match`, it also has the paths that matches.
+   */
+  screen?: ScreenComponent<NavPageProps>
+}
+
+/** What an item's `screen` gets. */
+type NavPageProps = {
+  item: NavItem
+  /** Without the mount `base`: the rest of the path for an item with a `match`. */
+  pathname: string
 }
 
 /** Whether a `collapsible` group is folded is kept in `preferences`; it opens when the current page is in it. */
@@ -4496,6 +4599,13 @@ type Nav<Route = unknown> = {
   current(pathname?: string): NavItem | undefined
   trail(pathname?: string): readonly TrailEntry[]
   documentTitle(pathname?: string, locale?: Locale): string | undefined
+  /**
+   * What the manifest has at a path: an item's own `screen`, else a resource's screen. `undefined` for a path it
+   * doesn't have.
+   */
+  placeAt(pathname?: string): NavPlace | undefined
+  /** The resource's own components: its item's `screens` over its `routes`'. */
+  screensOf(resource: AnyResource): AnyResourceScreens
   /** The items' resources, after the resources with a `scope` under them, whose nested paths come first. */
   resources(): readonly AnyResource[]
   routes(): Route[]
@@ -4520,20 +4630,13 @@ type Nav<Route = unknown> = {
   shortcuts(): Shortcuts
 }
 
-declare function screenUse(screen: ResourceScreen): ResourceAction
-
-declare function navItem(resource: AnyResource, overrides?: Partial<NavItem>): NavItem
-
-declare function count(
-  resource: AnyResource,
-  filter?: Record<string, unknown>,
-  options?: {
-    tone?: ToneName
-    refresh?: number
+/** `screens` gives components of the app's own for its list, record, create and edit pages, typed for its records. */
+declare function navItem<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  overrides?: Omit<Partial<NavItem>, "screens"> & {
+    screens?: ResourceScreens<T, Id, F>
   },
-): NavCount
-
-declare function isNavCount(badge: unknown): badge is NavCount
+): NavItem
 
 declare function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Route>
 
@@ -5072,12 +5175,14 @@ export const statusLabel = msg(stdField.status)
 
 Any generic text of the catalog under `resources.<key>` words it for that resource's blocks, with the same values. When a block's sentence isn't the one the app needs, set it there rather than writing the screen by hand:
 
-| Key under `resources.<key>`                                     | Words                                                                   |
-| --------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `notFound`, `forbidden`                                         | a record that doesn't exist or the session can't see: "Task not found." |
-| `confirmRemove`, `confirmRemoveDescription`, `remove`, `cancel` | the delete confirmation: "Delete task?" (`{target}`, `{count}`)         |
-| `editConflict.changed`, `editConflict.changedDescription`       | the alert over a stale save (`ResourceConflictAlert`)                   |
-| `editConflict.title`, `editConflict.description`                | the conflict dialog (`ResourceConflictDialog`)                          |
+| Key under `resources.<key>`                                     | Words                                                                                                                  |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `notFound`, `forbidden`                                         | a record that doesn't exist or the session can't see: "Task not found."                                                |
+| `confirmRemove`, `confirmRemoveDescription`, `remove`, `cancel` | the delete button and its confirmation: "Delete task?" (`{target}`, `{count}`)                                         |
+| `confirmRemoveButton`                                           | the confirmation's own button, when it says more than the one that opens it: "Delete for everyone"; `remove` otherwise |
+| `summary`                                                       | the sentence over a list with a [summary](#810-a-lists-summary)                                                        |
+| `editConflict.changed`, `editConflict.changedDescription`       | the alert over a stale save (`ResourceConflictAlert`)                                                                  |
+| `editConflict.title`, `editConflict.description`                | the conflict dialog (`ResourceConflictDialog`)                                                                         |
 
 `useLabels(resource)` and the blocks read them; a `labels` object given to the `DataLayer` replaces the catalog, and these with it.
 
@@ -6125,10 +6230,11 @@ export const orders = defineResource<Order>()({
 - `staleTime` (ms, default 30 000), `exportLimit` (rows a browser export reads, default 10 000), `softDelete` (default the service's `capabilities.restore`) and `searchable` (default true).
 - `idempotency` declares, per `ResourceAction`, which writes may run again after a failure: none by default. `Idempotency.key` sends one `idempotencyKey` per submit, the same on every retry. See [Errors and retries](#4-errors-and-retries).
 - `concurrency.version` reads a record's version; updates and deletes send it, and a newer record on the server rejects them with an `EditConflict` ([8.4](#84-edit-conflicts)). Without it, the service's `versionOf`.
-- `routes` names the paths (`base`, a `create` or `edit` segment such as `"nuevo"`) and may replace a screen with a component; `detail` adds `tabs`, `sections` and an `aside` to the record page. `shortcuts` gives the keys that go to the list (`"g o"`) and open a new record (`"n"`).
+- `routes` names the paths (`base`, a `create` or `edit` segment such as `"nuevo"`) and may replace a screen with a component (a nav item's `screens` does it without an import cycle, [6.2](#62-definenav)); `detail` adds `tabs`, `sections` and an `aside` to the record page. `shortcuts` gives the keys that go to the list (`"g o"`) and open a new record (`"n"`).
 - `actions` lists the resource's own actions ([Actions](#9-actions)); a function when they refer back to the resource.
 - A field's `transient: true` is only in the form: shown and checked, dropped before the save, and never refused by a create or update schema that lacks it (a strict object included). A field's `validate(value, values)` is a rule over the whole form that runs on submit and when the field loses focus, and puts its message on the field: a string, or `msg(…)` worded in the app's language. `matches("password")` is the ready one for a repeat, with the catalog's `issues.mismatch`: `{ key: "passwordAgain", as: FieldKind.password, transient: true, validate: matches("password") }`. A string property with `format: "password"` (`JsonFormat.password`) is a masked `FieldKind.password` field. A field's `options` may be a function that loads them; the blocks read it once and cache it with the app's queries.
-- The column that shows the record's title is a link to its own page (`paths.record(row)`) in a table; `link: true` does it for another column. It's followed on mouse press and named by the value.
+- The column that shows the record's title is a link to its own page (`paths.record(row)`) in a table; `link: true` does it for another column. It's followed on mouse press and named by the value. A `belongsTo` column links to the related record; `link: false` takes either link away.
+- A column's `cell` returns an element, text, or a `msg(…)` worded in the app's language.
 - Filters the blocks draw: `FilterKind.checkbox` is one checkbox (checked filters by `true`, unchecked doesn't filter; a codec's `flagParam({ on: "overdue" })` writes it as a word); `allLabel` names the choice that clears a filter ("All statuses", "Anyone"); `tokens` are fixed choices before its options, for values the query reads as words (Me and Unassigned, written `me` and `none` with a `tokenParam`), and a resource filter with `tokens` offers every row of the target as an option after them.
 - `scope: { parent, key }` lists the resource under a parent record. `resource.at(id)` is the resource bound to that parent, cached per id: its lists filter by `key`, its creates send it, the parent's column, field and filter go, and its paths start at the parent's record (`/projects/7/tasks`, `/projects/7/tasks/12/edit`). `match` reads those nested paths with the parent's id (`parent` on the match), `paths.record(row)` is a row's page under its own parent, and `nav.resources()` serves the scoped resources of the manifest's resources before them, so `NavScreen` and `navPage` open `/projects/7/tasks` bound to project 7. `parentFilter(resource)` is `{ projectId: 7 }` for a bound resource. `parent` is a function when the two modules import each other.
 
@@ -6170,6 +6276,8 @@ tasks.at(7).paths.list() // "/projects/7/tasks"
 | `staleTime`   | the resource's, 30 000 | how long data counts as fresh, in ms                                                         |
 | `newRows`     | `NewRows.hold`         | what a background reload does with rows the list didn't show                                 |
 
+A record's page polls at its resource's `interval` too, without moving: its values update in place. `useResource(resource, id, { refresh })` does it for a record of your own, and doesn't poll unless you give it an `interval`. A record in a form isn't reloaded under the person.
+
 With `NewRows.hold`, a background reload never moves the table under the person: shown rows update in place, rows that are gone leave, and new rows wait behind a "Show N new rows" button. A reload after a change made in this browser shows them at once. `NewRows.show` puts them in as read. See [Views and preferences](#10-views-and-preferences) for `holdNewRows` and the hooks.
 
 A poll the server rate limits (429, `ErrorReason.rateLimited`) keeps the rows on screen with no error, waits until the error's `retryAt` (its `Retry-After`), at least `interval`, and then polls at `interval` again. `refreshOptions(policy)` gives TanStack Query that interval as `politeInterval(policy.interval)`, and the hooks read through `politeRead`, which records the wait and resolves with the shown data. For a poll of your own: `politeRead(context, read, shown?)` in a `queryFn` and `politeInterval(ms)` as its `refetchInterval` (`@eskais/app-sdk/react`); `rateLimitedUntil(error)` and `pollDelay(interval, until)` are the parts without React.
@@ -6195,15 +6303,16 @@ export const orders = defineResource<Order>()({
 })
 ```
 
-| Helper                            | Stored as                      | Column, field and filter                                                             |
-| --------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------ |
-| `belongsTo(target, { key })`      | the id in `key` (`customerId`) | the related record's title; a combobox (`create: true` offers to create one)         |
-| `hasMany(target, { foreignKey })` | the children's `foreignKey`    | a tab on the record page (`/orders/12/lines`), or a sub-table with `RowsMode.inline` |
-| `manyToMany(target, { key })`     | an array of ids in `key`       | chips; a multiple combobox                                                           |
-| `embeds(schema, { columns })`     | a subdocument                  | its fields, as `shipping.city`; on the record page, formatted as `columns` say       |
+| Helper                            | Stored as                      | Column, field and filter                                                       |
+| --------------------------------- | ------------------------------ | ------------------------------------------------------------------------------ |
+| `belongsTo(target, { key })`      | the id in `key` (`customerId`) | the related record's title; a combobox (`create: true` offers to create one)   |
+| `hasMany(target, { foreignKey })` | the children's `foreignKey`    | a tab on the record page (`/orders/12/lines`), or as its `mode` says           |
+| `manyToMany(target, { key })`     | an array of ids in `key`       | chips; a multiple combobox                                                     |
+| `embeds(schema, { columns })`     | a subdocument                  | its fields, as `shipping.city`; on the record page, formatted as `columns` say |
 
 - `target` is a function, so two resources can point at each other. `hasMany` also takes the target's key as a string when TypeScript can't infer both.
 - A path through a relation (`customer.country.name`) works wherever a column key does. Each page asks the server to embed the relations its visible columns reach (`Query.include`, `includeOf`); what the server doesn't embed is read in batches with `getMany` (`chunkIds` splits them), or one `get` each, through the cache. Either way a related record that no longer exists is left out (a `get` that answers `notFound`), and any other failure fails the read. `resolveRelations` and `resource.listWith` do the same outside the hooks.
+- A `hasMany`'s `mode` is where its rows go: `RowsMode.tab` (the default) is a tab with its own path; `RowsMode.section` the same table under the record's values, always in view; `RowsMode.list` a read-only list there, for a short log; `RowsMode.inline` rows edited in the form.
 - `snapshot` names the fields of the related record a row already carries under the relation's name (a denormalised `customer: { name }`); a path that reaches only those isn't read again.
 - `denied` says what a column shows when the session can't read the target: `RelationDenied.showId` (the default) or `RelationDenied.hide`.
 - An inline `hasMany` saves its rows with the parent: `childChanges(rows, previous, idOf)` splits them into the creates, updates and removes to send.
@@ -6422,7 +6531,11 @@ type HasMany = {
   readonly target: () => AnyResource
   /** The related records' field with this record's id. */
   readonly foreignKey: string
-  /** `RowsMode.tab` (default): a tab with its own table and path; `RowsMode.inline`: rows edited in the form. */
+  /**
+   * On the record page: `RowsMode.tab` (default) a tab with its own table and path, `RowsMode.section` its table under
+   * the record's values, always in view, and `RowsMode.list` there as a read-only list, for a short log.
+   * `RowsMode.inline`: rows edited in the form.
+   */
   readonly mode?: RowsMode
   /** Default the related resource's label. */
   readonly label?: string
@@ -6562,6 +6675,93 @@ declare function dependentsOf(resource: { key: string }): {
 
 declare function schemaFields(schema: unknown, introspect?: Introspect): ResolvedField<Record<string, unknown>>[]
 
+type ScreenComponent<Props> = (props: Props) => unknown
+
+type RoutedScreen<Props> =
+  | string
+  | ScreenComponent<Props>
+  | {
+      segment?: string
+      screen?: ScreenComponent<Props>
+    }
+
+/** What a component in place of a resource's list or create page gets. */
+type ListScreenProps<T, Id = string, F = Record<string, unknown>> = {
+  /** In the app's language, and bound to the parent record in the path for a resource with a `scope`. */
+  resource: Resource<T, Id, F>
+}
+
+/** What a component in place of a resource's record or edit page gets: the record, read and permitted. */
+type RecordScreenProps<T, Id = string, F = Record<string, unknown>> = ListScreenProps<T, Id, F> & {
+  id: Id
+  row: T
+}
+
+/** `create` and `edit` take a path segment (`"nuevo"`), a component that replaces the screen, or both. */
+type ResourceRoutes<T, Id = string, F = Record<string, unknown>> = {
+  base?: string
+  list?: ScreenComponent<ListScreenProps<T, Id, F>>
+  create?: RoutedScreen<ListScreenProps<T, Id, F>>
+  detail?: ScreenComponent<RecordScreenProps<T, Id, F>>
+  edit?: RoutedScreen<RecordScreenProps<T, Id, F>>
+}
+
+/**
+ * Components in place of a resource's screens. The app keeps the rest: the session's permission, the title and the
+ * breadcrumb, and, for a record, its loading, missing and forbidden states.
+ */
+type ResourceScreens<T, Id = string, F = Record<string, unknown>> = {
+  list?: ScreenComponent<ListScreenProps<T, Id, F>>
+  create?: ScreenComponent<ListScreenProps<T, Id, F>>
+  detail?: ScreenComponent<RecordScreenProps<T, Id, F>>
+  edit?: ScreenComponent<RecordScreenProps<T, Id, F>>
+}
+
+/** One of a summary's fields, shown as a table column shows a value: `{ key: "paid", as: ColumnKind.currency }`. */
+type SummaryStat<S> = EmbeddedColumn<S> & {
+  key: Path<S>
+}
+
+/**
+ * What a list's answer says beside its rows, over every row that matches: slots in use, a total, a count per status.
+ * It is read, cached and refreshed with its page.
+ */
+type ResourceSummaryOptions<S> = {
+  /** Checks and types it; an answer that doesn't match keeps its rows and has no summary. */
+  schema: StandardSchema<unknown, S>
+  /** The sentence above the list, with the summary's plain fields: "{inUse} of {slots} slots in use". Default `resources.<key>.summary`. */
+  line?: Text
+  /** The figures above the list, in their order. Their labels default to `resources.<key>.fields.summary.<field>`. */
+  stats?: readonly (Path<S> | SummaryStat<S>)[]
+  /** The figure under a column, in the column's own format: `{ total: "amount" }` puts `amount` under `total`. */
+  totals?: Readonly<Record<string, Path<S>>>
+}
+
+/** The summary a resource's list reads, carried by type only: `useResourceList` and `useResourceFeed` read it. */
+type ResourceSummarized<S> = {
+  readonly "~summary"?: S
+}
+
+type SummaryRecord = Readonly<Record<string, unknown>>
+
+type ResolvedSummary = {
+  line(summary: SummaryRecord): string | undefined
+  stats: readonly ResolvedColumn<SummaryRecord>[]
+  /** The summary's field by the column it goes under. */
+  totals: Readonly<Record<string, string>>
+}
+
+/**
+ * A page as the resource's service answers it, its `summary` checked by the resource's schema. What a resource doesn't
+ * declare is left out.
+ */
+declare function listPage<T, F>(
+  resource: ListedResource<T, F>,
+  query: Query<F>,
+  context: CallContext,
+  service?: ListService<T, F>,
+): Promise<Page<T>>
+
 /** Three levels deep: `"customer.country.name"`. */
 type Path<T, Depth extends unknown[] = []> = Depth["length"] extends 3
   ? never
@@ -6605,6 +6805,7 @@ type ColumnDef<T, Key extends string = Path<T> | (string & {})> = {
   values?: AnyValues
   /** Shown when the value, the relation or `cell`'s answer is empty: "Unassigned". Default the "not set" label. */
   empty?: Text
+  /** What shows in place of the value: an element, text, or a message (`msg("…")`) worded in the app's language. */
   cell?: (row: T) => unknown
   /** `true` sorts by the key on the server; a string names the server's sort field. */
   sortable?: boolean | string
@@ -6615,7 +6816,11 @@ type ColumnDef<T, Key extends string = Path<T> | (string & {})> = {
   mobile?: MobileSlot | false
   /** Without this operation on the resource, the session doesn't get the column. */
   requires?: RegisteredOperation
-  /** The value links to the row's own page (`paths.record`), followed on press, named by the value. */
+  /**
+   * `true`: the value links to the row's own page (`paths.record`), followed on press, named by the value. `false`: no
+   * link, for a relation that shows its record without going to it, or a title that isn't the way in. By default a
+   * `belongsTo` links to its record and the title's column to the row's page.
+   */
   link?: boolean
   /** For `ColumnKind.currency`: the ISO 4217 code (`USD`); the locale's `currency` by default. */
   currency?: string
@@ -6753,40 +6958,6 @@ type ResourceLabel =
     }
   | ((count: number, t: (key: string, values?: Readonly<Record<string, unknown>>) => string) => string)
 
-type ScreenComponent<Props> = (props: Props) => unknown
-
-type RoutedScreen<Props> =
-  | string
-  | ScreenComponent<Props>
-  | {
-      segment?: string
-      screen?: ScreenComponent<Props>
-    }
-
-/** `create` and `edit` take a path segment (`"nuevo"`), a component that replaces the screen, or both. */
-type ResourceRoutes<Id> = {
-  base?: string
-  list?: ScreenComponent<Record<never, never>>
-  create?: RoutedScreen<Record<never, never>>
-  detail?: ScreenComponent<{
-    id: Id
-  }>
-  edit?: RoutedScreen<{
-    id: Id
-  }>
-}
-
-type ResourceScreens<Id> = {
-  list?: ScreenComponent<Record<never, never>>
-  create?: ScreenComponent<Record<never, never>>
-  detail?: ScreenComponent<{
-    id: Id
-  }>
-  edit?: ScreenComponent<{
-    id: Id
-  }>
-}
-
 /** Before the `hasMany` tabs, on its own path: `/customers/7/<id>`. */
 type DetailTabDef<T> = {
   id: string
@@ -6921,7 +7092,7 @@ type ResourceOptions<T, Id, F, Key extends string = string> = {
    */
   can?: (action: ResourceAction, row: T | undefined, session: Session | undefined) => boolean | Refusal | TextRefusal
   actions?: readonly unknown[] | (() => readonly unknown[])
-  routes?: ResourceRoutes<Id>
+  routes?: ResourceRoutes<T, Id, F>
   detail?: DetailOptions<T>
   /** In ms. Default 30 000. */
   staleTime?: number
@@ -6950,6 +7121,8 @@ type ResourceOptions<T, Id, F, Key extends string = string> = {
   scope?: ResourceScope
   /** The submit button and the sentence after a save; the catalog's `resources.<key>.submit` and `.success` by default. */
   form?: ResourceFormTexts
+  /** What the list's answer says beside its rows; its blocks show it above the list and under the columns. */
+  summary?: ResourceSummaryOptions<SummaryRecord>
 }
 
 type DefineResourceOptions<
@@ -6960,11 +7133,13 @@ type DefineResourceOptions<
   Key extends string = string,
   Create = Partial<T>,
   Update = Partial<T>,
-> = Omit<ResourceOptions<T, Id, F, Key>, "columns" | "relations" | "service"> & {
+  S = undefined,
+> = Omit<ResourceOptions<T, Id, F, Key>, "columns" | "relations" | "service" | "summary"> & {
   /** Its `create` and `update` bodies are the resource's: `restService<Order, number, F, OrderInput>(…)`. */
   service: ResourceService<T, Id, F, Create, Update>
   relations?: R
   columns?: readonly ColumnDef<T & RelationRows<R>, Path<T & RelationRows<R>>>[]
+  summary?: ResourceSummaryOptions<S>
 }
 
 /**
@@ -7144,6 +7319,8 @@ type Resource<T, Id = string, F = Record<string, unknown>, Key extends string = 
    * `fields` (`FieldKind.currency`) or the schema's types. Empty for any other relation.
    */
   embeddedColumns(relation: string): ResolvedColumn<unknown>[]
+  /** `undefined` without a `summary`. */
+  summary(): ResolvedSummary | undefined
   /** Falls back to the schema's title. */
   fieldLabel(path: string): string | undefined
   fields(stage: FormStage): ResolvedField<T>[]
@@ -7160,7 +7337,7 @@ type Resource<T, Id = string, F = Record<string, unknown>, Key extends string = 
     create: string
     edit: string
   }
-  readonly screens: ResourceScreens<Id>
+  readonly screens: ResourceScreens<T, Id, F>
   readonly detail: ResolvedDetail<T>
   readonly paths: {
     list(): string
@@ -7257,9 +7434,10 @@ declare function defineResource<T>(): <
   const Key extends string = string,
   Create = Partial<T>,
   Update = Partial<T>,
+  S = undefined,
 >(
-  options: DefineResourceOptions<T, Id, F, R, Key, Create, Update>,
-) => Resource<T & RelationRows<R>, Id, F, Key> & ResourceInputs<Create, Update>
+  options: DefineResourceOptions<T, Id, F, R, Key, Create, Update, S>,
+) => Resource<T & RelationRows<R>, Id, F, Key> & ResourceInputs<Create, Update> & ResourceSummarized<S>
 
 type StandardSchema<Input = unknown, Output = Input> = {
   readonly "~standard": {
@@ -8244,6 +8422,40 @@ declare function useThread<P, Id, F>(thread: Thread<P, Id, F>, id: Id, options?:
 ```
 
 <!-- /reference -->
+
+### 8.10 A list's `summary`
+
+Some endpoints answer the rows and something about all of them: slots in use, an amount over the whole filter, a count per status. Declare it once on the resource. It's checked by its schema, read with the page it came with, and cached and refreshed with it.
+
+```ts
+export const orders = defineResource<Order>()({
+  key: "orders",
+  schema: order,
+  service: restService<Order, string>("/api/orders"), // { items, total, summary: { count, held, amount } }
+  columns: [{ key: "number" }, { key: "total", as: ColumnKind.currency, currency: "EUR" }],
+  summary: {
+    schema: z.object({ count: z.number(), held: z.number(), amount: z.number() }),
+    line: msg("orders.summary"), // "{held} of {count} orders on hold"
+    stats: ["held", { key: "amount", as: ColumnKind.currency, currency: "EUR" }],
+    totals: { total: "amount" },
+  },
+})
+
+const { rows, summary } = useResourceList(orders) // summary: { count, held, amount } | undefined
+```
+
+| Option   | Shows                                                                                                                               |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `line`   | a sentence above the list, with the summary's plain fields as values; `resources.<key>.summary` in the catalog by default           |
+| `stats`  | figures above the list, formatted as a column is (`as`, `currency`, `values`); labels from `resources.<key>.fields.summary.<field>` |
+| `totals` | a last row under the table: `{ total: "amount" }` puts `amount` under the `total` column, in that column's format                   |
+
+- `schema` types it in `useResourceList`, `useResourceFeed` and the blocks, and checks every answer. An answer that doesn't match keeps its rows, has no `summary`, and warns in development. Without any of the other options nothing is drawn, and the hooks still give it.
+- It comes from the answer's `summary`, or from the members beside the page's own (`{ items, slots, inUse }`). When the backend nests it elsewhere, the service's `read` sets `summary`. `memoryService({ summary })` computes it for tests.
+- It covers every row that matches the filter, so the service computes it; nothing is summed from the page. While another page or filter loads, the last one stays.
+- `ResourceTable` and `ResourcePage` draw all three. `ResourceList` has no columns, so it shows the totals as figures. An agent reads them in the page, and from the `list` action.
+- `resourceHandler` answers with the fields the schema declares, and so accepts again what a schema with a `transform` gives. The rows a `can` rule hides are still counted, as they are in `total`: a rule that hides rows belongs in the service's query too.
+- `listPage(resource, query, context)` is the checked read without React.
 
 ## 9. Actions
 
@@ -15380,8 +15592,8 @@ function PendingOrders() {
 }
 ```
 
-- `useResourceList(resource, { view, filter, enabled, refresh })` reads the page the view asks for (without one, its own state: page 1, 25 rows, the resource's `defaultSort`), with `rows`, `total` (`TotalKind.exact`, `estimate` or `none`), `state`, `setState`, `isLoading`, `isFetching`, `error` and `refetch`. Its reads are keyed by the session's scope, and it follows the [refresh policy](#82-refresh-policy): under `NewRows.hold` it reports `newRows` and `showNewRows()` puts them in, keeping the rows already shown in place.
-- `useResource(resource, id, { paths })` reads one record (`row`, `version`, `isLoading`, `error`, `refetch`). With `paths`, the related records come with it, one request per relation through the cache.
+- `useResourceList(resource, { view, filter, enabled, refresh })` reads the page the view asks for (without one, its own state: page 1, 25 rows, the resource's `defaultSort`), with `rows`, `summary` (typed by the resource's, [8.10](#810-a-lists-summary)), `total` (`TotalKind.exact`, `estimate` or `none`), `state`, `setState`, `isLoading`, `isFetching`, `error` and `refetch`. Its reads are keyed by the session's scope, and it follows the [refresh policy](#82-refresh-policy): under `NewRows.hold` it reports `newRows` and `showNewRows()` puts them in, keeping the rows already shown in place.
+- `useResource(resource, id, { paths, refresh })` reads one record (`row`, `version`, `isLoading`, `error`, `refetch`). With `paths`, the related records come with it, one request per relation through the cache. `refresh` takes `interval`, `onFocus`, `onReconnect` and `staleTime` over the resource's, and it polls only with an `interval`: while the page shows, and after a 429 once its `Retry-After` has passed.
 - `useResourceCount(resource, filter, { search, refresh, refetchIntervalInBackground, enabled, read })` reads a count (`count`, `error`, `isFetching`, `refetch`), for tabs and badges, through the service's `count`, else one row of `list` and its `total`. `search` (or a `q` in `filter`) counts what that search shows. With the service's `count` it shares its cache entry and request with the total of a `ResourceTable` that shows the same filter and search. `refresh` takes the list's policy (`interval`, `onFocus`, `onReconnect`, `staleTime`), and it polls only with an `interval`. Polled with `refresh.interval` it backs a "3 new tickets" notice: a 429 keeps the last count and the next poll waits for its `Retry-After`. A backend's own "new since" endpoint goes in `read: { key, count(filter, context) }`, a count of its own that never becomes the table's total; `NewRows.hold` is for a list that holds back rows it read.
 - `useResourceOptions(resource, { filter, label, value, sort, limit, enabled })` gives every matching row of a small resource as `{ value, label }` options (`options`, `rows`, `truncated`, `isLoading`, `error`, `refetch`), for a native select, a radio group or a filter's choices. It reads all the pages at the service's `maxPageSize`, by page number or cursor, up to `limit` (`listAllLimit`, 1000), and development builds warn when it stops there. Its rows are cached per filter and session for the resource's `staleTime`; `resourceOptionsQuery(resource, read, layer)` is the same query for several resources at once, and `listAll(resource, context, options)` the read without React (its `paths` bring the related records those columns read).
 - The `resource-schedule` block shows one day of a resource on a `DaySchedule`: `ResourceSchedule resource day onDayChange start end column columns` reads the day with `useResourceOptions` and `filter(day)` (by default `{ [start]: { from: day, to: day } }`), and a free slot opens `ResourceForm` with its start and end (an instant on `timeZone`'s clock, or `"09:30"` for a `FieldKind.time` field) and its column (through the field's resource's `parseId`). Its words are `labels.schedule` (`ScheduleLabels`).
@@ -15390,7 +15602,7 @@ function PendingOrders() {
 
 ### 15.3 Feeds
 
-`useResourceFeed(resource, { filter, search, sort, size, enabled, refresh })` reads a resource as an endless list for feeds and narrow screens: by cursor when the service reads by cursor, by page number otherwise, each row once. It returns `rows`, `hasMore`, `loadMore()` (nothing while a page loads or when there's none), `isLoading`, `isFetching`, `isLoadingMore`, `error` and `refetch`. `size` defaults to 25 and `sort` to the resource's `defaultSort`; the session's tenant and user are part of its key. Polled with `refresh.interval`, each tick reads the first page alone and puts it in place, however many pages are loaded; a focus, a reconnect or `refetch()` reads them all.
+`useResourceFeed(resource, { filter, search, sort, size, enabled, refresh })` reads a resource as an endless list for feeds and narrow screens: by cursor when the service reads by cursor, by page number otherwise, each row once. It returns `rows`, `summary` (the first page's), `hasMore`, `loadMore()` (nothing while a page loads or when there's none), `isLoading`, `isFetching`, `isLoadingMore`, `error` and `refetch`. `size` defaults to 25 and `sort` to the resource's `defaultSort`; the session's tenant and user are part of its key. Polled with `refresh.interval`, each tick reads the first page alone and puts it in place, however many pages are loaded; a focus, a reconnect or `refetch()` reads them all.
 
 ### 15.4 Cache keys and optimistic changes
 
@@ -15524,9 +15736,11 @@ type TotalInfo =
       kind: typeof TotalKind.none
     }
 
-type ResourceListState<T, F> = {
+type ResourceListState<T, F, S = undefined> = {
   rows: T[]
   total: TotalInfo
+  /** What the answer says over every row that matches, from the page the rows are of; typed by the resource's `summary.schema`. */
+  summary: S | undefined
   state: ViewState<F>
   setState(patch: Partial<ViewState<F>>): void
   isLoading: boolean
@@ -15557,10 +15771,10 @@ declare function refreshOptions(policy: ResolvedRefresh): {
   refetchInterval: number | false | ((query: object) => number)
 }
 
-declare function useResourceList<T, Id, F>(
-  resource: Resource<T, Id, F>,
+declare function useResourceList<T, Id, F, S = undefined>(
+  resource: Resource<T, Id, F> & ResourceSummarized<S>,
   options?: UseResourceListOptions<T, F, Id>,
-): ResourceListState<T, F>
+): ResourceListState<T, F, S>
 
 type ResourceState<T> = {
   row: T | undefined
@@ -15570,6 +15784,15 @@ type ResourceState<T> = {
   refetch(): void
 }
 
+type UseResourceOptions = {
+  paths?: readonly string[]
+  /**
+   * When the record reloads: on focus and on reconnect as the resource's `refresh` by default, and every `interval` ms
+   * while the page is visible only when it's given here.
+   */
+  refresh?: Pick<RefreshPolicy, "onFocus" | "onReconnect" | "interval" | "staleTime">
+}
+
 /**
  * With `paths`, the related records come with it, one request per relation through the cache, and the plain record
  * stays cached on its own.
@@ -15577,9 +15800,7 @@ type ResourceState<T> = {
 declare function useResource<T, Id, F>(
   resource: Resource<T, Id, F>,
   id: Id | undefined,
-  options?: {
-    paths?: readonly string[]
-  },
+  options?: UseResourceOptions,
 ): ResourceState<T>
 
 /** Also refreshes the resources that show its records through a relation. */
@@ -15767,9 +15988,11 @@ type UseResourceFeedOptions<F> = {
   refresh?: RefreshPolicy
 }
 
-type ResourceFeedState<T> = {
+type ResourceFeedState<T, S = undefined> = {
   /** Every page read so far, each row once. */
   rows: T[]
+  /** The first page's, the one a poll reads again. */
+  summary: S | undefined
   hasMore: boolean
   /** Does nothing while a page is loading or when there's none. */
   loadMore(): void
@@ -15784,10 +16007,10 @@ type ResourceFeedState<T> = {
  * Reads by cursor when the service does, by page number otherwise, each row once. The session's organization and
  * user are part of its query key.
  */
-declare function useResourceFeed<T, Id, F>(
-  resource: Resource<T, Id, F>,
+declare function useResourceFeed<T, Id, F, S = undefined>(
+  resource: Resource<T, Id, F> & ResourceSummarized<S>,
   options?: UseResourceFeedOptions<F>,
-): ResourceFeedState<T>
+): ResourceFeedState<T, S>
 ```
 
 <!-- /reference -->
@@ -15986,7 +16209,7 @@ export default page.Page
 export const generateMetadata = page.generateMetadata
 ```
 
-`AdminScreen` is a client component that renders `<NavScreen nav={nav} />` (see [Registry blocks](#17-registry-blocks)). `navPage` reads the catch-all's `path`:
+`AdminScreen` is a client component that renders `<NavScreen nav={nav} />` (see [Registry blocks](#17-registry-blocks)). A screen of the app's own is declared in the manifest ([6.2](#62-definenav)), not here. `navPage` reads the catch-all's `path`:
 
 | `path`                      | Screen                                 | Path                  |
 | --------------------------- | -------------------------------------- | --------------------- |
@@ -15996,6 +16219,7 @@ export const generateMetadata = page.generateMetadata
 | `["customers", id, "edit"]` | Edit                                   | `/customers/7/edit`   |
 | `["customers", id, tab]`    | A record's `hasMany` tab               | `/customers/7/orders` |
 | `[]`                        | Redirects to the manifest's first page | `/`                   |
+| `["today"]`                 | The page of an item with a `screen`    | `/today`              |
 
 The segments come from each resource's `routes`. A resource with a `scope` adds its nested paths (`["projects", "7", "tasks", ...]`), and the screen's resource is bound to the parent with `at(id)`. An unknown path or record calls `notFound()`, which renders your `not-found.tsx` (`<NavNotFound />` inside the shell); a route of your own (`app/(admin)/settings/page.tsx`) wins over the catch-all.
 
@@ -16006,7 +16230,7 @@ Each page, a server component:
 1. Resolves the screen and reads the request's session (`session`, read once per request).
 2. Prefetches the screen with `prefetchScreen` into a `QueryClient` per request, under the keys the blocks read: the list's first page in the view state the URL says (its relations read with one `getMany` each), or the record with the relations its page shows and the first page of the `hasMany` tab in the path. A screen the session may not open fetches nothing. A record, list row or related record that the resource's `can` refuses with the row stays out of the cache, as `resourceHandler` refuses it: the page renders without it (`forbidden` on `prefetchScreen`'s result) and the title doesn't name it.
 3. Hands the cache down with `ScreenHydration`, a `HydrationBoundary` that also fills, during render, the queries a layout above created with no data yet (a breadcrumb asking for the record's title), so the server render shows the record instead of a spinner.
-4. Renders `render(screen)`, whose blocks start with the data already cached.
+4. Renders `render(place)`, whose blocks start with the data already cached. `place` is a resource's screen (`resource`, `screen`, `id`) or a page of the manifest's own (`item`, with no `resource`), which has nothing to prefetch.
 
 - `services`, by resource key, are the services that answer on the server (your backend, called directly); each resource's own service otherwise. `view` must match the client screen's, so both ask for the same page.
 - `generateMetadata` shares the page's fetch: the title is the resource's label, "New …", the record's title or "Edit …", or what `title(screen, row)` returns.
@@ -16078,16 +16302,7 @@ type ScreenHydrationProps = {
  */
 declare function ScreenHydration({ state, children }: ScreenHydrationProps): import("react").JSX.Element
 
-type NextScreen = {
-  resource: AnyResource
-  screen: ResourceScreen
-  /** As the resource parses it: a number for numeric ids. */
-  id: unknown
-  /** Without the mount `base`. */
-  pathname: string
-  /** The `hasMany` tab segment: `orders` in `/customers/7/orders`. */
-  tab?: string
-}
+type NextScreen = ResourcePlace
 
 type RouteParams = Record<string, string | readonly string[] | undefined>
 
@@ -16096,7 +16311,7 @@ declare function pathOfParams(params: RouteParams, prefix?: string): string
 
 declare function resourceScreen(resource: AnyResource, pathname: string): NextScreen | undefined
 
-/** `undefined` when no resource of the manifest has that path. */
+/** `undefined` when no resource of the manifest has that path; `nav.placeAt` also finds the app's own pages. */
 declare function navScreen<Route>(nav: Nav<Route>, pathname: string): NextScreen | undefined
 
 declare function isRecordScreen(screen: NextScreen): boolean
@@ -16145,16 +16360,7 @@ declare function useNextRouter(options?: NextRouterOptions): RouterAdapter
 ```ts
 type AnyService = ResourceService<any, any, any, any, any>
 
-type NextScreen = {
-  resource: AnyResource
-  screen: ResourceScreen
-  /** As the resource parses it: a number for numeric ids. */
-  id: unknown
-  /** Without the mount `base`. */
-  pathname: string
-  /** The `hasMany` tab segment: `orders` in `/customers/7/orders`. */
-  tab?: string
-}
+type NextScreen = ResourcePlace
 
 type RouteParams = Record<string, string | readonly string[] | undefined>
 
@@ -16163,7 +16369,7 @@ declare function pathOfParams(params: RouteParams, prefix?: string): string
 
 declare function resourceScreen(resource: AnyResource, pathname: string): NextScreen | undefined
 
-/** `undefined` when no resource of the manifest has that path. */
+/** `undefined` when no resource of the manifest has that path; `nav.placeAt` also finds the app's own pages. */
 declare function navScreen<Route>(nav: Nav<Route>, pathname: string): NextScreen | undefined
 
 type ReadAppearanceOptions = {
@@ -16429,8 +16635,8 @@ type NextMetadata = {
   title?: string
 }
 
-type NextPageOptions = {
-  render: (screen: NextScreen) => ReactNode
+type NextPageOptions<Place extends NavPlace = NextScreen> = {
+  render: (screen: Place) => ReactNode
   /** The app's `defineApp(…)`: its `tenant` and `services` when these options leave them out. */
   app?: AnyApp
   /** Services get it in their `CallContext`. With `tenant`, it gets the tenant the request names. */
@@ -16452,7 +16658,7 @@ type NextPageOptions = {
   base?: string
   /** A function is read once per request. */
   locale?: Locale | (() => Locale | Promise<Locale>)
-  /** `undefined` keeps the default title. */
+  /** `undefined` keeps the default title. A page of the manifest's own is titled by `nav.documentTitle`. */
   title?: (screen: NextScreen, row: unknown) => string | undefined
   /** A new one per request by default. */
   client?: () => QueryClient
@@ -16465,10 +16671,11 @@ type NextPage = {
 }
 
 /**
- * For an optional catch-all. An unknown path or record is `notFound()`; the bare root redirects to the first page. Given
- * the app (`defineApp`), it reads the app's nav, and its tenant and services unless `options` name their own.
+ * For an optional catch-all: the resources' screens and the manifest's own pages. An unknown path or record is
+ * `notFound()`; the bare root redirects to the first page. Given the app (`defineApp`), it reads the app's nav, and its
+ * tenant and services unless `options` name their own.
  */
-declare function navPage<Route>(source: Nav<Route> | AnyApp, options: NextPageOptions): NextPage
+declare function navPage<Route>(source: Nav<Route> | AnyApp, options: NextPageOptions<NavPlace>): NextPage
 
 /** Without `screen` it reads the screen from a catch-all's segments; with it, the record's id from the `id` param. */
 declare function resourcePage(
@@ -16622,13 +16829,15 @@ The npm package is headless. The screens are registry items, copied into the pro
 | `resource-page`        | `ResourcePage`                                                     | A resource's whole screen: header with New and import, scopes as tabs with counts, `ResourceTable` (`ResourceList` on narrow screens), create and edit forms                                                   |
 | `resource-table`       | `ResourceTable`                                                    | `ServerDataTable` with the resource's columns, search, filters, a view kept in the URL, saved views, cells that edit in place, row and bulk actions, "N new rows"                                              |
 | `resource-list`        | `ResourceList`                                                     | `ServerList` of `ListItem` cards from the columns' `mobile` slots, loading as it scrolls                                                                                                                       |
+| `resource-summary`     | `ResourceSummary`, `resourceTotals`                                | What a list's answer says beside its rows ([8.10](#810-a-lists-summary)): its sentence and figures; the table and the list draw it, and it goes above markup of your own                                       |
 | `resource-board`       | `ResourceBoard`                                                    | A `defineBoard` on `Board`: the table's search, filters and saved views, columns with counts and WIP limits, cards that open the record, keyboard moves saved at once and reverted on failure, its agent group |
 | `resource-dashboard`   | `ResourceDashboard`                                                | A `defineDashboard`: stat tiles with change and target, bar and line charts in the series tokens, each linked to its filtered list; agents read the values                                                     |
 | `resource-form`        | `ResourceForm`, `ResourceQuickCreate`                              | Create or edit a record inline, in a dialog or a drawer, with server errors on their fields, a draft, and the conflict dialog or alert; the record's values to a role that can't edit                          |
 | `resource-record`      | `ResourceRecord`                                                   | A record's values formatted as its columns show them, in cards of description lists, without a form                                                                                                            |
 | `resource-action-form` | `ActionForm`, `ActionFormDialog`                                   | A form bound to a `defineAction` with `input`: the server's field errors on their fields, a partial answer with a retry, the success sentence                                                                  |
 | `resource-combobox`    | `ResourceCombobox`                                                 | `ServerCombobox` searched on the server, each option the record's title, with "Create “x”"                                                                                                                     |
-| `resource-detail`      | `ResourceDetail`                                                   | A record's page: title and status, one main button (`detail.primary`, or Edit) and the other actions in a menu, delete behind a destructive confirmation, sections, tabs (its `hasMany` ones too), audit       |
+| `resource-detail`      | `ResourceDetail`                                                   | A record's page: title and status, one main button (`detail.primary`, or Edit) and the other actions in a menu, delete behind a destructive confirmation, sections, related rows in tabs or in view, audit     |
+| `resource-screen`      | `ResourceOwnScreen`, `ResourceRecordMissing`                       | A component of the app's own in place of a resource's screen, mounted once the record is read and permitted; `NavScreen` and the TanStack routes use it                                                        |
 | `resource-actions`     | `ResourceActionButton`, `ResourceActionAgent`                      | Any `defineAction` as a button, behind a `ConfirmDialog` or an `ActionFormDialog`, with a toast and Undo; its agent group                                                                                      |
 | `resource-approvals`   | `ResourceApprovals`                                                | The calls waiting for a person (`defineApprovals`): who asked, why, the preview and the expiry, with Approve (a person's say-so for an agent) and Reject; a decided one whose run failed says why              |
 | `resource-audit-log`   | `ResourceAuditLog`                                                 | A `defineAudit` log, newest first: who did what and how it ended, filtered by outcome, people or agents and a search, with secrets hidden                                                                      |
@@ -16683,13 +16892,13 @@ Main props:
 - `ResourceForm`: without `id` it creates; `defaults`, `mode` (`ResourceFormMode.inline` by default), `trigger`, `open`/`onOpenChange`, `fields`, `layout` (`FormLayout.stack` by default, or `FormLayout.grid`), `draft` (on by default: a warning before changes are lost and a draft to restore), `onSaved`, `onCancel`. A conflicting save opens `ResourceConflictDialog`, or `ResourceConflictAlert` with `conflict={ConflictMode.alert}` (and `saveAnyway`). The submit button and the toast come from the resource's `form` or the catalog's `submit` and `success`. An inline edit the session may not make shows the reason and `ResourceRecord` instead of the form; `refused={RefusedEdit.form}` keeps the form with its fields off.
 - `ActionForm`: `action`, `target`, `defaults`, `fields` (keys of the input schema's fields) or `children`, `labels={{ submit }}`, `partial`, `values`, `onDone`, `resetOnDone`, `label`. `ActionFormDialog` takes `trigger`, `open`/`onOpenChange`, `title`, `description` and `onSuccess(result, message)` (a toast by default) instead of `label` and `resetOnDone`. Agents use the group named by the action's label: `submit(values)` fills the form and submits it, failing the step with the field errors, and `retry()` goes on after a partial answer; both refuse with the reason when the action isn't allowed.
 - `ResourceRecord`: `resource`, `row`, `fields` or `sections` (`{ id, title?, fields? , content? }`).
-- `ResourceDetail`: `id`, `actions`, `sections` (`{ id, title?, fields }`), `tabs` (`{ id, label, content(row) }`, before the resource's `detail` tabs and its `hasMany` ones), `primary` (the id of the action to highlight; the resource's `detail.primary` by default), `onEdit`, `onRemoved`, `headingLevel`, `editable`. Edit is the main button without a `primary`, or while that action can't run on the record; the other actions go in a "More actions" menu, the destructive ones last. With tabs and no `sections`, the facts go in the side column; a single tab is a section under its own heading. A record that doesn't exist and one the session can't see get states of their own. `editable` (the resource's `detail.editable` by default) shows the record's edit form in place of its values, with the actions, delete, history and tabs around it, for a session that may update it; one that can't sees the values. An `embeds` list is a table formatted by `resource.embeddedColumns(name)`: the relation's `columns` (`as`, `currency`, `label`…), or every field of its schema with the kind its form field (`FieldKind.currency`) or its type gives.
+- `ResourceDetail`: `id`, `actions`, `sections` (cards in place of the values: `{ id, title?, fields }`, or `{ id, title?, content(row) }` for one of your own), `tabs` (`{ id, label, content(row) }`, before the resource's `detail` tabs and its `hasMany` ones), `primary` (the id of the action to highlight; the resource's `detail.primary` by default), `onEdit`, `onRemoved`, `headingLevel`, `editable`. Edit is the main button without a `primary`, or while that action can't run on the record; the other actions go in a "More actions" menu, the destructive ones last. With tabs and no `sections`, the facts go in the side column; a single tab is a section under its own heading. A record that doesn't exist and one the session can't see get states of their own. `editable` (the resource's `detail.editable` by default) shows the record's edit form in place of its values, with the actions, delete, history and tabs around it, for a session that may update it; one that can't sees the values. An `embeds` list is a table formatted by `resource.embeddedColumns(name)`: the relation's `columns` (`as`, `currency`, `label`…), or every field of its schema with the kind its form field (`FieldKind.currency`) or its type gives.
 - `ResourceActionButton`: `action`, `target`, `variant`, `size`, `open`/`onOpenChange`, `onDone`, `hideTrigger`. Off with the reason in its tooltip when the action isn't allowed. Agents run an action through the group named by its id: `run({ target, input })`, `target` being `{ id }`, `{ ids }`, `"selection"` (on a detail page, its record) or, for a global action, nothing. A run without a row, with the row outside `target` or with an id no record has fails the step with why, and the step ends once the action has run.
 - `ResourceImport`: `importer`, `trigger`, `onDone(summary)`.
 - `ResourceUpload`: `upload`, `value`, `onValueChange`, `label` (names the group for people and agents), `multiple` (from the upload's `maxFiles` by default), `image`, `disabled`. Agents `cancel`, `retry` and `remove` a file by id or name.
 - `ResourceFlow`: `flow`, `label`, `steps` (each step's fields by its id), `completed`, `progressKey` (one person's progress apart from another's), `headingLevel`. Agents `next`, `back`, `goTo` and `complete`; a move that doesn't happen fails with why.
 - `ConsentField`: `consent`, `name`, `description`, `showVersion`; it submits `{ document, version, acceptedAt }`, and a required one refuses to submit unchecked.
-- `resourceRoute.list(resource)`, `.create`, `.detail` and `.edit` are the options of a TanStack Router file route (`/customers/$id` takes `resourceRoute.detail(customers)`); `resourceRoutes(resource, { parent })` makes the code-based routes, and `tanstackRoutes({ parent })` is the builder `defineNav({ routes })` takes. The `app-sdk routes` command writes the file routes for each resource.
+- `resourceRoute.list(resource)`, `.create`, `.detail` and `.edit` are the options of a TanStack Router file route (`/customers/$id` takes `resourceRoute.detail(customers)`); each takes `{ screens }`, as `nav.screensOf(customers)` gives them, for the app's own components; `resourceRoutes(resource, { parent })` makes the code-based routes, and `tanstackRoutes({ parent })` is the builder `defineNav({ routes })` takes. The `app-sdk routes` command writes the file routes for each resource.
 
 ### 17.2 Navigation blocks
 
@@ -16719,7 +16928,7 @@ Main props:
   documentTitle={false}
 >
   <NavBreadcrumb nav={routed} />
-  <NavScreen nav={nav} lists={{ customers: <CustomersList /> }} />
+  <NavScreen nav={nav} />
   <NavIdleTimeout after={15 * 60_000} warnFor={60_000} onIdle={signOut} />
 </NavShell>
 ```
@@ -16727,7 +16936,7 @@ Main props:
 - `NavShell` takes `Shell`'s props (but its routes, groups and palette, which come from `nav`), plus `actions`, `commands` (global actions and `defineCommand` commands for the palette), `search` (a `defineSearch`: records in the same palette), `account`, and `documentTitle` (`false` where the framework titles pages, as Next.js metadata does). It registers the manifest's shortcuts and renders `NavDialogs`. Agents `navigate`, `pin` and `unpin` by item id and read `pages` through the "Pages" group.
 - `NavCommand` is the same palette for an app without `NavShell`: `nav`, `actions`, `commands`, `search`, `trigger`, `shortcut` (`"mod+k"`; none by default), `title`, `placeholder`, and `shortcuts` (registers the pages', actions' and commands' keys; true by default, leave it off beside a `NavShell`). An entry that can't run is off and says why; one that confirms or takes input opens its dialog; records come grouped by resource and open their page. Agents `search(text)` and `run(value)` through "Command palette" and read the matches as `entries`; what asks first is under "Commands that need approval", with a person's say-so.
 - `NavBreadcrumb`: `nav`, `className`.
-- `NavScreen`: `nav`, `form` (`ResourceFormMode.page` by default), `fallback` for a path no resource has (`NavNotFound`, the catalog's `notFoundPage` heading, by default), `forbidden(reason)` for a screen the session may not open (`NavForbidden` by default), and `lists`, a list screen of your own by resource key. `NavGuard` wraps a page of your own (`/settings`) with the same check. `NavNotFound` takes `title` and `description`, or `resource` for a record's page (the catalog's `notFound`, or `resources.<key>.notFound`); `NavForbidden` takes `title` and `reason`.
+- `NavScreen`: `nav`, `form` (`ResourceFormMode.page` by default), `fallback` for a path no resource has (`NavNotFound`, the catalog's `notFoundPage` heading, by default), and `forbidden(reason)` for a screen the session may not open (`NavForbidden` by default). The app's own screens come from the manifest ([6.2](#62-definenav)). `NavGuard` wraps a page of your own (`/settings`) with the same check. `NavNotFound` takes `title` and `description`, or `resource` for a record's page (the catalog's `notFound`, or `resources.<key>.notFound`); `NavForbidden` takes `title` and `reason`.
 - `NavJobs`: `jobs` (keep the array stable), `notify` (a toast when a run ends; true by default). Agents cancel or dismiss a run by its label.
 - `NavIdleTimeout` takes `IdleTimeoutOptions` (`after`, `warnFor`, `crossTab`, `onIdle`…) or `timeout`, a `createIdleTimeout` of yours. "Sign out" carries `data-agent-confirm`.
 - `NavNotifications`: `notifications`, `href` (the page, linked at the foot), `toasts` (true by default), `size`. Opening it marks what it shows seen. Agents `open`, `markRead`, `markAllRead`, `archive`, `snooze`, `runAction` and `mute` by id or title; a destructive kind action needs a person. `NotificationsPage`: `notifications`, `size`.
@@ -16967,32 +17176,24 @@ export function AdminProviders({ user, children }: { user: User; children: React
 ```
 
 ```tsx
-// admin/screen.tsx
+// admin/screens.tsx
 "use client"
 
-import { FileFormat, ResourceFormMode } from "@eskais/app-sdk"
+import { FileFormat, ResourceFormMode, type ListScreenProps } from "@eskais/app-sdk"
 
-import { NavScreen } from "@/components/ui/nav-screen"
 import { ResourcePage } from "@/components/ui/resource-page"
 
 const spreadsheets = { formats: [FileFormat.csv, FileFormat.xlsx] }
 
-export function AdminScreen() {
+export function CustomersList({ resource }: ListScreenProps<Customer, number>) {
   return (
-    <NavScreen
-      nav={nav}
-      lists={{
-        customers: (
-          <ResourcePage
-            resource={customers}
-            form={ResourceFormMode.page}
-            importer={customerImport}
-            exporter={spreadsheets}
-          />
-        ),
-      }}
-    />
+    <ResourcePage resource={resource} form={ResourceFormMode.page} importer={customerImport} exporter={spreadsheets} />
   )
+}
+
+// admin/screen.tsx, "use client" too: the manifest has navItem(customers, { screens: { list: CustomersList } })
+export function AdminScreen() {
+  return <NavScreen nav={nav} />
 }
 ```
 

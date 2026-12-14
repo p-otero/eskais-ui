@@ -20,7 +20,8 @@ import {
   text,
   type DocumentBuilder,
 } from "./builder.ts"
-import { createSchema, rowSchema, updateSchema, type JsonSchema } from "./json-schema.ts"
+import { createSchema, rowSchema, schemaOrProperties, updateSchema, type JsonSchema } from "./json-schema.ts"
+import { SchemaIo, zodIntrospect } from "../resource/schema.ts"
 import { filterParams, idsParam, listParams } from "./list-params.ts"
 import { recordTemplate, templateOf } from "./place.ts"
 import { integer, object, pageOf } from "./store-schemas.ts"
@@ -76,7 +77,7 @@ function titlesOf(resource: AnyResource) {
   }
 }
 
-function listSchema(wire: RestWire | undefined, row: JsonSchema): JsonSchema {
+function listSchema(wire: RestWire | undefined, row: JsonSchema, summary: JsonSchema | undefined): JsonSchema {
   if (wire?.spring) {
     const whole = { totalElements: integer, totalPages: integer }
     return object(
@@ -86,13 +87,22 @@ function listSchema(wire: RestWire | undefined, row: JsonSchema): JsonSchema {
         size: integer,
         last: { type: JsonType.boolean },
         ...(wire.spring.slice ? {} : whole),
+        ...(summary ? { summary } : {}),
       },
-      ["content"],
+      summary ? ["content", "summary"] : ["content"],
       wire.spring.slice ? "Spring Data's `Slice`." : "Spring Data's `Page`.",
     )
   }
   if (wire?.options.read) return { description: "The service's own `read` takes the rows out of it." }
-  return pageOf(row)
+  return pageOf(row, "items", summary)
+}
+
+function summarySchema(builder: DocumentBuilder, resource: AnyResource, key: string) {
+  const summary = resource.options.summary
+  if (!summary) return undefined
+  const introspect = resource.options.introspect ?? zodIntrospect
+  const schema = schemaOrProperties(summary.schema, SchemaIo.output, () => introspect(summary.schema) ?? [])
+  return builder.component(`${key}_summary`, schema)
 }
 
 function bodyOf(schema: JsonSchema, wire: RestWire | undefined): JsonSchema {
@@ -205,6 +215,7 @@ function readPaths({
   options,
   paths,
   base,
+  key,
   row,
   titles,
   tags,
@@ -215,7 +226,7 @@ function readPaths({
   rowAnswer,
 }: Scope) {
   const other = otherAnswers(context)
-  const whole = listSchema(wire, row)
+  const whole = listSchema(wire, row, summarySchema(builder, resource, key))
   const answers = options?.aggregate === true ? { anyOf: [whole, ref("AggregateResult")] } : whole
   builder.add(templateOf(paths.list, base), "get", {
     operationId: name("list"),

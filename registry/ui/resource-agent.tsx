@@ -9,6 +9,7 @@ import {
   FormStage,
   isEditConflict,
   issueText,
+  listPage,
   permitted,
   refusalReason,
   RefusalSubject,
@@ -218,7 +219,8 @@ function resourceHandle<T, Id, F>(
       const options = isRecord(args) ? args : {}
       const page = typeof options.page === "number" ? options.page : 1
       const size = typeof options.size === "number" ? Math.min(options.size, 100) : 25
-      const result = await resource.service.list(
+      const result = await listPage(
+        resource,
         {
           filter: resource.filterOf(options.filter),
           search: typeof options.search === "string" ? options.search : undefined,
@@ -228,7 +230,12 @@ function resourceHandle<T, Id, F>(
         },
         { signal: signal(), session },
       )
-      return { rows: result.items, total: result.total, page }
+      return {
+        rows: result.items,
+        total: result.total,
+        page,
+        ...(result.summary === undefined ? {} : { summary: result.summary }),
+      }
     },
     async get(args) {
       const [id] = idsOf(resource, args) ?? []

@@ -13,7 +13,14 @@ import { useDelayedFlag, useReachEnd } from "@/components/ui/use-server-table"
 import { searchFieldOf, type FilterSchema, type FilterValues } from "@/lib/filter-schema"
 import { assumeType } from "@/lib/narrow"
 import type { PageController } from "@/lib/page-controller"
-import { pageRange, pageStatusLabels, type PageSource, type PageStatusLabels, type SortSpec } from "@/lib/page-source"
+import {
+  pageRange,
+  pageStatusLabels,
+  type PageResult,
+  type PageSource,
+  type PageStatusLabels,
+  type SortSpec,
+} from "@/lib/page-source"
 import { useLocale } from "@/lib/locale"
 import { cn } from "@/lib/utils"
 
@@ -55,6 +62,11 @@ type ServerListProps<T, S extends FilterSchema> = Pick<
   filters?: S
   /** Filter UIs of your own; by default a `FilterSearch` when the schema has a text field. */
   toolbar?: ReactNode
+  /**
+   * What the answer says over every item that matches, between the filters and the list. It gets the first page, the
+   * previous list's while another loads, and `undefined` before it.
+   */
+  renderSummary?: (page: PageResult<T> | undefined) => ReactNode
   defaultFilters?: FilterValues<S>
   sort?: readonly SortSpec[]
   /** Rows per request. Default 50. */
@@ -96,6 +108,7 @@ function ServerList<T, S extends FilterSchema = Record<never, never>>({
   itemText,
   filters,
   toolbar,
+  renderSummary,
   defaultFilters,
   sort,
   pageSize = 50,
@@ -157,6 +170,7 @@ function ServerList<T, S extends FilterSchema = Record<never, never>>({
           {content}
         </FilterScope>
       )}
+      {rows.status === "error" ? null : renderSummary?.(rows.pages[0])}
       <DataState
         status={rows.status}
         data={rows.status === "success" ? rows.items : undefined}

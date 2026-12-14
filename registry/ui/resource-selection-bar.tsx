@@ -167,6 +167,7 @@ function ResourceSelectionBar<T, Id, F>({
           actions={rest}
           target={target}
           onDone={keepFailed}
+          removeLabel={labels.remove}
           onRemove={
             removable
               ? () => {
@@ -184,7 +185,7 @@ function ResourceSelectionBar<T, Id, F>({
           agentConfirm={labels.removeAgentConfirm(labels.selected(shown, localeCode))}
           title={labels.confirmRemove(labels.selected(shown, localeCode), shown)}
           description={labels.confirmRemoveDescription}
-          labels={{ confirm: labels.remove, cancel: labels.cancel }}
+          labels={{ confirm: labels.confirmRemoveButton ?? labels.remove, cancel: labels.cancel }}
           trigger={inMenu && !none ? undefined : labels.remove}
           triggerVariant="outline"
           triggerDisabled={none}

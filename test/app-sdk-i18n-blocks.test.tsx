@@ -65,7 +65,7 @@ function Layer({ children, router }: { children: ReactNode; router: RouterAdapte
   )
 }
 
-function lines(options: { readOnly?: boolean; routes?: ResourceRoutes<number> } = {}) {
+function lines(options: { readOnly?: boolean; routes?: ResourceRoutes<Line, number> } = {}) {
   const service = memoryService(line, { rows })
   return defineResource<Line>()({
     key: "lines",

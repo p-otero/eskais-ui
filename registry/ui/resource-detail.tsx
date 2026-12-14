@@ -12,7 +12,7 @@ import {
   RelationKind,
   ResourceAction,
   ResourceTab,
-  ServiceErrorKind,
+  RowsMode,
   TargetKind,
   valueAt,
   type AnyResource,
@@ -23,7 +23,6 @@ import { useResource, useResourceLayer, useResourceMutations } from "@eskais/app
 import { lazy, Suspense, useCallback, useState, useSyncExternalStore, type ComponentType } from "react"
 
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { LoadingState } from "@/components/ui/loading-state"
 import { PageHeader } from "@/components/ui/page-header"
 import { ResourceActionAgent } from "@/components/ui/resource-action-agent"
@@ -31,12 +30,14 @@ import type { AnyAction } from "@/components/ui/resource-actions"
 import { ResourceAgent } from "@/components/ui/resource-agent"
 import { renderCell } from "@/components/ui/resource-cell"
 import { useCanRead, useRelationLink } from "@/components/ui/resource-kit"
-import { DetailTabs, type DetailTab } from "@/components/ui/resource-detail-tabs"
+import { DetailPart, DetailTabs, type DetailTab } from "@/components/ui/resource-detail-tabs"
 import { ResourceAuditLine, ResourceDetailActions } from "@/components/ui/resource-detail-parts"
 import { ResourceEmbedded } from "@/components/ui/resource-embedded"
 import { ResourceForm } from "@/components/ui/resource-form"
-import { nodeOf, ResourceRecord } from "@/components/ui/resource-record"
+import { ResourceList } from "@/components/ui/resource-list"
+import { nodeOf, ResourceRecord, type RecordSection } from "@/components/ui/resource-record"
 import { ResourceRelatedRows } from "@/components/ui/resource-related-rows"
+import { ResourceRecordMissing } from "@/components/ui/resource-screen"
 import { toast } from "@/components/ui/toast"
 import { useNow } from "@/components/ui/use-now"
 import { cn } from "@/lib/utils"
@@ -49,18 +50,13 @@ const ResourceHistory = lazy<ComponentType<{ resource: AnyResource; id: unknown;
   import("@/components/ui/resource-history").then((module) => ({ default: module.ResourceHistory })),
 )
 
-function relatedTab<T>(
-  id: string,
-  label: string,
-  resource: AnyResource,
-  foreignKey: string,
-  parentId: unknown,
-): DetailTab<T> {
-  return {
-    id,
-    label,
-    content: () => <ResourceRelatedRows resource={resource} foreignKey={foreignKey} parentId={parentId} />,
-  }
+type Related = { name: string; mode: RowsMode; label: string; resource: AnyResource; foreignKey: string }
+
+const inView: ReadonlySet<RowsMode> = new Set([RowsMode.section, RowsMode.list])
+
+function relatedRows({ mode, resource, foreignKey }: Related, parentId: unknown) {
+  if (mode === RowsMode.list) return <ResourceList resource={resource} filter={{ [foreignKey]: parentId }} plain />
+  return <ResourceRelatedRows resource={resource} foreignKey={foreignKey} parentId={parentId} />
 }
 
 function historyTabOf<T, Id, F>(
@@ -79,15 +75,14 @@ function historyTabOf<T, Id, F>(
   }
 }
 
-type DetailSection = { id: string; title?: string; fields: readonly string[] }
-
 type ResourceDetailProps<T, Id, F> = {
   resource: Resource<T, Id, F>
   id: Id
   actions?: readonly AnyAction[]
   /** The id of the action shown as the page's main button; the resource's `detail.primary` by default. */
   primary?: string
-  sections?: readonly DetailSection[]
+  /** In place of the page's card of values: cards of `fields`, or of `content` of their own. */
+  sections?: readonly RecordSection<T>[]
   tabs?: readonly DetailTab<T>[]
   /** Editing it: its edit page by default. */
   onEdit?: (row: T) => void
@@ -105,10 +100,8 @@ type ResourceDetailProps<T, Id, F> = {
 }
 
 /**
- * A record's page: its title and status, one main button, Edit and the other actions in a menu, then its values. The
- * resource's `detail` adds sections, a side column and tabs, before its `hasMany` tabs, each on its own path; with
- * tabs and no sections of its own, the tabs lead and the values go in the side column. A record that doesn't exist
- * and one the session can't see get states of their own.
+ * A record's page: title, status, one main button and the others in a menu, then its values, the relations kept in
+ * view, and the tabs, each on its own path. Without sections of its own, the tabs lead and the values go beside them.
  */
 function ResourceDetail<T, Id, F>({
   resource: resourceProp,
@@ -128,8 +121,11 @@ function ResourceDetail<T, Id, F>({
   const columns = permitted(resource.columns(), session, resource)
   const status = columns.find((column) => column.kind === ColumnKind.status)
   const valueKeys = columns.filter((column) => !column.hidden && column !== status).map((column) => column.key)
-  const shownPaths = sections?.flatMap((section) => section.fields) ?? valueKeys
-  const record = useResource(resource, id, { paths: shownPaths })
+  const shownPaths = sections?.flatMap((section) => section.fields ?? []) ?? valueKeys
+  const record = useResource(resource, id, {
+    paths: shownPaths,
+    refresh: { interval: resource.refresh.interval },
+  })
   const actions = actionsProp ?? actionsOf(resource)
   const mutations = useResourceMutations(resource)
   const now = useNow()
@@ -149,27 +145,20 @@ function ResourceDetail<T, Id, F>({
   const loaded = record.row
   const hidden = loaded !== undefined && resource.check(ResourceAction.get, loaded, { session }) !== true
   const row = hidden ? undefined : loaded
-  if (record.error || row === undefined) {
-    const forbidden = hidden || record.error?.kind === ServiceErrorKind.forbidden
-    return (
-      <Empty size="page" data-slot="resource-detail-missing">
-        <EmptyHeader>
-          <EmptyTitle>{forbidden ? labels.forbidden(one) : labels.notFound(one)}</EmptyTitle>
-          {record.error && !forbidden && record.error.kind !== ServiceErrorKind.notFound ? (
-            <EmptyDescription>{record.error.message}</EmptyDescription>
-          ) : null}
-        </EmptyHeader>
-      </Empty>
-    )
-  }
+  if (record.error || row === undefined)
+    return <ResourceRecordMissing resource={resource} forbidden={hidden} error={record.error} />
   const cell = (column: ResolvedColumn<T>) =>
     renderCell(column, row, { labels, locale: localeCode, now, link, canRead })
-  const relatedTabs: DetailTab<T>[] = Object.entries(resource.relations).flatMap(([name, relation]) => {
+  const relatedResources = Object.entries(resource.relations).flatMap(([name, relation]): Related[] => {
     if (relation.kind !== RelationKind.hasMany) return []
-    const related = relation.target().in(locale)
-    if (!canRead(related)) return []
-    return [relatedTab<T>(name, relation.label ?? related.label(2), related, relation.foreignKey, id)]
+    const target = relation.target().in(locale)
+    if (!canRead(target)) return []
+    const { mode = RowsMode.tab, foreignKey } = relation
+    return [{ name, mode, label: relation.label ?? target.label(2), resource: target, foreignKey }]
   })
+  const relatedTabs: DetailTab<T>[] = relatedResources
+    .filter((entry) => !inView.has(entry.mode))
+    .map((entry) => ({ id: entry.name, label: entry.label, content: () => relatedRows(entry, id) }))
   const ownTabs: DetailTab<T>[] = resource.detail.tabs.map((tab) => ({
     id: tab.id,
     label: tab.label,
@@ -216,7 +205,7 @@ function ResourceDetail<T, Id, F>({
   const target = { kind: ActionTargetKind.row, row } as const
   const own = actions.filter((action) => action.scopes.includes(ActionScope.row))
   const heading = [title, resource.description(row)]
-  const groups: readonly DetailSection[] = sections ?? [
+  const groups: readonly RecordSection<T>[] = sections ?? [
     {
       id: "main",
       title: one,
@@ -246,11 +235,23 @@ function ResourceDetail<T, Id, F>({
         labels={labels}
         locale={localeCode}
       />
+      {relatedResources
+        .filter((entry) => inView.has(entry.mode))
+        .map((entry) => (
+          <DetailPart key={entry.name} label={entry.label}>
+            {relatedRows(entry, id)}
+          </DetailPart>
+        ))}
       <DetailTabs tabs={allTabs} current={currentTab} onChoose={chooseTab} row={row} />
     </>
   )
   const audit = (
-    <ResourceAuditLine resource={resource} row={row} cell={cell} shown={groups.flatMap((group) => group.fields)} />
+    <ResourceAuditLine
+      resource={resource}
+      row={row}
+      cell={cell}
+      shown={groups.flatMap((group) => group.fields ?? [])}
+    />
   )
   const hasSide = tabsLead || aside !== undefined
 
@@ -266,6 +267,7 @@ function ResourceDetail<T, Id, F>({
         status={status ? cell(status) : undefined}
         actions={
           <ResourceDetailActions
+            labels={labels}
             actions={own}
             primary={primary ?? resource.detail.primary}
             target={target}
@@ -291,7 +293,7 @@ function ResourceDetail<T, Id, F>({
         agentConfirm={labels.removeAgentConfirm(title)}
         title={labels.confirmRemove(title)}
         description={labels.confirmRemoveDescription}
-        labels={{ confirm: labels.remove, cancel: labels.cancel }}
+        labels={{ confirm: labels.confirmRemoveButton ?? labels.remove, cancel: labels.cancel }}
         open={removing}
         onOpenChange={setRemoving}
         onConfirm={async () => {
@@ -326,4 +328,4 @@ function ResourceDetail<T, Id, F>({
 }
 
 export { ResourceDetail }
-export type { DetailSection, DetailTab, ResourceDetailProps }
+export type { DetailTab, RecordSection, ResourceDetailProps }

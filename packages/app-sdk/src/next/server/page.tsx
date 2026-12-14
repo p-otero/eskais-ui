@@ -10,11 +10,13 @@ import { localeOr } from "../../i18n/app-locale.ts"
 import { dataLabelsOf } from "../../i18n/labels.ts"
 import type { Locale } from "../../i18n/locale.ts"
 import { isApp, type AnyApp } from "../../app/define-app.ts"
-import { screenUse, type Nav } from "../../navigation/nav.ts"
+import type { Nav } from "../../navigation/nav.ts"
+import { screenUse } from "../../navigation/nav-places.ts"
+import type { NavPlace } from "../../navigation/nav-places.ts"
 import type { AnyResource } from "../../resource/resource.ts"
 import type { Session } from "../../session/session.ts"
 import type { ViewOptions } from "../../view/view.ts"
-import { isSegments, navScreen, pathOfParams, resourceScreen, type NextScreen, type RouteParams } from "../screen.ts"
+import { isSegments, pathOfParams, resourceScreen, type NextScreen, type RouteParams } from "../screen.ts"
 import { ScreenHydration } from "../screen-hydration.tsx"
 import { prefetchScreen, type AnyService } from "./prefetch.ts"
 import { isSignedIn } from "./session-guard.ts"
@@ -31,8 +33,8 @@ export type NextPageProps = {
 
 export type NextMetadata = { title?: string }
 
-export type NextPageOptions = {
-  render: (screen: NextScreen) => ReactNode
+export type NextPageOptions<Place extends NavPlace = NextScreen> = {
+  render: (screen: Place) => ReactNode
   /** The app's `defineApp(…)`: its `tenant` and `services` when these options leave them out. */
   app?: AnyApp
   /** Services get it in their `CallContext`. With `tenant`, it gets the tenant the request names. */
@@ -54,7 +56,7 @@ export type NextPageOptions = {
   base?: string
   /** A function is read once per request. */
   locale?: Locale | (() => Locale | Promise<Locale>)
-  /** `undefined` keeps the default title. */
+  /** `undefined` keeps the default title. A page of the manifest's own is titled by `nav.documentTitle`. */
   title?: (screen: NextScreen, row: unknown) => string | undefined
   /** A new one per request by default. */
   client?: () => QueryClient
@@ -93,9 +95,15 @@ function defaultTitle(screen: NextScreen, row: unknown, labels: DataLabels, loca
   return named
 }
 
-type Resolved = NextScreen | { home: string | undefined } | undefined
+type Resolved<Place> = Place | { home: string | undefined } | undefined
 
-function screenPage(resolve: (params: RouteParams) => Resolved, options: NextPageOptions): NextPage {
+type Manifest = Pick<Nav, "checkPath" | "documentTitle">
+
+function screenPage<Place extends NavPlace>(
+  resolve: (params: RouteParams) => Resolved<Place>,
+  options: NextPageOptions<Place>,
+  nav?: Manifest,
+): NextPage {
   const clientOf = options.client ?? requestClient
   // Perf: `Page` and `generateMetadata` share one load per request, so the screen is fetched once whatever the client.
   const requestLoads = cache(() => new Map<string, ReturnType<typeof loadScreen>>())
@@ -136,6 +144,7 @@ function screenPage(resolve: (params: RouteParams) => Resolved, options: NextPag
     if (member === null) notFound()
     const session = member ?? given
     const client = clientOf()
+    if (screen.resource === undefined) return { screen, client, row: undefined }
     // Security: a screen the session may not open renders without its data; the browser's route guard says why.
     if (screen.resource.check(screenUse(screen.screen), undefined, { session }) !== true)
       return { screen, client, row: undefined }
@@ -158,6 +167,10 @@ function screenPage(resolve: (params: RouteParams) => Resolved, options: NextPag
     async generateMetadata(props) {
       const [{ screen, row }, given] = await Promise.all([load(props), localeOf()])
       const locale = localeOr(given)
+      if (screen.resource === undefined) {
+        const title = nav?.documentTitle(screen.pathname, locale)
+        return title === undefined ? {} : { title }
+      }
       const labels = dataLabelsOf(locale, screen.resource.in(locale).gender, screen.resource.key)
       return { title: options.title?.(screen, row) ?? defaultTitle(screen, row, labels, locale) }
     },
@@ -165,18 +178,24 @@ function screenPage(resolve: (params: RouteParams) => Resolved, options: NextPag
 }
 
 /**
- * For an optional catch-all. An unknown path or record is `notFound()`; the bare root redirects to the first page. Given
- * the app (`defineApp`), it reads the app's nav, and its tenant and services unless `options` name their own.
+ * For an optional catch-all: the resources' screens and the manifest's own pages. An unknown path or record is
+ * `notFound()`; the bare root redirects to the first page. Given the app (`defineApp`), it reads the app's nav, and its
+ * tenant and services unless `options` name their own.
  */
-export function navPage<Route>(source: Nav<Route> | AnyApp, options: NextPageOptions): NextPage {
+export function navPage<Route>(source: Nav<Route> | AnyApp, options: NextPageOptions<NavPlace>): NextPage {
   return isApp(source) ? navScreenPage(source.nav, { app: source, ...options }) : navScreenPage(source, options)
 }
 
-function navScreenPage<Route>(nav: Nav<Route>, options: NextPageOptions): NextPage {
-  return screenPage((params) => {
-    const pathname = pathOfParams(params)
-    return pathname === "/" ? { home: nav.visibleItems()[0]?.to } : navScreen(nav, pathname)
-  }, options)
+function navScreenPage<Route>(nav: Nav<Route>, options: NextPageOptions<NavPlace>): NextPage {
+  return screenPage<NavPlace>(
+    (params) => {
+      const pathname = pathOfParams(params)
+      const place = nav.placeAt(pathname)
+      return pathname === "/" && place === undefined ? { home: nav.visibleItems()[0]?.to } : place
+    },
+    options,
+    nav,
+  )
 }
 
 /** Without `screen` it reads the screen from a catch-all's segments; with it, the record's id from the `id` param. */

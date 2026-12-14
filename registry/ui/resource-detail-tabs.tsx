@@ -1,6 +1,6 @@
 "use client"
 
-import { useId, type ReactNode } from "react"
+import type { ReactNode } from "react"
 
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 
@@ -13,20 +13,21 @@ type DetailTabsProps<T> = {
   row: T
 }
 
+/** A part of a record's page under a heading of its own, always in view. */
+function DetailPart({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <section data-slot="resource-detail-section" className="flex flex-col gap-items">
+      <h2 className="text-title">{label}</h2>
+      {children}
+    </section>
+  )
+}
+
 /** A record page's tabs. One alone is a section with a heading: there's nothing to switch between. */
 function DetailTabs<T>({ tabs, current, onChoose, row }: DetailTabsProps<T>) {
-  const headingId = useId()
   const [only, ...others] = tabs
   if (only === undefined) return null
-  if (others.length === 0)
-    return (
-      <section data-slot="resource-detail-section" aria-labelledby={headingId} className="flex flex-col gap-items">
-        <h2 id={headingId} className="text-title">
-          {only.label}
-        </h2>
-        {only.content(row)}
-      </section>
-    )
+  if (others.length === 0) return <DetailPart label={only.label}>{only.content(row)}</DetailPart>
   return (
     <Tabs
       value={current}
@@ -50,5 +51,5 @@ function DetailTabs<T>({ tabs, current, onChoose, row }: DetailTabsProps<T>) {
   )
 }
 
-export { DetailTabs }
+export { DetailPart, DetailTabs }
 export type { DetailTab }

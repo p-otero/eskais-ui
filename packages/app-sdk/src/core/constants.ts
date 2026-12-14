@@ -187,7 +187,7 @@ export type RelationKind = (typeof RelationKind)[keyof typeof RelationKind]
 export const RelationDenied = { showId: "show-id", hide: "hide" } as const
 export type RelationDenied = (typeof RelationDenied)[keyof typeof RelationDenied]
 
-export const RowsMode = { tab: "tab", inline: "inline" } as const
+export const RowsMode = { tab: "tab", section: "section", list: "list", inline: "inline" } as const
 export type RowsMode = (typeof RowsMode)[keyof typeof RowsMode]
 
 export const CreateMode = { text: "text", form: "form" } as const

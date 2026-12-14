@@ -1,5 +1,6 @@
 import {
   listFiltersCode,
+  listSummaryCode,
   noPageTableCode,
   plainDateCode,
   resourceOptionsCode,
@@ -34,6 +35,14 @@ export function AppSdkLists() {
       </P>
       <Pre code={listFiltersCode} />
       <Pre code={noPageTableCode} />
+      <H3 id="lists-summary">Totals and counts beside the rows</H3>
+      <P>
+        An endpoint that answers more than its rows (slots in use, an amount over the whole filter) declares it once as
+        the resource&apos;s <Code>summary</Code>. A schema checks and types it, and it is cached and refreshed with its
+        page. <Code>ResourceTable</Code> shows its sentence and figures above the table and its <Code>totals</Code> in a
+        last row; <Code>useResourceList</Code> returns it.
+      </P>
+      <Pre code={listSummaryCode} />
       <H3 id="lists-days">Calendar days</H3>
       <P>
         A <Code>YYYY-MM-DD</Code> value is a day, not an instant: <Code>fmt.date</Code> and <Code>fmt.day</Code> print

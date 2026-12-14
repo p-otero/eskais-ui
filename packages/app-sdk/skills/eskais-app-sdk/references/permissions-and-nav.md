@@ -244,6 +244,8 @@ One manifest feeds the sidebar, mobile navigation, breadcrumb, ⌘K palette, key
 import { count, defineNav, defineShortcuts, msg, navItem } from "@eskais/app-sdk"
 import { LayoutDashboardIcon, SettingsIcon } from "lucide-react"
 
+import { CustomersList, OrdersList } from "./list-screens"
+import { OrderPage } from "./order-page"
 import { countries, customers, orders } from "./resources"
 import { OrderStatus } from "./schemas"
 
@@ -253,8 +255,13 @@ export const nav = defineNav({
       group: "operations",
       label: msg("nav.operations"),
       items: [
-        navItem(customers, { shortcut: "g c", mobile: true }),
-        navItem(orders, { shortcut: "g o", mobile: true, badge: count(orders, { status: [OrderStatus.pending] }) }),
+        navItem(customers, { shortcut: "g c", mobile: true, screens: { list: CustomersList } }),
+        navItem(orders, {
+          shortcut: "g o",
+          mobile: true,
+          badge: count(orders, { status: [OrderStatus.pending] }),
+          screens: { list: OrdersList, detail: OrderPage },
+        }),
         { id: "dashboard", label: msg("nav.dashboard"), icon: LayoutDashboardIcon, to: "/dashboard", shortcut: "g d" },
       ],
     },
@@ -279,6 +286,7 @@ export const nav = defineNav({
 })
 ```
 
+- `screens` are components of your own in place of a resource's pages ("Screens of your own" below); leave them out for the blocks' screens. `CustomersList` and `OrdersList` are in `nextjs.md`.
 - `navItem(resource)` takes its id, label, icon, path, `list` permission and shortcut from the resource.
 - `count(resource, filter)` is a live badge through the cache.
 - `shortLabel` is a shorter name for the bottom bar and its More (`msg("nav.ordersShort")` for "Purchase orders"); the sidebar, breadcrumb and palette keep `label`, and the palette matches both. Keep it inside the label so the link's name is the label.
@@ -312,7 +320,48 @@ export function AdminShell({ brand, children }: { brand: ReactNode; children?: R
 }
 ```
 
-`NavShell` brings the sidebar with favourites and counts, the mobile bar, the palette, the shortcuts and the dialogs host. `NavScreen` renders the current path's resource screen: `/customers`, `/customers/new`, `/customers/7` and `/customers/7/edit`. A path no resource has shows `NavNotFound` (its `fallback` replaces it), and one the session may not open `NavForbidden`. Both take a `title` (and `NavNotFound` a `description`, `NavForbidden` a `reason`); a record's `not-found.tsx` renders `<NavNotFound resource={tasks} />`, worded by `resources.tasks.notFound`. A resource with a `scope` (`tasks` under `projects`) adds its nested paths, `/projects/7/tasks`, served bound to the parent in the path. Use `NavGuard` to wrap a page of your own with the same check.
+`NavShell` brings the sidebar with favourites and counts, the mobile bar, the palette, the shortcuts and the dialogs host. `NavScreen` renders the current path's resource screen: `/customers`, `/customers/new`, `/customers/7` and `/customers/7/edit`. A path no resource has shows `NavNotFound` (its `fallback` replaces it), and one the session may not open `NavForbidden`. Both take a `title` (and `NavNotFound` a `description`, `NavForbidden` a `reason`); a record's `not-found.tsx` renders `<NavNotFound resource={tasks} />`, worded by `resources.tasks.notFound`. A resource with a `scope` (`tasks` under `projects`) adds its nested paths, `/projects/7/tasks`, served bound to the parent in the path. `NavGuard` wraps a page outside the manifest with the same check.
+
+### Screens of your own
+
+Replace a resource's list, create, record or edit page in the manifest, never with a route beside it: the route loses the permission check, the title, the breadcrumb, the missing-record page and, on Next.js, the prefetch.
+
+```tsx
+// admin/order-page.tsx
+"use client"
+
+import type { RecordScreenProps } from "@eskais/app-sdk"
+
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import { PageLayout } from "@/components/ui/page-layout"
+import { ResourceDetail } from "@/components/ui/resource-detail"
+
+import { OrderStatus, type Order } from "./schemas"
+
+export function OrderPage({ resource, id, row }: RecordScreenProps<Order, number>) {
+  return (
+    <PageLayout>
+      {row.status === OrderStatus.pending ? (
+        <Alert>
+          <AlertDescription>{row.number}</AlertDescription>
+        </Alert>
+      ) : null}
+      <ResourceDetail resource={resource} id={id} />
+    </PageLayout>
+  )
+}
+```
+
+| On the item                                 | Its component gets      | For                                                      |
+| ------------------------------------------- | ----------------------- | -------------------------------------------------------- |
+| `navItem(orders, { screens: { list } })`    | `resource`              | the list, or `create`                                    |
+| `navItem(orders, { screens: { detail } })`  | `resource`, `id`, `row` | the record, or `edit`; it mounts once the record is read |
+| `{ id, label, to, can, screen: TodayPage }` | `item`, `pathname`      | a page that belongs to no resource: Today, a queue       |
+
+- Start from the block (`ResourcePage`, `ResourceDetail`, `ResourceForm` with the same `resource`) and change a part. The block finds the record already in the cache. Loading, missing, forbidden and failed records show the block's states before your component mounts.
+- First look at whether an option covers it. On the record page: `detail: { sections: [{ id, title, content: (row) => … }] }` is a card of your own, and a `hasMany` with `mode: RowsMode.section` is its table always in view instead of a tab, `RowsMode.list` a read-only list (a log).
+- `NavScreen`, `nav.routes()` (TanStack) and `navPage` read them from the manifest. A TanStack file route takes them as `resourceRoute.detail(orders, { screens: nav.screensOf(orders) })`.
+- A page with a `screen` serves its exact `to`; a `match` on the item widens it.
 
 ### Your own shell
 

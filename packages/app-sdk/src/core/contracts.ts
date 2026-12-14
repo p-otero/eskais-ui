@@ -76,6 +76,8 @@ export type Page<T> = {
   hasPrevious?: boolean
   nextCursor?: string | null
   prevCursor?: string | null
+  /** What the answer says over every row that matches, for a resource with a `summary`. */
+  summary?: unknown
 }
 
 export type SourceCapabilities = {

@@ -12,6 +12,7 @@ import {
   ResourceAction,
   ResourceScreen,
   valueAt,
+  type NavPlace,
 } from "../../src/index.ts"
 import { navPage, nextSession, resourcePage } from "../../src/next/server/index.ts"
 import { ScreenHydration, type NextScreen } from "../../src/next/index.ts"
@@ -41,7 +42,7 @@ const props = (path?: string[], search: Record<string, string | string[]> = {}) 
 function setup() {
   const fixtures = backoffice()
   const nav = defineNav({ items: [navItem(fixtures.customers), navItem(fixtures.countries)] })
-  const rendered: NextScreen[] = []
+  const rendered: NavPlace[] = []
   const client = new QueryClient()
   const page = navPage(nav, {
     render: (screen) => {
@@ -84,6 +85,20 @@ describe("navPage", () => {
     await expect(page.Page(props(["customers", "9999"]))).rejects.toThrow("NEXT_NOT_FOUND")
     await expect(page.generateMetadata(props(["customers", "9999"]))).rejects.toThrow("NEXT_NOT_FOUND")
     await expect(page.Page(props())).rejects.toThrow("NEXT_REDIRECT /customers")
+  })
+
+  test("a page of the manifest's own renders with its item's title, and nothing read", async () => {
+    const { customers } = backoffice()
+    const rendered: NavPlace[] = []
+    const nav = defineNav({
+      items: [{ id: "today", label: "Hoy", to: "/", screen: () => null }, navItem(customers)],
+    })
+    const page = navPage(nav, { render: (place) => (rendered.push(place), null), client: () => new QueryClient() })
+    expect(stateOf(await page.Page(props())).queries).toEqual([])
+    expect(rendered).toMatchObject([{ item: { id: "today" }, pathname: "/" }])
+    expect(await page.generateMetadata(props())).toEqual({ title: "Hoy" })
+    const guardedPage = navPage(nav, { render: () => null, signIn: "/sign-in" })
+    await expect(guardedPage.Page(props())).rejects.toThrow("NEXT_REDIRECT /sign-in")
   })
 
   test("the page's query string sets the list's first page", async () => {

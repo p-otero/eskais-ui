@@ -76,7 +76,7 @@ function ResourceRowActions<T, Id, F>({
       agentConfirm={labels.removeAgentConfirm(title)}
       title={labels.confirmRemove(title)}
       description={labels.confirmRemoveDescription}
-      labels={{ confirm: labels.remove, cancel: labels.cancel }}
+      labels={{ confirm: labels.confirmRemoveButton ?? labels.remove, cancel: labels.cancel }}
       open={removing}
       onOpenChange={setRemoving}
       onConfirm={async () => {
@@ -184,6 +184,7 @@ function ResourceRowActions<T, Id, F>({
             </DropdownMenuItem>
           ) : null
         }
+        removeLabel={labels.remove}
         onRemove={
           canRemove === undefined
             ? () => {

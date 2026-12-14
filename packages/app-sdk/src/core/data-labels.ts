@@ -234,6 +234,8 @@ export type DataLabels = {
   /** `count` is how many records it deletes: 1 for one record. */
   confirmRemove: (target: string, count?: number) => string
   confirmRemoveDescription: string
+  /** The confirmation's button, when it isn't `remove`: "Yes, delete it". */
+  confirmRemoveButton?: string
   removeAgentConfirm: (target: string) => string
   removed: (count: number, other: string, locale?: string) => string
   created: (title: string) => string

@@ -30,6 +30,7 @@ import type {
 import { resourceTexts } from "./resource-texts.ts"
 import { boundResource, registerScoped, resolveScope } from "./scope.ts"
 import { resourceWords } from "./resource-words.ts"
+import { listPage, type ResourceSummarized } from "./resource-summary.ts"
 import { zodIntrospect, type SchemaProperty } from "./schema.ts"
 import { sessionScope } from "../session/scope.ts"
 import type { Session } from "../session/session.ts"
@@ -83,9 +84,10 @@ export function defineResource<T>() {
     const Key extends string = string,
     Create = Partial<T>,
     Update = Partial<T>,
+    S = undefined,
   >(
-    options: DefineResourceOptions<T, Id, F, R, Key, Create, Update>,
-  ): Resource<T & RelationRows<R>, Id, F, Key> & ResourceInputs<Create, Update> {
+    options: DefineResourceOptions<T, Id, F, R, Key, Create, Update, S>,
+  ): Resource<T & RelationRows<R>, Id, F, Key> & ResourceInputs<Create, Update> & ResourceSummarized<S> {
     // Workaround: a row read with its relations is `T` with each relation's record added under its name; the
     // options describe `T`, which every such row still is. The service's bodies are records like `Partial<T>`.
     return createResource(assumeType<ResourceOptions<T & RelationRows<R>, Id, F, Key>>(options))
@@ -130,7 +132,7 @@ function createResource<T, Id, F, Key extends string>(
   }
   const createScreen = routedScreen(options.routes?.create)
   const editScreen = routedScreen(options.routes?.edit)
-  const screens: ResourceScreens<Id> = {
+  const screens: ResourceScreens<T, Id, F> = {
     ...(options.routes?.list ? { list: options.routes.list } : {}),
     ...(createScreen ? { create: createScreen } : {}),
     ...(options.routes?.detail ? { detail: options.routes.detail } : {}),
@@ -160,7 +162,7 @@ function createResource<T, Id, F, Key extends string>(
 
   async function listWith(query: Query<F>, context: RelationContext, paths: readonly string[] = []) {
     const include = includeOf(relations, paths)
-    const page = await options.service.list(include.length > 0 ? { ...query, include } : query, context)
+    const page = await listPage(resource, include.length > 0 ? { ...query, include } : query, context)
     if (include.length === 0) return page
     return { ...page, items: await resolveRelations(resource, page.items, paths, context) }
   }
@@ -209,7 +211,8 @@ function createResource<T, Id, F, Key extends string>(
       fetchPage(request, { signal }) {
         const { [searchKey]: search, ...rest } = isRecord(request.filter) ? request.filter : {}
         const filter = filterOf(rest)
-        return options.service.list(
+        return listPage(
+          resource,
           {
             filter,
             search: isString(search) ? search : undefined,
@@ -361,6 +364,7 @@ function createResource<T, Id, F, Key extends string>(
     listWith,
     columns: base.columns,
     embeddedColumns: base.embeddedColumns,
+    summary: base.summary,
     fieldLabel: base.fieldLabel,
     fields: base.fields,
     filters: base.filters,

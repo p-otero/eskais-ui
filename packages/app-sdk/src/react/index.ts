@@ -28,6 +28,7 @@ export {
   useResourceMutations,
   writeRow,
   type UseResourceListOptions,
+  type UseResourceOptions,
   type ResourceListState,
   type ResourceMutations,
   type ResourceState,

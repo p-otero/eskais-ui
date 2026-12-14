@@ -5,6 +5,25 @@ import { ServiceFailure, serviceError } from "../core/errors.ts"
 import { isBoolean, isNumber, isRecord, isString } from "../core/guards.ts"
 import { valueAt } from "./memory-query.ts"
 
+/** The answer's `summary`, or else what it says beside the `known` members of a page. */
+export function summaryOf(raw: Readonly<Record<string, unknown>>, known: readonly string[]): { summary?: unknown } {
+  if (isRecord(raw.summary)) return { summary: raw.summary }
+  const rest = Object.fromEntries(Object.entries(raw).filter(([key]) => !known.includes(key)))
+  return Object.keys(rest).length === 0 ? {} : { summary: rest }
+}
+
+const pageMembers = [
+  "items",
+  "data",
+  "content",
+  "total",
+  "totalElements",
+  "hasMore",
+  "nextCursor",
+  "prevCursor",
+  "summary",
+]
+
 export function defaultRead<T>(raw: unknown): Page<T> {
   // Workaround: a REST body is JSON the server promises to be rows of `T`; nothing here can check it.
   if (Array.isArray(raw)) return { items: assumeType<T[]>(raw) }
@@ -23,6 +42,7 @@ export function defaultRead<T>(raw: unknown): Page<T> {
     ...(isBoolean(raw.hasMore) ? { hasMore: raw.hasMore } : {}),
     ...(isString(raw.nextCursor) || raw.nextCursor === null ? { nextCursor: raw.nextCursor } : {}),
     ...(isString(raw.prevCursor) || raw.prevCursor === null ? { prevCursor: raw.prevCursor } : {}),
+    ...summaryOf(raw, pageMembers),
   }
 }
 

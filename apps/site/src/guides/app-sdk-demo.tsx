@@ -27,7 +27,7 @@ const files: readonly [file: string, shows: string, guide: string][] = [
     "four roles over read, write, approve and configure, with an approval limit",
     "/docs/app-sdk-permissions",
   ],
-  ["nav.ts", "the manifest: groups, badges, shortcuts and the settings page", "/docs/app-sdk-permissions"],
+  ["nav.ts", "the manifest: groups, badges, shortcuts, and the app's own screens", "/docs/app-sdk-permissions"],
   ["jobs.ts", "a background export with progress, Cancel and Download", "/docs/app-sdk-async"],
   ["live.ts", "new orders pushed into the cache", "/docs/app-sdk-async"],
   ["order-aside.tsx", "a lock on the order, a reminder with a cooldown and a delivery poll", "/docs/app-sdk-async"],
