@@ -15,6 +15,7 @@ Screens of your own in the manifest, actions that are one call to the backend, a
 | `<NavScreen nav={nav} lists={{ customers: <CustomersList /> }}>`  | `navItem(customers, { screens: { list: CustomersList } })` and `<NavScreen nav={nav}>` |
 | `ResourceRoutes<Id>`, `ResourceScreens<Id>`                       | `ResourceRoutes<T, Id, F>`, `ResourceScreens<T, Id, F>`                                |
 | `navPage(nav, { render: (screen) => … })` reads `screen.resource` | `screen.resource` is `undefined` for an item's own page, which has `screen.item`       |
+| `navPage(nav, { render: (screen: NextScreen) => … })`             | `(screen: NavPlace) => …`, or no annotation; `resourcePage` keeps `NextScreen`         |
 | `import type { DetailSection } from "resource-detail"`            | `RecordSection`, from the same file: `fields`, or `content(row)`                       |
 | `fmt.currency(row.total, col.currency)` on a resolved column      | `fmt.currency(row.total, currencyOf(col, row))`: a `currency` may be a function        |
 | the same, for a column in minor units                             | `amountText(fmt, col, row.total, row)`, for any of them                                |

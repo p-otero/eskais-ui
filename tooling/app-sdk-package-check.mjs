@@ -179,8 +179,8 @@ import { customers } from "../src/check.ts"
 
 const nav = defineNav({ items: [navItem(customers)] })
 const getSession = nextSession(({ cookies }) => createSession({ user: cookies.get("user")?.value ?? null }))
-export const page: NextPage = navPage(nav, { render: (screen: NextScreen) => screen.resource.key, session: getSession })
-export const one: NextPage = resourcePage(customers, { render: () => null })
+export const page: NextPage = navPage(nav, { render: (screen) => (screen.resource ? screen.resource.key : screen.item.id), session: getSession })
+export const one: NextPage = resourcePage(customers, { render: (screen: NextScreen) => screen.resource.key })
 export const { GET, POST } = resourceHandler(customers, { session: getSession })
 export const client = [useNextRouter, ScreenHydration] as const
 `,
