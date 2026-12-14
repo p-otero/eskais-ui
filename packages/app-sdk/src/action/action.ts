@@ -17,6 +17,7 @@ import { capabilitiesAllow, type Capability } from "../capability/capability.ts"
 import { confirmIn, textOf, textWith } from "./action-text.ts"
 import { isFunction, isRecord, isString } from "../core/guards.ts"
 import { firstRefusal, toAllowed, unavailableError, type Allowed, type Refusal } from "../core/refusal.ts"
+import { shortId } from "../core/short-id.ts"
 import type { AnyResource, ToneName } from "../resource/resource.ts"
 import { isValidationFailure, issuePath, validate, type StandardSchema } from "../resource/schema.ts"
 import type { RegisteredOperation } from "../permissions/permissions.ts"
@@ -202,10 +203,6 @@ function scopesOf(
 function linked(signal: AbortSignal | undefined, own: AbortController) {
   if (!signal) return own.signal
   return AbortSignal.any([signal, own.signal])
-}
-
-function shortId(id: string, resource: string | undefined) {
-  return resource !== undefined && id.startsWith(`${resource}.`) ? id.slice(resource.length + 1) : id
 }
 
 type Runner<T, I, R> = (target: ActionTarget<T>, input: I, run: ActionRunOptions, signal: AbortSignal) => Promise<R>

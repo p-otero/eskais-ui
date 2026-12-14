@@ -6,7 +6,7 @@ App SDK never records history. The backend does: an audit table, a revision log,
 - `ResourceDetail` gets a History tab;
 - `ResourceHistory` is the timeline on its own, and `useResourceHistory` the feed for your own.
 
-Don't write a history table, a diff or a "changed by" list by hand. Map the backend's answer to a `Revision` once, in the source.
+Don't write a history table, a diff, a "changed by" list or an approval log by hand. Map the backend's answer to a `Revision` once, in the source. An entry is a change ("Ana Ruiz changed Status"), an action someone did ("Leo Gil rejected it") or both, and one timeline mixes them.
 
 ## A revision
 
@@ -18,7 +18,10 @@ A source answers pages of `Revision<T>`, newest first:
 | `actor`    | `{ id, name? }`, who did it; without one it reads "Someone"                            |
 | `id`       | the backend's revision id, when it has one                                             |
 | `kind`     | `RevisionKind.created`, `updated` or `removed`; inferred when left out                 |
-| `reason`   | a note the person gave                                                                 |
+| `action`   | what was done, when it was an action: see "Actions: approvals and the like"            |
+| `step`     | the stage it was done in (`finance`)                                                   |
+| `message`  | the backend's own words for it, said after the name ("cancelled shipment 7")           |
+| `reason`   | what the person wrote: a rejection's comment, why a price changed                      |
 | `snapshot` | the whole record after the revision (`null` once removed), compared with the older one |
 | `changes`  | or only what changed: `[{ path, before, after }]`, with nested paths (`shipping.city`) |
 
@@ -29,6 +32,54 @@ Send `snapshot` when the backend keeps whole versions, `changes` when it keeps a
 - a password, transient or `format: "password"` field shows as changed, never its values, also when a change log sends them.
 
 The oldest snapshot of a page waits for the next page, so every entry shown has its changes.
+
+## Actions: approvals and the like
+
+A backend that logs what was done (`submitted`, `approved`, `rejected`) rather than which fields changed sends an `action`. Give each one its words once, as what follows the person's name:
+
+```json
+{
+  "resources": {
+    "contracts": {
+      "did": { "submitted": "sent it for approval", "approved": "approved it", "rejected": "rejected it" },
+      "steps": { "manager": "Manager", "finance": "Finance" }
+    }
+  }
+}
+```
+
+The timeline reads "Leo Gil rejected it", its step, when, and the comment under it, without opening the entry. In another language write whatever follows the name there: "lo rechazó", "hat es abgelehnt", "l''a rejeté" (an apostrophe is doubled in a message).
+
+- `action` is the key in `did`: the backend's name (`approved`), or the resource's own action, `contracts.approve` or `approve`.
+- Without words in `did` an entry uses its `message`; with neither, the action's label or its name: "Approve · Ana Ruiz".
+- A backend that writes its own sentences ("cancelled shipment 7") needs only `message`. It shows in the backend's language.
+- An entry with no `actor` is by "Someone". When those are the system's, word it for the resource: `resources.contracts.history.someone: "System"`.
+- An action may carry `changes` or a `snapshot` too: it then opens to the fields. One with neither doesn't disturb the snapshots around it.
+- `definePermissions` decides on the history as a whole (`ResourceAction.history`). A comment shows to everyone who may read it, so the backend leaves out one they shouldn't.
+
+An action that runs through App SDK refreshes the open timeline, since it refreshes its resource.
+
+A record that carries its last decision (`review: { verdict, by, at, reason }`) can say it with the same words, anywhere:
+
+```tsx
+// admin/contract-review.tsx
+"use client"
+
+import { historyWords, type RevisionActor } from "@eskais/app-sdk"
+import { useResourceLayer } from "@eskais/app-sdk/react"
+
+import { contracts } from "./contracts"
+
+type Review = { verdict: string; by: RevisionActor; reason?: string }
+
+export function ContractReview({ review }: { review: Review }) {
+  const { labels, resource } = useResourceLayer(contracts)
+  const words = historyWords(resource, { labels })
+  return <p>{words.summary({ action: review.verdict, actor: review.by, reason: review.reason })}</p>
+}
+```
+
+`summary` is the whole sentence: "Leo Gil rejected it (Finance): the receipt is missing".
 
 ## The default shape: `restHistory`
 
@@ -51,7 +102,7 @@ A JSON API that answers this shape needs only the URL:
 }
 ```
 
-`items` may also be `content`, `data` or `revisions`, or the answer a bare array; `total` may be `totalElements`; `actor` may be a bare id. A cursor API answers `nextCursor` and takes `cursor: true`.
+An entry may have `action`, `step` and `message` as well, and `comment` instead of `reason`; an `action` that is a kind (`"created"`, `"updated"`, `"removed"`) reads as the `kind`. `items` may also be `content`, `data` or `revisions`, or the answer a bare array; `total` may be `totalElements`; `actor` may be a bare id. A cursor API answers `nextCursor` and takes `cursor: true`.
 
 ```ts
 // admin/contracts.ts
@@ -266,7 +317,7 @@ export function ContractAside({ contract }: { contract: Contract }) {
 }
 ```
 
-It words every entry in the app's language: field labels, `defineValues` and options, dates and numbers, a related record's title when it's in the cache, rows as "Lines #7". An agent sees the entries as items and calls `show` (expands one) and `loadMore`.
+It words every entry in the app's language: field labels, `defineValues` and options, dates and numbers, a related record's title when it's in the cache, rows as "Lines #7". An agent sees the entries as items, each with its whole sentence (the step and the comment too), and calls `show` (expands one) and `loadMore`.
 
 ## Your own feed: `useResourceHistory`
 
@@ -294,4 +345,4 @@ export function LastChange({ id }: { id: number }) {
 }
 ```
 
-`entries` are `HistoryEntry`s (`at` as a `Date`, `kind`, `actor`, `changes`, `reason`); `allowed` is the check's answer, `hasMore` and `loadMore()` page older ones, and `refetch()` reads again. `historyWords` gives `entry` ("Ana Ruiz changed Status and Total"), `field`, `value`, `change`, `kind` and `actor` in the resource's language; `historyEntries` and `diffSnapshots` work without React.
+`entries` are `HistoryEntry`s (`at` as a `Date`, `kind`, `actor`, `action`, `step`, `message`, `changes`, `reason`); `allowed` is the check's answer, `hasMore` and `loadMore()` page older ones, and `refetch()` reads again. `historyWords` gives `entry` ("Ana Ruiz changed Status and Total"), `summary` (with the step and the comment), `action`, `step`, `field`, `value`, `change`, `kind` and `actor` in the resource's language: enough for a table with its own columns; `historyEntries` and `diffSnapshots` work without React.

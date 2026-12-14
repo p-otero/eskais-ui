@@ -2,7 +2,7 @@ import type { RestFeedWire } from "../services/rest-wire.ts"
 import { assumeType } from "../core/assume.ts"
 import { FieldKind, FormStage, JsonFormat, Operation, ResourceAction } from "../core/constants.ts"
 import { callWith, type CallContext, type Page, type Query, type RunOptions } from "../core/contracts.ts"
-import { isNumber, isOneOf, isRecord, isString, valuesOf } from "../core/guards.ts"
+import { isNumber, isOneOf, isRecord, isString, isText, valuesOf } from "../core/guards.ts"
 import { timeOf } from "../core/instant.ts"
 import { refusedError } from "../core/refusal.ts"
 import { packageText } from "../i18n/app-locale.ts"
@@ -24,7 +24,8 @@ export type RevisionChange = { path: string; before?: unknown; after?: unknown }
 
 /**
  * One revision of a record, as a history source returns it: the whole record after it (`snapshot`) or the fields it
- * changed (`changes`). A `snapshot` of `null` is a record that was removed.
+ * changed (`changes`). A `snapshot` of `null` is a record that was removed. One that says what was done (`action`)
+ * needs neither, and may sit among the others.
  */
 export type Revision<T = unknown> = {
   /** The backend's revision id or number. */
@@ -34,6 +35,16 @@ export type Revision<T = unknown> = {
   actor?: RevisionActor | undefined
   /** Default `created` for a record's first revision, `removed` for a `null` snapshot, `updated` otherwise. */
   kind?: RevisionKind | undefined
+  /**
+   * What was done, when it was an action: one of the resource's (`orders.approve` or `approve`) or the backend's own
+   * name for it (`approved`). Worded by the catalog's `resources.<resource>.did.<action>`: "approved it".
+   */
+  action?: string | undefined
+  /** The stage it was done in, when the backend has stages. Worded by the catalog's `resources.<resource>.steps.<step>`. */
+  step?: string | undefined
+  /** The backend's own words for it, said after the person's name ("cancelled shipment 7"), when the catalog has none. */
+  message?: string | undefined
+  /** What the person wrote with it: a rejection's comment, why a price changed. */
   reason?: string | undefined
   snapshot?: T | null | undefined
   changes?: readonly RevisionChange[] | undefined
@@ -78,6 +89,9 @@ export type HistoryEntry<T = unknown> = {
   at: Date
   actor?: RevisionActor | undefined
   kind: RevisionKind
+  action?: string | undefined
+  step?: string | undefined
+  message?: string | undefined
   reason?: string | undefined
   changes: readonly HistoryChange[]
   snapshot?: T | undefined
@@ -250,6 +264,16 @@ function kindOf(revision: Revision, previous: Revision | undefined, oldest: bool
   return RevisionKind.updated
 }
 
+const isWritten = (value: unknown): value is string => isString(value) && value.trim() !== ""
+
+/** It says what was done (`action` or `message`), rather than only which fields changed. */
+export function isActionEntry(entry: { action?: string | undefined; message?: string | undefined }): boolean {
+  return isWritten(entry.action) || isWritten(entry.message)
+}
+
+const isActionOnly = (revision: Revision) =>
+  isActionEntry(revision) && revision.snapshot === undefined && (revision.changes ?? []).length === 0
+
 const under = (path: string, paths: ReadonlySet<string>) =>
   [...paths].some((given) => path === given || path.startsWith(`${given}.`))
 
@@ -267,14 +291,22 @@ function givenChanges(changes: readonly RevisionChange[], ignore: ReadonlySet<st
     })
 }
 
+function writtenIn({ action, step, message, reason }: Revision) {
+  const written = Object.entries({ action, step, message, reason }).filter((pair): pair is [string, string] =>
+    isWritten(pair[1]),
+  )
+  return Object.fromEntries(written)
+}
+
 export type HistoryEntriesOptions = HistoryPathsOptions & {
   /** No older revision exists past the last one: its snapshot diffs against nothing, as a record just created. */
   complete: boolean
 }
 
 /**
- * Revisions newest first, as entries with their changes. A snapshot diffs against the next (older) revision's; the
- * oldest one, while more pages remain, has nothing to diff against and is left out until they load.
+ * Revisions newest first, as entries with their changes. A snapshot diffs against the next (older) revision's, past
+ * any that only says what was done; the oldest one, while more pages remain, has nothing to diff against and is left
+ * out until they load.
  */
 export function historyEntries<T>(
   resource: HistoryResource,
@@ -284,8 +316,9 @@ export function historyEntries<T>(
   const { ignore, hidden } = historyPaths(resource, options)
   const entries: HistoryEntry<T>[] = []
   revisions.forEach((revision, index) => {
-    const older = revisions[index + 1]
-    const oldest = older === undefined
+    const actionOnly = isActionOnly(revision)
+    const older = revisions.find((candidate, at) => at > index && !isActionOnly(candidate))
+    const oldest = older === undefined && !actionOnly
     const pending = oldest && !options.complete && revision.changes === undefined && revision.snapshot !== undefined
     if (pending) return
     const olderSnapshot = older?.snapshot ?? undefined
@@ -302,7 +335,7 @@ export function historyEntries<T>(
       at,
       ...(revision.actor === undefined ? {} : { actor: revision.actor }),
       kind: kindOf(revision, older, oldest && options.complete),
-      ...(revision.reason === undefined ? {} : { reason: revision.reason }),
+      ...writtenIn(revision),
       changes,
       ...(revision.snapshot === undefined || revision.snapshot === null ? {} : { snapshot: revision.snapshot }),
     })
@@ -360,8 +393,9 @@ function changesOf(raw: unknown): RevisionChange[] | undefined {
 }
 
 /**
- * Reads the default JSON shape of one revision: `{ id, at, actor: { id, name } | "id", kind, reason, snapshot |
- * changes: [{ path, before, after }] }`. A revision without a readable `at` is dropped.
+ * Reads the default JSON shape of one revision: `{ id, at, actor: { id, name } | "id", kind, action, step, message,
+ * reason | comment, snapshot | changes: [{ path, before, after }] }`. An `action` that names a kind (`"created"`) is
+ * read as the `kind`. A revision without a readable `at` is dropped.
  */
 export function revisionOf<T = unknown>(raw: unknown): Revision<T> | undefined {
   if (!isRecord(raw)) return undefined
@@ -371,12 +405,17 @@ export function revisionOf<T = unknown>(raw: unknown): Revision<T> | undefined {
   const id = raw.id
   const actor = actorOf(raw.actor)
   const changes = changesOf(raw.changes)
+  const kind = [raw.kind, raw.action].find((named): named is RevisionKind => isOneOf(revisionKinds, named))
+  const reason = isText(raw.reason) ? raw.reason : raw.comment
   return {
     at,
     ...(isString(id) || isNumber(id) ? { id } : {}),
     ...(actor === undefined ? {} : { actor }),
-    ...(isOneOf(revisionKinds, raw.kind) ? { kind: raw.kind } : {}),
-    ...(isString(raw.reason) ? { reason: raw.reason } : {}),
+    ...(kind === undefined ? {} : { kind }),
+    ...(isText(raw.action) && !isOneOf(revisionKinds, raw.action) ? { action: raw.action } : {}),
+    ...(isText(raw.step) ? { step: raw.step } : {}),
+    ...(isText(raw.message) ? { message: raw.message } : {}),
+    ...(isText(reason) ? { reason } : {}),
     // Workaround: the backend promises its snapshot is a record of `T`; nothing here can check it.
     ...(isRecord(raw.snapshot) || raw.snapshot === null ? { snapshot: assumeType<T | null>(raw.snapshot) } : {}),
     ...(changes === undefined ? {} : { changes }),

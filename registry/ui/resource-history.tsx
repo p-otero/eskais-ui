@@ -1,6 +1,13 @@
 "use client"
 
-import { historyWords, refusalReason, type AnyResource, type HistoryEntry, type Resource } from "@eskais/app-sdk"
+import {
+  historyWords,
+  isActionEntry,
+  refusalReason,
+  type AnyResource,
+  type HistoryEntry,
+  type Resource,
+} from "@eskais/app-sdk"
 import { resourceRecordKey, useFormat, useResourceHistory, useResourceLayer } from "@eskais/app-sdk/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { createParts } from "@ui-sdk/react/primitive"
@@ -31,9 +38,10 @@ type ResourceHistoryProps<T, Id, F> = {
 }
 
 /**
- * A record's revisions, newest first, from its resource's `audit.history`: who, what kind and when, each opening to
- * a table of the fields it changed, worded with the resource's labels and values. "Load more" reads older ones. A
- * session `check(ResourceAction.history)` refuses gets the reason instead. Agents get "loadMore" and "show".
+ * A record's history, newest first, from its resource's `audit.history`: who changed it, or what was done to it and
+ * what they wrote, and when. An entry that changed fields opens to a table of them, worded with the resource's labels
+ * and values. "Load more" reads older ones. A session `check(ResourceAction.history)` refuses gets the reason instead.
+ * Agents get "loadMore" and "show".
  */
 function ResourceHistory<T, Id, F>({
   resource: resourceProp,
@@ -65,7 +73,7 @@ function ResourceHistory<T, Id, F>({
       return next
     })
   }
-  const describe = (entry: HistoryEntry<T>) => [words.entry(entry), fmt.dateTime(entry.at)].join(" · ")
+  const describe = (entry: HistoryEntry<T>) => [words.summary(entry), fmt.dateTime(entry.at)].join(" · ")
   const handle: ResourceHistoryHandle = {
     refusal: labels.refusal,
     gate: () => refusal ?? (history.isLoading ? labels.loading : undefined),
@@ -73,13 +81,41 @@ function ResourceHistory<T, Id, F>({
     loadMore: () => {
       history.loadMore()
     },
-    refuseEntry: (key) =>
-      history.entries.some((entry) => entry.id === key && entry.changes.length > 0) ? undefined : text.noEntry(key),
+    refuseEntry: (key) => {
+      const entry = history.entries.find((candidate) => candidate.id === key)
+      if (entry === undefined) return text.noEntry(key)
+      return entry.changes.length === 0 ? text.noChanges : undefined
+    },
     show: (key) => {
       setOpen(key, true)
     },
     entries: () => history.entries.map((entry) => ({ value: entry.id, label: describe(entry) })),
   }
+
+  const headline = (entry: HistoryEntry<T>) => (
+    <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-inline">
+      <span className="line-clamp-2 text-body">{words.entry(entry)}</span>
+      {entry.step === undefined ? null : (
+        <span data-slot="resource-history-step" className="text-caption text-muted-foreground">
+          {words.step(entry.step)}
+        </span>
+      )}
+      <RelativeTime
+        value={entry.at}
+        now={now}
+        locale={locale}
+        {...(timeZone === undefined ? {} : { timeZone })}
+        className="text-caption text-muted-foreground"
+      />
+    </span>
+  )
+
+  const written = (entry: HistoryEntry<T>) =>
+    entry.reason === undefined ? null : (
+      <p data-slot="resource-history-reason" className="px-inset-item text-body-sm text-muted-foreground">
+        {isActionEntry(entry) ? entry.reason : text.reason(entry.reason)}
+      </p>
+    )
 
   const body = () => {
     if (refusal !== undefined)
@@ -117,47 +153,44 @@ function ResourceHistory<T, Id, F>({
             data-kind={entry.kind}
             className="flex flex-col gap-inline border-b pb-items last:border-b-0"
           >
-            <Collapsible
-              open={expanded.has(entry.id)}
-              disabled={entry.changes.length === 0}
-              onOpenChange={(open) => {
-                setOpen(entry.id, open)
-              }}
-            >
-              <CollapsibleTrigger className="w-full px-inset-item">
-                <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-inline">
-                  <span className="line-clamp-2 text-body">{words.entry(entry)}</span>
-                  <RelativeTime
-                    value={entry.at}
-                    now={now}
-                    locale={locale}
-                    {...(timeZone === undefined ? {} : { timeZone })}
-                    className="text-caption text-muted-foreground"
-                  />
-                </span>
-                {entry.changes.length === 0 ? (
-                  <span className="text-caption text-muted-foreground">{text.noChanges}</span>
-                ) : (
-                  <CollapsibleIcon />
-                )}
-              </CollapsibleTrigger>
-              <CollapsiblePanel>
-                <Table aria-label={describe(entry)}>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>{text.field}</TableHead>
-                      <TableHead>{text.before}</TableHead>
-                      <TableHead>{text.after}</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    <ChangeRows changes={entry.changes} words={words} hiddenValue={text.hiddenValue} />
-                  </TableBody>
-                </Table>
-              </CollapsiblePanel>
-            </Collapsible>
-            {entry.reason === undefined ? null : (
-              <p className="px-inset-item text-body-sm text-muted-foreground">{text.reason(entry.reason)}</p>
+            {isActionEntry(entry) && entry.changes.length === 0 ? (
+              <>
+                <div className="flex min-h-control items-center px-inset-item font-medium">{headline(entry)}</div>
+                {written(entry)}
+              </>
+            ) : (
+              <Collapsible
+                className="gap-inline"
+                open={expanded.has(entry.id)}
+                disabled={entry.changes.length === 0}
+                onOpenChange={(open) => {
+                  setOpen(entry.id, open)
+                }}
+              >
+                <CollapsibleTrigger className="w-full px-inset-item">
+                  {headline(entry)}
+                  {entry.changes.length === 0 ? (
+                    <span className="text-caption text-muted-foreground">{text.noChanges}</span>
+                  ) : (
+                    <CollapsibleIcon />
+                  )}
+                </CollapsibleTrigger>
+                {written(entry)}
+                <CollapsiblePanel>
+                  <Table aria-label={describe(entry)}>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>{text.field}</TableHead>
+                        <TableHead>{text.before}</TableHead>
+                        <TableHead>{text.after}</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      <ChangeRows changes={entry.changes} words={words} hiddenValue={text.hiddenValue} />
+                    </TableBody>
+                  </Table>
+                </CollapsiblePanel>
+              </Collapsible>
             )}
           </li>
         ))}

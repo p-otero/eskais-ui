@@ -184,6 +184,77 @@ describe("ResourceHistory", () => {
     expect(await screen.findByText("Aún no hay cambios registrados.")).toBeTruthy()
   })
 
+  const reviewed: Revision<Order>[] = [
+    { id: "a4", at: Date.UTC(2026, 11, 5), actor: { id: "u1", name: "Ana Ruiz" }, action: "approved", step: "finance" },
+    {
+      id: "a3",
+      at: Date.UTC(2026, 11, 4),
+      actor: { id: "u2", name: "Leo Gil" },
+      action: "rejected",
+      step: "manager",
+      reason: "Falta el recibo",
+      changes: [
+        { path: "status", before: "paid", after: "draft" },
+        { path: "secret", before: "x", after: "y" },
+      ],
+    },
+    ...revisions,
+  ]
+  const reviewWords = defineLocale("es", {
+    base: es,
+    messages: {
+      resources: {
+        historyOrders: {
+          did: { approved: "lo aprobó", rejected: "lo rechazó" },
+          steps: { manager: "Responsable", finance: "Finanzas" },
+        },
+      },
+    },
+  })
+
+  const list = () => Promise.resolve({ items: reviewed, total: reviewed.length })
+
+  function renderReviewed() {
+    render(
+      <DataLayer client={new QueryClient()} locale={reviewWords}>
+        <ResourceHistory resource={ordersWith({ list })} id={1} row={current} />
+      </DataLayer>,
+    )
+    return screen.findByRole("group", { name: "Historial de P-1" })
+  }
+
+  test("actions read in the same timeline as changes, with their step and comment in sight", async () => {
+    const timeline = await renderReviewed()
+    await within(timeline).findByText("Ana Ruiz lo aprobó")
+    const [approved, rejected, changed] = within(timeline).getAllByRole("listitem")
+    expect(within(approved!).getByText("Finanzas")).toBeTruthy()
+    expect(within(approved!).queryByRole("button")).toBeNull()
+    expect(within(rejected!).getByText("Leo Gil lo rechazó")).toBeTruthy()
+    expect(within(rejected!).getByText("Falta el recibo")).toBeTruthy()
+    expect(within(changed!).getByText("Ana Ruiz cambió Estado y Clave")).toBeTruthy()
+    expect(within(changed!).getByText("Motivo: Cobrado")).toBeTruthy()
+    fireEvent.click(within(rejected!).getByRole("button"))
+    const changes = await within(rejected!).findByRole("table")
+    expect(within(changes).getByRole("row", { name: "Estado Pagado Borrador" })).toBeTruthy()
+    expect(within(changes).getByRole("row", { name: "Clave Oculto Oculto" })).toBeTruthy()
+  })
+
+  test("agents read an action with its step and comment, and showing one with no changes fails with why", async () => {
+    const timeline = await renderReviewed()
+    await within(timeline).findByText("Ana Ruiz lo aprobó")
+    const entry = agent.snapshot().find((item) => item.component === "resource-history" && !item.offPage)
+    const items = entry?.items as { value: string; label: string }[]
+    expect(items[0]?.label).toMatch(/^Ana Ruiz lo aprobó \(Finanzas\) · /u)
+    expect(items[1]?.label).toMatch(/^Leo Gil lo rechazó \(Responsable\): Falta el recibo · /u)
+    const ref = refOf("resource-history", "Historial de P-1")
+    const nothing = await agent.act({ steps: [{ ref, action: "show", args: ["a4"] }] })
+    expect(nothing.ok).toBe(false)
+    expect(nothing.error?.message).toContain("No cambió ningún campo")
+    const shown = await agent.act({ steps: [{ ref, action: "show", args: ["a3"] }] })
+    expect(shown.ok, shown.error?.message).toBe(true)
+    expect(await within(timeline).findByRole("table")).toBeTruthy()
+  })
+
   test("agents read the entries, show one and load more; what can't run fails with why", async () => {
     render(
       <Layer>

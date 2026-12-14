@@ -679,6 +679,35 @@ const itemNotes: Record<string, ItemNotes> = {
       "selectSlot, book, openBooking, previousDay, nextDay and goToDay; a booked, unavailable or unknown slot fails the step with why.",
     related: ["calendar", "resource-schedule", "date-picker"],
   },
+  "resource-history": {
+    usage:
+      "Reach for it on a record whose backend keeps a log of changes, of actions (submitted, approved, rejected) or of both. resource-detail shows it as a History tab on its own.",
+    a11y: [
+      "An ordered list in a group named after the record; each entry reads as a sentence, with its step, its time and what the person wrote.",
+      "An entry that changed fields is a disclosure button that opens a table of field, before and after.",
+    ],
+    agent:
+      "The entries as items, each with its whole sentence, show(entry) and loadMore; an entry with no changes to show, or no older ones, fails the step with why.",
+    related: ["resource-detail", "resource-audit-log", "resource-approvals", "activity-log"],
+  },
+  "resource-approvals": {
+    usage: "Reach for it where a person decides on calls that wait for one: an agent's refund, a large discount.",
+    a11y: [
+      "A list; each request is an item named by what it would do, and its buttons name the record too.",
+      "A person who can't decide gets disabled buttons that say why.",
+    ],
+    agent: "Approve carries data-agent-confirm, so an agent presses it only with its person's say-so.",
+    related: ["resource-audit-log", "resource-history", "proposal-actions"],
+  },
+  "resource-audit-log": {
+    usage:
+      "Reach for it to see what people and agents did across the app, refused and failed calls included. For one record's history, use resource-history.",
+    a11y: [
+      "A region with its filters in a group and the entries in an ordered list; how each ended is in words, not only in colour.",
+    ],
+    agent: "An agent sets the filters and the search like a person, and reads the entries they leave.",
+    related: ["resource-history", "resource-approvals", "activity-log"],
+  },
   "date-picker": {
     a11y: [
       "Type a date in the locale's format or pick it from a calendar popup.",

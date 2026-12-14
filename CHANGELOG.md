@@ -4,6 +4,20 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Breaking changes` when it has any, `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Added
+
+- App SDK: a record's history can say what was done to it, not only which fields changed. A revision with `action: "approved"` reads "Ana Ruiz approved it" once the catalog has `resources.orders.did.approved: "approved it"`, with an optional `step` ("Finance") and the comment the person wrote. Without those words it uses the backend's own `message`, else the action's label. `restHistory` reads `action`, `step`, `message` and `comment` from the backend's answer, and changes and actions share one timeline.
+- App SDK: `historyWords(…).summary(entry)` is the whole sentence, "Leo Gil rejected it (Finance): the receipt is missing". It takes any `{ action, actor, step, reason }`, so a review the record carries reads the same way. `action` and `step` word each on its own, and `isActionEntry` tells an action from a change.
+- `resource-history`: actions in the timeline, with their step and comment in sight; only an entry that changed fields opens. Agents read both in each entry.
+- Docs site: pages with a live example for `resource-history`, `resource-approvals` and `resource-audit-log`.
+
+### Changed
+
+- App SDK: the history texts `history.did`, `history.atStep` and `history.withReason` are new in the five languages. A catalog of your own for another language needs them, and `app-sdk i18n check` lists them. If your backend already sends `action`, `message` or `comment` in each revision and `restHistory` has no `map`, they now show: leave them out in `map` to keep the timeline as it was.
+- `resource-history`: an agent that asks to `show` an entry with no changes is told "No field changed." instead of that the entry doesn't exist.
+
 ## 0.4.1 (2026-12-14)
 
 Approvals, the audit log and the history say more on the first line and take less room. Update the `resource-*` items with `@eskais/app-sdk` 0.11.1, and check the tests of yours that read these texts (see "Changed").

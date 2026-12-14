@@ -4564,6 +4564,15 @@
               "removed"
             ]
           },
+          "action": {
+            "type": "string"
+          },
+          "step": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
           "reason": {
             "type": "string"
           },
