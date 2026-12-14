@@ -90,7 +90,7 @@ function DateEditor<T>({ opening, value, label, onChoose, onOpenChange }: Editor
     >
       <div
         className={cn(
-          "flex items-center gap-inline rounded-control border border-input-strong focus-within:ring-2 focus-within:ring-ring",
+          "flex items-center gap-inline rounded-control border border-input-strong focus-within:ring-1 focus-within:ring-ring",
           editorClassName,
         )}
       >

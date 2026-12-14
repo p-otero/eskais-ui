@@ -15,6 +15,7 @@ Forms save the number a person typed, a line's fields do what you declare for th
 
 ### Changed
 
+- Fields: the focused edge is 2px instead of 3px, in every text field, select, picker and editor. Buttons and other controls keep theirs.
 - `resource-field-controls`: `choosesNumbers` and `numberChoice` moved to `resource-field-binding`, which `resource-lines` installs.
 - `resource-lines`: a new line no longer has a key for a hidden column, and a line's combobox offers to create the missing record when its field has `create`.
 

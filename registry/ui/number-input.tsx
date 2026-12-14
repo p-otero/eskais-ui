@@ -210,7 +210,7 @@ function NumberInputGroup({ className, children, ...props }: ComponentProps<type
   const group = (
     <NumberInputGroupPrimitive
       className={cnState(
-        `${fieldSurfaceClassName} flex h-field-control w-full items-center overflow-hidden rounded-control has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-ring has-aria-invalid:border-destructive`,
+        `${fieldSurfaceClassName} flex h-field-control w-full items-center overflow-hidden rounded-control has-[input:focus-visible]:ring-1 has-[input:focus-visible]:ring-ring has-aria-invalid:border-destructive`,
         className,
       )}
       {...props}

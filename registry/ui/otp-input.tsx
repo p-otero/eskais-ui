@@ -29,7 +29,7 @@ function OTPInputSlot({ className, children, ...props }: ComponentProps<typeof O
   return (
     <OTPInputSlotPrimitive
       className={cnState(
-        `${fieldSurfaceClassName} relative flex size-control items-center justify-center rounded-choice text-base font-medium tabular-nums data-active:z-10 data-active:border-ring data-active:ring-2 data-active:ring-ring in-aria-invalid:border-destructive`,
+        `${fieldSurfaceClassName} relative flex size-control items-center justify-center rounded-choice text-base font-medium tabular-nums data-active:z-10 data-active:border-ring data-active:ring-1 data-active:ring-ring in-aria-invalid:border-destructive`,
         className,
       )}
       {...props}
