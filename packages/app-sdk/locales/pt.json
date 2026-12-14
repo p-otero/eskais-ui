@@ -697,7 +697,8 @@
   "board": {
     "name": "Quadro de {other}",
     "cards": "Cartões de {other}",
-    "wip": "{count}/{limit}"
+    "wip": "{count}/{limit}",
+    "moveTo": "Mover {title} para…"
   },
   "dashboard": {
     "figures": "Valores de {name}",

@@ -40,7 +40,12 @@ export const seriesEn = {
   },
 }
 
-export const boardEn = { name: "{Other} board", cards: "{Other} cards", wip: "{count}/{limit}" }
+export const boardEn = {
+  name: "{Other} board",
+  cards: "{Other} cards",
+  wip: "{count}/{limit}",
+  moveTo: "Move {title} to…",
+}
 
 export const dashboardEn = {
   figures: "{name} figures",

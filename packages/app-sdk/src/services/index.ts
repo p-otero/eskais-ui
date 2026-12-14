@@ -1,6 +1,6 @@
 export { fromPageSource, type PageSourceCrud } from "./from-page-source.ts"
 export { applyQuery, matchesFilter, matchesSearch, sortRows, valueAt } from "./memory-query.ts"
-export { memoryService, type MemoryService, type MemoryServiceOptions } from "./memory-service.ts"
+export { memoryService, type MemoryRequest, type MemoryService, type MemoryServiceOptions } from "./memory-service.ts"
 export { readOnlyService, type ReadService } from "./read-only-service.ts"
 export { BodyEncoding } from "./body-encoding.ts"
 export type { RestFeedWire, RestWire } from "./rest-wire.ts"

@@ -44,6 +44,7 @@ export {
   type FilterDef,
   type Option,
   type OptionDef,
+  type OptionsLoader,
   type Path,
   type ListScreenProps,
   type NewRowsCount,

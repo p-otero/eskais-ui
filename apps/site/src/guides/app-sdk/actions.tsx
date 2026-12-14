@@ -22,6 +22,11 @@ export function AppSdkActions() {
           <Code>ActionScope.global</Code>).
         </li>
         <li>
+          <Code>request</Code> replaces <Code>run</Code> for an endpoint of the backend&apos;s own,{" "}
+          <Code>{'{ path: "{id}/approve" }'}</Code>: it goes through the resource&apos;s service, and the record it
+          answers updates the page without another read.
+        </li>
+        <li>
           <Code>input</Code> takes a schema and asks for it in a dialog; <Code>confirm</Code> asks first, and a
           destructive one carries <Code>data-agent-confirm</Code>. A <Code>msg()</Code> in the confirmation gets{" "}
           <Code>{"{ count }"}</Code>, the rows it runs on: &quot;Close 3 tickets?&quot;.
@@ -46,8 +51,8 @@ export function AppSdkActions() {
       <Pre code={bulkAction} />
       <P>
         A backend that changes the whole selection in one call, answering a count, takes a <Code>defineAction</Code>{" "}
-        with the bulk scope instead: <Code>run</Code> posts the selected ids once and <Code>success</Code> words the
-        count it answered.
+        with the bulk scope instead: its <Code>request</Code> posts the selected ids once and <Code>success</Code> words
+        the count it answered.
       </P>
       <Gallery id="bulk-actions-examples" title="Bulk action examples" examples={bulkExamples} />
 

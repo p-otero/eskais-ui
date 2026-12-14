@@ -8,6 +8,8 @@ type ActionWithForm = {
   fields?: readonly string[]
   /** Fields of its own instead of the input's, as `FormField`s. */
   form?: ReactNode
+  /** What the form opens with, over the action's own `defaults`. */
+  defaults?: Readonly<Record<string, unknown>>
 }
 
 /** What a list of actions takes: an action, or one with its form. */
@@ -18,11 +20,12 @@ function actionOf(entry: ActionEntry): AnyAction {
 }
 
 /** The form parts of an entry, as `ResourceActionButton` takes them. */
-function formOf(entry: ActionEntry): Pick<ActionWithForm, "fields" | "form"> {
+function formOf(entry: ActionEntry): Pick<ActionWithForm, "fields" | "form" | "defaults"> {
   if (isAction(entry)) return {}
   return {
     ...(entry.fields === undefined ? {} : { fields: entry.fields }),
     ...(entry.form === undefined ? {} : { form: entry.form }),
+    ...(entry.defaults === undefined ? {} : { defaults: entry.defaults }),
   }
 }
 

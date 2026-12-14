@@ -78,7 +78,7 @@ export function rawFetches(dirs: readonly string[], cwd: string): AppProblem[] {
       line,
       message: `fetch("/api…") by hand: it skips the resource's session scope, cache, permissions and refreshes`,
       suggestion:
-        "read these records through a resource (useResourceList, ResourceTable); a call that isn't records keeps fetch with `// oxlint-disable-next-line eskais/data-through-resource -- <why>`",
+        "read these records through a resource (useResourceList, ResourceTable), and post to one of its endpoints with an action's `request`; a call that isn't records keeps fetch with `// oxlint-disable-next-line eskais/data-through-resource -- <why>`",
     }))
   })
 }

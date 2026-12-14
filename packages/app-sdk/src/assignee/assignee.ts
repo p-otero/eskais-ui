@@ -1,4 +1,5 @@
-import { defineAction, type Action, type ActionMessage } from "../action/action.ts"
+import { defineAction, type Action } from "../action/action.ts"
+import type { ActionMessage } from "../action/action-options.ts"
 import { tokenParam, type ParamCodec } from "../codec/params.ts"
 import { assumeType } from "../core/assume.ts"
 import { ActionScope, ActionTargetKind, FilterKind, Idempotency } from "../core/constants.ts"

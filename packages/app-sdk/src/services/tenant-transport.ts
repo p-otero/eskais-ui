@@ -37,6 +37,7 @@ export function tenantRoute<Paths extends object>(tenant: TenantSending | undefi
   return {
     base: token === undefined ? base : marked(base, token),
     paths: markedPaths,
+    path: (path: string): string => (token === undefined ? path : marked(path, token)),
     send(path: string, headers: Headers, context: CallContext): string {
       if (!tenant) return path
       const id = requestTenantId(context.session)

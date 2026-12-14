@@ -13810,7 +13810,7 @@
       "type": "registry:ui",
       "title": "Resource Actions",
       "description": "An App SDK action's trigger and its agent: a button that runs it, behind a ConfirmDialog (destructive ones need agentConfirm) or an ActionFormDialog for its input (the server's field errors on its fields), off with its reason when the action isn't allowed, and a toast with Undo; and a group named by the action's id whose run({ target, input }) checks every row first and runs as the layer's agent for the person. An action with a preview shows what it would change in its confirm step, and agents read it with preview().",
-      "docs": "`<ResourceActionButton action={blockCustomer} target={{ kind: ActionTargetKind.row, row }} />` is how any `defineAction` becomes a button anywhere (a record page's side column, a card, a toolbar): `target` takes a row, `{ kind: ActionTargetKind.rows, rows }` for a bulk action, or nothing for a global one. It shows the run as pending, is off with the reason from `can` and the session in its tooltip (also when it confirms or takes input), confirms, toasts the outcome with Undo, and puts back an `optimistic` change that failed, saying so. `ResourceActionAgent action resource selection` registers the action for agents: `run({ target: { id } | { ids } | \"selection\", input })`; a destructive one carries `data-agent-confirm`. It runs as the `DataLayer`'s `agent` acting for the person (`session.actAs`), so the agent's grant and the app's approval rules apply: a call waiting for approval fails the step with why. An action with `preview` shows what it would change in its confirm step (`ActionPreviewPanel`, `ActionPreviewView` in `resource-action-preview.tsx`), and `preview({ target, input })` puts it in the agent's snapshot as `preview`, nothing committed. `runActionNow(client, action, target, layer)` runs one from a menu or the palette. `ResourceActionMenuItem reason run` (in `resource-action-menu-item.tsx`) is an action's menu item: off with its reason, which an agent's press on it fails with, and `run` keeps the menu open until the run settles, so an agent's press fails with why it didn't run. An action's `shortcut` shows in its button and, for one that confirms or takes input, opens its dialog; row menus show a single-key one.",
+      "docs": "`<ResourceActionButton action={blockCustomer} target={{ kind: ActionTargetKind.row, row }} />` is how any `defineAction` becomes a button anywhere (a record page's side column, a card, a toolbar): `target` takes a row, `{ kind: ActionTargetKind.rows, rows }` for a bulk action, or nothing for a global one. It shows the run as pending, is off with the reason from `can` and the session in its tooltip (also when it confirms or takes input), confirms, toasts the outcome with Undo, and puts back an `optimistic` change that failed, saying so. `title`, `description`, `labels={{ submit }}` and `defaults` give its dialog words and values of its own. `ResourceActionAgent action resource selection` registers the action for agents: `run({ target: { id } | { ids } | \"selection\", input })`; a destructive one carries `data-agent-confirm`. It runs as the `DataLayer`'s `agent` acting for the person (`session.actAs`), so the agent's grant and the app's approval rules apply: a call waiting for approval fails the step with why. An action with `preview` shows what it would change in its confirm step (`ActionPreviewPanel`, `ActionPreviewView` in `resource-action-preview.tsx`), and `preview({ target, input })` puts it in the agent's snapshot as `preview`, nothing committed. `runActionNow(client, action, target, layer)` runs one from a menu or the palette. `ResourceActionMenuItem reason run` (in `resource-action-menu-item.tsx`) is an action's menu item: off with its reason, which an agent's press on it fails with, and `run` keeps the menu open until the run settles, so an agent's press fails with why it didn't run. An action's `shortcut` shows in its button and, for one that confirms or takes input, opens its dialog; row menus show a single-key one.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
@@ -13963,7 +13963,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.11.1",
+        "@eskais/app-sdk@0.11.2",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [
@@ -14113,17 +14113,20 @@
       "name": "resource-board",
       "type": "registry:ui",
       "title": "Resource Board",
-      "description": "An App SDK defineBoard as a kanban: a column per value of its groupBy field, cards with their fields, moves by drag or keyboard that save at once and are put back on failure, columns that refuse a card (the way there, a WIP limit) skipped, cards the session can't update locked, and agents' move, open and cards refused with why.",
-      "docs": "`const board = defineBoard(tasks, { groupBy: \"stage\", card: [\"owner\", \"due\"], wipLimits: { doing: 3 }, move: { allowed: { todo: [\"doing\"], doing: [\"review\", \"todo\"], done: [] } } })`, then `<ResourceBoard board={board} />`. A move is the workflow's `move` (pass `move: defineWorkflow(…)` for transitions with their own rules), so it updates the record through the service, optimistically, and a failure puts the card back with a toast. Cards move by their handle (Space, then the arrows, then Space; or drag), so the title stays a link to the record. Above the columns are a `ResourceTable`'s saved views, search and filters (`toolbar`, `filterUi`), kept in the URL (`defineView`), and agents get them on \"Tasks list\"; \"Tasks cards\" has `move(card, column)`, `open(card)` and `cards(column?)`, by id or name. `labels` names the board and the agents' group and writes a column's count with its limit.",
+      "description": "An App SDK defineBoard as a kanban: a column per value of its groupBy field, cards with their fields, moves by drag or keyboard that save at once and are put back on failure, columns that refuse a card (the way there, a WIP limit) skipped, a form for a column that asks something first, each column's total, cards the session can't update locked, and agents' move, open and cards refused with why.",
+      "docs": "`const board = defineBoard(tasks, { groupBy: \"stage\", card: [\"owner\", \"due\"], wipLimits: { doing: 3 }, move: { allowed: { todo: [\"doing\"], doing: [\"review\", \"todo\"], done: [] } } })`, then `<ResourceBoard board={board} />`. A move is the workflow's `move` (pass `move: defineWorkflow(…)` for transitions with their own rules), so it updates the record through the service, optimistically, and a failure puts the card back with a toast. A column that asks first (`move: { into: { lost: { input: z.object({ reason: z.string() }) } } }`, or a transition's `input`) opens its form on the drop, and closing it leaves the card where it was; `move: { request: { path: \"{id}/move\" } }` sends the column and the answer to an endpoint of your own. `total: \"amount\"` adds up each column's cards, and `moveMenu` gives each card a menu of columns. Cards move by their handle (Space, then the arrows, then Space; or drag), so the title stays a link to the record. Above the columns are a `ResourceTable`'s saved views, search and filters (`toolbar`, `filterUi`), kept in the URL (`defineView`), and agents get them on \"Tasks list\"; \"Tasks cards\" has `move(card, column, input)`, `open(card)` and `cards(column?)`, by id or name. `labels` names the board and the agents' group and writes a column's count with its limit.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
         "@eskais/app-sdk@0.11.2",
-        "@tanstack/react-query@5.107.1"
+        "@tanstack/react-query@5.107.1",
+        "lucide-react"
       ],
       "registryDependencies": [
         "@eskais/resource-kit",
+        "@eskais/resource-actions",
         "@eskais/resource-table",
+        "@eskais/dropdown-menu",
         "@eskais/board",
         "@eskais/link",
         "@eskais/toast",
@@ -14139,6 +14142,10 @@
       "files": [
         {
           "path": "registry/ui/resource-board-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-board-move.tsx",
           "type": "registry:ui"
         },
         {
@@ -14189,7 +14196,7 @@
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
-        "@eskais/app-sdk@0.11.1",
+        "@eskais/app-sdk@0.11.2",
         "@tanstack/react-query@5.107.1"
       ],
       "registryDependencies": [

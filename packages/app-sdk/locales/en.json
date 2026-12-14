@@ -697,7 +697,8 @@
   "board": {
     "name": "{Other} board",
     "cards": "{Other} cards",
-    "wip": "{count}/{limit}"
+    "wip": "{count}/{limit}",
+    "moveTo": "Move {title} to…"
   },
   "dashboard": {
     "figures": "{name} figures",

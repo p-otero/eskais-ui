@@ -56,11 +56,14 @@ export function TaskBoardScreen() {
 - Columns come from `columns`, a workflow's states (`move: orderWorkflow`), the `values` of the `groupBy` column or field, or the schema's enum, worded by `resources.<key>.values` in the catalogs.
 - Who may move: the resource's `update` (`can` and the permissions) by default, or `move: { requires: Op.plan }`. A viewer sees the board with its handles off; an agent's `move` fails with the reason.
 - Where cards may go: `move: { allowed: { todo: ["doing"], done: [] } }`, or a `defineWorkflow` over the field for transitions with their own rules. A column `allowed` doesn't name goes anywhere.
+- A column that asks first: `move: { into: { lost: { input: z.object({ reason: z.string().min(3) }) } } }`. The board opens the form after a drop, a keyboard move or the card's menu, and closing it leaves the card where it was. The answer is saved with the column, in the same update. It takes a transition's `fields`, `defaults`, `confirm`, `label` and `when` too; with a `defineWorkflow`, its transitions' `input` does the same. Never open a dialog of your own from the board, or put the answer on the row.
+- A move endpoint: `move: { request: { path: "{id}/move" } }` posts the column by `groupBy`'s name and the input. A `run` of your own gets the input as `context.input`.
+- `total: "amount"` adds each column's cards up under its title, as the field's column prints it (`ColumnKind.currency`). `<ResourceBoard moveMenu>` gives each card a menu of columns.
 - `wipLimits` refuse a card into a full column, with "Doing is at its limit of 3".
 - The board has the table's toolbar: search, filters and saved views, kept in the URL like a list's. `toolbar={false}` takes it out and `filterUi` chooses how the filters show; `view` takes `defineView`'s options (`baseFilter`, `urlPrefix`).
 - It reads at most `limit` cards (500 by default) and says so when there are more.
-- Your own markup: `useBoard(board)` gives `lists` (each column's cards), `checkMove(row, to)` and `move(row, to)`.
-- Agents get the board's group: `cards` (each column's cards), `move` (a card's id and a column) and `open`.
+- Your own markup: `useBoard(board)` gives `lists` (each column's cards), `checkMove(row, to)`, `stepTo(row, to)` (its `asks` and `action`, for the form) and `move(row, to, { input })`.
+- Agents get the board's group: `cards` (each column's cards), `move` (a card's id, a column and what the column asks, by field) and `open`. A move behind a destructive confirmation is refused: a person makes it.
 - A reorder inside a column isn't saved: a board writes only the column. Sort the cards with the view's sort.
 
 ## Figures: `defineMetric` and `defineDashboard`

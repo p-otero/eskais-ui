@@ -27,7 +27,18 @@ import {
 } from "../../src/index.ts"
 import { isRecord, isString } from "../../src/core/guards.ts"
 import { openApiDocument } from "../../src/openapi/index.ts"
-import { app, customers, messages, orders, products, tenant } from "../fixtures/apps/contract/app.ts"
+import {
+  activate,
+  app,
+  assign,
+  changePlan,
+  customerStatus,
+  customers,
+  messages,
+  orders,
+  products,
+  tenant,
+} from "../fixtures/apps/contract/app.ts"
 import { bodyKeys, operationFor, operationsOf, paramsOf } from "./document-reader.ts"
 
 const document = openApiDocument(app)
@@ -238,6 +249,24 @@ async function callNotifications() {
   for (const url of streams) sent.push({ method: "GET", url, headers: new Headers(), body: undefined })
 }
 
+async function callActions() {
+  const row = {
+    id: 7,
+    name: "Ana",
+    email: "ana@example.com",
+    status: "active",
+    countryId: "es",
+    planId: "free",
+  } as const
+  const target = { kind: ActionTargetKind.row, row: { ...row, createdAt: "2026-01-01", deletedAt: null } } as const
+  await recordRequests(
+    () => activate.execute(target, undefined, context),
+    () => changePlan.execute(target, { planId: "pro", from: "2026-01-01" }, { ...context, idempotencyKey: "k" }),
+    () => assign.execute({ kind: ActionTargetKind.rows, rows: [target.row] }, { ownerId: 1 }, context),
+    () => customerStatus.actions.suspend.execute(target, { reason: "Unpaid" }, context),
+  )
+}
+
 describe("the document and the client", () => {
   test.each([
     ["restService and springService", callServices],
@@ -245,14 +274,17 @@ describe("the document and the client", () => {
     ["restApprovals and restAuditSink", callGovernance],
     ["restViews, backendSession and the tenants", callStores],
     ["restNotifications", callNotifications],
+    ["the actions' requests", callActions],
   ])("%s: every request is described, with its query, headers and body", async (_name, run) => {
     await run()
     expect(sent.length).toBeGreaterThan(0)
     expect(sent.flatMap(undescribed)).toEqual([])
   })
 
-  test("the client calls everything described, but for resources without a REST service and the app's own actions", async () => {
-    await Promise.all([callServices, callFeeds, callGovernance, callStores, callNotifications].map((run) => run()))
+  test("the client calls everything described, but for resources without a REST service and the server's actions", async () => {
+    await Promise.all(
+      [callServices, callFeeds, callGovernance, callStores, callNotifications, callActions].map((run) => run()),
+    )
     const called = new Set(sent.map(({ method, url }) => operationFor(document, method, url)?.operation.operationId))
     const never = operationsOf(document).map(({ operation }) => operation.operationId)
     expect(never.filter((id) => !called.has(id))).toEqual([

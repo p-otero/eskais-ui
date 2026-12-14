@@ -3,6 +3,7 @@ export {
   type MoveInput,
   type TransitionDef,
   type TransitionInputs,
+  type TransitionRequest,
   type Transitions,
   type Workflow,
   type WorkflowOptions,

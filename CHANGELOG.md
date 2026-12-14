@@ -33,6 +33,12 @@ A resource's pages can be your own without leaving the manifest, and a list can 
 - `resource-detail`: a section may have `content(row)` of its own instead of `fields`.
 - `resource-routes`: `resourceRoute` and `resourceRoutes` take `screens`.
 - `data-table`: `totals`, a last row with a figure under each column. `server-data-table` and `server-list`: `renderSummary(page)`, and `totals(page)` on the table.
+- App SDK: an action that is one call to the backend declares it, `defineAction({ id: "orders.approve", resource: orders, request: { path: "{id}/approve" } })`, instead of writing a `run`. It goes through the resource's service, with its headers, tenant, version, retries and errors; the input is the body, and the record it answers goes to the cache without another read. `defineBulkAction` and `defineWorkflow`'s transitions take it too. `app-sdk openapi` describes it at its own path, `app-sdk check` has `action-request` for one that can't be sent, and `memoryService` answers it with `requests`.
+- App SDK: `defineBoard`'s `move.into` says what a column asks before a card enters it (`input`, `confirm`, `when`…), `move.request` is the endpoint a move goes to, and `total` names a field to add up for each column. `useBoard` has `stepTo`, and its `move` takes an `input`.
+- App SDK: an action's `defaults` are what its form opens with, and its `fields` can choose a record by name with `resource`. A transition takes `fields` and `defaults`. The row's type comes from `resource`, so `defineAction` needs no type arguments.
+- `resource-board`: a column that asks something opens its form after a drop, a keyboard move or the card's menu, with the server's errors on the fields; closing it leaves the card where it was. Agents give the answer as `move`'s third argument. Each column shows its `total`, and `moveMenu` gives each card a menu of columns. Its text is new in the five languages, `board.moveTo`.
+- `resource-actions`: `ResourceActionButton` takes the dialog's `title`, `description`, `labels.submit` and `defaults`. An entry of `rowActions` or `bulkActions` takes `defaults`.
+- `board`: `BoardColumn summary`, a line under the column's title.
 
 ### Changed
 
@@ -40,6 +46,11 @@ A resource's pages can be your own without leaving the manifest, and a list can 
 - `resource-history`: an agent that asks to `show` an entry with no changes is told "No field changed." instead of that the entry doesn't exist.
 - A record's page reloads at its resource's `refresh.interval`, as its lists do.
 - A component in a resource's `routes` for `detail` or `edit` mounts once the record is read and the session may see it, and gets `resource` and `row` besides `id`. A read of its own finds the record in the cache.
+- App SDK: a transition with an `input` or a `confirm` changes the state once it's done, not while it's being saved. The dialog used to close, with its error lost, when the save failed.
+- App SDK: a transition with an `input` and no `run` saves the input's fields with the state. They used to be dropped.
+- App SDK: a field's `options` function gets the call's `signal` and `session`, and its answer is cached for each session.
+- App SDK: the OpenAPI document lists `POST /api/actions/<id>` only for actions without a `request`. `x-permission`'s `use` is a list where several actions share an endpoint.
+- `resource-board`: a drop on a transition with a `confirm` asks for it. An agent's `move` through a destructive one is refused, since a person has to confirm it.
 
 ### Fixed
 
@@ -48,6 +59,7 @@ A resource's pages can be your own without leaving the manifest, and a list can 
 - A `msg(…)` returned by a column's `cell` is worded in the app's language instead of showing as JSON.
 - The record page's delete button reads `resources.<key>.remove`.
 - `useResource` with `paths` reads the record again when it reloads, instead of only its relations.
+- `resource-action-form`: `ActionFormDialog` has no button where the action isn't `visible`, and one that is off and says why where it's refused. Both were ignored.
 
 ## 0.4.2 (2026-12-14)
 

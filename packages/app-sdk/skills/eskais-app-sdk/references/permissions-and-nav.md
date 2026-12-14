@@ -558,6 +558,7 @@ Run `npx app-sdk check` (`pnpm exec`, `bunx`) after a step that adds a resource,
 | `nav-missing-resource`         | add the resource to `defineApp`, or give the item its own `can`                                                             |
 | `destructive-without-confirm`  | `confirm: { tone: "destructive", … }` (its button carries `data-agent-confirm`), or an `undo`                               |
 | `field-label`                  | add `resources.<key>.fields.<field>` (or a shared `fields.<field>`) to the languages it names                               |
+| `action-request`               | use a `{name}` of the record or the input in the action's `path`, or a service with `request` (`restService`)               |
 | `tenant-transport`             | `restService(base, { tenant })`, or list the resource in `shared`                                                           |
 | `raw-fetch`                    | read the records through a resource; a call that isn't records keeps its escape-hatch comment                               |
 

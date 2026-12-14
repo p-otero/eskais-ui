@@ -3,7 +3,6 @@ import {
   ActionScope,
   ActionTargetKind,
   Concurrency,
-  Feedback,
   Idempotency,
   Operation,
   ServiceErrorKind,
@@ -13,29 +12,21 @@ import { ServiceFailure, serviceError, type ServiceError } from "../core/errors.
 import { classifyError } from "../errors/define-errors.ts"
 import { idempotencyKey } from "../errors/idempotency.ts"
 import { mapLimited, type BulkFailure, type BulkResult } from "./bulk.ts"
-import { capabilitiesAllow, type Capability } from "../capability/capability.ts"
+import { capabilitiesAllow } from "../capability/capability.ts"
 import { confirmIn, textOf, textWith } from "./action-text.ts"
 import { isFunction, isRecord, isString } from "../core/guards.ts"
-import { firstRefusal, toAllowed, unavailableError, type Allowed, type Refusal } from "../core/refusal.ts"
+import { firstRefusal, toAllowed, unavailableError, type Allowed } from "../core/refusal.ts"
 import { shortId } from "../core/short-id.ts"
-import type { AnyResource, ToneName } from "../resource/resource.ts"
-import { isValidationFailure, issuePath, validate, type StandardSchema } from "../resource/schema.ts"
-import type { RegisteredOperation } from "../permissions/permissions.ts"
+import type { AnyResource } from "../resource/resource.ts"
+import { isValidationFailure, issuePath, validate } from "../resource/schema.ts"
 import type { Session } from "../session/session.ts"
-import {
-  lookup,
-  refusalIn,
-  resolveText,
-  type Locale,
-  type MessageRef,
-  type Text,
-  type TextRefusal,
-} from "../i18n/locale.ts"
+import { lookup, refusalIn, resolveText, type Locale, type Text } from "../i18n/locale.ts"
 import { followAppLocale, packageText, perLocale } from "../i18n/app-locale.ts"
-import type { ActionFields } from "./action-fields.ts"
+import { answeredRecords, namesRecord, sendRequest, type AnyActionRequest } from "./action-request.ts"
 
 export type { ActionPreview, PreviewRecord } from "./action-preview.ts"
 import type { ActionPreview } from "./action-preview.ts"
+import type { ActionBase, ActionConfirm, ActionMessage, ActionOptions, BulkActionOptions } from "./action-options.ts"
 
 export type ActionTarget<T> =
   | { kind: typeof ActionTargetKind.none }
@@ -49,99 +40,6 @@ export type ActionTarget<T> =
       /** How many rows match, when the list knows: a confirmation or success message gets it as `{count}`. */
       count?: number | undefined
     }
-
-export type ActionConfirm = {
-  title?: string
-  description?: string
-  tone?: ToneName
-  confirmLabel?: string
-  cancelLabel?: string
-}
-
-/**
- * A string, a message, or a function of the row it's shown for (and the locale it's worded in) that returns one:
- * `(row) => (row?.active ? msg("…deactivate") : msg("…activate"))`. A target with no row (a bulk or global one) calls
- * it with `undefined`.
- */
-export type ActionText<T> = string | MessageRef | ((row: T | undefined, locale: Locale) => string | MessageRef)
-
-export type ActionConfirmDef<T = unknown> = {
-  title?: ActionText<T>
-  description?: ActionText<T>
-  tone?: ToneName
-  confirmLabel?: ActionText<T>
-  /** The button that backs out: "Keep order". The catalog's `cancel` by default. */
-  cancelLabel?: ActionText<T>
-}
-
-/**
- * A message gets `{ count }`; `false` shows no toast. A function may return a message, `msg(key, values)`, to word a
- * result in the reader's language; it gets `{ count }` too.
- */
-export type ActionMessage<Value extends unknown[]> =
-  | string
-  | MessageRef
-  | ((...values: Value) => string | MessageRef)
-  | false
-
-export type ActionOptions<T, I, R> = {
-  id: string
-  /**
-   * Default `resources.<resource>.actions.<id>` in the locale, with the id past `<resource>.`. A function of the row
-   * words it for each row; `labelFor(row)` reads it.
-   */
-  label?: ActionText<T>
-  icon?: unknown
-  description?: Text
-  resource?: AnyResource
-  /** `ActionScope.row` by default when there's a `resource`, `ActionScope.global` otherwise. */
-  scope?: ActionScope | readonly ActionScope[]
-  input?: StandardSchema<unknown, I>
-  /** Its input's fields as the form shows them, by path, over what the schema says: options, a masked input. */
-  fields?: ActionFields<T>
-  confirm?: boolean | ActionConfirmDef<T>
-  /**
-   * A refusal's reason may be a message, worded in the `DataLayer`'s locale. `session` is the signed-in person's, so a
-   * rule can name the record's owner: `(row, session) => (isRecord(session?.user) && session.user.id === row?.authorId)`.
-   */
-  can?: (row: T | undefined, session: Session | undefined) => boolean | Refusal | TextRefusal
-  /**
-   * Whether it applies to the row at all: where it's false the action isn't shown (menus, buttons), and an agent's call
-   * on that row is refused with the catalog's `actionNotOffered`. `can` instead shows it off, with its reason. A global
-   * action is asked with `undefined`.
-   */
-  visible?: (row: T | undefined, session: Session | undefined) => boolean
-  /** Asked of the session instead of the action's id; `false` asks the session nothing and leaves it to `can`. */
-  requires?: RegisteredOperation | false
-  /** Asked of each row after the permission; the first refusal's reason turns it off and refuses an agent's call. */
-  capabilities?: readonly Capability<T>[]
-  run: (target: ActionTarget<T>, input: I, context: CallContext) => Promise<R>
-  /**
-   * What `run` would change, without changing it: the records it touches and their fields, and a sentence. The
-   * confirmation shows it, an agent can ask for it, and an approval keeps it for the person who decides.
-   */
-  preview?: (target: ActionTarget<T>, input: I, context: CallContext) => Promise<ActionPreview>
-  /** Every cached copy of the target rows shows it while `run` goes, and goes back if it fails. Needs a `resource`. */
-  optimistic?: (row: T, input: I) => T
-  undo?: (target: ActionTarget<T>, result: R, context: CallContext) => Promise<void>
-  /** Refreshed after it runs or is undone, besides its own resource. */
-  invalidates?: readonly AnyResource[] | (() => readonly AnyResource[])
-  success?: ActionMessage<[result: R, count: number]>
-  failure?: ActionMessage<[error: ServiceError]>
-  shortcut?: string
-  /** What a second run does while one is going: `block` refuses it, `switch` aborts the first, `queue` waits. */
-  concurrency?: Concurrency
-  /** Never retried by default. `Idempotency.key` sends one `idempotencyKey` per submit, the same on every retry. */
-  idempotency?: Idempotency
-  /** Over the `defineErrors` defaults. */
-  feedback?: { success?: Feedback; error?: Feedback }
-}
-
-export type BulkActionOptions<T, I> = Omit<ActionOptions<T, I, BulkResult<T>>, "run"> & {
-  each: (row: T, input: I, context: CallContext) => Promise<unknown>
-  /** How many rows run at once. Default 4. */
-  parallel?: number
-}
 
 // oxlint-disable-next-line typescript/no-explicit-any -- a list of actions mixes row, input and result types; each runs with its own
 export type AnyAction = Action<any, any, any>
@@ -167,6 +65,8 @@ export type Action<T = unknown, I = void, R = unknown> = {
   refreshes(): readonly AnyResource[]
   successText(result: R, count: number): string | undefined
   failureText(error: ServiceError): string | undefined
+  /** The `request` it sends, or the one each of its rows does. */
+  readonly request: AnyActionRequest | undefined
   readonly scopes: readonly ActionScope[]
   readonly destructive: boolean
   readonly confirm: ActionConfirm | undefined
@@ -238,10 +138,13 @@ function invoke<Value>(
 const submitKey = (run: ActionRunOptions, idempotency: Idempotency | undefined) =>
   run.idempotencyKey ?? (idempotency === Idempotency.key ? idempotencyKey() : undefined)
 
-function runOnce<T, I, R>(options: ActionOptions<T, I, R>): Runner<T, I, R> {
+function runOnce<T, I, R>(
+  options: ActionBase<T, I, R>,
+  work: (target: ActionTarget<T>, input: I, context: CallContext) => Promise<R>,
+): Runner<T, I, R> {
   return (target, input, run, signal) =>
     invoke(
-      (context) => options.run(target, input, context),
+      (context) => work(target, input, context),
       run,
       signal,
       options.idempotency,
@@ -249,7 +152,35 @@ function runOnce<T, I, R>(options: ActionOptions<T, I, R>): Runner<T, I, R> {
     )
 }
 
+function requestResource<T, I, R>({ id, resource }: ActionBase<T, I, R>): AnyResource {
+  if (resource) return resource
+  throw new TypeError(`"${id}" declares a \`request\` and no \`resource\` to send it through.`)
+}
+
+function workOf<T, I, R>(options: ActionOptions<T, I, R>) {
+  const { request } = options
+  if (request === undefined) return options.run
+  const resource = requestResource(options)
+  const several = scopesOf(options.scope, true).some((scope) => scope !== ActionScope.row)
+  if (several && namesRecord(request))
+    throw new TypeError(
+      `"${options.id}" runs on more than one row, and "${request.path}" is about one: \`defineBulkAction\` sends it for each.`,
+    )
+  return async (target: ActionTarget<T>, input: I, context: CallContext): Promise<R> =>
+    // Workaround: without `returns` the answer is what the backend sent, typed by the action's `R`.
+    assumeType<R>(await sendRequest(resource, request, target, input, context))
+}
+
+function eachOf<T, I>(options: BulkActionOptions<T, I>) {
+  const { request } = options
+  if (request === undefined) return options.each
+  const resource = requestResource(options)
+  return (row: T, input: I, context: CallContext) =>
+    sendRequest(resource, request, { kind: ActionTargetKind.row, row }, input, context)
+}
+
 function runEach<T, I>(options: BulkActionOptions<T, I>): Runner<T, I, BulkResult<T>> {
+  const each = eachOf(options)
   const { resource, idempotency } = options
   const rowKey = (row: T, index: number) => (resource ? resource.idKey(resource.idOf(row)) : String(index))
   return async (target, input, run, signal) => {
@@ -259,8 +190,9 @@ function runEach<T, I>(options: BulkActionOptions<T, I>): Runner<T, I, BulkResul
     const outcomes = await mapLimited(targetRows(target), options.parallel ?? 4, async (row, index) => {
       try {
         const rowKeyed = key === undefined ? undefined : `${key}:${rowKey(row, index)}`
-        await invoke((context) => options.each(row, input, context), run, signal, idempotency, rowKeyed)
-        return { row }
+        const result = await invoke((context) => each(row, input, context), run, signal, idempotency, rowKeyed)
+        const [now = row] = answeredRecords<T>(result)
+        return { row: now }
       } catch (error) {
         if (signal.aborted) throw error
         return { row, error: classifyError(error, run.errors) }
@@ -273,20 +205,34 @@ function runEach<T, I>(options: BulkActionOptions<T, I>): Runner<T, I, BulkResul
 }
 
 export function defineAction<T = unknown, I = void, R = unknown>(options: ActionOptions<T, I, R>): Action<T, I, R> {
-  return createAction(options, runOnce(options))
+  return createAction(options, options.request, runOnce(options, workOf(options)))
+}
+
+/** A workflow's transition: an action that runs `work`, and says the `request` it sends for the OpenAPI document. */
+export function defineTransitionAction<T, I, R>(
+  options: ActionBase<T, I, R> & { request: AnyActionRequest | undefined },
+  work: (target: ActionTarget<T>, input: I, context: CallContext) => Promise<R>,
+): Action<T, I, R> {
+  const { request, ...rest } = options
+  return createAction<T, I, R>({ ...rest, run: work }, request, runOnce(rest, work))
 }
 
 /** Resolves with the rows it changed and the ones it didn't, with their reasons, instead of rejecting whole. */
 export function defineBulkAction<T = unknown, I = void>(options: BulkActionOptions<T, I>): Action<T, I, BulkResult<T>> {
-  const { each: _each, parallel: _parallel, ...rest } = options
+  const { each: _each, parallel: _parallel, request, ...rest } = options
   const unused = () => Promise.reject(new TypeError(`${options.id} runs row by row.`))
   return createAction<T, I, BulkResult<T>>(
     { scope: [ActionScope.row, ActionScope.bulk], ...rest, run: unused },
+    request,
     runEach(options),
   )
 }
 
-function createAction<T, I, R>(options: ActionOptions<T, I, R>, runner: Runner<T, I, R>): Action<T, I, R> {
+function createAction<T, I, R>(
+  options: ActionOptions<T, I, R>,
+  request: AnyActionRequest | undefined,
+  runner: Runner<T, I, R>,
+): Action<T, I, R> {
   const scopes = scopesOf(options.scope, options.resource !== undefined)
   const declared = options.confirm === true ? {} : options.confirm === false ? undefined : options.confirm
   const resourceKey = options.resource?.key
@@ -420,6 +366,7 @@ function createAction<T, I, R>(options: ActionOptions<T, I, R>, runner: Runner<T
     },
     refreshes,
     visibleFor,
+    request,
     scopes,
     destructive: declared?.tone === "destructive",
     parseInput,
