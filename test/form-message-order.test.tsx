@@ -409,12 +409,13 @@ test("an action's form words a field with its resource's catalog", async () => {
   expect(await screen.findByText("Pick who it's for.")).toBeTruthy()
 })
 
+const readOf45 = (schema: z.ZodType) => {
+  const [issue] = schema.safeParse(45).error!.issues
+  return resolveFormMessage(issueFromSchema(issue!, 45))
+}
+
 test("Zod's message on a type covers its checks, until a check has its own", () => {
-  const read = (schema: z.ZodType) => {
-    const [issue] = schema.safeParse(45).error!.issues
-    return resolveFormMessage(issueFromSchema(issue!, 45))
-  }
-  expect(read(z.number("Not a time").min(60))).toBe("Not a time")
-  expect(read(z.number("Not a time").min(60, "At least a minute"))).toBe("At least a minute")
-  expect(read(z.number().min(60))).toBe("Enter 60 or more.")
+  expect(readOf45(z.number("Not a time").min(60))).toBe("Not a time")
+  expect(readOf45(z.number("Not a time").min(60, "At least a minute"))).toBe("At least a minute")
+  expect(readOf45(z.number().min(60))).toBe("Enter 60 or more.")
 })
