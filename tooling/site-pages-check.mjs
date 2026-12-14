@@ -104,6 +104,13 @@ function checkContent(path, document) {
   if (root.querySelectorAll("main").length > 1) fail(path, "several main landmarks")
   const main = root.querySelector("main")
   if (!main) return fail(path, "no main")
+  const preview = root.querySelector('[data-slot="preview"]')
+  const expected = document.head.querySelector('link[rel="expect"][blocking="render"]')?.getAttribute("href")
+  const awaited = expected && document.getElementById(expected.slice(1))
+  if (preview && !(awaited && preview.compareDocumentPosition(awaited) & preview.DOCUMENT_POSITION_FOLLOWING)) {
+    fail(path, "the first paint doesn't wait for the example, which moves while the page is parsed")
+  }
+  if (expected && !awaited) fail(path, `the first paint waits for ${expected}, which isn't on the page`)
   const text = main.textContent.replaceAll(/\s+/g, " ")
   if (listed.includes(path) && text.length < 600) fail(path, `only ${text.length} characters of text`)
   if (!root.querySelector('[data-slot="topbar"] a[href="/"]')) fail(path, "no header with a link home")

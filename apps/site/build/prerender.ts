@@ -44,6 +44,10 @@ function fontPreloads(outDir: string) {
   return fonts.map((file) => `<link rel="preload" href="/assets/${file}" as="font" type="font/woff2" crossorigin>`)
 }
 
+// Perf: Chrome may paint a page it has half parsed, and an example centred in its frame moves as the rest of it arrives.
+// The heading after the example is what it waits for, since an element counts as parsed from its opening tag.
+const exampleParsed = '<link rel="expect" href="#installation" blocking="render">'
+
 async function prerenderSite(root: string, outDir: string, serverDir: string) {
   const entry: ServerEntry = await import(pathToFileURL(join(serverDir, "entry-server.js")).href)
   const shell = readFileSync(join(outDir, "index.html"), "utf8")
@@ -69,7 +73,8 @@ async function prerenderSite(root: string, outDir: string, serverDir: string) {
       failures.push(`${route}: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`)
     }
     const { scripts, styles } = routeAssets(manifest, route)
-    const head = [...fonts, entry.headHtml(route)].join("\n    ")
+    const expected = html.includes('data-slot="preview"') ? [exampleParsed] : []
+    const head = [...expected, ...fonts, entry.headHtml(route)].join("\n    ")
     const assets = [
       ...styles.map((href) => `<link rel="stylesheet" crossorigin href="${href}">`),
       ...scripts.map((href) => `<link rel="modulepreload" crossorigin href="${href}">`),
