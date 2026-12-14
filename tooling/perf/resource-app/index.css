@@ -1,0 +1,6 @@
+@layer ui-sdk;
+@import "tailwindcss";
+@import "../../../registry/styles/theme.css";
+
+@source "../../../registry/ui";
+@source "../../../registry/lib";

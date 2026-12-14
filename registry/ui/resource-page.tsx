@@ -29,7 +29,7 @@ import { PageHeader } from "@/components/ui/page-header"
 import { PageLayout } from "@/components/ui/page-layout"
 import type { AnyAction } from "@/components/ui/resource-actions"
 import { ResourceDetail } from "@/components/ui/resource-detail"
-import { ResourceForm } from "@/components/ui/resource-form"
+import { LazyResourceForm } from "@/components/ui/resource-form-lazy"
 import { isScreen, useResolveText } from "@/components/ui/resource-kit"
 import { ResourceList } from "@/components/ui/resource-list"
 import type { ExporterOption } from "@/components/ui/resource-export"
@@ -142,7 +142,7 @@ function EditScreen<T, Id, F>({ resource: resourceProp, id }: { resource: Resour
   return (
     <PageFrame className="max-w-2xl gap-section">
       {row === undefined ? null : <PageHeader title={labels.editRecord(resource.title(row))} />}
-      <ResourceForm
+      <LazyResourceForm
         resource={resource}
         id={id}
         layout={FormLayout.grid}
@@ -236,7 +236,7 @@ function ResourcePage<T, Id, F>({
     return (
       <PageFrame className="max-w-2xl gap-section">
         <PageHeader title={resource.createLabel ?? labels.create(resource.label(1))} />
-        <ResourceForm resource={resource} layout={FormLayout.grid} onSaved={created} onCancel={toList} />
+        <LazyResourceForm resource={resource} layout={FormLayout.grid} onSaved={created} onCancel={toList} />
       </PageFrame>
     )
   if (match?.screen === ResourceScreen.edit && match.id !== undefined)
@@ -331,7 +331,7 @@ function ResourcePage<T, Id, F>({
       )}
       {form !== false && !pageForms ? (
         <>
-          <ResourceForm
+          <LazyResourceForm
             resource={resource}
             mode={overlay}
             open={creating}
@@ -339,7 +339,7 @@ function ResourcePage<T, Id, F>({
             onSaved={created}
           />
           {editing === null ? null : (
-            <ResourceForm
+            <LazyResourceForm
               resource={resource}
               id={resource.idOf(editing)}
               mode={overlay}

@@ -379,3 +379,22 @@ test("a scroll area with scrollbars, the corner and a labelled viewport has no a
   await tick()
   expect(await axeViolations(container)).toEqual([])
 })
+
+test("a scroll area without a corner leaves its inherited size unwritten, so its content isn't restyled", () => {
+  const { container } = render(
+    <ScrollArea>
+      <ScrollAreaViewport aria-label="Notes">
+        <ScrollAreaContent>Text</ScrollAreaContent>
+      </ScrollAreaViewport>
+      <ScrollAreaScrollbar orientation="vertical" />
+    </ScrollArea>,
+  )
+  const root = container.querySelector<HTMLElement>("[data-slot=scroll-area]")!
+  const viewport = container.querySelector<HTMLElement>("[data-slot=scroll-area-viewport]")!
+  act(() => {
+    layOut(viewport, { client: 100, scroll: 400 }).scrollTo(50)
+  })
+  expect(root.style.getPropertyValue("--scroll-area-overflow-y-start")).toBe("50px")
+  expect(root.style.getPropertyValue("--scroll-area-corner-width")).toBe("")
+  expect(root.style.getPropertyValue("--scroll-area-corner-height")).toBe("")
+})

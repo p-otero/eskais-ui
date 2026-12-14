@@ -32,7 +32,7 @@ import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { ResourceActionAgent } from "@/components/ui/resource-action-agent"
 import { LoadingState } from "@/components/ui/loading-state"
-import { ActionFormDialog } from "@/components/ui/resource-action-form"
+import { LazyActionFormDialog } from "@/components/ui/resource-action-form-lazy"
 import { targetRow } from "@/components/ui/resource-kit"
 import { ShortcutHint } from "@/components/ui/shortcuts"
 import { useAppShortcut, useShortcutOwner } from "@/components/ui/use-app-shortcut"
@@ -316,19 +316,19 @@ function ResourceActionButton({
     )
   if (input && isStandardSchema(input))
     return (
-      <ActionFormDialog
+      <LazyActionFormDialog
         action={action}
         target={target}
         trigger={trigger}
         triggerVariant={variant ?? "outline"}
-        open={dialogOpen}
+        open={open ?? ownOpen}
         onOpenChange={setDialogOpen}
         onSuccess={state.announce}
         onDone={finish}
         {...(fields === undefined ? {} : { fields })}
       >
         {form}
-      </ActionFormDialog>
+      </LazyActionFormDialog>
     )
   if (confirm) {
     const sentence = confirm.description ?? label

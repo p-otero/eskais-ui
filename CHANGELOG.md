@@ -6,9 +6,17 @@ Each version lists `### Breaking changes` when it has any, `### Added`, `### Cha
 
 ## Unreleased
 
+### Added
+
+- `lazy-part`: a part of a screen that loads beside the first render: `lazyModule(() => import(…))`, `<LazyPart module={…}>` and `useLazyModule`. It starts to load with the app, so a dialog it draws opens as fast as one that came with the page; the server's HTML has the part, and a failed load is tried again.
+
 ### Changed
 
 - App SDK: the package has no dependencies. It brought Rolldown, some 24 MB, which only `app-sdk check` and `app-sdk openapi` used; they now load your app with the Rolldown inside Vite 8 or the compiler of Next.js, so in those projects there's nothing to do. In a project with neither, a module with JSX or an `enum` stops them with the command to run once: `npm install -D rolldown`.
+- App SDK blocks: a list or a record shows sooner, as its forms load beside the first screen instead of before it. On a simulated 4G connection with a cold cache, the rows of a list were on screen in 1.15 s instead of 1.27 s and the first paint came at 1.00 s instead of 1.12 s; with the CPU slowed four times the first paint gains 0.2 s and the rows come when they did. Opening a create or edit form takes as long as before. An app's first JavaScript has 68 KB less (gzip): `nav-shell` alone goes from 365 to 217 KB, without React. A cold load of a create page's own address paints 0.1 s sooner too, but its fields come 0.1 s later on a fast computer (0.2 s sooner on a slow one). A test that looks for a form right after rendering `ResourcePage` or pressing New should wait for it (`findByRole`).
+- `toast`: `ToastStack` puts its empty region on the page after the first render, so it no longer lays the page out twice before the first paint.
+- `scroll-area`: an area without a corner doesn't write `--scroll-area-corner-width` and `--scroll-area-corner-height`, which restyled everything inside as it mounted. They're unset instead of `0px`: give your own CSS a fallback, `var(--scroll-area-corner-width, 0px)`.
+- `resource-combobox` no longer brings the `form` item and `react-hook-form` with it.
 
 ## 0.4.1 (2026-12-14)
 

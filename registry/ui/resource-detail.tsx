@@ -34,7 +34,7 @@ import { useCanRead, useRelationLink } from "@/components/ui/resource-kit"
 import { DetailTabs, type DetailTab } from "@/components/ui/resource-detail-tabs"
 import { ResourceAuditLine, ResourceDetailActions } from "@/components/ui/resource-detail-parts"
 import { ResourceEmbedded } from "@/components/ui/resource-embedded"
-import { ResourceForm } from "@/components/ui/resource-form"
+import { LazyResourceForm } from "@/components/ui/resource-form-lazy"
 import { nodeOf, ResourceRecord } from "@/components/ui/resource-record"
 import { ResourceRelatedRows } from "@/components/ui/resource-related-rows"
 import { toast } from "@/components/ui/toast"
@@ -229,7 +229,7 @@ function ResourceDetail<T, Id, F>({
   const tabsLead = named.length > 0 && sections === undefined && resource.detail.sections.length === 0 && !asForm
   const values = asForm ? (
     <div data-slot="resource-detail-form" className="flex min-w-0 flex-col gap-group">
-      <ResourceForm resource={resource} id={id} layout={FormLayout.grid} />
+      <LazyResourceForm resource={resource} id={id} layout={FormLayout.grid} />
       {ownSections.length > 0 ? <ResourceRecord resource={resource} row={row} sections={ownSections} /> : null}
     </div>
   ) : (

@@ -2808,6 +2808,30 @@
       ]
     },
     {
+      "name": "lazy-part",
+      "type": "registry:ui",
+      "title": "Lazy Part",
+      "description": "A part of a screen whose module loads beside the first render instead of before it: `lazyModule(() => import(…))` asks for it as the app starts, and `<LazyPart module={…}>` draws it once it's here, with a button that stands in for a dialog's trigger until then. Nothing waits on a Suspense fallback, so it's drawn as soon as it arrives, the server's HTML has it, and a load that fails is tried again.",
+      "docs": "`const form = lazyModule(() => import(\"@/components/ui/resource-form\"))` at the top of a module, then `<LazyPart module={form} trigger=\"New order\">{({ ResourceForm }, dialog) => <ResourceForm resource={orders} mode={ResourceFormMode.dialog} trigger=\"New order\" {...dialog} />}</LazyPart>`. Pressed before the module is here, the trigger opens the dialog as soon as it is. Use it for what the first screen doesn't show and a person is likely to open: the App SDK's lists and records load their forms this way. `useLazyModule(form)` gives the module itself, or `undefined` while it loads.",
+      "files": [
+        {
+          "path": "registry/ui/lazy-part.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/use-lazy-module.ts",
+          "type": "registry:ui"
+        }
+      ],
+      "registryDependencies": [
+        "@eskais/button"
+      ],
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.25",
+        "@ui-sdk/react@0.1.0-beta.25"
+      ]
+    },
+    {
       "name": "confirm-dialog",
       "type": "registry:ui",
       "title": "Confirm Dialog",
@@ -13385,7 +13409,7 @@
       "registryDependencies": [
         "@eskais/resource-kit",
         "@eskais/server-combobox",
-        "@eskais/form",
+        "@eskais/field",
         "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
@@ -13818,11 +13842,16 @@
         "@eskais/resource-history",
         "@eskais/states",
         "@eskais/table",
+        "@eskais/lazy-part",
         "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
         {
           "path": "registry/ui/resource-actions.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-action-form-lazy.tsx",
           "type": "registry:ui"
         },
         {
@@ -13981,6 +14010,7 @@
         "@eskais/filter-search",
         "@eskais/filter-chips",
         "@eskais/filter-panel",
+        "@eskais/lazy-part",
         "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
@@ -13994,6 +14024,10 @@
         },
         {
           "path": "registry/ui/resource-saved-views.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-view-name-dialog.tsx",
           "type": "registry:ui"
         },
         {
@@ -14168,6 +14202,7 @@
         "@eskais/resource-form",
         "@eskais/table",
         "@eskais/resource-history",
+        "@eskais/lazy-part",
         "@eskais/eskais-app-sdk-skill"
       ],
       "files": [
@@ -14177,6 +14212,10 @@
         },
         {
           "path": "registry/ui/resource-detail-tabs.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-form-lazy.tsx",
           "type": "registry:ui"
         },
         {

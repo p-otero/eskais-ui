@@ -102,9 +102,9 @@ Each command is safe at any point, including in an app that already has screens 
 
 | Step                                                                         | Command (npm; `pnpm dlx`, `bunx --bun`, `yarn dlx` the same) | Files it adds |
 | ---------------------------------------------------------------------------- | ------------------------------------------------------------ | ------------- |
-| Sign-in against a backend that owns the session                              | `npx shadcn@latest add @eskais/nav-sign-in`                  | 44            |
-| The app shell (sidebar, ⌘K, dialogs)                                         | `npx shadcn@latest add @eskais/nav-shell`                    | 206           |
-| The first list with its forms and record page                                | `npx shadcn@latest add @eskais/resource-page`                | 253           |
+| Sign-in against a backend that owns the session                              | `npx shadcn@latest add @eskais/nav-sign-in`                  | 45            |
+| The app shell (sidebar, ⌘K, dialogs)                                         | `npx shadcn@latest add @eskais/nav-shell`                    | 211           |
+| The first list with its forms and record page                                | `npx shadcn@latest add @eskais/resource-page`                | 265           |
 | A form on its own                                                            | `npx shadcn@latest add @eskais/resource-form`                | 163           |
 | Next.js: sign-in, shell and the first list against a backend you don't write | `npx shadcn@latest add @eskais/app-next-backend`             | 303           |
 
@@ -112,9 +112,9 @@ In a React app, `nav-sign-in`, `nav-shell`, `nav-screen`, `nav-breadcrumb` and `
 
 `app-next-backend` is the first one to add in a Next.js App Router app: it writes the whole wiring of "Recipe: an external backend with a cookie session" (`references/nextjs.md`) as files you own, so the first list is one edit. After it, set `BACKEND_URL` and edit `admin/resources.ts`: rename `projects`, give it the backend's record schema and path, and its words in `admin/messages/en.json`. Everyone signed in may read and write until you give `admin/permissions.ts` your roles. Every other file (session, sign-in page, shell, catch-all page, `/api` proxy) already works.
 
-Then add `zod` (`npm install zod`, `pnpm add zod` or `bun add zod`), or any Standard Schema library (`app-next-backend` adds it). `nav-sign-in`, `nav-shell` and `resource-page` together add 284 files, since they share most of them.
+Then add `zod` (`npm install zod`, `pnpm add zod` or `bun add zod`), or any Standard Schema library (`app-next-backend` adds it). `nav-sign-in`, `nav-shell` and `resource-page` together add 296 files, since they share most of them.
 
-**That size is expected; keep the files.** Every count includes the 20 files of this skill (`.agents/skills/eskais-app-sdk/`), and the rest is component source you own: the form controls a field kind can need (date, number, file, color, lines), the table, filters and their agent tools. Nothing is generated, and a file no screen imports adds nothing to the bundle. Don't revert the install to hand-write a session, a table or a form instead.
+**That size is expected; keep the files.** Every count includes the 21 files of this skill (`.agents/skills/eskais-app-sdk/`), and the rest is component source you own: the form controls a field kind can need (date, number, file, color, lines), the table, filters and their agent tools. Nothing is generated, and a file no screen imports adds nothing to the bundle. Don't revert the install to hand-write a session, a table or a form instead.
 
 **A `shadcn add` can take up to 10 minutes; wait for it.** It installs the npm dependencies first and writes files only after, and on a busy machine or a cold cache that step alone takes minutes with no output. Run it with a timeout of at least 10 minutes, or in the background and wait for it to exit. Never kill an install you started (the `shadcn` process or the `npm install`, `pnpm add` or `bun add` under it): a killed install writes nothing and leaves `package.json` half done. If it is still running after 10 minutes, report that it is still running, with the command, and wait; don't replace it with hand-written code.
 

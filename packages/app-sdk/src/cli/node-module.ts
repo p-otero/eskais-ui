@@ -3,7 +3,7 @@ import * as nodeModule from "node:module"
 import { dirname, extname, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
-import { isFunction, isRecord, isString } from "../core/guards.ts"
+import { isFunction, isRecord } from "../core/guards.ts"
 import { assetExtensions, stylesheet, viteEnv } from "./module-sources.ts"
 import { aliasesOf } from "./tsconfig-paths.ts"
 

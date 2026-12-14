@@ -10,7 +10,7 @@ import { isRecord } from "@/lib/narrow"
 import { PageHeader } from "@/components/ui/page-header"
 import { PageLayout } from "@/components/ui/page-layout"
 import { ResourceDetail } from "@/components/ui/resource-detail"
-import { ResourceForm } from "@/components/ui/resource-form"
+import { LazyResourceForm } from "@/components/ui/resource-form-lazy"
 import { isScreen } from "@/components/ui/resource-kit"
 import { ResourcePage } from "@/components/ui/resource-page"
 
@@ -40,7 +40,7 @@ function CreateScreen({ resource: resourceProp }: { resource: AnyResource }) {
         <PageHeader title={resource.createLabel ?? labels.create(resource.label(1))} eyebrow={resource.label(2)} />
       }
     >
-      <ResourceForm resource={resource} onSaved={toList} onCancel={toList} />
+      <LazyResourceForm resource={resource} onSaved={toList} onCancel={toList} />
     </PageLayout>
   )
 }
@@ -63,7 +63,7 @@ function EditScreen({ resource }: { resource: AnyResource }) {
   if (isScreen<{ id: unknown }>(Own)) return <Own id={id} />
   return (
     <PageLayout>
-      <ResourceForm
+      <LazyResourceForm
         resource={resource}
         id={id}
         onSaved={() => router?.navigate(resource.paths.detail(id))}
