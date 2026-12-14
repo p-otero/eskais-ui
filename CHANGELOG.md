@@ -4,6 +4,12 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Breaking changes` when it has any, `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Changed
+
+- App SDK: the package has no dependencies. It brought Rolldown, some 24 MB, which only `app-sdk check` and `app-sdk openapi` used; they now load your app with the Rolldown inside Vite 8 or the compiler of Next.js, so in those projects there's nothing to do. In a project with neither, a module with JSX or an `enum` stops them with the command to run once: `npm install -D rolldown`.
+
 ## 0.4.1 (2026-12-14)
 
 Approvals, the audit log and the history say more on the first line and take less room. Update the `resource-*` items with `@eskais/app-sdk` 0.11.1, and check the tests of yours that read these texts (see "Changed").

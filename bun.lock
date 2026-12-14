@@ -202,7 +202,7 @@
       "bin": {
         "app-sdk": "dist/cli/cli.js",
       },
-      "dependencies": {
+      "devDependencies": {
         "rolldown": "1.2.19",
       },
       "peerDependencies": {

@@ -497,7 +497,7 @@ export const app = defineApp({
 
 `actions` adds actions of no resource (each resource's own join them). With workspaces (`references/multi-tenancy.md`), `tenant: tenants` makes every resource the tenant's, and `shared: [countries]` lists those every tenant reads alike, whose requests carry none. `endpoints` and `threads` name what else the backend serves, for the contract. `services` are a Next.js server's, by resource key.
 
-Run `npx app-sdk check` (`pnpm exec`, `bunx`) after a step that adds a resource, an action, a nav item or a language, and in CI. It imports `app.ts`, `src/app.ts`, `lib/app.ts`, `src/lib/app.ts`, `admin/app.ts` or `src/admin/app.ts` (`--app <module>` for another), with its JSX and path aliases, then runs `i18n check` and reads the sources. Errors fail it; `--strict` fails on warnings too.
+Run `npx app-sdk check` (`pnpm exec`, `bunx`) after a step that adds a resource, an action, a nav item or a language, and in CI. It imports `app.ts`, `src/app.ts`, `lib/app.ts`, `src/lib/app.ts`, `admin/app.ts` or `src/admin/app.ts` (`--app <module>` for another), with its JSX and path aliases, then runs `i18n check` and reads the sources. Errors fail it; `--strict` fails on warnings too. It needs nothing installed in a Vite 8 or Next.js project. In another one, when a module it imports has JSX or an `enum`, it stops with the file and the command that adds Rolldown: run that command once, then the check again.
 
 | Code                           | Fix                                                                                                                         |
 | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
