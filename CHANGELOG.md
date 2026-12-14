@@ -4,11 +4,9 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Breaking changes` when it has any, `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
-## Unreleased
+## 0.5.0 (2026-12-14)
 
-A resource's pages can be your own without leaving the manifest, and a list can say what its endpoint answers beside the rows. Update the `nav-*` and `resource-*` items together with `@eskais/app-sdk`.
-
-Forms save the number a person typed, and a line's fields do what you declare for them. Update `number-input` and the `resource-*` items together with `@eskais/app-sdk`. Amounts stored in cents are declared once, and a form shows the sentence the server or your schema wrote. Update `form` and `filter-field` with them.
+Screens of your own in the manifest, actions that are one call to the backend, a summary beside a list's rows, amounts stored in cents declared once, and a history that says what was done to a record. Lists and records open sooner, and App SDK has no dependencies. Update the `nav-*`, `resource-*`, `form`, `filter-field`, `data-table` and `server-data-table` items together with `@eskais/app-sdk` 0.12.0.
 
 ### Breaking changes
 
@@ -18,13 +16,8 @@ Forms save the number a person typed, and a line's fields do what you declare fo
 | `ResourceRoutes<Id>`, `ResourceScreens<Id>`                       | `ResourceRoutes<T, Id, F>`, `ResourceScreens<T, Id, F>`                                |
 | `navPage(nav, { render: (screen) => … })` reads `screen.resource` | `screen.resource` is `undefined` for an item's own page, which has `screen.item`       |
 | `import type { DetailSection } from "resource-detail"`            | `RecordSection`, from the same file: `fields`, or `content(row)`                       |
-
-- App SDK: `currency` on a resolved column, field or filter may be a function of the record. Where you read it yourself, use `currencyOf(column, row)`.
-
-| Before                                  | After                                                   |
-| --------------------------------------- | ------------------------------------------------------- |
-| `fmt.currency(row.total, col.currency)` | `fmt.currency(row.total, currencyOf(col, row))`         |
-| the same, for a column in minor units   | `amountText(fmt, col, row.total, row)`, for any of them |
+| `fmt.currency(row.total, col.currency)` on a resolved column      | `fmt.currency(row.total, currencyOf(col, row))`: a `currency` may be a function        |
+| the same, for a column in minor units                             | `amountText(fmt, col, row.total, row)`, for any of them                                |
 
 ### Added
 
@@ -54,8 +47,6 @@ Forms save the number a person typed, and a line's fields do what you declare fo
 - App SDK: `fmt.currency(value, code, { minorUnits: true })`, `amountText`, `toMinorUnits`, `fromMinorUnits` and `currencyDigits`, for amounts in your own UI.
 - App SDK: `resources.<key>.errors.<field>.<code>` in the catalog also words what the schema refuses: `resources.orders.errors.customer.required`.
 - `filter-schema`: a number field's `unit` lets people and agents give it in another unit than the one stored.
-- `number-input`: `snap={false}` keeps the number as it was typed, pasted or set by an agent. `step` then only says how far the arrows and buttons move; `min` and `max` still apply. Without it nothing changes: leaving the field rounds to `step`, which is 1 when not given. Check your own `NumberInput`s for amounts: one without a `step` turns 12.34 into 12.
-- App SDK: `multipleOf` on a resolved field, and `numberStep(field)`, how far its arrows move.
 
 ### Changed
 
@@ -69,7 +60,7 @@ Forms save the number a person typed, and a line's fields do what you declare fo
 - App SDK: the OpenAPI document lists `POST /api/actions/<id>` only for actions without a `request`. `x-permission`'s `use` is a list where several actions share an endpoint.
 - `resource-board`: a drop on a transition with a `confirm` asks for it. An agent's `move` through a destructive one is refused, since a person has to confirm it.
 - App SDK: the package has no dependencies. It brought Rolldown, some 24 MB, which only `app-sdk check` and `app-sdk openapi` used; they now load your app with the Rolldown inside Vite 8 or the compiler of Next.js, so in those projects there's nothing to do. In a project with neither, a module with JSX or an `enum` stops them with the command to run once: `npm install -D rolldown`.
-- App SDK blocks: a list or a record shows sooner, as its forms load beside the first screen instead of before it. On a simulated 4G connection with a cold cache, the rows of a list were on screen in 1.15 s instead of 1.27 s and the first paint came at 1.00 s instead of 1.12 s; with the CPU slowed four times the first paint gains 0.2 s and the rows come when they did. Opening a create or edit form takes as long as before. An app's first JavaScript has 68 KB less (gzip): `nav-shell` alone goes from 365 to 217 KB, without React. A cold load of a create page's own address paints 0.1 s sooner too, but its fields come 0.1 s later on a fast computer (0.2 s sooner on a slow one). A test that looks for a form right after rendering `ResourcePage` or pressing New should wait for it (`findByRole`).
+- App SDK blocks: a list or a record shows sooner, as its forms load beside the first screen instead of before it. On a simulated 4G connection with a cold cache, the rows of a list were on screen in 1.15 s instead of 1.27 s and the first paint came at 1.00 s instead of 1.12 s; with the CPU slowed four times the first paint gains 0.2 s and the rows come when they did. Opening a create or edit form takes as long as before. An app's first JavaScript has some 60 KB less (gzip): `nav-shell` alone goes from 365 to 232 KB, without React. A cold load of a create page's own address paints 0.1 s sooner too, but its fields come 0.1 s later on a fast computer (0.2 s sooner on a slow one). A test that looks for a form right after rendering `ResourcePage` or pressing New should wait for it (`findByRole`).
 - `toast`: `ToastStack` puts its empty region on the page after the first render, so it no longer lays the page out twice before the first paint.
 - `scroll-area`: an area without a corner doesn't write `--scroll-area-corner-width` and `--scroll-area-corner-height`, which restyled everything inside as it mounted. They're unset instead of `0px`: give your own CSS a fallback, `var(--scroll-area-corner-width, 0px)`.
 - `resource-combobox` no longer brings the `form` item and `react-hook-form` with it.
@@ -78,8 +69,6 @@ Forms save the number a person typed, and a line's fields do what you declare fo
 - App SDK: a column with a `currency` and no `as` is a currency column.
 - App SDK: `messageSource: ErrorMessage.server` covers field errors too: the server's sentence for the field comes before its code's words in your catalog.
 - `resource-dashboard`: a chart's tooltip and its table for screen readers print values in the metric's format.
-- `resource-field-controls`: `choosesNumbers` and `numberChoice` moved to `resource-field-binding`, which `resource-lines` installs.
-- `resource-lines`: a new line no longer has a key for a hidden column, and a line's combobox offers to create the missing record when its field has `create`.
 
 ### Fixed
 
@@ -94,10 +83,6 @@ Forms save the number a person typed, and a line's fields do what you declare fo
 - `resource-action-form`: an agent's `submit` the schema refuses says why for each field, not only which.
 - `resource-table`: a number typed in a cell is read in the `DataLayer`'s language, as a form's field reads it: "93,50" and "1.234,50" were refused in Spanish. The editor starts from the same writing. "1.234" is now 1234 in Spanish (it was 1.234), and text that could be two numbers, like "1.234" in French, stays in the cell with why. An agent's `editCell` takes a number or plain text, as before.
 - `resource-table`: when the server refuses a cell, the toast and an agent's `editCell` say what it said of the field, worded as a form words it, instead of only the general error.
-- `resource-form`, `resource-lines`: number and currency fields saved a rounded number: 12.34 as 12, 0.15 as 0, and 0.15 with a minimum of 0.01 as 0.01. They now save what was typed or set by an agent. A number the schema doesn't accept, like 2.6 in a whole-number field, stays in the field with the schema's error. A number past `min` or `max` goes to that limit exactly, so a maximum of 2.75 is no longer 2.
-- `filter-field`: a number filter without a `step` filters by the number typed, decimals included.
-- App SDK: the `fields` of an embedded list, a subdocument or an inline `hasMany` only used `label`, `as` and `resource`. They now use `options`, `values`, `valueLabels`, `placeholder`, `description`, `hidden`, `readOnly`, `requires`, `colSpan`, `render` and the rest, and the catalog's words for them (`values.lines.status.in_stock`). A line's `{ key: "id", hidden: true }` is no longer shown.
-- App SDK: a whole-number field with no limits (`z.int()`) no longer takes JavaScript's largest integers as its `min` and `max`.
 
 ## 0.4.2 (2026-12-14)
 
