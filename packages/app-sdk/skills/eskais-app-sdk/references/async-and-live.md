@@ -255,6 +255,7 @@ The interval grows by `backoff` (1.5) up to 30 s. Polling pauses while the tab i
 Every poll in App SDK backs off when the server answers 429 and resumes after its `Retry-After`:
 
 - `refresh: { interval }` on a resource or a list (`useResourceList`, `useResourceFeed`, `ResourceTable`): a rate-limited poll keeps the rows on screen with no error, waits until the error's `retryAt`, then polls at `interval` again.
+- `useResource(resource, id, { refresh: { interval } })`: the same for one record on a screen of your own, like a payment that settles. A record's page polls at its resource's `refresh.interval` by itself.
 - `useResourceCount(resource, filter, { refresh: { interval } })`: the same for a count, which is how a "3 new tickets" notice polls. The last count stays through a 429.
 - `pollUntil` and `usePollUntil`: they wait and read again instead of rejecting.
 - `defineErrors().run` (every read and write): a retry waits at least the `Retry-After`; one further than 5 s isn't retried, so the poll asks later instead of holding the request.
