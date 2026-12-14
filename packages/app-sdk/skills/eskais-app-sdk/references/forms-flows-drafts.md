@@ -218,7 +218,7 @@ export function InviteMember() {
 
 For your own markup, `useActionForm(action, target, { partial, values })` gives `fields` (the schema's with the action's over them), `submit(values)` (it never rejects: `FormOutcome.done`, `partial` or `failed`), `fieldErrors`, `rootError`, `message`, `partial`, `retry()` and `reset()`.
 
-For a form that isn't about a resource and runs no action (a filter panel, a local calculator), use Eskais UI's `Form` and `FormField` (see the forms reference of the `eskais-ui` skill). A password change or a contact message is an action: use `ActionForm`.
+For a form that isn't about a resource and runs no action (a filter panel, a local calculator), use Eskais UI's `Form` and `FormField` (see the forms reference of the `eskais-ui` skill), with `NativeSelect options placeholder` inside a field rather than a `<select>` of your own, which agents can't set. A password change or a contact message is an action: use `ActionForm`.
 
 ## A recurring series: repeat, taken dates, this and following
 

@@ -183,7 +183,11 @@ export function ApproveButton({
 }
 ```
 
-Outside React: `permissions.check(op, { claims, resource, row })` and `allows(session, op, { resource, row })`.
+Outside React: `permissions.check(op, { claims, resource, row })` and `allows(session, op, { resource, row })`. A definition answers for itself too, and the context always goes last, in one object:
+
+- a check takes `{ session, notAllowed }` and answers `true` or a refusal: `resource.check(ResourceAction.update, row, { session })`, `action.check(target, { session })`, `nav.checkPath(path, { session })`;
+- `action.execute(target, input, { session })` checks first and rejects with `AppActionRefusedError` when refused; a service call takes `{ session, signal }`;
+- a page effect is `attach({ router, session })`, and a hook takes `(definition, target?, options?)`, with booleans as `{ enabled }`.
 
 ## Auth libraries
 

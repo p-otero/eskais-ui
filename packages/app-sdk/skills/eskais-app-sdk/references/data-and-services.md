@@ -133,7 +133,31 @@ const page = resourcePage(projects, {
 export default page.Page
 ```
 
-`eskais/data-through-resource` (the `lint-rules` item) reports each of these shapes as an error in a project with App SDK, and `eskais-mockup inspect` warns about them.
+### Why not to stop early
+
+The step that touches a screen moves it. These reasons for leaving the move to a later step don't hold:
+
+- **"It needs app-wide integration"**: it needs one `DataLayer` around the screens that use resources, in the layout you already have. No `NavShell`, no new routes, no other screen changes.
+- **"Limited scope"**: the scope is the screen you're building, and so is the move. A brief that names a screen asks for that screen to work, and a resource is how it works here.
+- **"A follow-up"**: nobody comes back to move it, and each screen added on the old pattern is one more to move, without the cache, session scope, permissions, error policy or refreshes.
+
+### What checks it
+
+- `eskais/data-through-resource` (the `lint-rules` item) reports each of these shapes as an error in a project that depends on `@eskais/app-sdk` or has this skill: a `fetch` to `/api` or to `${backend}/api` (in a component, a server component or a page), a server component that calls a service's `list()` and draws the rows, a `QueryClient` of your own, or a `useEffect` + `fetch` + `useState` load. Fix the code, don't silence it. Only a call that isn't records (sign-in with a provider, an upload, a third-party API) keeps its `fetch`, with `// oxlint-disable-next-line eskais/data-through-resource -- <why>` on the line before.
+- With the mockup CLI in the project, `npx eskais-mockup inspect` prints `app-sdk <version>  resources <count>  data-layer <files>`. A `warning` line under it (App SDK installed with no resource, no `DataLayer`, a raw `fetch` outside a resource, a `QueryClient` of your own) is work to do before you report. Without the CLI, search the sources for `defineResource`, `fetch(` and `new QueryClient`.
+
+## App SDK or `server-data`
+
+Eskais UI has two data layers, one on top of the other. Pick one per app:
+
+| Layer                                 | For                                                                                                                          | Declares a record with                                                         |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| App SDK                               | screens over data in an app: resources, lists, records, forms, permissions, session, navigation                              | `defineResource<T>()({ key, schema, service })` from `@eskais/app-sdk`         |
+| `server-data` (the `eskais-ui` skill) | one table, list or combobox over a custom source, with no app around it: a widget in a page that otherwise doesn't list data | `defineServerResource({ key, fetch })` from `@/components/ui/use-server-query` |
+
+- App SDK sits on `server-data`: `ResourceTable` is a `ServerDataTable`, `ResourceList` a `ServerList`, `ResourceCombobox` a `ServerCombobox`, and `DataLayer client={createDataClient()}` is the same query cache. An existing `PageSource` becomes a service with `fromPageSource`.
+- Don't mix them for the same records. A `useServerQuery`, `useSourceMutation` or `ServerDataTable` over records that are also a resource skips its session scope, permissions, error policy and refreshes. Use a single block or a hook of App SDK instead.
+- Never make a `QueryClient` beside the `DataLayer`'s, also to cache or abort a list: the blocks and hooks share its cache, and a superseded load already aborts.
 
 ## A list as its spec draws it
 
@@ -623,6 +647,7 @@ export const customerApi = springService<Customer, number>("/api/customers", {
 - Each `code` the backend sends (`required`, `unknown_email`) is worded in the catalog under `errors.codes`, with the field's label as `{field}`; the server's own message shows when there is none. See actions-and-errors.md.
 - `paths` takes `list`, `count`, `create`, `get`, `update` and `remove`; an item path is a base the id goes after, or `(id) => string`. One service, not one for reading and one for writing.
 - A 428 (a write without its version) is a `conflict` with the code `precondition_required`, never an edit conflict.
+- The rest of the contract is declared once too: its query (`query: defineQueryCodec({ preset: QueryPreset.rest })`, or `QueryPreset.spring`) and the address bar's (the view's `codec`) in "Matching a backend's URL grammar" below, its session with `backendSession` (`session-and-app-state.md`), and the words of its codes in the catalog.
 
 ## Screens
 

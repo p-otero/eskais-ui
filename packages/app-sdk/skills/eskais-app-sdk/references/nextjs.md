@@ -402,7 +402,7 @@ export const { requireSession, signInPage } = nextSessionGuard(getSession, {
 
 Without `definePermissions`: `nextSession(async () => { const user = await account.read({ backend: serverBackend }); return user === null ? undefined : createSession({ user }) })`. `app-next-backend` writes the version with permissions: `admin/permissions.ts` lets everyone signed in read and write until you name your roles.
 
-**3. The resource, with the backend's contract declared once.** The contract says how it pages and sorts, what its errors look like and how it checks versions; each is an option, never code of yours (see "A real backend" in `SKILL.md`). One function builds the service for both sides: the browser calls `/api/projects` on its own origin, the server calls the backend with the person's cookie.
+**3. The resource, with the backend's contract declared once.** The contract says how it pages and sorts, what its errors look like and how it checks versions; each is an option, never code of yours (see "A real backend" in `references/data-and-services.md`). One function builds the service for both sides: the browser calls `/api/projects` on its own origin, the server calls the backend with the person's cookie.
 
 ```ts
 // admin/projects.ts
@@ -609,7 +609,7 @@ export const errors = defineErrors({ reauthenticate: account.reauthenticate })
 
 The sign-in screen takes these. In `admin/providers.tsx`, give the `defineErrors` you already pass (`admin/errors.ts`) the same `reauthenticate: account.reauthenticate`. A 401 from any call (an expired cookie, a sign-out in another tab) then runs `endSession("expired")` and loads `/sign-in?next=<the page>`. Put `<NavSignOut session={account} />` in `NavShell`'s actions: it flushes drafts, deletes the session and opens the sign-in page. For your own client calls, `createBackendClient()` hits the same-origin proxy with the cookie.
 
-**7. Now define the first resource.** Sign-in isn't the data layer: in the same step, declare the resource of the first screen people open after signing in (`restService` against the backend, as in "A real backend" in the skill) and render it with `ResourcePage` or `ResourceTable`. A session over screens that still `fetch` + `useState` their records isn't done; `eskais-mockup inspect` prints `warning App SDK is installed but no resource is defined` until a resource exists.
+**7. Now define the first resource.** Sign-in isn't the data layer: in the same step, declare the resource of the first screen people open after signing in (`restService` against the backend, as in "A real backend" in `references/data-and-services.md`) and render it with `ResourcePage` or `ResourceTable`. A session over screens that still `fetch` + `useState` their records isn't done; `eskais-mockup inspect` prints `warning App SDK is installed but no resource is defined` until a resource exists.
 
 ### Next 16's `proxy.ts`
 

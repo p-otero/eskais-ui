@@ -13085,6 +13085,11 @@
           "target": "~/.agents/skills/eskais-app-sdk/references/async-and-live.md"
         },
         {
+          "path": "packages/app-sdk/skills/eskais-app-sdk/references/install.md",
+          "type": "registry:file",
+          "target": "~/.agents/skills/eskais-app-sdk/references/install.md"
+        },
+        {
           "path": "packages/app-sdk/skills/eskais-app-sdk/references/data-and-services.md",
           "type": "registry:file",
           "target": "~/.agents/skills/eskais-app-sdk/references/data-and-services.md"

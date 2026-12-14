@@ -57,6 +57,7 @@ A resource's pages can be your own without leaving the manifest, and a list can 
 - `toast`: `ToastStack` puts its empty region on the page after the first render, so it no longer lays the page out twice before the first paint.
 - `scroll-area`: an area without a corner doesn't write `--scroll-area-corner-width` and `--scroll-area-corner-height`, which restyled everything inside as it mounted. They're unset instead of `0px`: give your own CSS a fallback, `var(--scroll-area-corner-width, 0px)`.
 - `resource-combobox` no longer brings the `form` item and `react-hook-form` with it.
+- `eskais-app-sdk-skill`: `SKILL.md` is less than half its size, so it takes less of a coding agent's context in every task. It keeps how to shape an app, the rules and the checks, and says by task which reference to open. Installing moved to a new `references/install.md`, and the choice between App SDK and `server-data` to `references/data-and-services.md`.
 
 ### Fixed
 
