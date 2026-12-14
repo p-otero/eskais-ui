@@ -6,20 +6,41 @@ Each version lists `### Breaking changes` when it has any, `### Added`, `### Cha
 
 ## Unreleased
 
-Forms save the number a person typed, and a line's fields do what you declare for them. Update `number-input` and the `resource-*` items together with `@eskais/app-sdk`.
+Forms save the number a person typed, and a line's fields do what you declare for them. Update `number-input` and the `resource-*` items together with `@eskais/app-sdk`. Amounts stored in cents are declared once, and a form shows the sentence the server or your schema wrote. Update `form` and `filter-field` with them.
+
+### Breaking changes
+
+- App SDK: `currency` on a resolved column, field or filter may be a function of the record. Where you read it yourself, use `currencyOf(column, row)`.
+
+| Before                                  | After                                                   |
+| --------------------------------------- | ------------------------------------------------------- |
+| `fmt.currency(row.total, col.currency)` | `fmt.currency(row.total, currencyOf(col, row))`         |
+| the same, for a column in minor units   | `amountText(fmt, col, row.total, row)`, for any of them |
 
 ### Added
 
+- App SDK: `minorUnits: true` on a column or field, for a backend that stores whole cents: 1234 is 12.34 €. Say it once and forms, lines and their total, tables, inline edits, records, filters and their chips, dashboards, imports, exports, history, previews, approvals, conflicts, the audit log and agents show and take 12.34, while the schema, the URL and the request keep 1234. One decimal too many is an error on the field ("Use at most 2 decimals."), never rounded. Delete your own `* 100` and `/ 100`.
+- App SDK: `currency` may be a function of the record, `(order) => order.currency`, and a line's gets the record too. The decimals follow it: none for JPY, three for BHD.
+- App SDK: `fmt.currency(value, code, { minorUnits: true })`, `amountText`, `toMinorUnits`, `fromMinorUnits` and `currencyDigits`, for amounts in your own UI.
+- App SDK: `resources.<key>.errors.<field>.<code>` in the catalog also words what the schema refuses: `resources.orders.errors.customer.required`.
+- `filter-schema`: a number field's `unit` lets people and agents give it in another unit than the one stored.
 - `number-input`: `snap={false}` keeps the number as it was typed, pasted or set by an agent. `step` then only says how far the arrows and buttons move; `min` and `max` still apply. Without it nothing changes: leaving the field rounds to `step`, which is 1 when not given. Check your own `NumberInput`s for amounts: one without a `step` turns 12.34 into 12.
 - App SDK: `multipleOf` on a resolved field, and `numberStep(field)`, how far its arrows move.
 
 ### Changed
 
+- `form`: a field shows the first of its own `messages`, the sentence the server or the schema's author wrote, the form's `messages` and the English default. Before, the form's `messages` and the defaults hid a schema's sentence for a known validator: `z.string().min(1, "Choose a customer.")` read "This field is required.". If a form relied on that to translate its schema's sentences, drop them from the schema or make them keys. Zod applies a message on the type to the checks after it too: `z.number("Not a number").min(60)` now reads "Not a number" for 45, so give the check its own.
+- App SDK: a column with a `currency` and no `as` is a currency column.
+- App SDK: `messageSource: ErrorMessage.server` covers field errors too: the server's sentence for the field comes before its code's words in your catalog.
+- `resource-dashboard`: a chart's tooltip and its table for screen readers print values in the metric's format.
 - `resource-field-controls`: `choosesNumbers` and `numberChoice` moved to `resource-field-binding`, which `resource-lines` installs.
 - `resource-lines`: a new line no longer has a key for a hidden column, and a line's combobox offers to create the missing record when its field has `create`.
 
 ### Fixed
 
+- `form`: the server's sentence for a field was lost when the next submit was stopped in the page, and "This field is required." took its place. It now stays until the field's value changes.
+- `form`, `resource-form`, `resource-action-form`: a validator's own text ("Invalid input: expected string, received undefined") no longer reaches a person or an agent. It reads "Enter a valid value.".
+- `resource-action-form`: an agent's `submit` the schema refuses says why for each field, not only which.
 - `resource-form`, `resource-lines`: number and currency fields saved a rounded number: 12.34 as 12, 0.15 as 0, and 0.15 with a minimum of 0.01 as 0.01. They now save what was typed or set by an agent. A number the schema doesn't accept, like 2.6 in a whole-number field, stays in the field with the schema's error. A number past `min` or `max` goes to that limit exactly, so a maximum of 2.75 is no longer 2.
 - `filter-field`: a number filter without a `step` filters by the number typed, decimals included.
 - App SDK: the `fields` of an embedded list, a subdocument or an inline `hasMany` only used `label`, `as` and `resource`. They now use `options`, `values`, `valueLabels`, `placeholder`, `description`, `hidden`, `readOnly`, `requires`, `colSpan`, `render` and the rest, and the catalog's words for them (`values.lines.status.in_stock`). A line's `{ key: "id", hidden: true }` is no longer shown.

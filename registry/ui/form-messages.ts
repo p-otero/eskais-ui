@@ -10,6 +10,8 @@ type FormIssueCode =
   | "maxItems"
   | "min"
   | "max"
+  | "multipleOf"
+  | "decimals"
   | "email"
   | "url"
   | "pattern"
@@ -25,7 +27,7 @@ type FormIssue = {
   label?: string
   /** Values the message may use, like `{ min: 3 }`. */
   params: Record<string, unknown>
-  /** The schema's or the server's own text. */
+  /** The sentence the schema or the server wrote for it; never a validator's built-in text. */
   message?: string
 }
 
@@ -55,9 +57,15 @@ const formMessagesEn: FormMessageDictionary = {
   maxItems: "Choose at most {max}.",
   min: "Enter {min} or more.",
   max: "Enter {max} or less.",
+  multipleOf: "Enter a multiple of {multipleOf}.",
+  decimals: ({ params }) =>
+    params.max === 0
+      ? "Enter a whole number."
+      : `Use at most ${String(params.max)} ${plural(params.max, "decimal", "decimals")}.`,
   email: "Enter a valid email address.",
   url: "Enter a valid URL.",
   pattern: "Use the expected format.",
+  invalid: "Enter a valid value.",
 }
 
 const formMessagesEs: FormMessageDictionary = {
@@ -69,9 +77,15 @@ const formMessagesEs: FormMessageDictionary = {
   maxItems: "Elige como máximo {max}.",
   min: "Introduce {min} o más.",
   max: "Introduce {max} o menos.",
+  multipleOf: "Introduce un múltiplo de {multipleOf}.",
+  decimals: ({ params }) =>
+    params.max === 0
+      ? "Introduce un número entero."
+      : `Usa como máximo ${String(params.max)} ${plural(params.max, "decimal", "decimales")}.`,
   email: "Introduce un correo electrónico válido.",
   url: "Introduce una URL válida.",
   pattern: "Usa el formato indicado.",
+  invalid: "Introduce un valor válido.",
 }
 
 function interpolate(template: string, issue: FormIssue) {
@@ -82,7 +96,7 @@ function interpolate(template: string, issue: FormIssue) {
   })
 }
 
-function fromLayer(layer: FormMessages | undefined, issue: FormIssue) {
+function messageFrom(layer: FormMessages | undefined, issue: FormIssue) {
   if (!layer) return undefined
   if (typeof layer === "function") return layer(issue)
   const message = layer[issue.code]
@@ -90,13 +104,17 @@ function fromLayer(layer: FormMessages | undefined, issue: FormIssue) {
   return typeof message === "function" ? message(issue) : interpolate(message, issue)
 }
 
-/** The text for an issue: the first layer that has one, then English, then the issue's own message, then its code. */
+/**
+ * The text for an issue: the sentence the server or the schema wrote for it, then the first layer that has one, then
+ * English, then its code.
+ */
 function resolveFormMessage(issue: FormIssue, ...layers: (FormMessages | undefined)[]) {
+  if (issue.message) return issue.message
   for (const layer of [...layers, formMessagesEn]) {
-    const message = fromLayer(layer, issue)
+    const message = messageFrom(layer, issue)
     if (message !== undefined) return message
   }
-  return issue.message ?? issue.code
+  return issue.code
 }
 
 /** Messages from a `t(key, params)` function (i18next, FormatJS, Lingui…): keys are `<prefix>.<code>`, unless the code already starts with the prefix. */
@@ -168,6 +186,11 @@ function vendorCode(issue: Record<string, unknown>, value: unknown): Pick<FormIs
     const max = bound(issue.maximum)
     return { code: many ? "maxItems" : text ? "maxLength" : "max", params: { max } }
   }
+  if (code === "not_multiple_of") {
+    const multipleOf = bound(issue.divisor ?? issue.multipleOf)
+    return { code: "multipleOf", params: { multipleOf } }
+  }
+  if (code === "decimals") return { code, params: { max: issue.maximum } }
   const format = code === "invalid_format" ? issue.format : code === "invalid_string" ? issue.validation : undefined
   if (format === "email" || format === "url") return { code: format, params: {} }
   if (format !== undefined) return { code: "pattern", params: { pattern: stringOf(issue.pattern ?? format) } }
@@ -183,6 +206,8 @@ function vendorCode(issue: Record<string, unknown>, value: unknown): Pick<FormIs
       return { code: "min", params: { min: issue.requirement } }
     case "max_value":
       return { code: "max", params: { max: issue.requirement } }
+    case "multiple_of":
+      return { code: "multipleOf", params: { multipleOf: issue.requirement } }
     case "email":
     case "url":
       return { code: issue.type, params: {} }
@@ -191,6 +216,33 @@ function vendorCode(issue: Record<string, unknown>, value: unknown): Pick<FormIs
     default:
       return undefined
   }
+}
+
+// Spec: Zod keeps its configured locale here, and words each issue with it: https://zod.dev/error-customization
+function zodLocaleText(issue: Record<string, unknown>, input: unknown) {
+  const config: unknown = Reflect.get(globalThis, "__zod_globalConfig")
+  const word = isRecord(config) ? config.localeError : undefined
+  if (typeof word !== "function") return undefined
+  const text: unknown = Reflect.apply(word, undefined, [{ ...issue, input }])
+  return isRecord(text) ? text.message : text
+}
+
+const zodTexts = [
+  /^Invalid input(: |$)/u,
+  /^Invalid (option|string|number|literal value|enum value|discriminator value)\b.*(expected|must)\b/iu,
+  /^(Too big|Too small): expected /u,
+  /^Unrecognized keys?\b/u,
+  /^(Invalid|Required)$/u,
+  /^Expected .+, received /u,
+  /^(String|Number|Array|Set|Date|BigInt) must (be|contain) /u,
+]
+const uncodedTexts = [/^Invalid [^:]+: (Expected|Received) /u, /^Expected /u, / must be .+ \(was .+\)$/su]
+
+function isValidatorText(issue: StandardSchemaV1.Issue, value: unknown) {
+  const { message } = issue
+  if (uncodedTexts.some((text) => text.test(message))) return true
+  if (!isRecord(issue) || typeof issue.code !== "string") return false
+  return zodTexts.some((text) => text.test(message)) || message === zodLocaleText(issue, value)
 }
 
 function issuePath(issue: StandardSchemaV1.Issue) {
@@ -207,8 +259,8 @@ function valueAt(values: unknown, path: string) {
 
 /**
  * Gives a Standard Schema issue a stable code: a coded message (`formIssueMessage`) as its code and params, with no
- * `message`; `required` for an empty value; the known Zod and Valibot validators with their bounds; else `invalid`
- * with the schema's message.
+ * `message`; `required` for an empty value; the known Zod and Valibot validators with their bounds; else `invalid`.
+ * Its `message` is the one the schema's author wrote, `undefined` where the validator's own text would show.
  */
 function issueFromSchema(issue: StandardSchemaV1.Issue, values?: unknown): FormIssue {
   const field = issuePath(issue)
@@ -221,7 +273,11 @@ function issueFromSchema(issue: StandardSchemaV1.Issue, values?: unknown): FormI
       : isRecord(issue)
         ? vendorCode(issue, value)
         : undefined
-  return { ...(known ?? { code: "invalid", params: {} }), field, message: issue.message }
+  return {
+    ...(known ?? { code: "invalid", params: {} }),
+    field,
+    message: isValidatorText(issue, value) ? undefined : issue.message,
+  }
 }
 
 function issueFromInput(input: FormErrorInput, field: string): FormIssue {
@@ -275,7 +331,8 @@ function toIssueInput(issue: FormIssue): FormErrorInput {
  */
 function toFormErrors(error: unknown): FormErrors | undefined {
   if (error instanceof FormServerError) {
-    const message = error.code ? { code: error.code, params: error.params, message: error.message } : error.message
+    const own = error.message === error.code ? undefined : error.message
+    const message = error.code ? { code: error.code, params: error.params, message: own } : error.message
     return { fieldErrors: errorInputs(error.fieldErrors), message: message || undefined }
   }
   const issues = isIssueList(error) ? error : isRecord(error) && isIssueList(error.issues) ? error.issues : undefined
@@ -304,6 +361,7 @@ export {
   issueFromInput,
   issueFromSchema,
   issuePath,
+  messageFrom,
   resolveFormMessage,
   toFormErrors,
 }

@@ -619,7 +619,7 @@ export const customerApi = springService<Customer, number>("/api/customers", {
 ```
 
 - The presets put a nested field error (`lines[2].quantity`, `rows[2].sku`) on the form's own field, `lines.2.quantity`.
-- Each `code` the backend sends (`required`, `unknown_email`) is worded in the catalog under `errors.codes`, with the field's label as `{field}`; the server's own message shows when there is none. See actions-and-errors.md.
+- Each `code` the backend sends (`required`, `unknown_email`) is worded in the catalog under `errors.codes`, with the field's label as `{field}`; the server's own message shows when there is none (first with `messageSource: ErrorMessage.server`). See "Which sentence a field shows" in actions-and-errors.md.
 - `paths` takes `list`, `count`, `create`, `get`, `update` and `remove`; an item path is a base the id goes after, or `(id) => string`. One service, not one for reading and one for writing.
 - A 428 (a write without its version) is a `conflict` with the code `precondition_required`, never an edit conflict.
 

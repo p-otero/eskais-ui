@@ -10,7 +10,7 @@ export {
   type FieldCheckContext,
   type FieldCheck,
 } from "./field-checks.ts"
-export { LinesLayout, linesTotal, moveItem, quantityTimes, type LinesTotal } from "./lines.ts"
+export { LinesLayout, linesTotal, linesTotalText, moveItem, quantityTimes, type LinesTotal } from "./lines.ts"
 export {
   formErrorTexts,
   FormOutcome,

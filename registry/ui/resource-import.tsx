@@ -14,7 +14,7 @@ import {
   type ImportMapping,
   type ImportSummary,
 } from "@eskais/app-sdk"
-import { invalidateResource as refresh, useResourceLayer } from "@eskais/app-sdk/react"
+import { invalidateResource as refresh, useFormat, useResourceLayer } from "@eskais/app-sdk/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { UploadIcon } from "lucide-react"
 import { useState, type ReactNode } from "react"
@@ -67,6 +67,7 @@ function ResourceImport<T, Id, F>({
   dialogLabels,
 }: ResourceImportProps<T, Id, F>) {
   const { labels, session, audit, errors, localeCode, locale, resource } = useResourceLayer(importer.resource)
+  const fmt = useFormat()
   const client = useQueryClient()
   const other = resource.label(2)
   const [open, setOpen] = useState(false)
@@ -284,7 +285,7 @@ function ResourceImport<T, Id, F>({
                         const wrong = row.issues.some((issue) => issue.field === field.key)
                         return (
                           <TableCell key={field.key} className={wrong ? "text-destructive" : undefined}>
-                            {row.titles?.[field.key] ?? previewText(field, value)}
+                            {row.titles?.[field.key] ?? previewText(field, value, row.values, fmt)}
                           </TableCell>
                         )
                       })}

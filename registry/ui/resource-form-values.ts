@@ -1,6 +1,7 @@
 import {
   FieldKind,
   permitted,
+  resolveMoney,
   resolveText,
   type FieldDef,
   type Locale,
@@ -56,12 +57,15 @@ function pickFields<T>(
     if (typeof entry === "string") return base ? [base] : []
     const own = base ?? (entry.transient === true ? transientField<T>(key) : undefined)
     if (!own) return []
+    const money = entry.minorUnits !== undefined || entry.currency !== undefined
     return [
       {
         ...own,
         ...(entry.label === undefined ? {} : { label: resolveText(entry.label, locale) }),
         ...(entry.description === undefined ? {} : { description: resolveText(entry.description, locale) }),
         ...(entry.placeholder === undefined ? {} : { placeholder: resolveText(entry.placeholder, locale) }),
+        ...(money ? resolveMoney([entry, own], locale?.currency) : {}),
+        ...(money && own.kind === FieldKind.number ? { kind: FieldKind.currency } : {}),
         ...(entry.as === undefined ? {} : { kind: entry.as }),
         ...(entry.transient === undefined ? {} : { transient: entry.transient }),
         ...(entry.validate === undefined ? {} : { validate: entry.validate }),

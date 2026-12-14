@@ -3,7 +3,6 @@ export {
   defineErrors,
   errorCodeKey,
   ErrorMessage,
-  fieldErrorKey,
   type AppError,
   type CallOptions,
   type CodePolicy,
@@ -29,3 +28,4 @@ export {
   type ErrorParser,
   type HttpFailure,
 } from "./formats.ts"
+export { fieldErrorKey } from "../i18n/field-error-key.ts"

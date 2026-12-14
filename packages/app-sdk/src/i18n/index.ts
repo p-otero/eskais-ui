@@ -18,6 +18,7 @@ export {
   type DateInput,
   type DurationOptions,
   type FormatOptions,
+  type CurrencyOptions,
   type Formatter,
   type RelativeOptions,
 } from "./fmt.ts"

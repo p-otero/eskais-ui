@@ -110,3 +110,22 @@ export const purchaseOrders = defineResource<PurchaseOrder>()({
 
 const { create } = useResourceMutations(purchaseOrders)
 await create({ supplier: "Greenhill", lines: [{ productId: 4, quantity: 300, unitCost: 0.3 }] })`
+
+export const minorUnitsCode = `import { defineResource, embeds, quantityTimes } from "@eskais/app-sdk"
+
+export const orders = defineResource<Order>()({
+  key: "orders",
+  schema: order, // total: z.int().min(100), in cents
+  service: orderService,
+  relations: { lines: embeds(z.array(orderLine)) },
+  columns: [{ key: "number" }, { key: "total", minorUnits: true, currency: (row) => row.currency }],
+  fields: [
+    { key: "currency" },
+    { key: "total" }, // its column's currency and cents
+    {
+      key: "lines",
+      fields: [{ key: "price", minorUnits: true, currency: (_line, record) => String(record.currency) }],
+      total: { amount: quantityTimes("price") },
+    },
+  ],
+})`

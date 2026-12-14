@@ -23,6 +23,7 @@ export function resourceFormTexts<T>(
   declared: ResourceFormTexts | undefined,
   texts: ResourceTexts,
   title: (row: T) => string,
+  shown: (row: Readonly<Record<string, unknown>>) => Readonly<Record<string, unknown>>,
 ) {
   const worded = (text: Text | undefined, values: MessageValues) => {
     if (text === undefined || isString(text) || isFunction(text)) return texts.text(text)
@@ -32,7 +33,7 @@ export function resourceFormTexts<T>(
   return {
     submitLabel: (stage: FormStage) => texts.text(declared?.submit?.[stage]) ?? texts.own(`submit.${stage}`),
     successText(stage: FormStage, row: T) {
-      const values = { ...plainValues(row), title: title(row) }
+      const values = { ...plainValues(isRecord(row) ? shown(row) : row), title: title(row) }
       return worded(declared?.success?.[stage], values) ?? texts.own(`success.${stage}`, values)
     },
   }

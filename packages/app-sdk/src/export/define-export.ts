@@ -8,6 +8,7 @@ import type { Job, JobRun } from "../jobs/job.ts"
 import { allows } from "../permissions/permissions.ts"
 import type { RelationContext } from "../resource/relations.ts"
 import type { ResolvedColumn, Resource } from "../resource/resource-types.ts"
+import { shownAmount } from "../money/amount.ts"
 import { valueAt } from "../services/memory-query.ts"
 import { cellText, exportPages, exportPageSize, type ExportPage, type ExportQuery } from "./csv.ts"
 import type { ExportFormat } from "../core/constants.ts"
@@ -20,7 +21,7 @@ export type ExportColumnDef<T> = {
   key: string
   /** The resource's column label in the catalog, else its field's, else the key. */
   label?: Text
-  /** What JSON keeps and Excel types; the row's value at `key` by default. */
+  /** What JSON keeps and Excel types; the row's value at `key` by default, an amount in minor units as people see it. */
   value?: (row: T) => unknown
   /** What CSV writes; an option's label, else `value` as text, by default. */
   format?: (row: T, locale: Locale | undefined) => string
@@ -171,7 +172,7 @@ function exportCell<T>(
   locale: Locale | undefined,
 ) {
   return (row: T): ExportCell => {
-    const value = def?.value ? def.value(row) : valueAt(row, key)
+    const value = def?.value ? def.value(row) : shownAmount(column ?? {}, valueAt(row, key), row)
     const text = def?.format ? def.format(row, locale) : (optionText(column, value) ?? cellText(value))
     return { text, value }
   }

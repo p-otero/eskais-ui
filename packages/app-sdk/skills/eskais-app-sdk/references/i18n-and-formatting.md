@@ -355,6 +355,50 @@ export function OrderSummary({ order }: { order: Order }) {
 - `currency(value)` without a code, and without `currency` in the options, throws.
 - `format(locale, options)` is the same formatter without React, on the server.
 
+## Money: currencies and amounts in cents
+
+`currency` on a column or field says its number is money: an ISO 4217 code, or a function of the record. `minorUnits: true` says the backend stores whole cents (1234 is 12.34 €). Declare it once, on the column or the field; the other one and the filter of the same key take it.
+
+```ts
+// admin/orders.ts
+import { defineResource, embeds, quantityTimes, restService } from "@eskais/app-sdk"
+import { z } from "zod"
+
+const orderLine = z.object({ id: z.number(), product: z.string(), price: z.int(), quantity: z.int() })
+const order = z.object({
+  id: z.number(),
+  number: z.string(),
+  currency: z.enum(["EUR", "JPY", "BHD"]),
+  total: z.int().min(100), // in cents: 1 € or more
+  lines: z.array(orderLine).optional(),
+})
+type Order = z.infer<typeof order>
+
+export const orders = defineResource<Order>()({
+  key: "orders",
+  schema: order,
+  service: restService<Order, number>("/api/orders"),
+  relations: { lines: embeds(z.array(orderLine)) },
+  columns: [{ key: "number" }, { key: "total", minorUnits: true, currency: (row) => row.currency }],
+  fields: [
+    { key: "currency" },
+    { key: "total" },
+    {
+      key: "lines",
+      fields: [{ key: "price", minorUnits: true, currency: (_line, record) => String(record.currency) }],
+      total: { amount: quantityTimes("price") },
+    },
+  ],
+})
+```
+
+- Never divide or multiply by 100, in a service, a form or a `render`. The decimals are the currency's: none for JPY, three for BHD.
+- **Stored in code, shown to whoever reads.** The schema, the service, the URL, saved views, a metric's `target` and your own functions have 1234. People and agents see and give 12.34 everywhere, and files are imported and exported with 12.34.
+- The schema's `min`, `max` and `multipleOf` are in cents, and the field shows them in the unit people type. 12.345 € is refused with "Use at most 2 decimals.", never rounded.
+- A filter or a metric over records in several currencies needs a `currency` of its own (`defineMetric` throws without it); a filter reads in the locale's otherwise.
+- In your own UI: `fmt.currency(row.total, row.currency, { minorUnits: true })`, and `toMinorUnits(12.34, "EUR")` or `fromMinorUnits(1234, "EUR")`.
+- A backend that stores 12.34 needs only `currency`.
+
 ## Calendar days
 
 A `YYYY-MM-DD` value (a due date, a booking's day) is a calendar day, not an instant. `fmt.date("2026-12-06")` and `fmt.day("2026-12-06")` print Dec 6 in every zone, so don't pin `timeZone: "UTC"` by hand. `plainDate` does the arithmetic without a zone:

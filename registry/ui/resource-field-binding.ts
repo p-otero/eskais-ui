@@ -1,4 +1,4 @@
-import { FieldKind, JsonType, type ResolvedField } from "@eskais/app-sdk"
+import { currencyDigits, FieldKind, JsonType, shownAmount, storedAmount, type ResolvedField } from "@eskais/app-sdk"
 import { isValidElement, type ReactNode } from "react"
 
 import type { FormControlAdapter, FormFieldState } from "@/components/ui/form"
@@ -22,14 +22,37 @@ const numberChoice: FormControlAdapter = {
   fromControl: (value) => (Array.isArray(value) ? value.map(asNumber) : asNumber(value)),
 }
 
+const amountIn = (currency: string | undefined): FormControlAdapter => ({
+  value: "value",
+  change: "onValueChange",
+  toControl: (value) => shownAmount({ currency, minorUnits: true }, value),
+  fromControl: (value) => storedAmount({ currency, minorUnits: true }, value),
+})
+
+/** How a field's control binds to the form, where it isn't by its value as it is. */
+function bindingOf<T>(field: ResolvedField<T>, currency: string | undefined): { bind?: FormControlAdapter } {
+  if (choosesNumbers(field)) return { bind: numberChoice }
+  return field.minorUnits === true ? { bind: amountIn(currency) } : {}
+}
+
 /** What a field's own `render` draws, when it's something a form can show. */
 function renderOwn<T>(field: ResolvedField<T>, state: FormFieldState): ReactNode {
   const own = field.render?.(state)
   return isValidElement(own) || typeof own === "string" ? own : null
 }
 
-/** Digits alone on a phone's keypad for whole numbers; not where one may be negative, which that keypad can't type. */
-const numberKeypad = <T>(field: ResolvedField<T>) =>
-  field.valueType === JsonType.integer && (field.min ?? -1) >= 0 ? "numeric" : undefined
+type KeypadField = Pick<ResolvedField<never>, "valueType" | "minorUnits"> & {
+  min?: number | undefined
+  currency?: string | undefined
+}
 
-export { asNumber, asOption, choosesNumbers, numberChoice, numberKeypad, renderOwn }
+/**
+ * Digits alone on a phone's keypad for whole numbers; not where one may be negative, which that keypad can't type, nor
+ * for whole minor units, which people type with their decimals.
+ */
+const numberKeypad = ({ valueType, min = -1, minorUnits, currency }: KeypadField) =>
+  valueType === JsonType.integer && min >= 0 && (minorUnits !== true || currencyDigits(currency) === 0)
+    ? "numeric"
+    : undefined
+
+export { asNumber, asOption, bindingOf, choosesNumbers, numberChoice, numberKeypad, renderOwn }

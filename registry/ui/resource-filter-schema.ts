@@ -1,10 +1,17 @@
 "use client"
 
 import {
+  amountText,
+  currencyDigits,
+  currencyOf,
   FilterKind,
+  format,
+  fromMinorUnits,
   searchKey,
+  toMinorUnits,
   type AnyResource,
   type DataLabels,
+  type Locale,
   type Option,
   type ResolvedFilter,
   type Session,
@@ -13,7 +20,8 @@ import { resourceOptionsQuery, useDataLayer } from "@eskais/app-sdk/react"
 import { useQueries } from "@tanstack/react-query"
 import { useCallback, useMemo } from "react"
 
-import { defineFilters, remoteOption, type FilterField, type FilterSchema } from "@/lib/filter-schema"
+import { resolveFormMessage } from "@/components/ui/form-messages"
+import { defineFilters, remoteOption, type FilterField, type FilterSchema, type NumberUnit } from "@/lib/filter-schema"
 
 type LoadedOptions = Readonly<Record<string, readonly Option[]>>
 
@@ -26,7 +34,8 @@ function filterSchemaOf(
 ): FilterSchema {
   const fields: Record<string, FilterField> = {}
   if (resource.searchable) fields[searchKey] = { kind: "text", label: labels.search(resource.label(2)) }
-  for (const filter of resource.filters()) fields[filter.key] = filterField(filter, session, loaded[filter.key])
+  for (const filter of resource.filters())
+    fields[filter.key] = filterField(filter, session, loaded[filter.key], amountUnit(filter, labels, resource.locale))
   if (resource.softDelete)
     fields.deleted = { kind: "boolean", label: labels.showDeleted, trueLabel: labels.yes, falseLabel: labels.no }
   return defineFilters(fields)
@@ -79,7 +88,30 @@ function useFilterSchema(resource: AnyResource, fixed: readonly string[] = noKey
   }, [resource, labels, session, loaded, fixed])
 }
 
-function filterField(filter: ResolvedFilter, session?: Session, loaded: readonly Option[] = []): FilterField {
+function amountUnit(filter: ResolvedFilter, labels: DataLabels, locale: Locale | undefined): NumberUnit | undefined {
+  if (filter.minorUnits !== true) return undefined
+  const currency = currencyOf(filter, {})
+  const fmt = format(locale ?? "en")
+  return {
+    shown: (value) => fromMinorUnits(value, currency),
+    stored: (typed) => toMinorUnits(typed, currency),
+    problem: (typed) =>
+      Number.isInteger(toMinorUnits(typed, currency))
+        ? undefined
+        : resolveFormMessage(
+            { code: "decimals", params: { max: currencyDigits(currency) }, field: filter.key, label: filter.label },
+            labels.issues,
+          ),
+    text: (value) => amountText(fmt, { ...filter, currency }, value),
+  }
+}
+
+function filterField(
+  filter: ResolvedFilter,
+  session: Session | undefined,
+  loaded: readonly Option[] = [],
+  unit?: NumberUnit,
+): FilterField {
   const { label } = filter
   const all = filter.allLabel === undefined ? {} : { allLabel: filter.allLabel }
   const tokens = filter.tokens ?? []
@@ -95,7 +127,7 @@ function filterField(filter: ResolvedFilter, session?: Session, loaded: readonly
     case FilterKind.dateRange:
       return { kind: "dateRange", label }
     case FilterKind.numberRange:
-      return { kind: "number", label, operators: ["between", "gte", "lte"] }
+      return { kind: "number", label, operators: ["between", "gte", "lte"], ...(unit ? { unit } : {}) }
     case FilterKind.resource: {
       const target = filter.resource?.()
       if (!target) return { kind: "text", label, search: { fields: [filter.key], op: "eq" } }

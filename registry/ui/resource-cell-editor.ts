@@ -1,6 +1,7 @@
 "use client"
 
 import {
+  currencyDigits,
   failedError,
   FieldKind,
   formSchemaOf,
@@ -13,6 +14,9 @@ import {
   refusedError,
   refuseUnknown,
   ResourceAction,
+  shownAmount,
+  shownField,
+  storedAmount,
   unavailableError,
   validate,
   valueAt,
@@ -84,10 +88,10 @@ type CellEditor<T> = {
   check: (row: T, key: string, as?: Session) => CellCheck<T>
   /** The value the column's field edits: a relation's id for the column of its record. */
   value: (row: T, key: string) => unknown
-  /** The text the editor starts from. */
+  /** The text the editor starts from; an amount in minor units in the unit people type. */
   text: (row: T, key: string) => string
   /** Why `text` can't be saved in the field, checked as it's typed: empty when required, out of range. */
-  issue: (field: ResolvedField<T>, text: string) => string | undefined
+  issue: (field: ResolvedField<T>, row: T, text: string) => string | undefined
   /**
    * Checks the value with the resource's schema, then saves it through the update op: every cached copy shows it at
    * once and goes back if the save fails. Fails with a `CellEditError` that says why.
@@ -95,9 +99,10 @@ type CellEditor<T> = {
   save: (row: T, key: string, value: unknown, as?: Session) => Promise<T>
   /**
    * Turns typed text, or a choice, into the field's value: a number for a number or currency (text that isn't one
-   * stays, for the schema to refuse), an option's value for its label, a related record's id, `null` for empty.
+   * stays, for the schema to refuse), an option's value for its label, a related record's id, `null` for empty. An
+   * amount in minor units is stored in them, in the currency of `row`.
    */
-  parse: (field: ResolvedField<T>, text: string) => unknown
+  parse: (field: ResolvedField<T>, row: T, text: string) => unknown
 }
 
 function textOf(value: unknown) {
@@ -116,7 +121,7 @@ function fieldOf<T>(fields: readonly ResolvedField<T>[], column: ResolvedColumn<
   )
 }
 
-function parseField<T>(field: ResolvedField<T>, text: string): unknown {
+function typedValue<T>(field: ResolvedField<T>, text: string): unknown {
   const trimmed = text.trim()
   if (isOneOf(numericKinds, field.kind)) {
     const number = Number(trimmed)
@@ -134,6 +139,12 @@ function parseField<T>(field: ResolvedField<T>, text: string): unknown {
   const value = chosen?.value ?? trimmed
   return isOneOf(numericTypes, field.valueType) && Number.isFinite(Number(value)) ? Number(value) : value
 }
+
+// Spec: a choice among amounts holds the values stored; only a typed one is in the unit people type.
+const typedAmount = <T>(field: ResolvedField<T>) => (isOneOf(numericKinds, field.kind) ? field : {})
+
+const storedValue = <T>(field: ResolvedField<T>, row: T, value: unknown) =>
+  storedAmount(typedAmount(field), value, row, row)
 
 /**
  * Edits a table's cells in place, for its `editable` columns. People and agents go through the same checks: `update`
@@ -154,15 +165,16 @@ function useResourceCellEdit<T, Id, F>(resourceProp: Resource<T, Id, F>, columns
     )
     const message = (field: ResolvedField<T>, issue: Omit<FormIssue, "field" | "label">) =>
       resolveFormMessage({ ...issue, field: field.key, label: field.label }, labels.issues)
-    const issue = (field: ResolvedField<T>, text: string) => {
-      const value = parseField(field, text)
+    const issue = (field: ResolvedField<T>, row: T, text: string) => {
+      const value = typedValue(field, text)
+      const { min, max, currency } = shownField(field, row, row)
       if (value === null || value === "")
         return field.required ? message(field, { code: "required", params: {} }) : undefined
       if (typeof value !== "number") return undefined
-      if (field.min !== undefined && value < field.min)
-        return message(field, { code: "min", params: { min: field.min } })
-      if (field.max !== undefined && value > field.max)
-        return message(field, { code: "max", params: { max: field.max } })
+      if (min !== undefined && value < min) return message(field, { code: "min", params: { min } })
+      if (max !== undefined && value > max) return message(field, { code: "max", params: { max } })
+      if (field.minorUnits === true && !Number.isInteger(storedValue(field, row, value)))
+        return message(field, { code: "decimals", params: { max: currencyDigits(currency) } })
       return undefined
     }
     const valueOf = (row: T, key: string) => valueAt(row, fields.get(key)?.key ?? key)
@@ -182,7 +194,7 @@ function useResourceCellEdit<T, Id, F>(resourceProp: Resource<T, Id, F>, columns
       if (!checked.field) throw new CellEditError(CellFailure.unavailable, checked.reason)
       const own = checked.field.key
       const values = { ...(isRecord(row) ? row : {}), [own]: value }
-      const schema = formSchemaOf(resource, FormStage.edit, [own])
+      const schema = formSchemaOf(resource, FormStage.edit, [own], { record: row })
       const result = schema ? await validate(schema, values) : { value: values }
       if (result.issues !== undefined) {
         const [first] = result.issues
@@ -212,10 +224,14 @@ function useResourceCellEdit<T, Id, F>(resourceProp: Resource<T, Id, F>, columns
       chooses: (field) => isOneOf(choiceKinds, field.kind),
       check,
       value: valueOf,
-      text: (row, key) => textOf(valueOf(row, key)),
+      text(row, key) {
+        const value = valueOf(row, key)
+        const field = fields.get(key)
+        return textOf(field ? shownAmount(typedAmount(field), value, row, row) : value)
+      },
       issue,
       save,
-      parse: parseField,
+      parse: (field, row, text) => storedValue(field, row, typedValue(field, text)),
     }
   }, [resource, columns, session, labels, errors, locale, mutations])
 }
@@ -225,6 +241,8 @@ type CellAgent = {
   locale: Locale
   /** The agent's, from `useAgentSession`. */
   session: Session | undefined
+  /** The saved record as agents read it. */
+  shown: (row: unknown) => unknown
 }
 
 function agentError(error: unknown, { refusal, refusals }: CellAgent["labels"]) {
@@ -246,7 +264,7 @@ function cellsForAgents<T>(
   editor: CellEditor<T>,
   rows: readonly T[],
   idOf: (row: T) => string,
-  { labels, locale, session }: CellAgent,
+  { labels, locale, session, shown }: CellAgent,
 ): ResourceViewCells {
   const rowOf = (id: string) => rows.find((row) => idOf(row) === id)
   const noRow = (id: string) => refuseUnknown(RefusalSubject.record, id, locale).reason
@@ -259,10 +277,11 @@ function cellsForAgents<T>(
       const row = rowOf(id)
       const field = row === undefined ? undefined : editor.check(row, key, session).field
       if (row === undefined || !field) throw unavailableError("editCell", noRow(id), labels.refusal)
-      const issue = editor.issue(field, textOf(given))
+      const issue = editor.issue(field, row, textOf(given))
       if (issue !== undefined) throw new Error(`editCell isn't valid: ${issue}`)
       try {
-        return await editor.save(row, key, typeof given === "string" ? editor.parse(field, given) : given, session)
+        const value = typeof given === "string" ? editor.parse(field, row, given) : storedValue(field, row, given)
+        return shown(await editor.save(row, key, value, session))
       } catch (error) {
         throw agentError(error, labels)
       }

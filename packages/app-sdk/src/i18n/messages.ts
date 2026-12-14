@@ -14,6 +14,8 @@ export const IssueCode = {
   maxItems: "maxItems",
   min: "min",
   max: "max",
+  multipleOf: "multipleOf",
+  decimals: "decimals",
   email: "email",
   url: "url",
   pattern: "pattern",

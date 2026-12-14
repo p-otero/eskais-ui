@@ -1,6 +1,7 @@
 "use client"
 
 import {
+  changeRecords,
   historyPaths,
   historyWords,
   RevisionKind,
@@ -12,7 +13,9 @@ import {
 } from "@eskais/app-sdk"
 import { useActionPreview, useDataLayer, useFormat } from "@eskais/app-sdk/react"
 
-import { ChangeList } from "@/components/ui/resource-change-rows"
+import { useQueryClient } from "@tanstack/react-query"
+
+import { cachedRecord, ChangeList } from "@/components/ui/resource-change-rows"
 import { LoadingState } from "@/components/ui/loading-state"
 import { cn } from "@/lib/utils"
 
@@ -29,6 +32,7 @@ type ActionPreviewViewProps = {
 function ActionPreviewView({ preview, resource, hideSummary = false, className }: ActionPreviewViewProps) {
   const { labels, session } = useDataLayer()
   const fmt = useFormat()
+  const client = useQueryClient()
   const text = labels.history
   const words = resource ? historyWords(resource, { labels, format: fmt }) : undefined
   const hidden = resource ? historyPaths(resource, { session }).hidden : new Set<string>()
@@ -49,6 +53,7 @@ function ActionPreviewView({ preview, resource, hideSummary = false, className }
         <ul className="flex flex-col gap-items">
           {records.map((record) => {
             const changes = (record.changes ?? []).map((change) => ({ ...change, hidden: hidden.has(change.path) }))
+            const saved = record.record ?? (resource ? cachedRecord(client, resource, record.id) : undefined)
             return (
               <li
                 key={`${record.resource ?? ""}:${record.id}`}
@@ -64,7 +69,12 @@ function ActionPreviewView({ preview, resource, hideSummary = false, className }
                   </p>
                 )}
                 {changes.length === 0 || !words ? null : (
-                  <ChangeList changes={changes} words={words} hiddenValue={text.hiddenValue} />
+                  <ChangeList
+                    changes={changes}
+                    words={words}
+                    hiddenValue={text.hiddenValue}
+                    records={changeRecords(changes, saved)}
+                  />
                 )}
               </li>
             )

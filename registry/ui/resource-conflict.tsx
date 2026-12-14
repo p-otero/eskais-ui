@@ -1,20 +1,24 @@
 "use client"
 
 import {
+  amountText,
   ConflictChange,
   ConflictChoice,
   conflictFields,
   defaultChoices,
+  FieldKind,
   FormStage,
   isEditConflict,
   mergeConflict,
+  shownValues,
   type ConflictField,
   type Option,
   type EditConflict,
+  type Formatter,
   type ResolvedField,
   type Resource,
 } from "@eskais/app-sdk"
-import { useResourceLayer, useResourceMutations, writeRow } from "@eskais/app-sdk/react"
+import { useFormat, useResourceLayer, useResourceMutations, writeRow } from "@eskais/app-sdk/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { createParts } from "@ui-sdk/react/primitive"
 import { useState } from "react"
@@ -52,15 +56,27 @@ type ResourceConflictDialogProps<T, Id, F> = {
   onDismiss: () => void
 }
 
+type ConflictVersion = "mine" | "theirs" | "base"
+
 type Labels = ReturnType<typeof useResourceLayer>["labels"]
 
-function shown<T>(value: unknown, field: ResolvedField<T> | undefined, labels: Labels): string {
+type Wording = { labels: Labels; fmt: Formatter }
+
+function shown<T>(
+  value: unknown,
+  field: ResolvedField<T> | undefined,
+  record: unknown,
+  { labels, fmt }: Wording,
+): string {
   if (value === undefined || value === null || value === "") return labels.notSet
   if (typeof value === "boolean") return value ? labels.yes : labels.no
   const given = field?.options
   const options: readonly Option[] = given === undefined || typeof given === "function" ? [] : given
-  if (Array.isArray(value)) return value.map((entry: unknown) => shown(entry, field, labels)).join(", ")
-  if (isRecord(value)) return JSON.stringify(value)
+  if (Array.isArray(value))
+    return value.map((entry: unknown) => shown(entry, field, record, { labels, fmt })).join(", ")
+  if (isRecord(value)) return JSON.stringify(shownValues(field?.fields ?? [], value, record))
+  if (field && typeof value === "number" && (field.kind === FieldKind.currency || field.minorUnits === true))
+    return amountText(fmt, field, value, record)
   const text = stringOf(value)
   return options.find((option) => option.value === text)?.label ?? text
 }
@@ -71,16 +87,18 @@ function ConflictFieldChoice<T>({
   choice,
   onChoose,
   disabled,
-  labels,
+  records,
+  wording,
 }: {
   field: ConflictField
   resolved: ResolvedField<T> | undefined
   choice: ConflictChoice
   onChoose: (choice: ConflictChoice) => void
   disabled: boolean
-  labels: Labels
+  records: Record<ConflictVersion, unknown>
+  wording: Wording
 }) {
-  const text = labels.editConflict
+  const text = wording.labels.editConflict
   const label = resolved?.label ?? field.key
   return (
     <div data-slot="resource-conflict-field" data-changed={field.changed} className="flex flex-col gap-inline">
@@ -100,7 +118,7 @@ function ConflictFieldChoice<T>({
           </Radio>
           <span>
             <span className="text-muted-foreground">{text.yours}: </span>
-            {shown(field.mine, resolved, labels)}
+            {shown(field.mine, resolved, records.mine, wording)}
           </span>
         </Label>
         <Label className="pointer-coarse:min-h-(--control-height-touch)">
@@ -109,13 +127,13 @@ function ConflictFieldChoice<T>({
           </Radio>
           <span>
             <span className="text-muted-foreground">{text.theirs}: </span>
-            {shown(field.theirs, resolved, labels)}
+            {shown(field.theirs, resolved, records.theirs, wording)}
           </span>
         </Label>
       </RadioGroup>
       {field.changed === ConflictChange.both ? null : (
         <span className="text-caption text-muted-foreground">
-          {text.original}: {shown(field.base, resolved, labels)}
+          {text.original}: {shown(field.base, resolved, records.base, wording)}
         </span>
       )}
     </div>
@@ -137,6 +155,7 @@ function ResourceConflictDialog<T, Id, F>({
 }: ResourceConflictDialogProps<T, Id, F>) {
   const { labels, resource } = useResourceLayer(resourceProp)
   const mutations = useResourceMutations(resource)
+  const fmt = useFormat()
   const client = useQueryClient()
   const [shownConflict, setShownConflict] = useState<{ from: EditConflict<T> | undefined; now: EditConflict<T> }>()
   const [picked, setPicked] = useState<Record<string, ConflictChoice>>({})
@@ -147,6 +166,11 @@ function ResourceConflictDialog<T, Id, F>({
   const chosen = { ...defaultChoices(differing), ...picked }
   const resolvedFields = fields ?? resource.fields(FormStage.edit)
   const text = labels.editConflict
+  const records = {
+    mine: { ...conflict?.current, ...conflict?.mine },
+    theirs: conflict?.current,
+    base: conflict?.base,
+  }
 
   const save = async (patch: Partial<T>) => {
     if (conflict === undefined) return undefined
@@ -219,7 +243,8 @@ function ResourceConflictDialog<T, Id, F>({
                 setPicked((previous) => ({ ...previous, [field.key]: side }))
               }}
               disabled={saving}
-              labels={labels}
+              records={records}
+              wording={{ labels, fmt }}
             />
           ))}
           <p role="alert" className="text-body-sm text-destructive empty:hidden">

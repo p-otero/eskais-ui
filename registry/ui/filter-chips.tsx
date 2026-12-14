@@ -105,8 +105,9 @@ function summarizeFilter(
       return value === true ? (field.trueLabel ?? labels.yes) : (field.falseLabel ?? labels.no)
     case "number": {
       if (!isNumberFilter(value)) return String(value)
-      if (value.op === "between") return `${formatCount(value.min, locale)}–${formatCount(value.max, locale)}`
-      return `${symbols[value.op]} ${formatCount(value.value, locale)}`
+      const text = (number: number) => field.unit?.text(number) ?? formatCount(number, locale)
+      if (value.op === "between") return `${text(value.min)}–${text(value.max)}`
+      return `${symbols[value.op]} ${text(value.value)}`
     }
     case "date":
       return isDateInput(value) ? dateText(value, locale) : String(value)

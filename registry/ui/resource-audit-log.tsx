@@ -3,20 +3,27 @@
 import {
   ActorKind,
   actorsName,
+  amountFieldsOf,
   AuditOutcome,
   auditRedacted,
   isOneOf,
+  ResourceAction,
+  shownValues,
   valuesOf,
+  type AmountField,
+  type AnyResource,
   type Audit,
   type AuditEntry,
   type DataLabels,
 } from "@eskais/app-sdk"
 import { useAuditLog, useDataLayer, useFormat } from "@eskais/app-sdk/react"
+import { useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { useDeferredValue, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader } from "@/components/ui/empty"
 import { LoadingState } from "@/components/ui/loading-state"
+import { cachedRecord } from "@/components/ui/resource-change-rows"
 import { SearchField } from "@/components/ui/search-field"
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { Select } from "@/components/ui/select"
@@ -59,12 +66,28 @@ function inputOf(input: unknown, text: DataLabels["governance"]): string | undef
   return pairs.length === 0 ? undefined : pairs.join(" · ")
 }
 
+const asksRecord = (field: AmountField): boolean =>
+  typeof field.currency === "function" || (field.fields?.some(asksRecord) ?? false)
+
+function shownInput(client: QueryClient, entry: AuditEntry, resources: readonly AnyResource[] | undefined): unknown {
+  const { input, ids = [] } = entry
+  const resource = resources?.find((candidate) => candidate.key === entry.resource)
+  if (!resource || !isRecord(input)) return input
+  const [id] = ids
+  const record = ids.length === 1 && id !== undefined ? cachedRecord(client, resource, id) : undefined
+  const isWhole = record !== undefined || entry.operation === ResourceAction.create
+  const fields = amountFieldsOf(resource).filter((field) => isWhole || !asksRecord(field))
+  return shownValues(fields, input, record)
+}
+
 /**
  * The audit log: who (a person, or an agent for one) did what and when, and how it ended, newest first. Filter by
- * outcome and by people or agents, search it, and read older entries with "Load more". Secret values show as hidden.
+ * outcome and by people or agents, search it, and read older entries with "Load more". Secret values show as hidden, and
+ * amounts in minor units as people read them where the audit's `resources` has their resource.
  */
 function ResourceAuditLog({ audit, resource, size, className }: ResourceAuditLogProps) {
-  const { labels, errors, locale } = useDataLayer()
+  const { labels, errors, locale, audit: layerAudit } = useDataLayer()
+  const client = useQueryClient()
   const fmt = useFormat()
   const text = labels.governance
   const [outcome, setOutcome] = useState<AuditOutcome | null>(null)
@@ -80,7 +103,7 @@ function ResourceAuditLog({ audit, resource, size, className }: ResourceAuditLog
   })
 
   const row = (entry: AuditEntry) => {
-    const input = inputOf(entry.input, text)
+    const input = inputOf(shownInput(client, entry, (audit ?? layerAudit)?.options.resources), text)
     return (
       <li
         key={entry.id}

@@ -3,18 +3,23 @@
 import {
   actionFields,
   ActionTargetKind,
+  amountsSchema,
   FormOutcome,
   isRefusal,
   isStandardSchema,
+  storedValues,
   withoutTransientSchema,
   type ActionTarget,
   type AnyAction,
   type FieldTextOptions,
+  type Locale,
   type ResolvedField,
+  type StandardSchema,
 } from "@eskais/app-sdk"
 import {
   useActionForm,
   useDataLayer,
+  useLabels,
   useLocalized,
   type UseActionFormOptions,
   type ActionFormState,
@@ -34,6 +39,7 @@ import {
   useFormInstance,
   type FormErrorInput,
 } from "@/components/ui/form"
+import { errorText } from "@/components/ui/form-context"
 import { FormDialog } from "@/components/ui/form-dialog"
 import { ResourceFields } from "@/components/ui/resource-fields"
 import { targetRow } from "@/components/ui/resource-kit"
@@ -99,6 +105,10 @@ function useInputFields(
   return picked === undefined ? all : all.filter((field) => picked.includes(field.key))
 }
 
+function inputSchema(input: StandardSchema, fields: readonly ResolvedField<Values>[], row: unknown, locale: Locale) {
+  return amountsSchema(withoutTransientSchema(input, fields), fields, { record: row, locale })
+}
+
 function submittedOf(submitted: unknown, form: { getValues: () => Values }): Values {
   return { ...form.getValues(), ...(isRecord(submitted) ? submitted : {}) }
 }
@@ -128,6 +138,7 @@ function PartialNotice({ form, retry }: { form: ActionFormState<unknown>; retry:
 
 type AgentProps = {
   action: AnyAction
+  fields: readonly ResolvedField<Values>[]
   target: ActionTarget<unknown>
   form: ActionFormState<unknown>
   reason: string | undefined
@@ -141,9 +152,10 @@ function sentenceOf(outcome: ActionFormSubmit<unknown>) {
   return undefined
 }
 
-function ActionFormAgent({ action, target, form, reason, run, retry }: AgentProps) {
+function ActionFormAgent({ action, fields, target, form, reason, run, retry }: AgentProps) {
   const instance = useFormInstance<Values>()
   const { labels } = useDataLayer()
+  const { issues } = useLabels(action.options.resource)
   const settle = (outcome: ActionFormSubmit<unknown>) => {
     if (outcome.outcome !== FormOutcome.failed) return sentenceOf(outcome)
     for (const [name, message] of Object.entries(outcome.fields)) instance.setError(name, { type: "server", message })
@@ -155,11 +167,16 @@ function ActionFormAgent({ action, target, form, reason, run, retry }: AgentProp
     gate: () => reason ?? (form.isPending ? labels.refusals.alreadyRunning : undefined),
     retryGate: () => (form.partial?.retryLabel === undefined ? labels.refusals.nothingToRetry : undefined),
     async submit(given) {
-      for (const [name, value] of Object.entries(given)) instance.setValue(name, value, { shouldDirty: true })
+      const row = targetRow(target)
+      const record = { ...(isRecord(row) ? row : {}), ...instance.getValues() }
+      for (const [name, value] of Object.entries(storedValues(fields, given, record)))
+        instance.setValue(name, value, { shouldDirty: true })
       if (!(await instance.trigger())) {
-        const errors = Object.entries(instance.formState.errors).map(([name, error]) =>
-          isRecord(error) && typeof error.message === "string" ? `${name}: ${error.message}` : name,
-        )
+        const errors = fields.flatMap(({ key, label }) => {
+          const { error } = instance.getFieldState(key)
+          if (error === undefined) return []
+          return [`${key}: ${errorText(error, key, label, issues)}`]
+        })
         throw new Error(`submit failed: ${errors.join("; ")}`)
       }
       return settle(await run(instance.getValues()))
@@ -197,8 +214,9 @@ function ActionForm({
   resetOnDone = true,
   className,
 }: ActionFormProps) {
-  const { labels } = useDataLayer()
+  const { locale } = useDataLayer()
   const action = useLocalized(actionProp)
+  const { issues } = useLabels(action.options.resource)
   const fields = useInputFields(action, picked, target)
   const form = useActionForm(action, target, {
     label: (path) => fields.find((field) => field.key === path)?.label,
@@ -226,8 +244,8 @@ function ActionForm({
     <div data-slot="action-form" className={cn("flex flex-col gap-group", className)}>
       <Form
         key={formKey}
-        messages={labels.issues}
-        schema={withoutTransientSchema(input, fields)}
+        messages={issues}
+        schema={inputSchema(input, fields, targetRow(target), locale)}
         defaultValues={defaults}
         label={label ?? actionLabel}
         className="flex flex-col gap-group"
@@ -236,7 +254,7 @@ function ActionForm({
           if (failed) throw failed
         }}
       >
-        {children ?? <ResourceFields fields={fields} context={{ row: undefined }} />}
+        {children ?? <ResourceFields fields={fields} context={{ row: undefined, record: targetRow(target) }} />}
         <PartialNotice form={form} retry={retry} />
         <FormRootError />
         {reason === undefined ? null : (
@@ -251,7 +269,15 @@ function ActionForm({
           labels={{ submit: own?.submit ?? confirm?.confirmLabel ?? actionLabel }}
           submitDisabled={reason !== undefined}
         />
-        <ActionFormAgent action={action} target={target} form={form} reason={reason} run={run} retry={retry} />
+        <ActionFormAgent
+          action={action}
+          fields={fields}
+          target={target}
+          form={form}
+          reason={reason}
+          run={run}
+          retry={retry}
+        />
       </Form>
       {form.message === undefined ? null : (
         <Alert tone="success" live data-slot="action-form-done">
@@ -284,8 +310,9 @@ function ActionFormDialog({
   title,
   description,
 }: ActionFormDialogProps) {
-  const { labels } = useDataLayer()
+  const { labels, locale } = useDataLayer()
   const action = useLocalized(actionProp)
+  const { issues } = useLabels(action.options.resource)
   const announce =
     onSuccess ??
     ((_result: unknown, message: string | undefined) => {
@@ -327,8 +354,8 @@ function ActionFormDialog({
 
   return (
     <FormDialog
-      messages={labels.issues}
-      schema={withoutTransientSchema(input, fields)}
+      messages={issues}
+      schema={inputSchema(input, fields, targetRow(target), locale)}
       defaultValues={defaults}
       title={title ?? confirm?.title ?? actionLabel}
       description={description ?? confirm?.description ?? action.description}
@@ -349,9 +376,17 @@ function ActionFormDialog({
         if (failed) throw failed
       }}
     >
-      {children ?? <ResourceFields fields={fields} context={{ row: undefined }} />}
+      {children ?? <ResourceFields fields={fields} context={{ row: undefined, record: targetRow(target) }} />}
       <PartialNotice form={form} retry={retry} />
-      <ActionFormAgent action={action} target={target} form={form} reason={reason} run={run} retry={retry} />
+      <ActionFormAgent
+        action={action}
+        fields={fields}
+        target={target}
+        form={form}
+        reason={reason}
+        run={run}
+        retry={retry}
+      />
     </FormDialog>
   )
 }

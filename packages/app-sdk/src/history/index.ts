@@ -19,5 +19,12 @@ export {
   type RevisionActor,
   type RevisionChange,
 } from "./history.ts"
-export { ChangeSide, historyWords, type HistoryWords, type HistoryWordsOptions } from "./history-words.ts"
+export {
+  changeRecords,
+  ChangeSide,
+  historyWords,
+  type ChangeRecords,
+  type HistoryWords,
+  type HistoryWordsOptions,
+} from "./history-words.ts"
 export { restHistory, type RestHistoryOptions } from "./rest-history.ts"

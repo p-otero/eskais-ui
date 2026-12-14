@@ -8,6 +8,7 @@ import {
   ResourceAction,
   SelectionMode,
   refreshPolicy,
+  shownRecord,
   type ColumnDef,
   type RefreshPolicy,
   type Resource,
@@ -59,6 +60,7 @@ import {
 import { useNow } from "@/components/ui/use-now"
 import { cellsForAgents, useResourceCellEdit } from "@/components/ui/resource-cell-editor"
 import { pageKey } from "@/components/ui/use-server-data"
+import { isRecord } from "@/lib/narrow"
 import { type PageResult } from "@/lib/page-source"
 import { cn } from "@/lib/utils"
 
@@ -320,6 +322,7 @@ function ResourceTable<T, Id, F>({
             labels,
             locale,
             session: agentSession,
+            shown: (row) => (isRecord(row) ? shownRecord(resource, row) : row),
           })
         }
       />

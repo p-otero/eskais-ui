@@ -1,7 +1,7 @@
 "use client"
 
 import { historyWords, refusalReason, type AnyResource, type HistoryEntry, type Resource } from "@eskais/app-sdk"
-import { resourceRecordKey, useFormat, useResourceHistory, useResourceLayer } from "@eskais/app-sdk/react"
+import { useFormat, useResourceHistory, useResourceLayer } from "@eskais/app-sdk/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { createParts } from "@ui-sdk/react/primitive"
 import { useState } from "react"
@@ -12,7 +12,7 @@ import { Dialog, DialogBackdrop, DialogBody, DialogContent, DialogHeader, Dialog
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { LoadingState } from "@/components/ui/loading-state"
 import { RelativeTime } from "@/components/ui/relative-time"
-import { ChangeRows } from "@/components/ui/resource-change-rows"
+import { cachedRecord, ChangeRows, recordsOfHistory } from "@/components/ui/resource-change-rows"
 import { resourceHistory, type ResourceHistoryHandle } from "@/components/ui/resource-history-primitive"
 import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useNow } from "@/components/ui/use-now"
@@ -50,11 +50,11 @@ function ResourceHistory<T, Id, F>({
   const history = useResourceHistory(resource, id, { row, ...(size === undefined ? {} : { size }) })
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set())
   const relationTitle = (target: AnyResource, related: unknown) => {
-    for (const [, cached] of client.getQueriesData({ queryKey: resourceRecordKey(target, String(related)) }))
-      if (cached !== undefined && cached !== null) return target.title(cached)
-    return undefined
+    const cached = cachedRecord(client, target, String(related))
+    return cached === undefined ? undefined : target.title(cached)
   }
   const words = historyWords(resource, { labels, format: fmt, relationTitle })
+  const records = recordsOfHistory(history.entries, row ?? cachedRecord(client, resource, resource.idKey(id)))
   const name = row === undefined ? text.title : text.of(resource.title(row))
   const refusal = refusalReason(history.allowed)
   const setOpen = (key: string, open: boolean) => {
@@ -110,7 +110,7 @@ function ResourceHistory<T, Id, F>({
       )
     return (
       <ol data-slot="resource-history-list" className="m-0 flex list-none flex-col gap-items p-0">
-        {history.entries.map((entry) => (
+        {history.entries.map((entry, index) => (
           <li
             key={entry.id}
             data-slot="resource-history-entry"
@@ -151,7 +151,12 @@ function ResourceHistory<T, Id, F>({
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    <ChangeRows changes={entry.changes} words={words} hiddenValue={text.hiddenValue} />
+                    <ChangeRows
+                      changes={entry.changes}
+                      words={words}
+                      hiddenValue={text.hiddenValue}
+                      records={records[index]}
+                    />
                   </TableBody>
                 </Table>
               </CollapsiblePanel>

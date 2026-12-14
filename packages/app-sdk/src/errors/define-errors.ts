@@ -11,6 +11,7 @@ import {
 } from "../core/errors.ts"
 import { isFunction } from "../core/guards.ts"
 import { AppActionRefusedError } from "../core/refusal.ts"
+import { fieldErrorKey } from "../i18n/field-error-key.ts"
 import { lookup, resolveText, type Locale, type MessageValues, type Text } from "../i18n/locale.ts"
 import type { Session } from "../session/session.ts"
 import type { ErrorAdapter } from "./adapters.ts"
@@ -25,10 +26,8 @@ export function errorCodeKey(code: string): string {
 /** A field's label for `{field}` in a code's message; the path when it gives none. */
 export type FieldLabel = (path: string) => string | undefined
 
-/** Where the locale words a code for one field: `resources.orders.errors.amount.exceeds_total`. */
-export function fieldErrorKey(resource: string, path: string, code: string): string {
-  return `resources.${resource}.errors.${path}.${code}`
-}
+const issueText = (code: string | undefined, locale: Locale | undefined, values: MessageValues) =>
+  code === undefined ? undefined : lookup(locale, `issues.${code}`, values)
 
 export type FieldTextOptions = {
   /** A resource's key: its `resources.<key>.errors.<path>.<code>` words the code for that field first. */
@@ -119,8 +118,9 @@ export type Errors = {
   codeText(code: string | undefined, locale?: Locale, values?: MessageValues): string | undefined
   /**
    * The code's message for the field (`resources.<resource>.errors.<path>.<code>`), the code's own or
-   * `errors.codes.<code>` in the locale, else the server's own message. Each gets `{field}`, the error's `params` and
-   * `values`.
+   * `errors.codes.<code>` in the locale, else the server's own message; the server's first where `messageSource` is
+   * `server`. A code sent alone reads as the form's own issue of that name (`required`). Each gets `{field}`, the
+   * error's `params` and `values`.
    */
   fieldText(field: ServiceFieldError, locale?: Locale, label?: FieldLabel, options?: FieldTextOptions): string
   /** Each field error's `fieldText` by its form path: `lines[2].quantity` is `lines.2.quantity`. */
@@ -275,16 +275,23 @@ export function defineErrors(options: ErrorsOptions = {}): Errors {
     return own === undefined ? lookup(locale, errorCodeKey(code), values) : resolveText(own, locale)
   }
 
+  const fromServer = (code: string | undefined) =>
+    ((code === undefined ? undefined : options.codes?.[code]?.messageSource) ??
+      options.reasons?.[ErrorReason.validation]?.messageSource ??
+      options.messageSource) === ErrorMessage.server
+
   function fieldText(field: ServiceFieldError, locale?: Locale, label?: FieldLabel, given: FieldTextOptions = {}) {
     const path = formPath(field.path)
     const code = field.code
+    const written = field.message === "" || field.message === code ? undefined : field.message
+    if (written !== undefined && fromServer(code)) return written
     const extra = isFunction(given.values) ? (code === undefined ? undefined : given.values(path, code)) : given.values
     const values = { ...field.params, ...extra, field: label?.(path) ?? field.path }
     const forField =
       code === undefined || given.resource === undefined
         ? undefined
-        : lookup(locale, fieldErrorKey(given.resource, path.replace(/\.\d+(?=\.|$)/gu, ""), code), values)
-    return forField ?? codeText(code, locale, values) ?? field.message
+        : lookup(locale, fieldErrorKey(given.resource, path, code), values)
+    return forField ?? codeText(code, locale, values) ?? written ?? issueText(code, locale, values) ?? field.message
   }
 
   return {

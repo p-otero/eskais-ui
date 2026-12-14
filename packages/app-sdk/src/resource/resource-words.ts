@@ -11,11 +11,14 @@ import {
   fieldReadOnly,
   isGroup,
   kindOfValues,
+  moneyKind,
   numberLimits,
   optionsOfEnum,
   propertyAt,
 } from "./resource-schema.ts"
-import { inheritedColumn, relationTools, valueLabelsIn } from "./resource-relations.ts"
+import { shownRecord } from "./amounts.ts"
+import { declaredMoney, inheritedColumn, relationTools, valueLabelsIn } from "./resource-relations.ts"
+import { declaresMoney, resolveMoney } from "../money/amount.ts"
 import type { EmbeddedColumn, Relations } from "./relations.ts"
 import { resolveDetail } from "./resolve-detail.ts"
 import { resourceFormTexts } from "./resource-form-texts.ts"
@@ -125,19 +128,20 @@ export function resourceWords<T, Id, F, Key extends string>({
           : undefined
         const sortable =
           reached === undefined || (reached.rest !== undefined && options.service.capabilities.relationSort === true)
-        const inherited = inheritedColumn(related, reached?.rest)
+        const inherited = inheritedColumn(related, reached?.relation.name ?? "", reached?.rest)
         const tones = column.tones ?? values?.tones ?? inherited.tones
         const empty = texts.text(column.empty)
         const inheritedKind = inherited.kind(tones !== undefined)
         const align = column.align ?? inherited.align
         const relatedOptions = inherited.options
-        const currency = column.currency ?? texts.locale?.currency
+        const moneySources = [column, ...declaredMoney(options, column.key), inherited.money]
         const ownLabel = texts.text(column.label) ?? texts.field(column.key) ?? relatedLabel
         return {
           key: column.key,
           label: ownLabel ?? texts.fallback(column.key, property?.title),
           kind:
             column.as ??
+            moneyKind(moneySources) ??
             (reached
               ? (inheritedKind ?? ColumnKind.text)
               : values
@@ -164,7 +168,7 @@ export function resourceWords<T, Id, F, Key extends string>({
           ...(column.requires === undefined ? {} : { requires: column.requires }),
           ...(column.link === true ? { link: true } : {}),
           ...(column.editable === true ? { editable: true } : {}),
-          ...(currency === undefined ? {} : { currency }),
+          ...resolveMoney(moneySources, texts.locale?.currency),
         }
       })
     }
@@ -188,7 +192,6 @@ export function resourceWords<T, Id, F, Key extends string>({
           : optionsOfEnum(property, valueLabel(path, labels))
         const tones = column.tones ?? values?.tones
         const empty = texts.text(column.empty)
-        const currency = column.currency ?? texts.locale?.currency
         const typed = property ? columnKindOf(property, tones !== undefined) : ColumnKind.text
         const ownLabel = texts.text(column.label) ?? texts.text(child?.label) ?? texts.field(path)
         return {
@@ -197,6 +200,7 @@ export function resourceWords<T, Id, F, Key extends string>({
           kind:
             column.as ??
             columnKindOfField(child?.as) ??
+            moneyKind([column, child]) ??
             (values ? (tones ? ColumnKind.status : ColumnKind.badge) : typed),
           hidden: column.hidden ?? false,
           ...(tones ? { tones } : {}),
@@ -205,7 +209,7 @@ export function resourceWords<T, Id, F, Key extends string>({
           ...(column.align === undefined ? {} : { align: column.align }),
           ...(enumOptions ? { options: enumOptions } : {}),
           ...(fieldKind === undefined ? {} : { field: fieldKind }),
-          ...(currency === undefined ? {} : { currency }),
+          ...resolveMoney([column, child], texts.locale?.currency),
         }
       })
     }
@@ -232,8 +236,9 @@ export function resourceWords<T, Id, F, Key extends string>({
         texts.text(field.description) ?? texts.own(`descriptions.${field.key}`) ?? property?.description
       const placeholder = texts.text(field.placeholder)
       const column = options.columns?.find((entry) => entry.key === field.key)
-      const isMoney = field.as === FieldKind.currency || (field.as === undefined && column?.as === ColumnKind.currency)
-      const currency = isMoney ? (column?.currency ?? texts.locale?.currency) : undefined
+      const money = resolveMoney([field, column], texts.locale?.currency)
+      const ownKind = field.as ?? (column?.as === ColumnKind.currency ? FieldKind.currency : moneyKind([field, column]))
+      const isMoney = ownKind === FieldKind.currency || money.minorUnits === true
       const groupLabel = group
         ? (texts.text(group.label) ?? texts.own(`groups.${group.group}`) ?? group.group)
         : undefined
@@ -242,16 +247,14 @@ export function resourceWords<T, Id, F, Key extends string>({
         key: field.key,
         label: texts.text(field.label) ?? texts.field(field.key) ?? texts.fallback(field.key, property?.title),
         kind:
-          field.as ??
-          (isMoney
-            ? FieldKind.currency
-            : field.resource
-              ? FieldKind.resource
-              : field.upload
-                ? FieldKind.file
-                : values
-                  ? kindOfValues(values)
-                  : fieldKindOf(property)),
+          ownKind ??
+          (field.resource
+            ? FieldKind.resource
+            : field.upload
+              ? FieldKind.file
+              : values
+                ? kindOfValues(values)
+                : fieldKindOf(property)),
         required: property?.required ?? false,
         multiple: field.multiple ?? property?.type === JsonType.array,
         ...(field.upload ? { upload: field.upload } : {}),
@@ -263,7 +266,7 @@ export function resourceWords<T, Id, F, Key extends string>({
         ...(placeholder === undefined ? {} : { placeholder }),
         ...(field.resource ? { resource: field.resource } : {}),
         ...(field.create === undefined ? {} : { create: field.create }),
-        ...(currency === undefined ? {} : { currency }),
+        ...(isMoney ? money : {}),
         ...(fieldOptions ? { options: fieldOptions } : {}),
         ...(field.render ? { render: field.render } : {}),
         ...(field.total ? { total: field.total } : {}),
@@ -342,16 +345,20 @@ export function resourceWords<T, Id, F, Key extends string>({
           }
         }
         const property = propertyAt(properties(), filter.key)
+        const moneySources = [filter, ...declaredMoney(options, filter.key)]
+        const money = moneySources.some(declaresMoney) ? resolveMoney(moneySources, texts.locale?.currency) : {}
         const values = filter.values ?? declaredValues(filter.key)
         const kind =
           filter.as ??
           (filter.resource
             ? FilterKind.resource
-            : property?.enum || values
-              ? FilterKind.select
-              : property?.type === JsonType.boolean
-                ? FilterKind.boolean
-                : FilterKind.search)
+            : money.minorUnits
+              ? FilterKind.numberRange
+              : property?.enum || values
+                ? FilterKind.select
+                : property?.type === JsonType.boolean
+                  ? FilterKind.boolean
+                  : FilterKind.search)
         const filterOptions = filter.options
           ? optionsOfDefs(filter.options, texts)
           : values
@@ -365,6 +372,7 @@ export function resourceWords<T, Id, F, Key extends string>({
           ...(filter.resource ? { resource: filter.resource } : {}),
           ...choices,
           ...(filter.default === undefined ? {} : { default: filter.default }),
+          ...money,
         }
       })
     }
@@ -376,7 +384,10 @@ export function resourceWords<T, Id, F, Key extends string>({
 
     const fieldLabel = (path: string) => texts.field(path) ?? texts.shared(path, propertyAt(properties(), path)?.title)
 
-    const { submitLabel, successText } = resourceFormTexts(options.form, texts, title)
+    const amounts = { fields, columns, embeddedColumns, relations }
+    const { submitLabel, successText } = resourceFormTexts(options.form, texts, title, (row) =>
+      shownRecord(amounts, row),
+    )
 
     return {
       gender,
