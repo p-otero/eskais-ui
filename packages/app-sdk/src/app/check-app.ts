@@ -1,5 +1,6 @@
 import { FormStage, ResourceAction } from "../core/constants.ts"
 import { isFunction, isOneOf, isRecord, isString, valuesOf } from "../core/guards.ts"
+import { shortId } from "../core/short-id.ts"
 import { isMessageRef, type Locale } from "../i18n/locale.ts"
 import type { AnyResource } from "../resource/resource.ts"
 import type { AnyAction } from "../action/action.ts"
@@ -48,9 +49,6 @@ const destructiveVerb =
 const namesReason = /\brefuse\s*\(|\breason\b|\bmsg\s*\(|\ballowed\s*:/u
 
 const resourceActions: readonly string[] = valuesOf(ResourceAction)
-
-const shortId = (id: string, resource: string | undefined) =>
-  resource !== undefined && id.startsWith(`${resource}.`) ? id.slice(resource.length + 1) : id
 
 const list = (values: readonly string[]) => values.join(", ")
 

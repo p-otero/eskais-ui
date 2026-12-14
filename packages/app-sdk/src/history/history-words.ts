@@ -1,10 +1,14 @@
+import { actionsOf } from "../action/action.ts"
 import { ColumnKind, FieldKind, FormStage, RelationKind } from "../core/constants.ts"
 import { dataLabelsEn, type DataLabels } from "../core/data-labels.ts"
 import { isBoolean, isNumber, isRecord, isString } from "../core/guards.ts"
+import { readable } from "../core/readable.ts"
+import { shortId } from "../core/short-id.ts"
 import { format, ListJoin, type Formatter } from "../i18n/fmt.ts"
 import { dataLabelsOf } from "../i18n/labels.ts"
+import { lookup } from "../i18n/locale.ts"
 import type { AnyResource, Option, ResolvedColumn, ResolvedField } from "../resource/resource-types.ts"
-import { isWholeRow, RevisionKind, type HistoryChange, type HistoryEntry } from "./history.ts"
+import { isActionEntry, isWholeRow, RevisionKind, type HistoryChange, type HistoryEntry } from "./history.ts"
 
 /** Which value of a change: the one before the revision or the one after. */
 export const ChangeSide = { before: "before", after: "after" } as const
@@ -19,6 +23,12 @@ export type HistoryWordsOptions = {
   relationTitle?: (resource: AnyResource, id: unknown) => string | undefined
 }
 
+/**
+ * What a sentence says of an entry. An entry of your own needs only who and what: a review the record carries is
+ * `{ action: review.verdict, actor: review.by, reason: review.reason }`.
+ */
+export type HistorySentence = Partial<Omit<HistoryEntry, "id" | "revision" | "at" | "snapshot">>
+
 /** A history entry in words, with the resource's field labels and value formatting. */
 export type HistoryWords = {
   /** The field's label; inside a row, with the row: "Quantity (Lines #7)". */
@@ -29,8 +39,18 @@ export type HistoryWords = {
   kind(kind: RevisionKind): string
   /** The actor's name, else its id, else "Someone". */
   actor(entry: Pick<HistoryEntry, "actor">): string
-  /** Who did what: "Ana Ruiz changed Status and Total", "Leo Gil created the record". */
-  entry(entry: Pick<HistoryEntry, "actor" | "kind" | "changes">): string
+  /** An action's name: the label of the resource's action, else the backend's name as words ("Approved"). */
+  action(action: string): string
+  /** `resources.<resource>.steps.<step>` in the locale, else the backend's name as words ("Finance"). */
+  step(step: string): string
+  /**
+   * Who did what: "Ana Ruiz changed Status and Total", "Leo Gil created the record". An action reads with the
+   * catalog's `resources.<resource>.did.<action>` after the name, "Ana Ruiz approved it"; without one, with the
+   * backend's `message`, and with neither as "Approve · Ana Ruiz".
+   */
+  entry(entry: HistorySentence): string
+  /** `entry` with its step and what the person wrote, on one line: "Leo Gil rejected it (Finance): no receipt". */
+  summary(entry: HistorySentence): string
 }
 
 type FieldNode = {
@@ -134,6 +154,26 @@ export function historyWords(resource: AnyResource, options: HistoryWordsOptions
   const kindText = (kind: RevisionKind) =>
     kind === RevisionKind.created ? text.created : kind === RevisionKind.removed ? text.removed : text.updated
   const actor = (entry: Pick<HistoryEntry, "actor">) => entry.actor?.name ?? entry.actor?.id ?? text.someone
+  const catalogWord = (group: string, name: string) =>
+    lookup(resource.locale, `resources.${resource.key}.${group}.${name}`)
+  const step = (name: string) => catalogWord("steps", name) ?? readable(name)
+  const action = (name: string) => {
+    const short = shortId(name, resource.key)
+    const own = actionsOf(resource).find((candidate) => shortId(candidate.id, resource.key) === short)
+    return own?.label ?? readable(short)
+  }
+  const actionSentence = (entry: HistorySentence) => {
+    const said =
+      (entry.action === undefined ? undefined : catalogWord("did", shortId(entry.action, resource.key))) ??
+      entry.message
+    return said === undefined ? `${action(entry.action ?? "")} · ${actor(entry)}` : text.did(actor(entry), said)
+  }
+  const sentence = (entry: HistorySentence) => {
+    if (isActionEntry(entry)) return actionSentence(entry)
+    const { kind = RevisionKind.updated, changes = [] } = entry
+    if (kind === RevisionKind.updated && changes.length === 0) return `${kindText(kind)} · ${actor(entry)}`
+    return text.entry(kind, actor(entry), fmt.list([...new Set(changes.map(field))]))
+  }
 
   return {
     field,
@@ -146,11 +186,12 @@ export function historyWords(resource: AnyResource, options: HistoryWordsOptions
     },
     kind: kindText,
     actor,
-    entry(entry) {
-      if (entry.kind === RevisionKind.updated && entry.changes.length === 0)
-        return `${kindText(entry.kind)} · ${actor(entry)}`
-      const names = [...new Set(entry.changes.map(field))]
-      return text.entry(entry.kind, actor(entry), fmt.list(names))
+    action,
+    step,
+    entry: sentence,
+    summary(entry) {
+      const said = entry.step === undefined ? sentence(entry) : text.atStep(sentence(entry), step(entry.step))
+      return entry.reason === undefined ? said : text.withReason(said, entry.reason)
     },
   }
 }

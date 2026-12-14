@@ -1400,6 +1400,12 @@ type HistoryLabels = {
   someone: string
   /** What an entry did, in a sentence: "Ana Ruiz changed Status and Total". */
   entry: (kind: string, actor: string, fields: string) => string
+  /** What was done, after who did it: "Ana Ruiz" and "approved it". */
+  did: (actor: string, did: string) => string
+  /** An entry's sentence with the step it was done in: "Ana Ruiz approved it (Finance)". */
+  atStep: (entry: string, step: string) => string
+  /** An entry's sentence with what the person wrote: "Leo Gil rejected it: the receipt is missing". */
+  withReason: (entry: string, reason: string) => string
   /** "Status: Draft → Paid". */
   change: (field: string, before: string, after: string) => string
   /** A changed field whose values never show (a password). */
@@ -7776,10 +7782,11 @@ export const orders = defineResource<Order>()({
 const uses = { [ResourceAction.history]: Op.audit }
 ```
 
-- A source is any `{ list(id, query, context) }` answering a `Page<Revision<T>>`; `query` is `{ size, position }`, by page or, with `cursor: true`, by cursor. `restHistory` reads `GET url(id)?page=&size=` (or `?cursor=`) with the session's token, or through a `backend` client. Its default shape is an array or `{ items, total, hasMore, nextCursor }` of `{ id, at, actor: { id, name } | "id", kind, reason, snapshot | changes: [{ path, before, after }] }`; `map` reads any other revision, and `read` any other page.
+- A source is any `{ list(id, query, context) }` answering a `Page<Revision<T>>`; `query` is `{ size, position }`, by page or, with `cursor: true`, by cursor. `restHistory` reads `GET url(id)?page=&size=` (or `?cursor=`) with the session's token, or through a `backend` client. Its default shape is an array or `{ items, total, hasMore, nextCursor }` of `{ id, at, actor: { id, name } | "id", kind, action, step, message, reason | comment, snapshot | changes: [{ path, before, after }] }`; `map` reads any other revision, and `read` any other page.
 - A `Revision` holds either the whole record after it (`snapshot`, `null` once removed) or the fields it changed (`changes`). `historyEntries(resource, revisions, { complete })` gives `HistoryEntry`s: snapshots are compared with the next older one by `diffSnapshots` (nested paths, arrays of rows by `id`, a row added or removed as one change), without `id`, `version`, the audit stamps and the source's `ignore`. A `FieldKind.password`, transient or `format: "password"` field is `hidden`: changed, never its values, also when a change log sends them. The oldest snapshot waits for the next page before it shows.
+- A `Revision` can also say what was done, instead of or besides what changed: `action` is one of the resource's actions (`orders.approve` or `approve`) or the backend's own name (`approved`), with an optional `step` and the comment in `reason`. The catalog words each with what follows the person's name, `resources.orders.did.approved: "approved it"`, and a step with `resources.orders.steps.finance: "Finance"`: "Ana Ruiz approved it". Without those words an entry uses the backend's `message`, else the action's label: "Approve · Ana Ruiz". Changes and actions share one timeline; an action with no `changes` or `snapshot` is skipped when snapshots are compared.
 - `readHistory(resource, id, query, { session, row })` asks `resource.check(ResourceAction.history, row, { session })` first: a refusal, or a resource without `audit.history` ("this resource keeps no history"), rejects with `AppActionRefusedError` and reads nothing. `useResourceHistory(resource, id, { row, size })` is the feed: `entries`, `allowed`, `hasMore`, `loadMore()`.
-- `historyWords(resource.in(locale), { format, relationTitle })` words an entry in the resource's language: field labels, `defineValues` and options, dates and numbers, a related record's title when `relationTitle` finds it, rows as "Lines #7". `entry(entry)` is "Ana Ruiz changed Status and Total" and `change(change)` is "Status: Draft → Paid", from the catalog's `history.*`.
+- `historyWords(resource.in(locale), { format, relationTitle })` words an entry in the resource's language: field labels, `defineValues` and options, dates and numbers, a related record's title when `relationTitle` finds it, rows as "Lines #7". `entry(entry)` is "Ana Ruiz changed Status and Total" and `change(change)` is "Status: Draft → Paid", from the catalog's `history.*`. `summary(entry)` adds the step and the comment, "Leo Gil rejected it (Finance): the receipt is missing"; it takes any `{ action, actor, step, reason }`, so a review the record carries reads with the same words.
 - With `audit.history`, `ResourceTable` rows get "View history" (a dialog) and `ResourceDetail` a History tab, for a session the check allows; `history={false}` on `ResourcePage`, `ResourceTable`, `ResourceRowActions` or `ResourceDetail` leaves them out. `ResourceHistory resource id row` is the timeline on its own.
 
 <!-- reference . history -->
@@ -7801,6 +7808,12 @@ type HistoryWordsOptions = {
   relationTitle?: (resource: AnyResource, id: unknown) => string | undefined
 }
 
+/**
+ * What a sentence says of an entry. An entry of your own needs only who and what: a review the record carries is
+ * `{ action: review.verdict, actor: review.by, reason: review.reason }`.
+ */
+type HistorySentence = Partial<Omit<HistoryEntry, "id" | "revision" | "at" | "snapshot">>
+
 /** A history entry in words, with the resource's field labels and value formatting. */
 type HistoryWords = {
   /** The field's label; inside a row, with the row: "Quantity (Lines #7)". */
@@ -7811,8 +7824,18 @@ type HistoryWords = {
   kind(kind: RevisionKind): string
   /** The actor's name, else its id, else "Someone". */
   actor(entry: Pick<HistoryEntry, "actor">): string
-  /** Who did what: "Ana Ruiz changed Status and Total", "Leo Gil created the record". */
-  entry(entry: Pick<HistoryEntry, "actor" | "kind" | "changes">): string
+  /** An action's name: the label of the resource's action, else the backend's name as words ("Approved"). */
+  action(action: string): string
+  /** `resources.<resource>.steps.<step>` in the locale, else the backend's name as words ("Finance"). */
+  step(step: string): string
+  /**
+   * Who did what: "Ana Ruiz changed Status and Total", "Leo Gil created the record". An action reads with the
+   * catalog's `resources.<resource>.did.<action>` after the name, "Ana Ruiz approved it"; without one, with the
+   * backend's `message`, and with neither as "Approve · Ana Ruiz".
+   */
+  entry(entry: HistorySentence): string
+  /** `entry` with its step and what the person wrote, on one line: "Leo Gil rejected it (Finance): no receipt". */
+  summary(entry: HistorySentence): string
 }
 
 /**
@@ -7845,7 +7868,8 @@ type RevisionChange = {
 
 /**
  * One revision of a record, as a history source returns it: the whole record after it (`snapshot`) or the fields it
- * changed (`changes`). A `snapshot` of `null` is a record that was removed.
+ * changed (`changes`). A `snapshot` of `null` is a record that was removed. One that says what was done (`action`)
+ * needs neither, and may sit among the others.
  */
 type Revision<T = unknown> = {
   /** The backend's revision id or number. */
@@ -7855,6 +7879,16 @@ type Revision<T = unknown> = {
   actor?: RevisionActor | undefined
   /** Default `created` for a record's first revision, `removed` for a `null` snapshot, `updated` otherwise. */
   kind?: RevisionKind | undefined
+  /**
+   * What was done, when it was an action: one of the resource's (`orders.approve` or `approve`) or the backend's own
+   * name for it (`approved`). Worded by the catalog's `resources.<resource>.did.<action>`: "approved it".
+   */
+  action?: string | undefined
+  /** The stage it was done in, when the backend has stages. Worded by the catalog's `resources.<resource>.steps.<step>`. */
+  step?: string | undefined
+  /** The backend's own words for it, said after the person's name ("cancelled shipment 7"), when the catalog has none. */
+  message?: string | undefined
+  /** What the person wrote with it: a rejection's comment, why a price changed. */
   reason?: string | undefined
   snapshot?: T | null | undefined
   changes?: readonly RevisionChange[] | undefined
@@ -7899,6 +7933,9 @@ type HistoryEntry<T = unknown> = {
   at: Date
   actor?: RevisionActor | undefined
   kind: RevisionKind
+  action?: string | undefined
+  step?: string | undefined
+  message?: string | undefined
   reason?: string | undefined
   changes: readonly HistoryChange[]
   snapshot?: T | undefined
@@ -7950,14 +7987,18 @@ declare function historyPaths(
   hidden: Set<string>
 }
 
+/** It says what was done (`action` or `message`), rather than only which fields changed. */
+declare function isActionEntry(entry: { action?: string | undefined; message?: string | undefined }): boolean
+
 type HistoryEntriesOptions = HistoryPathsOptions & {
   /** No older revision exists past the last one: its snapshot diffs against nothing, as a record just created. */
   complete: boolean
 }
 
 /**
- * Revisions newest first, as entries with their changes. A snapshot diffs against the next (older) revision's; the
- * oldest one, while more pages remain, has nothing to diff against and is left out until they load.
+ * Revisions newest first, as entries with their changes. A snapshot diffs against the next (older) revision's, past
+ * any that only says what was done; the oldest one, while more pages remain, has nothing to diff against and is left
+ * out until they load.
  */
 declare function historyEntries<T>(
   resource: HistoryResource,
@@ -7983,8 +8024,9 @@ declare function readHistory<T, Id, F>(
 ): Promise<Page<Revision<T>>>
 
 /**
- * Reads the default JSON shape of one revision: `{ id, at, actor: { id, name } | "id", kind, reason, snapshot |
- * changes: [{ path, before, after }] }`. A revision without a readable `at` is dropped.
+ * Reads the default JSON shape of one revision: `{ id, at, actor: { id, name } | "id", kind, action, step, message,
+ * reason | comment, snapshot | changes: [{ path, before, after }] }`. An `action` that names a kind (`"created"`) is
+ * read as the `kind`. A revision without a readable `at` is dropped.
  */
 declare function revisionOf<T = unknown>(raw: unknown): Revision<T> | undefined
 
@@ -16662,7 +16704,7 @@ The npm package is headless. The screens are registry items, copied into the pro
 | `resource-import`      | `ResourceImport`                                                   | The four import steps of a `defineImport`: file and sheet, columns, preview with errors, run with progress and cancel                                                                                          |
 | `resource-upload`      | `ResourceUpload`                                                   | A `defineUpload` field: drop zone and picker, each file's progress with Cancel, Retry and Remove, stored and refused files                                                                                     |
 | `resource-conflict`    | `ResourceConflictDialog`, `ConflictAlert`, `ResourceConflictAlert` | An `EditConflict`: each differing field with yours, theirs and the original, keep mine, take theirs or merge; or one alert with Reload and Save anyway                                                         |
-| `resource-history`     | `ResourceHistory`, `ResourceHistoryDialog`                         | A record's revisions from `audit.history`, newest first, each opening to the fields it changed; Load more; the row action's dialog and the record page's History tab                                           |
+| `resource-history`     | `ResourceHistory`, `ResourceHistoryDialog`                         | A record's history from `audit.history`, newest first: changes, each opening to its fields, and actions with their step and comment; Load more; the row action's dialog and the record page's History tab      |
 | `resource-flow`        | `ResourceFlow`                                                     | A `defineFlow` wizard: progress list, one step's fields at a time, Back and Next                                                                                                                               |
 | `resource-consent`     | `ConsentField`, `ConsentCheckbox`                                  | A `defineConsent` checkbox with the document's link inside the catalog's sentence                                                                                                                              |
 | `resource-routes`      | `resourceRoute`, `resourceRoutes`, `tanstackRoutes`                | TanStack Router routes with real paths for each resource's screens                                                                                                                                             |

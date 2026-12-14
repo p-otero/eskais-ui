@@ -53,6 +53,10 @@ type ResourceOwnMessages = {
   readonly groups?: Readonly<Record<string, string>>
   /** By the action id after `<key>.`. */
   readonly actions?: Readonly<Record<string, string>>
+  /** What an action did, after the person's name in the record's history, by the action's name: "approved it". */
+  readonly did?: Readonly<Record<string, string>>
+  /** A stage an action in the history was done in: "Finance". */
+  readonly steps?: Readonly<Record<string, string>>
   readonly tabs?: Readonly<Record<string, string>>
   readonly sections?: Readonly<Record<string, string>>
   /** The form's submit button by stage: `create`, `edit`. */

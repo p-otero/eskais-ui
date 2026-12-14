@@ -2,6 +2,7 @@ export {
   diffSnapshots,
   historyEntries,
   historyPaths,
+  isActionEntry,
   isWholeRow,
   readHistory,
   revisionOf,
@@ -19,5 +20,11 @@ export {
   type RevisionActor,
   type RevisionChange,
 } from "./history.ts"
-export { ChangeSide, historyWords, type HistoryWords, type HistoryWordsOptions } from "./history-words.ts"
+export {
+  ChangeSide,
+  historyWords,
+  type HistorySentence,
+  type HistoryWords,
+  type HistoryWordsOptions,
+} from "./history-words.ts"
 export { restHistory, type RestHistoryOptions } from "./rest-history.ts"

@@ -14,6 +14,8 @@ A resource's key and field names are its message keys, under `resources.<key>`:
 | `descriptions.<field>`       | a field's help                                                                        |
 | `values.<field>.<value>`     | an enum value in pills, badges, radios and filters                                    |
 | `actions.<id>`               | the action `<key>.<id>` (`orders.markPaid` reads `resources.orders.actions.markPaid`) |
+| `did.<action>`               | what that action did, after the person's name in the record's history ("approved it") |
+| `steps.<step>`               | the stage it was done in ("Finance")                                                  |
 | `tabs.<id>`, `sections.<id>` | the record page's own tabs and sections                                               |
 
 Everything else is a key of yours, used with `msg("key", values)` wherever a `define…` takes a text: labels, confirmations, toasts, refusal reasons, nav groups, scopes and presets.
