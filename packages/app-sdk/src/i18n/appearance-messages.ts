@@ -1,3 +1,4 @@
+import type { DataLabels } from "../core/data-labels.ts"
 import type { AppearanceScreenLabels } from "../core/appearance-labels.ts"
 import type { MessageValues } from "./format.ts"
 
@@ -37,5 +38,14 @@ export function appearanceLabelsOf(t: Translate): AppearanceScreenLabels {
       density: named("density"),
       radius: named("radius"),
     },
+  }
+}
+
+export function settingsScreenLabelsOf(t: Translate): DataLabels["settingsScreen"] {
+  return {
+    title: t("settingsScreen.title"),
+    saved: t("settingsScreen.saved"),
+    reset: t("settingsScreen.reset"),
+    changed: t("settingsScreen.changed"),
   }
 }

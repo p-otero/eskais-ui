@@ -1,13 +1,13 @@
-import { defineNav, defineResource, memoryRouter, navItem, type RouterAdapter } from "@eskais/app-sdk"
+import { defineNav, defineResource, memoryRouter, navItem, ResourceAction, type RouterAdapter } from "@eskais/app-sdk"
 import { DataLayer, useRoutedNav } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { act, cleanup, render, renderHook, screen } from "@testing-library/react"
 import type { ReactNode } from "react"
-import { afterEach, describe, expect, test } from "vitest"
+import { afterEach, describe, expect, test, vi } from "vitest"
 
 import { NavScreen } from "@/components/ui/nav-screen"
 
-import { backoffice } from "./fixtures/backoffice"
+import { backoffice, type Customer } from "./fixtures/backoffice"
 import { spanish } from "../packages/app-sdk/test/fixtures/locales"
 
 afterEach(cleanup)
@@ -55,6 +55,88 @@ describe("NavScreen", () => {
       </Layer>,
     )
     expect((await screen.findByRole("heading", { level: 1 })).textContent).toBe("Lugar 34")
+  })
+
+  test("draws the nav item's own screens, each with its record read, and the block's where there's none", async () => {
+    const office = backoffice({ count: 2 })
+    const row = office.customerService.rows()[0]!
+    const router = memoryRouter("/customers")
+    const nav = defineNav({
+      items: [
+        navItem(office.customers, {
+          screens: {
+            list: ({ resource }) => <h1>Mis {resource.label(2)}</h1>,
+            detail: ({ id, row: shown }) => (
+              <h1>
+                Ficha {id}: {shown.name}
+              </h1>
+            ),
+          },
+        }),
+      ],
+    })
+    render(
+      <Layer router={router}>
+        <NavScreen nav={nav} />
+      </Layer>,
+    )
+    expect((await screen.findByRole("heading", { level: 1 })).textContent).toBe("Mis Clientes")
+    act(() => router.navigate(`/customers/${String(row.id)}`))
+    expect(await screen.findByRole("heading", { name: `Ficha ${String(row.id)}: ${row.name}` })).toBeTruthy()
+    act(() => router.navigate("/customers/9999"))
+    expect(await screen.findByText("Este cliente no existe.")).toBeTruthy()
+    act(() => router.navigate(`/customers/${String(row.id)}/edit`))
+    expect(await screen.findByRole("form", { name: `Editar ${row.name}` })).toBeTruthy()
+  })
+
+  test("an own edit screen never mounts for a record the session may not change, and says why", async () => {
+    const office = backoffice({ count: 1 })
+    const locked = defineResource<Customer>()({
+      key: "locked",
+      label: { one: "Cliente", other: "Clientes" },
+      service: office.customerService,
+      title: (row) => row.name,
+      can: (action, row) =>
+        action === ResourceAction.update && row !== undefined ? { allowed: false, reason: "Está cerrado." } : true,
+    })
+    const Edit = vi.fn(() => null)
+    const nav = defineNav({ items: [navItem(locked, { screens: { edit: Edit } })] })
+    render(
+      <Layer router={memoryRouter(`/locked/${String(office.customerService.rows()[0]!.id)}/edit`)}>
+        <NavScreen nav={nav} />
+      </Layer>,
+    )
+    expect(await screen.findByText("Está cerrado.")).toBeTruthy()
+    expect(Edit).not.toHaveBeenCalled()
+  })
+
+  test("shows the pages that belong to no resource, under their own permission", async () => {
+    const office = backoffice({ count: 1 })
+    const router = memoryRouter("/today")
+    const nav = defineNav({
+      items: [
+        { id: "today", label: "Hoy", to: "/today", screen: ({ item }) => <h1>Página {item.id}</h1> },
+        {
+          id: "queue",
+          label: "Cola",
+          to: "/customers/queue",
+          can: () => ({ allowed: false, reason: "Solo supervisión." }),
+          screen: () => <h1>Cola</h1>,
+        },
+        navItem(office.customers),
+      ],
+    })
+    render(
+      <Layer router={router}>
+        <NavScreen nav={nav} />
+      </Layer>,
+    )
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Página today")
+    act(() => router.navigate("/customers/queue"))
+    expect(await screen.findByText("Solo supervisión.")).toBeTruthy()
+    expect(screen.queryByRole("heading", { name: "Cola" })).toBeNull()
+    act(() => router.navigate("/today/late"))
+    expect(await screen.findByText(spanish.t("notFoundPage"))).toBeTruthy()
   })
 })
 

@@ -9,7 +9,7 @@ export function flatten(items: readonly NavItem[]): NavItem[] {
   return items.flatMap((item) => [item, ...flatten(item.children ?? [])])
 }
 
-function trimSlash(path: string) {
+export function trimSlash(path: string) {
   return path.length > 1 ? path.replace(/\/+$/u, "") : path
 }
 

@@ -16,6 +16,7 @@ import {
   resourceTableQuery,
   shownPaths,
 } from "../../react/keys.ts"
+import { listPage } from "../../resource/resource-summary.ts"
 import { includeOf, resolveRelations, type RelationContext } from "../../resource/relations.ts"
 import type { NextScreen } from "../screen.ts"
 
@@ -85,7 +86,7 @@ async function prefetchTable(
     client.prefetchQuery({
       queryKey: table.page,
       queryFn: async ({ signal }) => {
-        const page: Page<unknown> = await service.list(table.query, { signal, session })
+        const page: Page<unknown> = await listPage(resource, table.query, { signal, session }, service)
         const owned = ownedBy(options)
         const shown = page.items.filter((row) => owned(row) && allowed(resource, ResourceAction.get, session, row))
         const items = await resolveRelations(resource, shown, paths, relationsOn(client, options, signal))

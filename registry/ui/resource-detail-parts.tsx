@@ -1,6 +1,13 @@
 "use client"
 
-import { ColumnKind, valueAt, type ActionTarget, type ResolvedColumn, type Resource } from "@eskais/app-sdk"
+import {
+  ColumnKind,
+  valueAt,
+  type ActionTarget,
+  type DataLabels,
+  type ResolvedColumn,
+  type Resource,
+} from "@eskais/app-sdk"
 import { useDataLayer, useResourceLayer } from "@eskais/app-sdk/react"
 import { PencilIcon } from "lucide-react"
 import type { ReactNode } from "react"
@@ -10,6 +17,8 @@ import { ResourceActionButton, type AnyAction } from "@/components/ui/resource-a
 import { ResourceActionsMenu } from "@/components/ui/resource-actions-menu"
 
 type ResourceDetailActionsProps = {
+  /** In the resource's own words (`useLabels(resource)`). */
+  labels: DataLabels
   actions: readonly AnyAction[]
   /** The id of the action shown as the main button. */
   primary: string | undefined
@@ -23,8 +32,8 @@ type ResourceDetailActionsProps = {
  * `primary` or it can't run on this record: then it's in the menu, with why. A single safe action that can run is a
  * button when there's no `primary`, and so is Delete on a record without actions.
  */
-function ResourceDetailActions({ actions, primary, target, onEdit, onRemove }: ResourceDetailActionsProps) {
-  const { labels, session } = useDataLayer()
+function ResourceDetailActions({ labels, actions, primary, target, onEdit, onRemove }: ResourceDetailActionsProps) {
+  const { session } = useDataLayer()
   const visible = actions.filter((action) => action.visibleFor(target, { session }))
   const main = visible.find((action) => action.id === primary && action.check(target, { session }) === true)
   const safe = visible.filter((action) => action !== main && !action.destructive)
@@ -53,6 +62,7 @@ function ResourceDetailActions({ actions, primary, target, onEdit, onRemove }: R
           actions={rest}
           target={target}
           onRemove={onRemove}
+          removeLabel={labels.remove}
         />
       ) : null}
     </div>

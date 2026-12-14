@@ -50,6 +50,11 @@ export type MemoryServiceOptions<T> = {
   now?: Date
   /** The field with each record's id, `"id"` by default: `"code"` for records keyed by a code. */
   idField?: string
+  /**
+   * What a page says over every row that matches its filter and search, for a resource with a `summary`:
+   * `(rows) => ({ amount: sumOf(rows) })`.
+   */
+  summary?: (rows: readonly T[], query: Query<Record<string, unknown>>) => unknown
 }
 
 export type MemoryService<T, Id> = ResourceService<T, Id> & {
@@ -313,8 +318,11 @@ export function memoryService<T, Id = IdOf<T>>(
       const showDeleted = isRecord(query.filter) && query.filter[deletedKey] === true
       const pool = showDeleted ? rows.filter((row) => deleted.has(idKey(idOf(row)))) : live()
       const { [deletedKey]: _deleted, ...filter } = query.filter
-      const page: Page<T> = applyQuery(pool.map(expand), { ...query, filter })
-      return page
+      const shown = pool.map(expand)
+      const page: Page<T> = applyQuery(shown, { ...query, filter })
+      if (!options.summary) return page
+      const matching = shown.filter((row) => matchesFilter(row, filter) && matchesSearch(row, query.search))
+      return { ...page, summary: options.summary(matching, { ...query, filter }) }
     },
     async count(filter, context) {
       await call(context)

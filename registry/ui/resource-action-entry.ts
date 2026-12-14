@@ -1,4 +1,4 @@
-import { isAction, type AnyAction } from "@eskais/app-sdk"
+import { isAction, type AnyAction, type Resource, type ResourceAction, type Session } from "@eskais/app-sdk"
 import type { ReactNode } from "react"
 
 /** An action with its form's own parts: the input fields to show, or fields of its own as `FormField`s. */
@@ -26,5 +26,15 @@ function formOf(entry: ActionEntry): Pick<ActionWithForm, "fields" | "form"> {
   }
 }
 
-export { actionOf, formOf }
+/** Whether the session may do `action` on the resource's records, or on one of `rows` where the rule needs the record. */
+function allowedOnRows<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  action: ResourceAction,
+  rows: readonly T[],
+  session: Session | undefined,
+) {
+  return [undefined, ...rows].some((row) => resource.check(action, row, { session }) === true)
+}
+
+export { actionOf, allowedOnRows, formOf }
 export type { ActionEntry, ActionWithForm }

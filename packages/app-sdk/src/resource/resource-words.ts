@@ -5,7 +5,6 @@ import { isAction } from "../action/action.ts"
 import { localeOr } from "../i18n/app-locale.ts"
 import {
   columnKindOf,
-  columnKindOfField,
   fieldHidden,
   fieldKindOf,
   fieldReadOnly,
@@ -17,7 +16,9 @@ import {
 } from "./resource-schema.ts"
 import { inheritedColumn, relationTools, valueLabelsIn } from "./resource-relations.ts"
 import type { EmbeddedColumn, Relations } from "./relations.ts"
+import { plainColumn, type ColumnWords } from "./plain-columns.ts"
 import { resolveDetail } from "./resolve-detail.ts"
+import { resolveSummary } from "./resource-summary.ts"
 import { resourceFormTexts } from "./resource-form-texts.ts"
 import { optionsOfDefs, optionsOfValues } from "./resource-options.ts"
 import type { ResourceTexts } from "./resource-texts.ts"
@@ -32,6 +33,7 @@ import type {
 } from "./resource-types.ts"
 import { zodIntrospect, type SchemaProperty } from "./schema.ts"
 import type { AnyValues } from "../values/values.ts"
+import { wordedCell } from "./worded-cell.ts"
 
 type WordsContext<T, Id, F, Key extends string> = {
   options: ResourceOptions<T, Id, F, Key>
@@ -87,6 +89,8 @@ export function resourceWords<T, Id, F, Key extends string>({
     const valueLabel = (key: string, labels = valueLabelsOf(key)) => texts.valueLabel(key, labels)
     const valueOptions = (key: string, values: AnyValues, labels = valueLabelsOf(key)) =>
       optionsOfValues(values, key, labels, texts)
+
+    const columnWords: ColumnWords = { texts, valueLabel, valueOptions }
 
     function columns(chosen?: readonly (string | ColumnDef<T>)[]): ResolvedColumn<T>[] {
       const declared: readonly ColumnDef<T>[] =
@@ -151,7 +155,7 @@ export function resourceWords<T, Id, F, Key extends string>({
           ...(tones ? { tones } : {}),
           ...(empty === undefined ? {} : { empty }),
           ...(relatedOptions && !enumOptions ? { options: relatedOptions } : {}),
-          ...(column.cell ? { cell: column.cell } : {}),
+          ...(column.cell ? { cell: wordedCell(column.cell, texts.locale) } : {}),
           ...(sortField === undefined || !sortable ? {} : { sortField }),
           ...(reached
             ? { relation: reached.relation, ...(reached.rest === undefined ? {} : { relationPath: reached.rest }) }
@@ -162,7 +166,7 @@ export function resourceWords<T, Id, F, Key extends string>({
           ...(enumOptions ? { options: enumOptions } : {}),
           ...(field === undefined ? {} : { field }),
           ...(column.requires === undefined ? {} : { requires: column.requires }),
-          ...(column.link === true ? { link: true } : {}),
+          ...(column.link === undefined ? {} : { link: column.link }),
           ...(column.editable === true ? { editable: true } : {}),
           ...(currency === undefined ? {} : { currency }),
         }
@@ -176,38 +180,15 @@ export function resourceWords<T, Id, F, Key extends string>({
       const declared = declaredField(name)?.fields
       const defs: readonly EmbeddedColumn[] =
         relation.columns ?? own.filter((property) => property.type !== JsonType.object).map(({ key }) => ({ key }))
-      return defs.map((column) => {
-        const path = `${name}.${column.key}`
-        const property = propertyAt(own, column.key)
-        const child = declared?.find((entry) => entry.key === column.key)
-        const fieldKind = child?.as ?? (property ? fieldKindOf(property) : undefined)
-        const values = column.values ?? child?.values
-        const labels = column.valueLabels ?? child?.valueLabels
-        const enumOptions = values
-          ? valueOptions(path, values, labels)
-          : optionsOfEnum(property, valueLabel(path, labels))
-        const tones = column.tones ?? values?.tones
-        const empty = texts.text(column.empty)
-        const currency = column.currency ?? texts.locale?.currency
-        const typed = property ? columnKindOf(property, tones !== undefined) : ColumnKind.text
-        const ownLabel = texts.text(column.label) ?? texts.text(child?.label) ?? texts.field(path)
-        return {
-          key: column.key,
-          label: ownLabel ?? texts.fallback(column.key, property?.title),
-          kind:
-            column.as ??
-            columnKindOfField(child?.as) ??
-            (values ? (tones ? ColumnKind.status : ColumnKind.badge) : typed),
-          hidden: column.hidden ?? false,
-          ...(tones ? { tones } : {}),
-          ...(empty === undefined ? {} : { empty }),
-          ...(column.cell ? { cell: column.cell } : {}),
-          ...(column.align === undefined ? {} : { align: column.align }),
-          ...(enumOptions ? { options: enumOptions } : {}),
-          ...(fieldKind === undefined ? {} : { field: fieldKind }),
-          ...(currency === undefined ? {} : { currency }),
-        }
-      })
+      return defs.map((column) =>
+        plainColumn(
+          columnWords,
+          own,
+          column,
+          `${name}.${column.key}`,
+          declared?.find((entry) => entry.key === column.key),
+        ),
+      )
     }
 
     function resolveField(field: FieldDef<T>, stage: FormStage, group?: FieldGroup<T>): ResolvedField<T> {
@@ -388,6 +369,7 @@ export function resourceWords<T, Id, F, Key extends string>({
       embeddedColumns,
       fields,
       filters,
+      summary: () => resolveSummary(options.summary, columnWords, options.introspect ?? zodIntrospect),
       detail: resolveDetail(options.detail ?? {}, texts),
       actions,
       fieldLabel,

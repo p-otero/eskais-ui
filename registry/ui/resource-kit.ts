@@ -177,7 +177,9 @@ function titleColumnKey<T>(
 ) {
   if (row === undefined || columns.some((column) => column.link === true)) return undefined
   const title = resource.title(row)
-  return columns.find((column) => column.cell === undefined && valueAt(row, column.key) === title)?.key
+  return columns.find(
+    (column) => column.cell === undefined && column.link !== false && valueAt(row, column.key) === title,
+  )?.key
 }
 
 function useCanRead() {

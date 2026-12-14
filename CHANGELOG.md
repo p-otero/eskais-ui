@@ -6,17 +6,48 @@ Each version lists `### Breaking changes` when it has any, `### Added`, `### Cha
 
 ## Unreleased
 
+A resource's pages can be your own without leaving the manifest, and a list can say what its endpoint answers beside the rows. Update the `nav-*` and `resource-*` items together with `@eskais/app-sdk`.
+
+### Breaking changes
+
+| Before                                                            | After                                                                                  |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `<NavScreen nav={nav} lists={{ customers: <CustomersList /> }}>`  | `navItem(customers, { screens: { list: CustomersList } })` and `<NavScreen nav={nav}>` |
+| `ResourceRoutes<Id>`, `ResourceScreens<Id>`                       | `ResourceRoutes<T, Id, F>`, `ResourceScreens<T, Id, F>`                                |
+| `navPage(nav, { render: (screen) => … })` reads `screen.resource` | `screen.resource` is `undefined` for an item's own page, which has `screen.item`       |
+| `import type { DetailSection } from "resource-detail"`            | `RecordSection`, from the same file: `fields`, or `content(row)`                       |
+
 ### Added
 
 - App SDK: a record's history can say what was done to it, not only which fields changed. A revision with `action: "approved"` reads "Ana Ruiz approved it" once the catalog has `resources.orders.did.approved: "approved it"`, with an optional `step` ("Finance") and the comment the person wrote. Without those words it uses the backend's own `message`, else the action's label. `restHistory` reads `action`, `step`, `message` and `comment` from the backend's answer, and changes and actions share one timeline.
 - App SDK: `historyWords(…).summary(entry)` is the whole sentence, "Leo Gil rejected it (Finance): the receipt is missing". It takes any `{ action, actor, step, reason }`, so a review the record carries reads the same way. `action` and `step` word each on its own, and `isActionEntry` tells an action from a change.
 - `resource-history`: actions in the timeline, with their step and comment in sight; only an entry that changed fields opens. Agents read both in each entry.
 - Docs site: pages with a live example for `resource-history`, `resource-approvals` and `resource-audit-log`.
+- App SDK: screens of your own in the manifest. `navItem(orders, { screens: { list, create, detail, edit } })` replaces a resource's pages, and `{ id, label, to, can, screen }` is a page that belongs to no resource. `NavScreen`, the TanStack routes and `navPage` draw them with the permission check, the title, the breadcrumb and the prefetch of the block's screens. A record's component mounts with the record read and permitted, as `row`; `ListScreenProps` and `RecordScreenProps` type it. `nav.placeAt(path)` and `nav.screensOf(resource)` are the same for a router of your own.
+- App SDK: a list's `summary`: what its endpoint answers beside the rows, over every row that matches (slots in use, an amount, a count per status). `defineResource({ summary: { schema, line, stats, totals } })` declares it once; `useResourceList` and `useResourceFeed` return it typed, cached and refreshed with its page, and the table and the list show it. `restService`, `springService`, `memoryService({ summary })`, `resourceHandler` and the OpenAPI document know it, and `listPage` is the checked read without React.
+- App SDK: `hasMany` with `mode: RowsMode.section` shows the related table under the record's values, always in view instead of in a tab, and `RowsMode.list` a read-only list.
+- App SDK: `useResource(resource, id, { refresh: { interval } })` polls a record, waiting out a 429 as lists do.
+- App SDK: `resources.<key>.confirmRemoveButton` words the confirmation's button apart from the button that opens it.
+- `resource-summary`: the sentence and the figures of a list's `summary`, for markup of your own.
+- `resource-screen`: a component of the app's own in place of a resource's screen, with the record's loading, missing and forbidden states.
+- `resource-detail`: a section may have `content(row)` of its own instead of `fields`.
+- `resource-routes`: `resourceRoute` and `resourceRoutes` take `screens`.
+- `data-table`: `totals`, a last row with a figure under each column. `server-data-table` and `server-list`: `renderSummary(page)`, and `totals(page)` on the table.
 
 ### Changed
 
 - App SDK: the history texts `history.did`, `history.atStep` and `history.withReason` are new in the five languages. A catalog of your own for another language needs them, and `app-sdk i18n check` lists them. If your backend already sends `action`, `message` or `comment` in each revision and `restHistory` has no `map`, they now show: leave them out in `map` to keep the timeline as it was.
 - `resource-history`: an agent that asks to `show` an entry with no changes is told "No field changed." instead of that the entry doesn't exist.
+- A record's page reloads at its resource's `refresh.interval`, as its lists do.
+- A component in a resource's `routes` for `detail` or `edit` mounts once the record is read and the session may see it, and gets `resource` and `row` besides `id`. A read of its own finds the record in the cache.
+
+### Fixed
+
+- `resource-page`, `resource-table`: no actions column when opening the row is all it offers.
+- `link: false` on a column takes its link away, also from a `belongsTo`.
+- A `msg(…)` returned by a column's `cell` is worded in the app's language instead of showing as JSON.
+- The record page's delete button reads `resources.<key>.remove`.
+- `useResource` with `paths` reads the record again when it reloads, instead of only its relations.
 
 ## 0.4.2 (2026-12-14)
 

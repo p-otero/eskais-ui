@@ -34,10 +34,21 @@ import type { ConcurrencyOptions } from "../concurrency/concurrency.ts"
 import type { Upload } from "../upload/upload.ts"
 import type { LinesLayout, LinesTotal } from "../forms/lines.ts"
 import type { ResourceFormTexts } from "./resource-form-texts.ts"
+import type { ResourceRoutes, ResourceScreens } from "./resource-screens.ts"
+import type { ResolvedSummary, ResourceSummaryOptions, SummaryRecord } from "./resource-summary.ts"
 import type { AnyValues } from "../values/values.ts"
 import type { FieldCheck } from "../forms/field-checks.ts"
 import type { HistorySource } from "../history/history.ts"
 import type { SeriesFieldOptions } from "../recurrence/recurrence.ts"
+
+export type {
+  ListScreenProps,
+  RecordScreenProps,
+  ResourceRoutes,
+  ResourceScreens,
+  RoutedScreen,
+  ScreenComponent,
+} from "./resource-screens.ts"
 
 type Primitive = string | number | boolean | bigint | symbol | null | undefined | Date
 
@@ -79,6 +90,7 @@ export type ColumnDef<T, Key extends string = Path<T> | (string & {})> = {
   values?: AnyValues
   /** Shown when the value, the relation or `cell`'s answer is empty: "Unassigned". Default the "not set" label. */
   empty?: Text
+  /** What shows in place of the value: an element, text, or a message (`msg("…")`) worded in the app's language. */
   cell?: (row: T) => unknown
   /** `true` sorts by the key on the server; a string names the server's sort field. */
   sortable?: boolean | string
@@ -89,7 +101,11 @@ export type ColumnDef<T, Key extends string = Path<T> | (string & {})> = {
   mobile?: MobileSlot | false
   /** Without this operation on the resource, the session doesn't get the column. */
   requires?: RegisteredOperation
-  /** The value links to the row's own page (`paths.record`), followed on press, named by the value. */
+  /**
+   * `true`: the value links to the row's own page (`paths.record`), followed on press, named by the value. `false`: no
+   * link, for a relation that shows its record without going to it, or a title that isn't the way in. By default a
+   * `belongsTo` links to its record and the title's column to the row's page.
+   */
   link?: boolean
   /** For `ColumnKind.currency`: the ISO 4217 code (`USD`); the locale's `currency` by default. */
   currency?: string
@@ -213,29 +229,6 @@ export type ResourceParent = { resource: AnyResource; key: string; id: unknown }
 export type ResourceLabel =
   | { one: Text; other: Text; create?: Text; gender?: string }
   | ((count: number, t: (key: string, values?: Readonly<Record<string, unknown>>) => string) => string)
-
-export type ScreenComponent<Props> = (props: Props) => unknown
-
-export type RoutedScreen<Props> =
-  | string
-  | ScreenComponent<Props>
-  | { segment?: string; screen?: ScreenComponent<Props> }
-
-/** `create` and `edit` take a path segment (`"nuevo"`), a component that replaces the screen, or both. */
-export type ResourceRoutes<Id> = {
-  base?: string
-  list?: ScreenComponent<Record<never, never>>
-  create?: RoutedScreen<Record<never, never>>
-  detail?: ScreenComponent<{ id: Id }>
-  edit?: RoutedScreen<{ id: Id }>
-}
-
-export type ResourceScreens<Id> = {
-  list?: ScreenComponent<Record<never, never>>
-  create?: ScreenComponent<Record<never, never>>
-  detail?: ScreenComponent<{ id: Id }>
-  edit?: ScreenComponent<{ id: Id }>
-}
 
 /** Before the `hasMany` tabs, on its own path: `/customers/7/<id>`. */
 export type DetailTabDef<T> = {
@@ -364,7 +357,7 @@ export type ResourceOptions<T, Id, F, Key extends string = string> = {
    */
   can?: (action: ResourceAction, row: T | undefined, session: Session | undefined) => boolean | Refusal | TextRefusal
   actions?: readonly unknown[] | (() => readonly unknown[])
-  routes?: ResourceRoutes<Id>
+  routes?: ResourceRoutes<T, Id, F>
   detail?: DetailOptions<T>
   /** In ms. Default 30 000. */
   staleTime?: number
@@ -393,6 +386,8 @@ export type ResourceOptions<T, Id, F, Key extends string = string> = {
   scope?: ResourceScope
   /** The submit button and the sentence after a save; the catalog's `resources.<key>.submit` and `.success` by default. */
   form?: ResourceFormTexts
+  /** What the list's answer says beside its rows; its blocks show it above the list and under the columns. */
+  summary?: ResourceSummaryOptions<SummaryRecord>
 }
 
 export type DefineResourceOptions<
@@ -403,11 +398,13 @@ export type DefineResourceOptions<
   Key extends string = string,
   Create = Partial<T>,
   Update = Partial<T>,
-> = Omit<ResourceOptions<T, Id, F, Key>, "columns" | "relations" | "service"> & {
+  S = undefined,
+> = Omit<ResourceOptions<T, Id, F, Key>, "columns" | "relations" | "service" | "summary"> & {
   /** Its `create` and `update` bodies are the resource's: `restService<Order, number, F, OrderInput>(…)`. */
   service: ResourceService<T, Id, F, Create, Update>
   relations?: R
   columns?: readonly ColumnDef<T & RelationRows<R>, Path<T & RelationRows<R>>>[]
+  summary?: ResourceSummaryOptions<S>
 }
 
 /**
@@ -571,6 +568,8 @@ export type Resource<T, Id = string, F = Record<string, unknown>, Key extends st
    * `fields` (`FieldKind.currency`) or the schema's types. Empty for any other relation.
    */
   embeddedColumns(relation: string): ResolvedColumn<unknown>[]
+  /** `undefined` without a `summary`. */
+  summary(): ResolvedSummary | undefined
   /** Falls back to the schema's title. */
   fieldLabel(path: string): string | undefined
   fields(stage: FormStage): ResolvedField<T>[]
@@ -581,7 +580,7 @@ export type Resource<T, Id = string, F = Record<string, unknown>, Key extends st
   inputOf(value: unknown): Partial<T>
   check(action: ResourceAction, row?: T, context?: CheckContext): Allowed
   readonly routes: { base: string; create: string; edit: string }
-  readonly screens: ResourceScreens<Id>
+  readonly screens: ResourceScreens<T, Id, F>
   readonly detail: ResolvedDetail<T>
   readonly paths: {
     list(): string

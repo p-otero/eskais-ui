@@ -216,7 +216,8 @@ export function DevicesScreen() {
 | no views, columns or export                           | `toolbar={false}`                                                                                 |
 | its own sentence when nothing matches                 | `labels={{ emptyTitle }}`; the status under the table says "0 results" (`labels={{ noResults }}`) |
 | other links or buttons in the header                  | `ResourcePage headerActions`, or your own `PageHeader` over `ResourceTable`                       |
-| a screen of its own inside the Next.js starter        | `<NavScreen nav={nav} lists={{ devices: <DevicesScreen /> }} />` in `admin/screen.tsx`            |
+| "12 of 40 online" or a total, over every row          | the resource's `summary` ("What a list says beside its rows" below)                               |
+| a screen of its own, also in the Next.js starter      | `navItem(devices, { screens: { list: DevicesScreen } })` in `admin/nav.ts`                        |
 
 "Lists: options, nested resources, links and filters" and "Matching a backend's URL grammar" below have the rest. Draw your own markup over `useResourceList` only for something that isn't a table of records: a map, a feed, cards in a dashboard.
 
@@ -432,11 +433,11 @@ export const orders = defineResource<Order>()({
 - `can(action, row)` runs after the session's permissions. Without a row it answers for the resource (the New button, a route); with one, for that record. Return a refusal with a `msg()` reason, never `false`.
 - `relations` are read in batches (`getMany`, or `?ids=` with `batch: true`), never one request per row:
   - `belongsTo` is the related title in a column and a combobox in forms;
-  - `hasMany` is a tab on the record page (`/customers/7/orders`), or a sub-table with `RowsMode.inline`;
+  - `hasMany` is a tab on the record page (`/customers/7/orders`); `mode` changes it: `RowsMode.section` is its table always in view under the values, `RowsMode.list` a read-only list there, `RowsMode.inline` rows edited in the form;
   - `manyToMany` is chips;
   - `embeds(schema)` is a subdocument (`shipping.city`), or a list of them. On the record page each shows formatted like a table's column, with the kind its form field (`FieldKind.currency`) or its type gives; `embeds(z.array(line), { columns: [{ key: "price", as: ColumnKind.currency, currency: "USD" }, { key: "quantity" }] })` picks, orders and words the columns (`resource.embeddedColumns("lines")` reads them).
-- `detail: { tabs, sections, aside }` adds to the record page. `detail: { primary: "orders.markPaid" }` names the action it highlights; while that can't run on the record, Edit is the highlighted button, and the other actions go in a "More actions" menu. `detail: { editable: true }` makes `/products/7` the record's edit form, with its actions, delete, conflict alert, history and tabs around it, for a session that may update it; one that can't sees the values. `<ResourceDetail editable>` does it for one page. `routes: { base, create, edit, list, detail }` renames segments or replaces a screen with your component.
-- `refresh` reloads lists on an interval or on focus. With the default `NewRows.hold`, new rows wait behind "Show N new rows" instead of moving the table.
+- `detail: { tabs, sections, aside }` adds to the record page. `detail: { primary: "orders.markPaid" }` names the action it highlights; while that can't run on the record, Edit is the highlighted button, and the other actions go in a "More actions" menu. `detail: { editable: true }` makes `/products/7` the record's edit form, with its actions, delete, conflict alert, history and tabs around it, for a session that may update it; one that can't sees the values. `<ResourceDetail editable>` does it for one page. `routes: { base, create, edit, list, detail }` renames segments or replaces a screen with your component; a nav item's `screens` does it without an import cycle (`permissions-and-nav.md`, "Screens of your own").
+- `refresh` reloads lists and the record page on an interval or on focus. With the default `NewRows.hold`, new rows wait behind "Show N new rows" instead of moving the table.
 
 ## Assignment
 
@@ -932,15 +933,15 @@ export function ShipSwitch({ order }: { order: Order }) {
 }
 ```
 
-| Hook                                                            | Gives                                                                                         |
-| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `useResourceList(resource, { view, filter, refresh })`          | `rows`, `total`, `isLoading`, `isFetching`, `error`, `refetch`, `newRows`, `showNewRows`      |
-| `useResource(resource, id, { paths })`                          | `row`, `version`, `isLoading`, `error`, `refetch`; `paths` reads relations with it            |
-| `useResourceCount(resource, filter, { refresh: { interval } })` | a count, for tabs, badges and a polled "3 new tickets"; a 429 keeps the last count            |
-| `useResourceOptions(resource, { filter, label, value })`        | every row of a small resource as `{ value, label }` options, cached; `truncated` past `limit` |
-| `useResourceFeed(resource, { filter, sort, size })`             | an endless list: `rows`, `hasMore`, `loadMore()`                                              |
-| `useResourceMutations(resource)`                                | `create`, `update(id, patch, { version, optimistic })`, `remove`, `restore`                   |
-| `useView(resource, view?, options)`                             | the snapshot (`state`, `selection`, `views`) and `view`, attached to the router               |
+| Hook                                                            | Gives                                                                                                             |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `useResourceList(resource, { view, filter, refresh })`          | `rows`, `summary`, `total`, `isLoading`, `isFetching`, `error`, `refetch`, `newRows`, `showNewRows`               |
+| `useResource(resource, id, { paths, refresh })`                 | `row`, `version`, `isLoading`, `error`, `refetch`; `paths` reads relations with it, `refresh: { interval }` polls |
+| `useResourceCount(resource, filter, { refresh: { interval } })` | a count, for tabs, badges and a polled "3 new tickets"; a 429 keeps the last count                                |
+| `useResourceOptions(resource, { filter, label, value })`        | every row of a small resource as `{ value, label }` options, cached; `truncated` past `limit`                     |
+| `useResourceFeed(resource, { filter, sort, size })`             | an endless list: `rows`, `hasMore`, `loadMore()`                                                                  |
+| `useResourceMutations(resource)`                                | `create`, `update(id, patch, { version, optimistic })`, `remove`, `restore`                                       |
+| `useView(resource, view?, options)`                             | the snapshot (`state`, `selection`, `views`) and `view`, attached to the router                                   |
 
 Word what a widget shows through `useLocalized(resource)` (`label`, `title`, `fieldLabel`), `useLabels` and `useFormat`, never from raw values.
 
@@ -978,6 +979,36 @@ export function SupplierSelect(props: { value: string; onChange: (value: string)
 ```
 
 `ResourceCombobox all` does the same inside a form: a `Select` of every row instead of a server search. `listAll(resource, context, { filter, max })` is the read without React.
+
+### What a list says beside its rows
+
+An endpoint that answers `{ items, total, slots, inUse }`, an amount over the whole filter or a count per status is still a resource. Declare the extra data as its `summary`; never leave the resource for a `useQuery` and a table of your own because of it.
+
+```ts
+// admin/bays.ts
+import { defineResource, msg, restService } from "@eskais/app-sdk"
+import { z } from "zod"
+
+const bay = z.object({ id: z.string(), order: z.string(), minutes: z.number() })
+type Bay = z.infer<typeof bay>
+
+export const bays = defineResource<Bay>()({
+  key: "bays",
+  schema: bay,
+  service: restService<Bay, string>("/api/bays"), // { items, total, slots, inUse }
+  columns: [{ key: "order" }, { key: "minutes" }],
+  refresh: { interval: 5_000 },
+  summary: {
+    schema: z.object({ slots: z.number(), inUse: z.number() }),
+    line: msg("bays.summary"), // "{inUse} of {slots} slots in use"
+  },
+})
+```
+
+- `line` is a sentence above the list, `stats: ["held", { key: "amount", as: ColumnKind.currency }]` figures, and `totals: { total: "amount" }` a last row under the table, in that column's format.
+- It's typed: `useResourceList(bays).summary?.inUse` is a number. It's cached and refreshed with its page, and it covers every row that matches the filter.
+- The service finds it in the answer's `summary` or beside the page's own members; nested elsewhere, `read` sets `summary`. In a test or a mockup, `memoryService(schema, { summary: (rows) => ({ slots: 4, inUse: rows.length }) })`.
+- Its words can live in the catalog: `resources.bays.summary`, and `resources.bays.fields.summary.<field>` for the figures' labels.
 
 ### A day of bookings by time slot
 

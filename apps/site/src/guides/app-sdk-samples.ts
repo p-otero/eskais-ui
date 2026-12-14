@@ -332,20 +332,20 @@ function SupportTickets({ email }: { email: string }) {
 
 export const customPage = `export const nav = defineNav({
   items: [
-    navItem(orders),
-    { id: "reports", label: msg("nav.reports"), icon: ChartIcon, to: "/reports", can: "reports.read" },
+    navItem(orders, { screens: { create: OrderWizard, detail: OrderPage } }),
+    { id: "today", label: msg("nav.today"), icon: SunIcon, to: "/today", can: "orders.list", screen: TodayPage },
   ],
 })
 
-// TanStack Router: a route of its own beside the resources'
-const routeTree = rootRoute.addChildren([...nav.routes(), createRoute({ getParentRoute: () => rootRoute, path: "/reports", component: Reports })])
-// Next.js: app/(admin)/reports/page.tsx wins over the catch-all
-
-// Or replace one screen of a resource and keep the rest
-export const orders = defineResource<Order>()({
-  key: "orders",
-  routes: { create: { segment: "nuevo", screen: OrderWizard }, detail: OrderPage },
-})`
+// The record is read and permitted before this mounts; start from the block and change a part
+function OrderPage({ resource, id, row }: RecordScreenProps<Order>) {
+  return (
+    <PageLayout>
+      {row.status === OrderStatus.held ? <HeldNotice order={row} /> : null}
+      <ResourceDetail resource={resource} id={id} />
+    </PageLayout>
+  )
+}`
 
 export const i18nCheckCode = `npx app-sdk i18n check
 npx app-sdk i18n check --messages src/messages --src src --max-action-words 3 --json`

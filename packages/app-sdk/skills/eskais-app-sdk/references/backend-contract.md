@@ -19,17 +19,17 @@ It finds and loads `defineApp(…)` as `app-sdk check` does (`app.ts`, `lib/app.
 
 Each resource is described as its own service calls it, so `paths`, `params`, a query codec, `updateMethod`, versions and the tenant in the document are the ones the client sends. A resource on `memoryService` gets the defaults (`/api/<key>`), which is how to design a backend before it exists.
 
-| Part             | In the document                                                                                                                             |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| A list           | its filters, search, sort and pages (or cursor) by their names; `include`; `export` and `columns`; `aggregate` when the service asks for it |
-| A record         | `GET`, `POST`, `PATCH` (or `PUT`) and `DELETE`, with the bodies of `createSchema` and `updateSchema`                                        |
-| Versions         | `ETag` and `If-Match` with a 412, or the version field in the body with a 409; both carry the current record                                |
-| Many at once     | `ids` for a batch, `POST …/restore`, `DELETE` by filter, and the count's path, for a service that has them                                  |
-| The tenant       | the header, path segment or query parameter `defineTenant`'s `send` says; none on `shared` resources                                        |
-| Errors           | RFC 9457 problems with `errors` by field, `code`, `reason` and `retryAfter`; also the plain REST or Spring body the service reads           |
-| Actions          | `POST /api/actions/<id>` with `{ target, input, preview }`, when the backend runs them                                                      |
-| Approvals, audit | `restApprovals`' inbox and decisions, the 202 of a call that waits for a person, and `restAuditSink`'s log                                  |
-| Other stores     | `restViews`, `restNotifications` with its stream, `backendSession`, the tenants, and each `restHistory` and `restThread`                    |
+| Part             | In the document                                                                                                                                                                            |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A list           | its filters, search, sort and pages (or cursor) by their names; `include`; `export` and `columns`; `aggregate` when the service asks for it; its `summary`, when the resource declares one |
+| A record         | `GET`, `POST`, `PATCH` (or `PUT`) and `DELETE`, with the bodies of `createSchema` and `updateSchema`                                                                                       |
+| Versions         | `ETag` and `If-Match` with a 412, or the version field in the body with a 409; both carry the current record                                                                               |
+| Many at once     | `ids` for a batch, `POST …/restore`, `DELETE` by filter, and the count's path, for a service that has them                                                                                 |
+| The tenant       | the header, path segment or query parameter `defineTenant`'s `send` says; none on `shared` resources                                                                                       |
+| Errors           | RFC 9457 problems with `errors` by field, `code`, `reason` and `retryAfter`; also the plain REST or Spring body the service reads                                                          |
+| Actions          | `POST /api/actions/<id>` with `{ target, input, preview }`, when the backend runs them                                                                                                     |
+| Approvals, audit | `restApprovals`' inbox and decisions, the 202 of a call that waits for a person, and `restAuditSink`'s log                                                                                 |
+| Other stores     | `restViews`, `restNotifications` with its stream, `backendSession`, the tenants, and each `restHistory` and `restThread`                                                                   |
 
 ## Choosing the endpoints
 

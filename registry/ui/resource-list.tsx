@@ -18,6 +18,7 @@ import { renderCell } from "@/components/ui/resource-cell"
 import { rangeLabel, useCanRead, useResourceSource, viewPageController } from "@/components/ui/resource-kit"
 import { ResourceListToolbar } from "@/components/ui/resource-list-toolbar"
 import { useFilterSchema } from "@/components/ui/resource-filter-schema"
+import { ResourceSummary } from "@/components/ui/resource-summary"
 import { ResourceViewSelect } from "@/components/ui/resource-view-select"
 import { ServerList } from "@/components/ui/server-list"
 import { cn } from "@/lib/utils"
@@ -146,6 +147,9 @@ function ResourceList<T, Id, F>({
         source={source}
         {...(plain ? {} : { filters: schema, toolbar })}
         controller={controller}
+        renderSummary={(shown) => (
+          <ResourceSummary resource={resource} summary={shown?.summary} loading={shown === undefined} totals />
+        )}
         itemText={(row) => [resource.title(row), resource.description(row) ?? ""].join(" ").trim()}
         renderItem={(row) => {
           const shown = card(row)

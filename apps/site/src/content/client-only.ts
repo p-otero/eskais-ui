@@ -23,6 +23,7 @@ const clientOnlyExamples: Record<string, { wide: number; narrow: number }> = {
   "resource-board": { wide: 384, narrow: 384 },
   "resource-dashboard": { wide: 838, narrow: 962 },
   "resource-page": { wide: 900, narrow: 900 },
+  "resource-summary": { wide: 564, narrow: 715 },
   "resource-table": { wide: 820, narrow: 900 },
   "invitation-panel": { wide: 403, narrow: 617 },
   "log-viewer": { wide: 384, narrow: 384 },

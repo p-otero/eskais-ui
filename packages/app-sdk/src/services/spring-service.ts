@@ -3,6 +3,7 @@ import { PagePositionKind, TotalKind } from "../core/constants.ts"
 import type { Page, ResourceService } from "../core/contracts.ts"
 import type { ServiceError } from "../core/errors.ts"
 import { isBoolean, isNumber, isRecord, isString } from "../core/guards.ts"
+import { summaryOf } from "./rest-read.ts"
 import { restService, type RestServiceOptions } from "./rest-service.ts"
 
 /** Spring Data's `Page<T>`, or the `PagedModel` that `VIA_DTO` serialization writes (`page: {…}`). */
@@ -99,6 +100,23 @@ export function springParams(filter: unknown, prefix = ""): Record<string, unkno
 
 const violationPrefix = /^[A-Za-z_$][\w$]*\.arg\d+\./u
 
+const springMembers = [
+  "content",
+  "page",
+  "pageable",
+  "number",
+  "size",
+  "numberOfElements",
+  "totalElements",
+  "totalPages",
+  "hasNext",
+  "first",
+  "last",
+  "empty",
+  "sort",
+  "summary",
+]
+
 function readSpringPage<T>(raw: unknown, slice: boolean): Page<T> {
   if (Array.isArray(raw)) {
     // Workaround: a body that is a bare list is the server's rows, typed by the service's `T`.
@@ -123,6 +141,7 @@ function readSpringPage<T>(raw: unknown, slice: boolean): Page<T> {
     ...(slice || totalElements === undefined ? {} : { total: totalElements }),
     ...(hasMore === undefined ? {} : { hasMore }),
     ...(hasPrevious === undefined ? {} : { hasPrevious }),
+    ...summaryOf(raw, springMembers),
   }
 }
 

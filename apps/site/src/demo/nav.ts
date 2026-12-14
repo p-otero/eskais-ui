@@ -12,10 +12,12 @@ import { LayoutDashboardIcon, SettingsIcon } from "lucide-react"
 
 import { countries } from "./countries"
 import { customers } from "./customers"
+import { Dashboard } from "./dashboard"
 import { checkout } from "./live"
 import { orders } from "./orders"
 import { products } from "./products"
 import { OrderStatus } from "./schemas"
+import { CustomersList, OrdersList, ProductsList, SettingsScreen } from "./screens"
 import { preferences } from "./settings"
 import { dashboardPath } from "./url-state"
 
@@ -38,15 +40,18 @@ export const nav = defineNav({
           label: msg("demo.nav.dashboard"),
           icon: LayoutDashboardIcon,
           to: "/dashboard",
+          match: (path) => path === "/" || path === "/dashboard",
           shortcut: "g d",
+          screen: Dashboard,
         },
         navItem(orders, {
           shortcut: "g o",
           mobile: true,
           badge: count(orders, { status: [OrderStatus.pending] }),
+          screens: { list: OrdersList },
         }),
-        navItem(customers, { shortcut: "g c", mobile: true }),
-        navItem(products, { shortcut: "g p", mobile: true }),
+        navItem(customers, { shortcut: "g c", mobile: true, screens: { list: CustomersList } }),
+        navItem(products, { shortcut: "g p", mobile: true, screens: { list: ProductsList } }),
       ],
     },
     {
@@ -64,6 +69,7 @@ export const nav = defineNav({
           icon: SettingsIcon,
           to: "/settings",
           shortcut: "g s",
+          screen: SettingsScreen,
         }),
       ],
     },

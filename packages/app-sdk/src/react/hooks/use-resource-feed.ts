@@ -8,6 +8,7 @@ import type { Page, PagePosition, Query, SortSpec } from "../../core/contracts.t
 import { firstPosition, nextPosition } from "../../core/feed-position.ts"
 import { toServiceError, type ServiceError } from "../../core/errors.ts"
 import { refreshPolicy } from "../../resource/resource.ts"
+import { isSummarized, listPage, type ResourceSummarized } from "../../resource/resource-summary.ts"
 import type { RefreshPolicy, Resource } from "../../resource/resource-types.ts"
 import { sessionScope } from "../../session/scope.ts"
 import { useDataLayer } from "../data-layer.tsx"
@@ -28,9 +29,11 @@ export type UseResourceFeedOptions<F> = {
   refresh?: RefreshPolicy
 }
 
-export type ResourceFeedState<T> = {
+export type ResourceFeedState<T, S = undefined> = {
   /** Every page read so far, each row once. */
   rows: T[]
+  /** The first page's, the one a poll reads again. */
+  summary: S | undefined
   hasMore: boolean
   /** Does nothing while a page is loading or when there's none. */
   loadMore(): void
@@ -90,10 +93,10 @@ function useFeedPolling<T>(
  * Reads by cursor when the service does, by page number otherwise, each row once. The session's organization and
  * user are part of its query key.
  */
-export function useResourceFeed<T, Id, F>(
-  resource: Resource<T, Id, F>,
+export function useResourceFeed<T, Id, F, S = undefined>(
+  resource: Resource<T, Id, F> & ResourceSummarized<S>,
   options: UseResourceFeedOptions<F> = {},
-): ResourceFeedState<T> {
+): ResourceFeedState<T, S> {
   const layer = useDataLayer()
   const { session, errors } = layer
   const policy = refreshPolicy(resource, options.refresh)
@@ -108,7 +111,7 @@ export function useResourceFeed<T, Id, F>(
   const queryKey = resourceFeedKey(resource, sessionScope(session), base)
   const enabled = options.enabled !== false
   const readPage = (position: PagePosition, signal: AbortSignal) =>
-    errors.run((call) => resource.service.list({ ...base, position }, call), {
+    errors.run((call) => listPage(resource, { ...base, position }, call), {
       operation: Operation.query,
       signal,
       session,
@@ -142,6 +145,7 @@ export function useResourceFeed<T, Id, F>(
   const { fetchNextPage, refetch, hasNextPage, isFetchingNextPage } = result
   return {
     rows,
+    summary: isSummarized(resource, pages?.[0]) ? pages[0].summary : undefined,
     hasMore: hasNextPage,
     loadMore: () => {
       if (hasNextPage && !isFetchingNextPage) void fetchNextPage()

@@ -63,6 +63,8 @@ type ResourceOwnMessages = {
   readonly submit?: Readonly<Record<string, string>>
   /** The sentence after a save by stage, with `{title}` and the record's plain fields. */
   readonly success?: Readonly<Record<string, string>>
+  /** The sentence above a list with a `summary`, with its plain fields: "{inUse} of {slots} slots in use". */
+  readonly summary?: string
   /** A backend code worded for one field, by field path and code, with `{field}` and the error's `params`. */
   readonly errors?: Readonly<Record<string, Readonly<Record<string, string>>>>
 }

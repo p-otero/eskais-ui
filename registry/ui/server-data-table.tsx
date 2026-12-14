@@ -17,12 +17,12 @@ import { countActiveFilters, FilterPanel, FilterPanelTrigger } from "@/component
 import { FilterScope } from "@/components/ui/filter-scope"
 import { FilterSearch } from "@/components/ui/filter-search"
 import {
-  selectionLabelsOf,
   ServerDataTableFilterUi,
   ServerDataTableFooter,
   ServerTableNavigation,
   ServerTablePageSize,
   serverDataTableLabels,
+  tableLabelsOf,
   type ServerDataTableLabels,
 } from "@/components/ui/server-data-table-parts"
 import type { RefetchTrigger } from "@/components/ui/server-data-options"
@@ -38,6 +38,7 @@ import {
   pageRange,
   resolveNavigation,
   type NavigationMode,
+  type PageResult,
   type PageSource,
   type SortSpec,
 } from "@/lib/page-source"
@@ -89,6 +90,13 @@ type ServerDataTableProps<T, S extends FilterSchema> = Pick<
   toolbarEnd?: ReactNode
   /** What to do with the selected rows. It takes the place of the filters' row, so the table below doesn't move. */
   selectionToolbar?: ReactNode
+  /**
+   * What the answer says over every row that matches, between the filters and the table: a sentence, figures. It gets
+   * the page shown, the previous one while the next loads, and `undefined` before the first.
+   */
+  renderSummary?: (page: PageResult<T> | undefined) => ReactNode
+  /** The table's last row, by column id, from the page as `renderSummary` gets it: `(page) => ({ amount: money(page?.summary) })`. */
+  totals?: (page: PageResult<T> | undefined) => Readonly<Record<string, ReactNode>> | undefined
   defaultFilters?: FilterValues<S>
   defaultSort?: readonly SortSpec[]
   /** `"multi"`: Shift+click adds a column to the sort. Default `"single"`. */
@@ -161,6 +169,8 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
   toolbar,
   toolbarEnd,
   selectionToolbar,
+  renderSummary,
+  totals,
   defaultFilters,
   defaultSort = noSort,
   sortMode = "single",
@@ -182,7 +192,6 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
   ...tableProps
 }: ServerDataTableProps<T, S>) {
   const labels = { ...serverDataTableLabels, ...labelOverrides }
-  const selectionLabels = selectionLabelsOf(labels)
   const locale = useLocale(localeProp)
   // Workaround: without `filters` the schema is empty, which TypeScript can't confirm is an `S` for a generic `S`.
   const schema = filters ?? assumeType<S>({})
@@ -221,6 +230,7 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
     { enabled: accumulating, ...poll },
   )
   const view = accumulating ? more : paged
+  const page = accumulating ? more.pages[0] : paged.result
   const navigation = accumulating ? resolveNavigation(source.capabilities, navigationMode) : paged.navigation
   const reachEnd = useReachEnd(more.loadMore, navigation === "infinite" && more.hasMore && !more.isFetching)
 
@@ -299,7 +309,8 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
       loadingRows={tableProps.loadingRows ?? Math.min(state.size, 25)}
       fetching={view.isFetching && !view.isPolling && !loading}
       empty={empty}
-      {...(selectionLabels === undefined ? {} : { labels: selectionLabels })}
+      labels={tableLabelsOf(labels)}
+      totals={totals?.(page)}
       renderPagination={() => null}
       tableClassName={tableClassName}
     />
@@ -373,6 +384,7 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
           {selectionToolbar}
         </div>
       )}
+      {view.status === "error" ? null : renderSummary?.(page)}
       <div className="flex min-w-0 items-start gap-section">
         <div className="flex min-w-0 flex-1 flex-col gap-items">
           <DataState

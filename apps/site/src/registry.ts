@@ -51,6 +51,7 @@ const guideItems = [
   "resource-status",
   "resource-conflict",
   "resource-routes",
+  "resource-screen",
   "nav-command",
   "app-next-backend",
   "elapsed-seconds",

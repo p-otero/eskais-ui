@@ -27,7 +27,11 @@ export type HasMany = {
   readonly target: () => AnyResource
   /** The related records' field with this record's id. */
   readonly foreignKey: string
-  /** `RowsMode.tab` (default): a tab with its own table and path; `RowsMode.inline`: rows edited in the form. */
+  /**
+   * On the record page: `RowsMode.tab` (default) a tab with its own table and path, `RowsMode.section` its table under
+   * the record's values, always in view, and `RowsMode.list` there as a read-only list, for a short log.
+   * `RowsMode.inline`: rows edited in the form.
+   */
   readonly mode?: RowsMode
   /** Default the related resource's label. */
   readonly label?: string

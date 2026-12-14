@@ -118,6 +118,7 @@ const guides: GuideMeta[] = [
       "resource-actions",
       "resource-conflict",
       "resource-routes",
+      "resource-screen",
       "nav-command",
       "app-next-backend",
     ],

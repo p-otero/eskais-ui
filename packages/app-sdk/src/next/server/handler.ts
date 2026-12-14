@@ -15,6 +15,7 @@ import { definedLocales, localeOfCode, packageText } from "../../i18n/app-locale
 import type { AppLocales } from "../../i18n/define-locales.ts"
 import type { MessageValues } from "../../i18n/format.ts"
 import type { Locale } from "../../i18n/locale.ts"
+import { listPage } from "../../resource/resource-summary.ts"
 import { searchKey, type AnyResource } from "../../resource/resource.ts"
 import { valueAt } from "../../services/memory-query.ts"
 import type { Session } from "../../session/session.ts"
@@ -189,12 +190,18 @@ function offsetOf(params: URLSearchParams, codec: QueryCodec<unknown> | undefine
   return Number.isInteger(value) && value > 0 ? value : 0
 }
 
-async function listFromOffset(service: AnyService, query: Query<unknown>, skip: number, context: CallContext) {
-  const first: Page<unknown> = await service.list(query, context)
+async function listFromOffset(
+  resource: AnyResource,
+  service: AnyService,
+  query: Query<unknown>,
+  skip: number,
+  context: CallContext,
+) {
+  const first: Page<unknown> = await listPage(resource, query, context, service)
   if (skip === 0 || !isPagePosition(query.position)) return first
   const more = first.items.length === query.size && first.hasMore !== false
   const next: Page<unknown> | undefined = more
-    ? await service.list({ ...query, position: { page: query.position.page + 1 } }, context)
+    ? await listPage(resource, { ...query, position: { page: query.position.page + 1 } }, context, service)
     : undefined
   const items = [...first.items, ...(next?.items ?? [])].slice(skip, skip + query.size)
   const hasMore = next?.hasMore ?? (first.hasMore === undefined ? undefined : false)
@@ -412,6 +419,7 @@ export function resourceHandler(resource: AnyResource, options: ResourceHandlerO
         if (refused !== undefined) fail(ServiceErrorKind.validation, said("notAFilter", { key: refused }))
         const skip = (offsetOf(params, options.query) ?? 0) % query.size
         const page: Page<unknown> = await listFromOffset(
+          resource,
           service,
           { ...query, filter: { ...filter, ...fixed } },
           skip,
