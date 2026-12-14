@@ -116,6 +116,7 @@ test("while a reply streams, Send becomes Stop, and an agent can stop it but not
   const stopButton = screen.getByRole("button", { name: "Stop" })
   await userEvent.setup({ delay: null }).click(stopButton)
   expect(onStop).toHaveBeenCalledTimes(1)
+  await settle()
   expect((await step("stop")).ok).toBe(true)
   expect(onStop).toHaveBeenCalledTimes(2)
   rerender(<PromptComposer onSend={vi.fn()} status="streaming" />)

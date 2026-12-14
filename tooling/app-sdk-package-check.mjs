@@ -3,6 +3,7 @@
 // serves a catch-all page whose list is in the server's HTML.
 import { spawn, spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs"
+import { createServer } from "node:net"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 
@@ -324,12 +325,20 @@ export const generateMetadata = page.generateMetadata
 `,
 }
 
+async function freePort() {
+  const server = createServer()
+  await new Promise((ready) => server.listen(0, "127.0.0.1", ready))
+  const { port } = server.address()
+  await new Promise((closed) => server.close(closed))
+  return port
+}
+
 // Spec: a Next.js app on the installed tarball; the server's HTML of its catch-all list holds the rows.
 async function nextApp(app, exec) {
   const site = join(app, "next-app")
   write(site, nextFiles)
   run(exec[0], [...exec.slice(1), "next", "build", "next-app"], app)
-  const port = String(4100 + Math.floor(Math.random() * 800))
+  const port = String(await freePort())
   const server = spawn(exec[0], [...exec.slice(1), "next", "start", "next-app", "--port", port], {
     cwd: app,
     shell: process.platform === "win32",
