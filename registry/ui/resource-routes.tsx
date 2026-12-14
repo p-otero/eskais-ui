@@ -23,7 +23,7 @@ import { NavForbidden } from "@/components/ui/nav-screen"
 import { PageHeader } from "@/components/ui/page-header"
 import { PageLayout } from "@/components/ui/page-layout"
 import { ResourceDetail } from "@/components/ui/resource-detail"
-import { ResourceForm } from "@/components/ui/resource-form"
+import { LazyResourceForm } from "@/components/ui/resource-form-lazy"
 import { isScreen } from "@/components/ui/resource-kit"
 import { ResourcePage } from "@/components/ui/resource-page"
 import { ResourceOwnScreen } from "@/components/ui/resource-screen"
@@ -59,7 +59,7 @@ function CreateScreen({ resource: resourceProp, screens }: ScreenProps) {
           <PageHeader title={resource.createLabel ?? labels.create(resource.label(1))} eyebrow={resource.label(2)} />
         }
       >
-        <ResourceForm resource={resource} onSaved={toList} onCancel={toList} />
+        <LazyResourceForm resource={resource} onSaved={toList} onCancel={toList} />
       </PageLayout>
     </ResourceOwnScreen>
   )
@@ -82,7 +82,7 @@ function EditScreen({ resource, screens }: ScreenProps) {
   return (
     <ResourceOwnScreen resource={resource} screens={screens ?? resource.screens} screen={ResourceScreen.edit} id={id}>
       <PageLayout>
-        <ResourceForm
+        <LazyResourceForm
           resource={resource}
           id={id}
           onSaved={() => router?.navigate(resource.paths.detail(id))}

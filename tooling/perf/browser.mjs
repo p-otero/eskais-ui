@@ -74,7 +74,7 @@ async function launch() {
 
 /** A fresh context and page with the probe, CPU throttling and an optional network profile. */
 async function openPage(browser, { cpu = 1, network, viewport = { width: 1280, height: 900 } } = {}) {
-  const context = await browser.newContext({ viewport, deviceScaleFactor: 1 })
+  const context = await browser.newContext({ viewport, deviceScaleFactor: 1, ignoreHTTPSErrors: true })
   await context.addInitScript({ path: probe })
   const page = await context.newPage()
   page.setDefaultTimeout(20_000)

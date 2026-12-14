@@ -35,6 +35,7 @@ const showcaseTargets = [
     ready: "main",
     storage: { "eskais-showcase-theme": "compact", "showcase-shell": "collapsed" },
   },
+  { id: "backoffice", query: "?demo=backoffice#/customers", ready: "tbody tr a" },
   { id: "dashboard-grid", query: "?demo=dashboard-grid", ready: "main" },
   { id: "settings-page", query: "?demo=settings-page", ready: "main" },
   { id: "document-workspace", query: "?demo=document-workspace", ready: ".cm-content, [data-slot=markdown-view]" },

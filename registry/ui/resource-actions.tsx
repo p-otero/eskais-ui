@@ -32,7 +32,7 @@ import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { ResourceActionAgent } from "@/components/ui/resource-action-agent"
 import { LoadingState } from "@/components/ui/loading-state"
-import { ActionFormDialog } from "@/components/ui/resource-action-form"
+import { LazyActionFormDialog } from "@/components/ui/resource-action-form-lazy"
 import { targetRow } from "@/components/ui/resource-kit"
 import { ShortcutHint } from "@/components/ui/shortcuts"
 import { useAppShortcut, useShortcutOwner } from "@/components/ui/use-app-shortcut"
@@ -314,14 +314,17 @@ function ResourceActionButton({
       <ShortcutHint keys={shortcut} className="ms-auto" />
     </>
   )
-  if (input && isStandardSchema(input))
+  const isOpen = open ?? ownOpen
+  const offered = visible && (reason === undefined || hideTrigger)
+  // Spec: an open dialog stays while its row stops offering the action, so its error isn't lost.
+  if (input && isStandardSchema(input) && (isOpen || offered))
     return (
-      <ActionFormDialog
+      <LazyActionFormDialog
         action={action}
         target={target}
         trigger={trigger}
         triggerVariant={variant ?? "outline"}
-        open={dialogOpen}
+        open={isOpen}
         onOpenChange={setDialogOpen}
         onSuccess={state.announce}
         onDone={finish}
@@ -332,7 +335,7 @@ function ResourceActionButton({
         {...(own === undefined ? {} : { labels: own })}
       >
         {form}
-      </ActionFormDialog>
+      </LazyActionFormDialog>
     )
   if (!visible) return null
   if (reason !== undefined && !hideTrigger)
@@ -370,7 +373,7 @@ function ResourceActionButton({
             <Suspense
               fallback={<LoadingState label={labels.governance.preview} variant="skeleton" rows={2} size="inline" />}
             >
-              <ActionPreviewPanel action={action} target={target} enabled={open ?? ownOpen} />
+              <ActionPreviewPanel action={action} target={target} enabled={isOpen} />
             </Suspense>
           ) : undefined
         }

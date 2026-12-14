@@ -17485,7 +17485,7 @@ declare function isApp(value: unknown): value is AnyApp
 
 ### 18.5 Checking the app: `app-sdk check`
 
-`npx app-sdk check` checks an app built on App SDK, offline and deterministically, for CI. It imports the module that exports `defineApp(…)`: `--app <module>`, or the first of `app.ts`, `src/app.ts`, `lib/app.ts`, `src/lib/app.ts`, `admin/app.ts` and `src/admin/app.ts`; its `app` export (`--export <name>` for another), its default one or the first app it exports. The module is bundled before it's imported, as your app's bundler would do it: TypeScript, JSX, JSON, extensionless imports and the `paths` of `tsconfig.json` work, and packages are read from `node_modules`. Nothing is written to the project. Then it runs every check of `app-sdk i18n check`, and reads the sources (`--src`, the project by default, without tests). Errors exit with 1, and warnings too with `--strict`:
+`npx app-sdk check` checks an app built on App SDK, offline and deterministically, for CI. It imports the module that exports `defineApp(…)`: `--app <module>`, or the first of `app.ts`, `src/app.ts`, `lib/app.ts`, `src/lib/app.ts`, `admin/app.ts` and `src/admin/app.ts`; its `app` export (`--export <name>` for another), its default one or the first app it exports. The module loads as your app's bundler would load it: TypeScript, JSX, JSON, extensionless imports and the `paths` of `tsconfig.json` work, and packages are read from `node_modules`. Nothing is written to the project. Then it runs every check of `app-sdk i18n check`, and reads the sources (`--src`, the project by default, without tests). Errors exit with 1, and warnings too with `--strict`:
 
 | Code                           | Severity      | Means                                                                                                                                                          |
 | ------------------------------ | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -17509,6 +17509,17 @@ declare function isApp(value: unknown): value is AnyApp
 npx app-sdk check
 npx app-sdk check --app src/admin/app.ts --src src --strict --json
 ```
+
+The package has no dependencies, so it loads the module with what the project has:
+
+| Project                 | Loaded by                         | To do                                                                                    |
+| ----------------------- | --------------------------------- | ---------------------------------------------------------------------------------------- |
+| Vite 8 or newer         | the Rolldown inside Vite          | nothing                                                                                  |
+| Next.js                 | Node, with the Next.js compiler   | nothing                                                                                  |
+| Rolldown in the project | that Rolldown                     | nothing                                                                                  |
+| none of them            | Node, which only strips the types | nothing, unless a module it imports has JSX or an `enum`: then `npm install -D rolldown` |
+
+The last case stops with the file and line it can't read and that command for your package manager. `app-sdk openapi` loads the app the same way.
 
 `--json` prints `{ ok, errors, warnings, app, problems }`; a problem has its `severity`, `code`, `message` and `suggestion` and, as they apply, `resource`, `action`, `item` (a nav item's id), `key`, `locales`, `file` and `line`. The i18n problems are those of `i18n check`. The check changes no file: each finding needs a word, a rule or a decision only a person can give. In a test, `checkApp(app)` returns the definitions' problems, with no I/O:
 

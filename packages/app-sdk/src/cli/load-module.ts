@@ -1,102 +1,49 @@
-import { randomUUID } from "node:crypto"
-import { existsSync, mkdirSync, rmdirSync, rmSync, writeFileSync } from "node:fs"
-import { dirname, join } from "node:path"
-import { pathToFileURL } from "node:url"
+import { createRequire } from "node:module"
+import { join } from "node:path"
 import { stripVTControlCharacters } from "node:util"
-import type { Plugin } from "rolldown"
 
-const assets = [".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".avif", ".ico", ".woff", ".woff2", ".ttf", ".otf"]
-
-// Spec: Vite defines `import.meta.env` in the sources it serves; Node has none, and reading a key of it would throw.
-const viteEnv = JSON.stringify({ BASE_URL: "/", DEV: true, MODE: "development", PROD: false, SSR: true })
-
-const inPackages = (path: string) => /[\\/]node_modules[\\/]/u.test(path)
-
-// Spec: `server-only` and `client-only` throw outside the bundler that gives them their condition.
-const markers: Plugin = {
-  name: "app-sdk-markers",
-  resolveId: { filter: { id: /^(?:server|client)-only$/u }, handler: (id) => `\0${id}` },
-  load: { filter: { id: /^\0(?:server|client)-only$/u }, handler: () => "export {}" },
-}
-
-const stylesheets: Plugin = {
-  name: "app-sdk-stylesheets",
-  load: {
-    filter: { id: /\.(?:css|scss|sass|less|styl)$/u },
-    handler: () => ({ code: "export default {}", moduleType: "js" }),
-  },
-}
+import { importBundled } from "./bundle-module.ts"
+import { importInNode, SourceNotReadable } from "./node-module.ts"
+import { installCommand } from "./package-manager.ts"
 
 const readable = (error: unknown) =>
   stripVTControlCharacters(error instanceof Error ? error.message : String(error))
     .replaceAll(/^ +at .*$/gmu, "")
     .trim()
 
-async function bundle(cwd: string, entry: string): Promise<string> {
-  // Perf: only `check` and `openapi` load the bundler, and no entry of the package imports it.
-  const { rolldown } = await import("rolldown")
-  const unresolved: string[] = []
-  const build = await rolldown({
-    input: entry,
-    cwd,
-    platform: "node",
-    tsconfig: true,
-    // Spec: the app and the command share one copy of the SDK, so the language the app sets words its labels. Its
-    // catalogs are bundled: Node refuses a JSON import without an attribute, which bundlers don't ask for.
-    external: /^@eskais\/app-sdk(?!.*\.json$)(?:$|\/)/u,
-    onLog: (_level, log) => {
-      if (log.code === "UNRESOLVED_IMPORT" && !inPackages(log.id ?? "")) unresolved.push(log.message)
-    },
-    moduleTypes: { ".js": "jsx", ...Object.fromEntries(assets.map((extension) => [extension, "dataurl" as const])) },
-    transform: { jsx: { runtime: "automatic", development: false }, define: { "import.meta.env": viteEnv } },
-    plugins: [markers, stylesheets],
-  })
+function resolvedFrom(file: string, id: string): string | undefined {
   try {
-    const { output } = await build.generate({ format: "esm", codeSplitting: false })
-    if (unresolved.length > 0) throw new Error(unresolved.join("\n"))
-    return output[0].code
-  } finally {
-    await build.close()
-  }
-}
-
-// Spec: where Node finds the project's packages from, its nearest `node_modules`, or its root under Plug'n'Play.
-function cacheFolder(cwd: string): string {
-  for (let folder = cwd; ; folder = dirname(folder)) {
-    const packages = join(folder, "node_modules")
-    if (existsSync(packages)) return join(packages, ".eskais-app-sdk")
-    if (dirname(folder) === folder) return join(cwd, ".eskais-app-sdk")
-  }
-}
-
-// Spec: another run may be loading from the folder; Node refuses to remove one that holds a file.
-function removeIfEmpty(folder: string) {
-  try {
-    rmdirSync(folder)
+    return createRequire(file).resolve(id)
   } catch {
-    return
+    return undefined
   }
+}
+
+// Spec: Vite bundles with Rolldown since version 8, and pnpm leaves it beside Vite, out of the project's reach.
+function projectBundler(project: string): string | undefined {
+  const vite = resolvedFrom(project, "vite/package.json")
+  return resolvedFrom(project, "rolldown") ?? (vite === undefined ? undefined : resolvedFrom(vite, "rolldown"))
 }
 
 /**
  * Imports a module of the project as its own build would: TypeScript, JSX, the `paths` of its tsconfig, JSON, styles
- * and images. Rejects with what the bundler or the module says.
+ * and images. It's bundled with the Rolldown the project has, Vite's included; without one Node loads it, with the
+ * compiler of the project's Next.js for the JSX. Rejects with what the bundler, Node or the module says.
  */
 export async function loadModule(cwd: string, path: string): Promise<unknown> {
-  let code: string
+  const project = join(cwd, "package.json")
+  const bundler = projectBundler(project)
   try {
-    code = await bundle(cwd, path)
+    return await (bundler === undefined
+      ? importInNode(cwd, path, resolvedFrom(project, "next/dist/build/swc"))
+      : importBundled(bundler, cwd, path))
   } catch (error) {
-    throw new Error(readable(error), { cause: error })
-  }
-  const folder = cacheFolder(cwd)
-  const file = join(folder, `${randomUUID()}.mjs`)
-  mkdirSync(folder, { recursive: true })
-  try {
-    writeFileSync(file, code)
-    return await import(/* @vite-ignore */ pathToFileURL(file).href)
-  } finally {
-    rmSync(file, { force: true })
-    removeIfEmpty(folder)
+    const said = readable(error)
+    throw new Error(
+      error instanceof SourceNotReadable
+        ? `${said}\nNode reads no JSX or enums on its own. Add a bundler for this command and run it again: ${installCommand(cwd, "rolldown")}`
+        : said,
+      { cause: error },
+    )
   }
 }

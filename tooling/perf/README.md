@@ -68,7 +68,7 @@ bun run perf:vitals --builds=normal --sites=current --cpu=1,4 --repeat=3   # sho
 bun run perf:vitals --builds=normal@before,normal@after --sites=before:<dist>,after:apps/site/dist --name=vitals-ab
 ```
 
-Showcase targets: `shell` (also `shell-phone` and `shell-compact-collapsed`), `dashboard-grid`, `settings-page`, `document-workspace`, `master-detail`, and the
+Showcase targets: `backoffice` (an App SDK app), `shell` (also `shell-phone` and `shell-compact-collapsed`), `dashboard-grid`, `settings-page`, `document-workspace`, `master-detail`, and the
 ServerDataTable and ServerList fixtures with an 800 ms server delay (`?delay=`), from loading to data. Site targets:
 the landing page, the DataTable page and the Server data guide, and the DataTable page on a 390px phone and with a compact density, a small radius and a collapsed sidebar saved. `--network=none` drops the 4G profile, `--only=` picks
 targets, `--name=` names `results/<name>.json`.
@@ -97,6 +97,12 @@ Other tools:
   task, `filter` and clearing it on the 200-task AgentTaskBoard, in the board and the table view: the page's CPU ms per
   call, medians (after `bun run build:showcase`; `SHOWCASE_OUT_DIR=tooling/perf/.builds/<build>` runs a perf build).
   `&agent` on a perf fixture's URL puts the agent on the page.
+- `node tooling/perf/resource-load.mjs --build=<label>`, then
+  `node tooling/perf/resource-load.mjs before after [--runs=7] [--cpu=1,4] [--network=4g] [--only=list,record,create,edit,open-now,…]`:
+  an App SDK app of its own (`resource-app`: shell, lists, records and forms over an HTTP backend, gzipped, over
+  HTTP/2), each load with a cold cache and the builds alternating: first paint, the rows or the form on screen, script
+  and main-thread ms, and how long New takes to show the form, pressed at once or once idle, with its INP and layout
+  shift. Medians, lowest and highest. It makes a certificate with `openssl` once.
 - `node tooling/perf/bundle.mjs [items…]`: gzip size of registry items with their dependencies, and the UI SDK
   share.
 - `node tooling/perf/layers.mjs <scenario> [build] [--glass | --theme=<name>] [--css=<rules>] [--settle=<ms>]`: composited layers and their

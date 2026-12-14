@@ -47,7 +47,11 @@ const Comma = ","
 
 class Parser {
   at = 0
-  constructor(readonly source: string) {}
+  readonly source: string
+
+  constructor(source: string) {
+    this.source = source
+  }
 
   fail(what: string): never {
     throw new SyntaxError(`${what} at ${String(this.at)} in the message "${this.source}".`)
