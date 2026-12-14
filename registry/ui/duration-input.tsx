@@ -70,7 +70,7 @@ function DurationInput({
     "data-slot": "duration-input",
     className: cn(
       fieldSurfaceClassName,
-      "h-field-control w-full min-w-0 rounded-control px-control-x text-entry tabular-nums outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
+      "h-field-control w-full min-w-0 rounded-control px-control-x text-entry tabular-nums outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
       className,
     ),
   }

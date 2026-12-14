@@ -173,7 +173,7 @@ With the definitions in one `defineApp` (`references/permissions-and-nav.md`), p
 | `/customers/7/orders` | a `hasMany` tab                        |
 | `/`                   | redirects to the manifest's first page |
 
-An unknown path or record is `notFound()`. A signed-out request goes to `/sign-in?next=<the page>`. A screen the session may not open fetches nothing. A route of your own (`app/(admin)/dashboard/page.tsx`) wins over the catch-all. Use `resourcePage(resource, { screen })` to serve one resource from a folder per screen instead.
+With `signIn`, a signed-out request for any path under the catch-all goes to `/sign-in?next=<the path>`, also when no screen has that path; from `/` it goes to `/sign-in` alone. Signed in, an unknown path or record is `notFound()`. A screen the session may not open fetches nothing. A route of your own (`app/(admin)/dashboard/page.tsx`) wins over the catch-all. Use `resourcePage(resource, { screen })` to serve one resource from a folder per screen instead.
 
 ```tsx
 // app/(admin)/layout.tsx

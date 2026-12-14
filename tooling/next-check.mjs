@@ -339,6 +339,14 @@ try {
     asked.pathname === "/sign-in" && asked.searchParams.get("next") === "/customers/3?tab=orders",
     door.url(),
   )
+  await door.goto(`${origin}/nowhere/at/all`)
+  const unknownAsked = new URL(door.url())
+  check(
+    "an unknown path without a session redirects to the sign-in page too",
+    unknownAsked.pathname === "/sign-in" && unknownAsked.searchParams.get("next") === "/nowhere/at/all",
+    door.url(),
+  )
+  await door.goto(`${origin}/customers/3?tab=orders`)
   const email = door.getByRole("textbox", { name: "Correo electrónico" })
   await email.fill("nadie@backoffice.example")
   await door.getByRole("button", { name: "Iniciar sesión" }).click()

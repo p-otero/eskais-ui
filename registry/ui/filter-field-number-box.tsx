@@ -28,6 +28,7 @@ function NumberBox({
         min={field.min}
         max={field.max}
         step={field.step}
+        snap={field.step !== undefined}
         onValueChange={(next) => {
           onChange(next ?? undefined)
         }}

@@ -23,7 +23,7 @@ function DateInput({ className, ...props }: ComponentProps<typeof DateInputPrimi
   return (
     <DateInputPrimitive
       className={cnState(
-        `${fieldSurfaceClassName} inline-flex h-field-control w-fit max-w-full shrink-0 items-center rounded-control px-control-x text-entry tabular-nums has-focus-visible:ring-2 has-focus-visible:ring-ring has-aria-invalid:border-destructive data-invalid:border-destructive ${segmentsClassName} ${segmentWidths}`,
+        `${fieldSurfaceClassName} inline-flex h-field-control w-fit max-w-full shrink-0 items-center rounded-control px-control-x text-entry tabular-nums has-focus-visible:ring-1 has-focus-visible:ring-ring has-aria-invalid:border-destructive data-invalid:border-destructive ${segmentsClassName} ${segmentWidths}`,
         className,
       )}
       {...props}

@@ -23,7 +23,7 @@ function PasswordInput({ className, children, ...props }: ComponentProps<typeof 
   return (
     <PasswordInputPrimitive
       className={cnState(
-        `${fieldSurfaceClassName} flex h-field-control w-full min-w-0 items-center gap-inline rounded-control ps-control-x pe-inline text-entry has-aria-invalid:border-destructive has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-ring`,
+        `${fieldSurfaceClassName} flex h-field-control w-full min-w-0 items-center gap-inline rounded-control ps-control-x pe-inline text-entry has-aria-invalid:border-destructive has-[input:focus-visible]:ring-1 has-[input:focus-visible]:ring-ring`,
         className,
       )}
       {...props}

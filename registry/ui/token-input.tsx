@@ -114,7 +114,7 @@ function TokenInputFrame({
           "in-data-[label-placement=in]:pt-[calc(var(--field-label-offset)+var(--spacing-control-inset))]",
           // oxlint-disable-next-line shadcn/no-arbitrary-values -- a label on the border reaches half its line into the field, so the first row of chips starts below it
           "in-data-[label-placement=on]:pt-[calc(var(--type-caption-leading)/2)]",
-          "has-aria-invalid:border-destructive has-data-disabled:cursor-not-allowed has-data-disabled:opacity-50 has-[[data-slot=token-input-editor]:focus-visible]:ring-2 has-[[data-slot=token-input-editor]:focus-visible]:ring-ring",
+          "has-aria-invalid:border-destructive has-data-disabled:cursor-not-allowed has-data-disabled:opacity-50 has-[[data-slot=token-input-editor]:focus-visible]:ring-1 has-[[data-slot=token-input-editor]:focus-visible]:ring-ring",
           className,
         )}
         onBlur={onBlur}

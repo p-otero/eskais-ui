@@ -112,7 +112,7 @@ function CellContent({
         className={cn(
           fieldSurfaceClassName,
           // oxlint-disable-next-line shadcn/no-arbitrary-values -- keeps the row's tools in view under the cell being typed in
-          "h-control-lg w-full min-w-0 scroll-mb-[calc(2*var(--control-height-touch))] rounded-control px-px text-center text-entry font-medium tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring data-active:border-input-strong pointer-coarse:h-(--control-height-touch)",
+          "h-control-lg w-full min-w-0 scroll-mb-[calc(2*var(--control-height-touch))] rounded-control px-px text-center text-entry font-medium tabular-nums outline-none focus-visible:ring-1 focus-visible:ring-ring data-active:border-input-strong pointer-coarse:h-(--control-height-touch)",
         )}
       />
       {withPrevious ? (

@@ -108,7 +108,8 @@ const regionClassName = cn(
   // oxlint-disable-next-line shadcn/no-arbitrary-values -- a hairline of the background on both sides keeps the box visible on any photo; the stagger reads the region's index
   "group/region pointer-events-auto absolute cursor-pointer rounded-sm border-2 border-(--region-color) shadow-[0_0_0_1px_var(--background),inset_0_0_0_1px_var(--background)] outline-none transition delay-[calc(var(--image-scan-region-index)*60ms)] duration-panel ease-standard starting:scale-95 starting:opacity-0",
   "before:absolute before:inset-0 before:bg-(--region-color) before:opacity-0 before:transition-opacity before:duration-micro hover:before:opacity-20 data-highlighted:before:opacity-20 data-selected:border-3 data-selected:before:opacity-30",
-  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+  // oxlint-disable-next-line shadcn/no-arbitrary-values -- a wider band of the background under the focus outline keeps it visible on any photo
+  "focus-visible:shadow-[0_0_0_5px_var(--background),inset_0_0_0_1px_var(--background)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid",
 )
 
 const chipClassName =

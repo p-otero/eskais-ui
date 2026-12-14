@@ -1,3 +1,5 @@
+/* oxlint-disable no-await-in-loop -- each width, mode and cell is measured in turn on one page */
+import { focusMark, focusMarkResult } from "./focus-mark.mjs"
 import { withShowcaseDemo } from "./showcase-browser.mjs"
 
 const failures = []
@@ -235,8 +237,27 @@ async function splitAdded(page, width) {
   check(`${String(width)}: an added file's new side spans the split row`, ok, JSON.stringify(cells[0]))
 }
 
+async function focusedCells(page, scheme) {
+  await page.evaluate((dark) => {
+    document.documentElement.classList.toggle("dark", dark)
+    document.documentElement.classList.toggle("light", !dark)
+  }, scheme === "dark")
+  const cells = page.locator("[data-testid=auto-short] [role=gridcell]")
+  await cells.first().scrollIntoViewIfNeeded()
+  await page.keyboard.press("Tab")
+  for (const [kind, text] of [
+    ["an unchanged", "value0 "],
+    ["a removed", "value1 = 1"],
+    ["an added", "// changed"],
+  ]) {
+    await cells.filter({ hasText: text }).first().focus()
+    await page.waitForTimeout(200)
+    const { ok, detail } = focusMarkResult(await focusMark(page))
+    check(`${scheme}: ${kind} line's focused cell has a 2px outline at 3:1 on every edge`, ok, detail)
+  }
+}
+
 for (const width of [1440, 1920]) {
-  // oxlint-disable-next-line eslint/no-await-in-loop -- one browser at a time, each at its own viewport
   await withShowcaseDemo(
     async (page) => {
       await open(page)
@@ -247,8 +268,12 @@ for (const width of [1440, 1920]) {
         await autoInPage(page)
       }
       await splitAdded(page, width)
+      if (width === 1440) {
+        await focusedCells(page, "light")
+        await focusedCells(page, "dark")
+      }
     },
-    { viewport: { width, height: 1000 }, deviceScaleFactor: 1 },
+    { viewport: { width, height: 1000 }, deviceScaleFactor: width === 1440 ? 2 : 1 },
   )
 }
 

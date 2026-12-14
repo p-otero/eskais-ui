@@ -1,7 +1,7 @@
 import { useState } from "react"
 
 import { Badge } from "@/components/ui/badge"
-import type { DataTableColumn } from "@/components/ui/data-table"
+import { DataTable, type DataTableColumn } from "@/components/ui/data-table"
 import { ListItem } from "@/components/ui/list-item"
 import { PageHeader } from "@/components/ui/page-header"
 import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
@@ -9,7 +9,7 @@ import { ServerDataTable, type ServerDataTableFilterUi } from "@/components/ui/s
 import { ServerList } from "@/components/ui/server-list"
 import { hashUrlState } from "@/lib/url-state"
 
-import { serverTaskFilters, taskSource, type ServerTask } from "../../../../test/fixtures/server-tasks"
+import { serverTaskFilters, serverTasks, taskSource, type ServerTask } from "../../../../test/fixtures/server-tasks"
 
 const statusTone = { open: "info", in_progress: "violet", blocked: "warning", done: "success" } as const
 const statusLabel = { open: "Open", in_progress: "In progress", blocked: "Blocked", done: "Done" } as const
@@ -63,6 +63,41 @@ function ServerListInScrollArea({ source }: { source: ReturnType<typeof taskSour
   )
 }
 
+const pinnedColumns = columns.map((column) =>
+  column.id === "id"
+    ? { ...column, cellClassName: "sticky start-0 bg-background" }
+    : { ...column, cellClassName: "min-w-60" },
+)
+
+function FocusTable({ navigation, pinned = false }: { navigation: "rows" | "cells"; pinned?: boolean }) {
+  return (
+    <div data-testid={`focus-${navigation}${pinned ? "-pinned" : ""}`} className={pinned ? "max-w-md" : undefined}>
+      <DataTable
+        label={`${navigation}${pinned ? ", first column pinned" : ""}`}
+        rows={serverTasks.slice(0, 5)}
+        columns={pinned ? pinnedColumns : columns}
+        getRowId={(task) => task.id}
+        getRowLabel={(task) => task.id}
+        navigation={navigation}
+        selectable={!pinned}
+        defaultSelected={serverTasks.slice(2, 3).map((task) => task.id)}
+      />
+    </div>
+  )
+}
+
+function FocusTables() {
+  return (
+    <main className="flex flex-col gap-section p-section">
+      <h1 className="text-title">Focused rows and cells</h1>
+      <FocusTable navigation="rows" />
+      <FocusTable navigation="cells" />
+      <FocusTable navigation="rows" pinned />
+      <FocusTable navigation="cells" pinned />
+    </main>
+  )
+}
+
 function ServerDataCheck() {
   const params = new URLSearchParams(location.search)
   const list = params.get("ui") === "list"
@@ -70,6 +105,7 @@ function ServerDataCheck() {
   const delay = Number(params.get("delay") ?? "500")
   const [source] = useState(() => taskSource({ key: ["check", ui], delay }))
   const [urlState] = useState(() => hashUrlState())
+  if (params.get("ui") === "focus") return <FocusTables />
   if (params.get("ui") === "scroll-area") return <ServerListInScrollArea source={source} />
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-section p-section narrow:p-group">

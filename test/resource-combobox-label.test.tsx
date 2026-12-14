@@ -1,9 +1,10 @@
 import { belongsTo, dataLabelsEs, defineResource, memoryRouter, memoryService, sessionScope } from "@eskais/app-sdk"
 import { DataLayer, resourceDetailKey } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { createAgent } from "@ui-sdk/react/agent"
-import type { ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import { afterEach, describe, expect, test } from "vitest"
 import { z } from "zod"
 
@@ -25,12 +26,15 @@ function deferred<V>() {
 function setup() {
   const base = memoryService(customer, { rows: [{ id: 29, name: "Prisma Lince S.A." }] })
   const gate = deferred<undefined>()
+  let held = Promise.resolve<undefined>(undefined)
+  const readGate = deferred<undefined>()
   let reads = 0
   const service: typeof base = {
     ...base,
     async get(id, context) {
       reads += 1
       await gate.promise
+      await held
       return base.get(id, context)
     },
     async list(query, context) {
@@ -46,7 +50,15 @@ function setup() {
     service,
     title: (row) => row.name,
   })
-  return { customers, release: () => gate.resolve(undefined), reads: () => reads }
+  return {
+    customers,
+    release: () => gate.resolve(undefined),
+    holdReads: () => {
+      held = readGate.promise
+    },
+    releaseReads: () => readGate.resolve(undefined),
+    reads: () => reads,
+  }
 }
 
 function Layer({ children, client }: { children: ReactNode; client: QueryClient }) {
@@ -133,6 +145,35 @@ describe("ResourceCombobox's chosen label", () => {
     release()
     await waitFor(() => expect(field().value).toBe("Prisma Lince S.A."))
     expect(comboboxEntry()).toMatchObject({ label: "Cliente", query: "Prisma Lince S.A." })
+  })
+
+  test("choosing keeps the focus and the title while the chosen record is read", async () => {
+    const user = userEvent.setup({ delay: null })
+    const { customers, release, reads, holdReads, releaseReads } = setup()
+    release()
+    holdReads()
+    function Picker() {
+      const [value, setValue] = useState<number | null>(null)
+      return <ResourceCombobox resource={customers} value={value} onValueChange={setValue} aria-label="Cliente" />
+    }
+    render(
+      <Layer client={newClient()}>
+        <Picker />
+      </Layer>,
+    )
+    const input = field()
+    await user.click(input)
+    await user.keyboard("{ArrowDown}")
+    await user.click(await screen.findByRole("option", { name: "Prisma Lince S.A." }))
+    await waitFor(() => expect(reads()).toBe(1))
+    const expectChosen = () => {
+      expect(document.activeElement).toBe(input)
+      expect(input.disabled).toBe(false)
+      expect(input.value).toBe("Prisma Lince S.A.")
+    }
+    expectChosen()
+    await act(async () => releaseReads())
+    expectChosen()
   })
 
   test("editing a record in a ResourceForm, the related title shows from the row, or after its read, never the id", async () => {

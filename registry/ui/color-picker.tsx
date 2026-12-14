@@ -305,7 +305,7 @@ function ColorPickerSwatch({ className, ...props }: ComponentProps<typeof ColorP
   )
 }
 
-const textFieldClassName = `${fieldSurfaceClassName} h-field-control min-w-0 rounded-control px-control-x text-entry outline-none focus-visible:ring-2 focus-visible:ring-ring data-readonly:bg-muted`
+const textFieldClassName = `${fieldSurfaceClassName} h-field-control min-w-0 rounded-control px-control-x text-entry outline-none focus-visible:ring-1 focus-visible:ring-ring data-readonly:bg-muted`
 
 function ColorPickerInput({ className, ...props }: ComponentProps<typeof ColorPickerInputPrimitive>) {
   return (
