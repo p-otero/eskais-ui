@@ -1,6 +1,6 @@
 "use client"
 
-import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { hashKey, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query"
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react"
 
 import { assumeType } from "../../core/assume.ts"
@@ -244,13 +244,22 @@ export function useResource<T, Id, F>(
   }
 }
 
-/** Also refreshes the resources that show its records through a relation. */
-export function invalidateResource(client: QueryClient, resource: { key?: string; queryKey: readonly unknown[] }) {
+/**
+ * Also refreshes the resources that show its records through a relation. `except` are reads left as they are: the
+ * copies a write has just put there.
+ */
+export function invalidateResource(
+  client: QueryClient,
+  resource: { key?: string; queryKey: readonly unknown[] },
+  { except = [] }: { except?: readonly QueryKey[] } = {},
+) {
+  const kept = new Set(except.map((queryKey) => hashKey(queryKey)))
+  const others = kept.size === 0 ? {} : { predicate: (query: { queryHash: string }) => !kept.has(query.queryHash) }
   const dependents = resource.key === undefined ? [] : dependentsOf({ key: resource.key })
   for (const changed of [resource.key, ...dependents.map((entry) => entry.resource.key)])
     if (changed !== undefined) markOwnChange(client, changed)
   return Promise.all([
-    client.invalidateQueries({ queryKey: resource.queryKey }),
+    client.invalidateQueries({ queryKey: resource.queryKey, ...others }),
     ...dependents.map((entry) => client.invalidateQueries({ queryKey: entry.resource.queryKey })),
   ]).then(() => undefined)
 }

@@ -48,6 +48,15 @@ type ActionDialogProps = {
   fields?: readonly string[]
   /** For an action with `input`: fields of its own instead of the input's, as `FormField`s. */
   form?: ReactNode
+  /** For an action with `input`: what its form opens with, over the action's own `defaults`. */
+  defaults?: Readonly<Record<string, unknown>>
+  /** The dialog's title; the confirmation's, else the action's label, by default. */
+  title?: string
+  description?: string
+  labels?: {
+    /** The button that does it, in the dialog: the confirmation's, else the action's label, by default. */
+    submit?: string
+  }
   variant?: "default" | "secondary" | "outline" | "ghost" | "destructive"
   size?: "default" | "sm"
   open?: boolean
@@ -253,6 +262,10 @@ function ResourceActionButton({
   hideTrigger = false,
   fields,
   form,
+  defaults,
+  title,
+  description,
+  labels: own,
 }: ActionDialogProps) {
   const layer = useDataLayer()
   const { labels, session } = layer
@@ -301,6 +314,26 @@ function ResourceActionButton({
       <ShortcutHint keys={shortcut} className="ms-auto" />
     </>
   )
+  if (input && isStandardSchema(input))
+    return (
+      <ActionFormDialog
+        action={action}
+        target={target}
+        trigger={trigger}
+        triggerVariant={variant ?? "outline"}
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+        onSuccess={state.announce}
+        onDone={finish}
+        {...(fields === undefined ? {} : { fields })}
+        {...(defaults === undefined ? {} : { defaults })}
+        {...(title === undefined ? {} : { title })}
+        {...(description === undefined ? {} : { description })}
+        {...(own === undefined ? {} : { labels: own })}
+      >
+        {form}
+      </ActionFormDialog>
+    )
   if (!visible) return null
   if (reason !== undefined && !hideTrigger)
     return (
@@ -314,33 +347,18 @@ function ResourceActionButton({
         {content}
       </Button>
     )
-  if (input && isStandardSchema(input))
-    return (
-      <ActionFormDialog
-        action={action}
-        target={target}
-        trigger={trigger}
-        triggerVariant={variant ?? "outline"}
-        open={dialogOpen}
-        onOpenChange={setDialogOpen}
-        onSuccess={state.announce}
-        onDone={finish}
-        {...(fields === undefined ? {} : { fields })}
-      >
-        {form}
-      </ActionFormDialog>
-    )
   if (confirm) {
-    const sentence = confirm.description ?? label
+    const question = description ?? confirm.description
+    const sentence = question ?? label
     const tone = action.destructive
       ? ({ tone: "destructive", agentConfirm: sentence } as const)
       : ({ tone: "default" } as const)
     return (
       <ConfirmDialog
         {...tone}
-        title={confirm.title ?? label}
-        description={confirm.description}
-        labels={{ confirm: confirm.confirmLabel ?? label, cancel: confirm.cancelLabel ?? labels.cancel }}
+        title={title ?? confirm.title ?? label}
+        description={question}
+        labels={{ confirm: own?.submit ?? confirm.confirmLabel ?? label, cancel: confirm.cancelLabel ?? labels.cancel }}
         trigger={trigger}
         triggerVariant={variant}
         triggerDisabled={reason !== undefined}

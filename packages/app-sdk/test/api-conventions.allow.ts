@@ -33,6 +33,7 @@ export const allowedViolations: Readonly<Record<string, string>> = {
   "MessageRef.key: identity": "a catalog key",
   "NewRowsCount.key: identity": "the count's name in the query cache, beside the list's page",
   "PageSourceLike.key: identity": "the query key of a source's pages",
+  "ResolvedColumn.key: identity": "the column's path in the row",
   "ResolvedField.key: identity": "the field's path in the row",
   "ResolvedRelation.key: identity": "the id field or foreign key the relation reads",
   "ResolvedScope.key: identity": "the field that holds the parent's id",
@@ -53,7 +54,7 @@ export const allowedForbiddenFailures: Readonly<Record<string, string>> = {
  * new one is either misuse (raise the count) or a refusal, which throws `unavailableError`/`refusedError` instead.
  */
 export const misuseThrows: Readonly<Record<string, number>> = {
-  "action/action.ts": 1,
+  "action/action.ts": 3,
   "appearance/appearance.ts": 2,
   "approval/rest-approvals.ts": 1,
   "async/lease.ts": 1,

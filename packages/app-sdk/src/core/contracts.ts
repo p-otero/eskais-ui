@@ -8,6 +8,7 @@ import type {
   TargetKind,
   TotalKind,
 } from "./constants.ts"
+import type { HttpMethod } from "../services/http-method.ts"
 import type { RouterAdapter } from "../navigation/router.ts"
 import type { Errors } from "../errors/define-errors.ts"
 import type { Session } from "../session/session.ts"
@@ -109,6 +110,18 @@ export type ResourceCapabilities = SourceCapabilities & {
 /** The file, a link to it (storage's, which the browser opens itself), or the id of the job making it. */
 export type ExportResult = { file: Blob } | { download: string } | { job: string }
 
+/** A call to an endpoint of the collection or of one record that isn't a create, an update or a delete. */
+export type ServiceRequest = {
+  method: HttpMethod
+  /** After the service's base (`"{id}/approve"`), or the whole path when it starts with `/` or names an origin. */
+  path: string
+  /** What fills the `{name}`s of the path and of the base, each encoded as one segment. */
+  values: Readonly<Record<string, unknown>>
+  body?: unknown
+  /** The answer is the record as it is now, read as an update's is. */
+  record: boolean
+}
+
 export interface ResourceService<
   T,
   Id = string,
@@ -126,6 +139,8 @@ export interface ResourceService<
   /** `version` is given only when one record of a versioned resource is removed. */
   remove(target: Target<Id, F>, context: CallContext & { version?: Version | undefined }): Promise<void>
   restore?(target: Target<Id, F>, context: CallContext): Promise<void>
+  /** Where an action's `request` goes, with the headers, tenant, version and errors of every other call. */
+  request?(call: ServiceRequest, context: CallContext & { version?: Version | undefined }): Promise<unknown>
   /**
    * Exports on the server. `restService` reads the file from the contract's `?export=` query, with `columns` in their
    * order and the headers of any other call, so an error rejects instead of reading as the file.

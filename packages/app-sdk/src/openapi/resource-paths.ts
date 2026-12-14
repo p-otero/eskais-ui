@@ -95,7 +95,7 @@ function listSchema(wire: RestWire | undefined, row: JsonSchema): JsonSchema {
   return pageOf(row)
 }
 
-function bodyOf(schema: JsonSchema, wire: RestWire | undefined): JsonSchema {
+export function bodyOf(schema: JsonSchema, wire: RestWire | undefined): JsonSchema {
   if (wire?.options.body !== BodyEncoding.multipart) return { required: true, content: json(schema) }
   const part = wire.options.dataPart ?? "data"
   return {
@@ -145,12 +145,12 @@ function versionsOf(resource: AnyResource, wire: RestWire | undefined, row: Json
   }
 }
 
-function withField(schema: JsonSchema, field: string | undefined): JsonSchema {
+export function withField(schema: JsonSchema, field: string | undefined): JsonSchema {
   if (field === undefined) return schema
   return { allOf: [schema, object({ [field]: { type: [JsonType.string, JsonType.integer] } })] }
 }
 
-function idSchema(resource: AnyResource): JsonSchema {
+export function idSchema(resource: AnyResource): JsonSchema {
   const type = resource.properties().find((property) => property.key === "id")?.type
   return { type: type === JsonType.integer || type === JsonType.number ? type : JsonType.string }
 }
@@ -160,7 +160,8 @@ const file: JsonSchema = {
   schema: { type: JsonType.string, contentMediaType: "application/octet-stream" },
 }
 
-function scopeOf(context: DocumentContext, resource: AnyResource) {
+/** How the document describes a resource: where it is, and what its calls send and answer. */
+export function resourceScope(context: DocumentContext, resource: AnyResource) {
   const { builder, source } = context
   const wire = resource.service.wire
   const key = operationName(resource.key)
@@ -195,7 +196,7 @@ function scopeOf(context: DocumentContext, resource: AnyResource) {
   }
 }
 
-type Scope = ReturnType<typeof scopeOf>
+type Scope = ReturnType<typeof resourceScope>
 
 function readPaths({
   context,
@@ -377,7 +378,7 @@ function bulkPaths({
 }
 
 export function resourcePaths(context: DocumentContext, resource: AnyResource) {
-  const scope = scopeOf(context, resource)
+  const scope = resourceScope(context, resource)
   readPaths(scope)
   if (resource.service.capabilities.readOnly === true) return
   writePaths(scope)

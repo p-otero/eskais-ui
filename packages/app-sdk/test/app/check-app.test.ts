@@ -135,6 +135,32 @@ describe("checkApp", () => {
     ])
   })
 
+  test("an action's request needs a service that sends it and a value for each name in its path", () => {
+    const base = minimal()
+    const [notes] = base.resources
+    const { request: _request, ...silent } = memoryService(row, { rows: [] })
+    const drafts = defineResource<Row>()({ key: "drafts", schema: row, service: silent })
+    const actions = [
+      defineAction({ id: "notes.pin", resource: notes!, request: { path: "{id}/pin/{title}" } }),
+      defineAction({ id: "notes.share", resource: notes!, request: { path: "{id}/share/{userId}" } }),
+      defineAction({
+        id: "notes.assign",
+        resource: notes!,
+        input: z.object({ userId: z.string() }),
+        request: { path: "{id}/assign/{userId}" },
+      }),
+      defineAction({ id: "drafts.send", resource: drafts, request: { path: "{id}/send" } }),
+    ]
+    const problems = checkApp(defineApp({ ...base.options, actions })).filter(
+      (problem) => problem.code === AppProblemCode.actionRequest,
+    )
+    expect(found(problems)).toEqual([
+      [ProblemSeverity.error, AppProblemCode.actionRequest, "notes.share"],
+      [ProblemSeverity.error, AppProblemCode.actionRequest, "drafts.send"],
+    ])
+    expect(problems[0]?.message).toContain("userId")
+  })
+
   test("an undo stands for a confirmation, and confirm: false is a warning", () => {
     const base = minimal()
     const [notes] = base.resources

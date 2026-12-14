@@ -1,6 +1,7 @@
 "use client"
 
 import {
+  actionDefaults,
   actionFields,
   ActionTargetKind,
   FormOutcome,
@@ -45,13 +46,11 @@ const { Root: ActionFormRoot } = createParts(actionForm, { root: "div" })
 
 type Values = Record<string, unknown>
 
-const noDefaults: Values = {}
-
 type ActionFormBaseProps = {
   action: AnyAction
   /** The row or rows it runs on; none (a global action) by default. */
   target?: ActionTarget<unknown>
-  /** The values it opens with, and goes back to after a submit that's done. */
+  /** The values it opens with, and goes back to after a submit that's done, over the action's own `defaults`. */
   defaults?: Values
   /** The fields to show, by key: all of the input schema's by default. */
   fields?: readonly string[]
@@ -97,6 +96,12 @@ function useInputFields(
   const row = targetRow(target)
   const all = useMemo(() => actionFields(action, { row, session }), [action, row, session])
   return picked === undefined ? all : all.filter((field) => picked.includes(field.key))
+}
+
+function useInputDefaults(action: AnyAction, target: ActionTarget<unknown>, given: Values | undefined): Values {
+  const { session } = useDataLayer()
+  const row = targetRow(target)
+  return useMemo(() => ({ ...actionDefaults(action, { row, session }), ...given }), [action, row, session, given])
 }
 
 function submittedOf(submitted: unknown, form: { getValues: () => Values }): Values {
@@ -186,7 +191,7 @@ function ActionFormAgent({ action, target, form, reason, run, retry }: AgentProp
 function ActionForm({
   action: actionProp,
   target = noTarget,
-  defaults = noDefaults,
+  defaults: given,
   fields: picked,
   children,
   labels: own,
@@ -200,6 +205,7 @@ function ActionForm({
   const { labels } = useDataLayer()
   const action = useLocalized(actionProp)
   const fields = useInputFields(action, picked, target)
+  const defaults = useInputDefaults(action, target, given)
   const form = useActionForm(action, target, {
     label: (path) => fields.find((field) => field.key === path)?.label,
     ...(partial ? { partial } : {}),
@@ -264,12 +270,13 @@ function ActionForm({
 
 /**
  * `ActionForm` in a `FormDialog`: it closes once the action is done and toasts its sentence, and stays open with the
- * errors on the fields, or with a partial answer's message and retry.
+ * errors on the fields, or with a partial answer's message and retry. Where the action isn't `visible` there is no
+ * button, and where it's refused the button is off and says why.
  */
 function ActionFormDialog({
   action: actionProp,
   target = noTarget,
-  defaults = noDefaults,
+  defaults: given,
   fields: picked,
   children,
   labels: own,
@@ -284,7 +291,7 @@ function ActionFormDialog({
   title,
   description,
 }: ActionFormDialogProps) {
-  const { labels } = useDataLayer()
+  const { labels, session } = useDataLayer()
   const action = useLocalized(actionProp)
   const announce =
     onSuccess ??
@@ -292,6 +299,7 @@ function ActionFormDialog({
       if (message !== undefined) toast.success(message)
     })
   const fields = useInputFields(action, picked, target)
+  const defaults = useInputDefaults(action, target, given)
   const form = useActionForm(action, target, {
     label: (path) => fields.find((field) => field.key === path)?.label,
     ...(partial ? { partial } : {}),
@@ -304,7 +312,13 @@ function ActionFormDialog({
   const reason = isRefusal(form.allowed) ? form.allowed.reason : undefined
   const confirm = action.confirmFor(target)
   const actionLabel = action.labelFor(targetRow(target))
-  if (!isStandardSchema(input)) return null
+  if (!isStandardSchema(input) || (!open && !action.visibleFor(target, { session }))) return null
+  if (!open && reason !== undefined && trigger !== undefined)
+    return (
+      <Button variant={triggerVariant ?? "outline"} disabled focusableWhenDisabled tooltip={reason}>
+        {trigger}
+      </Button>
+    )
 
   const setOpen = (next: boolean) => {
     if (!next) form.reset()

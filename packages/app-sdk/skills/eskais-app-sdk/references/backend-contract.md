@@ -27,7 +27,8 @@ Each resource is described as its own service calls it, so `paths`, `params`, a 
 | Many at once     | `ids` for a batch, `POST …/restore`, `DELETE` by filter, and the count's path, for a service that has them                                  |
 | The tenant       | the header, path segment or query parameter `defineTenant`'s `send` says; none on `shared` resources                                        |
 | Errors           | RFC 9457 problems with `errors` by field, `code`, `reason` and `retryAfter`; also the plain REST or Spring body the service reads           |
-| Actions          | `POST /api/actions/<id>` with `{ target, input, preview }`, when the backend runs them                                                      |
+| Actions          | each action's and transition's `request` at its own path and method, with its body and answer                                               |
+| Other actions    | `POST /api/actions/<id>` with `{ target, input, preview }`, for those without a `request`, when the backend runs them                       |
 | Approvals, audit | `restApprovals`' inbox and decisions, the 202 of a call that waits for a person, and `restAuditSink`'s log                                  |
 | Other stores     | `restViews`, `restNotifications` with its stream, `backendSession`, the tenants, and each `restHistory` and `restThread`                    |
 

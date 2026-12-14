@@ -1,11 +1,7 @@
-import {
-  defineAction,
-  type Action,
-  type ActionConfirmDef,
-  type ActionMessage,
-  type ActionText,
-  type AnyAction,
-} from "../action/action.ts"
+import { defineTransitionAction, type Action, type AnyAction } from "../action/action.ts"
+import type { ActionConfirmDef, ActionDefaults, ActionMessage, ActionText } from "../action/action-options.ts"
+import type { ActionFields } from "../action/action-fields.ts"
+import { requestPerTarget, sendRequest, type ActionRequest, type ActionRequestCall } from "../action/action-request.ts"
 import type { Capability } from "../capability/capability.ts"
 import { assumeType } from "../core/assume.ts"
 import { ActionScope, ActionTargetKind, Idempotency, ServiceErrorKind } from "../core/constants.ts"
@@ -33,6 +29,17 @@ import { isValidationFailure, issuePath, validate, type StandardSchema } from ".
 import type { Session } from "../session/session.ts"
 import type { Values } from "../values/values.ts"
 
+/**
+ * The backend's endpoint for a transition, `{ path: "{id}/approve" }`, as an action's `request`. Its `body` function
+ * also gets the state it goes `to`.
+ */
+export type TransitionRequest<T, V extends string, I = unknown> = ActionRequest<
+  T,
+  I,
+  unknown,
+  ActionRequestCall<T> & { readonly to: V }
+>
+
 export type TransitionDef<T, V extends string, I = void> = {
   from: readonly V[]
   to: V
@@ -46,10 +53,16 @@ export type TransitionDef<T, V extends string, I = void> = {
   capabilities?: readonly Capability<T>[]
   /** What the transition asks first, as a reason; it opens a dialog in `ResourceStatus`. */
   input?: StandardSchema<unknown, I>
+  /** Its input's fields as the dialog shows them, as an action's. */
+  fields?: ActionFields<T>
+  /** What the dialog opens with, as an action's. */
+  defaults?: ActionDefaults<T>
   /** A `tone: "destructive"` confirmation makes the transition destructive: agents need a person's approval. */
   confirm?: boolean | ActionConfirmDef
-  /** Default the service's update of the field to `to`, with the row's version. */
+  /** Default the service's update of the field to `to` and of the input's fields, with the row's version. */
   run?(row: T, input: I, context: CallContext): Promise<unknown>
+  /** Its own endpoint, over the workflow's `request`; the body is the input. A `run` goes before either. */
+  request?: TransitionRequest<T, V, I>
   /** `ActionScope.row` by default. */
   scope?: ActionScope | readonly ActionScope[]
   invalidates?: readonly AnyResource[] | (() => readonly AnyResource[])
@@ -74,6 +87,11 @@ export type WorkflowOptions<T, Id, F, V extends string, Inputs extends Transitio
   transitions?: Transitions<T, V, Inputs>
   /** Nothing leaves them. */
   final?: readonly V[]
+  /**
+   * One endpoint every transition goes to, `{ path: "{id}/move" }`: the body is the state by the `field`'s name, then
+   * the input. A transition's own `request` or `run` goes before it.
+   */
+  request?: TransitionRequest<T, V>
   /** For every transition, after its own `when`. */
   when?: (row: T, session: Session | undefined) => boolean | Refusal | TextRefusal
 }
@@ -120,6 +138,8 @@ export type Workflow<T, V extends string, Inputs extends TransitionInputs> = {
   tone(row: T): ToneName | undefined
   /** The transitions that leave the row's state, each allowed or with why not. */
   steps(row: T, context?: CheckContext): readonly WorkflowStep<T>[]
+  /** The transition that takes the row to `to`: the first allowed, else the first, with why not. */
+  stepTo(row: T, to: string, context?: CheckContext): WorkflowStep<T> | undefined
   /** Whether a transition takes the row to `to`: a board's `accepts`. */
   checkMove(row: T, to: string, context?: CheckContext): Allowed
 }
@@ -162,13 +182,30 @@ export function defineWorkflow<T, Id, F, V extends string, Inputs extends Transi
   const stateLabel = (state: string, locale: Locale | undefined) => states.in(locale).label(state)
 
   const owner: AnyResource = resource
-  const write = (row: T, to: V, context: CallContext): Promise<unknown> =>
-    owner.service.update(owner.idOf(row), { [field]: to }, { ...context, version: owner.versionOf(row) })
+  const write = (row: T, to: V, input: unknown, context: CallContext): Promise<unknown> =>
+    owner.service.update(
+      owner.idOf(row),
+      { ...(isRecord(input) ? input : {}), [field]: to },
+      { ...context, version: owner.versionOf(row) },
+    )
 
-  const runOf =
-    (def: TransitionDef<T, V, unknown>) =>
-    (row: T, input: unknown, context: CallContext): Promise<unknown> =>
-      def.run ? def.run(row, input, context) : write(row, def.to, context)
+  function requestOf(def: TransitionDef<T, V, unknown>): ActionRequest<T, unknown, unknown> | undefined {
+    const request = def.request ?? options.request
+    if (def.run || request === undefined) return undefined
+    const { body, ...rest } = request
+    if (isFunction(body)) return { ...rest, body: (input, call) => body(input, { ...call, to: def.to }) }
+    const state = def.request ? {} : { [field]: def.to }
+    return body === undefined && def.request ? rest : { ...rest, body: { ...state, ...body } }
+  }
+
+  function runOf(def: TransitionDef<T, V, unknown>) {
+    const request = requestOf(def)
+    return (row: T, input: unknown, context: CallContext): Promise<unknown> => {
+      if (def.run) return def.run(row, input, context)
+      if (request) return sendRequest(owner, request, { kind: ActionTargetKind.row, row }, input, context)
+      return write(row, def.to, input, context)
+    }
+  }
 
   function stateRefusal(name: string, def: TransitionDef<T, V, unknown>, row: T): TextRefusal | undefined {
     const state = stateOf(row) ?? ""
@@ -204,33 +241,41 @@ export function defineWorkflow<T, Id, F, V extends string, Inputs extends Transi
         : isFunction(own)
           ? (_row, locale) => resolveText(own, locale)
           : own
-    const action = defineAction<T, unknown, unknown>({
-      id: `${resource.key}.${name}`,
-      label,
-      ...(def.description === undefined ? {} : { description: def.description }),
-      resource,
-      scope: def.scope ?? ActionScope.row,
-      ...(def.input === undefined ? {} : { input: def.input }),
-      ...(def.confirm === undefined ? {} : { confirm: def.confirm }),
-      ...(def.requires === undefined ? {} : { requires: def.requires }),
-      ...(def.capabilities === undefined ? {} : { capabilities: def.capabilities }),
-      can: (row, session) => {
-        if (row === undefined) return true
-        const answers = [def.when, options.when].map((rule) => rule?.(row, session) ?? true)
-        return stateRefusal(name, def, row) ?? answers.find((answer) => answer !== true) ?? true
+    const opensDialog = def.input !== undefined || (def.confirm !== undefined && def.confirm !== false)
+    const request = requestOf(def)
+    const action = defineTransitionAction<T, unknown, unknown>(
+      {
+        id: `${resource.key}.${name}`,
+        label,
+        ...(def.description === undefined ? {} : { description: def.description }),
+        resource,
+        request,
+        scope: def.scope ?? ActionScope.row,
+        ...(def.input === undefined ? {} : { input: def.input }),
+        ...(def.fields === undefined ? {} : { fields: def.fields }),
+        ...(def.defaults === undefined ? {} : { defaults: def.defaults }),
+        ...(def.confirm === undefined ? {} : { confirm: def.confirm }),
+        ...(def.requires === undefined ? {} : { requires: def.requires }),
+        ...(def.capabilities === undefined ? {} : { capabilities: def.capabilities }),
+        can: (row, session) => {
+          if (row === undefined) return true
+          const answers = [def.when, options.when].map((rule) => rule?.(row, session) ?? true)
+          return stateRefusal(name, def, row) ?? answers.find((answer) => answer !== true) ?? true
+        },
+        // Spec: the state the row would leave is what offers the dialog, so it changes once the dialog is done.
+        ...(opensDialog ? {} : { optimistic: (row) => ({ ...row, [field]: def.to }) }),
+        ...(def.invalidates === undefined ? {} : { invalidates: def.invalidates }),
+        ...(def.success === undefined ? {} : { success: def.success }),
+        ...(def.shortcut === undefined ? {} : { shortcut: def.shortcut }),
+        idempotency: def.idempotency ?? (def.run || request ? Idempotency.none : Idempotency.idempotent),
       },
-      run: async (target, input, context) => {
+      async (target, input, context) => {
         const rows =
           target.kind === ActionTargetKind.row ? [target.row] : target.kind === ActionTargetKind.rows ? target.rows : []
         const results = await Promise.all(rows.map((row) => run(row, input, context)))
         return results.length === 1 ? results[0] : results
       },
-      optimistic: (row) => ({ ...row, [field]: def.to }),
-      ...(def.invalidates === undefined ? {} : { invalidates: def.invalidates }),
-      ...(def.success === undefined ? {} : { success: def.success }),
-      ...(def.shortcut === undefined ? {} : { shortcut: def.shortcut }),
-      idempotency: def.idempotency ?? (def.run ? Idempotency.none : Idempotency.idempotent),
-    })
+    )
     made.set(name, action)
     return action
   }
@@ -283,20 +328,24 @@ export function defineWorkflow<T, Id, F, V extends string, Inputs extends Transi
   function moveFor(locale: Locale | undefined): Action<T, MoveInput, unknown> {
     const known = locale ? moves.get(locale) : unworded
     if (known) return known
-    const action = defineAction<T, MoveInput, unknown>({
-      id: moveId,
-      label: (_t, given) =>
-        lookup(given, `resources.${resource.key}.actions.set${capitalized(field)}`) ?? wordsOf(given).change,
-      resource,
-      input: moveSchema,
-      requires: false,
-      can: (row) => {
-        if (row === undefined) return true
-        const state = stateOf(row) ?? ""
-        if (!final.some((ending) => ending === state)) return true
-        return { allowed: false, reason: (_t, given) => wordsOf(given).final(stateLabel(state, given)) }
+    const action = defineTransitionAction<T, MoveInput, unknown>(
+      {
+        id: moveId,
+        label: (_t, given) =>
+          lookup(given, `resources.${resource.key}.actions.set${capitalized(field)}`) ?? wordsOf(given).change,
+        resource,
+        input: moveSchema,
+        requires: false,
+        can: (row) => {
+          if (row === undefined) return true
+          const state = stateOf(row) ?? ""
+          if (!final.some((ending) => ending === state)) return true
+          return { allowed: false, reason: (_t, given) => wordsOf(given).final(stateLabel(state, given)) }
+        },
+        request: names.every((name) => requestOf(declared[name]!) !== undefined) ? requestPerTarget : undefined,
+        optimistic: (row, input) => (states.is(input.to) ? { ...row, [field]: input.to } : row),
       },
-      run: async (target, input, context) => {
+      async (target, input, context) => {
         const rows =
           target.kind === ActionTargetKind.row ? [target.row] : target.kind === ActionTargetKind.rows ? target.rows : []
         const results = await Promise.all(
@@ -314,8 +363,7 @@ export function defineWorkflow<T, Id, F, V extends string, Inputs extends Transi
         )
         return results.length === 1 ? results[0] : results
       },
-      optimistic: (row, input) => (states.is(input.to) ? { ...row, [field]: input.to } : row),
-    })
+    )
     const localizedMove = extendFollowing(action.in(locale), { in: moveFor })
     if (locale) moves.set(locale, localizedMove)
     else unworded = localizedMove
@@ -326,28 +374,29 @@ export function defineWorkflow<T, Id, F, V extends string, Inputs extends Transi
 
   function make(locale: Locale | undefined): Workflow<T, V, Inputs> {
     const local = states.in(locale)
+    const stepOf = (row: T, name: string, context: CheckContext | undefined): WorkflowStep<T> => {
+      const def = declared[name]!
+      const action = transitionAction(name).in(locale)
+      const allowed = action.check({ kind: ActionTargetKind.row, row }, context)
+      return {
+        id: name,
+        action,
+        to: def.to,
+        label: action.label,
+        toLabel: local.label(def.to),
+        tone: local.tone(def.to),
+        allowed,
+        reason: refusalReason(allowed),
+        destructive: action.destructive,
+        asks: def.input !== undefined,
+      }
+    }
     const steps = (row: T, context?: CheckContext): WorkflowStep<T>[] => {
       const state = stateOf(row)
       if (final.some((ending) => ending === state)) return []
       return names
         .filter((name) => declared[name]!.from.some((from) => from === state))
-        .map((name) => {
-          const def = declared[name]!
-          const action = transitionAction(name).in(locale)
-          const allowed = action.check({ kind: ActionTargetKind.row, row }, context)
-          return {
-            id: name,
-            action,
-            to: def.to,
-            label: action.label,
-            toLabel: local.label(def.to),
-            tone: local.tone(def.to),
-            allowed,
-            reason: refusalReason(allowed),
-            destructive: action.destructive,
-            asks: def.input !== undefined,
-          }
-        })
+        .map((name) => stepOf(row, name, context))
     }
     return {
       options,
@@ -375,6 +424,10 @@ export function defineWorkflow<T, Id, F, V extends string, Inputs extends Transi
       label: (row) => local.label(stateOf(row) ?? ""),
       tone: (row) => local.tone(stateOf(row) ?? ""),
       steps,
+      stepTo: (row, to, context) => {
+        const reached = steps(row, context).filter((step) => step.to === to)
+        return reached.find((step) => step.allowed === true) ?? reached[0]
+      },
       checkMove: (row, to, context = {}) => checkMove(row, to, context, locale),
     }
   }

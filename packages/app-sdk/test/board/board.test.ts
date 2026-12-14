@@ -184,4 +184,54 @@ describe("defineBoard", () => {
     expect(service.rows()[0]!.stage).toBe("review")
     expect(() => defineBoard(tasks, { groupBy: "owner" })).toThrow(/needs its columns/u)
   })
+
+  test("a column asks for an input, and a request sends the column and the input in one call", async () => {
+    const sent: unknown[] = []
+    const lost = z.object({ id: z.number(), stage: z.enum(["open", "lost"]), amount: z.number() })
+    type Deal = z.infer<typeof lost>
+    const service = memoryService<Deal, number>(lost, {
+      rows: [
+        { id: 1, stage: "open", amount: 10.5 },
+        { id: 2, stage: "open", amount: 20 },
+      ],
+      requests: {
+        "{id}/move": (body) => {
+          sent.push(body)
+          return { stage: body.stage }
+        },
+      },
+    })
+    const deals = defineResource<Deal>()({ key: "deals", schema: lost, service, columns: [{ key: "amount" }] })
+    const board = defineBoard(deals, {
+      groupBy: "stage",
+      total: "amount",
+      move: {
+        request: { path: "{id}/move" },
+        into: {
+          lost: {
+            label: "Mark as lost",
+            input: z.object({ reason: z.string().min(1) }),
+            defaults: { reason: "price" },
+          },
+        },
+      },
+    })
+    const row = service.rows()[0]!
+    const step = board.workflow.stepTo(row, "lost", { session: editor })!
+    expect(step).toMatchObject({ asks: true, label: "Mark as lost", allowed: true })
+    const context = { signal: new AbortController().signal, session: editor }
+    const target = { kind: ActionTargetKind.row, row } as const
+    await step.action.execute(target, { reason: "price" }, context)
+    await board.move.execute(
+      { kind: ActionTargetKind.row, row: service.rows()[1]! },
+      { to: "lost", reason: "time" },
+      context,
+    )
+    expect(sent).toEqual([
+      { stage: "lost", reason: "price" },
+      { stage: "lost", reason: "time" },
+    ])
+    expect(board.totalOf(service.rows())).toMatchObject({ value: 30.5, column: { key: "amount" } })
+    expect(defineBoard(deals, { groupBy: "stage" }).totalOf(service.rows())).toBeUndefined()
+  })
 })

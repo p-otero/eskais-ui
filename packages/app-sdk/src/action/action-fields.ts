@@ -1,17 +1,18 @@
-import { FieldKind } from "../core/constants.ts"
+import { FieldKind, type CreateMode } from "../core/constants.ts"
 import { isFunction } from "../core/guards.ts"
 import type { FieldCheck } from "../forms/field-checks.ts"
 import { resolveText, type Locale, type Text } from "../i18n/locale.ts"
 import type { AnyResource, FieldDef, Option, ResolvedField } from "../resource/resource-types.ts"
 import type { Session } from "../session/session.ts"
+import type { ActionDefaults } from "./action-options.ts"
 import { fieldReadOnly, hasFewChoices, schemaFields } from "../resource/resource-schema.ts"
 
 type Values = Record<string, unknown>
 
 /**
  * What an action's input field shows that its schema can't say, keyed by the input's path: a label, a masked input
- * (`as: FieldKind.password`), options loaded from the server, a field only in the form (`transient`) and a rule over
- * the form (`validate`).
+ * (`as: FieldKind.password`), options loaded from the server, a record chosen by name (`resource`), a field only in
+ * the form (`transient`) and a rule over the form (`validate`).
  */
 export type ActionFieldDef<T = unknown> = Pick<
   FieldDef<Values>,
@@ -24,6 +25,10 @@ export type ActionFieldDef<T = unknown> = Pick<
    */
   hidden?: boolean | ((values: Partial<Values>, context: ActionFieldContext<T>) => boolean)
   multiple?: boolean
+  /** A record chosen by its name, as a resource's own field: the input gets its id. */
+  resource?: () => AnyResource
+  /** For `resource`: creates what's typed, from the text or (`CreateMode.form`) in a form. */
+  create?: boolean | CreateMode
   /** Only in the form, never sent: a repeated password. The input schema never sees it. */
   transient?: boolean
   /** A rule over the whole form, on submit and when the field loses focus: `validate: matches("password")`. */
@@ -83,6 +88,7 @@ function optionsOf<T>(
 
 function kindOf<T>(def: ActionFieldDef<T>, base: ResolvedField<Values>) {
   if (def.as !== undefined) return def.as
+  if (def.resource) return FieldKind.resource
   if (def.values) return hasFewChoices(def.values.list) ? FieldKind.radio : FieldKind.select
   if (def.options !== undefined && base.kind === FieldKind.text) return FieldKind.select
   return base.kind
@@ -114,9 +120,20 @@ function merged<T>(
     ...(description === undefined ? {} : { description }),
     ...(placeholder === undefined ? {} : { placeholder }),
     ...(options === undefined ? {} : { options }),
+    ...(def.resource ? { resource: def.resource } : {}),
+    ...(def.create === undefined ? {} : { create: def.create }),
     ...(def.transient === true ? { transient: true } : {}),
     ...(def.validate ? { validate: def.validate } : {}),
   }
+}
+
+/** What an action's form opens with, for `context`'s row and session: its `defaults`. */
+export function actionDefaults<T>(
+  action: { readonly options: { readonly defaults?: ActionDefaults<T> | undefined } },
+  context: ActionFieldContext<T> = noContext,
+): Readonly<Record<string, unknown>> {
+  const { defaults } = action.options
+  return (isFunction(defaults) ? defaults(context.row, context.session) : defaults) ?? {}
 }
 
 /**

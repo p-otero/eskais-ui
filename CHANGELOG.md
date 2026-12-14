@@ -4,6 +4,29 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Breaking changes` when it has any, `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Added
+
+- App SDK: an action that is one call to the backend declares it, `defineAction({ id: "orders.approve", resource: orders, request: { path: "{id}/approve" } })`, instead of writing a `run`. It goes through the resource's service, with its headers, tenant, version, retries and errors; the input is the body, and the record it answers goes to the cache without another read. `defineBulkAction` and `defineWorkflow`'s transitions take it too. `app-sdk openapi` describes it at its own path, `app-sdk check` has `action-request` for one that can't be sent, and `memoryService` answers it with `requests`.
+- App SDK: `defineBoard`'s `move.into` says what a column asks before a card enters it (`input`, `confirm`, `when`…), `move.request` is the endpoint a move goes to, and `total` names a field to add up for each column. `useBoard` has `stepTo`, and its `move` takes an `input`.
+- App SDK: an action's `defaults` are what its form opens with, and its `fields` can choose a record by name with `resource`. A transition takes `fields` and `defaults`. The row's type comes from `resource`, so `defineAction` needs no type arguments.
+- `resource-board`: a column that asks something opens its form after a drop, a keyboard move or the card's menu, with the server's errors on the fields; closing it leaves the card where it was. Agents give the answer as `move`'s third argument. Each column shows its `total`, and `moveMenu` gives each card a menu of columns. Its text is new in the five languages, `board.moveTo`.
+- `resource-actions`: `ResourceActionButton` takes the dialog's `title`, `description`, `labels.submit` and `defaults`. An entry of `rowActions` or `bulkActions` takes `defaults`.
+- `board`: `BoardColumn summary`, a line under the column's title.
+
+### Changed
+
+- App SDK: a transition with an `input` or a `confirm` changes the state once it's done, not while it's being saved. The dialog used to close, with its error lost, when the save failed.
+- App SDK: a transition with an `input` and no `run` saves the input's fields with the state. They used to be dropped.
+- App SDK: a field's `options` function gets the call's `signal` and `session`, and its answer is cached for each session.
+- App SDK: the OpenAPI document lists `POST /api/actions/<id>` only for actions without a `request`. `x-permission`'s `use` is a list where several actions share an endpoint.
+- `resource-board`: a drop on a transition with a `confirm` asks for it. An agent's `move` through a destructive one is refused, since a person has to confirm it.
+
+### Fixed
+
+- `resource-action-form`: `ActionFormDialog` has no button where the action isn't `visible`, and one that is off and says why where it's refused. Both were ignored.
+
 ## 0.4.1 (2026-12-14)
 
 Approvals, the audit log and the history say more on the first line and take less room. Update the `resource-*` items with `@eskais/app-sdk` 0.11.1, and check the tests of yours that read these texts (see "Changed").

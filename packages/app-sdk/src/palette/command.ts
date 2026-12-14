@@ -1,4 +1,4 @@
-import type { ActionConfirm } from "../action/action.ts"
+import type { ActionConfirm } from "../action/action-options.ts"
 import type { CheckContext, RunOptions } from "../core/contracts.ts"
 import { isFunction, isRecord, isString } from "../core/guards.ts"
 import { refuse, unavailableError, type Allowed, type Refusal } from "../core/refusal.ts"

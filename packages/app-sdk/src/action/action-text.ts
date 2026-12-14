@@ -1,7 +1,7 @@
 import { isFunction, isString } from "../core/guards.ts"
 import { localeOr } from "../i18n/app-locale.ts"
 import { isMessageRef, type Locale } from "../i18n/locale.ts"
-import type { ActionConfirm, ActionConfirmDef, ActionMessage, ActionText } from "./action.ts"
+import type { ActionConfirm, ActionConfirmDef, ActionMessage, ActionText } from "./action-options.ts"
 
 function worded(made: unknown, locale: Locale | undefined, values: Readonly<Record<string, unknown>>) {
   if (isMessageRef(made)) return localeOr(locale).t(made.key, { ...values, ...made.values })

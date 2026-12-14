@@ -14,6 +14,7 @@ export {
   type Query,
   type ResourceCapabilities,
   type ResourceService,
+  type ServiceRequest,
   type RunOptions,
   type SortSpec,
   type SourceCapabilities,

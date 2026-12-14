@@ -1928,6 +1928,402 @@
         }
       }
     },
+    "/api/customers/{id}/activate": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "number"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "customers_activate",
+        "summary": "Activate",
+        "tags": [
+          "customers"
+        ],
+        "x-permission": {
+          "use": "customers.activate",
+          "resource": "customers"
+        },
+        "responses": {
+          "200": {
+            "description": "Customer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/customers"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "description": "Its version, for `If-Match`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "It waits for a person's approval and changed nothing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AwaitingApproval"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "The record changed since it was read; with its current version, the app can show both.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "current": {
+                          "$ref": "#/components/schemas/customers"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "required": true,
+            "description": "The tenant the request is for.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The version the record had when it was read.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/customers/{id}/plans/{planId}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "number"
+          }
+        },
+        {
+          "name": "planId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "put": {
+        "operationId": "customers_changePlan",
+        "summary": "Change plan",
+        "tags": [
+          "customers"
+        ],
+        "x-permission": {
+          "use": "customers.changePlan",
+          "resource": "customers"
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/customers_changePlan.body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Customer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/customers"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "description": "Its version, for `If-Match`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "It waits for a person's approval and changed nothing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AwaitingApproval"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "The record changed since it was read; with its current version, the app can show both.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "current": {
+                          "$ref": "#/components/schemas/customers"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "required": true,
+            "description": "The tenant the request is for.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The version the record had when it was read.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "One per submit, the same on every retry: run it once.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/customers/assign": {
+      "post": {
+        "operationId": "customers_assign",
+        "summary": "Assign",
+        "tags": [
+          "customers"
+        ],
+        "x-permission": {
+          "use": "customers.assign",
+          "resource": "customers"
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/customers_assign.body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Assign",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/customers_assign.result"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "It waits for a person's approval and changed nothing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AwaitingApproval"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "required": true,
+            "description": "The tenant the request is for.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/customers/{id}/status": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "number"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "customers_post_status",
+        "summary": "Reopen, Suspend",
+        "tags": [
+          "customers"
+        ],
+        "x-permission": {
+          "use": [
+            "customers.reopen",
+            "customers.suspend"
+          ],
+          "resource": "customers"
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/customers_reopen.body"
+                  },
+                  {
+                    "$ref": "#/components/schemas/customers_suspend.body"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Customer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/customers"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "description": "Its version, for `If-Match`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "It waits for a person's approval and changed nothing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AwaitingApproval"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "The record changed since it was read; with its current version, the app can show both.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "current": {
+                          "$ref": "#/components/schemas/customers"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "required": true,
+            "description": "The tenant the request is for.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The version the record had when it was read.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
     "/api/customers/{id}/revisions": {
       "parameters": [
         {
@@ -3775,6 +4171,79 @@
             "type": "string"
           }
         }
+      },
+      "customers_changePlan.body": {
+        "type": "object",
+        "properties": {
+          "notify": {
+            "const": true
+          },
+          "from": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          }
+        },
+        "required": [
+          "notify",
+          "from"
+        ]
+      },
+      "customers_assign.body": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "ownerId": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "ids",
+          "ownerId"
+        ]
+      },
+      "customers_assign.result": {
+        "type": "object",
+        "properties": {
+          "assigned": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "assigned"
+        ],
+        "additionalProperties": false
+      },
+      "customers_reopen.body": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "const": "active"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "customers_suspend.body": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "const": "blocked"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "reason"
+        ]
       },
       "customers_block.input": {
         "type": "object",

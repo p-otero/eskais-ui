@@ -261,6 +261,77 @@ describe("defineWorkflow", () => {
   })
 })
 
+describe("a workflow's requests", () => {
+  const sent: [path: string, body: unknown][] = []
+  const answer = (path: string, status: string) => (body: unknown) => {
+    sent.push([path, body])
+    return { status }
+  }
+  const service = memoryService<PurchaseOrder, number>(purchaseOrder, {
+    rows: [{ id: 1, number: "PO-1", status: "draft", ownerId: 1 }],
+    requests: {
+      "{id}/submit": answer("submit", "submitted"),
+      "{id}/cancel": answer("cancel", "cancelled"),
+      "{id}/receive": answer("receive", "received"),
+    },
+  })
+  const orders = defineResource<PurchaseOrder>()({ key: "purchase-orders", schema: purchaseOrder, service })
+  const workflow = defineWorkflow({
+    resource: orders,
+    field: "status",
+    states: orderStatus,
+    transitions: {
+      submit: { from: ["draft"], to: "submitted", request: { path: "{id}/submit" } },
+      receive: {
+        from: ["submitted"],
+        to: "received",
+        request: { path: "{id}/receive", body: (_input, call) => ({ state: call.to, order: call.row?.number }) },
+      },
+      cancel: {
+        from: ["draft", "submitted"],
+        to: "cancelled",
+        input: z.object({ reason: z.string().min(3) }),
+        request: { path: "{id}/cancel", body: { notify: true } },
+      },
+    },
+  })
+  const context = { signal: new AbortController().signal, session: createSession({ user: { id: 1 }, can: () => true }) }
+
+  test("each transition sends its own, with its input, and `move` sends the one it reaches", async () => {
+    const target = () => ({ kind: ActionTargetKind.row, row: service.rows()[0]! }) as const
+    expect(await workflow.actions.submit.execute(target(), undefined, context)).toMatchObject({ status: "submitted" })
+    await workflow.move.execute(target(), { to: "received" }, context)
+    service.reset()
+    await workflow.actions.cancel.execute(target(), { reason: "Too late" }, context)
+    expect(sent).toEqual([
+      ["submit", {}],
+      ["receive", { state: "received", order: "PO-1" }],
+      ["cancel", { notify: true, reason: "Too late" }],
+    ])
+  })
+
+  test("without a run or a request, the input is saved with the state", async () => {
+    const plain = memoryService<PurchaseOrder, number>(purchaseOrder, {
+      rows: [{ id: 1, number: "PO-1", status: "draft", ownerId: 1 }],
+    })
+    const held = defineWorkflow({
+      resource: defineResource<PurchaseOrder>()({ key: "purchase-orders", schema: purchaseOrder, service: plain }),
+      field: "status",
+      states: orderStatus,
+      transitions: { cancel: { from: ["draft"], to: "cancelled", input: z.object({ reason: z.string() }) } },
+    })
+    const target = { kind: ActionTargetKind.row, row: plain.rows()[0]! } as const
+    await held.actions.cancel.execute(target, { reason: "Too late" }, context)
+    expect(plain.rows()[0]).toMatchObject({ status: "cancelled", reason: "Too late" })
+  })
+
+  test("a transition that opens a dialog leaves the row as it is until it's done", () => {
+    const [draft] = service.rows()
+    expect(workflow.actions.cancel.options.optimistic).toBeUndefined()
+    expect(workflow.actions.submit.options.optimistic?.(draft!, undefined)).toMatchObject({ status: "submitted" })
+  })
+})
+
 describe("the workflow's check context", () => {
   test("steps and checkMove take { session, notAllowed }", () => {
     const { workflow } = setup()

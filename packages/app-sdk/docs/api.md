@@ -153,6 +153,7 @@ interface ResourceService<T, Id = string, F = Record<string, unknown>, Create = 
 - `remove` and `restore` take a `Target`: ids (`TargetKind.ids`) or "everything that matches this filter, except these" (`TargetKind.query`), which a backend with `capabilities.bulkByQuery` runs in one call.
 - `update` and `remove` get the record's `version` in their context when the resource is versioned ([edit conflicts](#8-resources-and-relations)); `versionOf` reads it from a row.
 - `export` answers with a `download` URL or a `job` id ([Files](#13-files-import-export-and-upload)).
+- `request` sends an action's `request` ([9.1](#91-defineaction)) to an endpoint that isn't one of the above. `restService`, `springService` and `memoryService` have it; a service of your own needs it only when its resource's actions use one. A service that spreads another and maps the rows of its `get` maps those of its `request` too; until it does, the answer isn't taken as the record.
 - A service that only reads is wrapped with `readOnlyService` rather than leaving writes out of the contract; `capabilities.readOnly` makes its resource refuse `create`, `update`, `remove`, `restore` and `import` with the reason.
 
 ### 2.4 `ServiceError`
@@ -204,6 +205,8 @@ type BoardLabels = {
   cards: (resources: string) => string
   /** A column's count with its WIP limit: "2/3". */
   wip: (count: number, limit: number) => string
+  /** A card's menu of columns: "Move Write the brief to…". */
+  moveTo: (title: string) => string
 }
 
 type DashboardLabels = {
@@ -739,6 +742,18 @@ type ExportResult =
       job: string
     }
 
+/** A call to an endpoint of the collection or of one record that isn't a create, an update or a delete. */
+type ServiceRequest = {
+  method: HttpMethod
+  /** After the service's base (`"{id}/approve"`), or the whole path when it starts with `/` or names an origin. */
+  path: string
+  /** What fills the `{name}`s of the path and of the base, each encoded as one segment. */
+  values: Readonly<Record<string, unknown>>
+  body?: unknown
+  /** The answer is the record as it is now, read as an update's is. */
+  record: boolean
+}
+
 interface ResourceService<T, Id = string, F = Record<string, unknown>, Create = Partial<T>, Update = Partial<T>> {
   capabilities: ResourceCapabilities
   list(query: Query<F>, context: CallContext): Promise<Page<T>>
@@ -761,6 +776,13 @@ interface ResourceService<T, Id = string, F = Record<string, unknown>, Create = 
     },
   ): Promise<void>
   restore?(target: Target<Id, F>, context: CallContext): Promise<void>
+  /** Where an action's `request` goes, with the headers, tenant, version and errors of every other call. */
+  request?(
+    call: ServiceRequest,
+    context: CallContext & {
+      version?: Version | undefined
+    },
+  ): Promise<unknown>
   /**
    * Exports on the server. `restService` reads the file from the contract's `?export=` query, with `columns` in their
    * order and the headers of any other call, so an error rejects instead of reading as the file.
@@ -1719,7 +1741,7 @@ export const productService = restService<Product, number>("/api/products", {
 
 ### 3.3 `memoryService`
 
-`memoryService(schema, options)` keeps rows in memory, for tests, documentation, mockups and prototypes. Without `rows` it generates `count` rows (50) from the schema with a seeded `Rng` (`seed`, `generate` per field), so the same seed gives the same data. `latency` delays every call, `failRate` fails that share of calls with a retryable server error, `versioned` and `softDelete` turn on conflicts and restore, and `expand` adds computed fields on every read without storing them. It filters, searches, sorts and pages with `applyQuery` (also exported, with `matchesFilter`, `matchesSearch`, `sortRows` and `valueAt`). `rows()` reads what it holds and `reset()` starts over. `createRng(seed)` is the same generator on its own.
+`memoryService(schema, options)` keeps rows in memory, for tests, documentation, mockups and prototypes. Without `rows` it generates `count` rows (50) from the schema with a seeded `Rng` (`seed`, `generate` per field), so the same seed gives the same data. `latency` delays every call, `failRate` fails that share of calls with a retryable server error, `versioned` and `softDelete` turn on conflicts and restore, and `expand` adds computed fields on every read without storing them. It filters, searches, sorts and pages with `applyQuery` (also exported, with `matchesFilter`, `matchesSearch`, `sortRows` and `valueAt`). `requests` answers the actions' `request`s by their path, `{ "{id}/approve": (body, row) => ({ status: "approved" }) }`: what it returns for a record is the changes it saves. `rows()` reads what it holds and `reset()` starts over. `createRng(seed)` is the same generator on its own.
 
 ### 3.4 `readOnlyService` and `fromPageSource`
 
@@ -1858,7 +1880,16 @@ type MemoryServiceOptions<T> = {
   now?: Date
   /** The field with each record's id, `"id"` by default: `"code"` for records keyed by a code. */
   idField?: string
+  /** The endpoints the actions' `request`s call, by their path: `{ "{id}/approve": () => ({ status: "approved" }) }`. */
+  requests?: Readonly<Record<string, MemoryRequest<T>>>
 }
+
+/**
+ * What an endpoint of the backend would do, for an action's `request`: with a row, the changes it saves (the answer is
+ * the record with them); without one, or for a request with `returns`, the answer itself. Throw a `ServiceFailure` to
+ * refuse it.
+ */
+type MemoryRequest<T> = (body: Readonly<Record<string, unknown>>, row: T | undefined) => unknown
 
 type MemoryService<T, Id> = ResourceService<T, Id> & {
   rows(): T[]
@@ -1882,6 +1913,8 @@ type ReadService<T, Id = string, F = Record<string, unknown>> = {
   getMany?(ids: readonly Id[], context: CallContext): Promise<T[]>
   export?: ResourceService<T, Id, F>["export"]
   aggregate?(query: AggregateQuery<F>, context: CallContext): Promise<AggregateResult>
+  /** An action's `request` still goes: the records change by their actions only. */
+  request?: ResourceService<T, Id, F>["request"]
   versionOf?(row: T): Version | undefined
   readonly wire?: RestWire | undefined
 }
@@ -2046,6 +2079,8 @@ type RestWire = {
         readonly slice: boolean
       }
     | undefined
+  /** The service's own calls: one spread into another whose `get` maps the rows answers a `request` unmapped. */
+  readonly own?: AnyService | undefined
 }
 
 /** The same for a feed under one record: its revisions, its messages. */
@@ -2379,7 +2414,8 @@ A resource is described as its service calls it. `restService` and `springServic
 | `?ids=`, `/count`, `/restore`, a delete by filter      | `batch`, `paths.count`, `restore` (or a soft delete), `bulkByQuery`    | the same                          |
 | `?export=csv\|xlsx\|json&columns=`                     | always, for `defineExport({ server: true })`                           | the same                          |
 | `?aggregate={"fn":"sum","field":"total"}`              | `aggregate: true`                                                      | `defineMetric`                    |
-| `POST /api/actions/<id>`                               | the app has actions                                                    | a `run` of yours that posts to it |
+| `POST /api/customers/{id}/approve`                     | an action or a transition has a `request`, at its path and method      | the action's `request`            |
+| `POST /api/actions/<id>`                               | the app has actions without a `request`                                | a `run` of yours that posts to it |
 | `GET /api/tenants`                                     | the app has a `tenant`                                                 | `defineTenant`'s `list`           |
 | `/api/approvals`, and a 202 on each write              | `endpoints.approvals`                                                  | `restApprovals`, every service    |
 | `/api/audit`                                           | `endpoints.audit`                                                      | `restAuditSink`                   |
@@ -2421,7 +2457,7 @@ type OpenApiParameterIn = (typeof OpenApiParameterIn)[keyof typeof OpenApiParame
 
 /**
  * What a backend may serve beside the resources, and where each is by default: `POST /api/actions/<id>` for a server's
- * actions, and the paths `restApprovals`, `restAuditSink`, `restViews`, `restNotifications`, `defineTenant`'s `list`
+ * actions without a `request` of their own, and the paths `restApprovals`, `restAuditSink`, `restViews`, `restNotifications`, `defineTenant`'s `list`
  * and `backendSession` call.
  */
 declare const openApiEndpointPaths: {
@@ -2502,8 +2538,9 @@ type OpenApiOperation = {
   requestBody?: JsonSchema
   responses: Record<string, JsonSchema>
   /** What the app asks the session about before it calls: `session.can(use, { resource, row })`. */
+  /** Several uses at an endpoint that several actions share: the one the body is for. */
   "x-permission"?: {
-    use: string
+    use: string | readonly string[]
     resource?: string
   }
 }
@@ -6589,6 +6626,8 @@ type OptionDef = {
   label: Text
 }
 
+type OptionsLoader = (context: CallContext) => Promise<readonly Option[]>
+
 type ColumnDef<T, Key extends string = Path<T> | (string & {})> = {
   /** Through relations too (`"customer.country.name"`); `defineResource` checks it. */
   key: Key
@@ -6646,7 +6685,8 @@ type FieldDef<T> = {
   /** The options, in their order; the column's of the same key by default. */
   values?: AnyValues
   multiple?: boolean
-  options?: readonly OptionDef[] | (() => Promise<readonly Option[]>)
+  /** The list, or its loader: it's called with the reader's session and a signal, and cached for that session. */
+  options?: readonly OptionDef[] | OptionsLoader
   /** Shown but not editable: always, or as a function of the record (`undefined` in a create) and the form. */
   readOnly?: boolean | ((row: T | undefined, context: ResourceFieldContext<T>) => boolean)
   /**
@@ -7022,7 +7062,7 @@ type ResolvedField<T> = {
   resource?: () => AnyResource
   create?: boolean | CreateMode
   multiple: boolean
-  options?: readonly Option[] | (() => Promise<readonly Option[]>)
+  options?: readonly Option[] | OptionsLoader
   /** Without `context`, the field's own function is asked with no session. */
   readOnly: (row: T | undefined, context?: ResourceFieldContext<T>) => boolean
   hidden: (values: Partial<T>, context?: ResourceFieldContext<T>) => boolean
@@ -8273,12 +8313,48 @@ export const markOrderPaid = defineAction<Order>({
 })
 ```
 
+**An endpoint of the backend's own.** Most actions are one call under the record: `POST /orders/{id}/approve`. Declare it with `request` instead of `run`, and it goes through the resource's service, with the headers, tenant, version, retries and errors of its other calls:
+
+```tsx
+import { ActionScope, defineAction, HttpMethod } from "@eskais/app-sdk"
+import { z } from "zod"
+
+export const approveOrder = defineAction({
+  id: "orders.approve",
+  resource: orders,
+  request: { path: "{id}/approve" },
+})
+
+export const rejectOrder = defineAction({
+  id: "orders.reject",
+  resource: orders,
+  input: z.object({ reason: z.string().min(3) }),
+  request: { path: "{id}/approval", method: HttpMethod.put, body: { approved: false } },
+})
+
+export const assignOrders = defineAction({
+  id: "orders.assign",
+  resource: orders,
+  scope: ActionScope.bulk,
+  input: z.object({ userId: z.string() }),
+  request: { path: "bulk-assign", returns: z.object({ assigned: z.number() }) },
+})
+```
+
+- `path` goes after the service's base; with a leading `/` it's the whole path. `{id}` is the record's id, and any other `{name}` comes from the input, which then leaves it out of the body, or from the row. Each is encoded as one segment.
+- `method` is `POST` by default. The body is the input, with `body`'s values under it; an action with neither sends none. When the path has no `{id}`, the body has the `ids` of its rows. A function, `body: (input, { row, ids, target }) => …`, writes the whole body, and is the only way to send a `query` target.
+- An answer that is the record, with its id and the schema's required fields, goes to every cached copy and the record isn't read again: only the lists, the resources that show it and `invalidates` refresh. An answer of something else has the record read again, as after a `run`. `returns` is its schema, checked, and the action's result.
+- `{id}` is one record, so an action with it runs on a row; `defineBulkAction` sends it once for each selected row.
+- The row's type comes from `resource`, so neither it nor the input has to be written: `defineAction({ … })`.
+
+The rest of an action's options:
+
 - `id` is stable: the agents' tool name and, past the resource's key, the catalog's `resources.<resource>.actions.<id>` that `label` defaults to.
 - `label`, and a `confirm`'s `title`, `description`, `confirmLabel` and `cancelLabel`, may be a function of the row that returns a string or a message: `label: (row) => (row?.active ? msg("members.deactivate") : msg("members.activate"))`. The row menu, inline buttons and the record page word it for each row; `action.labelFor(row)` reads it and `action.confirmFor(target)` words the confirmation for a target's row. A bulk or global target calls it with `undefined`, so read the row with `?.`. It gets the locale it's worded in as its second argument, `(row, locale) => …`. Strings and messages work as before; a `Text` function still runs, but its first argument is typed as the row now, so write it as `msg("…")` or `(_row, locale) => locale.t("…")`.
 - `visible(row, session)` says whether the action applies to a row at all: where it's false the action isn't shown (menus, inline buttons, `ResourceActionButton`), and an agent's call on that row is refused with the catalog's `actionNotOffered`. `can` is for an action that applies but can't run now: it stays shown, off, with its reason. `action.visibleFor(target, { session })` asks it for a target (one row at least; a global action with `undefined`), and `action.check` refuses a row it isn't shown for.
 - `scope` says where it shows: `ActionScope.row`, `bulk` or `global`. Default `row` with a `resource`, `global` without.
 - `run(target, input, context)` gets an `ActionTarget`: `ActionTargetKind.none`, one `row`, the selected `rows`, or a `query` (every row matching a filter, minus `except`) when the person selected all of them. `context` carries the signal, the session and the submit's `idempotencyKey`.
-- `input` is a Standard Schema for what the action asks (a reason, a date): the blocks draw a form for it and `action.parseInput` checks it.
+- `input` is a Standard Schema for what the action asks (a reason, a date): the blocks draw a form for it and `action.parseInput` checks it. `defaults` is what the form opens with: values, or a function of the row and the session, `(row) => ({ budget: row?.budget })`.
 - `confirm: true`, or `{ title, description, tone, confirmLabel, cancelLabel }`, asks first; `cancelLabel` names the button that backs out ("Keep order"), the catalog's `cancel` by default. `tone: Tone.destructive` makes the action `destructive`: a red button that carries `data-agent-confirm`, so an agent shows a person before pressing it. A `msg(…)` in the confirmation gets `{ count }`, the rows it runs on, as `success` does: `title: msg("tickets.closeTitle")` with `"Close {count, plural, one {# ticket} other {# tickets}}?"`. `action.confirmFor(target)` words it for a target; `action.confirm` is the same without a count.
 - Permissions: the session's permission comes first (`requires` names an operation instead of the action's id), then `capabilities` ([Drafts, flows, capabilities and consent](#11-drafts-flows-capabilities-and-consent)), then `can(row, session)`. `session` is the signed-in person's, so a rule can name a record's owner: `can: (row, session) => (isRecord(session?.user) && session.user.id === row?.authorId) || { allowed: false, reason: msg("posts.notYours") }` (a rule every block asks reads better in `definePermissions`, [5.3](#53-definepermissions)). The first refusal's reason turns the control off and makes an agent's step fail with it. `action.check(target, { session })` asks the same from your code.
 - `optimistic(row, input)` shows the change in every cached copy of the target rows (pages, feeds, the record) while `run` goes, after stopping reloads in flight, and if it fails puts back the copies that still show it (other rows, other changes and newer reads stay) and reloads the resource; the error toast says it was undone. It needs a `resource`.
@@ -8309,28 +8385,24 @@ export const cancelOrders = defineBulkAction<Order>({
 })
 ```
 
-- `each(row, input, context)` runs for every row, `parallel` at a time (default 4). Its scopes default to `row` and `bulk`.
+- `each(row, input, context)` runs for every row, `parallel` at a time (default 4). Its scopes default to `row` and `bulk`. `request: { path: "{id}/cancel" }` in its place sends one for each row, and `succeeded` holds the records as the backend answered them.
 - It resolves with a `BulkResult`: `succeeded`, `failed` (each row with its classified error and reason) and the `idempotencyKey` it used. `failedTarget(result)` targets only the failed rows; passing the result's `idempotencyKey` back gives each row the key it had.
 - `ResourceTable`'s selection bar shows "3 done, 2 failed" with the reasons and Retry failed, keeping the failed rows selected.
 
-A backend that does the whole selection in one call (`POST /api/tickets/bulk-close` with the ids, answering `{ closed: 3 }`) isn't row by row: give a `defineAction` the bulk scope and post the ids once.
+A backend that does the whole selection in one call (`POST /api/tickets/bulk-close` with the ids, answering `{ closed: 3 }`) isn't row by row: give a `defineAction` the bulk scope and a `request`, which posts the ids once.
 
 ```tsx
-import { ActionScope, ActionTargetKind, createBackendClient, defineAction, msg } from "@eskais/app-sdk"
+import { ActionScope, defineAction, msg } from "@eskais/app-sdk"
+import { z } from "zod"
 
 import { Tone } from "@/lib/tone"
 
-const backend = createBackendClient()
-
-export const closeTickets = defineAction<Ticket, void, { closed: number }>({
+export const closeTickets = defineAction({
   id: "tickets.closeSelected",
   resource: tickets,
   scope: [ActionScope.bulk],
   confirm: { tone: Tone.destructive, title: msg("tickets.closeTitle") },
-  run: (target, _input, { signal }) => {
-    const ids = target.kind === ActionTargetKind.rows ? target.rows.map((row) => row.id) : []
-    return backend.post("/api/tickets/bulk-close", { ids }, { signal })
-  },
+  request: { path: "bulk-close", returns: z.object({ closed: z.number() }) },
   success: (result) => msg("tickets.closed", { count: result.closed }),
 })
 ```
@@ -8369,8 +8441,8 @@ function MarkPaid({ order }: { order: Order }) {
 ```ts
 /**
  * What an action's input field shows that its schema can't say, keyed by the input's path: a label, a masked input
- * (`as: FieldKind.password`), options loaded from the server, a field only in the form (`transient`) and a rule over
- * the form (`validate`).
+ * (`as: FieldKind.password`), options loaded from the server, a record chosen by name (`resource`), a field only in
+ * the form (`transient`) and a rule over the form (`validate`).
  */
 type ActionFieldDef<T = unknown> = Pick<
   FieldDef<Values>,
@@ -8383,6 +8455,10 @@ type ActionFieldDef<T = unknown> = Pick<
    */
   hidden?: boolean | ((values: Partial<Values>, context: ActionFieldContext<T>) => boolean)
   multiple?: boolean
+  /** A record chosen by its name, as a resource's own field: the input gets its id. */
+  resource?: () => AnyResource
+  /** For `resource`: creates what's typed, from the text or (`CreateMode.form`) in a form. */
+  create?: boolean | CreateMode
   /** Only in the form, never sent: a repeated password. The input schema never sees it. */
   transient?: boolean
   /** A rule over the whole form, on submit and when the field loses focus: `validate: matches("password")`. */
@@ -8397,53 +8473,22 @@ type ActionFieldContext<T> = {
   session: Session | undefined
 }
 
+/** What an action's form opens with, for `context`'s row and session: its `defaults`. */
+declare function actionDefaults<T>(
+  action: {
+    readonly options: {
+      readonly defaults?: ActionDefaults<T> | undefined
+    }
+  },
+  context?: ActionFieldContext<T>,
+): Readonly<Record<string, unknown>>
+
 /**
  * An action's form fields: its input schema's, with its resource's labels, and its `fields` over them. A declared key
  * the schema lacks (a `transient` repeat of a password) goes right after the declared key before it. A field's `hidden`
  * is asked with `context`: the row the form acts on and the session.
  */
 declare function actionFields<T>(action: FieldSource<T>, context?: ActionFieldContext<T>): ResolvedField<Values>[]
-
-/** One record an action would change, and how: what a preview lists and an approval shows. */
-type PreviewRecord = {
-  readonly id: string
-  /** As the record reads: "Order 1042". */
-  readonly title?: string | undefined
-  /** The resource's key, when it isn't the action's. */
-  readonly resource?: string | undefined
-  /** `updated` by default. */
-  readonly kind?: RevisionKind | undefined
-  /** The fields it would change, before and after. */
-  readonly changes?: readonly RevisionChange[] | undefined
-}
-
-/** What an action would do, worked out without doing it. */
-type ActionPreview = {
-  /** One sentence for people: "Refunds 3 orders, 240 € in all." */
-  readonly summary?: string | undefined
-  readonly records?: readonly PreviewRecord[] | undefined
-}
-
-type ActionTarget<T> =
-  | {
-      kind: typeof ActionTargetKind.none
-    }
-  | {
-      kind: typeof ActionTargetKind.row
-      row: T
-    }
-  | {
-      kind: typeof ActionTargetKind.rows
-      rows: readonly T[]
-    }
-  | {
-      kind: typeof ActionTargetKind.query
-      filter: unknown
-      search?: string | undefined
-      except: readonly unknown[]
-      /** How many rows match, when the list knows: a confirmation or success message gets it as `{count}`. */
-      count?: number | undefined
-    }
 
 type ActionConfirm = {
   title?: string
@@ -8475,67 +8520,114 @@ type ActionConfirmDef<T = unknown> = {
  */
 type ActionMessage<Value extends unknown[]> = string | MessageRef | ((...values: Value) => string | MessageRef) | false
 
-type ActionOptions<T, I, R> = {
-  id: string
-  /**
-   * Default `resources.<resource>.actions.<id>` in the locale, with the id past `<resource>.`. A function of the row
-   * words it for each row; `labelFor(row)` reads it.
-   */
-  label?: ActionText<T>
-  icon?: unknown
-  description?: Text
-  resource?: AnyResource
-  /** `ActionScope.row` by default when there's a `resource`, `ActionScope.global` otherwise. */
-  scope?: ActionScope | readonly ActionScope[]
-  input?: StandardSchema<unknown, I>
-  /** Its input's fields as the form shows them, by path, over what the schema says: options, a masked input. */
-  fields?: ActionFields<T>
-  confirm?: boolean | ActionConfirmDef<T>
-  /**
-   * A refusal's reason may be a message, worded in the `DataLayer`'s locale. `session` is the signed-in person's, so a
-   * rule can name the record's owner: `(row, session) => (isRecord(session?.user) && session.user.id === row?.authorId)`.
-   */
-  can?: (row: T | undefined, session: Session | undefined) => boolean | Refusal | TextRefusal
-  /**
-   * Whether it applies to the row at all: where it's false the action isn't shown (menus, buttons), and an agent's call
-   * on that row is refused with the catalog's `actionNotOffered`. `can` instead shows it off, with its reason. A global
-   * action is asked with `undefined`.
-   */
-  visible?: (row: T | undefined, session: Session | undefined) => boolean
-  /** Asked of the session instead of the action's id; `false` asks the session nothing and leaves it to `can`. */
-  requires?: RegisteredOperation | false
-  /** Asked of each row after the permission; the first refusal's reason turns it off and refuses an agent's call. */
-  capabilities?: readonly Capability<T>[]
-  run: (target: ActionTarget<T>, input: I, context: CallContext) => Promise<R>
-  /**
-   * What `run` would change, without changing it: the records it touches and their fields, and a sentence. The
-   * confirmation shows it, an agent can ask for it, and an approval keeps it for the person who decides.
-   */
-  preview?: (target: ActionTarget<T>, input: I, context: CallContext) => Promise<ActionPreview>
-  /** Every cached copy of the target rows shows it while `run` goes, and goes back if it fails. Needs a `resource`. */
-  optimistic?: (row: T, input: I) => T
-  undo?: (target: ActionTarget<T>, result: R, context: CallContext) => Promise<void>
-  /** Refreshed after it runs or is undone, besides its own resource. */
-  invalidates?: readonly AnyResource[] | (() => readonly AnyResource[])
-  success?: ActionMessage<[result: R, count: number]>
-  failure?: ActionMessage<[error: ServiceError]>
-  shortcut?: string
-  /** What a second run does while one is going: `block` refuses it, `switch` aborts the first, `queue` waits. */
-  concurrency?: Concurrency
-  /** Never retried by default. `Idempotency.key` sends one `idempotencyKey` per submit, the same on every retry. */
-  idempotency?: Idempotency
-  /** Over the `defineErrors` defaults. */
-  feedback?: {
-    success?: Feedback
-    error?: Feedback
-  }
-}
+/**
+ * What an action does: a `run` of its own, or the `request` its backend has an endpoint for, `{ path: "{id}/approve" }`,
+ * sent through the `resource`'s service with the headers, tenant, version, retries and errors of its other calls.
+ */
+type ActionWork<T, I, R> =
+  | {
+      run: (target: ActionTarget<T>, input: I, context: CallContext) => Promise<R>
+      request?: undefined
+    }
+  | {
+      request: ActionRequest<T, I, R>
+      run?: undefined
+    }
 
-type BulkActionOptions<T, I> = Omit<ActionOptions<T, I, BulkResult<T>>, "run"> & {
-  each: (row: T, input: I, context: CallContext) => Promise<unknown>
+/** Values by the input's field, or a function of the row (`undefined` without one) and the session that returns them. */
+type ActionDefaults<T> =
+  | Readonly<Record<string, unknown>>
+  | ((row: T | undefined, session: Session | undefined) => Readonly<Record<string, unknown>>)
+
+type ActionOptions<T, I, R> = ActionBase<T, I, R> & ActionWork<T, I, R>
+
+/** Each row gets its own `each`, or its own `request`. */
+type BulkActionOptions<T, I> = ActionBase<T, I, BulkResult<T>> & {
   /** How many rows run at once. Default 4. */
   parallel?: number
+} & (
+    | {
+        each: (row: T, input: I, context: CallContext) => Promise<unknown>
+        request?: undefined
+      }
+    | {
+        request: ActionRequest<T, I, unknown>
+        each?: undefined
+      }
+  )
+
+/** One record an action would change, and how: what a preview lists and an approval shows. */
+type PreviewRecord = {
+  readonly id: string
+  /** As the record reads: "Order 1042". */
+  readonly title?: string | undefined
+  /** The resource's key, when it isn't the action's. */
+  readonly resource?: string | undefined
+  /** `updated` by default. */
+  readonly kind?: RevisionKind | undefined
+  /** The fields it would change, before and after. */
+  readonly changes?: readonly RevisionChange[] | undefined
 }
+
+/** What an action would do, worked out without doing it. */
+type ActionPreview = {
+  /** One sentence for people: "Refunds 3 orders, 240 € in all." */
+  readonly summary?: string | undefined
+  readonly records?: readonly PreviewRecord[] | undefined
+}
+
+/** What a `request`'s `body` is written from, besides the input. */
+type ActionRequestCall<T> = {
+  readonly target: ActionTarget<T>
+  /** The row it runs on; `undefined` for a bulk or global action. */
+  readonly row: T | undefined
+  /** The ids of the target's rows. */
+  readonly ids: readonly unknown[]
+}
+
+/** One of the backend's own endpoints, under a record or the collection, instead of a `run`. */
+type ActionRequest<T, I, R, Call = ActionRequestCall<T>> = {
+  /**
+   * After the base of the resource's service, `"{id}/approve"` or `"bulk-assign"`; with a leading `/`, the whole path.
+   * `{id}` is the record's; another `{name}` comes from the input, which then leaves it out of the body, or the row.
+   */
+  path: string
+  /** Default `HttpMethod.post`. */
+  method?: Exclude<HttpMethod, typeof HttpMethod.get>
+  /**
+   * Values sent beside the input, `{ verdict: "approved" }`, or a function that writes the whole body. By default the
+   * input, with the rows' `ids` when the path has no `{id}`, and no body for an action without input.
+   */
+  body?: Readonly<Record<string, unknown>> | BodyWriter<I, Call>
+  /**
+   * What it answers when it isn't the record as it is now: `z.object({ assigned: z.number() })`. Without it, an answer
+   * that is the record goes to the cache and the record isn't read again; an empty one has it read.
+   */
+  returns?: StandardSchema<unknown, R>
+}
+
+type AnyActionRequest = ActionRequest<any, any, any>
+
+type ActionTarget<T> =
+  | {
+      kind: typeof ActionTargetKind.none
+    }
+  | {
+      kind: typeof ActionTargetKind.row
+      row: T
+    }
+  | {
+      kind: typeof ActionTargetKind.rows
+      rows: readonly T[]
+    }
+  | {
+      kind: typeof ActionTargetKind.query
+      filter: unknown
+      search?: string | undefined
+      except: readonly unknown[]
+      /** How many rows match, when the list knows: a confirmation or success message gets it as `{count}`. */
+      count?: number | undefined
+    }
 
 type AnyAction = Action<any, any, any>
 
@@ -8563,6 +8655,8 @@ type Action<T = unknown, I = void, R = unknown> = {
   refreshes(): readonly AnyResource[]
   successText(result: R, count: number): string | undefined
   failureText(error: ServiceError): string | undefined
+  /** The `request` it sends, or the one each of its rows does. */
+  readonly request: AnyActionRequest | undefined
   readonly scopes: readonly ActionScope[]
   readonly destructive: boolean
   readonly confirm: ActionConfirm | undefined
@@ -8779,7 +8873,7 @@ const outcome = await form.submit(values)
 - `allowed` and `isPending` drive the submit button; `reset()` forgets the errors, the sentence and the partial answer; `onSuccess(result, message)` runs once it's done.
 - `fields` is the form's fields: the input schema's, with the action's `fields` over them, in the app's language (`actionFields(action)` reads them without React).
 
-An action's `fields` declare, by input path, what its form shows that the schema can't say, with a resource field's shape: `label`, `description`, `placeholder`, `as`, `options` (a list, or a function that loads them), `valueLabels` and `values`, `multiple`, `hidden`, `readOnly` and `colSpan`. A string with `format: "password"` is already masked.
+An action's `fields` declare, by input path, what its form shows that the schema can't say, with a resource field's shape: `label`, `description`, `placeholder`, `as`, `options` (a list, or a function that loads them with the call's `signal` and `session`), `resource` (a record chosen by its name; the input gets its id) and `create`, `valueLabels` and `values`, `multiple`, `hidden`, `readOnly` and `colSpan`. A string with `format: "password"` is already masked.
 
 ```tsx
 import { defineAction, FieldKind, matches } from "@eskais/app-sdk"
@@ -8913,11 +9007,11 @@ Put `orderWorkflow.all()` in the resource's `actions` (`actions: () => [...order
 
 - **Actions.** `orderWorkflow.actions.cancel` is the action `orders.cancel`. Its label is `resources.<key>.actions.<transition>` in the locale, else "Move to <state>" (`workflow.to`). Its scope is `ActionScope.row` unless `scope` says otherwise, and `input`, `confirm`, `requires`, `capabilities`, `invalidates`, `success`, `shortcut` and `idempotency` work as on `defineAction`.
 - **Guards.** A transition is allowed when the row's state is one of `from` and isn't `final`, the session allows `requires` (the action's id without it), its `when(row, session)` and the workflow's `when` allow it, and its `capabilities` do. A wrong state refuses with the states' labels, "Move to received needs submitted, and this is draft." (`workflow.notFrom`), and a final one with `workflow.final`. A refusal's reason may be a message.
-- **Writing.** Without `run`, a transition updates `field` to `to` with the row's version (`service.update(id, { status }, { version })`), retried as idempotent; every cached copy shows the new state while it runs. Its own `run(row, input, context)` gets the parsed input.
-- **Input and confirmation.** A transition with `input` asks for it first: `ResourceActionButton` and `ResourceStatus` open a dialog whose fields take their labels from `resources.<key>.fields.<name>`. A destructive `confirm` makes it destructive, so its button, dialog and agent carry `data-agent-confirm`.
+- **Writing.** Without `run`, a transition updates `field` to `to`, and the input's fields, with the row's version (`service.update(id, { status, reason }, { version })`), retried as idempotent; every cached copy shows the new state while it runs, unless it asks something first: then the state changes once it's done. Its own `run(row, input, context)` gets the parsed input. `request` is an endpoint of its own, as an action's: on a transition, `{ path: "{id}/approve" }` with the input as the body; on the workflow, one for every transition, `{ path: "{id}/status" }`, whose body is the state by the `field`'s name and the input. A `body` function also gets the state it goes `to`.
+- **Input and confirmation.** A transition with `input` asks for it first: `ResourceActionButton` and `ResourceStatus` open a dialog whose fields take their labels from `resources.<key>.fields.<name>`; `fields` and `defaults` say the rest, as on an action. A destructive `confirm` makes it destructive, so its button, dialog and agent carry `data-agent-confirm`.
 - **`move`.** `orderWorkflow.move` is `<resource>.set<Field>` (`orders.setStatus`): it takes `{ to, ...input }`, finds the allowed transition that reaches `to` and runs it with the rest as its input. It refuses an unknown state (`workflow.unknown`), the same one (`workflow.same`), a final one, a state no transition reaches (`workflow.noPath`) and the transition's own refusal, all with `AppActionRefusedError`. Agents and boards use it.
 - **Free workflows.** Without `transitions`, every state goes to every other one, through one transition per state named by its value (`tasks.done`), except out of `final` states.
-- **Reading.** `stateOf(row)`, `is(row, state)`, `label(row)` and `tone(row)` read the state; `steps(row, { session })` lists the transitions leaving it, each `{ id, action, to, label, toLabel, tone, allowed, reason, destructive, asks }`; `checkMove(row, to, { session })` says whether any transition takes the row there. It speaks the app's language; `in(locale)` words all of it in another one.
+- **Reading.** `stateOf(row)`, `is(row, state)`, `label(row)` and `tone(row)` read the state; `steps(row, { session })` lists the transitions leaving it, each `{ id, action, to, label, toLabel, tone, allowed, reason, destructive, asks }`; `stepTo(row, to, { session })` is the one that takes the row there, and `checkMove(row, to, { session })` says whether any does. It speaks the app's language; `in(locale)` words all of it in another one.
 - **React.** `useWorkflow(workflow, row)` gives `{ state, label, tone, steps, run }` in the `DataLayer`'s locale and session; `run(transition, input)` runs one through the cache, refused first with the reason. The `resource-status` block draws it: `<ResourceStatus workflow={orderWorkflow} row={order} />` shows the state as a pill and the transitions as buttons (`transitions={StatusTransitions.menu}` lists them in a menu).
 - **Boards.** A `Board` from `board` moves cards between lists named by the states; `accepts` asks the workflow and `onValueChange` runs `move`, so a drop the workflow refuses never happens:
 
@@ -8936,11 +9030,24 @@ Put `orderWorkflow.all()` in the resource's `actions` (`actions: () => [...order
   </Board>
   ```
 
-  Here `run` is your `runAction` (or `useAction(orderWorkflow.move).run` with the row as `target`); a transition with input needs its dialog, so a board only drops on transitions without one.
+  Here `run` is your `runAction` (or `useAction(orderWorkflow.move).run` with the row as `target`); a transition with input needs its dialog, which `ResourceBoard` ([10.5](#105-defineboard-a-kanban-that-saves)) opens on the drop.
 
 <!-- reference . workflow -->
 
 ```ts
+/**
+ * The backend's endpoint for a transition, `{ path: "{id}/approve" }`, as an action's `request`. Its `body` function
+ * also gets the state it goes `to`.
+ */
+type TransitionRequest<T, V extends string, I = unknown> = ActionRequest<
+  T,
+  I,
+  unknown,
+  ActionRequestCall<T> & {
+    readonly to: V
+  }
+>
+
 type TransitionDef<T, V extends string, I = void> = {
   from: readonly V[]
   to: V
@@ -8954,10 +9061,16 @@ type TransitionDef<T, V extends string, I = void> = {
   capabilities?: readonly Capability<T>[]
   /** What the transition asks first, as a reason; it opens a dialog in `ResourceStatus`. */
   input?: StandardSchema<unknown, I>
+  /** Its input's fields as the dialog shows them, as an action's. */
+  fields?: ActionFields<T>
+  /** What the dialog opens with, as an action's. */
+  defaults?: ActionDefaults<T>
   /** A `tone: "destructive"` confirmation makes the transition destructive: agents need a person's approval. */
   confirm?: boolean | ActionConfirmDef
-  /** Default the service's update of the field to `to`, with the row's version. */
+  /** Default the service's update of the field to `to` and of the input's fields, with the row's version. */
   run?(row: T, input: I, context: CallContext): Promise<unknown>
+  /** Its own endpoint, over the workflow's `request`; the body is the input. A `run` goes before either. */
+  request?: TransitionRequest<T, V, I>
   /** `ActionScope.row` by default. */
   scope?: ActionScope | readonly ActionScope[]
   invalidates?: readonly AnyResource[] | (() => readonly AnyResource[])
@@ -8982,6 +9095,11 @@ type WorkflowOptions<T, Id, F, V extends string, Inputs extends TransitionInputs
   transitions?: Transitions<T, V, Inputs>
   /** Nothing leaves them. */
   final?: readonly V[]
+  /**
+   * One endpoint every transition goes to, `{ path: "{id}/move" }`: the body is the state by the `field`'s name, then
+   * the input. A transition's own `request` or `run` goes before it.
+   */
+  request?: TransitionRequest<T, V>
   /** For every transition, after its own `when`. */
   when?: (row: T, session: Session | undefined) => boolean | Refusal | TextRefusal
 }
@@ -9031,6 +9149,8 @@ type Workflow<T, V extends string, Inputs extends TransitionInputs> = {
   tone(row: T): ToneName | undefined
   /** The transitions that leave the row's state, each allowed or with why not. */
   steps(row: T, context?: CheckContext): readonly WorkflowStep<T>[]
+  /** The transition that takes the row to `to`: the first allowed, else the first, with why not. */
+  stepTo(row: T, to: string, context?: CheckContext): WorkflowStep<T> | undefined
   /** Whether a transition takes the row to `to`: a board's `accepts`. */
   checkMove(row: T, to: string, context?: CheckContext): Allowed
 }
@@ -9790,11 +9910,31 @@ export const taskBoard = defineBoard(tasks, {
 ```
 
 - **Columns.** `columns` gives them in order with their labels and tones; without it, a `defineWorkflow` passed as `move` gives its states, else the `values` of the resource's column or field named `groupBy`, else the schema's enum, worded by the catalogs. A card whose value is in no column is left out.
-- **Moves.** `move` is a `defineWorkflow` over `groupBy` (its transitions, guards and `run`), or `{ allowed, requires, run }`: `allowed` lists, by column, where its cards may go (a column it doesn't name may go anywhere, `[]` keeps them there), `requires` an operation asked of the session (the resource's `update` on the card by default), `run` the write (the service's update of `groupBy` with the card's version by default). Either way `board.move` is the workflow's `move` (`tasks.setStage`, `{ to }`).
+- **Moves.** `move` is a `defineWorkflow` over `groupBy` (its transitions, guards and `run`), or `{ allowed, requires, into, request, run }`: `allowed` lists, by column, where its cards may go (a column it doesn't name may go anywhere, `[]` keeps them there), `requires` an operation asked of the session (the resource's `update` on the card by default), `request` the endpoint a move goes to (`{ path: "{id}/move" }`, with the column by `groupBy`'s name and the input in the body), `run` a write of your own (the service's update of `groupBy` and what the column asked, with the card's version, by default), which gets what the column asked as `context.input`. Either way `board.move` is the workflow's `move` (`tasks.setStage`, `{ to }`).
+- **A column that asks first.** `into` says, by column, what a move into it asks or checks, with a transition's words (`input`, `fields`, `defaults`, `confirm`, `label`, `when`, `request`):
+
+  ```tsx
+  export const dealBoard = defineBoard(deals, {
+    groupBy: "stage",
+    total: "amount",
+    move: {
+      request: { path: "{id}/move" },
+      into: {
+        lost: {
+          label: msg("deals.markLost"),
+          input: z.object({ lostReason: z.enum(["price", "timing", "competitor"]), note: z.string().optional() }),
+        },
+      },
+    },
+  })
+  ```
+
+  The block opens its form after a drop, a keyboard move or the card's menu. The card stays in its column until the move is saved, closing the form leaves it there, and the server's field errors land on the fields. An agent gives the same answer as `move`'s third argument.
+
 - **Checks.** `checkMove(row, to, { session, rows })` asks the resource's `update`, the way there and, with the board's rows, the column's `wipLimits`: a full column refuses with "Doing is at its limit of 3" (`refusals.columnFull`). The first refusal comes back with its reason.
-- **Reading.** `columns()`, `columnOf(row)`, `group(rows)` (each column's cards) and `cardFields()` (the resource's columns the cards show). `in(locale)` words it in another language. It reads at most `limit` cards (500), and `truncated` says there are more.
-- **React.** `useBoard(board, { view, filter })` reads the board's cards through the `DataLayer` with the view's filters and search, kept in the URL like a list's, and follows the resource's live updates. It returns `{ columns, lists, rows, truncated, isLoading, error, refetch, checkMove, move }`: `lists` has each column's cards, and `move(row, to)` refuses with `AppActionRefusedError` before it writes, then moves the card at once in every cached copy and puts it back if the write fails.
-- **Block.** `resource-board` draws it: `<ResourceBoard board={taskBoard} />` renders the columns on `Board` under the search, filters and saved views of a `ResourceTable`, with counts and limits, cards that open the record, keyboard moves on each card's handle, a toast when a move fails and is reverted, and handles turned off for cards the session can't update. Agents get a group with each column's cards (`cards`), `move` and `open`, each refused with why.
+- **Reading.** `columns()`, `columnOf(row)`, `group(rows)` (each column's cards) `cardFields()` (the resource's columns the cards show) and `totalOf(rows)` (the sum of the `total` field, with its column). `in(locale)` words it in another language. It reads at most `limit` cards (500), and `truncated` says there are more.
+- **React.** `useBoard(board, { view, filter })` reads the board's cards through the `DataLayer` with the view's filters and search, kept in the URL like a list's, and follows the resource's live updates. It returns `{ columns, lists, rows, truncated, isLoading, error, refetch, checkMove, stepTo, move }`: `lists` has each column's cards, `stepTo(row, to)` is the transition a move there takes (`asks` says it needs an input, and `action` is the one to give a form), and `move(row, to, { input })` refuses with `AppActionRefusedError` before it writes, then moves the card at once in every cached copy and puts it back if the write fails.
+- **Block.** `resource-board` draws it: `<ResourceBoard board={taskBoard} />` renders the columns on `Board` under the search, filters and saved views of a `ResourceTable`, with counts, limits and, with `total`, each column's sum as its field's column prints it; cards that open the record, keyboard moves on each card's handle, a toast when a move fails and is reverted, and handles turned off for cards the session can't update. `moveMenu` adds a menu to each card with the columns it can go to, and why not the others. Agents get a group with each column's cards (`cards`), `move(card, column, input)` and `open`, each refused with why; a move that asks for a destructive confirmation is left to a person.
 
 Workflow transitions take `requires: false` to ask the session nothing and leave the rule to `when`: the board's own transitions use it with the resource's `update` check.
 
@@ -10330,14 +10470,32 @@ declare function useNewRowsCount(
 <!-- reference . board -->
 
 ```ts
+/** What a board's `run` gets besides the card and the column: the call's context, and what the column asked. */
+type BoardMoveContext = CallContext & {
+  readonly input: unknown
+}
+
+/**
+ * What a move into one column adds, as a workflow's transition says it: an `input` asked in a dialog first, a
+ * confirmation, a rule (`when`), an endpoint of its own.
+ */
+type BoardMoveInto<T, V extends string = string> = Omit<TransitionDef<T, V, unknown>, "from" | "to" | "run">
+
 /** How a board's cards move when it isn't given a `defineWorkflow`. */
 type BoardMoveOptions<T, V extends string = string> = {
   /** By column, the columns its cards may go to; every other column by default. */
   allowed?: Readonly<Partial<Record<V, readonly V[]>>>
   /** Asked of the session for every move; by default the resource's `update` on the card. */
   requires?: RegisteredOperation
+  /**
+   * By column, what a move into it asks or checks first: `{ lost: { input: z.object({ reason: z.string().min(1) }) } }`
+   * opens a dialog for the reason after a drag, a key or the card's menu, and cancelling it leaves the card where it was.
+   */
+  into?: Readonly<Partial<Record<V, BoardMoveInto<T, V>>>>
+  /** The endpoint a move goes to, `{ path: "{id}/move" }`: the body is the column by `groupBy`'s name, then the input. */
+  request?: TransitionRequest<T, V>
   /** The move itself; by default the service's update of `groupBy`, with the card's version. */
-  run?: (row: T, to: V, context: CallContext) => Promise<unknown>
+  run?: (row: T, to: V, context: BoardMoveContext) => Promise<unknown>
 }
 
 type BoardOptions<T, F, V extends string> = {
@@ -10353,6 +10511,8 @@ type BoardOptions<T, F, V extends string> = {
   columns?: Values<V>
   /** The fields under each card's title, by key: their column's label and kind render them. */
   card?: readonly (Path<T> | (string & {}))[]
+  /** A field added up under each column's title, as its column prints it: `"amount"` with `ColumnKind.currency`. */
+  total?: Path<T>
   /** The most cards a column holds: a card from elsewhere can't enter a full column. */
   wipLimits?: Readonly<Partial<Record<V, number>>>
   /** A `defineWorkflow` over `groupBy`, or which columns go to which. */
@@ -10396,6 +10556,13 @@ type Board<T, F = Record<string, unknown>, Id = unknown> = {
   group(rows: readonly T[]): Readonly<Record<string, readonly T[]>>
   /** The resource's columns the card shows, in `card`'s order. */
   cardFields(): readonly ResolvedColumn<T>[]
+  /** The `total` field's column, and the sum of `rows`; `undefined` without a `total`. */
+  totalOf(rows: readonly T[]):
+    | {
+        readonly column: ResolvedColumn<T>
+        readonly value: number
+      }
+    | undefined
   /**
    * Whether the card may go to the column: the resource's `update` on it, the workflow's way there and, with the
    * board's `rows`, the column's WIP limit.
@@ -10430,6 +10597,8 @@ type UseBoardOptions<T, F, Id> = {
 type BoardMoveRun = {
   /** Instead of the `DataLayer`'s: an agent's, from `useAgentSession`. */
   session?: Session | undefined
+  /** What the column asks for (`move.into`), by field: checked by its schema, and its errors are the failure's `fields`. */
+  input?: Readonly<Record<string, unknown>> | undefined
 }
 
 type BoardState<T, F, Id> = {
@@ -10448,6 +10617,8 @@ type BoardState<T, F, Id> = {
   refetch: () => void
   /** `board.checkMove` with the cards on the board, for the `DataLayer`'s session or an agent's. */
   checkMove(row: T, to: string, options?: BoardMoveRun): Allowed
+  /** The step a move there takes, for your own markup: `asks` says it needs an input, and `action` is its form's. */
+  stepTo(row: T, to: string, options?: Pick<BoardMoveRun, "session">): WorkflowStep<T> | undefined
   /**
    * Moves the card at once and saves it; a failure puts it back and rejects with the `ServiceFailure`, a refusal
    * rejects with the tagged `AppActionRefusedError` before anything changes.
@@ -15582,12 +15753,20 @@ declare function useResource<T, Id, F>(
   },
 ): ResourceState<T>
 
-/** Also refreshes the resources that show its records through a relation. */
+/**
+ * Also refreshes the resources that show its records through a relation. `except` are reads left as they are: the
+ * copies a write has just put there.
+ */
 declare function invalidateResource(
   client: QueryClient,
   resource: {
     key?: string
     queryKey: readonly unknown[]
+  },
+  {
+    except,
+  }?: {
+    except?: readonly QueryKey[]
   },
 ): Promise<undefined>
 
@@ -16617,30 +16796,30 @@ The npm package is headless. The screens are registry items, copied into the pro
 
 ### 17.1 Resource blocks
 
-| Item                   | Exports                                                            | Renders                                                                                                                                                                                                        |
-| ---------------------- | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `resource-page`        | `ResourcePage`                                                     | A resource's whole screen: header with New and import, scopes as tabs with counts, `ResourceTable` (`ResourceList` on narrow screens), create and edit forms                                                   |
-| `resource-table`       | `ResourceTable`                                                    | `ServerDataTable` with the resource's columns, search, filters, a view kept in the URL, saved views, cells that edit in place, row and bulk actions, "N new rows"                                              |
-| `resource-list`        | `ResourceList`                                                     | `ServerList` of `ListItem` cards from the columns' `mobile` slots, loading as it scrolls                                                                                                                       |
-| `resource-board`       | `ResourceBoard`                                                    | A `defineBoard` on `Board`: the table's search, filters and saved views, columns with counts and WIP limits, cards that open the record, keyboard moves saved at once and reverted on failure, its agent group |
-| `resource-dashboard`   | `ResourceDashboard`                                                | A `defineDashboard`: stat tiles with change and target, bar and line charts in the series tokens, each linked to its filtered list; agents read the values                                                     |
-| `resource-form`        | `ResourceForm`, `ResourceQuickCreate`                              | Create or edit a record inline, in a dialog or a drawer, with server errors on their fields, a draft, and the conflict dialog or alert; the record's values to a role that can't edit                          |
-| `resource-record`      | `ResourceRecord`                                                   | A record's values formatted as its columns show them, in cards of description lists, without a form                                                                                                            |
-| `resource-action-form` | `ActionForm`, `ActionFormDialog`                                   | A form bound to a `defineAction` with `input`: the server's field errors on their fields, a partial answer with a retry, the success sentence                                                                  |
-| `resource-combobox`    | `ResourceCombobox`                                                 | `ServerCombobox` searched on the server, each option the record's title, with "Create “x”"                                                                                                                     |
-| `resource-detail`      | `ResourceDetail`                                                   | A record's page: title and status, one main button (`detail.primary`, or Edit) and the other actions in a menu, delete behind a destructive confirmation, sections, tabs (its `hasMany` ones too), audit       |
-| `resource-actions`     | `ResourceActionButton`, `ResourceActionAgent`                      | Any `defineAction` as a button, behind a `ConfirmDialog` or an `ActionFormDialog`, with a toast and Undo; its agent group                                                                                      |
-| `resource-approvals`   | `ResourceApprovals`                                                | The calls waiting for a person (`defineApprovals`): who asked, why, the preview and the expiry, with Approve (a person's say-so for an agent) and Reject; a decided one whose run failed says why              |
-| `resource-audit-log`   | `ResourceAuditLog`                                                 | A `defineAudit` log, newest first: who did what and how it ended, filtered by outcome, people or agents and a search, with secrets hidden                                                                      |
-| `resource-status`      | `ResourceStatus`, `ValueBadge`                                     | A `defineWorkflow` record's state as a pill and the transitions leaving it as buttons or a menu, each with its dialog; one `defineValues` value as a pill                                                      |
-| `resource-import`      | `ResourceImport`                                                   | The four import steps of a `defineImport`: file and sheet, columns, preview with errors, run with progress and cancel                                                                                          |
-| `resource-upload`      | `ResourceUpload`                                                   | A `defineUpload` field: drop zone and picker, each file's progress with Cancel, Retry and Remove, stored and refused files                                                                                     |
-| `resource-conflict`    | `ResourceConflictDialog`, `ConflictAlert`, `ResourceConflictAlert` | An `EditConflict`: each differing field with yours, theirs and the original, keep mine, take theirs or merge; or one alert with Reload and Save anyway                                                         |
-| `resource-history`     | `ResourceHistory`, `ResourceHistoryDialog`                         | A record's revisions from `audit.history`, newest first, each opening to the fields it changed; Load more; the row action's dialog and the record page's History tab                                           |
-| `resource-flow`        | `ResourceFlow`                                                     | A `defineFlow` wizard: progress list, one step's fields at a time, Back and Next                                                                                                                               |
-| `resource-consent`     | `ConsentField`, `ConsentCheckbox`                                  | A `defineConsent` checkbox with the document's link inside the catalog's sentence                                                                                                                              |
-| `resource-routes`      | `resourceRoute`, `resourceRoutes`, `tanstackRoutes`                | TanStack Router routes with real paths for each resource's screens                                                                                                                                             |
-| `resource-kit`         | shared                                                             | What the resource blocks share: a resource's `PageSource` with the session, its filters, cells, the view select and agents                                                                                     |
+| Item                   | Exports                                                            | Renders                                                                                                                                                                                                                                              |
+| ---------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `resource-page`        | `ResourcePage`                                                     | A resource's whole screen: header with New and import, scopes as tabs with counts, `ResourceTable` (`ResourceList` on narrow screens), create and edit forms                                                                                         |
+| `resource-table`       | `ResourceTable`                                                    | `ServerDataTable` with the resource's columns, search, filters, a view kept in the URL, saved views, cells that edit in place, row and bulk actions, "N new rows"                                                                                    |
+| `resource-list`        | `ResourceList`                                                     | `ServerList` of `ListItem` cards from the columns' `mobile` slots, loading as it scrolls                                                                                                                                                             |
+| `resource-board`       | `ResourceBoard`                                                    | A `defineBoard` on `Board`: the table's search, filters and saved views, columns with counts and WIP limits, cards that open the record, keyboard moves saved at once and reverted on failure, the form of a column that asks first, its agent group |
+| `resource-dashboard`   | `ResourceDashboard`                                                | A `defineDashboard`: stat tiles with change and target, bar and line charts in the series tokens, each linked to its filtered list; agents read the values                                                                                           |
+| `resource-form`        | `ResourceForm`, `ResourceQuickCreate`                              | Create or edit a record inline, in a dialog or a drawer, with server errors on their fields, a draft, and the conflict dialog or alert; the record's values to a role that can't edit                                                                |
+| `resource-record`      | `ResourceRecord`                                                   | A record's values formatted as its columns show them, in cards of description lists, without a form                                                                                                                                                  |
+| `resource-action-form` | `ActionForm`, `ActionFormDialog`                                   | A form bound to a `defineAction` with `input`: the server's field errors on their fields, a partial answer with a retry, the success sentence                                                                                                        |
+| `resource-combobox`    | `ResourceCombobox`                                                 | `ServerCombobox` searched on the server, each option the record's title, with "Create “x”"                                                                                                                                                           |
+| `resource-detail`      | `ResourceDetail`                                                   | A record's page: title and status, one main button (`detail.primary`, or Edit) and the other actions in a menu, delete behind a destructive confirmation, sections, tabs (its `hasMany` ones too), audit                                             |
+| `resource-actions`     | `ResourceActionButton`, `ResourceActionAgent`                      | Any `defineAction` as a button, behind a `ConfirmDialog` or an `ActionFormDialog`, with a toast and Undo; its agent group                                                                                                                            |
+| `resource-approvals`   | `ResourceApprovals`                                                | The calls waiting for a person (`defineApprovals`): who asked, why, the preview and the expiry, with Approve (a person's say-so for an agent) and Reject; a decided one whose run failed says why                                                    |
+| `resource-audit-log`   | `ResourceAuditLog`                                                 | A `defineAudit` log, newest first: who did what and how it ended, filtered by outcome, people or agents and a search, with secrets hidden                                                                                                            |
+| `resource-status`      | `ResourceStatus`, `ValueBadge`                                     | A `defineWorkflow` record's state as a pill and the transitions leaving it as buttons or a menu, each with its dialog; one `defineValues` value as a pill                                                                                            |
+| `resource-import`      | `ResourceImport`                                                   | The four import steps of a `defineImport`: file and sheet, columns, preview with errors, run with progress and cancel                                                                                                                                |
+| `resource-upload`      | `ResourceUpload`                                                   | A `defineUpload` field: drop zone and picker, each file's progress with Cancel, Retry and Remove, stored and refused files                                                                                                                           |
+| `resource-conflict`    | `ResourceConflictDialog`, `ConflictAlert`, `ResourceConflictAlert` | An `EditConflict`: each differing field with yours, theirs and the original, keep mine, take theirs or merge; or one alert with Reload and Save anyway                                                                                               |
+| `resource-history`     | `ResourceHistory`, `ResourceHistoryDialog`                         | A record's revisions from `audit.history`, newest first, each opening to the fields it changed; Load more; the row action's dialog and the record page's History tab                                                                                 |
+| `resource-flow`        | `ResourceFlow`                                                     | A `defineFlow` wizard: progress list, one step's fields at a time, Back and Next                                                                                                                                                                     |
+| `resource-consent`     | `ConsentField`, `ConsentCheckbox`                                  | A `defineConsent` checkbox with the document's link inside the catalog's sentence                                                                                                                                                                    |
+| `resource-routes`      | `resourceRoute`, `resourceRoutes`, `tanstackRoutes`                | TanStack Router routes with real paths for each resource's screens                                                                                                                                                                                   |
+| `resource-kit`         | shared                                                             | What the resource blocks share: a resource's `PageSource` with the session, its filters, cells, the view select and agents                                                                                                                           |
 
 Main props:
 
@@ -17065,6 +17244,7 @@ declare const AppProblemCode: {
   readonly refusalWithoutReason: "refusal-without-reason"
   readonly navMissingResource: "nav-missing-resource"
   readonly destructiveWithoutConfirm: "destructive-without-confirm"
+  readonly actionRequest: "action-request"
   readonly fieldLabel: "field-label"
   readonly rawFetch: "raw-fetch"
   readonly tenantTransport: "tenant-transport"
@@ -17165,6 +17345,7 @@ declare function isApp(value: unknown): value is AnyApp
 | `tenant-transport`             | error         | a tenant's resource whose service sends no tenant (`capabilities.tenant`): pass the tenant to its service, or list the resource in `shared`                    |
 | `tenant-field`                 | warning       | a tenant's resource with a server service that gets no tenant, and a tenant without the `field` `resourceHandler` filters by                                   |
 | `tenant-undeclared`            | warning       | a service sends a tenant, and `defineApp` has none                                                                                                             |
+| `action-request`               | error         | an action's `request` the resource's service can't send (it has no `request`), or whose path has a `{name}` neither the record nor the input has               |
 | `raw-fetch`                    | error         | `fetch("/api…")` by hand outside a resource, as `eskais/data-through-resource` reports it, with the same escape hatch                                          |
 | `app-module`                   | error         | the app module can't be found or imported, or exports no app                                                                                                   |
 

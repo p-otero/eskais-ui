@@ -5,9 +5,11 @@ import { ServiceFailure, serviceError } from "../core/errors.ts"
 import { isBoolean, isNumber, isRecord, isString } from "../core/guards.ts"
 import { valueAt } from "./memory-query.ts"
 
+// Workaround: a REST body is JSON the server promises to be rows of `T`; nothing here can check it.
+const promisedRows = <T>(items: unknown[]) => assumeType<T[]>(items)
+
 export function defaultRead<T>(raw: unknown): Page<T> {
-  // Workaround: a REST body is JSON the server promises to be rows of `T`; nothing here can check it.
-  if (Array.isArray(raw)) return { items: assumeType<T[]>(raw) }
+  if (Array.isArray(raw)) return { items: promisedRows<T>(raw) }
   if (!isRecord(raw)) return { items: [] }
   const items = Array.isArray(raw.items)
     ? raw.items
@@ -17,8 +19,7 @@ export function defaultRead<T>(raw: unknown): Page<T> {
         ? raw.content
         : []
   return {
-    // Workaround: as above, the rows of a JSON body can't be checked against `T` here.
-    items: assumeType<T[]>(items),
+    items: promisedRows<T>(items),
     ...(isNumber(raw.total) ? { total: raw.total } : isNumber(raw.totalElements) ? { total: raw.totalElements } : {}),
     ...(isBoolean(raw.hasMore) ? { hasMore: raw.hasMore } : {}),
     ...(isString(raw.nextCursor) || raw.nextCursor === null ? { nextCursor: raw.nextCursor } : {}),

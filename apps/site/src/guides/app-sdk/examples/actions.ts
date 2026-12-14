@@ -12,7 +12,7 @@ export const refundOrder = defineAction<Order, z.infer<typeof refundInput>>({
   scope: ActionScope.row,
   input: refundInput, // a form dialog from the schema; an agent passes { input }
   can: (row) => (row && row.status === OrderStatus.paid ? true : { allowed: false, reason: msg("orders.notPaid") }),
-  run: (target, { amount, reason }, context) => api.refund(idOf(target), { amount, reason }, context),
+  request: { path: "{id}/refund" }, // POST /api/orders/42/refund with the input
   idempotency: Idempotency.key,
   success: msg("orders.refunded"),
 })`,

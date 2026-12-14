@@ -74,7 +74,9 @@ describe("an action's fields", () => {
     const role = fields[1]!
     expect(role.label).toBe("Rol")
     expect(role.kind).toBe(FieldKind.select)
-    expect(isFunction(role.options) ? await role.options() : role.options).toEqual(roles)
+    expect(
+      isFunction(role.options) ? await role.options({ signal: new AbortController().signal }) : role.options,
+    ).toEqual(roles)
     expect(fields[2]).toMatchObject({ kind: FieldKind.password, placeholder: "Ocho caracteres", required: true })
     expect(fields[3]).toMatchObject({ kind: FieldKind.password, transient: true, required: false })
   })

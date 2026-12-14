@@ -15,6 +15,7 @@ import type {
   ResourceScreen,
 } from "../core/constants.ts"
 import type {
+  CallContext,
   CheckContext,
   CountContext,
   Page,
@@ -62,6 +63,8 @@ export type ToneName = string
 export type Option = { value: string; label: string }
 
 export type OptionDef = { value: string; label: Text }
+
+export type OptionsLoader = (context: CallContext) => Promise<readonly Option[]>
 
 export type ColumnDef<T, Key extends string = Path<T> | (string & {})> = {
   /** Through relations too (`"customer.country.name"`); `defineResource` checks it. */
@@ -120,7 +123,8 @@ export type FieldDef<T> = {
   /** The options, in their order; the column's of the same key by default. */
   values?: AnyValues
   multiple?: boolean
-  options?: readonly OptionDef[] | (() => Promise<readonly Option[]>)
+  /** The list, or its loader: it's called with the reader's session and a signal, and cached for that session. */
+  options?: readonly OptionDef[] | OptionsLoader
   /** Shown but not editable: always, or as a function of the record (`undefined` in a create) and the form. */
   readOnly?: boolean | ((row: T | undefined, context: ResourceFieldContext<T>) => boolean)
   /**
@@ -455,7 +459,7 @@ export type ResolvedField<T> = {
   resource?: () => AnyResource
   create?: boolean | CreateMode
   multiple: boolean
-  options?: readonly Option[] | (() => Promise<readonly Option[]>)
+  options?: readonly Option[] | OptionsLoader
   /** Without `context`, the field's own function is asked with no session. */
   readOnly: (row: T | undefined, context?: ResourceFieldContext<T>) => boolean
   hidden: (values: Partial<T>, context?: ResourceFieldContext<T>) => boolean
