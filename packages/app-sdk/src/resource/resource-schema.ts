@@ -1,6 +1,7 @@
 import { ColumnKind, FieldKind, JsonFormat, JsonType } from "../core/constants.ts"
 import { isFunction } from "../core/guards.ts"
 import { readable } from "../core/readable.ts"
+import { declaresMoney, type MoneyDef } from "../money/amount.ts"
 import type { FieldDef, FieldGroup, Option, ResolvedField } from "./resource-types.ts"
 import { zodIntrospect, type Introspect, type SchemaProperty } from "./schema.ts"
 import type { AnyValues } from "../values/values.ts"
@@ -33,6 +34,20 @@ const fieldColumns = new Map<FieldKind, ColumnKind>([
 /** The column that shows what a field of `kind` holds, for the kinds whose value a column formats. */
 export function columnKindOfField(kind: FieldKind | undefined): ColumnKind | undefined {
   return kind === undefined ? undefined : fieldColumns.get(kind)
+}
+
+type DeclaredMoney = MoneyDef<never> & { readonly as?: string | undefined }
+
+/**
+ * The kind of a column or field that names none, from the first declaration that says its value is money: `number`
+ * beside an `as: number` (an amount without its symbol), else `currency`.
+ */
+export function moneyKind(
+  declared: readonly (DeclaredMoney | undefined)[],
+): typeof FieldKind.currency | typeof FieldKind.number | undefined {
+  const money = declared.find(declaresMoney)
+  if (!money) return undefined
+  return money.as === FieldKind.number ? FieldKind.number : FieldKind.currency
 }
 
 const formatKinds = new Map<string, FieldKind>([
@@ -68,9 +83,14 @@ function isMultiple(value: number, of: number) {
  * How far one press of an arrow moves a number field: its schema's `multipleOf`. `undefined`, for the control's default
  * of 1, without one, for an amount with cents, or where steps counted from `min` would miss the multiples.
  */
-export function numberStep({ kind, min = 0, multipleOf }: NumberLimits & { kind: FieldKind }): number | undefined {
+export function numberStep({
+  kind,
+  min = 0,
+  multipleOf,
+  minorUnits,
+}: NumberLimits & { kind: FieldKind; minorUnits?: boolean | undefined }): number | undefined {
   if (multipleOf === undefined || !isMultiple(min, multipleOf)) return undefined
-  return kind === FieldKind.currency && multipleOf < 1 ? undefined : multipleOf
+  return (kind === FieldKind.currency || minorUnits === true) && multipleOf < 1 ? undefined : multipleOf
 }
 
 /** Up to three choices fit beside each other in half a form's width, so they show as radio buttons; more, as a select. */

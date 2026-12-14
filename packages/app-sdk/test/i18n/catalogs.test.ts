@@ -350,7 +350,7 @@ describe("the shipped catalogs", () => {
     expect(english.issues({ code: "unknown", params: {} })).toBeUndefined()
     const spanish = dataLabelsOf(defineLocale("es", { messages: es }))
     for (const code of valuesOf(IssueCode)) {
-      const issue = { code, params: { min: 1, max: 5 } }
+      const issue = { code, params: { min: 1, max: 5, multipleOf: 5 } }
       expect(spanish.issues(issue)).toBe(dataLabelsEs.issues(issue))
     }
   })

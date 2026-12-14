@@ -8,6 +8,8 @@ Each version lists `### Breaking changes` when it has any, `### Added`, `### Cha
 
 A resource's pages can be your own without leaving the manifest, and a list can say what its endpoint answers beside the rows. Update the `nav-*` and `resource-*` items together with `@eskais/app-sdk`.
 
+Forms save the number a person typed, and a line's fields do what you declare for them. Update `number-input` and the `resource-*` items together with `@eskais/app-sdk`. Amounts stored in cents are declared once, and a form shows the sentence the server or your schema wrote. Update `form` and `filter-field` with them.
+
 ### Breaking changes
 
 | Before                                                            | After                                                                                  |
@@ -16,6 +18,13 @@ A resource's pages can be your own without leaving the manifest, and a list can 
 | `ResourceRoutes<Id>`, `ResourceScreens<Id>`                       | `ResourceRoutes<T, Id, F>`, `ResourceScreens<T, Id, F>`                                |
 | `navPage(nav, { render: (screen) => … })` reads `screen.resource` | `screen.resource` is `undefined` for an item's own page, which has `screen.item`       |
 | `import type { DetailSection } from "resource-detail"`            | `RecordSection`, from the same file: `fields`, or `content(row)`                       |
+
+- App SDK: `currency` on a resolved column, field or filter may be a function of the record. Where you read it yourself, use `currencyOf(column, row)`.
+
+| Before                                  | After                                                   |
+| --------------------------------------- | ------------------------------------------------------- |
+| `fmt.currency(row.total, col.currency)` | `fmt.currency(row.total, currencyOf(col, row))`         |
+| the same, for a column in minor units   | `amountText(fmt, col, row.total, row)`, for any of them |
 
 ### Added
 
@@ -40,6 +49,13 @@ A resource's pages can be your own without leaving the manifest, and a list can 
 - `resource-actions`: `ResourceActionButton` takes the dialog's `title`, `description`, `labels.submit` and `defaults`. An entry of `rowActions` or `bulkActions` takes `defaults`.
 - `board`: `BoardColumn summary`, a line under the column's title.
 - `lazy-part`: a part of a screen that loads beside the first render: `lazyModule(() => import(…))`, `<LazyPart module={…}>` and `useLazyModule`. It starts to load with the app, so a dialog it draws opens as fast as one that came with the page; the server's HTML has the part, and a failed load is tried again.
+- App SDK: `minorUnits: true` on a column or field, for a backend that stores whole cents: 1234 is 12.34 €. Say it once and forms, lines and their total, tables, inline edits, records, filters and their chips, dashboards, imports, exports, history, previews, approvals, conflicts, the audit log and agents show and take 12.34, while the schema, the URL and the request keep 1234. One decimal too many is an error on the field ("Use at most 2 decimals."), never rounded. Delete your own `* 100` and `/ 100`.
+- App SDK: `currency` may be a function of the record, `(order) => order.currency`, and a line's gets the record too. The decimals follow it: none for JPY, three for BHD.
+- App SDK: `fmt.currency(value, code, { minorUnits: true })`, `amountText`, `toMinorUnits`, `fromMinorUnits` and `currencyDigits`, for amounts in your own UI.
+- App SDK: `resources.<key>.errors.<field>.<code>` in the catalog also words what the schema refuses: `resources.orders.errors.customer.required`.
+- `filter-schema`: a number field's `unit` lets people and agents give it in another unit than the one stored.
+- `number-input`: `snap={false}` keeps the number as it was typed, pasted or set by an agent. `step` then only says how far the arrows and buttons move; `min` and `max` still apply. Without it nothing changes: leaving the field rounds to `step`, which is 1 when not given. Check your own `NumberInput`s for amounts: one without a `step` turns 12.34 into 12.
+- App SDK: `multipleOf` on a resolved field, and `numberStep(field)`, how far its arrows move.
 
 ### Changed
 
@@ -58,6 +74,12 @@ A resource's pages can be your own without leaving the manifest, and a list can 
 - `scroll-area`: an area without a corner doesn't write `--scroll-area-corner-width` and `--scroll-area-corner-height`, which restyled everything inside as it mounted. They're unset instead of `0px`: give your own CSS a fallback, `var(--scroll-area-corner-width, 0px)`.
 - `resource-combobox` no longer brings the `form` item and `react-hook-form` with it.
 - `eskais-app-sdk-skill`: `SKILL.md` is less than half its size, so it takes less of a coding agent's context in every task. It keeps how to shape an app, the rules and the checks, and says by task which reference to open. Installing moved to a new `references/install.md`, and the choice between App SDK and `server-data` to `references/data-and-services.md`.
+- `form`: a field shows the first of its own `messages`, the sentence the server or the schema's author wrote, the form's `messages` and the English default. Before, the form's `messages` and the defaults hid a schema's sentence for a known validator: `z.string().min(1, "Choose a customer.")` read "This field is required.". If a form relied on that to translate its schema's sentences, drop them from the schema or make them keys. Zod applies a message on the type to the checks after it too: `z.number("Not a number").min(60)` now reads "Not a number" for 45, so give the check its own.
+- App SDK: a column with a `currency` and no `as` is a currency column.
+- App SDK: `messageSource: ErrorMessage.server` covers field errors too: the server's sentence for the field comes before its code's words in your catalog.
+- `resource-dashboard`: a chart's tooltip and its table for screen readers print values in the metric's format.
+- `resource-field-controls`: `choosesNumbers` and `numberChoice` moved to `resource-field-binding`, which `resource-lines` installs.
+- `resource-lines`: a new line no longer has a key for a hidden column, and a line's combobox offers to create the missing record when its field has `create`.
 
 ### Fixed
 
@@ -67,6 +89,15 @@ A resource's pages can be your own without leaving the manifest, and a list can 
 - The record page's delete button reads `resources.<key>.remove`.
 - `useResource` with `paths` reads the record again when it reloads, instead of only its relations.
 - `resource-action-form`: `ActionFormDialog` has no button where the action isn't `visible`, and one that is off and says why where it's refused. Both were ignored.
+- `form`: the server's sentence for a field was lost when the next submit was stopped in the page, and "This field is required." took its place. It now stays until the field's value changes.
+- `form`, `resource-form`, `resource-action-form`: a validator's own text ("Invalid input: expected string, received undefined") no longer reaches a person or an agent. It reads "Enter a valid value.".
+- `resource-action-form`: an agent's `submit` the schema refuses says why for each field, not only which.
+- `resource-table`: a number typed in a cell is read in the `DataLayer`'s language, as a form's field reads it: "93,50" and "1.234,50" were refused in Spanish. The editor starts from the same writing. "1.234" is now 1234 in Spanish (it was 1.234), and text that could be two numbers, like "1.234" in French, stays in the cell with why. An agent's `editCell` takes a number or plain text, as before.
+- `resource-table`: when the server refuses a cell, the toast and an agent's `editCell` say what it said of the field, worded as a form words it, instead of only the general error.
+- `resource-form`, `resource-lines`: number and currency fields saved a rounded number: 12.34 as 12, 0.15 as 0, and 0.15 with a minimum of 0.01 as 0.01. They now save what was typed or set by an agent. A number the schema doesn't accept, like 2.6 in a whole-number field, stays in the field with the schema's error. A number past `min` or `max` goes to that limit exactly, so a maximum of 2.75 is no longer 2.
+- `filter-field`: a number filter without a `step` filters by the number typed, decimals included.
+- App SDK: the `fields` of an embedded list, a subdocument or an inline `hasMany` only used `label`, `as` and `resource`. They now use `options`, `values`, `valueLabels`, `placeholder`, `description`, `hidden`, `readOnly`, `requires`, `colSpan`, `render` and the rest, and the catalog's words for them (`values.lines.status.in_stock`). A line's `{ key: "id", hidden: true }` is no longer shown.
+- App SDK: a whole-number field with no limits (`z.int()`) no longer takes JavaScript's largest integers as its `min` and `max`.
 
 ## 0.4.2 (2026-12-14)
 

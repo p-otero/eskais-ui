@@ -4,6 +4,7 @@ import { toServiceError } from "../core/errors.ts"
 import { isNumber, isRecord, isString } from "../core/guards.ts"
 import { valueAt } from "../services/memory-query.ts"
 import { assumeType } from "../core/assume.ts"
+import type { MoneyDef } from "../money/amount.ts"
 import type { AnyResource, ColumnDef, Resource } from "./resource-types.ts"
 import type { InferOutput, StandardSchema } from "./schema.ts"
 
@@ -56,11 +57,9 @@ export type EmbeddedRow<Output> = Output extends readonly (infer Entry)[] ? Entr
  */
 export type EmbeddedColumn<Row = unknown> = Pick<
   ColumnDef<Row, string>,
-  "label" | "as" | "align" | "tones" | "valueLabels" | "values" | "empty" | "cell" | "hidden"
+  "label" | "as" | "align" | "tones" | "valueLabels" | "values" | "empty" | "cell" | "hidden" | keyof MoneyDef
 > & {
   key: string
-  /** For `ColumnKind.currency`: the ISO 4217 code (`USD`); the locale's `currency` by default. */
-  currency?: string
 }
 
 export type EmbedsOptions<Output = unknown> = {

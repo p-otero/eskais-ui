@@ -233,6 +233,8 @@
     "maxItems": "Elige como máximo {max}.",
     "min": "Introduce {min} o más.",
     "max": "Introduce {max} o menos.",
+    "multipleOf": "Introduce un múltiplo de {multipleOf}.",
+    "decimals": "{max, plural, =0 {Introduce un número entero.} one {Usa como máximo # decimal.} other {Usa como máximo # decimales.}}",
     "email": "Introduce un correo electrónico válido.",
     "url": "Introduce una URL válida.",
     "pattern": "Usa el formato indicado.",

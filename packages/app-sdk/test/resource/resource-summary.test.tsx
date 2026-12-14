@@ -191,6 +191,20 @@ describe("its words", () => {
   })
 })
 
+test("amounts in minor units read as people see them in the sentence, for agents too", () => {
+  const bills = defineResource<Order>()({
+    key: "bills",
+    service: memoryService<Order, number>(order),
+    columns: [{ key: "amount", minorUnits: true, currency: "EUR" }],
+    summary: { schema: summary, line: "{amount, number} in all", totals: { amount: "amount" } },
+  })
+  expect(bills.summary()?.line({ amount: 123450 })).toBe("1,234.5 in all")
+  expect(bills.summary()?.shown({ amount: 1234, byStatus: { paid: 2 } })).toEqual({
+    amount: 12.34,
+    byStatus: { paid: 2 },
+  })
+})
+
 test("a line written in place takes the summary's fields too", () => {
   const invoices = defineResource<Order>()({
     key: "invoices",

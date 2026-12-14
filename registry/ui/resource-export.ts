@@ -3,6 +3,7 @@ import {
   defineExport,
   ExportFormat,
   isOneOf,
+  shownAmount,
   valueAt,
   type Export,
   type ExportCell,
@@ -28,7 +29,7 @@ function sheetValue<T>(column: ResolvedColumn<T>, row: T, text: string): unknown
   switch (column.kind) {
     case ColumnKind.number:
     case ColumnKind.currency:
-      return typeof raw === "number" ? raw : text
+      return typeof raw === "number" ? shownAmount(column, raw, row) : text
     case ColumnKind.boolean:
       return typeof raw === "boolean" ? raw : text
     case ColumnKind.date:

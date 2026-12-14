@@ -1,6 +1,14 @@
 import { lazy } from "react"
 
-import { capabilityCode, consentCode, draftGuard, flowCode, flowScreen, linesCode } from "./forms-samples"
+import {
+  capabilityCode,
+  consentCode,
+  draftGuard,
+  flowCode,
+  flowScreen,
+  linesCode,
+  minorUnitsCode,
+} from "./forms-samples"
 import { capabilityExamples, consentExamples, draftExamples, flowExamples } from "./examples/forms"
 import { Gallery, LivePreview } from "./gallery"
 import { Code, H2, H3, P, Pre, Ul } from "../../docs/prose"
@@ -81,6 +89,27 @@ export function AppSdkForms() {
         </li>
       </Ul>
       <Pre code={linesCode} />
+
+      <H2 id="money">Amounts stored in cents</H2>
+      <P>
+        Say <Code>minorUnits: true</Code> once, on the column or the field, when the backend stores 1234 for 12.34 €.
+        Everything follows: forms, lines and their total, tables, records, filters, dashboards, history, imports and
+        exports. The schema, the URL and the request keep 1234; people and agents see and give 12.34.
+      </P>
+      <Pre code={minorUnitsCode} />
+      <Ul>
+        <li>
+          The decimals are the currency&apos;s, also when each record has its own: none for JPY, three for BHD. More of
+          them than it has is an error on the field, never a rounded amount.
+        </li>
+        <li>
+          The schema&apos;s <Code>min</Code>, <Code>max</Code> and <Code>multipleOf</Code> are in cents, and the field
+          shows them in the unit people type.
+        </li>
+        <li>
+          In your own UI, <Code>{'fmt.currency(1234, "EUR", { minorUnits: true })'}</Code> prints €12.34.
+        </li>
+      </Ul>
 
       <H2 id="capabilities">Capabilities</H2>
       <P>

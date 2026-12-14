@@ -11,6 +11,7 @@ import {
   issueFromInput,
   issueFromSchema,
   issuePath,
+  messageFrom,
   resolveFormMessage,
   type FormErrorInput,
   type FormIssue,
@@ -25,6 +26,10 @@ type SubmitInterceptor = {
   onError?: (error: unknown) => void
 }
 
+type ServerAnswer = { error: FormErrorInput; holder: unknown; value: unknown; secret: boolean }
+
+type ServerAnswers = Map<string, ServerAnswer>
+
 type FormContextValue = {
   form: UseFormReturn
   messages?: FormMessages
@@ -34,6 +39,8 @@ type FormContextValue = {
   fields: Map<string, string | undefined>
   /** The sensitive fields, by name: read into the form's values only for a submit or a step's validation. */
   secrets: Map<string, PasswordInputController>
+  /** What the server said of each field, while the field keeps the value it refused. */
+  answers: ServerAnswers
   setRoot: (root: HTMLElement | null) => void
   setConfirm: (confirm: boolean) => void
   /** While `true`, submits are held. */
@@ -116,6 +123,27 @@ function valueAt(values: unknown, path: string[]) {
   return path.reduce(ownValue, values)
 }
 
+const holderOf = (values: unknown, path: string[]) => (path.length > 1 ? valueAt(values, path.slice(0, -1)) : undefined)
+
+/** Keeps the server's words for a field beside the value it refused; a secret's value is never kept. */
+function rememberAnswer(answers: ServerAnswers, name: string, error: FormErrorInput, values: unknown, secret: boolean) {
+  const path = name.split(".")
+  answers.set(name, {
+    error,
+    holder: holderOf(values, path),
+    value: secret ? undefined : valueAt(values, path),
+    secret,
+  })
+}
+
+function pruneAnswers(answers: ServerAnswers, values: unknown) {
+  for (const [name, answer] of answers) {
+    const path = name.split(".")
+    const same = holderOf(values, path) === answer.holder
+    if (!same || !(answer.secret || Object.is(valueAt(values, path), answer.value))) answers.delete(name)
+  }
+}
+
 function useFormContext(part: string) {
   const context = useContext(FormContext)
   if (!context) throw new Error(`${part} must be inside a Form.`)
@@ -132,8 +160,11 @@ function errorAt(errors: Record<string, unknown>, path: string) {
   return isRecord(found) ? found : undefined
 }
 
-/** `standardSchemaResolver`, plus each issue's code and params on its error, so messages translate from codes. */
-function issueResolver(schema: StandardSchemaV1): Resolver<FieldValues, unknown> {
+/**
+ * `standardSchemaResolver`, plus each issue's code and params on its error, so messages translate from codes. A value
+ * the server already refused keeps the server's words.
+ */
+function issueResolver(schema: StandardSchemaV1, answers: ServerAnswers): Resolver<FieldValues, unknown> {
   let issues: readonly StandardSchemaV1.Issue[] = []
   const capture = (result: StandardSchemaV1.Result<unknown>) => {
     issues = result.issues ?? []
@@ -164,6 +195,11 @@ function issueResolver(schema: StandardSchemaV1): Resolver<FieldValues, unknown>
       error.params = parsed.params
       error.message = parsed.message
     }
+    pruneAnswers(answers, values)
+    for (const [name, answer] of answers) {
+      const error = errorAt(result.errors, name)
+      if (error?.type !== undefined) Object.assign(error, toFieldError(answer.error))
+    }
     return result
   }
 }
@@ -183,13 +219,20 @@ function issueFromError(error: ErrorLike, field: string, label?: string): FormIs
   }
 }
 
+/**
+ * `messages` are the form's; the field's `own` win over what the server or the schema wrote, except a dictionary's
+ * `invalid`, which says less than any sentence written for the issue.
+ */
 function errorText(
   error: ErrorLike,
   field: string,
   label: string | undefined,
-  ...layers: (FormMessages | undefined)[]
+  messages: FormMessages | undefined,
+  own?: FormMessages,
 ) {
-  return resolveFormMessage(issueFromError(error, field, label), ...layers)
+  const issue = issueFromError(error, field, label)
+  const vague = issue.code === "invalid" && Boolean(issue.message) && typeof own !== "function"
+  return (vague ? undefined : messageFrom(own, issue)) ?? resolveFormMessage(issue, messages)
 }
 
 export {
@@ -200,8 +243,9 @@ export {
   forgetSecrets,
   issueResolver,
   loadSecrets,
+  rememberAnswer,
   requiredProbe,
   toFieldError,
   useFormContext,
 }
-export type { ErrorLike, FormContextValue, IssueError, SubmitInterceptor }
+export type { ErrorLike, FormContextValue, IssueError, ServerAnswers, SubmitInterceptor }

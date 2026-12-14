@@ -4,6 +4,7 @@ import { localeOr } from "../i18n/app-locale.ts"
 import { formatMessage } from "../i18n/format.ts"
 import type { Text } from "../i18n/locale.ts"
 import { warnInDevelopment } from "../navigation/shortcuts.ts"
+import { shownValues } from "./amounts.ts"
 import { plainColumn, type ColumnWords } from "./plain-columns.ts"
 import type { EmbeddedColumn } from "./relations.ts"
 import { plainValues } from "./resource-texts.ts"
@@ -42,6 +43,8 @@ export function isSummarized<S>(
 export type SummaryRecord = Readonly<Record<string, unknown>>
 
 export type ResolvedSummary = {
+  /** Its amounts in minor units as people see them, for the sentence and for agents: 1234 is 12.34. */
+  shown(summary: SummaryRecord): SummaryRecord
   line(summary: SummaryRecord): string | undefined
   stats: readonly ResolvedColumn<SummaryRecord>[]
   /** The summary's field by the column it goes under. */
@@ -52,24 +55,36 @@ export function resolveSummary(
   declared: ResourceSummaryOptions<SummaryRecord> | undefined,
   words: ColumnWords,
   introspect: Introspect,
+  columns: () => readonly ResolvedColumn<never>[],
 ): ResolvedSummary | undefined {
   if (declared === undefined) return undefined
   const { texts } = words
   const properties = introspect(declared.schema) ?? []
+  const stats = (declared.stats ?? []).map((stat) => {
+    const column = isString(stat) ? { key: stat } : stat
+    return plainColumn<SummaryRecord>(words, properties, column, `summary.${column.key}`)
+  })
+  const totals = declared.totals ?? {}
+  const shown = (summary: SummaryRecord) => {
+    const own = new Set(stats.map((stat) => stat.key))
+    const under = columns().flatMap(({ key, currency, minorUnits }) => {
+      const field = totals[key]
+      return field === undefined || own.has(field) ? [] : [{ key: field, currency, minorUnits }]
+    })
+    return shownValues([...stats, ...under], summary)
+  }
   return {
+    shown,
     line(summary) {
-      const values = plainValues(summary)
+      const values = plainValues(shown(summary))
       if (isString(declared.line)) {
         const { code, timeZone } = localeOr(texts.locale)
         return formatMessage(declared.line, values, code, timeZone)
       }
       return texts.filled(declared.line, values) ?? texts.own("summary", values)
     },
-    stats: (declared.stats ?? []).map((stat) => {
-      const column = isString(stat) ? { key: stat } : stat
-      return plainColumn<SummaryRecord>(words, properties, column, `summary.${column.key}`)
-    }),
-    totals: declared.totals ?? {},
+    stats,
+    totals,
   }
 }
 

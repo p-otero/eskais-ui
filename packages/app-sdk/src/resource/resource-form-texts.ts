@@ -1,3 +1,4 @@
+import { isRecord } from "../core/guards.ts"
 import type { FormStage } from "../core/constants.ts"
 import type { Text } from "../i18n/locale.ts"
 import { plainValues, type ResourceTexts } from "./resource-texts.ts"
@@ -14,11 +15,12 @@ export function resourceFormTexts<T>(
   declared: ResourceFormTexts | undefined,
   texts: ResourceTexts,
   title: (row: T) => string,
+  shown: (row: Readonly<Record<string, unknown>>) => Readonly<Record<string, unknown>>,
 ) {
   return {
     submitLabel: (stage: FormStage) => texts.text(declared?.submit?.[stage]) ?? texts.own(`submit.${stage}`),
     successText(stage: FormStage, row: T) {
-      const values = { ...plainValues(row), title: title(row) }
+      const values = { ...plainValues(isRecord(row) ? shown(row) : row), title: title(row) }
       return texts.filled(declared?.success?.[stage], values) ?? texts.own(`success.${stage}`, values)
     },
   }

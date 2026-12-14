@@ -1,6 +1,6 @@
 "use client"
 
-import { FieldKind, LinesLayout, linesTotal, type LinesLabels, type LinesTotal } from "@eskais/app-sdk"
+import { amountText, FieldKind, LinesLayout, type Formatter, type LinesLabels, type LinesTotal } from "@eskais/app-sdk"
 import { useDataLayer, useFormat } from "@eskais/app-sdk/react"
 import { createParts } from "@ui-sdk/react/primitive"
 import { ArrowDownIcon, ArrowUpIcon, PlusIcon, Trash2Icon } from "lucide-react"
@@ -14,6 +14,7 @@ import { errorAt, errorText, useFormContext } from "@/components/ui/form-context
 import { isAmount, lineCell, type Column, type Line } from "@/components/ui/resource-line-cell"
 import { resourceLines, type ResourceLinesHandle } from "@/components/ui/resource-lines-primitive"
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { useLineMoney } from "@/components/ui/use-resource-line-money"
 import { narrowQuery, useMediaQuery } from "@/components/ui/use-media-query"
 import { isRecord, stringOf } from "@/lib/narrow"
 import { cn } from "@/lib/utils"
@@ -33,6 +34,8 @@ type ResourceLinesProps = {
   readOnly?: boolean
   /** A running total under the lines, formatted in the `DataLayer`'s language. */
   total?: LinesTotal
+  /** The saved record under the form's values, for an amount whose currency is in it and not in the form. */
+  record?: unknown
   /** A new line's values. Empty by default. */
   newLine?: () => Line
   /**
@@ -70,12 +73,21 @@ function picked(columns: readonly Column[], values: unknown): Line {
   )
 }
 
-function lineSummary(columns: readonly Column[], line: unknown) {
+function lineSummary(
+  columns: readonly Column[],
+  line: unknown,
+  currencyOf: (column: Column) => string | undefined,
+  fmt: Formatter,
+) {
   if (!isRecord(line)) return ""
+  const shown = (column: Column, value: unknown) =>
+    column.minorUnits === true && typeof value === "number"
+      ? amountText(fmt, { ...column, currency: currencyOf(column) }, value)
+      : stringOf(value)
   return columns
     .flatMap((column) => {
       const value = line[column.key]
-      return value === undefined || value === null || value === "" ? [] : [`${column.label}: ${stringOf(value)}`]
+      return value === undefined || value === null || value === "" ? [] : [`${column.label}: ${shown(column, value)}`]
     })
     .join(", ")
 }
@@ -143,6 +155,7 @@ function ResourceLines({
   fields: columns,
   readOnly = false,
   total,
+  record,
   newLine,
   layout: givenLayout,
   labels: ownLabels,
@@ -163,6 +176,7 @@ function ResourceLines({
   const labelId = useId()
   const descriptionId = useId()
   const shown = columns.filter((column) => !column.hidden({}, { row: undefined, values: {}, session }))
+  const money = useLineMoney({ name, columns, total, record, fmt })
   const count = lines.fields.length
   const narrow = useMediaQuery(narrowQuery)
   const layout = givenLayout ?? (narrow ? LinesLayout.groups : LinesLayout.table)
@@ -213,7 +227,7 @@ function ResourceLines({
     refusal: labels.refusal,
     entries: () =>
       lines.fields.map((_field, index) => {
-        const summary = lineSummary(shown, values[index])
+        const summary = lineSummary(shown, values[index], (column) => money.currencyAt(column, index), fmt)
         return {
           value: String(index + 1),
           label: summary === "" ? text.line(index + 1) : `${text.line(index + 1)}: ${summary}`,
@@ -221,7 +235,7 @@ function ResourceLines({
       }),
     add(given) {
       if (readOnly) return text.readOnly
-      append(picked(shown, given), false)
+      append(money.stored(picked(shown, given)), false)
       return true
     },
     remove(line) {
@@ -249,9 +263,7 @@ function ResourceLines({
     },
   }
 
-  const sum = total ? linesTotal(values, (line) => (isRecord(line) ? total.amount(line) : 0)) : undefined
-  const sumText =
-    sum === undefined ? undefined : total?.currency === undefined ? fmt.number(sum) : fmt.currency(sum, total.currency)
+  const sumText = money.totalText(values)
 
   const isReadOnly = (column: Column, index: number) => {
     const line = values[index]
@@ -265,6 +277,7 @@ function ResourceLines({
       label: grouped ? column.label : `${column.label} ${String(index + 1)}`,
       headed: !grouped,
       readOnly: isReadOnly(column, index),
+      currency: money.currencyAt(column, index),
       control: control?.(column, index + 1),
     })
   const buttons = (index: number) => (

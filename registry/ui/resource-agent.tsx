@@ -19,7 +19,10 @@ import {
   resolveRelations,
   ResourceAction,
   sessionScope,
+  shownRecord,
   SortDirection,
+  storedFilter,
+  storedRecord,
   TargetKind,
   unavailableError,
   validate,
@@ -113,10 +116,10 @@ async function fetchRow<T, Id, F>(resource: Resource<T, Id, F>, id: Id, context:
   }
 }
 
-/** Validates an agent's values with the resource's form schema, failing the step with every field's message. */
-async function checked<T, Id, F>(resource: Resource<T, Id, F>, stage: FormStage, values: unknown) {
+/** Validates values with the resource's form schema, failing the step with every field's message. */
+async function checked<T, Id, F>(resource: Resource<T, Id, F>, stage: FormStage, values: unknown, record?: unknown) {
   const keys = resource.fields(stage).map((field) => field.key)
-  const schema = formSchemaOf(resource, stage, keys)
+  const schema = formSchemaOf(resource, stage, keys, { record })
   if (!schema) return values
   const result = await validate(schema, values)
   if (result.issues !== undefined)
@@ -124,11 +127,17 @@ async function checked<T, Id, F>(resource: Resource<T, Id, F>, stage: FormStage,
   return result.value
 }
 
+const shownTo = <T, Id, F>(resource: Resource<T, Id, F>, row: unknown): unknown =>
+  isRecord(row) ? shownRecord(resource, row) : row
+
+const givenFilter = <T, Id, F>(resource: Resource<T, Id, F>, filter: unknown) =>
+  resource.filterOf(isRecord(filter) ? storedFilter(resource, filter) : filter)
+
 async function withTitles<T, Id, F>(resource: Resource<T, Id, F>, row: T, context: Context) {
   const names = Object.entries(resource.relations).flatMap(([name, relation]) =>
     relation.kind === RelationKind.belongsTo || relation.kind === RelationKind.manyToMany ? [name] : [],
   )
-  if (names.length === 0) return row
+  if (names.length === 0) return shownTo(resource, row)
   const [resolved] = await resolveRelations(resource, [row], names, {
     signal: signal(),
     session: context.session,
@@ -145,11 +154,10 @@ async function withTitles<T, Id, F>(resource: Resource<T, Id, F>, row: T, contex
       return isRecord(value) ? [[name, target.title(value)]] : []
     }),
   )
-  return { ...(isRecord(row) ? row : {}), related }
+  return { ...(isRecord(row) ? shownRecord(resource, row) : {}), related }
 }
 
 const textFormats = [ExportFormat.csv, ExportFormat.json]
-const sortDirections = [SortDirection.asc, SortDirection.desc] as const
 
 function exportOptions(args: unknown, context: Context) {
   const options = isRecord(args) ? args : {}
@@ -166,7 +174,7 @@ async function exportFile<T, Id, F>(exporter: Export<T, Id, F>, options: Record<
   const { resource } = exporter
   const outcome = await exporter.run(
     {
-      filter: resource.filterOf(options.filter),
+      filter: givenFilter(resource, options.filter),
       search: typeof options.search === "string" ? options.search : undefined,
       sort: Array.isArray(options.sort) ? options.sort.filter(isSort) : resource.defaultSort,
     },
@@ -198,7 +206,7 @@ async function exportFile<T, Id, F>(exporter: Export<T, Id, F>, options: Record<
 }
 
 function isSort(value: unknown): value is { field: string; direction: SortDirection } {
-  return isRecord(value) && typeof value.field === "string" && isOneOf(sortDirections, value.direction)
+  return isRecord(value) && typeof value.field === "string" && isOneOf(Object.values(SortDirection), value.direction)
 }
 
 function resourceHandle<T, Id, F>(
@@ -222,7 +230,7 @@ function resourceHandle<T, Id, F>(
       const result = await listPage(
         resource,
         {
-          filter: resource.filterOf(options.filter),
+          filter: givenFilter(resource, options.filter),
           search: typeof options.search === "string" ? options.search : undefined,
           sort: Array.isArray(options.sort) ? options.sort : resource.defaultSort,
           size,
@@ -231,10 +239,10 @@ function resourceHandle<T, Id, F>(
         { signal: signal(), session },
       )
       return {
-        rows: result.items,
+        rows: result.items.map((row) => shownTo(resource, row)),
         total: result.total,
         page,
-        ...(result.summary === undefined ? {} : { summary: result.summary }),
+        ...(isRecord(result.summary) ? { summary: resource.summary()?.shown(result.summary) } : {}),
       }
     },
     async get(args) {
@@ -273,9 +281,10 @@ function resourceHandle<T, Id, F>(
       return { to }
     },
     async create(args) {
-      const values = await checked(resource, FormStage.create, isRecord(args) ? args.values : undefined)
+      const given = isRecord(args) ? args.values : undefined
+      const values = await checked(resource, FormStage.create, isRecord(given) ? storedRecord(resource, given) : given)
       try {
-        return await mutations.create(resource.inputOf(values), { session })
+        return shownTo(resource, await mutations.create(resource.inputOf(values), { session }))
       } catch (error) {
         throw failure(ResourceAction.create, error, context)
       }
@@ -291,14 +300,15 @@ function resourceHandle<T, Id, F>(
       )
       const values = await checked(resource, FormStage.edit, {
         ...(isRecord(current) ? current : {}),
-        ...(isRecord(args) && isRecord(args.values) ? args.values : {}),
+        ...(isRecord(args) && isRecord(args.values) ? storedRecord(resource, args.values, current) : {}),
       })
       try {
-        return await mutations.update(id, resource.inputOf(values), {
+        const saved = await mutations.update(id, resource.inputOf(values), {
           session,
           version: resource.versionOf(current),
           base: current,
         })
+        return shownTo(resource, saved)
       } catch (error) {
         throw failure(ResourceAction.update, error, context)
       }
@@ -340,7 +350,7 @@ function removeHandle<T, Id, F>(
         target = { kind: TargetKind.ids, ids }
       } else if (isRecord(args) && isRecord(args.query)) {
         assertRemovable()
-        target = { kind: TargetKind.query, filter: resource.filterOf(args.query), except: [] }
+        target = { kind: TargetKind.query, filter: givenFilter(resource, args.query), except: [] }
       } else throw lacks(ResourceAction.remove, "an id, ids or a query")
       try {
         await mutations.remove(target, { session: context.session })
@@ -368,7 +378,7 @@ type ResourceAgentProps<T, Id, F> = {
 /**
  * The resource for agents: a group named "Customer records" whose actions list, read, create, update, restore and
  * export through the service as the `DataLayer`'s agent for the person (its grant applies and the audit log names
- * it), each checked against `can` first; and "Remove customers", whose `remove` needs a person's approval
+ * it), each checked against `can` first, with amounts in minor units given and read as people see them; and "Remove customers", whose `remove` needs a person's approval
  * (`data-agent-confirm`).
  */
 function ResourceAgent<T, Id, F>({

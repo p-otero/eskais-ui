@@ -38,6 +38,7 @@ import type { ResourceFormTexts } from "./resource-form-texts.ts"
 import type { ResourceRoutes, ResourceScreens } from "./resource-screens.ts"
 import type { ResolvedSummary, ResourceSummaryOptions, SummaryRecord } from "./resource-summary.ts"
 import type { AnyValues } from "../values/values.ts"
+import type { Amount, MoneyDef } from "../money/amount.ts"
 import type { FieldCheck } from "../forms/field-checks.ts"
 import type { HistorySource } from "../history/history.ts"
 import type { SeriesFieldOptions } from "../recurrence/recurrence.ts"
@@ -77,7 +78,7 @@ export type OptionDef = { value: string; label: Text }
 
 export type OptionsLoader = (context: CallContext) => Promise<readonly Option[]>
 
-export type ColumnDef<T, Key extends string = Path<T> | (string & {})> = {
+export type ColumnDef<T, Key extends string = Path<T> | (string & {})> = MoneyDef<T> & {
   /** Through relations too (`"customer.country.name"`); `defineResource` checks it. */
   key: Key
   /** Default `resources.<key>.fields.<column>` in the locale, the schema's title, the shared `fields.<column>`, or the key. */
@@ -110,8 +111,6 @@ export type ColumnDef<T, Key extends string = Path<T> | (string & {})> = {
    * `belongsTo` links to its record and the title's column to the row's page.
    */
   link?: boolean
-  /** For `ColumnKind.currency`: the ISO 4217 code (`USD`); the locale's `currency` by default. */
-  currency?: string
   /**
    * A table edits the cell in place with the editor of the form's field of the same key (for a relation, its id's
    * field), through the resource's update op: text, textarea, email, number, currency, select, radio, date and
@@ -120,7 +119,8 @@ export type ColumnDef<T, Key extends string = Path<T> | (string & {})> = {
   editable?: boolean
 }
 
-export type FieldDef<T> = {
+/** Its `currency` and `minorUnits` are the column's of the same key by default, and the other way round. */
+export type FieldDef<T> = MoneyDef<T> & {
   key: Path<T> | (string & {})
   /** Default `resources.<key>.fields.<field>` in the locale, the schema's title, the shared `fields.<field>`, or the key. */
   label?: Text
@@ -196,7 +196,8 @@ export type ResourceFieldContext<T> = {
 /** Its legend is `label`, `resources.<key>.groups.<group>` in the locale, or `group`. */
 export type FieldGroup<T> = { group: string; label?: Text; description?: Text; fields: FieldDef<T>[] }
 
-export type FilterDef<F> = {
+/** Its `currency` and `minorUnits` are the column's or field's of the same key by default. */
+export type FilterDef<F> = MoneyDef & {
   key: keyof F & string
   label?: Text
   as?: FilterKind
@@ -430,7 +431,7 @@ export type ResolvedRelation = {
   snapshot?: readonly string[]
 }
 
-export type ResolvedColumn<T> = {
+export type ResolvedColumn<T> = Amount & {
   key: string
   label: string
   kind: ColumnKind
@@ -449,11 +450,11 @@ export type ResolvedColumn<T> = {
   relationPath?: string
   requires?: string
   link?: boolean
-  currency?: string
   editable?: boolean
 }
 
-export type ResolvedField<T> = {
+/** `currencyOf(field, values, record)` reads its currency, and `shownField` its limits as people see them. */
+export type ResolvedField<T> = Amount & {
   key: string
   label: string
   kind: FieldKind
@@ -473,8 +474,6 @@ export type ResolvedField<T> = {
   max?: number
   /** The schema's, for a number: `numberStep(field)` says how far the arrows move. */
   multipleOf?: number
-  /** A `FieldKind.currency` field's, from its column or the locale: its symbol shows beside the number. */
-  currency?: string
   valueType?: JsonType
   /** An array's item type: a multiple choice over numbers gives back numbers. */
   itemType?: JsonType
@@ -493,7 +492,7 @@ export type ResolvedField<T> = {
   series?: SeriesFieldOptions
 }
 
-export type ResolvedFilter = {
+export type ResolvedFilter = Amount & {
   key: string
   label: string
   kind: FilterKind

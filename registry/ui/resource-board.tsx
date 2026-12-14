@@ -1,6 +1,7 @@
 "use client"
 
 import {
+  ActionTargetKind,
   AppActionRefusedError,
   formErrorTexts,
   failedError,
@@ -11,7 +12,6 @@ import {
   unavailableError,
   type Board as BoardDefinition,
   type BoardLabels,
-  type ResolvedColumn,
   type View,
 } from "@eskais/app-sdk"
 import { useAgentSession, useBoard, useResourceLayer } from "@eskais/app-sdk/react"
@@ -22,6 +22,7 @@ import { Board, BoardColumn, BoardItem, BoardItemHandle } from "@/components/ui/
 import { ErrorState } from "@/components/ui/error-state"
 import { Link } from "@/components/ui/link"
 import { renderCell } from "@/components/ui/resource-cell"
+import { storedInput } from "@/components/ui/resource-action-input"
 import {
   BoardMoveMenu,
   BoardQuestionDialog,
@@ -77,17 +78,10 @@ function ResourceBoardSkeleton({ label }: { label: string }) {
   )
 }
 
-function ColumnTotal<T>({
-  column,
-  value,
-  name,
-  ...options
-}: { column: ResolvedColumn<T>; value: number; name: string } & Parameters<typeof renderCell>[2]) {
-  const { currency, kind, label } = column
-  const plain = { key: "value", label, kind, hidden: false, ...(currency === undefined ? {} : { currency }) }
+function ColumnTotal({ label, text }: { label: string; text: string }) {
   return (
     <>
-      {name}: <span className="font-medium text-foreground tabular-nums">{renderCell(plain, { value }, options)}</span>
+      {label}: <span className="font-medium text-foreground tabular-nums">{text}</span>
     </>
   )
 }
@@ -195,16 +189,21 @@ function ResourceBoard<T, F, Id>({
       const step = state.stepTo(row, to, { session: agentSession })
       return step?.destructive === true ? data.palette.needsApproval(step.label) : undefined
     },
-    move: (raw, column, input) =>
-      state
-        .move(cardOf("move", raw), columnOf("move", column).value, {
-          session: agentSession,
-          ...(isRecord(input) ? { input } : {}),
-        })
+    async move(raw, column, answer) {
+      const row = cardOf("move", raw)
+      const to = columnOf("move", column).value
+      const step = state.stepTo(row, to, { session: agentSession })
+      const input =
+        step?.asks === true
+          ? await storedInput(step.action, { kind: ActionTargetKind.row, row }, answer, agentSession)
+          : answer
+      return state
+        .move(row, to, { session: agentSession, ...(isRecord(input) ? { input } : {}) })
         .catch((error: unknown) => {
           if (error instanceof AppActionRefusedError) throw error
           throw failedError("move", failureText(error), error)
-        }),
+        })
+    },
     checkOpen: (raw) => {
       cardOf("open", raw)
       return open ? undefined : data.refusals.noRecordPage
@@ -359,11 +358,8 @@ function ResourceBoard<T, F, Id>({
                   ? {
                       summary: (
                         <ColumnTotal
-                          {...total}
-                          name={state.truncated ? labels.loadedTotal(total.column.label) : total.column.label}
-                          labels={data}
-                          locale={localeCode}
-                          now={now}
+                          label={state.truncated ? labels.loadedTotal(total.label) : total.label}
+                          text={total.text}
                         />
                       ),
                     }

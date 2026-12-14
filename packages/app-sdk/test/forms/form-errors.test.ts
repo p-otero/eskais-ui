@@ -1,10 +1,14 @@
 import { describe, expect, test } from "vitest"
 import { z } from "zod"
 
+import english from "../../locales/en.json"
 import {
+  dataLabelsOf,
   defineErrors,
   defineLocale,
   defineResource,
+  ErrorMessage,
+  ErrorReason,
   fieldErrorKey,
   formErrorTexts,
   FormStage,
@@ -130,6 +134,46 @@ describe("a resource's submit label and success sentence", () => {
     expect(localized.submitLabel(FormStage.create)).toBe("Send invite")
     expect(localized.successText(FormStage.create, { id: 2, name: "x", owner: "gus@tasks.example" })).toBe(
       "Invite sent to gus@tasks.example.",
+    )
+  })
+})
+
+describe("whose words a field error shows", () => {
+  const worded = defineLocale("en", {
+    base: english,
+    messages: {
+      errors: { codes: { too_long: "Shorten {field}." } },
+      resources: {
+        orders: { errors: { customer: { required: "{field}: pick one." }, "lines.quantity": { min: "{min}+" } } },
+      },
+    },
+  })
+  const tooLong = { path: "note", code: "too_long", message: "The carrier prints 40 characters." }
+
+  test("the code's by default, and the server's where the app says its backend writes for people", () => {
+    expect(defineErrors().fieldText(tooLong, worded)).toBe("Shorten note.")
+    for (const options of [
+      { messageSource: ErrorMessage.server },
+      { reasons: { [ErrorReason.validation]: { messageSource: ErrorMessage.server } } },
+      { messageSource: ErrorMessage.catalog, codes: { too_long: { messageSource: ErrorMessage.server } } },
+    ])
+      expect(defineErrors(options).fieldText(tooLong, worded)).toBe("The carrier prints 40 characters.")
+  })
+
+  test("a code sent alone reads as the form's own issue, never as the code", () => {
+    const alone = { path: "note", code: "required", message: "required" }
+    for (const messageSource of [ErrorMessage.server, ErrorMessage.catalog])
+      expect(defineErrors({ messageSource }).fieldText(alone, worded)).toBe("This field is required.")
+    expect(defineErrors().fieldText({ path: "note", code: "unheard_of", message: "" }, worded)).toBe("")
+  })
+
+  test("the same keys word what the schema refuses, a line's without its index", () => {
+    const { issues } = dataLabelsOf(worded, undefined, "orders")
+    expect(issues({ code: "required", params: {}, field: "customer", label: "Customer" })).toBe("Customer: pick one.")
+    expect(issues({ code: "min", params: { min: 2 }, field: "lines.3.quantity" })).toBe("2+")
+    expect(issues({ code: "required", params: {}, field: "note" })).toBe("This field is required.")
+    expect(dataLabelsOf(worded).issues({ code: "required", params: {}, field: "customer" })).toBe(
+      "This field is required.",
     )
   })
 })

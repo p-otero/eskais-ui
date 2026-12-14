@@ -53,7 +53,7 @@ function ResourceEmbedded({ relations, row, titleOf, labelOf, labels, locale, re
   const embedded = Object.entries(relations).flatMap(([name, relation]) =>
     relation.kind === RelationKind.embeds ? [{ name, schema: relation.schema }] : [],
   )
-  const options = { labels, locale }
+  const options = { labels, locale, parent: row }
   return embedded.map(({ name, schema }) => {
     const columns = (resource ? resource.embeddedColumns(name) : plainColumns(name, schema, labelOf)).filter(
       (column) => !column.hidden,

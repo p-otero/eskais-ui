@@ -66,7 +66,7 @@ function ResourceCellEdit<T>({ editor, row, column, title, hint, children }: Res
   }
   const ahead = pending !== undefined && (pending.isPending || pending.row === row)
   const accept = (text: string) => {
-    const issue = editor.issue(field, text)
+    const issue = editor.issue(field, row, text)
     if (issue !== undefined) toast.error(issue)
     return issue === undefined
   }
@@ -83,7 +83,7 @@ function ResourceCellEdit<T>({ editor, row, column, title, hint, children }: Res
         pending={pending && (ahead || editor.awaitsRecord(row, column.key, pending.value)) ? pending.label : undefined}
         onChoose={(choice) => {
           const text = choice.value === null || choice.value === undefined ? "" : stringOf(choice.value)
-          if (text !== editor.text(row, column.key) && accept(text)) save(editor.parse(field, text), choice.label)
+          if (text !== editor.text(row, column.key) && accept(text)) save(editor.parse(field, row, text), choice.label)
         }}
       >
         {children}
@@ -113,7 +113,7 @@ function ResourceCellEdit<T>({ editor, row, column, title, hint, children }: Res
         return accepted
       }}
       onValueChange={(text, details) => {
-        if (!details.canceled) save(editor.parse(field, text), text)
+        if (!details.canceled) save(editor.parse(field, row, text), text)
       }}
       onKeyDown={moveOnTab}
       data-resource-cell=""

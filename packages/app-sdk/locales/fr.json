@@ -233,6 +233,8 @@
     "maxItems": "Choisissez-en au plus {max}.",
     "min": "Saisissez {min} ou plus.",
     "max": "Saisissez {max} ou moins.",
+    "multipleOf": "Saisissez un multiple de {multipleOf}.",
+    "decimals": "{max, plural, =0 {Saisissez un nombre entier.} one {Utilisez au plus # décimale.} other {Utilisez au plus # décimales.}}",
     "email": "Saisissez une adresse e-mail valide.",
     "url": "Saisissez une URL valide.",
     "pattern": "Respectez le format attendu.",

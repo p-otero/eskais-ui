@@ -36,6 +36,19 @@ function list(input: unknown): unknown[] {
   return [input]
 }
 
+function inStoredUnit(field: FilterField & { kind: "number" }, filter: NumberFilter): NumberFilter {
+  const { unit } = field
+  if (!unit) return filter
+  const stored = (typed: number) => {
+    const problem = unit.problem?.(typed)
+    if (problem !== undefined) throw new RangeError(`${field.label}: ${problem}`)
+    return unit.stored(typed)
+  }
+  return filter.op === "between"
+    ? { op: "between", min: stored(filter.min), max: stored(filter.max) }
+    : { op: filter.op, value: stored(filter.value) }
+}
+
 function parseNumber(field: FilterField, input: unknown): NumberFilter {
   if (typeof input === "number" && Number.isFinite(input)) return { op: "eq", value: input }
   if (isRecord(input)) {
@@ -114,7 +127,7 @@ function parseFilterInput(field: FilterField, input: unknown): unknown {
     case "boolean":
       return parseBoolean(field, input)
     case "number":
-      return parseNumber(field, input)
+      return inStoredUnit(field, parseNumber(field, input))
     case "date":
       return parseDate(field, input)
     case "dateRange":

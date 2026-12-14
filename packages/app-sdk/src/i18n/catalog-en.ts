@@ -218,6 +218,8 @@ export const catalogEn: Catalog = {
     maxItems: "Choose at most {max}.",
     min: "Enter {min} or more.",
     max: "Enter {max} or less.",
+    multipleOf: "Enter a multiple of {multipleOf}.",
+    decimals: "{max, plural, =0 {Enter a whole number.} one {Use at most # decimal.} other {Use at most # decimals.}}",
     email: "Enter a valid email address.",
     url: "Enter a valid URL.",
     pattern: "Use the expected format.",

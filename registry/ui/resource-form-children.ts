@@ -68,25 +68,23 @@ function useResourceChildren<T>(fields: readonly ResolvedField<T>[], parentId: u
     keys: inline.map((entry) => entry.field.key),
     loading,
     previous,
-    check: (values: Row) => checkChildren(inline, values, labels.issues),
+    check: (values: Row, record: Row) => checkChildren(inline, values, record, labels.issues),
     save: (savedId: unknown, values: Row) => saveChildren(client, layer, inline, savedId, values, previous),
   }
 }
 
-async function checkChildren(inline: readonly InlineChildren[], values: Row, messages: FormMessages) {
+async function checkChildren(inline: readonly InlineChildren[], values: Row, record: Row, messages: FormMessages) {
+  const parent = { ...record, ...values }
   const checks = inline.flatMap(({ field, target, foreignKey }) => {
     const keys = (field.fields ?? []).map((child) => child.key).filter((key) => key !== foreignKey)
-    const schema = formSchemaOf(target, FormStage.create, keys)
+    const schema = formSchemaOf(target, FormStage.create, keys, { fields: field.fields, parent })
     if (!schema) return []
     return rowsOf(values[field.key]).map(async (row, index) => {
       const result = await validate(schema, row)
-      return (result.issues ?? []).map(
-        (issue) =>
-          [
-            `${field.key}.${String(index)}.${issuePath(issue)}`,
-            resolveFormMessage(issueFromSchema(issue, row), messages),
-          ] as const,
-      )
+      return (result.issues ?? []).map((issue) => {
+        const path = `${field.key}.${String(index)}.${issuePath(issue)}`
+        return [path, resolveFormMessage({ ...issueFromSchema(issue, row), field: path }, messages)] as const
+      })
     })
   })
   const errors = Object.fromEntries((await Promise.all(checks)).flat())

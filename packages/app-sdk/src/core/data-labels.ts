@@ -105,7 +105,14 @@ export type UploadLabels = {
   }
 }
 
-export type IssueText = { code: string; params: Record<string, unknown>; label?: string; message?: string }
+/** `field` is its form path (`lines.2.quantity`), for a sentence the catalog has for that field alone. */
+export type IssueText = {
+  code: string
+  params: Record<string, unknown>
+  field?: string
+  label?: string
+  message?: string
+}
 
 export type RowRange = {
   from: number
@@ -846,6 +853,12 @@ function issueTextEs({ code, params }: IssueText): string | undefined {
       return `Introduce ${String(params.min)} o más.`
     case "max":
       return `Introduce ${String(params.max)} o menos.`
+    case "multipleOf":
+      return `Introduce un múltiplo de ${String(params.multipleOf)}.`
+    case "decimals":
+      return params.max === 0
+        ? "Introduce un número entero."
+        : `Usa como máximo ${String(params.max)} ${several(params.max, "decimal", "decimales")}.`
     case "email":
       return "Introduce un correo electrónico válido."
     case "url":

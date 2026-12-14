@@ -9,7 +9,8 @@ import { ConflictChoice } from "../concurrency/concurrency.ts"
 import { ErrorReason, JobState } from "../core/constants.ts"
 import type { ControlLabels, DataLabels, UploadLabels, WorkLabels } from "../core/data-labels.ts"
 import { Gender } from "./messages.ts"
-import { lookup, type Locale } from "./locale.ts"
+import { issuesOf } from "./field-error-key.ts"
+import type { Locale } from "./locale.ts"
 import {
   consentLabelsOf,
   flowLabelsOf,
@@ -308,8 +309,7 @@ function build(given: Locale, gender: string, resource: string | undefined): Dat
     fileUpTo: (size) => t("fileUpTo", { size }),
     imageFiles: t("imageFiles"),
     controls: controlsOf(t),
-    issues: ({ code: issue, params, label }) =>
-      lookup(locale, `issues.${issue}`, { ...params, ...(label === undefined ? {} : { label }) }),
+    issues: issuesOf(given, locale, resource),
     missingRecord: (id) => t("missingRecord", { id }),
     addRow: t("addRow"),
     removeRow: (row) => t("removeRow", { row }),

@@ -42,8 +42,20 @@ type BooleanField = FieldBase & {
   allLabel?: string
 }
 type NumberOp = Extract<FilterOp, "eq" | "neq" | "lt" | "lte" | "gt" | "gte">
+/** How people read and type a filter's number when it isn't in the unit the filter holds: 12.34 for 1234 cents. */
+type NumberUnit = {
+  shown: (value: number) => number
+  /** A typed number as the filter holds it. */
+  stored: (typed: number) => number
+  /** Why a typed number can't be one, as "Use at most 2 decimals."; it filters nothing while it's there. */
+  problem?: (typed: number) => string | undefined
+  /** The stored number in words, for a chip: "€12.34". */
+  text: (value: number) => string
+}
 type NumberField = FieldBase & {
   kind: "number"
+  /** Without it, people type the number the filter holds. `min`, `max` and `step` are in the unit they type. */
+  unit?: NumberUnit
   /** The comparisons offered. Default `["eq", "gte", "lte", "between"]`. */
   operators?: readonly (NumberOp | "between")[]
   min?: number
@@ -318,6 +330,7 @@ export type {
   NumberField,
   NumberFilter,
   NumberOp,
+  NumberUnit,
   OptionsField,
   RemoteOptionField,
   SearchMapping,

@@ -153,7 +153,6 @@ interface ResourceService<T, Id = string, F = Record<string, unknown>, Create = 
 - `remove` and `restore` take a `Target`: ids (`TargetKind.ids`) or "everything that matches this filter, except these" (`TargetKind.query`), which a backend with `capabilities.bulkByQuery` runs in one call.
 - `update` and `remove` get the record's `version` in their context when the resource is versioned ([edit conflicts](#8-resources-and-relations)); `versionOf` reads it from a row.
 - `export` answers with a `download` URL or a `job` id ([Files](#13-files-import-export-and-upload)).
-- `request` sends an action's `request` ([9.1](#91-defineaction)) to an endpoint that isn't one of the above. `restService`, `springService` and `memoryService` have it; a service of your own needs it only when its resource's actions use one. A service that spreads another and maps the rows of its `get` maps those of its `request` too; until it does, the answer isn't taken as the record.
 - A service that only reads is wrapped with `readOnlyService` rather than leaving writes out of the contract; `capabilities.readOnly` makes its resource refuse `create`, `update`, `remove`, `restore` and `import` with the reason.
 
 ### 2.4 `ServiceError`
@@ -946,9 +945,11 @@ type UploadLabels = {
   }
 }
 
+/** `field` is its form path (`lines.2.quantity`), for a sentence the catalog has for that field alone. */
 type IssueText = {
   code: string
   params: Record<string, unknown>
+  field?: string
   label?: string
   message?: string
 }
@@ -1755,7 +1756,7 @@ export const productService = restService<Product, number>("/api/products", {
 
 ### 3.3 `memoryService`
 
-`memoryService(schema, options)` keeps rows in memory, for tests, documentation, mockups and prototypes. Without `rows` it generates `count` rows (50) from the schema with a seeded `Rng` (`seed`, `generate` per field), so the same seed gives the same data. `latency` delays every call, `failRate` fails that share of calls with a retryable server error, `versioned` and `softDelete` turn on conflicts and restore, and `expand` adds computed fields on every read without storing them. It filters, searches, sorts and pages with `applyQuery` (also exported, with `matchesFilter`, `matchesSearch`, `sortRows` and `valueAt`). `requests` answers the actions' `request`s by their path, `{ "{id}/approve": (body, row) => ({ status: "approved" }) }`: what it returns for a record is the changes it saves. `rows()` reads what it holds and `reset()` starts over. `createRng(seed)` is the same generator on its own.
+`memoryService(schema, options)` keeps rows in memory, for tests, documentation, mockups and prototypes. Without `rows` it generates `count` rows (50) from the schema with a seeded `Rng` (`seed`, `generate` per field), so the same seed gives the same data. `latency` delays every call, `failRate` fails that share of calls with a retryable server error, `versioned` and `softDelete` turn on conflicts and restore, and `expand` adds computed fields on every read without storing them. It filters, searches, sorts and pages with `applyQuery` (also exported, with `matchesFilter`, `matchesSearch`, `sortRows` and `valueAt`). `rows()` reads what it holds and `reset()` starts over. `createRng(seed)` is the same generator on its own.
 
 ### 3.4 `readOnlyService` and `fromPageSource`
 
@@ -2433,8 +2434,7 @@ A resource is described as its service calls it. `restService` and `springServic
 | `?ids=`, `/count`, `/restore`, a delete by filter      | `batch`, `paths.count`, `restore` (or a soft delete), `bulkByQuery`    | the same                          |
 | `?export=csv\|xlsx\|json&columns=`                     | always, for `defineExport({ server: true })`                           | the same                          |
 | `?aggregate={"fn":"sum","field":"total"}`              | `aggregate: true`                                                      | `defineMetric`                    |
-| `POST /api/customers/{id}/approve`                     | an action or a transition has a `request`, at its path and method      | the action's `request`            |
-| `POST /api/actions/<id>`                               | the app has actions without a `request`                                | a `run` of yours that posts to it |
+| `POST /api/actions/<id>`                               | the app has actions                                                    | a `run` of yours that posts to it |
 | `GET /api/tenants`                                     | the app has a `tenant`                                                 | `defineTenant`'s `list`           |
 | `/api/approvals`, and a 202 on each write              | `endpoints.approvals`                                                  | `restApprovals`, every service    |
 | `/api/audit`                                           | `endpoints.audit`                                                      | `restAuditSink`                   |
@@ -2628,7 +2628,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
 `errors.text(error, locale)` is the sentence a person reads: the code's message, `errors.codes.<code>` from the catalog, the reason's, or `errors.<reason>` from the catalog; never the transport's raw message.
 
-A backend's codes are worded in the catalog under `errors.codes`, the field's label as `{field}`: `errors.fieldText(field, locale, label)` gives a field error's sentence (the code's, else the server's own message), `errors.fieldTexts(error, locale, label)` every field's by its form path, and `errors.codeText(code, locale)` a code's alone, or `undefined`. `ResourceForm` puts them on its fields, so a `required` or `unknown_email` from the server reads in the person's language. `errorCodeKey(code)` is the key.
+A backend's codes are worded in the catalog under `errors.codes`, the field's label as `{field}`: `errors.fieldText(field, locale, label)` gives a field error's sentence (the code's, else the server's own message, which comes first where `messageSource` is `server`; a code sent with no message reads as the form's own issue of that name, `issues.required`), `errors.fieldTexts(error, locale, label)` every field's by its form path, and `errors.codeText(code, locale)` a code's alone, or `undefined`. `ResourceForm` puts them on its fields, so a `required` or `unknown_email` from the server reads in the person's language. `errorCodeKey(code)` is the key.
 
 ```ts
 const es = defineLocale("es", {
@@ -2639,7 +2639,7 @@ const es = defineLocale("es", {
 })
 ```
 
-A field error can carry the values its message needs. The presets read them from the entry's `params` (or `meta`): `{ field: "password", code: "min_length", params: { min: 8 } }` and `{ field: "end", code: "overlaps", params: { with: "Team sync" } }` are worded by `errors.codes.min_length` with `{min}` and `{field}`. A code that reads differently on one field goes under its resource, `resources.<key>.errors.<field>.<code>` (`fieldErrorKey(resource, path, code)`), which `fieldText` looks up first when its options name the `resource`; a line's index is left out of the path (`lines.quantity`). The options' `values` add what the server doesn't send, from the screen: a setting's maximum, by path and code. `ResourceForm` passes its resource, and `useActionForm` the action's.
+A field error can carry the values its message needs. The presets read them from the entry's `params` (or `meta`): `{ field: "password", code: "min_length", params: { min: 8 } }` and `{ field: "end", code: "overlaps", params: { with: "Team sync" } }` are worded by `errors.codes.min_length` with `{min}` and `{field}`. A code that reads differently on one field goes under its resource, `resources.<key>.errors.<field>.<code>` (`fieldErrorKey(resource, path, code)`), which `fieldText` looks up first when its options name the `resource`; a line's index is left out of the path (`lines.quantity`). The options' `values` add what the server doesn't send, from the screen: a setting's maximum, by path and code. `ResourceForm` passes its resource, and `useActionForm` the action's. The same keys word what the schema refuses before anything is sent, by the form's own codes: `resources.orders.errors.customer.required`.
 
 ```ts
 errors.fieldTexts(error, locale, (path) => labels[path], {
@@ -2692,9 +2692,6 @@ declare function errorCodeKey(code: string): string
 
 /** A field's label for `{field}` in a code's message; the path when it gives none. */
 type FieldLabel = (path: string) => string | undefined
-
-/** Where the locale words a code for one field: `resources.orders.errors.amount.exceeds_total`. */
-declare function fieldErrorKey(resource: string, path: string, code: string): string
 
 type FieldTextOptions = {
   /** A resource's key: its `resources.<key>.errors.<path>.<code>` words the code for that field first. */
@@ -2796,8 +2793,9 @@ type Errors = {
   codeText(code: string | undefined, locale?: Locale, values?: MessageValues): string | undefined
   /**
    * The code's message for the field (`resources.<resource>.errors.<path>.<code>`), the code's own or
-   * `errors.codes.<code>` in the locale, else the server's own message. Each gets `{field}`, the error's `params` and
-   * `values`.
+   * `errors.codes.<code>` in the locale, else the server's own message; the server's first where `messageSource` is
+   * `server`. A code sent alone reads as the form's own issue of that name (`required`). Each gets `{field}`, the
+   * error's `params` and `values`.
    */
   fieldText(field: ServiceFieldError, locale?: Locale, label?: FieldLabel, options?: FieldTextOptions): string
   /** Each field error's `fieldText` by its form path: `lines[2].quantity` is `lines.2.quantity`. */
@@ -2878,6 +2876,12 @@ declare function readHttpFailure(response: Response): Promise<HttpFailure>
 
 /** A UUID v4. */
 declare function idempotencyKey(): string
+
+/**
+ * Where the locale words a code for one field: `resources.orders.errors.amount.exceeds_total`. A line's field has no
+ * index: `lines.2.quantity` is `resources.orders.errors.lines.quantity`.
+ */
+declare function fieldErrorKey(resource: string, path: string, code: string): string
 ```
 
 <!-- /reference -->
@@ -5252,7 +5256,7 @@ function OrderSummary({ order }: { order: Order }) {
 }
 ```
 
-- `currency(value)` without a code and without `currency` in the options throws a `TypeError`.
+- `currency(value)` without a code and without `currency` in the options throws a `TypeError`. `{ minorUnits: true }` reads the value as whole cents ([8.10](#810-money-currencies-and-minor-units)).
 - `relative` picks the largest unit that fits; `RelativeNumeric.auto` (the default) says "yesterday" and "now", `always` says "1 day ago".
 - `date` and `day` print a `YYYY-MM-DD` string as that calendar day in every zone: `"2026-12-06"` is Dec 6 in Los Angeles and Auckland alike, where an instant at midnight UTC would print the 5th west of UTC. `day(value, length)` takes the day itself, or an instant and prints the day it falls on in the formatter's zone. `plainDate` works on such days without a zone: `today(timeZone)` (pass `fmt.timeZone`), `of(instant, timeZone)`, `add(day, n)`, `weekday`, `daysBetween`, `compare`, `is` and `parse`.
 - `duration(ms, { style, maxUnits, smallestUnit })` writes a length of time, its sign ignored, in its largest units: "1h 29m" (`DurationStyle.narrow`, the default), "1 hr, 29 min" (`short`) or "1 hour, 29 minutes" (`long`). It shows at most `maxUnits` (2) from the largest that isn't zero, drops zeros and what's below `smallestUnit` (`DurationUnit.second`), and never rounds up, so a countdown never shows more than is left. It goes through `Intl.DurationFormat` where the runtime has it and joins the same CLDR units with `Intl.ListFormat` otherwise; both read the same, so the server and the browser agree. For a countdown, compute `dueAt - now` from `useNow` ([The clock](#121-the-clock-usenow-and-usecooldown)).
@@ -5554,6 +5558,11 @@ type RelativeOptions = {
   numeric?: RelativeNumeric
 }
 
+/** `minorUnits` reads the value as whole minor units (cents) and prints every decimal of the currency. */
+type CurrencyOptions = Intl.NumberFormatOptions & {
+  minorUnits?: boolean
+}
+
 type Formatter = {
   readonly locale: string
   readonly timeZone: string
@@ -5569,7 +5578,8 @@ type Formatter = {
   /** In the largest unit that fits. */
   relative(value: DateInput, options?: RelativeOptions): string
   number(value: number, options?: Intl.NumberFormatOptions): string
-  currency(value: number, currency?: string, options?: Intl.NumberFormatOptions): string
+  /** With `minorUnits`, a value of whole minor units: `currency(1234, "EUR", { minorUnits: true })` is "€12.34". */
+  currency(value: number, currency?: string, options?: CurrencyOptions): string
   /** `0.42` as "42%". */
   percent(value: number, fractionDigits?: number): string
   /** In the largest decimal unit under 1000 of it: "1.5 MB". */
@@ -5656,6 +5666,8 @@ declare const IssueCode: {
   readonly maxItems: "maxItems"
   readonly min: "min"
   readonly max: "max"
+  readonly multipleOf: "multipleOf"
+  readonly decimals: "decimals"
   readonly email: "email"
   readonly url: "url"
   readonly pattern: "pattern"
@@ -6315,6 +6327,7 @@ export const orders = defineResource<Order>()({
 - `snapshot` names the fields of the related record a row already carries under the relation's name (a denormalised `customer: { name }`); a path that reaches only those isn't read again.
 - `denied` says what a column shows when the session can't read the target: `RelationDenied.showId` (the default) or `RelationDenied.hide`.
 - An inline `hasMany` saves its rows with the parent: `childChanges(rows, previous, idOf)` splits them into the creates, updates and removes to send.
+- What a form shows for a child, a line's or a subdocument's, is declared in the field's `fields`, like a field of the form itself: `{ key: "lines", fields: [{ key: "id", hidden: true }, { key: "status", valueLabels: { in_stock: "In stock" } }] }` (`label`, `as`, `values`, `options`, `placeholder`, `description`, `hidden`, `readOnly`, `requires`, `colSpan`, `render`, `resource`…). `embeds` keeps every other child of its schema, in the schema's order; an inline `hasMany` with `fields` shows only the named ones. `readOnly` is asked with the line's own values; `hidden` is asked once for the whole column, so only with the session. `validate`, `transient` and `series` are for the form's own fields. The catalog's keys have the child's path: `resources.<key>.fields.lines.status` and `resources.<key>.values.lines.status.in_stock`.
 - `dependentsOf(resource)` lists the resources that show this one's records through a relation; a write refreshes them too.
 
 A value that is another API's code (a role, a country): make that API a resource and `belongsTo` it; the column shows its label, the form picks it with a combobox, and a page reads the codes it shows with one `getMany`. A code stays text even when it looks like a number (`"007"`).
@@ -6463,6 +6476,88 @@ await create({ supplier: "Greenhill", lines: [{ productId: 4, quantity: 300, uni
 <!-- reference . resource -->
 
 ```ts
+/** What `shownValues` and `storedValues` read of a field or a column: its key, its money and its children's. */
+type AmountField = Amount & {
+  readonly key: string
+  readonly fields?: readonly AmountField[] | undefined
+}
+
+/**
+ * A copy of `values` with its amounts in minor units as people see them, in each `fields`' currency: what an agent
+ * reads of a record. `record` is the saved record under values that are only part of it, for a currency they leave out.
+ */
+declare function shownValues(fields: readonly AmountField[], values: Values, record?: unknown): Values
+
+/** `shownValues` the other way round: amounts as people and agents give them, as the record stores them. */
+declare function storedValues(fields: readonly AmountField[], values: Values, record?: unknown): Values
+
+/** Every amount in minor units a resource declares: its columns, its fields and its relations' lines. */
+declare function amountFieldsOf(resource: AmountSource): readonly AmountField[]
+
+/** A record's amounts as people see them: `shownValues` over everything its resource declares. */
+declare function shownRecord(resource: AmountSource, row: Values, record?: unknown): Values
+
+/** An input's amounts as the resource stores them: 12.34 as 1234. `record` is the one it changes. */
+declare function storedRecord(resource: AmountSource, input: Values, record?: unknown): Values
+
+/**
+ * A field as its control shows it: its currency for these values, and for an amount in minor units its limits in the
+ * unit people type (`min: 100` cents is 1). The field itself when nothing about it depends on the record.
+ */
+declare function shownField<Field extends ShownLimits>(
+  field: Field,
+  row?: unknown,
+  record?: unknown,
+): Field & {
+  readonly currency?: string | undefined
+}
+
+/** An amount in minor units found in a record: where it is, the stored value and the currency it's in. */
+type FoundAmount = {
+  readonly path: readonly PropertyKey[]
+  readonly value: unknown
+  readonly currency: string | undefined
+}
+
+/** Every amount in minor units of `values`, its lines' too. `record` is the saved record under the values. */
+declare function amountsIn(fields: readonly AmountField[], values: unknown, record?: unknown): FoundAmount[]
+
+type AmountsSchemaOptions = {
+  /** The saved record under the values, for a currency they leave out. */
+  record?: unknown
+  /** For lines checked apart from it: the record they're in. */
+  parent?: unknown
+  locale?: Locale | undefined
+}
+
+/**
+ * `schema` for values with amounts in minor units: it still checks what's sent, its limits are worded in the unit
+ * people type, and an amount with more decimals than its currency has is an issue of its own rather than a rounding.
+ * Without amounts in minor units it's `schema` itself; without a schema, only the amounts are checked.
+ */
+declare function amountsSchema<Input, Output>(
+  schema: StandardSchema<Input, Output>,
+  fields: readonly AmountField[],
+  options?: AmountsSchemaOptions,
+): StandardSchema<Input, Output>
+declare function amountsSchema(
+  schema: undefined,
+  fields: readonly AmountField[],
+  options?: AmountsSchemaOptions,
+): StandardSchema
+
+/**
+ * A list's filter with its amounts in minor units as people see them. A filter over rows in several currencies reads
+ * in its own `currency`, or the locale's.
+ */
+declare function shownFilter(resource: AnyResource, filter: Values): Values
+
+/**
+ * `shownFilter` the other way round: `{ total: { op: "gte", value: 12.34 } }` as the service reads it. Throws a `RangeError` that
+ * says so for an amount with more decimals than its currency has.
+ */
+declare function storedFilter(resource: AnyResource, filter: Values): Values
+
 /**
  * Validates only `keys` of a record against the full schema, with its messages; a synchronous schema stays synchronous.
  */
@@ -6471,10 +6566,20 @@ declare function fieldsSchema(
   keys: readonly string[],
 ): StandardSchema<Record<string, unknown>, Record<string, unknown>>
 
+type FormSchemaOptions = {
+  /** The form's fields, when it changes the resource's own. */
+  fields?: readonly AmountField[] | undefined
+} & Omit<AmountsSchemaOptions, "locale">
+
+/**
+ * What a form of `keys` checks: the resource's schema for the stage, and its amounts in minor units, whose limits read
+ * in the unit people type. `undefined` when there's neither.
+ */
 declare function formSchemaOf<T, Id, F>(
   resource: Resource<T, Id, F>,
   stage: FormStage,
   keys: readonly string[],
+  { fields, record, parent }?: FormSchemaOptions,
 ): StandardSchema<Record<string, unknown>, Record<string, unknown>> | undefined
 
 declare function issueText(issues: readonly StandardIssue[]): string
@@ -6559,11 +6664,9 @@ type EmbeddedRow<Output> = Output extends readonly (infer Entry)[] ? Entry : Out
  */
 type EmbeddedColumn<Row = unknown> = Pick<
   ColumnDef<Row, string>,
-  "label" | "as" | "align" | "tones" | "valueLabels" | "values" | "empty" | "cell" | "hidden"
+  "label" | "as" | "align" | "tones" | "valueLabels" | "values" | "empty" | "cell" | "hidden" | keyof MoneyDef
 > & {
   key: string
-  /** For `ColumnKind.currency`: the ISO 4217 code (`USD`); the locale's `currency` by default. */
-  currency?: string
 }
 
 type EmbedsOptions<Output = unknown> = {
@@ -6680,8 +6783,10 @@ declare function numberStep({
   kind,
   min,
   multipleOf,
+  minorUnits,
 }: NumberLimits & {
   kind: FieldKind
+  minorUnits?: boolean | undefined
 }): number | undefined
 
 declare function schemaFields(schema: unknown, introspect?: Introspect): ResolvedField<Record<string, unknown>>[]
@@ -6756,6 +6861,8 @@ type ResourceSummarized<S> = {
 type SummaryRecord = Readonly<Record<string, unknown>>
 
 type ResolvedSummary = {
+  /** Its amounts in minor units as people see them, for the sentence and for agents: 1234 is 12.34. */
+  shown(summary: SummaryRecord): SummaryRecord
   line(summary: SummaryRecord): string | undefined
   stats: readonly ResolvedColumn<SummaryRecord>[]
   /** The summary's field by the column it goes under. */
@@ -6802,7 +6909,7 @@ type OptionDef = {
 
 type OptionsLoader = (context: CallContext) => Promise<readonly Option[]>
 
-type ColumnDef<T, Key extends string = Path<T> | (string & {})> = {
+type ColumnDef<T, Key extends string = Path<T> | (string & {})> = MoneyDef<T> & {
   /** Through relations too (`"customer.country.name"`); `defineResource` checks it. */
   key: Key
   /** Default `resources.<key>.fields.<column>` in the locale, the schema's title, the shared `fields.<column>`, or the key. */
@@ -6835,8 +6942,6 @@ type ColumnDef<T, Key extends string = Path<T> | (string & {})> = {
    * `belongsTo` links to its record and the title's column to the row's page.
    */
   link?: boolean
-  /** For `ColumnKind.currency`: the ISO 4217 code (`USD`); the locale's `currency` by default. */
-  currency?: string
   /**
    * A table edits the cell in place with the editor of the form's field of the same key (for a relation, its id's
    * field), through the resource's update op: text, textarea, email, number, currency, select, radio, date and
@@ -6845,7 +6950,8 @@ type ColumnDef<T, Key extends string = Path<T> | (string & {})> = {
   editable?: boolean
 }
 
-type FieldDef<T> = {
+/** Its `currency` and `minorUnits` are the column's of the same key by default, and the other way round. */
+type FieldDef<T> = MoneyDef<T> & {
   key: Path<T> | (string & {})
   /** Default `resources.<key>.fields.<field>` in the locale, the schema's title, the shared `fields.<field>`, or the key. */
   label?: Text
@@ -6926,7 +7032,8 @@ type FieldGroup<T> = {
   fields: FieldDef<T>[]
 }
 
-type FilterDef<F> = {
+/** Its `currency` and `minorUnits` are the column's or field's of the same key by default. */
+type FilterDef<F> = MoneyDef & {
   key: keyof F & string
   label?: Text
   as?: FilterKind
@@ -7185,7 +7292,7 @@ type ResolvedRelation = {
   snapshot?: readonly string[]
 }
 
-type ResolvedColumn<T> = {
+type ResolvedColumn<T> = Amount & {
   key: string
   label: string
   kind: ColumnKind
@@ -7204,11 +7311,11 @@ type ResolvedColumn<T> = {
   relationPath?: string
   requires?: string
   link?: boolean
-  currency?: string
   editable?: boolean
 }
 
-type ResolvedField<T> = {
+/** `currencyOf(field, values, record)` reads its currency, and `shownField` its limits as people see them. */
+type ResolvedField<T> = Amount & {
   key: string
   label: string
   kind: FieldKind
@@ -7228,8 +7335,6 @@ type ResolvedField<T> = {
   max?: number
   /** The schema's, for a number: `numberStep(field)` says how far the arrows move. */
   multipleOf?: number
-  /** A `FieldKind.currency` field's, from its column or the locale: its symbol shows beside the number. */
-  currency?: string
   valueType?: JsonType
   /** An array's item type: a multiple choice over numbers gives back numbers. */
   itemType?: JsonType
@@ -7248,7 +7353,7 @@ type ResolvedField<T> = {
   series?: SeriesFieldOptions
 }
 
-type ResolvedFilter = {
+type ResolvedFilter = Amount & {
   key: string
   label: string
   kind: FilterKind
@@ -7986,13 +8091,28 @@ type HistoryWordsOptions = {
  */
 type HistorySentence = Partial<Omit<HistoryEntry, "id" | "revision" | "at" | "snapshot">>
 
+/** A record on each side of a change. */
+type ChangeRecords = {
+  readonly before?: unknown
+  readonly after?: unknown
+}
+
+/**
+ * A record before and after a revision's `changes`, from the one after it: its own fields put back, not its lines'.
+ * Over a history, newest first, each entry's `before` is the next one's `after`.
+ */
+declare function changeRecords(changes: readonly (RevisionChange | HistoryChange)[], after: unknown): ChangeRecords
+
 /** A history entry in words, with the resource's field labels and value formatting. */
 type HistoryWords = {
   /** The field's label; inside a row, with the row: "Quantity (Lines #7)". */
   field(change: HistoryChange): string
-  value(change: HistoryChange, side: ChangeSide): string
+  /** `records` is the record before and after the change (`changeRecords`), for an amount whose currency is in it. */
+  value(change: HistoryChange, side: ChangeSide, records?: ChangeRecords): string
+  /** The value itself as agents read it: 12.34 for 1234 in minor units, any other as it's stored. */
+  shown(change: HistoryChange, side: ChangeSide, records?: ChangeRecords): unknown
   /** "Status: Draft → Paid", "Added Lines #7", "Password: changed (hidden)". */
-  change(change: HistoryChange): string
+  change(change: HistoryChange, records?: ChangeRecords): string
   kind(kind: RevisionKind): string
   /** The actor's name, else its id, else "Someone". */
   actor(entry: Pick<HistoryEntry, "actor">): string
@@ -8482,434 +8602,115 @@ declare function useThread<P, Id, F>(thread: Thread<P, Id, F>, id: Id, options?:
 
 <!-- /reference -->
 
-## 9. Actions
+### 8.10 Money: currencies and minor units
 
-### 9.1 `defineAction`
+A column or a field says its number is money with `currency` (an ISO 4217 code, or a function of the record for rows in different currencies), and that it's stored in whole minor units, as many backends do, with `minorUnits: true`. Say it once, on the column or the field: the other one and the filter of the same key share it, with the locale's `currency` where none is given. A child's column (a line's `price`) takes `(line, record) => record.currency`.
 
-An action is anything a person or an agent does to records beyond create, update and delete: mark an order paid, block a customer, issue an invoice. One definition gives the row menu entry, the bulk bar's button, the palette command, the record page's button, its confirmation, its toasts and the agent's tool.
-
-```tsx
-import { ActionScope, ActionTargetKind, defineAction, msg, type ActionTarget } from "@eskais/app-sdk"
-
-const ordersOf = (target: ActionTarget<Order>) =>
-  target.kind === ActionTargetKind.row ? [target.row] : target.kind === ActionTargetKind.rows ? target.rows : []
-
-export const markOrderPaid = defineAction<Order>({
-  id: "orders.markPaid",
-  resource: orders,
-  scope: [ActionScope.row, ActionScope.bulk],
-  can: (row) =>
-    row && row.status !== OrderStatus.pending ? { allowed: false, reason: msg("orders.onlyPending") } : true,
-  run: async (target, _input, context) => {
-    await Promise.all(
-      ordersOf(target).map((row) => orders.service.update(row.id, { status: OrderStatus.paid }, context)),
-    )
-  },
-  optimistic: (row) => ({ ...row, status: OrderStatus.paid }),
-  success: msg("orders.markedPaid"),
+```ts
+export const orders = defineResource<Order>()({
+  key: "orders",
+  schema: order, // total: z.int().min(100), in cents
+  service: orderService,
+  relations: { lines: embeds(z.array(orderLine)) },
+  columns: [{ key: "number" }, { key: "total", minorUnits: true, currency: (row) => row.currency }],
+  fields: [
+    { key: "currency" },
+    { key: "total" },
+    {
+      key: "lines",
+      fields: [{ key: "price", minorUnits: true, currency: (_line, record) => String(record.currency) }],
+      total: { amount: quantityTimes("price") },
+    },
+  ],
 })
+// The form takes 12.34 and sends 1234; a yen order takes 1500 and sends 1500.
 ```
 
-**An endpoint of the backend's own.** Most actions are one call under the record: `POST /orders/{id}/approve`. Declare it with `request` instead of `run`, and it goes through the resource's service, with the headers, tenant, version, retries and errors of its other calls:
+- **What's stored stays stored.** The record, the schema, the service, the URL, a saved view, a metric's `target` and your own functions (`quantityTimes`, a `render`, a `format`) have 1234.
+- **What's read or given is the amount.** People and agents both see and write 12.34: in forms, lines and their total, tables, records, filters, dashboards, history, previews, approvals and the audit log, and an agent's `create`, `update`, `list` filter, `setValue`, `editCell` or action input. Imported and exported files have 12.34 too.
+- The decimals are the currency's in ISO 4217: 0 for JPY, 3 for BHD. They move as text, never by multiplying, so 1.005 BHD is 1005 and 8.2 € is 820.
+- The schema checks what's sent, so its `min`, `max` and `multipleOf` are in cents; the field shows and words them in the unit people type ("Enter 1 or more."). More decimals than the currency has are an error (`issues.decimals`), never rounded.
+- A filter or a metric covers many records, so a currency that depends on the record can't be asked for: a filter reads in the locale's, or its own `currency`, and `defineMetric` throws until it's given one. Filter it to the records in that currency.
+- `fmt.currency(1234, "EUR", { minorUnits: true })` prints an amount of your own, and `amountText(fmt, field, value, row)` one as a block does. `toMinorUnits` and `fromMinorUnits` convert, and `shownRecord`/`storedRecord` (a resource's record), `shownFilter`/`storedFilter` and `shownValues`/`storedValues` (a list of fields) convert a whole value. `amountsSchema` wraps a schema of stored amounts so it checks typed ones.
+- A backend that stores decimals (12.34) needs only `currency`.
 
-```tsx
-import { ActionScope, defineAction, HttpMethod } from "@eskais/app-sdk"
-import { z } from "zod"
-
-export const approveOrder = defineAction({
-  id: "orders.approve",
-  resource: orders,
-  request: { path: "{id}/approve" },
-})
-
-export const rejectOrder = defineAction({
-  id: "orders.reject",
-  resource: orders,
-  input: z.object({ reason: z.string().min(3) }),
-  request: { path: "{id}/approval", method: HttpMethod.put, body: { approved: false } },
-})
-
-export const assignOrders = defineAction({
-  id: "orders.assign",
-  resource: orders,
-  scope: ActionScope.bulk,
-  input: z.object({ userId: z.string() }),
-  request: { path: "bulk-assign", returns: z.object({ assigned: z.number() }) },
-})
-```
-
-- `path` goes after the service's base; with a leading `/` it's the whole path. `{id}` is the record's id, and any other `{name}` comes from the input, which then leaves it out of the body, or from the row. Each is encoded as one segment.
-- `method` is `POST` by default. The body is the input, with `body`'s values under it; an action with neither sends none. When the path has no `{id}`, the body has the `ids` of its rows. A function, `body: (input, { row, ids, target }) => …`, writes the whole body, and is the only way to send a `query` target.
-- An answer that is the record, with its id and the schema's required fields, goes to every cached copy and the record isn't read again: only the lists, the resources that show it and `invalidates` refresh. An answer of something else has the record read again, as after a `run`. `returns` is its schema, checked, and the action's result.
-- `{id}` is one record, so an action with it runs on a row; `defineBulkAction` sends it once for each selected row.
-- The row's type comes from `resource`, so neither it nor the input has to be written: `defineAction({ … })`.
-
-The rest of an action's options:
-
-- `id` is stable: the agents' tool name and, past the resource's key, the catalog's `resources.<resource>.actions.<id>` that `label` defaults to.
-- `label`, and a `confirm`'s `title`, `description`, `confirmLabel` and `cancelLabel`, may be a function of the row that returns a string or a message: `label: (row) => (row?.active ? msg("members.deactivate") : msg("members.activate"))`. The row menu, inline buttons and the record page word it for each row; `action.labelFor(row)` reads it and `action.confirmFor(target)` words the confirmation for a target's row. A bulk or global target calls it with `undefined`, so read the row with `?.`. It gets the locale it's worded in as its second argument, `(row, locale) => …`. Strings and messages work as before; a `Text` function still runs, but its first argument is typed as the row now, so write it as `msg("…")` or `(_row, locale) => locale.t("…")`.
-- `visible(row, session)` says whether the action applies to a row at all: where it's false the action isn't shown (menus, inline buttons, `ResourceActionButton`), and an agent's call on that row is refused with the catalog's `actionNotOffered`. `can` is for an action that applies but can't run now: it stays shown, off, with its reason. `action.visibleFor(target, { session })` asks it for a target (one row at least; a global action with `undefined`), and `action.check` refuses a row it isn't shown for.
-- `scope` says where it shows: `ActionScope.row`, `bulk` or `global`. Default `row` with a `resource`, `global` without.
-- `run(target, input, context)` gets an `ActionTarget`: `ActionTargetKind.none`, one `row`, the selected `rows`, or a `query` (every row matching a filter, minus `except`) when the person selected all of them. `context` carries the signal, the session and the submit's `idempotencyKey`.
-- `input` is a Standard Schema for what the action asks (a reason, a date): the blocks draw a form for it and `action.parseInput` checks it. `defaults` is what the form opens with: values, or a function of the row and the session, `(row) => ({ budget: row?.budget })`.
-- `confirm: true`, or `{ title, description, tone, confirmLabel, cancelLabel }`, asks first; `cancelLabel` names the button that backs out ("Keep order"), the catalog's `cancel` by default. `tone: Tone.destructive` makes the action `destructive`: a red button that carries `data-agent-confirm`, so an agent shows a person before pressing it. A `msg(…)` in the confirmation gets `{ count }`, the rows it runs on, as `success` does: `title: msg("tickets.closeTitle")` with `"Close {count, plural, one {# ticket} other {# tickets}}?"`. `action.confirmFor(target)` words it for a target; `action.confirm` is the same without a count.
-- Permissions: the session's permission comes first (`requires` names an operation instead of the action's id), then `capabilities` ([Drafts, flows, capabilities and consent](#11-drafts-flows-capabilities-and-consent)), then `can(row, session)`. `session` is the signed-in person's, so a rule can name a record's owner: `can: (row, session) => (isRecord(session?.user) && session.user.id === row?.authorId) || { allowed: false, reason: msg("posts.notYours") }` (a rule every block asks reads better in `definePermissions`, [5.3](#53-definepermissions)). The first refusal's reason turns the control off and makes an agent's step fail with it. `action.check(target, { session })` asks the same from your code.
-- `optimistic(row, input)` shows the change in every cached copy of the target rows (pages, feeds, the record) while `run` goes, after stopping reloads in flight, and if it fails puts back the copies that still show it (other rows, other changes and newer reads stay) and reloads the resource; the error toast says it was undone. It needs a `resource`.
-- `undo(target, result, context)` offers Undo in the success toast. After `run` or `undo`, the action's resource, the resources showing it through a relation and `invalidates` refresh.
-- `success` and `failure`: a string, a `msg(…)` (which gets `{ count }`), a function of the result and count (or of the error) that returns either, or `false` for no toast. A function that returns a message words the result in the reader's language: `success: (invoice) => msg("invoices.issued", { number: invoice.number })`. `feedback` overrides where the outcome shows ([Errors and retries](#4-errors-and-retries)).
-- `concurrency`: a second run while one is going is refused (`Concurrency.block`, the default), aborts the first (`switch`) or waits (`queue`).
-- `idempotency`: never retried by default; `Idempotency.idempotent` retries, and `Idempotency.key` retries with one `idempotencyKey` per submit.
-- `shortcut` registers a key for it in the palette and the record page.
-
-`action.execute(target, input, { session, signal, errors, idempotencyKey })` runs it without React; `actionsOf(resource)` lists a resource's actions. An action speaks the app's language; `action.in(locale)` words it in another one.
-
-### 9.2 Bulk actions
-
-`defineBulkAction` runs an action row by row and resolves with what changed and what didn't, instead of rejecting whole.
-
-```tsx
-import { defineBulkAction, Idempotency, msg } from "@eskais/app-sdk"
-
-import { Tone } from "@/lib/tone"
-
-export const cancelOrders = defineBulkAction<Order>({
-  id: "orders.cancel",
-  resource: orders,
-  idempotency: Idempotency.idempotent,
-  confirm: { tone: Tone.destructive, title: msg("orders.cancelTitle") },
-  each: (row, _input, context) => orders.service.update(row.id, { status: OrderStatus.cancelled }, context),
-  parallel: 4,
-})
-```
-
-- `each(row, input, context)` runs for every row, `parallel` at a time (default 4). Its scopes default to `row` and `bulk`. `request: { path: "{id}/cancel" }` in its place sends one for each row, and `succeeded` holds the records as the backend answered them.
-- It resolves with a `BulkResult`: `succeeded`, `failed` (each row with its classified error and reason) and the `idempotencyKey` it used. `failedTarget(result)` targets only the failed rows; passing the result's `idempotencyKey` back gives each row the key it had.
-- `ResourceTable`'s selection bar shows "3 done, 2 failed" with the reasons and Retry failed, keeping the failed rows selected.
-
-A backend that does the whole selection in one call (`POST /api/tickets/bulk-close` with the ids, answering `{ closed: 3 }`) isn't row by row: give a `defineAction` the bulk scope and a `request`, which posts the ids once.
-
-```tsx
-import { ActionScope, defineAction, msg } from "@eskais/app-sdk"
-import { z } from "zod"
-
-import { Tone } from "@/lib/tone"
-
-export const closeTickets = defineAction({
-  id: "tickets.closeSelected",
-  resource: tickets,
-  scope: [ActionScope.bulk],
-  confirm: { tone: Tone.destructive, title: msg("tickets.closeTitle") },
-  request: { path: "bulk-close", returns: z.object({ closed: z.number() }) },
-  success: (result) => msg("tickets.closed", { count: result.closed }),
-})
-```
-
-### 9.3 Running actions from React
-
-`useAction(action, target)` runs an action through the `DataLayer`'s session and error policy:
-
-```tsx
-import { ActionTargetKind } from "@eskais/app-sdk"
-import { useAction } from "@eskais/app-sdk/react"
-
-import { Button } from "@/components/ui/button"
-
-function MarkPaid({ order }: { order: Order }) {
-  const markPaid = useAction(markOrderPaid, { kind: ActionTargetKind.row, row: order })
-  return (
-    <Button
-      disabled={markPaid.allowed !== true || markPaid.pending}
-      onClick={() => markPaid.run().catch(() => undefined)}
-    >
-      {markOrderPaid.label}
-    </Button>
-  )
-}
-```
-
-- `run(input, { target, idempotencyKey })` rejects with a `forbidden` `ServiceFailure` when the session or `can` refuses, and with the classified failure when the action fails; either way the state keeps the error. A second press while a `Concurrency.block` action runs gets the same promise.
-- The state has `status` (`ActionStatus`), `isPending`, `allowed`, `result`, `error` (an `AppError`), `errorText` in the `DataLayer`'s language, `feedback` (where the error belongs) and `reset()`.
-- `useActionDialog(action, target?, { closeOnSuccess, onSuccess })` keeps the error inside the dialog instead of a toast, closes on success (by default) and refreshes what the action refreshes; `onSuccess(result, message)` gets the action's `success` message, as `useActionForm`'s does. Its `submit(input)` never rejects; the next submit of the same input keeps its idempotency key.
-- `useBulkAction(action, { selection })` runs a bulk action: the rows that failed stay selected, and `retryFailed()` runs them again, each with its own key.
-- `runAction(client, action, target, input, layer)` runs one outside a hook (the palette's commands, row menus), with its optimistic change; `invalidateAfter(client, action)` refreshes what it touches. `useErrorText()` words an `AppError` in the `DataLayer`'s language.
-
-<!-- reference . action -->
+<!-- reference . money -->
 
 ```ts
 /**
- * What an action's input field shows that its schema can't say, keyed by the input's path: a label, a masked input
- * (`as: FieldKind.password`), options loaded from the server, a record chosen by name (`resource`), a field only in
- * the form (`transient`) and a rule over the form (`validate`).
+ * A stored number as text: money in its currency, read from `row` and `record` where it's a function, and a plain
+ * number for one of kind `number`. An amount in minor units prints every decimal its currency has.
  */
-type ActionFieldDef<T = unknown> = Pick<
-  FieldDef<Values>,
-  "label" | "placeholder" | "as" | "options" | "valueLabels" | "values" | "readOnly" | "colSpan"
-> & {
-  description?: Text
-  /**
-   * Left out of the form: always, or as a function of the form's values, the row the action runs on (`undefined` for a
-   * global or bulk action) and the session: `hidden: (values, { row }) => row?.paid === true`.
-   */
-  hidden?: boolean | ((values: Partial<Values>, context: ActionFieldContext<T>) => boolean)
-  multiple?: boolean
-  /** A record chosen by its name, as a resource's own field: the input gets its id. */
-  resource?: () => AnyResource
-  /** For `resource`: creates what's typed, from the text or (`CreateMode.form`) in a form. */
-  create?: boolean | CreateMode
-  /** Only in the form, never sent: a repeated password. The input schema never sees it. */
-  transient?: boolean
-  /** A rule over the whole form, on submit and when the field loses focus: `validate: matches("password")`. */
-  validate?: FieldCheck
-}
-
-type ActionFields<T = unknown> = Readonly<Record<string, ActionFieldDef<T>>>
-
-/** What an action field's `hidden` is asked besides the form's values. */
-type ActionFieldContext<T> = {
-  row: T | undefined
-  session: Session | undefined
-}
-
-/** What an action's form opens with, for `context`'s row and session: its `defaults`. */
-declare function actionDefaults<T>(
-  action: {
-    readonly options: {
-      readonly defaults?: ActionDefaults<T> | undefined
-    }
-  },
-  context?: ActionFieldContext<T>,
-): Readonly<Record<string, unknown>>
+declare function amountText(
+  fmt: AmountFormatter,
+  amount: Amount & AmountKind,
+  value: number,
+  row?: unknown,
+  record?: unknown,
+): string
 
 /**
- * An action's form fields: its input schema's, with its resource's labels, and its `fields` over them. A declared key
- * the schema lacks (a `transient` repeat of a password) goes right after the declared key before it. A field's `hidden`
- * is asked with `context`: the row the form acts on and the session.
+ * The currency money is in: an ISO 4217 code (`USD`) or a function of the record, for rows in different currencies:
+ * `(order) => order.currency`. For a line, the second argument is the record it's in. Answering nothing gives the
+ * locale's.
  */
-declare function actionFields<T>(action: FieldSource<T>, context?: ActionFieldContext<T>): ResolvedField<Values>[]
+type Currency<T = Values> = string | ((row: Partial<T>, record: Readonly<Values>) => string | null | undefined)
 
-type ActionConfirm = {
-  title?: string
-  description?: string
-  tone?: ToneName
-  confirmLabel?: string
-  cancelLabel?: string
+/** How a column, a field, a filter, a metric or a total says its number is money. */
+type MoneyDef<T = Values> = {
+  /** The ISO 4217 code, or a function of the record; the locale's `currency` by default. */
+  currency?: Currency<T>
+  /**
+   * The value is whole minor units, as many backends store money: 1234 is 12.34 €, and 1234 ¥. People and agents see
+   * and type 12.34; the record, the schema, the URL and the request keep 1234. The decimals are the currency's.
+   */
+  minorUnits?: boolean
 }
+
+/** A resolved money value: what `currencyOf`, `shownAmount` and `storedAmount` read. */
+type Amount = {
+  readonly currency?: string | ((row: unknown, record?: unknown) => string | undefined) | undefined
+  readonly minorUnits?: boolean | undefined
+}
+
+/** How many decimals a currency's minor unit has (ISO 4217): 0 for JPY, 3 for BHD, 2 for most and without a code. */
+declare function currencyDigits(currency?: string): number
+
+/** The largest amount, in minor units, whose decimals a JavaScript number still holds exactly. */
+declare const maxMinorUnits = 1000000000000000
 
 /**
- * A string, a message, or a function of the row it's shown for (and the locale it's worded in) that returns one:
- * `(row) => (row?.active ? msg("…deactivate") : msg("…activate"))`. A target with no row (a bulk or global one) calls
- * it with `undefined`.
+ * 12.34 € as 1234 cents, exactly: 8.2 is 820 and 0.1 + 0.2 is 30. Decimals the currency doesn't have stay, for a check
+ * to refuse: 1.005 € is 100.5.
  */
-type ActionText<T> = string | MessageRef | ((row: T | undefined, locale: Locale) => string | MessageRef)
+declare function toMinorUnits(amount: number, currency?: string): number
 
-type ActionConfirmDef<T = unknown> = {
-  title?: ActionText<T>
-  description?: ActionText<T>
-  tone?: ToneName
-  confirmLabel?: ActionText<T>
-  /** The button that backs out: "Keep order". The catalog's `cancel` by default. */
-  cancelLabel?: ActionText<T>
-}
+/** 1234 cents as 12.34 €. */
+declare function fromMinorUnits(amount: number, currency?: string): number
+
+/** Minor units as the decimal text `Intl.NumberFormat` prints without rounding through a number: `"1234e-2"`. */
+declare function minorUnitsText(amount: number, currency?: string): `${number}`
+
+/** The currency of an amount in `row`, a line of `record` or the record itself. */
+declare function currencyOf({ currency }: Amount, row?: unknown, record?: unknown): string | undefined
+
+/** A stored value as people see it: 1234 as 12.34 for an amount in minor units, any other as it is. */
+declare function shownAmount(amount: Amount, value: unknown, row?: unknown, record?: unknown): unknown
+
+/** A value as people type it, as it's stored: 12.34 as 1234 for an amount in minor units, any other as it is. */
+declare function storedAmount(amount: Amount, value: unknown, row?: unknown, record?: unknown): unknown
 
 /**
- * A message gets `{ count }`; `false` shows no toast. A function may return a message, `msg(key, values)`, to word a
- * result in the reader's language; it gets `{ count }` too.
+ * The money a column, field, filter or metric declares, the first of `declared` that says each part winning, with the
+ * locale's currency where none does.
  */
-type ActionMessage<Value extends unknown[]> = string | MessageRef | ((...values: Value) => string | MessageRef) | false
-
-/**
- * What an action does: a `run` of its own, or the `request` its backend has an endpoint for, `{ path: "{id}/approve" }`,
- * sent through the `resource`'s service with the headers, tenant, version, retries and errors of its other calls.
- */
-type ActionWork<T, I, R> =
-  | {
-      run: (target: ActionTarget<T>, input: I, context: CallContext) => Promise<R>
-      request?: undefined
-    }
-  | {
-      request: ActionRequest<T, I, R>
-      run?: undefined
-    }
-
-/** Values by the input's field, or a function of the row (`undefined` without one) and the session that returns them. */
-type ActionDefaults<T> =
-  | Readonly<Record<string, unknown>>
-  | ((row: T | undefined, session: Session | undefined) => Readonly<Record<string, unknown>>)
-
-type ActionOptions<T, I, R> = ActionBase<T, I, R> & ActionWork<T, I, R>
-
-/** Each row gets its own `each`, or its own `request`. */
-type BulkActionOptions<T, I> = ActionBase<T, I, BulkResult<T>> & {
-  /** How many rows run at once. Default 4. */
-  parallel?: number
-} & (
-    | {
-        each: (row: T, input: I, context: CallContext) => Promise<unknown>
-        request?: undefined
-      }
-    | {
-        request: ActionRequest<T, I, unknown>
-        each?: undefined
-      }
-  )
-
-/** One record an action would change, and how: what a preview lists and an approval shows. */
-type PreviewRecord = {
-  readonly id: string
-  /** As the record reads: "Order 1042". */
-  readonly title?: string | undefined
-  /** The resource's key, when it isn't the action's. */
-  readonly resource?: string | undefined
-  /** `updated` by default. */
-  readonly kind?: RevisionKind | undefined
-  /** The fields it would change, before and after. */
-  readonly changes?: readonly RevisionChange[] | undefined
+declare function resolveMoney(
+  declared: readonly Declared[],
+  fallback: string | undefined,
+): {
+  currency?: string | ((row: unknown, record?: unknown) => string | undefined)
+  minorUnits?: true
 }
-
-/** What an action would do, worked out without doing it. */
-type ActionPreview = {
-  /** One sentence for people: "Refunds 3 orders, 240 € in all." */
-  readonly summary?: string | undefined
-  readonly records?: readonly PreviewRecord[] | undefined
-}
-
-/** What a `request`'s `body` is written from, besides the input. */
-type ActionRequestCall<T> = {
-  readonly target: ActionTarget<T>
-  /** The row it runs on; `undefined` for a bulk or global action. */
-  readonly row: T | undefined
-  /** The ids of the target's rows. */
-  readonly ids: readonly unknown[]
-}
-
-/** One of the backend's own endpoints, under a record or the collection, instead of a `run`. */
-type ActionRequest<T, I, R, Call = ActionRequestCall<T>> = {
-  /**
-   * After the base of the resource's service, `"{id}/approve"` or `"bulk-assign"`; with a leading `/`, the whole path.
-   * `{id}` is the record's; another `{name}` comes from the input, which then leaves it out of the body, or the row.
-   */
-  path: string
-  /** Default `HttpMethod.post`. */
-  method?: Exclude<HttpMethod, typeof HttpMethod.get>
-  /**
-   * Values sent beside the input, `{ verdict: "approved" }`, or a function that writes the whole body. By default the
-   * input, with the rows' `ids` when the path has no `{id}`, and no body for an action without input.
-   */
-  body?: Readonly<Record<string, unknown>> | BodyWriter<I, Call>
-  /**
-   * What it answers when it isn't the record as it is now: `z.object({ assigned: z.number() })`. Without it, an answer
-   * that is the record goes to the cache and the record isn't read again; an empty one has it read.
-   */
-  returns?: StandardSchema<unknown, R>
-}
-
-type AnyActionRequest = ActionRequest<any, any, any>
-
-type ActionTarget<T> =
-  | {
-      kind: typeof ActionTargetKind.none
-    }
-  | {
-      kind: typeof ActionTargetKind.row
-      row: T
-    }
-  | {
-      kind: typeof ActionTargetKind.rows
-      rows: readonly T[]
-    }
-  | {
-      kind: typeof ActionTargetKind.query
-      filter: unknown
-      search?: string | undefined
-      except: readonly unknown[]
-      /** How many rows match, when the list knows: a confirmation or success message gets it as `{count}`. */
-      count?: number | undefined
-    }
-
-type AnyAction = Action<any, any, any>
-
-/**
- * `notAllowed` words a refusal of `check` when the session gives none. `approved` runs it without asking the session:
- * a person approved the call after the requester's check passed. */
-type ActionRunOptions = RunOptions & {
-  notAllowed?: string | undefined
-  approved?: boolean | undefined
-}
-
-type Action<T = unknown, I = void, R = unknown> = {
-  readonly id: string
-  readonly options: ActionOptions<T, I, R>
-  /** `labelFor(undefined)`. */
-  readonly label: string
-  /** The label for `row`: `label` as a function of the row, else the same for every row. */
-  labelFor(row: T | undefined): string
-  readonly description: string | undefined
-  /** `undefined` for the definition itself, which speaks the app's language. */
-  readonly locale: Locale | undefined
-  /** A copy worded in `locale`, cached: for one language other than the app's (an English log line). */
-  in(locale: Locale | undefined): Action<T, I, R>
-  /** Its resource and `invalidates`. */
-  refreshes(): readonly AnyResource[]
-  successText(result: R, count: number): string | undefined
-  failureText(error: ServiceError): string | undefined
-  /** The `request` it sends, or the one each of its rows does. */
-  readonly request: AnyActionRequest | undefined
-  readonly scopes: readonly ActionScope[]
-  readonly destructive: boolean
-  readonly confirm: ActionConfirm | undefined
-  /** `confirm` worded for this target: a message in it gets `{ count }`, as `success` does ("Close 3 tickets?"). */
-  confirmFor(target: ActionTarget<T>): ActionConfirm | undefined
-  check(target: ActionTarget<T>, context?: CheckContext): Allowed
-  /**
-   * Whether `visible` shows it for the target: for one of its rows at least, with `undefined` for no target, and always
-   * for a query, whose rows aren't read. `check` refuses a row it isn't shown for.
-   */
-  visibleFor(target: ActionTarget<T>, context?: CheckContext): boolean
-  parseInput(input: unknown): Promise<I>
-  /** Given a `session`, runs `check` first and rejects a refusal with the tagged `AppActionRefusedError`. */
-  execute(target: ActionTarget<T>, input: I, options?: ActionRunOptions): Promise<R>
-  /** Whether it declares a `preview`. */
-  readonly previews: boolean
-  /**
-   * What it would do, checked like `execute`; rejects with an `AppActionRefusedError` when it declares no `preview`.
-   */
-  preview(target: ActionTarget<T>, input: I, options?: ActionRunOptions): Promise<ActionPreview>
-  running(): boolean
-  countOf(target: ActionTarget<T>): number | undefined
-  rowsOf(target: ActionTarget<T>): readonly T[]
-}
-
-declare function defineAction<T = unknown, I = void, R = unknown>(options: ActionOptions<T, I, R>): Action<T, I, R>
-
-/** Resolves with the rows it changed and the ones it didn't, with their reasons, instead of rejecting whole. */
-declare function defineBulkAction<T = unknown, I = void>(options: BulkActionOptions<T, I>): Action<T, I, BulkResult<T>>
-
-declare function isAction(value: unknown): value is AnyAction
-
-declare function actionsOf(resource: { actions(): readonly unknown[] }): AnyAction[]
-
-declare function messageOf<Value extends unknown[]>(
-  option: ActionMessage<Value> | undefined,
-  ...values: Value
-): string | undefined
-
-type BulkFailure<T> = {
-  row: T
-  error: ServiceError & {
-    reason: ErrorReason
-  }
-}
-
-/** Pass `idempotencyKey` back when retrying the failed rows, so each row keeps its key. */
-type BulkResult<T> = {
-  succeeded: readonly T[]
-  failed: readonly BulkFailure<T>[]
-  idempotencyKey?: string | undefined
-}
-
-declare function isBulkResult(value: unknown): value is BulkResult<unknown>
-
-declare function failedTarget<T>(result: BulkResult<T>): ActionTarget<T>
 ```
 
 <!-- /reference -->
@@ -9070,7 +8871,7 @@ const outcome = await form.submit(values)
 - `allowed` and `isPending` drive the submit button; `reset()` forgets the errors, the sentence and the partial answer; `onSuccess(result, message)` runs once it's done.
 - `fields` is the form's fields: the input schema's, with the action's `fields` over them, in the app's language (`actionFields(action)` reads them without React).
 
-An action's `fields` declare, by input path, what its form shows that the schema can't say, with a resource field's shape: `label`, `description`, `placeholder`, `as`, `options` (a list, or a function that loads them with the call's `signal` and `session`), `resource` (a record chosen by its name; the input gets its id) and `create`, `valueLabels` and `values`, `multiple`, `hidden`, `readOnly` and `colSpan`. A string with `format: "password"` is already masked.
+An action's `fields` declare, by input path, what its form shows that the schema can't say, with a resource field's shape: `label`, `description`, `placeholder`, `as`, `options` (a list, or a function that loads them), `valueLabels` and `values`, `multiple`, `hidden`, `readOnly` and `colSpan`. A string with `format: "password"` is already masked.
 
 ```tsx
 import { defineAction, FieldKind, matches } from "@eskais/app-sdk"
@@ -9204,11 +9005,11 @@ Put `orderWorkflow.all()` in the resource's `actions` (`actions: () => [...order
 
 - **Actions.** `orderWorkflow.actions.cancel` is the action `orders.cancel`. Its label is `resources.<key>.actions.<transition>` in the locale, else "Move to <state>" (`workflow.to`). Its scope is `ActionScope.row` unless `scope` says otherwise, and `input`, `confirm`, `requires`, `capabilities`, `invalidates`, `success`, `shortcut` and `idempotency` work as on `defineAction`.
 - **Guards.** A transition is allowed when the row's state is one of `from` and isn't `final`, the session allows `requires` (the action's id without it), its `when(row, session)` and the workflow's `when` allow it, and its `capabilities` do. A wrong state refuses with the states' labels, "Move to received needs submitted, and this is draft." (`workflow.notFrom`), and a final one with `workflow.final`. A refusal's reason may be a message.
-- **Writing.** Without `run`, a transition updates `field` to `to`, and the input's fields, with the row's version (`service.update(id, { status, reason }, { version })`), retried as idempotent; every cached copy shows the new state while it runs, unless it asks something first: then the state changes once it's done. Its own `run(row, input, context)` gets the parsed input. `request` is an endpoint of its own, as an action's: on a transition, `{ path: "{id}/approve" }` with the input as the body; on the workflow, one for every transition, `{ path: "{id}/status" }`, whose body is the state by the `field`'s name and the input. A `body` function also gets the state it goes `to`.
-- **Input and confirmation.** A transition with `input` asks for it first: `ResourceActionButton` and `ResourceStatus` open a dialog whose fields take their labels from `resources.<key>.fields.<name>`; `fields` and `defaults` say the rest, as on an action. A destructive `confirm` makes it destructive, so its button, dialog and agent carry `data-agent-confirm`.
+- **Writing.** Without `run`, a transition updates `field` to `to` with the row's version (`service.update(id, { status }, { version })`), retried as idempotent; every cached copy shows the new state while it runs. Its own `run(row, input, context)` gets the parsed input.
+- **Input and confirmation.** A transition with `input` asks for it first: `ResourceActionButton` and `ResourceStatus` open a dialog whose fields take their labels from `resources.<key>.fields.<name>`. A destructive `confirm` makes it destructive, so its button, dialog and agent carry `data-agent-confirm`.
 - **`move`.** `orderWorkflow.move` is `<resource>.set<Field>` (`orders.setStatus`): it takes `{ to, ...input }`, finds the allowed transition that reaches `to` and runs it with the rest as its input. It refuses an unknown state (`workflow.unknown`), the same one (`workflow.same`), a final one, a state no transition reaches (`workflow.noPath`) and the transition's own refusal, all with `AppActionRefusedError`. Agents and boards use it.
 - **Free workflows.** Without `transitions`, every state goes to every other one, through one transition per state named by its value (`tasks.done`), except out of `final` states.
-- **Reading.** `stateOf(row)`, `is(row, state)`, `label(row)` and `tone(row)` read the state; `steps(row, { session })` lists the transitions leaving it, each `{ id, action, to, label, toLabel, tone, allowed, reason, destructive, asks }`; `stepTo(row, to, { session })` is the one that takes the row there, and `checkMove(row, to, { session })` says whether any does. It speaks the app's language; `in(locale)` words all of it in another one.
+- **Reading.** `stateOf(row)`, `is(row, state)`, `label(row)` and `tone(row)` read the state; `steps(row, { session })` lists the transitions leaving it, each `{ id, action, to, label, toLabel, tone, allowed, reason, destructive, asks }`; `checkMove(row, to, { session })` says whether any transition takes the row there. It speaks the app's language; `in(locale)` words all of it in another one.
 - **React.** `useWorkflow(workflow, row)` gives `{ state, label, tone, steps, run }` in the `DataLayer`'s locale and session; `run(transition, input)` runs one through the cache, refused first with the reason. The `resource-status` block draws it: `<ResourceStatus workflow={orderWorkflow} row={order} />` shows the state as a pill and the transitions as buttons (`transitions={StatusTransitions.menu}` lists them in a menu).
 - **Boards.** A `Board` from `board` moves cards between lists named by the states; `accepts` asks the workflow and `onValueChange` runs `move`, so a drop the workflow refuses never happens:
 
@@ -9227,7 +9028,7 @@ Put `orderWorkflow.all()` in the resource's `actions` (`actions: () => [...order
   </Board>
   ```
 
-  Here `run` is your `runAction` (or `useAction(orderWorkflow.move).run` with the row as `target`); a transition with input needs its dialog, which `ResourceBoard` ([10.5](#105-defineboard-a-kanban-that-saves)) opens on the drop.
+  Here `run` is your `runAction` (or `useAction(orderWorkflow.move).run` with the row as `target`); a transition with input needs its dialog, so a board only drops on transitions without one.
 
 <!-- reference . workflow -->
 
@@ -10107,31 +9908,11 @@ export const taskBoard = defineBoard(tasks, {
 ```
 
 - **Columns.** `columns` gives them in order with their labels and tones; without it, a `defineWorkflow` passed as `move` gives its states, else the `values` of the resource's column or field named `groupBy`, else the schema's enum, worded by the catalogs. A card whose value is in no column is left out.
-- **Moves.** `move` is a `defineWorkflow` over `groupBy` (its transitions, guards and `run`), or `{ allowed, requires, into, request, run }`: `allowed` lists, by column, where its cards may go (a column it doesn't name may go anywhere, `[]` keeps them there), `requires` an operation asked of the session (the resource's `update` on the card by default), `request` the endpoint a move goes to (`{ path: "{id}/move" }`, with the column by `groupBy`'s name and the input in the body), `run` a write of your own (the service's update of `groupBy` and what the column asked, with the card's version, by default), which gets what the column asked as `context.input`. Either way `board.move` is the workflow's `move` (`tasks.setStage`, `{ to }`).
-- **A column that asks first.** `into` says, by column, what a move into it asks or checks, with a transition's words (`input`, `fields`, `defaults`, `confirm`, `label`, `when`, `request`):
-
-  ```tsx
-  export const dealBoard = defineBoard(deals, {
-    groupBy: "stage",
-    total: "amount",
-    move: {
-      request: { path: "{id}/move" },
-      into: {
-        lost: {
-          label: msg("deals.markLost"),
-          input: z.object({ lostReason: z.enum(["price", "timing", "competitor"]), note: z.string().optional() }),
-        },
-      },
-    },
-  })
-  ```
-
-  The block opens its form after a drop, a keyboard move or the card's menu. The card stays in its column until the move is saved, closing the form leaves it there, and the server's field errors land on the fields. An agent gives the same answer as `move`'s third argument.
-
+- **Moves.** `move` is a `defineWorkflow` over `groupBy` (its transitions, guards and `run`), or `{ allowed, requires, run }`: `allowed` lists, by column, where its cards may go (a column it doesn't name may go anywhere, `[]` keeps them there), `requires` an operation asked of the session (the resource's `update` on the card by default), `run` the write (the service's update of `groupBy` with the card's version by default). Either way `board.move` is the workflow's `move` (`tasks.setStage`, `{ to }`).
 - **Checks.** `checkMove(row, to, { session, rows })` asks the resource's `update`, the way there and, with the board's rows, the column's `wipLimits`: a full column refuses with "Doing is at its limit of 3" (`refusals.columnFull`). The first refusal comes back with its reason.
-- **Reading.** `columns()`, `columnOf(row)`, `group(rows)` (each column's cards) `cardFields()` (the resource's columns the cards show) and `totalOf(rows)` (the sum of the `total` field, with its column). `in(locale)` words it in another language. It reads at most `limit` cards (500), and `truncated` says there are more.
-- **React.** `useBoard(board, { view, filter })` reads the board's cards through the `DataLayer` with the view's filters and search, kept in the URL like a list's, and follows the resource's live updates. It returns `{ columns, lists, rows, truncated, isLoading, error, refetch, checkMove, stepTo, move }`: `lists` has each column's cards, `stepTo(row, to)` is the transition a move there takes (`asks` says it needs an input, and `action` is the one to give a form), and `move(row, to, { input })` refuses with `AppActionRefusedError` before it writes, then moves the card at once in every cached copy and puts it back if the write fails.
-- **Block.** `resource-board` draws it: `<ResourceBoard board={taskBoard} />` renders the columns on `Board` under the search, filters and saved views of a `ResourceTable`, with counts, limits and, with `total`, each column's sum as its field's column prints it; cards that open the record, keyboard moves on each card's handle, a toast when a move fails and is reverted, and handles turned off for cards the session can't update. `moveMenu` adds a menu to each card with the columns it can go to, and why not the others. Agents get a group with each column's cards (`cards`), `move(card, column, input)` and `open`, each refused with why; a move that asks for a destructive confirmation is left to a person.
+- **Reading.** `columns()`, `columnOf(row)`, `group(rows)` (each column's cards) and `cardFields()` (the resource's columns the cards show). `in(locale)` words it in another language. It reads at most `limit` cards (500), and `truncated` says there are more.
+- **React.** `useBoard(board, { view, filter })` reads the board's cards through the `DataLayer` with the view's filters and search, kept in the URL like a list's, and follows the resource's live updates. It returns `{ columns, lists, rows, truncated, isLoading, error, refetch, checkMove, move }`: `lists` has each column's cards, and `move(row, to)` refuses with `AppActionRefusedError` before it writes, then moves the card at once in every cached copy and puts it back if the write fails.
+- **Block.** `resource-board` draws it: `<ResourceBoard board={taskBoard} />` renders the columns on `Board` under the search, filters and saved views of a `ResourceTable`, with counts and limits, cards that open the record, keyboard moves on each card's handle, a toast when a move fails and is reverted, and handles turned off for cards the session can't update. Agents get a group with each column's cards (`cards`), `move` and `open`, each refused with why.
 
 Workflow transitions take `requires: false` to ask the session nothing and leave the rule to `when`: the board's own transitions use it with the resource's `update` check.
 
@@ -10753,11 +10534,14 @@ type Board<T, F = Record<string, unknown>, Id = unknown> = {
   group(rows: readonly T[]): Readonly<Record<string, readonly T[]>>
   /** The resource's columns the card shows, in `card`'s order. */
   cardFields(): readonly ResolvedColumn<T>[]
-  /** The `total` field's column, and the sum of `rows`; `undefined` without a `total`. */
+  /**
+   * The `total` field's label and the sum of `rows` as its column prints it, one per currency: "€12.00 and $5.00".
+   * `undefined` without a `total`.
+   */
   totalOf(rows: readonly T[]):
     | {
-        readonly column: ResolvedColumn<T>
-        readonly value: number
+        readonly label: string
+        readonly text: string
       }
     | undefined
   /**
@@ -11004,11 +10788,19 @@ type MetricOptions<T, F, Id = unknown> = {
   period?: MetricPeriod
   /** `Compare.previousPeriod`: the same aggregate over the `days` before. Needs `period`. */
   compare?: Compare
-  /** Default `MetricFormat.number`; a function gets the value and the locale. */
+  /**
+   * Default `MetricFormat.number`, or `currency` over an amount in minor units; a function gets the stored value and
+   * the locale.
+   */
   format?: MetricFormat | ((value: number, locale: Locale) => string)
-  /** For `MetricFormat.currency`: the ISO 4217 code; the locale's by default. */
+  /** For `MetricFormat.currency`: the ISO 4217 code; the field's, then the locale's by default. */
   currency?: string
-  /** A goal: the value's `progress` is its share of it. */
+  /**
+   * The value is whole minor units (cents): it reads as 12.34 €, and `value`, `target` and the rows keep 1234. The
+   * field's by default.
+   */
+  minorUnits?: boolean
+  /** A goal, in the unit the rows are stored in: the value's `progress` is its share of it. */
   target?: number
   /** Lower is better (costs, failures): a rise is the bad direction. */
   invert?: boolean
@@ -11072,6 +10864,8 @@ type Metric<T, F = Record<string, unknown>, Id = unknown> = {
   load(options?: MetricLoadOptions): Promise<MetricValue>
   /** `null` reads as an empty value: "–". */
   format(value: number | null): string
+  /** A value of `load` as people see it, for a chart or an agent: 1234 cents as 12.34, any other as it is. */
+  shown(value: number): number
   /** The list filtered as the metric counts: its filter and, where the resource filters on it, the period. */
   url(options?: MetricUrlOptions): string
 }
@@ -11862,12 +11656,20 @@ declare const LinesLayout: {
 }
 type LinesLayout = (typeof LinesLayout)[keyof typeof LinesLayout]
 
-/** A running total under a list of lines: each line's amount, summed, in `currency` when given. */
-type LinesTotal = {
+/**
+ * A running total under a list of lines: each line's amount, summed, as money with a `currency`. Where the lines hold
+ * amounts in minor units the total does too, in their currency; `minorUnits: false` says it counts something else.
+ */
+type LinesTotal = MoneyDef & {
   amount: (line: Readonly<Record<string, unknown>>) => number
-  /** An ISO 4217 code: the total prints as money. */
-  currency?: string
 }
+
+/** A total under its lines as text; lines in different currencies give one sum each: "€12.00 and $5.00". */
+declare function linesTotalText(
+  lines: readonly Readonly<Record<string, unknown>>[],
+  total: LinesTotal,
+  { fields, record, fmt }: LinesMoney,
+): string
 
 /** A copy with the item at `from` moved to `to`; out-of-range indexes return the list unchanged. */
 declare function moveItem<Item>(list: readonly Item[], from: number, to: number): Item[]
@@ -13043,7 +12845,7 @@ type Import<T, Id = unknown, F = unknown> = {
   accept: readonly string[]
   /** By key, label and `match`, ignoring case, accents and punctuation. */
   match(header: readonly string[], locale?: Locale): ImportMapping
-  /** Each text turned into its field's type. */
+  /** Each text turned into its field's type: 12.34 in a file is 1234 for an amount in minor units. */
   recordsOf(table: CsvTable, mapping: ImportMapping): Record<string, unknown>[]
   /** Against the create schema; `firstLine` defaults to 2, under a header. */
   check(records: readonly unknown[], firstLine?: number, options?: ImportCheckOptions): Promise<ImportPreview<T>>
@@ -13247,7 +13049,7 @@ type ExportColumnDef<T> = {
   key: string
   /** The resource's column label in the catalog, else its field's, else the key. */
   label?: Text
-  /** What JSON keeps and Excel types; the row's value at `key` by default. */
+  /** What JSON keeps and Excel types; the row's value at `key` by default, an amount in minor units as people see it. */
   value?: (row: T) => unknown
   /** What CSV writes; an option's label, else `value` as text, by default. */
   format?: (row: T, locale: Locale | undefined) => string
@@ -16952,30 +16754,30 @@ The npm package is headless. The screens are registry items, copied into the pro
 
 ### 17.1 Resource blocks
 
-| Item                   | Exports                                                            | Renders                                                                                                                                                                                                                                              |
-| ---------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `resource-page`        | `ResourcePage`                                                     | A resource's whole screen: header with New and import, scopes as tabs with counts, `ResourceTable` (`ResourceList` on narrow screens), create and edit forms                                                                                         |
-| `resource-table`       | `ResourceTable`                                                    | `ServerDataTable` with the resource's columns, search, filters, a view kept in the URL, saved views, cells that edit in place, row and bulk actions, "N new rows"                                                                                    |
-| `resource-list`        | `ResourceList`                                                     | `ServerList` of `ListItem` cards from the columns' `mobile` slots, loading as it scrolls                                                                                                                                                             |
-| `resource-board`       | `ResourceBoard`                                                    | A `defineBoard` on `Board`: the table's search, filters and saved views, columns with counts and WIP limits, cards that open the record, keyboard moves saved at once and reverted on failure, the form of a column that asks first, its agent group |
-| `resource-dashboard`   | `ResourceDashboard`                                                | A `defineDashboard`: stat tiles with change and target, bar and line charts in the series tokens, each linked to its filtered list; agents read the values                                                                                           |
-| `resource-form`        | `ResourceForm`, `ResourceQuickCreate`                              | Create or edit a record inline, in a dialog or a drawer, with server errors on their fields, a draft, and the conflict dialog or alert; the record's values to a role that can't edit                                                                |
-| `resource-record`      | `ResourceRecord`                                                   | A record's values formatted as its columns show them, in cards of description lists, without a form                                                                                                                                                  |
-| `resource-action-form` | `ActionForm`, `ActionFormDialog`                                   | A form bound to a `defineAction` with `input`: the server's field errors on their fields, a partial answer with a retry, the success sentence                                                                                                        |
-| `resource-combobox`    | `ResourceCombobox`                                                 | `ServerCombobox` searched on the server, each option the record's title, with "Create “x”"                                                                                                                                                           |
-| `resource-detail`      | `ResourceDetail`                                                   | A record's page: title and status, one main button (`detail.primary`, or Edit) and the other actions in a menu, delete behind a destructive confirmation, sections, tabs (its `hasMany` ones too), audit                                             |
-| `resource-actions`     | `ResourceActionButton`, `ResourceActionAgent`                      | Any `defineAction` as a button, behind a `ConfirmDialog` or an `ActionFormDialog`, with a toast and Undo; its agent group                                                                                                                            |
-| `resource-approvals`   | `ResourceApprovals`                                                | The calls waiting for a person (`defineApprovals`): who asked, why, the preview and the expiry, with Approve (a person's say-so for an agent) and Reject; a decided one whose run failed says why                                                    |
-| `resource-audit-log`   | `ResourceAuditLog`                                                 | A `defineAudit` log, newest first: who did what and how it ended, filtered by outcome, people or agents and a search, with secrets hidden                                                                                                            |
-| `resource-status`      | `ResourceStatus`, `ValueBadge`                                     | A `defineWorkflow` record's state as a pill and the transitions leaving it as buttons or a menu, each with its dialog; one `defineValues` value as a pill                                                                                            |
-| `resource-import`      | `ResourceImport`                                                   | The four import steps of a `defineImport`: file and sheet, columns, preview with errors, run with progress and cancel                                                                                                                                |
-| `resource-upload`      | `ResourceUpload`                                                   | A `defineUpload` field: drop zone and picker, each file's progress with Cancel, Retry and Remove, stored and refused files                                                                                                                           |
-| `resource-conflict`    | `ResourceConflictDialog`, `ConflictAlert`, `ResourceConflictAlert` | An `EditConflict`: each differing field with yours, theirs and the original, keep mine, take theirs or merge; or one alert with Reload and Save anyway                                                                                               |
-| `resource-history`     | `ResourceHistory`, `ResourceHistoryDialog`                         | A record's revisions from `audit.history`, newest first, each opening to the fields it changed; Load more; the row action's dialog and the record page's History tab                                                                                 |
-| `resource-flow`        | `ResourceFlow`                                                     | A `defineFlow` wizard: progress list, one step's fields at a time, Back and Next                                                                                                                                                                     |
-| `resource-consent`     | `ConsentField`, `ConsentCheckbox`                                  | A `defineConsent` checkbox with the document's link inside the catalog's sentence                                                                                                                                                                    |
-| `resource-routes`      | `resourceRoute`, `resourceRoutes`, `tanstackRoutes`                | TanStack Router routes with real paths for each resource's screens                                                                                                                                                                                   |
-| `resource-kit`         | shared                                                             | What the resource blocks share: a resource's `PageSource` with the session, its filters, cells, the view select and agents                                                                                                                           |
+| Item                   | Exports                                                            | Renders                                                                                                                                                                                                        |
+| ---------------------- | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `resource-page`        | `ResourcePage`                                                     | A resource's whole screen: header with New and import, scopes as tabs with counts, `ResourceTable` (`ResourceList` on narrow screens), create and edit forms                                                   |
+| `resource-table`       | `ResourceTable`                                                    | `ServerDataTable` with the resource's columns, search, filters, a view kept in the URL, saved views, cells that edit in place, row and bulk actions, "N new rows"                                              |
+| `resource-list`        | `ResourceList`                                                     | `ServerList` of `ListItem` cards from the columns' `mobile` slots, loading as it scrolls                                                                                                                       |
+| `resource-board`       | `ResourceBoard`                                                    | A `defineBoard` on `Board`: the table's search, filters and saved views, columns with counts and WIP limits, cards that open the record, keyboard moves saved at once and reverted on failure, its agent group |
+| `resource-dashboard`   | `ResourceDashboard`                                                | A `defineDashboard`: stat tiles with change and target, bar and line charts in the series tokens, each linked to its filtered list; agents read the values                                                     |
+| `resource-form`        | `ResourceForm`, `ResourceQuickCreate`                              | Create or edit a record inline, in a dialog or a drawer, with server errors on their fields, a draft, and the conflict dialog or alert; the record's values to a role that can't edit                          |
+| `resource-record`      | `ResourceRecord`                                                   | A record's values formatted as its columns show them, in cards of description lists, without a form                                                                                                            |
+| `resource-action-form` | `ActionForm`, `ActionFormDialog`                                   | A form bound to a `defineAction` with `input`: the server's field errors on their fields, a partial answer with a retry, the success sentence                                                                  |
+| `resource-combobox`    | `ResourceCombobox`                                                 | `ServerCombobox` searched on the server, each option the record's title, with "Create “x”"                                                                                                                     |
+| `resource-detail`      | `ResourceDetail`                                                   | A record's page: title and status, one main button (`detail.primary`, or Edit) and the other actions in a menu, delete behind a destructive confirmation, sections, tabs (its `hasMany` ones too), audit       |
+| `resource-actions`     | `ResourceActionButton`, `ResourceActionAgent`                      | Any `defineAction` as a button, behind a `ConfirmDialog` or an `ActionFormDialog`, with a toast and Undo; its agent group                                                                                      |
+| `resource-approvals`   | `ResourceApprovals`                                                | The calls waiting for a person (`defineApprovals`): who asked, why, the preview and the expiry, with Approve (a person's say-so for an agent) and Reject; a decided one whose run failed says why              |
+| `resource-audit-log`   | `ResourceAuditLog`                                                 | A `defineAudit` log, newest first: who did what and how it ended, filtered by outcome, people or agents and a search, with secrets hidden                                                                      |
+| `resource-status`      | `ResourceStatus`, `ValueBadge`                                     | A `defineWorkflow` record's state as a pill and the transitions leaving it as buttons or a menu, each with its dialog; one `defineValues` value as a pill                                                      |
+| `resource-import`      | `ResourceImport`                                                   | The four import steps of a `defineImport`: file and sheet, columns, preview with errors, run with progress and cancel                                                                                          |
+| `resource-upload`      | `ResourceUpload`                                                   | A `defineUpload` field: drop zone and picker, each file's progress with Cancel, Retry and Remove, stored and refused files                                                                                     |
+| `resource-conflict`    | `ResourceConflictDialog`, `ConflictAlert`, `ResourceConflictAlert` | An `EditConflict`: each differing field with yours, theirs and the original, keep mine, take theirs or merge; or one alert with Reload and Save anyway                                                         |
+| `resource-history`     | `ResourceHistory`, `ResourceHistoryDialog`                         | A record's revisions from `audit.history`, newest first, each opening to the fields it changed; Load more; the row action's dialog and the record page's History tab                                           |
+| `resource-flow`        | `ResourceFlow`                                                     | A `defineFlow` wizard: progress list, one step's fields at a time, Back and Next                                                                                                                               |
+| `resource-consent`     | `ConsentField`, `ConsentCheckbox`                                  | A `defineConsent` checkbox with the document's link inside the catalog's sentence                                                                                                                              |
+| `resource-routes`      | `resourceRoute`, `resourceRoutes`, `tanstackRoutes`                | TanStack Router routes with real paths for each resource's screens                                                                                                                                             |
+| `resource-kit`         | shared                                                             | What the resource blocks share: a resource's `PageSource` with the session, its filters, cells, the view select and agents                                                                                     |
 
 Main props:
 
@@ -17485,7 +17287,7 @@ declare function isApp(value: unknown): value is AnyApp
 
 ### 18.5 Checking the app: `app-sdk check`
 
-`npx app-sdk check` checks an app built on App SDK, offline and deterministically, for CI. It imports the module that exports `defineApp(…)`: `--app <module>`, or the first of `app.ts`, `src/app.ts`, `lib/app.ts`, `src/lib/app.ts`, `admin/app.ts` and `src/admin/app.ts`; its `app` export (`--export <name>` for another), its default one or the first app it exports. The module loads as your app's bundler would load it: TypeScript, JSX, JSON, extensionless imports and the `paths` of `tsconfig.json` work, and packages are read from `node_modules`. Nothing is written to the project. Then it runs every check of `app-sdk i18n check`, and reads the sources (`--src`, the project by default, without tests). Errors exit with 1, and warnings too with `--strict`:
+`npx app-sdk check` checks an app built on App SDK, offline and deterministically, for CI. It imports the module that exports `defineApp(…)`: `--app <module>`, or the first of `app.ts`, `src/app.ts`, `lib/app.ts`, `src/lib/app.ts`, `admin/app.ts` and `src/admin/app.ts`; its `app` export (`--export <name>` for another), its default one or the first app it exports. The module is bundled before it's imported, as your app's bundler would do it: TypeScript, JSX, JSON, extensionless imports and the `paths` of `tsconfig.json` work, and packages are read from `node_modules`. Nothing is written to the project. Then it runs every check of `app-sdk i18n check`, and reads the sources (`--src`, the project by default, without tests). Errors exit with 1, and warnings too with `--strict`:
 
 | Code                           | Severity      | Means                                                                                                                                                          |
 | ------------------------------ | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -17501,7 +17303,6 @@ declare function isApp(value: unknown): value is AnyApp
 | `tenant-transport`             | error         | a tenant's resource whose service sends no tenant (`capabilities.tenant`): pass the tenant to its service, or list the resource in `shared`                    |
 | `tenant-field`                 | warning       | a tenant's resource with a server service that gets no tenant, and a tenant without the `field` `resourceHandler` filters by                                   |
 | `tenant-undeclared`            | warning       | a service sends a tenant, and `defineApp` has none                                                                                                             |
-| `action-request`               | error         | an action's `request` the resource's service can't send (it has no `request`), or whose path has a `{name}` neither the record nor the input has               |
 | `raw-fetch`                    | error         | `fetch("/api…")` by hand outside a resource, as `eskais/data-through-resource` reports it, with the same escape hatch                                          |
 | `app-module`                   | error         | the app module can't be found or imported, or exports no app                                                                                                   |
 
@@ -17509,17 +17310,6 @@ declare function isApp(value: unknown): value is AnyApp
 npx app-sdk check
 npx app-sdk check --app src/admin/app.ts --src src --strict --json
 ```
-
-The package has no dependencies, so it loads the module with what the project has:
-
-| Project                 | Loaded by                         | To do                                                                                    |
-| ----------------------- | --------------------------------- | ---------------------------------------------------------------------------------------- |
-| Vite 8 or newer         | the Rolldown inside Vite          | nothing                                                                                  |
-| Next.js                 | Node, with the Next.js compiler   | nothing                                                                                  |
-| Rolldown in the project | that Rolldown                     | nothing                                                                                  |
-| none of them            | Node, which only strips the types | nothing, unless a module it imports has JSX or an `enum`: then `npm install -D rolldown` |
-
-The last case stops with the file and line it can't read and that command for your package manager. `app-sdk openapi` loads the app the same way.
 
 `--json` prints `{ ok, errors, warnings, app, problems }`; a problem has its `severity`, `code`, `message` and `suggestion` and, as they apply, `resource`, `action`, `item` (a nav item's id), `key`, `locales`, `file` and `line`. The i18n problems are those of `i18n check`. The check changes no file: each finding needs a word, a rule or a decision only a person can give. In a test, `checkApp(app)` returns the definitions' problems, with no I/O:
 
@@ -17840,6 +17630,293 @@ declare function relationContext(
   client: QueryClient,
   session: Session | undefined,
 ): Required<Pick<RelationContext, "known" | "seed" | "warn" | "canRead">>
+```
+
+<!-- /reference -->
+
+## Unplaced reference
+
+<!-- reference . action -->
+
+```ts
+/**
+ * What an action's input field shows that its schema can't say, keyed by the input's path: a label, a masked input
+ * (`as: FieldKind.password`), options loaded from the server, a record chosen by name (`resource`), a field only in
+ * the form (`transient`) and a rule over the form (`validate`).
+ */
+type ActionFieldDef<T = unknown> = Pick<
+  FieldDef<Values>,
+  "label" | "placeholder" | "as" | "options" | "valueLabels" | "values" | "readOnly" | "colSpan"
+> &
+  MoneyDef & {
+    description?: Text
+    /**
+     * Left out of the form: always, or as a function of the form's values, the row the action runs on (`undefined` for a
+     * global or bulk action) and the session: `hidden: (values, { row }) => row?.paid === true`.
+     */
+    hidden?: boolean | ((values: Partial<Values>, context: ActionFieldContext<T>) => boolean)
+    multiple?: boolean
+    /** A record chosen by its name, as a resource's own field: the input gets its id. */
+    resource?: () => AnyResource
+    /** For `resource`: creates what's typed, from the text or (`CreateMode.form`) in a form. */
+    create?: boolean | CreateMode
+    /** Only in the form, never sent: a repeated password. The input schema never sees it. */
+    transient?: boolean
+    /** A rule over the whole form, on submit and when the field loses focus: `validate: matches("password")`. */
+    validate?: FieldCheck
+  }
+
+type ActionFields<T = unknown> = Readonly<Record<string, ActionFieldDef<T>>>
+
+/** What an action field's `hidden` is asked besides the form's values. */
+type ActionFieldContext<T> = {
+  row: T | undefined
+  session: Session | undefined
+}
+
+/** What an action's form opens with, for `context`'s row and session: its `defaults`. */
+declare function actionDefaults<T>(
+  action: {
+    readonly options: {
+      readonly defaults?: ActionDefaults<T> | undefined
+    }
+  },
+  context?: ActionFieldContext<T>,
+): Readonly<Record<string, unknown>>
+
+/**
+ * An action's form fields: its input schema's, with its resource's labels and amounts (an input
+ * `total` is money as the resource's `total` is), and its `fields` over them. A declared key
+ * the schema lacks (a `transient` repeat of a password) goes right after the declared key before it. A field's `hidden`
+ * is asked with `context`: the row the form acts on and the session.
+ */
+declare function actionFields<T>(action: FieldSource<T>, context?: ActionFieldContext<T>): ResolvedField<Values>[]
+
+type ActionConfirm = {
+  title?: string
+  description?: string
+  tone?: ToneName
+  confirmLabel?: string
+  cancelLabel?: string
+}
+
+/**
+ * A string, a message, or a function of the row it's shown for (and the locale it's worded in) that returns one:
+ * `(row) => (row?.active ? msg("…deactivate") : msg("…activate"))`. A target with no row (a bulk or global one) calls
+ * it with `undefined`.
+ */
+type ActionText<T> = string | MessageRef | ((row: T | undefined, locale: Locale) => string | MessageRef)
+
+type ActionConfirmDef<T = unknown> = {
+  title?: ActionText<T>
+  description?: ActionText<T>
+  tone?: ToneName
+  confirmLabel?: ActionText<T>
+  /** The button that backs out: "Keep order". The catalog's `cancel` by default. */
+  cancelLabel?: ActionText<T>
+}
+
+/**
+ * A message gets `{ count }`; `false` shows no toast. A function may return a message, `msg(key, values)`, to word a
+ * result in the reader's language; it gets `{ count }` too.
+ */
+type ActionMessage<Value extends unknown[]> = string | MessageRef | ((...values: Value) => string | MessageRef) | false
+
+/**
+ * What an action does: a `run` of its own, or the `request` its backend has an endpoint for, `{ path: "{id}/approve" }`,
+ * sent through the `resource`'s service with the headers, tenant, version, retries and errors of its other calls.
+ */
+type ActionWork<T, I, R> =
+  | {
+      run: (target: ActionTarget<T>, input: I, context: CallContext) => Promise<R>
+      request?: undefined
+    }
+  | {
+      request: ActionRequest<T, I, R>
+      run?: undefined
+    }
+
+/** Values by the input's field, or a function of the row (`undefined` without one) and the session that returns them. */
+type ActionDefaults<T> =
+  | Readonly<Record<string, unknown>>
+  | ((row: T | undefined, session: Session | undefined) => Readonly<Record<string, unknown>>)
+
+type ActionOptions<T, I, R> = ActionBase<T, I, R> & ActionWork<T, I, R>
+
+/** Each row gets its own `each`, or its own `request`. */
+type BulkActionOptions<T, I> = ActionBase<T, I, BulkResult<T>> & {
+  /** How many rows run at once. Default 4. */
+  parallel?: number
+} & (
+    | {
+        each: (row: T, input: I, context: CallContext) => Promise<unknown>
+        request?: undefined
+      }
+    | {
+        request: ActionRequest<T, I, unknown>
+        each?: undefined
+      }
+  )
+
+/** One record an action would change, and how: what a preview lists and an approval shows. */
+type PreviewRecord = {
+  readonly id: string
+  /** As the record reads: "Order 1042". */
+  readonly title?: string | undefined
+  /** The resource's key, when it isn't the action's. */
+  readonly resource?: string | undefined
+  /** `updated` by default. */
+  readonly kind?: RevisionKind | undefined
+  /** The record as it is, where an amount's currency is read from it. */
+  readonly record?: unknown
+  /** The fields it would change, before and after. */
+  readonly changes?: readonly RevisionChange[] | undefined
+}
+
+/** What an action would do, worked out without doing it. */
+type ActionPreview = {
+  /** One sentence for people: "Refunds 3 orders, 240 € in all." */
+  readonly summary?: string | undefined
+  readonly records?: readonly PreviewRecord[] | undefined
+}
+
+/** What a `request`'s `body` is written from, besides the input. */
+type ActionRequestCall<T> = {
+  readonly target: ActionTarget<T>
+  /** The row it runs on; `undefined` for a bulk or global action. */
+  readonly row: T | undefined
+  /** The ids of the target's rows. */
+  readonly ids: readonly unknown[]
+}
+
+/** One of the backend's own endpoints, under a record or the collection, instead of a `run`. */
+type ActionRequest<T, I, R, Call = ActionRequestCall<T>> = {
+  /**
+   * After the base of the resource's service, `"{id}/approve"` or `"bulk-assign"`; with a leading `/`, the whole path.
+   * `{id}` is the record's; another `{name}` comes from the input, which then leaves it out of the body, or the row.
+   */
+  path: string
+  /** Default `HttpMethod.post`. */
+  method?: Exclude<HttpMethod, typeof HttpMethod.get>
+  /**
+   * Values sent beside the input, `{ verdict: "approved" }`, or a function that writes the whole body. By default the
+   * input, with the rows' `ids` when the path has no `{id}`, and no body for an action without input.
+   */
+  body?: Readonly<Record<string, unknown>> | BodyWriter<I, Call>
+  /**
+   * What it answers when it isn't the record as it is now: `z.object({ assigned: z.number() })`. Without it, an answer
+   * that is the record goes to the cache and the record isn't read again; an empty one has it read.
+   */
+  returns?: StandardSchema<unknown, R>
+}
+
+type AnyActionRequest = ActionRequest<any, any, any>
+
+type ActionTarget<T> =
+  | {
+      kind: typeof ActionTargetKind.none
+    }
+  | {
+      kind: typeof ActionTargetKind.row
+      row: T
+    }
+  | {
+      kind: typeof ActionTargetKind.rows
+      rows: readonly T[]
+    }
+  | {
+      kind: typeof ActionTargetKind.query
+      filter: unknown
+      search?: string | undefined
+      except: readonly unknown[]
+      /** How many rows match, when the list knows: a confirmation or success message gets it as `{count}`. */
+      count?: number | undefined
+    }
+
+type AnyAction = Action<any, any, any>
+
+/**
+ * `notAllowed` words a refusal of `check` when the session gives none. `approved` runs it without asking the session:
+ * a person approved the call after the requester's check passed. */
+type ActionRunOptions = RunOptions & {
+  notAllowed?: string | undefined
+  approved?: boolean | undefined
+}
+
+type Action<T = unknown, I = void, R = unknown> = {
+  readonly id: string
+  readonly options: ActionOptions<T, I, R>
+  /** `labelFor(undefined)`. */
+  readonly label: string
+  /** The label for `row`: `label` as a function of the row, else the same for every row. */
+  labelFor(row: T | undefined): string
+  readonly description: string | undefined
+  /** `undefined` for the definition itself, which speaks the app's language. */
+  readonly locale: Locale | undefined
+  /** A copy worded in `locale`, cached: for one language other than the app's (an English log line). */
+  in(locale: Locale | undefined): Action<T, I, R>
+  /** Its resource and `invalidates`. */
+  refreshes(): readonly AnyResource[]
+  successText(result: R, count: number): string | undefined
+  failureText(error: ServiceError): string | undefined
+  /** The `request` it sends, or the one each of its rows does. */
+  readonly request: AnyActionRequest | undefined
+  readonly scopes: readonly ActionScope[]
+  readonly destructive: boolean
+  readonly confirm: ActionConfirm | undefined
+  /** `confirm` worded for this target: a message in it gets `{ count }`, as `success` does ("Close 3 tickets?"). */
+  confirmFor(target: ActionTarget<T>): ActionConfirm | undefined
+  check(target: ActionTarget<T>, context?: CheckContext): Allowed
+  /**
+   * Whether `visible` shows it for the target: for one of its rows at least, with `undefined` for no target, and always
+   * for a query, whose rows aren't read. `check` refuses a row it isn't shown for.
+   */
+  visibleFor(target: ActionTarget<T>, context?: CheckContext): boolean
+  parseInput(input: unknown): Promise<I>
+  /** Given a `session`, runs `check` first and rejects a refusal with the tagged `AppActionRefusedError`. */
+  execute(target: ActionTarget<T>, input: I, options?: ActionRunOptions): Promise<R>
+  /** Whether it declares a `preview`. */
+  readonly previews: boolean
+  /**
+   * What it would do, checked like `execute`; rejects with an `AppActionRefusedError` when it declares no `preview`.
+   */
+  preview(target: ActionTarget<T>, input: I, options?: ActionRunOptions): Promise<ActionPreview>
+  running(): boolean
+  countOf(target: ActionTarget<T>): number | undefined
+  rowsOf(target: ActionTarget<T>): readonly T[]
+}
+
+declare function defineAction<T = unknown, I = void, R = unknown>(options: ActionOptions<T, I, R>): Action<T, I, R>
+
+/** Resolves with the rows it changed and the ones it didn't, with their reasons, instead of rejecting whole. */
+declare function defineBulkAction<T = unknown, I = void>(options: BulkActionOptions<T, I>): Action<T, I, BulkResult<T>>
+
+declare function isAction(value: unknown): value is AnyAction
+
+declare function actionsOf(resource: { actions(): readonly unknown[] }): AnyAction[]
+
+declare function messageOf<Value extends unknown[]>(
+  option: ActionMessage<Value> | undefined,
+  ...values: Value
+): string | undefined
+
+type BulkFailure<T> = {
+  row: T
+  error: ServiceError & {
+    reason: ErrorReason
+  }
+}
+
+/** Pass `idempotencyKey` back when retrying the failed rows, so each row keeps its key. */
+type BulkResult<T> = {
+  succeeded: readonly T[]
+  failed: readonly BulkFailure<T>[]
+  idempotencyKey?: string | undefined
+}
+
+declare function isBulkResult(value: unknown): value is BulkResult<unknown>
+
+declare function failedTarget<T>(result: BulkResult<T>): ActionTarget<T>
 ```
 
 <!-- /reference -->

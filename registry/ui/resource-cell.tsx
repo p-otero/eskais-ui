@@ -1,6 +1,16 @@
 "use client"
 
-import { ColumnKind, FieldKind, valueAt, type AnyResource, type DataLabels, type ResolvedColumn } from "@eskais/app-sdk"
+import {
+  ColumnKind,
+  currencyDigits,
+  currencyOf,
+  FieldKind,
+  minorUnitsText,
+  valueAt,
+  type AnyResource,
+  type DataLabels,
+  type ResolvedColumn,
+} from "@eskais/app-sdk"
 import { isValidElement, type ReactNode } from "react"
 
 import { stringOf } from "@/lib/narrow"
@@ -16,6 +26,8 @@ type CellOptions = {
   labels: DataLabels
   locale?: string | undefined
   currency?: string | undefined
+  /** For a line's cells: the record the line is in, which may hold its currency. */
+  parent?: unknown
   now?: number
   /** A related record's page, from the DataLayer's router (`useRelationLink`). */
   link?: RelationLink | undefined
@@ -185,6 +197,21 @@ function renderCell<T>(column: ResolvedColumn<T>, row: T, options: CellOptions):
   )
 }
 
+function numberText<T>(
+  column: ResolvedColumn<T>,
+  value: number,
+  row: unknown,
+  { locale, currency, parent = row }: Pick<CellOptions, "locale" | "currency" | "parent">,
+) {
+  const code = currencyOf(column, row, parent) ?? currency ?? "EUR"
+  const style = column.kind === ColumnKind.currency ? ({ style: "currency", currency: code } as const) : {}
+  if (column.minorUnits !== true) return numberFormat(locale, style).format(value)
+  const digits = currencyDigits(code)
+  return numberFormat(locale, { ...style, minimumFractionDigits: digits, maximumFractionDigits: digits }).format(
+    minorUnitsText(value, code),
+  )
+}
+
 function cellContent<T>(column: ResolvedColumn<T>, row: T, options: CellOptions): ReactNode {
   const empty = <span className="text-muted-foreground">{column.empty ?? options.labels.notSet}</span>
   if (column.cell) {
@@ -210,14 +237,8 @@ function cellContent<T>(column: ResolvedColumn<T>, row: T, options: CellOptions)
     case ColumnKind.boolean:
       return value === true ? options.labels.yes : options.labels.no
     case ColumnKind.currency:
-      return typeof value === "number"
-        ? numberFormat(options.locale, {
-            style: "currency",
-            currency: column.currency ?? options.currency ?? "EUR",
-          }).format(value)
-        : label
     case ColumnKind.number:
-      return typeof value === "number" ? numberFormat(options.locale, {}).format(value) : label
+      return typeof value === "number" ? numberText(column, value, row, options) : label
     case ColumnKind.date: {
       const date = dateOf(value)
       return date
@@ -279,7 +300,10 @@ function exportText<T>(column: ResolvedColumn<T>, row: T, locale: string | undef
     if (shown !== undefined && shown !== null) return target.title(shown)
     return textOf(valueAt(row, column.relation.key), locale)
   }
-  return textOf(valueAt(row, column.key), locale)
+  const value = valueAt(row, column.key)
+  if (column.minorUnits === true && typeof value === "number")
+    return numberText({ ...column, kind: ColumnKind.number }, value, row, { locale })
+  return textOf(value, locale)
 }
 
 export { durationText, exportText, renderCell, textOf }

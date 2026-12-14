@@ -38,8 +38,9 @@ export default function I18n() {
       <H2 id="forms">Form messages</H2>
       <P>
         Validation messages come from the issue code (<Code>required</Code>, <Code>minLength</Code>, <Code>email</Code>
-        …) with params. <Code>FormField messages</Code> wins over the form's; returning <Code>undefined</Code> falls
-        back to the defaults, then the schema's own message.
+        …) with params. A field shows its own <Code>FormField messages</Code> first, then the sentence the server or the
+        schema&apos;s author wrote for it, then the form&apos;s <Code>messages</Code>, then the English default. A
+        validator&apos;s own text (&quot;Invalid input: expected string&quot;) never shows.
       </P>
       <Pre code={formMessages} />
 

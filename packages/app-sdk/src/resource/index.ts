@@ -1,4 +1,19 @@
-export { fieldsSchema, formSchemaOf, issueText } from "./form-schema.ts"
+export {
+  amountFieldsOf,
+  amountsIn,
+  amountsSchema,
+  shownField,
+  shownFilter,
+  shownRecord,
+  shownValues,
+  storedFilter,
+  storedRecord,
+  storedValues,
+  type AmountField,
+  type AmountsSchemaOptions,
+  type FoundAmount,
+} from "./amounts.ts"
+export { fieldsSchema, formSchemaOf, issueText, type FormSchemaOptions } from "./form-schema.ts"
 export {
   belongsTo,
   childChanges,

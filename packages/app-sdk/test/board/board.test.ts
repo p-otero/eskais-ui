@@ -231,7 +231,19 @@ describe("defineBoard", () => {
       { stage: "lost", reason: "price" },
       { stage: "lost", reason: "time" },
     ])
-    expect(board.totalOf(service.rows())).toMatchObject({ value: 30.5, column: { key: "amount" } })
+    expect(board.totalOf(service.rows())).toEqual({ label: "Amount", text: "30.5" })
+    const cents = defineResource<Deal>()({
+      key: "cents",
+      schema: lost,
+      service,
+      columns: [{ key: "amount", minorUnits: true, currency: (deal) => (deal.amount === 1500 ? "JPY" : "EUR") }],
+    })
+    const rows = [
+      { ...service.rows()[0]!, stage: "open" as const, amount: 1234 },
+      { ...service.rows()[0]!, stage: "open" as const, amount: 1 },
+      { ...service.rows()[0]!, stage: "lost" as const, amount: 1500 },
+    ]
+    expect(defineBoard(cents, { groupBy: "stage", total: "amount" }).totalOf(rows)?.text).toBe("€12.35 and ¥1,500")
     expect(defineBoard(deals, { groupBy: "stage" }).totalOf(service.rows())).toBeUndefined()
   })
 })

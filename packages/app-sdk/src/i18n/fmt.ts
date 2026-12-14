@@ -1,4 +1,5 @@
 import { isFunction, isNumber, isString } from "../core/guards.ts"
+import { currencyDigits, minorUnitsText } from "../money/amount.ts"
 import type { Locale } from "./locale.ts"
 import { plainDate, type PlainDate } from "./plain-date.ts"
 
@@ -46,6 +47,9 @@ export type RelativeOptions = {
   numeric?: RelativeNumeric
 }
 
+/** `minorUnits` reads the value as whole minor units (cents) and prints every decimal of the currency. */
+export type CurrencyOptions = Intl.NumberFormatOptions & { minorUnits?: boolean }
+
 export type Formatter = {
   readonly locale: string
   readonly timeZone: string
@@ -61,7 +65,8 @@ export type Formatter = {
   /** In the largest unit that fits. */
   relative(value: DateInput, options?: RelativeOptions): string
   number(value: number, options?: Intl.NumberFormatOptions): string
-  currency(value: number, currency?: string, options?: Intl.NumberFormatOptions): string
+  /** With `minorUnits`, a value of whole minor units: `currency(1234, "EUR", { minorUnits: true })` is "€12.34". */
+  currency(value: number, currency?: string, options?: CurrencyOptions): string
   /** `0.42` as "42%". */
   percent(value: number, fractionDigits?: number): string
   /** In the largest decimal unit under 1000 of it: "1.5 MB". */
@@ -216,7 +221,16 @@ export function format(locale: string | Locale, options: FormatOptions = {}): Fo
     currency(value, currency = options.currency, given = {}) {
       if (currency === undefined)
         throw new TypeError('fmt.currency needs a currency: fmt.currency(12, "EUR") or format(locale, { currency }).')
-      return numbers({ ...given, style: "currency", currency }).format(value)
+      const { minorUnits, ...shown } = given
+      if (minorUnits !== true) return numbers({ ...shown, style: "currency", currency }).format(value)
+      const digits = currencyDigits(currency)
+      return numbers({
+        minimumFractionDigits: shown.maximumFractionDigits === undefined ? digits : 0,
+        maximumFractionDigits: digits,
+        ...shown,
+        style: "currency",
+        currency,
+      }).format(minorUnitsText(value, currency))
     },
     percent: (value, fractionDigits = 0) =>
       numbers({ style: "percent", maximumFractionDigits: fractionDigits }).format(value),

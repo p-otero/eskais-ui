@@ -1,8 +1,16 @@
 import { ColumnKind } from "../core/constants.ts"
 import type { Text } from "../i18n/locale.ts"
+import { resolveMoney, type MoneyDef } from "../money/amount.ts"
 import type { AnyValues } from "../values/values.ts"
 import type { EmbeddedColumn } from "./relations.ts"
-import { columnKindOf, columnKindOfField, fieldKindOf, optionsOfEnum, propertyAt } from "./resource-schema.ts"
+import {
+  columnKindOf,
+  columnKindOfField,
+  fieldKindOf,
+  moneyKind,
+  optionsOfEnum,
+  propertyAt,
+} from "./resource-schema.ts"
 import type { ResourceTexts } from "./resource-texts.ts"
 import type { FieldDef, Option, ResolvedColumn } from "./resource-types.ts"
 import type { SchemaProperty } from "./schema.ts"
@@ -22,7 +30,7 @@ export function plainColumn<Row>(
   properties: readonly SchemaProperty[],
   column: EmbeddedColumn<Row>,
   path: string,
-  field?: Pick<FieldDef<unknown>, "as" | "label" | "valueLabels" | "values">,
+  field?: Pick<FieldDef<unknown>, "as" | "label" | "valueLabels" | "values"> & MoneyDef,
 ): ResolvedColumn<Row> {
   const property = propertyAt(properties, column.key)
   const fieldKind = field?.as ?? (property ? fieldKindOf(property) : undefined)
@@ -31,14 +39,16 @@ export function plainColumn<Row>(
   const options = values ? valueOptions(path, values, labels) : optionsOfEnum(property, valueLabel(path, labels))
   const tones = column.tones ?? values?.tones
   const empty = texts.text(column.empty)
-  const currency = column.currency ?? texts.locale?.currency
   const typed = property ? columnKindOf(property, tones !== undefined) : ColumnKind.text
   const ownLabel = texts.text(column.label) ?? texts.text(field?.label) ?? texts.field(path)
   return {
     key: column.key,
     label: ownLabel ?? texts.fallback(column.key, property?.title),
     kind:
-      column.as ?? columnKindOfField(field?.as) ?? (values ? (tones ? ColumnKind.status : ColumnKind.badge) : typed),
+      column.as ??
+      columnKindOfField(field?.as) ??
+      moneyKind([column, field]) ??
+      (values ? (tones ? ColumnKind.status : ColumnKind.badge) : typed),
     hidden: column.hidden ?? false,
     ...(tones ? { tones } : {}),
     ...(empty === undefined ? {} : { empty }),
@@ -46,6 +56,6 @@ export function plainColumn<Row>(
     ...(column.align === undefined ? {} : { align: column.align }),
     ...(options ? { options } : {}),
     ...(fieldKind === undefined ? {} : { field: fieldKind }),
-    ...(currency === undefined ? {} : { currency }),
+    ...resolveMoney([column, field], texts.locale?.currency),
   }
 }

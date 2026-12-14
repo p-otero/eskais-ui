@@ -339,7 +339,16 @@ export const errors = defineErrors({
 - The server's message is the body's `detail` (RFC 9457), `message`, or `error.message` in `{ error: { code, message } }`, kept as the error's `serverMessage`. A status line, a network failure, a timeout and a body with only a `title` carry none, so they keep the catalog's words.
 - With `server` and no `serverMessage`, `text` falls back to the catalog: the code's message, the reason's, then `errors.<reason>`.
 - A code's `messageSource` wins over its reason's, and a reason's over the options'. Keep `server` and `unknown` on the catalog when the backend can answer a crash with a stack trace in `message`.
-- Field errors don't change: each field still shows its code's words, else the server's message for that field.
+- A field error follows it too: with `server` on `ErrorReason.validation` (or for every error) each field shows the server's sentence for it, else its code's words. By default its code's words come first.
+
+### Which sentence a field shows
+
+1. What the server said of the field: its code's words in your catalog, else its own message (its message first with `messageSource: ErrorMessage.server`). It stays while the field keeps the value the server refused, also when a later save is stopped in the page by another field.
+2. The sentence the schema's author wrote: `z.string().min(1, "Choose a customer.")`. In Zod, a message on the type (`z.string("Choose a customer.").min(3)`) also covers the checks after it that have none; give each check its own.
+3. Your catalog's for that field, by the form's code: `resources.orders.errors.customer.required`, with `{field}` (a line's has no index: `errors.lines.quantity.min`). This one is worded per language, so prefer it to 2 in an app with several.
+4. The built-in one: `issues.required`.
+
+A validator's own text ("Invalid input: expected string, received undefined") never shows; it reads as "Enter a valid value.". The schema runs first, so the server only words an empty field if the create schema lets it through (`z.string()`, not `.min(1)`); don't loosen it only for the sentence, word it with 2 or 3.
 
 ### Field errors with values
 

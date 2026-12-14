@@ -21,8 +21,10 @@ export {
   type RevisionChange,
 } from "./history.ts"
 export {
+  changeRecords,
   ChangeSide,
   historyWords,
+  type ChangeRecords,
   type HistorySentence,
   type HistoryWords,
   type HistoryWordsOptions,
