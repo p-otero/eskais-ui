@@ -8,7 +8,7 @@ import { isFinished, refreshesOf, type AnyJob, type Job, type JobRun } from "../
 import type { Allowed } from "../../core/refusal.ts"
 import { tenantOf } from "../../session/scope.ts"
 import { useDataLayer } from "../data-layer.tsx"
-import { invalidateResource } from "./use-resource.ts"
+import { invalidateResource } from "../resource-cache.ts"
 
 type RunsStore = { subscribe(listener: () => void): () => void; get(): readonly JobRun[] }
 

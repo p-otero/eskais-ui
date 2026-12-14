@@ -1,39 +1,31 @@
 "use client"
 
-import { hashKey, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react"
 
-import { assumeType } from "../../core/assume.ts"
 import { Operation, ResourceAction, ServiceErrorKind, TargetKind, TotalKind } from "../../core/constants.ts"
 import { EditConflict, isEditConflictError } from "../../concurrency/concurrency.ts"
 import type { CallContext, Page, Query, Target, Version } from "../../core/contracts.ts"
 import { ServiceFailure, serviceError, toServiceError, type ServiceError } from "../../core/errors.ts"
-import { isRecord } from "../../core/guards.ts"
 import { checkWrite, resourceWriter, type WriteOptions } from "../../resource/resource-writer.ts"
 
 export type { WriteOptions }
 import type { Errors } from "../../errors/define-errors.ts"
-import { dependentsOf, refreshPolicy, type RefreshPolicy, type Resource } from "../../resource/resource.ts"
+import { refreshPolicy, type RefreshPolicy, type Resource } from "../../resource/resource.ts"
 import type { ResolvedRefresh, ResourceInputs } from "../../resource/resource-types.ts"
 import { isSummarized, listPage, type ResourceSummarized } from "../../resource/resource-summary.ts"
-import { includeOf, resolveRelations, withoutStaleRelations } from "../../resource/relations.ts"
+import { includeOf, resolveRelations } from "../../resource/relations.ts"
 import { parentFilter } from "../../resource/scope.ts"
-import { sessionScope, type SessionScope } from "../../session/scope.ts"
+import { sessionScope } from "../../session/scope.ts"
 import type { View, ViewState } from "../../view/view.ts"
 import { useDataLayer } from "../data-layer.tsx"
 import { keptData } from "../kept-data.ts"
-import {
-  inSessionScope,
-  isStaleScope,
-  resourceDetailKey,
-  resourceDetailWithKey,
-  resourcePageKey,
-  resourceRecordKey,
-} from "../keys.ts"
-import { heldRead, markOwnChange } from "../new-rows.ts"
+import { inSessionScope, resourceDetailKey, resourceDetailWithKey, resourcePageKey } from "../keys.ts"
+import { heldRead } from "../new-rows.ts"
 import { cachedRows, changeCachedRows, restoreCache } from "../optimistic.ts"
 import { relationContext } from "../relation-context.ts"
 import { politeInterval, politeRead } from "../polling.ts"
+import { invalidateResource, writeRow } from "../resource-cache.ts"
 import { useNewRows } from "./use-new-rows.ts"
 import { useNewRowsCount } from "./use-new-rows-count.ts"
 
@@ -258,85 +250,6 @@ export function useResource<T, Id, F>(
     error: toError(result.error),
     refetch: () => void refetch(),
   }
-}
-
-/**
- * Also refreshes the resources that show its records through a relation. `except` are reads left as they are: the
- * copies a write has just put there.
- */
-export function invalidateResource(
-  client: QueryClient,
-  resource: { key?: string; queryKey: readonly unknown[] },
-  { except = [] }: { except?: readonly QueryKey[] } = {},
-) {
-  const kept = new Set(except.map((queryKey) => hashKey(queryKey)))
-  const others = kept.size === 0 ? {} : { predicate: (query: { queryHash: string }) => !kept.has(query.queryHash) }
-  const dependents = resource.key === undefined ? [] : dependentsOf({ key: resource.key })
-  for (const changed of [resource.key, ...dependents.map((entry) => entry.resource.key)])
-    if (changed !== undefined) markOwnChange(client, changed)
-  return Promise.all([
-    client.invalidateQueries({ queryKey: resource.queryKey, ...others }),
-    ...dependents.map((entry) => client.invalidateQueries({ queryKey: entry.resource.queryKey })),
-  ]).then(() => undefined)
-}
-
-/**
- * By default it's this browser's change, so the next reloads show every row; `{ own: false }` leaves held lists
- * holding. The cached copies are updated; with the session's `scope`, the record is cached in it too.
- */
-export function writeRow<T, Id, F>(
-  client: QueryClient,
-  resource: Resource<T, Id, F>,
-  row: T,
-  {
-    own = true,
-    scope,
-    from = scope,
-  }: {
-    own?: boolean
-    /** Also caches the row as this scope's copy of its record. */
-    scope?: SessionScope | undefined
-    /** The scope the row was read in (`scope` by default): dropped once the `DataLayer` reads in another. */
-    from?: SessionScope | undefined
-  } = {},
-) {
-  if (from !== undefined && isStaleScope(client, from)) return
-  const id = resource.idKey(resource.idOf(row))
-  if (own) markOwnChange(client, resource.key)
-  const merged = (old: unknown) =>
-    isRecord(old) && isRecord(row) ? withoutStaleRelations(resource.relations, old, { ...old, ...row }) : row
-  if (scope !== undefined) client.setQueryData(resourceDetailKey(resource, id, scope), row)
-  const plain = resourceDetailKey(resource, id).length
-  for (const [queryKey, old] of client.getQueriesData<unknown>({ queryKey: resourceRecordKey(resource, id) }))
-    if (old !== undefined) client.setQueryData(queryKey, queryKey.length === plain ? row : merged(old))
-  client.setQueriesData<unknown>({ queryKey: resource.queryKey }, (data: unknown) => {
-    if (!isRecord(data) || !Array.isArray(data.items)) return data
-    const items: readonly unknown[] = data.items
-    return {
-      ...data,
-      // Workaround: a cached page of this resource holds its rows; `idOf` reads the id the same way from any of them.
-      items: items.map((item) =>
-        isRecord(item) && resource.idKey(resource.idOf(assumeType<T>(item))) === id ? merged(item) : item,
-      ),
-    }
-  })
-  for (const { resource: dependent, relation } of dependentsOf(resource)) {
-    client.setQueriesData<Page<unknown>>({ queryKey: dependent.queryKey }, (page) => {
-      if (!page || !isRecord(page) || !Array.isArray(page.items)) return page
-      return { ...page, items: page.items.map((item) => withRelated(item, relation, id, row)) }
-    })
-  }
-}
-
-function withRelated(item: unknown, relation: string, id: string, row: unknown): unknown {
-  if (!isRecord(item)) return item
-  const shown = item[relation]
-  const sameId = (entry: unknown) => isRecord(entry) && String(entry.id) === id
-  if (Array.isArray(shown)) {
-    const list: readonly unknown[] = shown
-    return list.some(sameId) ? { ...item, [relation]: list.map((entry) => (sameId(entry) ? row : entry)) } : item
-  }
-  return sameId(shown) ? { ...item, [relation]: row } : item
 }
 
 export type UpdateOptions<T> = WriteOptions & {

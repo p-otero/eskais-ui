@@ -7,6 +7,8 @@ export type BoardLabels = {
   wip: (count: number, limit: number) => string
   /** A card's menu of columns: "Move Write the brief to…". */
   moveTo: (title: string) => string
+  /** A column's total on a board that stopped at its `limit`: "Amount (loaded cards)". */
+  loadedTotal: (field: string) => string
 }
 
 export type DashboardLabels = {
@@ -25,6 +27,7 @@ export const boardLabelsEn: BoardLabels = {
   cards: (resources) => `${resources} cards`,
   wip: (count, limit) => `${String(count)}/${String(limit)}`,
   moveTo: (title) => `Move ${title} to…`,
+  loadedTotal: (field) => `${field} (loaded cards)`,
 }
 
 export const boardLabelsEs: BoardLabels = {
@@ -32,6 +35,7 @@ export const boardLabelsEs: BoardLabels = {
   cards: (resources) => `Tarjetas de ${resources.toLocaleLowerCase()}`,
   wip: (count, limit) => `${String(count)}/${String(limit)}`,
   moveTo: (title) => `Mover ${title} a…`,
+  loadedTotal: (field) => `${field} (tarjetas cargadas)`,
 }
 
 export const dashboardLabelsEn: DashboardLabels = {

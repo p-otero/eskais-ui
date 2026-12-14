@@ -266,7 +266,7 @@ describe("a ResourceBoard whose column asks first", () => {
   })
   type Deal = z.infer<typeof deal>
 
-  function showDeals(options: { refuse?: () => ServiceFailure } = {}) {
+  function showDeals(options: { refuse?: () => ServiceFailure; limit?: number } = {}) {
     const memory = memoryService<Deal, number>(deal, {
       rows: [
         { id: 1, name: "Acme", stage: "open", amount: 1200.5 },
@@ -295,6 +295,7 @@ describe("a ResourceBoard whose column asks first", () => {
         { labels: { open: "Open", won: "Won", lost: "Lost", void: "Void" } },
       ),
       total: "amount",
+      ...(options.limit === undefined ? {} : { limit: options.limit }),
       move: {
         request: { path: "{id}/move" },
         into: {
@@ -385,6 +386,13 @@ describe("a ResourceBoard whose column asks first", () => {
     const summary = screen.getByRole("region", { name: "Open" }).querySelector('[data-slot="board-column-summary"]')
     expect(summary?.textContent).toContain("1,500.50")
     expect(summary?.textContent).toContain("€")
+  })
+
+  test("a board that stopped at its limit says the total adds the loaded cards", async () => {
+    showDeals({ limit: 1 })
+    await screen.findByText("Acme")
+    const summary = screen.getByRole("region", { name: "Open" }).querySelector('[data-slot="board-column-summary"]')
+    expect(summary?.textContent).toContain("Amount (loaded cards): €1,200.50")
   })
 
   test("an agent gives what the column asks, is told when it's missing, and can't confirm for a person", async () => {

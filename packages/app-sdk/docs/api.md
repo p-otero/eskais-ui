@@ -207,6 +207,8 @@ type BoardLabels = {
   wip: (count: number, limit: number) => string
   /** A card's menu of columns: "Move Write the brief to…". */
   moveTo: (title: string) => string
+  /** A column's total on a board that stopped at its `limit`: "Amount (loaded cards)". */
+  loadedTotal: (field: string) => string
 }
 
 type DashboardLabels = {
@@ -15957,44 +15959,6 @@ declare function useResource<T, Id, F>(
   options?: UseResourceOptions,
 ): ResourceState<T>
 
-/**
- * Also refreshes the resources that show its records through a relation. `except` are reads left as they are: the
- * copies a write has just put there.
- */
-declare function invalidateResource(
-  client: QueryClient,
-  resource: {
-    key?: string
-    queryKey: readonly unknown[]
-  },
-  {
-    except,
-  }?: {
-    except?: readonly QueryKey[]
-  },
-): Promise<undefined>
-
-/**
- * By default it's this browser's change, so the next reloads show every row; `{ own: false }` leaves held lists
- * holding. The cached copies are updated; with the session's `scope`, the record is cached in it too.
- */
-declare function writeRow<T, Id, F>(
-  client: QueryClient,
-  resource: Resource<T, Id, F>,
-  row: T,
-  {
-    own,
-    scope,
-    from,
-  }?: {
-    own?: boolean
-    /** Also caches the row as this scope's copy of its record. */
-    scope?: SessionScope | undefined
-    /** The scope the row was read in (`scope` by default): dropped once the `DataLayer` reads in another. */
-    from?: SessionScope | undefined
-  },
-): void
-
 type UpdateOptions<T> = WriteOptions & {
   /** A newer version on the server is an `EditConflict`. */
   version?: Version | undefined
@@ -17865,6 +17829,52 @@ declare function relationContext(
   client: QueryClient,
   session: Session | undefined,
 ): Required<Pick<RelationContext, "known" | "seed" | "warn" | "canRead">>
+```
+
+<!-- /reference -->
+
+## Unplaced reference
+
+<!-- reference /react resource-cache -->
+
+```ts
+/**
+ * Also refreshes the resources that show its records through a relation. `except` are reads left as they are: the
+ * copies a write has just put there.
+ */
+declare function invalidateResource(
+  client: QueryClient,
+  resource: {
+    key?: string
+    queryKey: readonly unknown[]
+  },
+  {
+    except,
+  }?: {
+    except?: readonly QueryKey[]
+  },
+): Promise<undefined>
+
+/**
+ * By default it's this browser's change, so the next reloads show every row; `{ own: false }` leaves held lists
+ * holding. The cached copies are updated; with the session's `scope`, the record is cached in it too.
+ */
+declare function writeRow<T, Id, F>(
+  client: QueryClient,
+  resource: Resource<T, Id, F>,
+  row: T,
+  {
+    own,
+    scope,
+    from,
+  }?: {
+    own?: boolean
+    /** Also caches the row as this scope's copy of its record. */
+    scope?: SessionScope | undefined
+    /** The scope the row was read in (`scope` by default): dropped once the `DataLayer` reads in another. */
+    from?: SessionScope | undefined
+  },
+): void
 ```
 
 <!-- /reference -->

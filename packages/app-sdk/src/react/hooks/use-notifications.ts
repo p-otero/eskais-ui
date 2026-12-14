@@ -27,7 +27,7 @@ import { politeInterval, politeRead } from "../polling.ts"
 import { useLive } from "./use-live.ts"
 import { useNotificationArrivals } from "./use-notification-arrivals.ts"
 import { useNow } from "./use-now.ts"
-import { invalidateResource } from "./use-resource.ts"
+import { invalidateResource } from "../resource-cache.ts"
 import { useResourceFeed } from "./use-resource-feed.ts"
 
 export type UseNotificationsOptions<Kind extends string> = {

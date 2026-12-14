@@ -45,6 +45,7 @@ export const boardEn = {
   cards: "{Other} cards",
   wip: "{count}/{limit}",
   moveTo: "Move {title} to…",
+  loadedTotal: "{field} (loaded cards)",
 }
 
 export const dashboardEn = {

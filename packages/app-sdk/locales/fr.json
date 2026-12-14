@@ -698,7 +698,8 @@
     "name": "Tableau des {other}",
     "cards": "Cartes des {other}",
     "wip": "{count}/{limit}",
-    "moveTo": "Déplacer {title} vers…"
+    "moveTo": "Déplacer {title} vers…",
+    "loadedTotal": "{field} (cartes chargées)"
   },
   "dashboard": {
     "figures": "Chiffres de {name}",

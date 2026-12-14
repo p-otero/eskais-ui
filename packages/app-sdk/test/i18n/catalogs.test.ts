@@ -122,6 +122,7 @@ const samples: Record<string, readonly (readonly unknown[])[]> = {
   "lines.moved": [[1, 2]],
   "board.wip": [[2, 3]],
   "board.moveTo": [["Acme"]],
+  "board.loadedTotal": [["Importe"]],
   "schedule.free": [[{ start: "9:00", end: "9:30", column: "Sala A" }], [{ start: "9:00", end: "9:30" }]],
   "schedule.unavailable": [[{ start: "9:00", end: "9:30", column: "Sala A" }], [{ start: "9:00", end: "9:30" }]],
   "schedule.booking": [

@@ -698,7 +698,8 @@
     "name": "Board der {Other}",
     "cards": "Karten der {Other}",
     "wip": "{count}/{limit}",
-    "moveTo": "{title} verschieben nach…"
+    "moveTo": "{title} verschieben nach…",
+    "loadedTotal": "{field} (geladene Karten)"
   },
   "dashboard": {
     "figures": "Kennzahlen: {name}",

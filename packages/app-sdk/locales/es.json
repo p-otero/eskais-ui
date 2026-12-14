@@ -698,7 +698,8 @@
     "name": "Tablero de {other}",
     "cards": "Tarjetas de {other}",
     "wip": "{count}/{limit}",
-    "moveTo": "Mover {title} a…"
+    "moveTo": "Mover {title} a…",
+    "loadedTotal": "{field} (tarjetas cargadas)"
   },
   "dashboard": {
     "figures": "Cifras de {name}",

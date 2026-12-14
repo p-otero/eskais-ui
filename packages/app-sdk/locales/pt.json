@@ -698,7 +698,8 @@
     "name": "Quadro de {other}",
     "cards": "Cartões de {other}",
     "wip": "{count}/{limit}",
-    "moveTo": "Mover {title} para…"
+    "moveTo": "Mover {title} para…",
+    "loadedTotal": "{field} (cartões carregados)"
   },
   "dashboard": {
     "figures": "Valores de {name}",

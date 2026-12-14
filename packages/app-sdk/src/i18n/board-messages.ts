@@ -9,6 +9,7 @@ export function boardLabelsOf(t: Translate, other: (name: string) => MessageValu
     cards: (resources) => t("board.cards", other(resources)),
     wip: (count, limit) => t("board.wip", { count, limit }),
     moveTo: (title) => t("board.moveTo", { title }),
+    loadedTotal: (field) => t("board.loadedTotal", { field }),
   }
 }
 

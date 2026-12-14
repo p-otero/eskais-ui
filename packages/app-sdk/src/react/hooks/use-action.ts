@@ -26,7 +26,7 @@ import type { Session } from "../../session/session.ts"
 import { useDataLayer, type DataLayerValue } from "../data-layer.tsx"
 import { resourceDetailKey } from "../keys.ts"
 import { changeCachedRows, restoreCache, type CacheSnapshot } from "../optimistic.ts"
-import { invalidateResource, writeRow } from "./use-resource.ts"
+import { invalidateResource, writeRow } from "../resource-cache.ts"
 
 const noTarget = { kind: ActionTargetKind.none } as const
 

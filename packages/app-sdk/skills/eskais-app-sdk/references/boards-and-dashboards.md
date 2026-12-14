@@ -58,7 +58,7 @@ export function TaskBoardScreen() {
 - Where cards may go: `move: { allowed: { todo: ["doing"], done: [] } }`, or a `defineWorkflow` over the field for transitions with their own rules. A column `allowed` doesn't name goes anywhere.
 - A column that asks first: `move: { into: { lost: { input: z.object({ reason: z.string().min(3) }) } } }`. The board opens the form after a drop, a keyboard move or the card's menu, and closing it leaves the card where it was. The answer is saved with the column, in the same update. It takes a transition's `fields`, `defaults`, `confirm`, `label` and `when` too; with a `defineWorkflow`, its transitions' `input` does the same. Never open a dialog of your own from the board, or put the answer on the row.
 - A move endpoint: `move: { request: { path: "{id}/move" } }` posts the column by `groupBy`'s name and the input. A `run` of your own gets the input as `context.input`.
-- `total: "amount"` adds each column's cards up under its title, as the field's column prints it (`ColumnKind.currency`). `<ResourceBoard moveMenu>` gives each card a menu of columns.
+- `total: "amount"` adds each column's cards up under its title, as the field's column prints it (`ColumnKind.currency`); past the board's `limit` it says it adds only the loaded cards. `<ResourceBoard moveMenu>` gives each card a menu of columns.
 - `wipLimits` refuse a card into a full column, with "Doing is at its limit of 3".
 - The board has the table's toolbar: search, filters and saved views, kept in the URL like a list's. `toolbar={false}` takes it out and `filterUi` chooses how the filters show; `view` takes `defineView`'s options (`baseFilter`, `urlPrefix`).
 - It reads at most `limit` cards (500 by default) and says so when there are more.

@@ -10,7 +10,8 @@ import type { Resource } from "../../resource/resource-types.ts"
 import { sessionScope } from "../../session/scope.ts"
 import { useDataLayer } from "../data-layer.tsx"
 import { resourceDetailKey } from "../keys.ts"
-import { useResourceMutations, writeRow } from "./use-resource.ts"
+import { writeRow } from "../resource-cache.ts"
+import { useResourceMutations } from "./use-resource.ts"
 
 export type UseEditConflictOptions<T> = {
   /** The server's record after Reload: reset a form to it. */

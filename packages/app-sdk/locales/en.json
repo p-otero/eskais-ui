@@ -698,7 +698,8 @@
     "name": "{Other} board",
     "cards": "{Other} cards",
     "wip": "{count}/{limit}",
-    "moveTo": "Move {title} to…"
+    "moveTo": "Move {title} to…",
+    "loadedTotal": "{field} (loaded cards)"
   },
   "dashboard": {
     "figures": "{name} figures",

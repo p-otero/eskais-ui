@@ -80,13 +80,14 @@ function ResourceBoardSkeleton({ label }: { label: string }) {
 function ColumnTotal<T>({
   column,
   value,
+  name,
   ...options
-}: { column: ResolvedColumn<T>; value: number } & Parameters<typeof renderCell>[2]) {
+}: { column: ResolvedColumn<T>; value: number; name: string } & Parameters<typeof renderCell>[2]) {
   const { currency, kind, label } = column
   const plain = { key: "value", label, kind, hidden: false, ...(currency === undefined ? {} : { currency }) }
   return (
     <>
-      {label}: <span className="font-medium text-foreground tabular-nums">{renderCell(plain, { value }, options)}</span>
+      {name}: <span className="font-medium text-foreground tabular-nums">{renderCell(plain, { value }, options)}</span>
     </>
   )
 }
@@ -355,7 +356,17 @@ function ResourceBoard<T, F, Id>({
                 {...(column.tone !== undefined && isOneOf(tones, column.tone) ? { tone: column.tone } : {})}
                 {...(column.wipLimit === undefined ? {} : { count: labels.wip(count, column.wipLimit) })}
                 {...(total && !state.isLoading
-                  ? { summary: <ColumnTotal {...total} labels={data} locale={localeCode} now={now} /> }
+                  ? {
+                      summary: (
+                        <ColumnTotal
+                          {...total}
+                          name={state.truncated ? labels.loadedTotal(total.column.label) : total.column.label}
+                          labels={data}
+                          locale={localeCode}
+                          now={now}
+                        />
+                      ),
+                    }
                   : {})}
                 data-full={column.wipLimit !== undefined && count >= column.wipLimit ? "" : undefined}
               >
