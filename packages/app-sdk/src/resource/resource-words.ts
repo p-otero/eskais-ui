@@ -3,15 +3,15 @@ import { readable } from "../core/readable.ts"
 import { isFunction, isString } from "../core/guards.ts"
 import { isAction } from "../action/action.ts"
 import { localeOr } from "../i18n/app-locale.ts"
-import { resolveText } from "../i18n/locale.ts"
 import {
   columnKindOf,
   columnKindOfField,
   fieldHidden,
   fieldKindOf,
   fieldReadOnly,
-  hasFewChoices,
   isGroup,
+  kindOfValues,
+  numberLimits,
   optionsOfEnum,
   propertyAt,
 } from "./resource-schema.ts"
@@ -19,6 +19,7 @@ import { inheritedColumn, relationTools, valueLabelsIn } from "./resource-relati
 import type { EmbeddedColumn, Relations } from "./relations.ts"
 import { resolveDetail } from "./resolve-detail.ts"
 import { resourceFormTexts } from "./resource-form-texts.ts"
+import { optionsOfDefs, optionsOfValues } from "./resource-options.ts"
 import type { ResourceTexts } from "./resource-texts.ts"
 import type {
   ColumnDef,
@@ -84,14 +85,8 @@ export function resourceWords<T, Id, F, Key extends string>({
       ? texts.own("create")
       : (texts.text(declaredLabel?.create) ?? texts.own("create"))
     const valueLabel = (key: string, labels = valueLabelsOf(key)) => texts.valueLabel(key, labels)
-    const valueOptions = (key: string, values: AnyValues, labels = valueLabelsOf(key)) => {
-      const local = values.in(texts.locale)
-      return local.list.map((value: string) => ({
-        value,
-        label:
-          texts.text(labels?.[value]) ?? local.ownLabel(value) ?? valueLabel(key, labels)(value) ?? readable(value),
-      }))
-    }
+    const valueOptions = (key: string, values: AnyValues, labels = valueLabelsOf(key)) =>
+      optionsOfValues(values, key, labels, texts)
 
     function columns(chosen?: readonly (string | ColumnDef<T>)[]): ResolvedColumn<T>[] {
       const declared: readonly ColumnDef<T>[] =
@@ -215,9 +210,9 @@ export function resourceWords<T, Id, F, Key extends string>({
       })
     }
 
-    function resolveField(field: FieldDef<T>, group?: FieldGroup<T>): ResolvedField<T> {
+    function resolveField(field: FieldDef<T>, stage: FormStage, group?: FieldGroup<T>): ResolvedField<T> {
       if (field.as === undefined || field.as === FieldKind.resource || field.as === FieldKind.rows) {
-        const related = relationField(field, group)
+        const related = relationField(field, stage, group)
         if (related) return related
       }
       const property = propertyAt(properties(), field.key)
@@ -228,7 +223,7 @@ export function resourceWords<T, Id, F, Key extends string>({
       const fieldOptions = isFunction(field.options)
         ? field.options
         : field.options
-          ? field.options.map((option) => ({ value: option.value, label: resolveText(option.label, texts.locale) }))
+          ? optionsOfDefs(field.options, texts)
           : values
             ? valueOptions(field.key, values, labels)
             : (optionsOfEnum(property, valueLabel(field.key, labels)) ??
@@ -255,9 +250,7 @@ export function resourceWords<T, Id, F, Key extends string>({
               : field.upload
                 ? FieldKind.file
                 : values
-                  ? hasFewChoices(values.list)
-                    ? FieldKind.radio
-                    : FieldKind.select
+                  ? kindOfValues(values)
                   : fieldKindOf(property)),
         required: property?.required ?? false,
         multiple: field.multiple ?? property?.type === JsonType.array,
@@ -278,8 +271,7 @@ export function resourceWords<T, Id, F, Key extends string>({
         ...(field.transient === true ? { transient: true } : {}),
         ...(field.validate ? { validate: field.validate } : {}),
         ...(field.series ? { series: field.series } : {}),
-        ...(property?.minimum === undefined ? {} : { min: property.minimum }),
-        ...(property?.maximum === undefined ? {} : { max: property.maximum }),
+        ...numberLimits(property),
         ...(property?.type === undefined ? {} : { valueType: property.type }),
         ...(property?.items?.type === undefined ? {} : { itemType: property.items.type }),
         ...(groupLabel === undefined
@@ -312,8 +304,8 @@ export function resourceWords<T, Id, F, Key extends string>({
         field.requires === undefined ? resolved : { ...resolved, requires: field.requires }
       const flat = declared.flatMap((entry) =>
         isGroup(entry)
-          ? entry.fields.map((field) => required(field, resolveField(field, entry)))
-          : [required(entry, resolveField(entry))],
+          ? entry.fields.map((field) => required(field, resolveField(field, stage, entry)))
+          : [required(entry, resolveField(entry, stage))],
       )
       const only = new Map<string, FormStage | undefined>(
         declared.flatMap((entry) => (isGroup(entry) ? entry.fields : [entry])).map((field) => [field.key, field.only]),
@@ -333,10 +325,7 @@ export function resourceWords<T, Id, F, Key extends string>({
         const choices = {
           ...(filter.tokens
             ? {
-                tokens: filter.tokens.map((token) => ({
-                  value: token.value,
-                  label: resolveText(token.label, texts.locale),
-                })),
+                tokens: optionsOfDefs(filter.tokens, texts),
               }
             : {}),
           ...(allLabel === undefined ? {} : { allLabel }),
@@ -364,7 +353,7 @@ export function resourceWords<T, Id, F, Key extends string>({
                 ? FilterKind.boolean
                 : FilterKind.search)
         const filterOptions = filter.options
-          ? filter.options.map((option) => ({ value: option.value, label: resolveText(option.label, texts.locale) }))
+          ? optionsOfDefs(filter.options, texts)
           : values
             ? valueOptions(filter.key, values)
             : optionsOfEnum(property, valueLabel(filter.key))

@@ -8,7 +8,6 @@ import {
   FormLayout,
   formSchemaOf,
   FormStage,
-  permitted,
   refusalReason,
   ResourceAction,
   ResourceFormMode,
@@ -50,6 +49,7 @@ import {
   emptyValue,
   formFieldsSchema,
   passThrough,
+  permittedFields,
   pickFields,
   sentValues,
   shownKeys,
@@ -180,7 +180,7 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
   const [conflict, setConflict] = useState<{ error: EditConflict<T>; values: Values }>()
   const [readFor, setReadFor] = useState<{ formKey: number; version: Version | undefined; values: Values }>()
   const one = resource.label(1)
-  const shown = permitted(pickFields(resource.fields(stage), chosen, locale), session, resource)
+  const shown = permittedFields(pickFields(resource.fields(stage), chosen, locale), session, resource)
   const keys = shown.map((field) => field.key)
   const series = stage === FormStage.create ? shown.find((field) => field.kind === FieldKind.recurrence) : undefined
   const children = useResourceChildren(shown, id)

@@ -6207,6 +6207,7 @@ export const orders = defineResource<Order>()({
 - `snapshot` names the fields of the related record a row already carries under the relation's name (a denormalised `customer: { name }`); a path that reaches only those isn't read again.
 - `denied` says what a column shows when the session can't read the target: `RelationDenied.showId` (the default) or `RelationDenied.hide`.
 - An inline `hasMany` saves its rows with the parent: `childChanges(rows, previous, idOf)` splits them into the creates, updates and removes to send.
+- What a form shows for a child, a line's or a subdocument's, is declared in the field's `fields`, like a field of the form itself: `{ key: "lines", fields: [{ key: "id", hidden: true }, { key: "status", valueLabels: { in_stock: "In stock" } }] }` (`label`, `as`, `values`, `options`, `placeholder`, `description`, `hidden`, `readOnly`, `requires`, `colSpan`, `render`, `resource`…). `embeds` keeps every other child of its schema, in the schema's order; an inline `hasMany` with `fields` shows only the named ones. `readOnly` is asked with the line's own values; `hidden` is asked once for the whole column, so only with the session. `validate`, `transient` and `series` are for the form's own fields. The catalog's keys have the child's path: `resources.<key>.fields.lines.status` and `resources.<key>.values.lines.status.in_stock`.
 - `dependentsOf(resource)` lists the resources that show this one's records through a relation; a write refreshes them too.
 
 A value that is another API's code (a role, a country): make that API a resource and `belongsTo` it; the column shows its label, the form picks it with a combobox, and a page reads the codes it shows with one `getMany`. A code stays text even when it looks like a number (`"007"`).
@@ -6560,6 +6561,18 @@ declare function dependentsOf(resource: { key: string }): {
   relation: string
 }[]
 
+/**
+ * How far one press of an arrow moves a number field: its schema's `multipleOf`. `undefined`, for the control's default
+ * of 1, without one, for an amount with cents, or where steps counted from `min` would miss the multiples.
+ */
+declare function numberStep({
+  kind,
+  min,
+  multipleOf,
+}: NumberLimits & {
+  kind: FieldKind
+}): number | undefined
+
 declare function schemaFields(schema: unknown, introspect?: Introspect): ResolvedField<Record<string, unknown>>[]
 
 /** Three levels deep: `"customer.country.name"`. */
@@ -6637,8 +6650,13 @@ type FieldDef<T> = {
   as?: FieldKind
   /** For `FieldKind.resource`. */
   resource?: () => AnyResource
-  /** For `FieldKind.rows`; read from the relation by default. */
-  fields?: readonly FieldDef<unknown>[]
+  /**
+   * For a relation's lines or subdocument: what each child shows, over what its schema gives. It takes a field's
+   * words, options, `as`, `hidden`, `readOnly`, `render`, `only` and `requires`, not what acts on the whole form
+   * (`validate`, `transient`, `series`). The other children of an `embeds` stay, in the schema's order; an inline
+   * `hasMany` shows only those named here.
+   */
+  fields?: readonly FieldDef<Record<string, unknown>>[]
   /** For `FieldKind.resource`: creates what's typed, from the text or (`CreateMode.form`) in a form. */
   create?: boolean | CreateMode
   /** Shown in radios, selects and the column's pills; the stored value stays. */
@@ -6681,6 +6699,8 @@ type FieldDef<T> = {
   validate?: FieldCheck
   /** For `FieldKind.recurrence`: the field with the first day, and how a retry skips the taken dates. */
   series?: SeriesFieldOptions
+  /** A field isn't a group: this tells TypeScript which one an entry of `fields` is. */
+  group?: undefined
 }
 
 /** What a resource field's `hidden` and `readOnly` are asked besides the form's values or the record. */
@@ -7030,6 +7050,8 @@ type ResolvedField<T> = {
   colSpan: 1 | 2
   min?: number
   max?: number
+  /** The schema's, for a number: `numberStep(field)` says how far the arrows move. */
+  multipleOf?: number
   /** A `FieldKind.currency` field's, from its column or the locale: its symbol shows beside the number. */
   currency?: string
   valueType?: JsonType
@@ -7311,6 +7333,7 @@ type SchemaProperty = {
   maxLength?: number
   minimum?: number
   maximum?: number
+  multipleOf?: number
   pattern?: string
   items?: SchemaProperty
   properties?: readonly SchemaProperty[]

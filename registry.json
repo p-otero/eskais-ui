@@ -4833,6 +4833,7 @@
         "lucide-react"
       ],
       "registryDependencies": [
+        "@eskais/narrow",
         "@eskais/utils",
         "@eskais/theme",
         "@eskais/input",
@@ -4845,9 +4846,13 @@
         {
           "path": "registry/ui/number-input.tsx",
           "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/use-exact-set-value.ts",
+          "type": "registry:ui"
         }
       ],
-      "docs": "`<NumberInputUnit>kg</NumberInputUnit>` as a direct child of `NumberInputGroup`, after the control, shows a unit and describes the control to screen readers. Typed numbers are read in the page's locale with readNumberText: its own decimal separator, or the other of . and , where it can't be a group separator, so 6.2 and 6,2 are both 6.2 in Spanish and 1.234 is 1234. Text that could be two numbers, like 1.234 in fr-FR, stays as typed and invalid, with the Field's error and an announcement; unreadableMessage gives the message. `inputMode=\"decimal\"` on the control asks for a keypad with one."
+      "docs": "`<NumberInputUnit>kg</NumberInputUnit>` as a direct child of `NumberInputGroup`, after the control, shows a unit and describes the control to screen readers. Typed numbers are read in the page's locale with readNumberText: its own decimal separator, or the other of . and , where it can't be a group separator, so 6.2 and 6,2 are both 6.2 in Spanish and 1.234 is 1234. Text that could be two numbers, like 1.234 in fr-FR, stays as typed and invalid, with the Field's error and an announcement; unreadableMessage gives the message. Leaving the field rounds to `step`, 1 when not given, so 12.34 becomes 12: `snap={false}` keeps the number as it was typed, pasted or set by an agent, and `step` then only says how far the arrows and buttons move. `inputMode=\"decimal\"` on the control asks for a keypad with one."
     },
     {
       "name": "duration-input",
@@ -13400,7 +13405,7 @@
       "type": "registry:ui",
       "title": "Resource Lines",
       "description": "The lines of a record edited in its form and saved with it, like an order's products, quantities and unit costs: add, remove and move lines up or down from the keyboard, a running total in the DataLayer's language, and each line's errors from the schema or the server on its cell. Agents add, remove and move lines through a group of their own, refused with why.",
-      "docs": "`ResourceForm` draws it for a `FieldKind.rows` field (an inline `hasMany` or an embedded list): `{ key: \"lines\", fields: [{ key: \"productId\", resource: () => products }], total: { amount: quantityTimes(\"unitCost\"), currency: \"EUR\" } }`. Inside any `Form`: `<ResourceLines name=\"lines\" label=\"Lines\" fields={resource.fields(FormStage.create).find((field) => field.key === \"lines\")?.fields ?? []} total={…} />`. A server error at `lines[2].quantity` or `lines.2.quantity` shows on that cell, one at `lines` under the table. Agents use the lines' group: `add({ productId, quantity })`, `remove(2)`, `moveUp(2)` and `moveDown(2)` by the line's number, refused with why (`moveUp isn't available: line 1 is already the first.`). Without a `layout`, lines are a table, and groups on a narrow screen. `layout: LinesLayout.groups` on the field (or the prop) always draws each line as a group named \"Line 1\" with plain field labels; Add line focuses the new line's first field and Remove line gives the focus back to Add line. `labels={{ add, remove, line, total }}` changes the words for one form, and `control={(column, line) => <NativeSelect options={choices} />}` puts your own control in a cell, still bound and named by its `FormField`.",
+      "docs": "`ResourceForm` draws it for a `FieldKind.rows` field (an inline `hasMany` or an embedded list): `{ key: \"lines\", fields: [{ key: \"productId\", resource: () => products }], total: { amount: quantityTimes(\"unitCost\"), currency: \"EUR\" } }`. Inside any `Form`: `<ResourceLines name=\"lines\" label=\"Lines\" fields={resource.fields(FormStage.create).find((field) => field.key === \"lines\")?.fields ?? []} total={…} />`. A server error at `lines[2].quantity` or `lines.2.quantity` shows on that cell, one at `lines` under the table. A column takes a field's options (`options`, `valueLabels`, `placeholder`, `description`, `hidden`, `readOnly` asked with the line's values, `render`), and a number is saved as typed, decimals included. Agents use the lines' group: `add({ productId, quantity })`, `remove(2)`, `moveUp(2)` and `moveDown(2)` by the line's number, refused with why (`moveUp isn't available: line 1 is already the first.`). Without a `layout`, lines are a table, and groups on a narrow screen. `layout: LinesLayout.groups` on the field (or the prop) always draws each line as a group named \"Line 1\" with plain field labels; Add line focuses the new line's first field and Remove line gives the focus back to Add line. `labels={{ add, remove, line, total }}` changes the words for one form, and `control={(column, line) => <NativeSelect options={choices} />}` puts your own control in a cell, still bound and named by its `FormField`.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
@@ -13429,6 +13434,18 @@
         },
         {
           "path": "registry/ui/resource-lines.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-line-cell.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/resource-field-binding.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/use-field-options.ts",
           "type": "registry:ui"
         }
       ]
@@ -13532,10 +13549,6 @@
         },
         {
           "path": "registry/ui/resource-fields.tsx",
-          "type": "registry:ui"
-        },
-        {
-          "path": "registry/ui/use-field-options.ts",
           "type": "registry:ui"
         },
         {

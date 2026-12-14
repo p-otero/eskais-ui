@@ -21,6 +21,7 @@ function propertySchema(property: SchemaProperty): JsonSchema {
     ...(property.maxLength === undefined ? {} : { maxLength: property.maxLength }),
     ...(property.minimum === undefined ? {} : { minimum: property.minimum }),
     ...(property.maximum === undefined ? {} : { maximum: property.maximum }),
+    ...(property.multipleOf === undefined ? {} : { multipleOf: property.multipleOf }),
     ...(property.pattern === undefined ? {} : { pattern: property.pattern }),
     ...(property.items === undefined ? {} : { items: propertySchema(property.items) }),
     ...(property.properties === undefined ? {} : objectSchema(property.properties)),

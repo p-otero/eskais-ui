@@ -75,6 +75,15 @@ afterEach(() => {
 })
 
 describe("FilterField", () => {
+  test("a number without a step filters by the number typed, decimals included", async () => {
+    const user = userEvent.setup({ delay: null })
+    const onChange = vi.fn()
+    render(<Editor field={{ kind: "number", label: "Weight" }} onChange={onChange} />)
+    await user.type(screen.getByRole("textbox", { name: "Value" }), "0.15")
+    await user.tab()
+    expect(onChange.mock.lastCall?.[0]).toMatchObject({ value: 0.15 })
+  })
+
   test("multiple options are checkboxes named by the field", async () => {
     const user = userEvent.setup({ delay: null })
     const onChange = vi.fn()

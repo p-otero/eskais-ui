@@ -1,37 +1,24 @@
 "use client"
 
-import {
-  FieldKind,
-  LinesLayout,
-  linesTotal,
-  type LinesLabels,
-  type LinesTotal,
-  type ResolvedField,
-} from "@eskais/app-sdk"
+import { FieldKind, LinesLayout, linesTotal, type LinesLabels, type LinesTotal } from "@eskais/app-sdk"
 import { useDataLayer, useFormat } from "@eskais/app-sdk/react"
 import { createParts } from "@ui-sdk/react/primitive"
 import { ArrowDownIcon, ArrowUpIcon, PlusIcon, Trash2Icon } from "lucide-react"
-import { useId, useRef, useState, type ReactElement, type ReactNode } from "react"
+import { useId, useRef, useState, type ReactElement } from "react"
 import { flushSync } from "react-dom"
 import { useFormState } from "react-hook-form"
 
 import { Button } from "@/components/ui/button"
-import { FormField, useFormFieldArray, useFormWatch } from "@/components/ui/form"
+import { useFormFieldArray, useFormWatch } from "@/components/ui/form"
 import { errorAt, errorText, useFormContext } from "@/components/ui/form-context"
-import { Input } from "@/components/ui/input"
-import { NumberInput, NumberInputControl, NumberInputGroup } from "@/components/ui/number-input"
-import { ResourceCombobox } from "@/components/ui/resource-combobox"
+import { isAmount, lineCell, type Column, type Line } from "@/components/ui/resource-line-cell"
 import { resourceLines, type ResourceLinesHandle } from "@/components/ui/resource-lines-primitive"
-import { Select } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { narrowQuery, useMediaQuery } from "@/components/ui/use-media-query"
 import { isRecord, stringOf } from "@/lib/narrow"
 import { cn } from "@/lib/utils"
 
 const { Root: LinesRoot } = createParts(resourceLines, { root: "div" })
-
-type Line = Record<string, unknown>
-type Column = ResolvedField<Line>
 
 const MoveDirection = { up: "up", down: "down" } as const
 type MoveDirection = (typeof MoveDirection)[keyof typeof MoveDirection]
@@ -62,26 +49,8 @@ type ResourceLinesProps = {
 
 const focusable = 'input:not([type="hidden"]), select, textarea, [role="combobox"]'
 
-const isAmount = (column: Column) => column.kind === FieldKind.number || column.kind === FieldKind.currency
-
-function cellControl(column: Column, readOnly: boolean): ReactElement {
-  if (isAmount(column))
-    return (
-      <NumberInput min={column.min} max={column.max} readOnly={readOnly}>
-        <NumberInputGroup>
-          <NumberInputControl className="w-0 text-end" />
-        </NumberInputGroup>
-      </NumberInput>
-    )
-  const target = column.kind === FieldKind.resource ? column.resource?.() : undefined
-  if (target) return <ResourceCombobox resource={target} disabled={readOnly} />
-  if (column.kind === FieldKind.select || column.kind === FieldKind.radio)
-    return <Select size="sm" options={Array.isArray(column.options) ? column.options : []} disabled={readOnly} />
-  return <Input readOnly={readOnly} />
-}
-
 // Workaround: react-hook-form gives a field that registers without a value its default; a line added where one was
-// removed would show the removed line's values, so each new line holds an empty value for every column.
+// removed would show the removed line's values, so each new line holds an empty value for every column it shows.
 function emptyLine(columns: readonly Column[]): Line {
   return Object.fromEntries(
     columns.map((column): [string, unknown] => {
@@ -180,7 +149,7 @@ function ResourceLines({
   control,
   className,
 }: ResourceLinesProps) {
-  const { labels } = useDataLayer()
+  const { labels, session } = useDataLayer()
   const text: LinesLabels = { ...labels.lines, ...ownLabels }
   const fmt = useFormat()
   const form = useFormContext("ResourceLines")
@@ -193,7 +162,7 @@ function ResourceLines({
   const addButton = useRef<HTMLButtonElement>(null)
   const labelId = useId()
   const descriptionId = useId()
-  const shown = columns.filter((column) => !column.hidden({}))
+  const shown = columns.filter((column) => !column.hidden({}, { row: undefined, values: {}, session }))
   const count = lines.fields.length
   const narrow = useMediaQuery(narrowQuery)
   const layout = givenLayout ?? (narrow ? LinesLayout.groups : LinesLayout.table)
@@ -228,7 +197,7 @@ function ResourceLines({
 
   const append = (given: Line | undefined, focus: boolean) => {
     flushSync(() => {
-      lines.append({ ...emptyLine(columns), ...newLine?.(), ...given })
+      lines.append({ ...emptyLine(shown), ...newLine?.(), ...given })
     })
     if (focus) lineElement(count)?.querySelector<HTMLElement>(focusable)?.focus()
   }
@@ -284,15 +253,20 @@ function ResourceLines({
   const sumText =
     sum === undefined ? undefined : total?.currency === undefined ? fmt.number(sum) : fmt.currency(sum, total.currency)
 
-  const cell = (column: Column, index: number, fieldLabel: string, hiddenLabel: boolean): ReactNode => (
-    <FormField
-      name={`${name}.${String(index)}.${column.key}`}
-      label={fieldLabel}
-      className={hiddenLabel ? "[&>[data-slot=field-label]]:sr-only" : "min-w-0 flex-1"}
-    >
-      {control?.(column, index + 1) ?? cellControl(column, readOnly || column.readOnly(undefined))}
-    </FormField>
-  )
+  const isReadOnly = (column: Column, index: number) => {
+    const line = values[index]
+    const asked = { row: undefined, values: isRecord(line) ? line : {}, session }
+    return readOnly || column.readOnly(undefined, asked)
+  }
+  const cell = (column: Column, index: number) =>
+    lineCell({
+      column,
+      name: `${name}.${String(index)}.${column.key}`,
+      label: grouped ? column.label : `${column.label} ${String(index + 1)}`,
+      headed: !grouped,
+      readOnly: isReadOnly(column, index),
+      control: control?.(column, index + 1),
+    })
   const buttons = (index: number) => (
     <LineButtons
       index={index}
@@ -342,7 +316,7 @@ function ResourceLines({
                     key={column.key}
                     className={cn("flex min-w-0 flex-1", isAmount(column) ? "basis-28" : "basis-56")}
                   >
-                    {cell(column, index, column.label, false)}
+                    {cell(column, index)}
                   </div>
                 ))}
                 <div className="ms-auto">{buttons(index)}</div>
@@ -383,7 +357,7 @@ function ResourceLines({
                       key={column.key}
                       className={cn("align-top", isAmount(column) ? "w-32 min-w-28" : "min-w-48")}
                     >
-                      {cell(column, index, `${column.label} ${String(index + 1)}`, true)}
+                      {cell(column, index)}
                     </TableCell>
                   ))}
                   <TableCell className="align-top">{buttons(index)}</TableCell>

@@ -1,9 +1,17 @@
-import { RelationDenied, RelationKind } from "../core/constants.ts"
-import { FieldKind, FormStage } from "../core/constants.ts"
+import { FieldKind, FormStage, RelationDenied, RelationKind } from "../core/constants.ts"
+import { childField } from "./child-field.ts"
 import { keyRelation, type Relation, type Relations } from "./relations.ts"
-import { columnKindOf, fieldHidden, fieldReadOnly, optionsOfEnum, propertyAt, schemaFields } from "./resource-schema.ts"
+import {
+  columnKindOf,
+  fieldHidden,
+  fieldReadOnly,
+  fieldsOfProperties,
+  isGroup,
+  optionsOfEnum,
+  propertyAt,
+} from "./resource-schema.ts"
 import type { FieldDef, FieldGroup, ResolvedField } from "./resource-types.ts"
-import { isListSchema, type Introspect, type SchemaProperty } from "./schema.ts"
+import { isListSchema, zodIntrospect, type Introspect, type SchemaProperty } from "./schema.ts"
 import type { AnyResource, ResolvedRelation } from "./resource-types.ts"
 import { resourceTexts, type ResourceTexts } from "./resource-texts.ts"
 import type { Text } from "../i18n/locale.ts"
@@ -49,8 +57,10 @@ type RelationToolsContext = {
   texts: ResourceTexts
 }
 
+const isIn = (stage: FormStage, declared: FieldDef<Record<string, unknown>> | undefined) =>
+  declared?.only === undefined || declared.only === stage
+
 export function relationTools<T>({ relations, properties, introspect, texts }: RelationToolsContext) {
-  const options = { introspect }
   const ownLabel = (field: FieldDef<T>) => texts.text(field.label) ?? texts.field(field.key)
   function relationAt(key: string): { relation: ResolvedRelation; rest?: string } | undefined {
     const [head = "", ...rest] = key.split(".")
@@ -91,13 +101,18 @@ export function relationTools<T>({ relations, properties, introspect, texts }: R
     }
   }
 
-  function relationField(field: FieldDef<T>, group?: FieldGroup<T>): ResolvedField<T> | undefined {
+  const declaredOf = (field: FieldDef<T>, key: string) => field.fields?.find((entry) => entry.key === key)
+
+  function relationField(field: FieldDef<T>, stage: FormStage, group?: FieldGroup<T>): ResolvedField<T> | undefined {
     const named = relations[field.key]
     if (named?.kind === RelationKind.embeds) {
-      const children = schemaFields(named.schema, options.introspect).map((child) => {
-        const declared = field.fields?.find((entry) => entry.key === child.key)
-        const label = texts.text(declared?.label) ?? texts.field(`${field.key}.${child.key}`) ?? child.label
-        return declaredChild({ ...child, label }, declared)
+      const own = (introspect ?? zodIntrospect)(named.schema) ?? []
+      const children = fieldsOfProperties(own).flatMap((child) => {
+        const declared = declaredOf(field, child.key)
+        if (!isIn(stage, declared)) return []
+        const label = texts.fallback(child.key, propertyAt(own, child.key)?.title)
+        const column = named.columns?.find((entry) => entry.key === child.key)
+        return [childField({ child: { ...child, label }, declared, column, path: `${field.key}.${child.key}`, texts })]
       })
       const list = isListSchema(named.schema)
       return {
@@ -116,6 +131,12 @@ export function relationTools<T>({ relations, properties, introspect, texts }: R
       const children = target
         .fields(FormStage.create)
         .filter((child) => child.key !== relation.key && (childKeys.size === 0 || childKeys.has(child.key)))
+        .flatMap((child) => {
+          const declared = declaredOf(field, child.key)
+          return isIn(stage, declared)
+            ? [childField({ child, declared, path: `${field.key}.${child.key}`, texts })]
+            : []
+        })
       return {
         ...baseField(field, group),
         label: ownLabel(field) ?? target.label(2),
@@ -144,18 +165,6 @@ export function relationTools<T>({ relations, properties, introspect, texts }: R
   return { relationAt, relationField }
 }
 
-function declaredChild(
-  child: ResolvedField<Record<string, unknown>>,
-  declared: FieldDef<unknown> | undefined,
-): ResolvedField<Record<string, unknown>> {
-  if (!declared) return child
-  return {
-    ...child,
-    kind: declared.as ?? (declared.resource ? FieldKind.resource : child.kind),
-    ...(declared.resource ? { resource: declared.resource } : {}),
-  }
-}
-
 export function inheritedColumn(related: AnyResource | undefined, rest: string | undefined) {
   const declared = rest === undefined ? undefined : related?.options.columns?.find((entry) => entry.key === rest)
   const property = rest === undefined ? undefined : propertyAt(related?.properties() ?? [], rest)
@@ -177,7 +186,7 @@ export function valueLabelsIn(
   },
   key: string,
 ) {
-  const declared = (options.fields ?? []).flatMap((entry) => ("group" in entry ? entry.fields : [entry]))
+  const declared = (options.fields ?? []).flatMap((entry) => (isGroup(entry) ? entry.fields : [entry]))
   return (
     declared.find((entry) => entry.key === key)?.valueLabels ??
     options.columns?.find((entry) => entry.key === key)?.valueLabels

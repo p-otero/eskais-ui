@@ -16,9 +16,10 @@ import { ColorPicker } from "@/components/ui/color-picker"
 import { DateTimePicker, TimeInput } from "@/components/ui/date-time-picker"
 import { DurationInput } from "@/components/ui/duration-input"
 import { FileUpload } from "@/components/ui/file-input"
-import { useFormWatch, type FormControlAdapter, type FormFieldState } from "@/components/ui/form"
+import { useFormWatch, type FormFieldState } from "@/components/ui/form"
 import { Label } from "@/components/ui/label"
 import { durationText } from "@/components/ui/resource-cell"
+import { asNumber, asOption, choosesNumbers } from "@/components/ui/resource-field-binding"
 import { dateLabels } from "@/components/ui/resource-kit"
 import { ResourceUpload } from "@/components/ui/resource-upload"
 import { useFieldOptions } from "@/components/ui/use-field-options"
@@ -66,25 +67,6 @@ function filesOf(value: unknown): File[] {
 }
 
 type ControlProps<T> = { field: ResolvedField<T>; state: FormFieldState; readOnly: boolean }
-
-const asOption = (value: unknown) => (typeof value === "number" ? String(value) : value)
-const asNumber = (value: unknown) =>
-  typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value)) ? Number(value) : value
-
-const isNumeric = (type: JsonType | undefined) => type === JsonType.number || type === JsonType.integer
-
-/** A choice over numbers in the schema: its control holds the options' strings, the form the numbers. */
-const choosesNumbers = <T,>(field: ResolvedField<T>) =>
-  field.multiple
-    ? (field.kind === FieldKind.select || field.kind === FieldKind.checkbox) && isNumeric(field.itemType)
-    : (field.kind === FieldKind.select || field.kind === FieldKind.radio) && isNumeric(field.valueType)
-
-const numberChoice: FormControlAdapter = {
-  value: "value",
-  change: "onValueChange",
-  toControl: (value) => (Array.isArray(value) ? value.map(asOption) : asOption(value)),
-  fromControl: (value) => (Array.isArray(value) ? value.map(asNumber) : asNumber(value)),
-}
 
 type ResourceFormUploads = {
   /** Given to each upload field's transport: the id of the record being edited. */
@@ -290,12 +272,10 @@ function timeControl(readOnly: boolean) {
 }
 
 export {
-  choosesNumbers,
   instantOf,
   isoDurationOf,
   kindControl,
   localOf,
-  numberChoice,
   ResourceFormUploadsContext,
   timeControl,
   useResourceFormUploads,

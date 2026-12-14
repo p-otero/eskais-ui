@@ -3,6 +3,7 @@
 import {
   checkField,
   FieldKind,
+  numberStep,
   valueAt,
   type DataLabels,
   type Option,
@@ -10,19 +11,20 @@ import {
   type Session,
 } from "@eskais/app-sdk"
 import { useDataLayer } from "@eskais/app-sdk/react"
-import { cloneElement, isValidElement, type FocusEvent, type ReactElement, type ReactNode } from "react"
+import { cloneElement, type FocusEvent, type ReactElement } from "react"
 import { useWatch } from "react-hook-form"
 
 import { Checkbox, CheckboxIndicator } from "@/components/ui/checkbox"
 import { DatePicker } from "@/components/ui/date-picker"
 import { FieldSet } from "@/components/ui/field"
-import { FormField, useFormInstance, type FormFieldState } from "@/components/ui/form"
+import { FormField, useFormInstance } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { NumberInput, NumberInputControl, NumberInputGroup, NumberInputUnit } from "@/components/ui/number-input"
 import { Radio, RadioGroup, RadioIndicator } from "@/components/ui/radio-group"
 import { ResourceCombobox } from "@/components/ui/resource-combobox"
-import { choosesNumbers, kindControl, numberChoice, timeControl } from "@/components/ui/resource-field-controls"
+import { choosesNumbers, numberChoice, numberKeypad, renderOwn } from "@/components/ui/resource-field-binding"
+import { kindControl, timeControl } from "@/components/ui/resource-field-controls"
 import { dateLabels, embeddedTitles, useCanRead } from "@/components/ui/resource-kit"
 import { ResourceLines } from "@/components/ui/resource-lines"
 import { RecurrenceControl } from "@/components/ui/resource-recurrence"
@@ -129,13 +131,14 @@ function controlFor<T>(
     case FieldKind.number:
     case FieldKind.currency:
       return (
-        <NumberInput min={field.min} max={field.max} readOnly={readOnly}>
+        <NumberInput min={field.min} max={field.max} step={numberStep(field)} snap={false} readOnly={readOnly}>
           <NumberInputGroup>
             {symbol?.beforeAmount === true ? (
               <NumberInputUnit className="ps-control-x pe-0">{symbol.text}</NumberInputUnit>
             ) : null}
             <NumberInputControl
               placeholder={placeholder}
+              inputMode={numberKeypad(field)}
               className={cn("pe-control-x text-start", symbol?.beforeAmount === true ? "ps-inline" : "ps-control-x")}
             />
             {symbol?.beforeAmount === false ? <NumberInputUnit>{symbol.text}</NumberInputUnit> : null}
@@ -202,11 +205,6 @@ function controlFor<T>(
   }
 }
 
-function renderOwn<T>(field: ResolvedField<T>, state: FormFieldState): ReactNode {
-  const own = field.render?.(state)
-  return isValidElement(own) || typeof own === "string" ? own : null
-}
-
 function ResourceField<T>({ field, context }: { field: ResolvedField<T>; context: FieldContext<T> }) {
   const canRead = useCanRead()
   const { labels, localeCode } = useDataLayer()
@@ -225,7 +223,11 @@ function ResourceField<T>({ field, context }: { field: ResolvedField<T>; context
         {(field.fields ?? []).map((child) => (
           <ResourceField
             key={child.key}
-            field={{ ...child, key: `${field.key}.${child.key}` }}
+            field={{
+              ...child,
+              key: `${field.key}.${child.key}`,
+              ...(child.altField === undefined ? {} : { altField: `${field.key}.${child.altField}` }),
+            }}
             context={{ row: undefined, disabled: readOnly, path: field.key }}
           />
         ))}

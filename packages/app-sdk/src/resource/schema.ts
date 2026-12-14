@@ -34,6 +34,7 @@ export type SchemaProperty = {
   maxLength?: number
   minimum?: number
   maximum?: number
+  multipleOf?: number
   pattern?: string
   items?: SchemaProperty
   properties?: readonly SchemaProperty[]
@@ -84,6 +85,7 @@ function propertyOf(key: string, raw: unknown, required: boolean): SchemaPropert
     ...(isNumber(node.maxLength) ? { maxLength: node.maxLength } : {}),
     ...(isNumber(node.minimum) ? { minimum: node.minimum } : {}),
     ...(isNumber(node.maximum) ? { maximum: node.maximum } : {}),
+    ...(isNumber(node.multipleOf) ? { multipleOf: node.multipleOf } : {}),
     ...(isText(node.pattern) ? { pattern: node.pattern } : {}),
     ...(items ? { items } : {}),
     ...(properties ? { properties } : {}),
