@@ -20,7 +20,6 @@ import {
   defineBulkAction,
   Idempotency,
   msg,
-  problemDetailError,
   type ActionTarget,
   type CallContext,
 } from "@eskais/app-sdk"
@@ -69,15 +68,7 @@ export const blockCustomer = defineAction<Customer, z.infer<typeof blockInput>>(
   },
   can: (row) =>
     row?.status === CustomerStatus.blocked ? { allowed: false, reason: msg("customers.alreadyBlocked") } : true,
-  run: async (target, input, { signal }) => {
-    const response = await fetch("/api/customers/block", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ids: rowsOf(target).map((row) => row.id), reason: input.reason }),
-      signal,
-    })
-    if (!response.ok) throw await problemDetailError(response)
-  },
+  request: { path: "block" },
   optimistic: (row) => ({ ...row, status: CustomerStatus.blocked }),
   success: msg("customers.blocked"),
 })
@@ -93,6 +84,30 @@ export const cancelOrders = defineBulkAction<Order>({
 })
 ```
 
+**One endpoint of the backend is a `request`, not a `run`.** `POST /orders/{id}/approve` is:
+
+```ts
+// admin/approve-order.ts
+import { defineAction } from "@eskais/app-sdk"
+
+import { orders } from "./resources"
+
+export const approveOrder = defineAction({
+  id: "orders.approve",
+  resource: orders,
+  request: { path: "{id}/approve" },
+})
+```
+
+- It goes through the resource's service: its headers, tenant, version, retries and errors. Never make a second service, or call `fetch` or a client in `run`, for that.
+- `path` goes after the service's base. `{id}` is the record's; another `{name}` comes from the input (and leaves the body) or the row. `method` is `POST` by default.
+- The body is the input, over the fixed values of `body: { approved: true }`; without either it sends none. A path without `{id}` (`customers.block` above) gets the `ids` of the rows too. `body: (input, { row, ids }) => …` writes the whole of it.
+- When it answers the record, the cache takes it and nothing reads it again. When it answers something else, say so with `returns: z.object({ assigned: z.number() })`: it's checked, and it's what `success` gets.
+- `{id}` runs on one row; for a selection, `defineBulkAction` sends it for each.
+- `app-sdk openapi` describes it at its path, and `app-sdk check` fails on a `{name}` nothing fills. In tests and prototypes, `memoryService(schema, { requests: { "{id}/approve": () => ({ status: "paid" }) } })` answers it.
+
+The rest of the options:
+
 - `id` is stable: it's the agent's tool name, and `label` defaults to the catalog's `resources.<resource>.actions.<id past the key>` (`resources.orders.actions.markPaid`).
 - `scope`: `ActionScope.row` (the default with a `resource`), `bulk` or `global`.
 - `run(target, input, context)` gets an `ActionTarget`:
@@ -103,15 +118,15 @@ export const cancelOrders = defineBulkAction<Order>({
 
   Pass `context` (signal, session, idempotency key) to the service.
 
-- `input` is a Standard Schema. The blocks draw a form for it, and agents pass it as `input`.
+- `input` is a Standard Schema. The blocks draw a form for it, and agents pass it as `input`. `defaults: (row) => ({ budget: row?.budget })` is what the form opens with.
 - `confirm: { tone: Tone.destructive }` makes it a red button that carries `data-agent-confirm`. `confirmLabel` and `cancelLabel` name its buttons ("Cancel order", "Keep order"; the catalog's `cancel` by default). A `msg(…)` in its `title`, `description`, `confirmLabel` or `cancelLabel` gets `{ count }`, the number of rows it runs on: "Close {count, plural, one {# ticket} other {# tickets}}?" (`action.confirmFor(target)` words it from your own code).
 - `can(row, session)` runs after the session's permission (`requires: Op.approve` names an operation, otherwise the action's id is asked) and after `capabilities`. The first refusal's reason turns the control off and fails an agent's step.
 - **A label that depends on the row.** `label`, and a `confirm`'s `title`, `description` and `confirmLabel`, may be a function of the row: `label: (row) => (row?.active ? msg("members.deactivate") : msg("members.activate"))`. Menus, inline buttons and the record page word it per row (`action.labelFor(row)`); a bulk or global target passes `undefined`, so read it with `?.`.
 - **An action that doesn't apply to a row** takes `visible: (row, session) => boolean`: where it's false it isn't shown at all, and an agent's call on that row is refused with the catalog's `actionNotOffered`. Keep `can` for an action that applies but can't run now: it stays shown, off, with its reason. `action.visibleFor(target, { session })` asks it from your code.
-- `fields` declares what its input form shows that the schema can't (options, a masked input, a transient repeat): see `references/forms-flows-drafts.md`.
+- `fields` declares what its input form shows that the schema can't (options, a record chosen by name with `resource: () => users`, a masked input, a transient repeat): see `references/forms-flows-drafts.md`.
 - `optimistic` changes every cached copy at once and puts it back on failure. `undo` adds Undo to the success toast.
 - `defineBulkAction` runs `each` row by row. The table then shows "3 done, 2 failed" with the reasons and "Retry failed", and keeps the failed rows selected.
-- **A backend with one bulk endpoint** (`POST /api/tickets/bulk-close` with the ids, answering `{ closed }`) is a `defineAction` with `scope: [ActionScope.bulk]`: `run` reads the ids from the `rows` target and posts them once, and `success: (result) => msg("tickets.closed", { count: result.closed })` words the toast. Don't draw a dialog of your own for the count: the confirmation's `msg(…)` gets it.
+- **A backend with one bulk endpoint** (`POST /api/tickets/bulk-close` with the ids, answering `{ closed }`) is a `defineAction` with `scope: [ActionScope.bulk]`: `request: { path: "bulk-close", returns: z.object({ closed: z.number() }) }` posts them once, and `success: (result) => msg("tickets.closed", { count: result.closed })` words the toast. Don't draw a dialog of your own for the count: the confirmation's `msg(…)` gets it.
 - **Who may run it, by the record.** `can` gets the session as its second argument, so "only the author" is `can: (row, session) => (isRecord(session?.user) && session.user.id === row?.authorId) || { allowed: false, reason: msg("posts.notYours") }`. A rule every block asks belongs in `definePermissions` instead (`references/permissions-and-nav.md`, "Ownership").
 
 ## Where they show
@@ -143,6 +158,8 @@ export function MarkPaidButton({ order }: { order: Order }) {
   return <ResourceActionButton action={markOrderPaid} target={{ kind: ActionTargetKind.row, row: order }} />
 }
 ```
+
+`ResourceActionButton` takes the dialog's own `title`, `description`, `labels: { submit }`, `defaults`, `fields` and `form` when they differ from the action's.
 
 To have the actions on the record page and in the palette everywhere, list them on the resource: `actions: (): readonly unknown[] => [markOrderPaid]`. Keep the actions in the same module as the resource when you do, since the two refer to each other.
 
@@ -212,7 +229,7 @@ export function OrderStatusPanel({ order }: { order: Order }) {
 ```
 
 - The actions are `orders.approve`, `orders.ship` and `orders.cancel`, labelled `resources.orders.actions.<name>` (else "Move to <state>"). Each is allowed only from its `from` states and never out of a `final` one, then the session's `requires` (the action's id without it), `when(row, session)` and `capabilities` decide, and every refusal has a reason: "Mark as shipped needs Paid, and this is Pending."
-- Without `run`, a transition writes `{ [field]: to }` with the row's version, idempotently and optimistically. `input` opens a dialog first (fields labelled `resources.<key>.fields.<name>`), and a destructive `confirm` makes the button, the dialog and the agent carry `data-agent-confirm`.
+- Without `run`, a transition writes `{ ...input, [field]: to }` with the row's version, idempotently and optimistically. With an endpoint, give the transition `request: { path: "{id}/approve" }`, or the workflow one for all of them, `request: { path: "{id}/status" }`, which gets `{ [field]: to }` and the input. `input` opens a dialog first (fields labelled `resources.<key>.fields.<name>`, the rest in `fields` and `defaults`), and the state changes once it's done. A destructive `confirm` makes the button, the dialog and the agent carry `data-agent-confirm`.
 - `orderWorkflow.move` (`orders.setStatus`) takes `{ to, ...input }` and runs whichever allowed transition reaches `to`. Agents and boards use it; `checkMove(row, to, { session })` answers a board's `accepts`.
 - Without `transitions` the workflow is free: any state goes to any other, as in a task board.
 - `useWorkflow(workflow, row)` gives `{ state, label, tone, steps, run }` for a screen of your own; `ResourceStatus` is the block (`transitions={StatusTransitions.menu}`, or `buttons` and `none`).
@@ -322,7 +339,16 @@ export const errors = defineErrors({
 - The server's message is the body's `detail` (RFC 9457), `message`, or `error.message` in `{ error: { code, message } }`, kept as the error's `serverMessage`. A status line, a network failure, a timeout and a body with only a `title` carry none, so they keep the catalog's words.
 - With `server` and no `serverMessage`, `text` falls back to the catalog: the code's message, the reason's, then `errors.<reason>`.
 - A code's `messageSource` wins over its reason's, and a reason's over the options'. Keep `server` and `unknown` on the catalog when the backend can answer a crash with a stack trace in `message`.
-- Field errors don't change: each field still shows its code's words, else the server's message for that field.
+- A field error follows it too: with `server` on `ErrorReason.validation` (or for every error) each field shows the server's sentence for it, else its code's words. By default its code's words come first.
+
+### Which sentence a field shows
+
+1. What the server said of the field: its code's words in your catalog, else its own message (its message first with `messageSource: ErrorMessage.server`). It stays while the field keeps the value the server refused, also when a later save is stopped in the page by another field.
+2. The sentence the schema's author wrote: `z.string().min(1, "Choose a customer.")`. In Zod, a message on the type (`z.string("Choose a customer.").min(3)`) also covers the checks after it that have none; give each check its own.
+3. Your catalog's for that field, by the form's code: `resources.orders.errors.customer.required`, with `{field}` (a line's has no index: `errors.lines.quantity.min`). This one is worded per language, so prefer it to 2 in an app with several.
+4. The built-in one: `issues.required`.
+
+A validator's own text ("Invalid input: expected string, received undefined") never shows; it reads as "Enter a valid value.". The schema runs first, so the server only words an empty field if the create schema lets it through (`z.string()`, not `.min(1)`); don't loosen it only for the sentence, word it with 2 or 3.
 
 ### Field errors with values
 

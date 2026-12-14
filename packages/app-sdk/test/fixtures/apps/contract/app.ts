@@ -1,6 +1,7 @@
 import { z } from "zod"
 
 import {
+  ActionScope,
   belongsTo,
   bodyVersion,
   createBackendClient,
@@ -14,8 +15,11 @@ import {
   defineResource,
   defineTenant,
   defineThread,
+  defineValues,
+  defineWorkflow,
   ErrorFormat,
   FilterKind,
+  HttpMethod,
   Idempotency,
   ifMatchVersion,
   memoryService,
@@ -151,6 +155,44 @@ export const block = defineAction<Customer, { note: string }, unknown>({
   run: () => Promise.resolve(null),
 })
 
+/** Endpoints of the backend's own: under a record, with and without a body, and over several. */
+export const activate = defineAction({
+  id: "customers.activate",
+  label: "Activate",
+  resource: customers,
+  request: { path: "{id}/activate" },
+})
+
+export const changePlan = defineAction({
+  id: "customers.changePlan",
+  label: "Change plan",
+  resource: customers,
+  input: z.object({ planId: z.string(), from: z.iso.date() }),
+  idempotency: Idempotency.key,
+  request: { path: "{id}/plans/{planId}", method: HttpMethod.put, body: { notify: true } },
+})
+
+export const assign = defineAction({
+  id: "customers.assign",
+  label: "Assign",
+  resource: customers,
+  scope: ActionScope.bulk,
+  input: z.object({ ownerId: z.number() }),
+  request: { path: "assign", returns: z.object({ assigned: z.number() }) },
+})
+
+/** One endpoint for every state, with the input of the one that asks. */
+export const customerStatus = defineWorkflow({
+  resource: customers,
+  field: "status",
+  states: defineValues({ active: "active", blocked: "blocked" }),
+  request: { path: "{id}/status" },
+  transitions: {
+    reopen: { label: "Reopen", from: ["blocked"], to: "active" },
+    suspend: { label: "Suspend", from: ["active"], to: "blocked", input: z.object({ reason: z.string() }) },
+  },
+})
+
 export const messages = defineThread(customers, {
   id: "messages",
   source: restThread<Customer, number>({ url: (id) => `/api/customers/${String(id)}/messages`, cursor: true }),
@@ -161,7 +203,7 @@ const Operation = { read: "read", manage: "manage" } as const
 export const app = defineApp({
   id: "shop",
   resources: [customers, orders, products, plans],
-  actions: [block],
+  actions: [block, activate, changePlan, assign, ...customerStatus.all()],
   tenant,
   shared: [plans],
   endpoints: { approvals: true, audit: true, views: true, notifications: true, session: true },

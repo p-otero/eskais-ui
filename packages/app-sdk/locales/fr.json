@@ -233,6 +233,8 @@
     "maxItems": "Choisissez-en au plus {max}.",
     "min": "Saisissez {min} ou plus.",
     "max": "Saisissez {max} ou moins.",
+    "multipleOf": "Saisissez un multiple de {multipleOf}.",
+    "decimals": "{max, plural, =0 {Saisissez un nombre entier.} one {Utilisez au plus # décimale.} other {Utilisez au plus # décimales.}}",
     "email": "Saisissez une adresse e-mail valide.",
     "url": "Saisissez une URL valide.",
     "pattern": "Respectez le format attendu.",
@@ -362,6 +364,9 @@
     "removed": "Suppression",
     "someone": "Quelqu'un",
     "entry": "{kind, select, created {{actor} a créé l''enregistrement} removed {{actor} a supprimé l''enregistrement} other {{actor} a modifié {fields}}}",
+    "did": "{actor} {did}",
+    "atStep": "{entry} ({step})",
+    "withReason": "{entry} : {reason}",
     "change": "{field} : {before} → {after}",
     "hidden": "{field} : modifié (masqué)",
     "field": "Champ",
@@ -694,7 +699,9 @@
   "board": {
     "name": "Tableau des {other}",
     "cards": "Cartes des {other}",
-    "wip": "{count}/{limit}"
+    "wip": "{count}/{limit}",
+    "moveTo": "Déplacer {title} vers…",
+    "loadedTotal": "{field} (cartes chargées)"
   },
   "dashboard": {
     "figures": "Chiffres de {name}",

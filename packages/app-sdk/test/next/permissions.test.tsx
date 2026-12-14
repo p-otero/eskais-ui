@@ -69,7 +69,7 @@ describe("permissions on Next.js", () => {
     const rendered: string[] = []
     const page = navPage(nav, {
       render: (screen) => {
-        rendered.push(screen.resource.key)
+        rendered.push(screen.resource?.key ?? screen.pathname)
         return null
       },
       session: server.getSession,

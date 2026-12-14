@@ -20,7 +20,8 @@ import {
   text,
   type DocumentBuilder,
 } from "./builder.ts"
-import { createSchema, rowSchema, updateSchema, type JsonSchema } from "./json-schema.ts"
+import { createSchema, rowSchema, schemaOrProperties, updateSchema, type JsonSchema } from "./json-schema.ts"
+import { SchemaIo, zodIntrospect } from "../resource/schema.ts"
 import { filterParams, idsParam, listParams } from "./list-params.ts"
 import { recordTemplate, templateOf } from "./place.ts"
 import { integer, object, pageOf } from "./store-schemas.ts"
@@ -76,7 +77,7 @@ function titlesOf(resource: AnyResource) {
   }
 }
 
-function listSchema(wire: RestWire | undefined, row: JsonSchema): JsonSchema {
+function listSchema(wire: RestWire | undefined, row: JsonSchema, summary: JsonSchema | undefined): JsonSchema {
   if (wire?.spring) {
     const whole = { totalElements: integer, totalPages: integer }
     return object(
@@ -86,16 +87,25 @@ function listSchema(wire: RestWire | undefined, row: JsonSchema): JsonSchema {
         size: integer,
         last: { type: JsonType.boolean },
         ...(wire.spring.slice ? {} : whole),
+        ...(summary ? { summary } : {}),
       },
-      ["content"],
+      summary ? ["content", "summary"] : ["content"],
       wire.spring.slice ? "Spring Data's `Slice`." : "Spring Data's `Page`.",
     )
   }
   if (wire?.options.read) return { description: "The service's own `read` takes the rows out of it." }
-  return pageOf(row)
+  return pageOf(row, "items", summary)
 }
 
-function bodyOf(schema: JsonSchema, wire: RestWire | undefined): JsonSchema {
+function summarySchema(builder: DocumentBuilder, resource: AnyResource, key: string) {
+  const summary = resource.options.summary
+  if (!summary) return undefined
+  const introspect = resource.options.introspect ?? zodIntrospect
+  const schema = schemaOrProperties(summary.schema, SchemaIo.output, () => introspect(summary.schema) ?? [])
+  return builder.component(`${key}_summary`, schema)
+}
+
+export function bodyOf(schema: JsonSchema, wire: RestWire | undefined): JsonSchema {
   if (wire?.options.body !== BodyEncoding.multipart) return { required: true, content: json(schema) }
   const part = wire.options.dataPart ?? "data"
   return {
@@ -145,12 +155,12 @@ function versionsOf(resource: AnyResource, wire: RestWire | undefined, row: Json
   }
 }
 
-function withField(schema: JsonSchema, field: string | undefined): JsonSchema {
+export function withField(schema: JsonSchema, field: string | undefined): JsonSchema {
   if (field === undefined) return schema
   return { allOf: [schema, object({ [field]: { type: [JsonType.string, JsonType.integer] } })] }
 }
 
-function idSchema(resource: AnyResource): JsonSchema {
+export function idSchema(resource: AnyResource): JsonSchema {
   const type = resource.properties().find((property) => property.key === "id")?.type
   return { type: type === JsonType.integer || type === JsonType.number ? type : JsonType.string }
 }
@@ -160,7 +170,8 @@ const file: JsonSchema = {
   schema: { type: JsonType.string, contentMediaType: "application/octet-stream" },
 }
 
-function scopeOf(context: DocumentContext, resource: AnyResource) {
+/** How the document describes a resource: where it is, and what its calls send and answer. */
+export function resourceScope(context: DocumentContext, resource: AnyResource) {
   const { builder, source } = context
   const wire = resource.service.wire
   const key = operationName(resource.key)
@@ -195,7 +206,7 @@ function scopeOf(context: DocumentContext, resource: AnyResource) {
   }
 }
 
-type Scope = ReturnType<typeof scopeOf>
+type Scope = ReturnType<typeof resourceScope>
 
 function readPaths({
   context,
@@ -205,6 +216,7 @@ function readPaths({
   options,
   paths,
   base,
+  key,
   row,
   titles,
   tags,
@@ -215,7 +227,7 @@ function readPaths({
   rowAnswer,
 }: Scope) {
   const other = otherAnswers(context)
-  const whole = listSchema(wire, row)
+  const whole = listSchema(wire, row, summarySchema(builder, resource, key))
   const answers = options?.aggregate === true ? { anyOf: [whole, ref("AggregateResult")] } : whole
   builder.add(templateOf(paths.list, base), "get", {
     operationId: name("list"),
@@ -377,7 +389,7 @@ function bulkPaths({
 }
 
 export function resourcePaths(context: DocumentContext, resource: AnyResource) {
-  const scope = scopeOf(context, resource)
+  const scope = resourceScope(context, resource)
   readPaths(scope)
   if (resource.service.capabilities.readOnly === true) return
   writePaths(scope)

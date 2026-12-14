@@ -50,7 +50,21 @@ export type MemoryServiceOptions<T> = {
   now?: Date
   /** The field with each record's id, `"id"` by default: `"code"` for records keyed by a code. */
   idField?: string
+  /**
+   * What a page says over every row that matches its filter and search, for a resource with a `summary`:
+   * `(rows) => ({ amount: sumOf(rows) })`.
+   */
+  summary?: (rows: readonly T[], query: Query<Record<string, unknown>>) => unknown
+  /** The endpoints the actions' `request`s call, by their path: `{ "{id}/approve": () => ({ status: "approved" }) }`. */
+  requests?: Readonly<Record<string, MemoryRequest<T>>>
 }
+
+/**
+ * What an endpoint of the backend would do, for an action's `request`: with a row, the changes it saves (the answer is
+ * the record with them); without one, or for a request with `returns`, the answer itself. Throw a `ServiceFailure` to
+ * refuse it.
+ */
+export type MemoryRequest<T> = (body: Readonly<Record<string, unknown>>, row: T | undefined) => unknown
 
 export type MemoryService<T, Id> = ResourceService<T, Id> & {
   rows(): T[]
@@ -294,6 +308,22 @@ export function memoryService<T, Id = IdOf<T>>(
     )
   }
 
+  async function change(id: Id, patch: unknown, context: Parameters<ResourceService<T, Id>["update"]>[2]): Promise<T> {
+    await call(context)
+    const current = find(id)
+    if (current === undefined || deleted.has(idKey(id))) throw notFound(id)
+    if (stale(current, context.version)) throw changed(current)
+    const draft: Record<string, unknown> = {
+      ...(isRecord(current) ? current : {}),
+      ...(isRecord(patch) ? patch : {}),
+    }
+    draft[idField] = idOf(current)
+    stamp(draft, false)
+    const row = await checked(draft)
+    rows = rows.map((entry) => (idKey(idOf(entry)) === idKey(id) ? row : entry))
+    return expand(row)
+  }
+
   const service: MemoryService<T, Id> = {
     capabilities: {
       position: PagePositionKind.page,
@@ -313,8 +343,11 @@ export function memoryService<T, Id = IdOf<T>>(
       const showDeleted = isRecord(query.filter) && query.filter[deletedKey] === true
       const pool = showDeleted ? rows.filter((row) => deleted.has(idKey(idOf(row)))) : live()
       const { [deletedKey]: _deleted, ...filter } = query.filter
-      const page: Page<T> = applyQuery(pool.map(expand), { ...query, filter })
-      return page
+      const shown = pool.map(expand)
+      const page: Page<T> = applyQuery(shown, { ...query, filter })
+      if (!options.summary) return page
+      const matching = shown.filter((row) => matchesFilter(row, filter) && matchesSearch(row, query.search))
+      return { ...page, summary: options.summary(matching, { ...query, filter }) }
     },
     async count(filter, context) {
       await call(context)
@@ -351,20 +384,27 @@ export function memoryService<T, Id = IdOf<T>>(
       rows = [...rows, row]
       return expand(row)
     },
-    async update(id, patch, context) {
-      await call(context)
-      const current = find(id)
-      if (current === undefined || deleted.has(idKey(id))) throw notFound(id)
-      if (stale(current, context.version)) throw changed(current)
-      const draft: Record<string, unknown> = {
-        ...(isRecord(current) ? current : {}),
-        ...(isRecord(patch) ? patch : {}),
+    update: change,
+    async request({ path, values, body, record }, context) {
+      const answer = options.requests?.[path]
+      if (!answer)
+        throw new ServiceFailure(
+          serviceError(ServiceErrorKind.notFound, `The in-memory service has no "${path}" in \`requests\`.`, {
+            status: 404,
+          }),
+        )
+      const named = path.includes("{id}")
+      const row = named ? live().find((entry) => idKey(idOf(entry)) === idKey(values.id)) : undefined
+      if (named && row === undefined)
+        throw new ServiceFailure(
+          serviceError(ServiceErrorKind.notFound, `There is no record ${idKey(values.id)}.`, { status: 404 }),
+        )
+      const sent = isRecord(body) ? body : {}
+      if (row !== undefined && record) {
+        return change(idOf(row), answer(sent, structuredClone(row)), context)
       }
-      draft[idField] = idOf(current)
-      stamp(draft, false)
-      const row = await checked(draft)
-      rows = rows.map((entry) => (idKey(idOf(entry)) === idKey(id) ? row : entry))
-      return expand(row)
+      await call(context)
+      return structuredClone(answer(sent, row === undefined ? undefined : structuredClone(row)))
     },
     async remove(target, context) {
       await call(context)

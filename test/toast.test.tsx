@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { createAgent } from "@ui-sdk/react/agent"
 import { useState } from "react"
+import { renderToString } from "react-dom/server"
 import { expect, test, vi } from "vitest"
 
 import { Button } from "@/components/ui/button"
@@ -242,4 +243,12 @@ test("each type shows a decorative icon in its tone, a spinner while loading and
   expect(loading.querySelector("[data-slot=spinner]")).toBeTruthy()
   const error = screen.getAllByRole("group").find((item) => item.dataset.type === "error")!
   expect(within(error).getByText("Deploy failed")).toBeTruthy()
+})
+
+test("a toast raised before the stack's region is on the page shows once it is", async () => {
+  const toast = createToaster()
+  expect(renderToString(<ToastStack toaster={toast} />)).toBe("")
+  toast.success("Order saved")
+  render(<ToastStack toaster={toast} />)
+  expect(await screen.findByRole("group", { name: "Order saved" })).toBeTruthy()
 })

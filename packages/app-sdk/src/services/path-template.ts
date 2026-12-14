@@ -11,6 +11,20 @@ export function hasPlaceholders(template: string): boolean {
   return /\{[^{}/]+\}/u.test(template)
 }
 
+export function placeholdersOf(template: string): string[] {
+  return [...template.matchAll(placeholder)].map((match) => match[1] ?? "")
+}
+
+/** A path that stands on its own instead of going after a service's base. */
+export function isWholePath(path: string): boolean {
+  return /^(?:\/|[a-z][a-z\d+.-]*:\/\/)/iu.test(path)
+}
+
+/** The template an action's `request` fills: its whole path, or the base and then its path. */
+export function requestTemplate(base: string, path: string): string {
+  return isWholePath(path) ? path : `${base.replace(/\/$/u, "")}/${path}`
+}
+
 /** `value` encoded as one path segment; `.` and `..` fail as a validation error that names `name`. */
 export function pathSegment(value: unknown, name = "id"): string {
   const text = String(value)

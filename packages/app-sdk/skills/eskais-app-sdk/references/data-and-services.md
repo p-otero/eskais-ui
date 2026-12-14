@@ -133,7 +133,31 @@ const page = resourcePage(projects, {
 export default page.Page
 ```
 
-`eskais/data-through-resource` (the `lint-rules` item) reports each of these shapes as an error in a project with App SDK, and `eskais-mockup inspect` warns about them.
+### Why not to stop early
+
+The step that touches a screen moves it. These reasons for leaving the move to a later step don't hold:
+
+- **"It needs app-wide integration"**: it needs one `DataLayer` around the screens that use resources, in the layout you already have. No `NavShell`, no new routes, no other screen changes.
+- **"Limited scope"**: the scope is the screen you're building, and so is the move. A brief that names a screen asks for that screen to work, and a resource is how it works here.
+- **"A follow-up"**: nobody comes back to move it, and each screen added on the old pattern is one more to move, without the cache, session scope, permissions, error policy or refreshes.
+
+### What checks it
+
+- `eskais/data-through-resource` (the `lint-rules` item) reports each of these shapes as an error in a project that depends on `@eskais/app-sdk` or has this skill: a `fetch` to `/api` or to `${backend}/api` (in a component, a server component or a page), a server component that calls a service's `list()` and draws the rows, a `QueryClient` of your own, or a `useEffect` + `fetch` + `useState` load. Fix the code, don't silence it. Only a call that isn't records (sign-in with a provider, an upload, a third-party API) keeps its `fetch`, with `// oxlint-disable-next-line eskais/data-through-resource -- <why>` on the line before.
+- With the mockup CLI in the project, `npx eskais-mockup inspect` prints `app-sdk <version>  resources <count>  data-layer <files>`. A `warning` line under it (App SDK installed with no resource, no `DataLayer`, a raw `fetch` outside a resource, a `QueryClient` of your own) is work to do before you report. Without the CLI, search the sources for `defineResource`, `fetch(` and `new QueryClient`.
+
+## App SDK or `server-data`
+
+Eskais UI has two data layers, one on top of the other. Pick one per app:
+
+| Layer                                 | For                                                                                                                          | Declares a record with                                                         |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| App SDK                               | screens over data in an app: resources, lists, records, forms, permissions, session, navigation                              | `defineResource<T>()({ key, schema, service })` from `@eskais/app-sdk`         |
+| `server-data` (the `eskais-ui` skill) | one table, list or combobox over a custom source, with no app around it: a widget in a page that otherwise doesn't list data | `defineServerResource({ key, fetch })` from `@/components/ui/use-server-query` |
+
+- App SDK sits on `server-data`: `ResourceTable` is a `ServerDataTable`, `ResourceList` a `ServerList`, `ResourceCombobox` a `ServerCombobox`, and `DataLayer client={createDataClient()}` is the same query cache. An existing `PageSource` becomes a service with `fromPageSource`.
+- Don't mix them for the same records. A `useServerQuery`, `useSourceMutation` or `ServerDataTable` over records that are also a resource skips its session scope, permissions, error policy and refreshes. Use a single block or a hook of App SDK instead.
+- Never make a `QueryClient` beside the `DataLayer`'s, also to cache or abort a list: the blocks and hooks share its cache, and a superseded load already aborts.
 
 ## A list as its spec draws it
 
@@ -216,7 +240,8 @@ export function DevicesScreen() {
 | no views, columns or export                           | `toolbar={false}`                                                                                 |
 | its own sentence when nothing matches                 | `labels={{ emptyTitle }}`; the status under the table says "0 results" (`labels={{ noResults }}`) |
 | other links or buttons in the header                  | `ResourcePage headerActions`, or your own `PageHeader` over `ResourceTable`                       |
-| a screen of its own inside the Next.js starter        | `<NavScreen nav={nav} lists={{ devices: <DevicesScreen /> }} />` in `admin/screen.tsx`            |
+| "12 of 40 online" or a total, over every row          | the resource's `summary` ("What a list says beside its rows" below)                               |
+| a screen of its own, also in the Next.js starter      | `navItem(devices, { screens: { list: DevicesScreen } })` in `admin/nav.ts`                        |
 
 "Lists: options, nested resources, links and filters" and "Matching a backend's URL grammar" below have the rest. Draw your own markup over `useResourceList` only for something that isn't a table of records: a map, a feed, cards in a dashboard.
 
@@ -432,11 +457,11 @@ export const orders = defineResource<Order>()({
 - `can(action, row)` runs after the session's permissions. Without a row it answers for the resource (the New button, a route); with one, for that record. Return a refusal with a `msg()` reason, never `false`.
 - `relations` are read in batches (`getMany`, or `?ids=` with `batch: true`), never one request per row:
   - `belongsTo` is the related title in a column and a combobox in forms;
-  - `hasMany` is a tab on the record page (`/customers/7/orders`), or a sub-table with `RowsMode.inline`;
+  - `hasMany` is a tab on the record page (`/customers/7/orders`); `mode` changes it: `RowsMode.section` is its table always in view under the values, `RowsMode.list` a read-only list there, `RowsMode.inline` rows edited in the form;
   - `manyToMany` is chips;
   - `embeds(schema)` is a subdocument (`shipping.city`), or a list of them. On the record page each shows formatted like a table's column, with the kind its form field (`FieldKind.currency`) or its type gives; `embeds(z.array(line), { columns: [{ key: "price", as: ColumnKind.currency, currency: "USD" }, { key: "quantity" }] })` picks, orders and words the columns (`resource.embeddedColumns("lines")` reads them).
-- `detail: { tabs, sections, aside }` adds to the record page. `detail: { primary: "orders.markPaid" }` names the action it highlights; while that can't run on the record, Edit is the highlighted button, and the other actions go in a "More actions" menu. `detail: { editable: true }` makes `/products/7` the record's edit form, with its actions, delete, conflict alert, history and tabs around it, for a session that may update it; one that can't sees the values. `<ResourceDetail editable>` does it for one page. `routes: { base, create, edit, list, detail }` renames segments or replaces a screen with your component.
-- `refresh` reloads lists on an interval or on focus. With the default `NewRows.hold`, new rows wait behind "Show N new rows" instead of moving the table.
+- `detail: { tabs, sections, aside }` adds to the record page. `detail: { primary: "orders.markPaid" }` names the action it highlights; while that can't run on the record, Edit is the highlighted button, and the other actions go in a "More actions" menu. `detail: { editable: true }` makes `/products/7` the record's edit form, with its actions, delete, conflict alert, history and tabs around it, for a session that may update it; one that can't sees the values. `<ResourceDetail editable>` does it for one page. `routes: { base, create, edit, list, detail }` renames segments or replaces a screen with your component; a nav item's `screens` does it without an import cycle (`permissions-and-nav.md`, "Screens of your own").
+- `refresh` reloads lists and the record page on an interval or on focus. With the default `NewRows.hold`, new rows wait behind "Show N new rows" instead of moving the table.
 
 ## Assignment
 
@@ -619,9 +644,10 @@ export const customerApi = springService<Customer, number>("/api/customers", {
 ```
 
 - The presets put a nested field error (`lines[2].quantity`, `rows[2].sku`) on the form's own field, `lines.2.quantity`.
-- Each `code` the backend sends (`required`, `unknown_email`) is worded in the catalog under `errors.codes`, with the field's label as `{field}`; the server's own message shows when there is none. See actions-and-errors.md.
+- Each `code` the backend sends (`required`, `unknown_email`) is worded in the catalog under `errors.codes`, with the field's label as `{field}`; the server's own message shows when there is none (first with `messageSource: ErrorMessage.server`). See "Which sentence a field shows" in actions-and-errors.md.
 - `paths` takes `list`, `count`, `create`, `get`, `update` and `remove`; an item path is a base the id goes after, or `(id) => string`. One service, not one for reading and one for writing.
 - A 428 (a write without its version) is a `conflict` with the code `precondition_required`, never an edit conflict.
+- The rest of the contract is declared once too: its query (`query: defineQueryCodec({ preset: QueryPreset.rest })`, or `QueryPreset.spring`) and the address bar's (the view's `codec`) in "Matching a backend's URL grammar" below, its session with `backendSession` (`session-and-app-state.md`), and the words of its codes in the catalog.
 
 ## Screens
 
@@ -932,15 +958,15 @@ export function ShipSwitch({ order }: { order: Order }) {
 }
 ```
 
-| Hook                                                            | Gives                                                                                         |
-| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `useResourceList(resource, { view, filter, refresh })`          | `rows`, `total`, `isLoading`, `isFetching`, `error`, `refetch`, `newRows`, `showNewRows`      |
-| `useResource(resource, id, { paths })`                          | `row`, `version`, `isLoading`, `error`, `refetch`; `paths` reads relations with it            |
-| `useResourceCount(resource, filter, { refresh: { interval } })` | a count, for tabs, badges and a polled "3 new tickets"; a 429 keeps the last count            |
-| `useResourceOptions(resource, { filter, label, value })`        | every row of a small resource as `{ value, label }` options, cached; `truncated` past `limit` |
-| `useResourceFeed(resource, { filter, sort, size })`             | an endless list: `rows`, `hasMore`, `loadMore()`                                              |
-| `useResourceMutations(resource)`                                | `create`, `update(id, patch, { version, optimistic })`, `remove`, `restore`                   |
-| `useView(resource, view?, options)`                             | the snapshot (`state`, `selection`, `views`) and `view`, attached to the router               |
+| Hook                                                            | Gives                                                                                                             |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `useResourceList(resource, { view, filter, refresh })`          | `rows`, `summary`, `total`, `isLoading`, `isFetching`, `error`, `refetch`, `newRows`, `showNewRows`               |
+| `useResource(resource, id, { paths, refresh })`                 | `row`, `version`, `isLoading`, `error`, `refetch`; `paths` reads relations with it, `refresh: { interval }` polls |
+| `useResourceCount(resource, filter, { refresh: { interval } })` | a count, for tabs, badges and a polled "3 new tickets"; a 429 keeps the last count                                |
+| `useResourceOptions(resource, { filter, label, value })`        | every row of a small resource as `{ value, label }` options, cached; `truncated` past `limit`                     |
+| `useResourceFeed(resource, { filter, sort, size })`             | an endless list: `rows`, `hasMore`, `loadMore()`                                                                  |
+| `useResourceMutations(resource)`                                | `create`, `update(id, patch, { version, optimistic })`, `remove`, `restore`                                       |
+| `useView(resource, view?, options)`                             | the snapshot (`state`, `selection`, `views`) and `view`, attached to the router                                   |
 
 Word what a widget shows through `useLocalized(resource)` (`label`, `title`, `fieldLabel`), `useLabels` and `useFormat`, never from raw values.
 
@@ -978,6 +1004,36 @@ export function SupplierSelect(props: { value: string; onChange: (value: string)
 ```
 
 `ResourceCombobox all` does the same inside a form: a `Select` of every row instead of a server search. `listAll(resource, context, { filter, max })` is the read without React.
+
+### What a list says beside its rows
+
+An endpoint that answers `{ items, total, slots, inUse }`, an amount over the whole filter or a count per status is still a resource. Declare the extra data as its `summary`; never leave the resource for a `useQuery` and a table of your own because of it.
+
+```ts
+// admin/bays.ts
+import { defineResource, msg, restService } from "@eskais/app-sdk"
+import { z } from "zod"
+
+const bay = z.object({ id: z.string(), order: z.string(), minutes: z.number() })
+type Bay = z.infer<typeof bay>
+
+export const bays = defineResource<Bay>()({
+  key: "bays",
+  schema: bay,
+  service: restService<Bay, string>("/api/bays"), // { items, total, slots, inUse }
+  columns: [{ key: "order" }, { key: "minutes" }],
+  refresh: { interval: 5_000 },
+  summary: {
+    schema: z.object({ slots: z.number(), inUse: z.number() }),
+    line: msg("bays.summary"), // "{inUse} of {slots} slots in use"
+  },
+})
+```
+
+- `line` is a sentence above the list, `stats: ["held", { key: "amount", as: ColumnKind.currency }]` figures, and `totals: { total: "amount" }` a last row under the table, in that column's format.
+- It's typed: `useResourceList(bays).summary?.inUse` is a number. It's cached and refreshed with its page, and it covers every row that matches the filter.
+- The service finds it in the answer's `summary` or beside the page's own members; nested elsewhere, `read` sets `summary`. In a test or a mockup, `memoryService(schema, { summary: (rows) => ({ slots: 4, inUse: rows.length }) })`.
+- Its words can live in the catalog: `resources.bays.summary`, and `resources.bays.fields.summary.<field>` for the figures' labels.
 
 ### A day of bookings by time slot
 
@@ -1079,7 +1135,7 @@ export const launchTasks = tasks.at(7).paths.list() // "/projects/7/tasks"
 - `NavScreen` and `navPage` serve those nested paths once `projects` is in the manifest; the scoped resource needs no nav item. Link to a task from elsewhere with `tasks.paths.record(row)`, which nests it under its own project.
 - Without a nested collection, a `hasMany` tab on the parent's page still works: its table is fixed to the parent and its form starts with the parent's id.
 
-A column with `editable: true` edits in the table, with the editor of the form's field of the same key: Enter or F2 opens it, Enter or Tab saves, Escape puts the value back. Text, textarea, email, number, currency, select, radio, date and `belongsTo` fields do; a field that is `readOnly`, or a session without `update`, keeps the value and says why. The save is the resource's update, optimistic, with the record's version. Agents call `editCell(id, column, value)` on the list.
+A column with `editable: true` edits in the table, with the editor of the form's field of the same key: Enter or F2 opens it, Enter or Tab saves, Escape puts the value back. Text, textarea, email, number, currency, select, radio, date and `belongsTo` fields do; a field that is `readOnly`, or a session without `update`, keeps the value and says why. The save is the resource's update, optimistic, with the record's version; a refusal says what the server said of the field, worded as in a form. A person types a number as the app's language writes it: `1.234,50` in Spanish, where `93.50` works too and `1.234` is 1234. Agents call `editCell(id, column, value)` on the list, with a number or plain text (`"1.234"` is 1.234 in every language).
 
 A press on a row opens its record, except on a control in it. The title's column is a link to the same page by itself (the column of `titleField`, or the first whose value is the title); `link: true` puts the link on another column. A resource with no page per record gets `ResourceTable onRowOpen={false} inlineActions` (or `ResourcePage detail={false} form={false} inlineActions`): rows don't open, and edit, the row's actions and Delete are buttons in a group named "Actions for <title>". `edit={false}` on `ResourceTable` leaves Edit out (`ResourcePage form={false}` does too). `filterUi={ServerDataTableFilterUi.bar}` on either shows every declared filter (checkbox, tokens, `allLabel` included) as a labelled control above the table, kept in the view and the URL like the chips, with a reset button while one is set; `filterToolbar` puts a filter UI of your own in its place, and `footer={ServerDataTableFooter.page}` says "Page 1 of 3". `selectionBar={SelectionBarVisibility.always}` keeps the bar of bulk actions with no row selected ("0 selected", its actions off), for a screen whose bulk actions stay in view. A currency column shows `currency: "USD"` on the column, or the locale's (`defineLocale(code, { currency: "USD" })`).
 

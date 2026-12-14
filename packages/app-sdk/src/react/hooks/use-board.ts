@@ -11,6 +11,7 @@ import { listAll } from "../../resource/list-all.ts"
 import { sessionScope } from "../../session/scope.ts"
 import type { Session } from "../../session/session.ts"
 import type { View } from "../../view/view.ts"
+import type { WorkflowStep } from "../../workflow/workflow.ts"
 import { useDataLayer } from "../data-layer.tsx"
 import { keptData } from "../kept-data.ts"
 import { relationContext } from "../relation-context.ts"
@@ -28,6 +29,8 @@ export type UseBoardOptions<T, F, Id> = {
 export type BoardMoveRun = {
   /** Instead of the `DataLayer`'s: an agent's, from `useAgentSession`. */
   session?: Session | undefined
+  /** What the column asks for (`move.into`), by field: checked by its schema, and its errors are the failure's `fields`. */
+  input?: Readonly<Record<string, unknown>> | undefined
 }
 
 export type BoardState<T, F, Id> = {
@@ -46,6 +49,8 @@ export type BoardState<T, F, Id> = {
   refetch: () => void
   /** `board.checkMove` with the cards on the board, for the `DataLayer`'s session or an agent's. */
   checkMove(row: T, to: string, options?: BoardMoveRun): Allowed
+  /** The step a move there takes, for your own markup: `asks` says it needs an input, and `action` is its form's. */
+  stepTo(row: T, to: string, options?: Pick<BoardMoveRun, "session">): WorkflowStep<T> | undefined
   /**
    * Moves the card at once and saves it; a failure puts it back and rejects with the `ServiceFailure`, a refusal
    * rejects with the tagged `AppActionRefusedError` before anything changes.
@@ -103,6 +108,8 @@ export function useBoard<T, Id, F>(
   const checkMove = (row: T, to: string, options: BoardMoveRun = {}) =>
     board.checkMove(row, to, { session: options.session ?? session, notAllowed: labels.notAllowed, rows })
   const { refetch } = result
+  const stepTo = (row: T, to: string, options: Pick<BoardMoveRun, "session"> = {}) =>
+    board.workflow.stepTo(row, to, { session: options.session ?? session, notAllowed: labels.notAllowed })
   return {
     board,
     view,
@@ -115,6 +122,7 @@ export function useBoard<T, Id, F>(
     error: result.error === null ? undefined : toServiceError(result.error),
     refetch: () => void refetch(),
     checkMove,
+    stepTo,
     async move(row, to, options = {}) {
       const allowed = checkMove(row, to, options)
       if (isRefusal(allowed)) throw unavailableError(board.move.id, allowed.reason, labels.refusal)
@@ -122,7 +130,7 @@ export function useBoard<T, Id, F>(
         client,
         board.move,
         { kind: ActionTargetKind.row, row },
-        { to },
+        { ...options.input, to },
         {
           ...layer,
           session: options.session ?? session,

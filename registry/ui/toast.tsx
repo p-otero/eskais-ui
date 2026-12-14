@@ -11,7 +11,7 @@ import {
   toast,
 } from "@ui-sdk/react/toast"
 import type { ToastType } from "@ui-sdk/react/toast"
-import { useCallback } from "react"
+import { useCallback, useDeferredValue } from "react"
 import type { ComponentProps, Ref } from "react"
 import {
   CircleCheckIcon,
@@ -247,8 +247,13 @@ type ToastStackProps = Omit<ToastRegionProps, "children"> & {
   labels?: Partial<ToastStackLabels>
 }
 
+// Perf: the empty region follows the first render. UI SDK adds two stylesheets and opens a popover as it mounts, which
+// laid the page out twice inside the first commit: rows showed 35 ms later at 1× CPU in Chrome.
 function ToastStack({ labels, ...props }: ToastStackProps) {
   const close = labels?.close ?? toastStackLabels.close
+  const mounted = useDeferredValue(true, false)
+  // oxlint-disable-next-line eskais/no-mount-gate -- an empty region that floats over the page, so it moves nothing
+  if (!mounted) return null
   return (
     <ToastRegion data-agent-hidden {...props}>
       {(item) => (

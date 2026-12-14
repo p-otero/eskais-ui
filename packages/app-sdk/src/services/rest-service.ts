@@ -25,7 +25,7 @@ import { errorParserOf, readHttpFailure, type ErrorFormat, type ErrorParser } fr
 import { isFunction, isNumber, isRecord, isString } from "../core/guards.ts"
 import { valueAt } from "./memory-query.ts"
 import type { QueryCodec } from "../codec/query-codec.ts"
-import { fillPath, hasPlaceholders, pathSegment, type FilledPath } from "./path-template.ts"
+import { fillPath, hasPlaceholders, pathSegment, requestTemplate, type FilledPath } from "./path-template.ts"
 import { BodyEncoding, filePaths, fileRefusal, multipartOf } from "./body-encoding.ts"
 import { countOf, defaultRead, etagKey, json, throwIfAwaiting } from "./rest-read.ts"
 import type { AnyTenant } from "../tenant/tenant.ts"
@@ -259,6 +259,14 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
     return response
   }
 
+  function withVersion(body: unknown, version: Version | undefined) {
+    const headers: Record<string, string> = {}
+    if (version === undefined) return { body, headers }
+    if (sendsField) return { body: { ...(isRecord(body) ? body : {}), [versionField]: version }, headers }
+    headers["if-match"] = ifMatchValue(version, options.version)
+    return { body, headers }
+  }
+
   async function readRow(response: Response): Promise<T> {
     const row = await json(response)
     const etag = response.headers.get("etag")
@@ -383,16 +391,17 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
       )
     },
     async update(id, patch, context) {
-      const version = context.version
-      const headers: Record<string, string> = {}
-      let body: unknown = patch
-      if (version !== undefined) {
-        if (sendsField) body = { ...(isRecord(patch) ? patch : {}), [versionField]: version }
-        else headers["if-match"] = ifMatchValue(version, options.version)
-      }
+      const { body, headers } = withVersion(patch, context.version)
       return readRow(
         await call(options.updateMethod ?? HttpMethod.patch, itemUrl(id, paths.update), context, body, headers, true),
       )
+    },
+    async request({ method, path, values, body: given, record }, context) {
+      const { body, headers } = withVersion(given, context.version)
+      const filled = fillPath(requestTemplate(home, tenant.path(path)), values)
+      const holdsFile = filePaths(body).length > 0
+      const response = await call(method, filled.path, context, body, headers, holdsFile)
+      return record ? readRow(response) : json(response)
     },
     async remove(target, context) {
       if (target.kind === TargetKind.ids) {
@@ -454,7 +463,6 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
         }
       : {}),
     versionOf,
-    wire: { base, options },
   }
-  return service
+  return { ...service, wire: { base, options, own: service } }
 }

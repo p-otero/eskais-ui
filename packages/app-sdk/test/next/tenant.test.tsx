@@ -19,8 +19,9 @@ import {
   TenantLocation,
   type Session,
   type TenantRecord,
+  type NavPlace,
 } from "../../src/index.ts"
-import { ScreenHydration, type NextScreen } from "../../src/next/index.ts"
+import { ScreenHydration } from "../../src/next/index.ts"
 import { navPage, requestTenant, resourceHandler, tenantSession } from "../../src/next/server/index.ts"
 import { DataLayer, useResourceList } from "../../src/react/index.ts"
 
@@ -175,7 +176,7 @@ describe("the request's tenant on the server", () => {
 function page(client: QueryClient, signIn?: string, base?: string) {
   const { orders } = setup()
   const nav = defineNav({ items: [navItem(orders)] })
-  const rendered: NextScreen[] = []
+  const rendered: NavPlace[] = []
   const built = navPage(nav, {
     tenant: tenants,
     ...(base === undefined ? {} : { base }),

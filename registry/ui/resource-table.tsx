@@ -1,6 +1,7 @@
 "use client"
 
 import {
+  ActionScope,
   Align,
   parentFilter,
   permitted,
@@ -8,6 +9,7 @@ import {
   ResourceAction,
   SelectionMode,
   refreshPolicy,
+  shownRecord,
   type ColumnDef,
   type RefreshPolicy,
   type Resource,
@@ -26,7 +28,7 @@ import { useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } 
 
 import { Button } from "@/components/ui/button"
 import type { DataTableColumn } from "@/components/ui/data-table"
-import { actionOf, type ActionEntry } from "@/components/ui/resource-action-entry"
+import { actionOf, allowedOnRows, type ActionEntry } from "@/components/ui/resource-action-entry"
 import { ResourceActionAgent } from "@/components/ui/resource-action-agent"
 import { ResourceAgent } from "@/components/ui/resource-agent"
 import { renderCell } from "@/components/ui/resource-cell"
@@ -50,6 +52,7 @@ import { countedTarget, ResourceSelectionBar, SelectionBarVisibility } from "@/c
 import { ResourceTableToolbar } from "@/components/ui/resource-table-toolbar"
 import type { ExporterOption } from "@/components/ui/resource-export"
 import { ResourceViewAgent } from "@/components/ui/resource-view-agent"
+import { ResourceSummary, resourceTotals } from "@/components/ui/resource-summary"
 import {
   ServerDataTable,
   ServerDataTableFilterUi,
@@ -59,6 +62,7 @@ import {
 import { useNow } from "@/components/ui/use-now"
 import { cellsForAgents, useResourceCellEdit } from "@/components/ui/resource-cell-editor"
 import { pageKey } from "@/components/ui/use-server-data"
+import { isRecord } from "@/lib/narrow"
 import { type PageResult } from "@/lib/page-source"
 import { cn } from "@/lib/utils"
 
@@ -215,6 +219,10 @@ function ResourceTable<T, Id, F>({
   const page = useSyncExternalStore(subscribeCache, readPage, readPage)
   const rows = page?.items ?? noRows
   const total = page?.total
+  const allowed = useMemo(() => {
+    const on = (action: ResourceAction) => allowedOnRows(resource, action, rows, session)
+    return { update: on(ResourceAction.update), remove: on(ResourceAction.remove), history: on(ResourceAction.history) }
+  }, [resource, rows, session])
   const now = useNow()
   const rowActions = actions === false ? [] : actions
   const openRow =
@@ -256,7 +264,17 @@ function ResourceTable<T, Id, F>({
       ...(column.sortField === undefined ? {} : { sortField: column.sortField }),
       ...(column.align === Align.end ? { align: "end" as const } : {}),
     }))
-  if (actions !== false)
+  const opensFromTitle =
+    onRowOpen === undefined &&
+    (rows.length === 0 ||
+      all.some((column) => visible.includes(column.key) && (column.link === true || column.key === titleKey)))
+  const hasRowActions =
+    rowActions.some((entry) => actionOf(entry).scopes.includes(ActionScope.row)) ||
+    (openRow !== undefined && !inlineActions && !opensFromTitle) ||
+    (editRow !== undefined && allowed.update) ||
+    allowed.remove ||
+    (history && allowed.history)
+  if (actions !== false && hasRowActions)
     tableColumns.push({
       id: "$actions",
       header: <span className="sr-only">{labels.actions}</span>,
@@ -320,6 +338,7 @@ function ResourceTable<T, Id, F>({
             labels,
             locale,
             session: agentSession,
+            shown: (row) => (isRecord(row) ? shownRecord(resource, row) : row),
           })
         }
       />
@@ -349,6 +368,10 @@ function ResourceTable<T, Id, F>({
         toolbarEnd={toolbar === true || hasCreateButton ? toolbarEnd : undefined}
         selectionToolbar={keepsBar ? undefined : selectionToolbar}
         footer={footer}
+        renderSummary={(shown) => (
+          <ResourceSummary resource={resource} summary={shown?.summary} loading={shown === undefined} />
+        )}
+        totals={resourceTotals(resource, all, { labels, locale: localeCode })}
         controller={controller}
         getRowLabel={(row) => resource.title(row)}
         onRowOpen={openRow}
@@ -386,6 +409,7 @@ function ResourceTable<T, Id, F>({
           panel: panelLabels(labels, other),
           selectRow: labels.selectRow,
           selectAll: labels.selectPage,
+          totals: labels.lines.total,
           ...labelOverrides,
         }}
       />

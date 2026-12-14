@@ -121,6 +121,8 @@ const samples: Record<string, readonly (readonly unknown[])[]> = {
   ],
   "lines.moved": [[1, 2]],
   "board.wip": [[2, 3]],
+  "board.moveTo": [["Acme"]],
+  "board.loadedTotal": [["Importe"]],
   "schedule.free": [[{ start: "9:00", end: "9:30", column: "Sala A" }], [{ start: "9:00", end: "9:30" }]],
   "schedule.unavailable": [[{ start: "9:00", end: "9:30", column: "Sala A" }], [{ start: "9:00", end: "9:30" }]],
   "schedule.booking": [
@@ -145,6 +147,9 @@ const samples: Record<string, readonly (readonly unknown[])[]> = {
     ["removed", "Ana", ""],
     ["updated", "Ana", "Estado"],
   ],
+  "history.did": [["Ana", "lo aprobó"]],
+  "history.atStep": [["Ana lo aprobó", "Finanzas"]],
+  "history.withReason": [["Leo lo rechazó", "falta el recibo"]],
   "history.change": [["Estado", "Borrador", "Pagado"]],
   "history.hidden": [["Contraseña"]],
   "history.row": [["Líneas", "7"]],
@@ -345,7 +350,7 @@ describe("the shipped catalogs", () => {
     expect(english.issues({ code: "unknown", params: {} })).toBeUndefined()
     const spanish = dataLabelsOf(defineLocale("es", { messages: es }))
     for (const code of valuesOf(IssueCode)) {
-      const issue = { code, params: { min: 1, max: 5 } }
+      const issue = { code, params: { min: 1, max: 5, multipleOf: 5 } }
       expect(spanish.issues(issue)).toBe(dataLabelsEs.issues(issue))
     }
   })

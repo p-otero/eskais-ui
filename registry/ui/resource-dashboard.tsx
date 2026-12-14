@@ -64,6 +64,7 @@ function TileChart({ tile, value, locale }: { tile: DashboardTileState; value: M
   const format = (number: number) => metric.format(number)
   const target = value.target
   const decimals = !wholeNumbers(value)
+  const tooltip = <ChartTooltipContent format={format} />
   if (tile.kind === TileKind.bars) {
     const words = metric.resource.columns().find((column: { key: string }) => column.key === metric.options.groupBy)
     const data = (value.groups ?? []).map((group) => ({
@@ -77,14 +78,21 @@ function TileChart({ tile, value, locale }: { tile: DashboardTileState; value: M
             <CartesianGrid vertical={false} />
             <XAxis dataKey="key" tickLine={false} axisLine={false} />
             <YAxis tickLine={false} axisLine={false} width="auto" allowDecimals={decimals} tickFormatter={format} />
-            <ChartTooltip content={<ChartTooltipContent />} />
+            <ChartTooltip content={tooltip} />
             <Bar dataKey="value" fill="var(--color-value)" radius={4} maxBarSize={72} />
             {target === undefined ? null : (
               <ReferenceLine y={target} stroke="var(--color-target)" strokeDasharray="4 4" />
             )}
           </BarChart>
         </DashboardChart>
-        <ChartDataTable aria-label={metric.label} className="sr-only" data={data} labelKey="key" keys={["value"]} />
+        <ChartDataTable
+          aria-label={metric.label}
+          className="sr-only"
+          data={data}
+          labelKey="key"
+          keys={["value"]}
+          format={format}
+        />
       </>
     )
   }
@@ -96,11 +104,18 @@ function TileChart({ tile, value, locale }: { tile: DashboardTileState; value: M
           <CartesianGrid vertical={false} />
           <XAxis dataKey="key" tickLine={false} axisLine={false} minTickGap={24} />
           <YAxis tickLine={false} axisLine={false} width="auto" allowDecimals={decimals} tickFormatter={format} />
-          <ChartTooltip content={<ChartTooltipContent />} />
+          <ChartTooltip content={tooltip} />
           <Line dataKey="value" type="linear" stroke="var(--color-value)" strokeWidth={2} dot={false} />
         </LineChart>
       </DashboardChart>
-      <ChartDataTable aria-label={metric.label} className="sr-only" data={data} labelKey="key" keys={["value"]} />
+      <ChartDataTable
+        aria-label={metric.label}
+        className="sr-only"
+        data={data}
+        labelKey="key"
+        keys={["value"]}
+        format={format}
+      />
     </>
   )
 }
@@ -170,15 +185,20 @@ function ResourceDashboard({
     value(raw) {
       const { metric, value } = tileOf("value", raw)
       if (value === undefined) return undefined
+      const shown = (number: number | null) => (number === null ? null : metric.shown(number))
+      const shownPoint = <Point extends { value: number | null }>(point: Point) => ({
+        ...point,
+        value: shown(point.value),
+      })
       return {
         metric: metric.id,
         label: metric.label,
-        value: value.value,
+        value: shown(value.value),
         formatted: value.formatted,
-        ...(value.previous === undefined ? {} : { previous: value.previous, change: value.change }),
-        ...(value.target === undefined ? {} : { target: value.target, progress: value.progress }),
-        ...(value.groups === undefined ? {} : { groups: value.groups }),
-        ...(value.series === undefined ? {} : { series: value.series }),
+        ...(value.previous === undefined ? {} : { previous: shown(value.previous), change: value.change }),
+        ...(value.target === undefined ? {} : { target: shown(value.target), progress: value.progress }),
+        ...(value.groups === undefined ? {} : { groups: value.groups.map(shownPoint) }),
+        ...(value.series === undefined ? {} : { series: value.series.map(shownPoint) }),
         list: new URL(metric.url({ now: state.now, router }), document.baseURI).href,
       }
     },

@@ -1,9 +1,10 @@
 "use client"
 
-import type { Option } from "@eskais/app-sdk"
+import { Operation, sessionScope, type Option, type OptionsLoader } from "@eskais/app-sdk"
+import { useDataLayer } from "@eskais/app-sdk/react"
 import { useQuery } from "@tanstack/react-query"
 
-type FieldOptions = readonly Option[] | (() => Promise<readonly Option[]>) | undefined
+type FieldOptions = readonly Option[] | OptionsLoader | undefined
 
 const noOptions: readonly Option[] = []
 const loaders = new WeakMap<object, number>()
@@ -18,14 +19,16 @@ function loaderId(load: object) {
 }
 
 /**
- * A field's options: the static list as it is, or a loader's answer, read once per loader and cached with the app's
- * queries. An empty list while it loads or when it fails.
+ * A field's options: the static list as it is, or a loader's answer, read once per loader and session and cached with
+ * the app's queries. An empty list while it loads or when it fails.
  */
 function useFieldOptions(options: FieldOptions): { options: readonly Option[]; isLoading: boolean } {
+  const { errors, session } = useDataLayer()
   const load = typeof options === "function" ? options : undefined
   const result = useQuery({
-    queryKey: ["eskais", "field-options", load ? loaderId(load) : 0],
-    queryFn: () => (load ? load() : Promise.resolve(noOptions)),
+    queryKey: ["eskais", "field-options", load ? loaderId(load) : 0, sessionScope(session)],
+    queryFn: ({ signal }) =>
+      load ? errors.run(load, { operation: Operation.query, signal, session }) : Promise.resolve(noOptions),
     enabled: load !== undefined,
     staleTime: Number.POSITIVE_INFINITY,
   })

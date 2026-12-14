@@ -1,38 +1,31 @@
 "use client"
 
-import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react"
 
-import { assumeType } from "../../core/assume.ts"
 import { Operation, ResourceAction, ServiceErrorKind, TargetKind, TotalKind } from "../../core/constants.ts"
 import { EditConflict, isEditConflictError } from "../../concurrency/concurrency.ts"
 import type { CallContext, Page, Query, Target, Version } from "../../core/contracts.ts"
 import { ServiceFailure, serviceError, toServiceError, type ServiceError } from "../../core/errors.ts"
-import { isRecord } from "../../core/guards.ts"
 import { checkWrite, resourceWriter, type WriteOptions } from "../../resource/resource-writer.ts"
 
 export type { WriteOptions }
 import type { Errors } from "../../errors/define-errors.ts"
-import { dependentsOf, refreshPolicy, type RefreshPolicy, type Resource } from "../../resource/resource.ts"
+import { refreshPolicy, type RefreshPolicy, type Resource } from "../../resource/resource.ts"
 import type { ResolvedRefresh, ResourceInputs } from "../../resource/resource-types.ts"
-import { includeOf, resolveRelations, withoutStaleRelations } from "../../resource/relations.ts"
+import { isSummarized, listPage, type ResourceSummarized } from "../../resource/resource-summary.ts"
+import { includeOf, resolveRelations } from "../../resource/relations.ts"
 import { parentFilter } from "../../resource/scope.ts"
-import { sessionScope, type SessionScope } from "../../session/scope.ts"
+import { sessionScope } from "../../session/scope.ts"
 import type { View, ViewState } from "../../view/view.ts"
 import { useDataLayer } from "../data-layer.tsx"
 import { keptData } from "../kept-data.ts"
-import {
-  inSessionScope,
-  isStaleScope,
-  resourceDetailKey,
-  resourceDetailWithKey,
-  resourcePageKey,
-  resourceRecordKey,
-} from "../keys.ts"
-import { heldRead, markOwnChange } from "../new-rows.ts"
+import { inSessionScope, resourceDetailKey, resourceDetailWithKey, resourcePageKey } from "../keys.ts"
+import { heldRead } from "../new-rows.ts"
 import { cachedRows, changeCachedRows, restoreCache } from "../optimistic.ts"
 import { relationContext } from "../relation-context.ts"
 import { politeInterval, politeRead } from "../polling.ts"
+import { invalidateResource, writeRow } from "../resource-cache.ts"
 import { useNewRows } from "./use-new-rows.ts"
 import { useNewRowsCount } from "./use-new-rows-count.ts"
 
@@ -59,9 +52,11 @@ function read<Value>(layer: Layer, signal: AbortSignal, call: (context: CallCont
   return layer.errors.run(call, { operation: Operation.query, signal, session: layer.session })
 }
 
-export type ResourceListState<T, F> = {
+export type ResourceListState<T, F, S = undefined> = {
   rows: T[]
   total: TotalInfo
+  /** What the answer says over every row that matches, from the page the rows are of; typed by the resource's `summary.schema`. */
+  summary: S | undefined
   state: ViewState<F>
   setState(patch: Partial<ViewState<F>>): void
   isLoading: boolean
@@ -96,10 +91,10 @@ export function refreshOptions(policy: ResolvedRefresh) {
 
 const emptyFilter = {}
 
-export function useResourceList<T, Id, F>(
-  resource: Resource<T, Id, F>,
+export function useResourceList<T, Id, F, S = undefined>(
+  resource: Resource<T, Id, F> & ResourceSummarized<S>,
   options: UseResourceListOptions<T, F, Id> = {},
-): ResourceListState<T, F> {
+): ResourceListState<T, F, S> {
   const layer = useDataLayer()
   const client = useQueryClient()
   const policy = refreshPolicy(resource, options.refresh)
@@ -137,7 +132,7 @@ export function useResourceList<T, Id, F>(
     queryFn: (context) =>
       politeRead(context, () =>
         heldRead(client, resource, queryKey, policy.newRows, () =>
-          read(layer, context.signal, (call) => resource.service.list(query, call)),
+          read(layer, context.signal, (call) => listPage(resource, query, call)),
         ),
       ),
     retry: false,
@@ -164,6 +159,7 @@ export function useResourceList<T, Id, F>(
   return {
     rows: result.data?.items ?? [],
     total: totalOf(result.data),
+    summary: isSummarized(resource, result.data) ? result.data.summary : undefined,
     state,
     setState,
     isLoading: result.isPending,
@@ -186,6 +182,15 @@ export type ResourceState<T> = {
   refetch(): void
 }
 
+export type UseResourceOptions = {
+  paths?: readonly string[]
+  /**
+   * When the record reloads: on focus and on reconnect as the resource's `refresh` by default, and every `interval` ms
+   * while the page is visible only when it's given here.
+   */
+  refresh?: Pick<RefreshPolicy, "onFocus" | "onReconnect" | "interval" | "staleTime">
+}
+
 /**
  * With `paths`, the related records come with it, one request per relation through the cache, and the plain record
  * stays cached on its own.
@@ -193,17 +198,17 @@ export type ResourceState<T> = {
 export function useResource<T, Id, F>(
   resource: Resource<T, Id, F>,
   id: Id | undefined,
-  options: { paths?: readonly string[] } = {},
+  options: UseResourceOptions = {},
 ): ResourceState<T> {
   const layer = useDataLayer()
   const { session } = layer
   const client = useQueryClient()
-  const { onFocus, onReconnect } = resource.refresh
+  const policy = { ...refreshPolicy(resource, options.refresh), interval: options.refresh?.interval ?? false }
   const key = id === undefined ? "" : resource.idKey(id)
   const scope = sessionScope(session)
   const include = includeOf(resource.relations, options.paths ?? [])
   // Spec: the plain record's read is shared by every caller of this id, so it runs on its own query's signal.
-  const readPlain = () =>
+  const readPlain = (staleTime: number) =>
     client.fetchQuery<T>({
       queryKey: resourceDetailKey(resource, key, scope),
       queryFn: ({ signal }) => {
@@ -211,25 +216,28 @@ export function useResource<T, Id, F>(
         return read(layer, signal, (context) => resource.service.get(id, context))
       },
       retry: false,
-      staleTime: resource.staleTime,
+      staleTime,
     })
+  const queryKey = resourceDetailWithKey(resource, key, include, scope)
   const result = useQuery<T>({
-    queryKey: resourceDetailWithKey(resource, key, include, scope),
-    queryFn: async ({ signal }) => {
-      if (id === undefined) return Promise.reject(new TypeError("No id."))
-      if (include.length === 0) return read(layer, signal, (context) => resource.service.get(id, context))
-      const [row] = await resolveRelations(resource, [await readPlain()], options.paths ?? [], {
-        ...relationContext(client, session),
-        signal,
-        session,
-      })
-      if (row === undefined) throw new TypeError("No record.")
-      return row
-    },
+    queryKey,
+    queryFn: (context) =>
+      politeRead(context, async () => {
+        const { signal } = context
+        if (id === undefined) return Promise.reject(new TypeError("No id."))
+        if (include.length === 0) return read(layer, signal, (call) => resource.service.get(id, call))
+        const reloads = client.getQueryData(queryKey) !== undefined
+        const plain = await readPlain(reloads ? 0 : policy.staleTime)
+        const [row] = await resolveRelations(resource, [plain], options.paths ?? [], {
+          ...relationContext(client, session),
+          signal,
+          session,
+        })
+        if (row === undefined) throw new TypeError("No record.")
+        return row
+      }),
     enabled: id !== undefined,
-    staleTime: resource.staleTime,
-    refetchOnWindowFocus: onFocus,
-    refetchOnReconnect: onReconnect,
+    ...refreshOptions(policy),
     retry: false,
     meta: resourceMeta,
   })
@@ -242,76 +250,6 @@ export function useResource<T, Id, F>(
     error: toError(result.error),
     refetch: () => void refetch(),
   }
-}
-
-/** Also refreshes the resources that show its records through a relation. */
-export function invalidateResource(client: QueryClient, resource: { key?: string; queryKey: readonly unknown[] }) {
-  const dependents = resource.key === undefined ? [] : dependentsOf({ key: resource.key })
-  for (const changed of [resource.key, ...dependents.map((entry) => entry.resource.key)])
-    if (changed !== undefined) markOwnChange(client, changed)
-  return Promise.all([
-    client.invalidateQueries({ queryKey: resource.queryKey }),
-    ...dependents.map((entry) => client.invalidateQueries({ queryKey: entry.resource.queryKey })),
-  ]).then(() => undefined)
-}
-
-/**
- * By default it's this browser's change, so the next reloads show every row; `{ own: false }` leaves held lists
- * holding. The cached copies are updated; with the session's `scope`, the record is cached in it too.
- */
-export function writeRow<T, Id, F>(
-  client: QueryClient,
-  resource: Resource<T, Id, F>,
-  row: T,
-  {
-    own = true,
-    scope,
-    from = scope,
-  }: {
-    own?: boolean
-    /** Also caches the row as this scope's copy of its record. */
-    scope?: SessionScope | undefined
-    /** The scope the row was read in (`scope` by default): dropped once the `DataLayer` reads in another. */
-    from?: SessionScope | undefined
-  } = {},
-) {
-  if (from !== undefined && isStaleScope(client, from)) return
-  const id = resource.idKey(resource.idOf(row))
-  if (own) markOwnChange(client, resource.key)
-  const merged = (old: unknown) =>
-    isRecord(old) && isRecord(row) ? withoutStaleRelations(resource.relations, old, { ...old, ...row }) : row
-  if (scope !== undefined) client.setQueryData(resourceDetailKey(resource, id, scope), row)
-  const plain = resourceDetailKey(resource, id).length
-  for (const [queryKey, old] of client.getQueriesData<unknown>({ queryKey: resourceRecordKey(resource, id) }))
-    if (old !== undefined) client.setQueryData(queryKey, queryKey.length === plain ? row : merged(old))
-  client.setQueriesData<unknown>({ queryKey: resource.queryKey }, (data: unknown) => {
-    if (!isRecord(data) || !Array.isArray(data.items)) return data
-    const items: readonly unknown[] = data.items
-    return {
-      ...data,
-      // Workaround: a cached page of this resource holds its rows; `idOf` reads the id the same way from any of them.
-      items: items.map((item) =>
-        isRecord(item) && resource.idKey(resource.idOf(assumeType<T>(item))) === id ? merged(item) : item,
-      ),
-    }
-  })
-  for (const { resource: dependent, relation } of dependentsOf(resource)) {
-    client.setQueriesData<Page<unknown>>({ queryKey: dependent.queryKey }, (page) => {
-      if (!page || !isRecord(page) || !Array.isArray(page.items)) return page
-      return { ...page, items: page.items.map((item) => withRelated(item, relation, id, row)) }
-    })
-  }
-}
-
-function withRelated(item: unknown, relation: string, id: string, row: unknown): unknown {
-  if (!isRecord(item)) return item
-  const shown = item[relation]
-  const sameId = (entry: unknown) => isRecord(entry) && String(entry.id) === id
-  if (Array.isArray(shown)) {
-    const list: readonly unknown[] = shown
-    return list.some(sameId) ? { ...item, [relation]: list.map((entry) => (sameId(entry) ? row : entry)) } : item
-  }
-  return sameId(shown) ? { ...item, [relation]: row } : item
 }
 
 export type UpdateOptions<T> = WriteOptions & {

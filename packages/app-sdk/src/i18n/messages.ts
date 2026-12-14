@@ -14,6 +14,8 @@ export const IssueCode = {
   maxItems: "maxItems",
   min: "min",
   max: "max",
+  multipleOf: "multipleOf",
+  decimals: "decimals",
   email: "email",
   url: "url",
   pattern: "pattern",
@@ -53,12 +55,18 @@ type ResourceOwnMessages = {
   readonly groups?: Readonly<Record<string, string>>
   /** By the action id after `<key>.`. */
   readonly actions?: Readonly<Record<string, string>>
+  /** What an action did, after the person's name in the record's history, by the action's name: "approved it". */
+  readonly did?: Readonly<Record<string, string>>
+  /** A stage an action in the history was done in: "Finance". */
+  readonly steps?: Readonly<Record<string, string>>
   readonly tabs?: Readonly<Record<string, string>>
   readonly sections?: Readonly<Record<string, string>>
   /** The form's submit button by stage: `create`, `edit`. */
   readonly submit?: Readonly<Record<string, string>>
   /** The sentence after a save by stage, with `{title}` and the record's plain fields. */
   readonly success?: Readonly<Record<string, string>>
+  /** The sentence above a list with a `summary`, with its plain fields: "{inUse} of {slots} slots in use". */
+  readonly summary?: string
   /** A backend code worded for one field, by field path and code, with `{field}` and the error's `params`. */
   readonly errors?: Readonly<Record<string, Readonly<Record<string, string>>>>
 }

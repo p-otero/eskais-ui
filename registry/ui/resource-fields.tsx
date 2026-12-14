@@ -2,8 +2,10 @@
 
 import {
   checkField,
+  currencyOf,
   FieldKind,
   numberStep,
+  shownField,
   valueAt,
   type DataLabels,
   type Option,
@@ -23,7 +25,7 @@ import { Label } from "@/components/ui/label"
 import { NumberInput, NumberInputControl, NumberInputGroup, NumberInputUnit } from "@/components/ui/number-input"
 import { Radio, RadioGroup, RadioIndicator } from "@/components/ui/radio-group"
 import { ResourceCombobox } from "@/components/ui/resource-combobox"
-import { choosesNumbers, numberChoice, numberKeypad, renderOwn } from "@/components/ui/resource-field-binding"
+import { bindingOf, numberKeypad, renderOwn } from "@/components/ui/resource-field-binding"
 import { kindControl, timeControl } from "@/components/ui/resource-field-controls"
 import { dateLabels, embeddedTitles, useCanRead } from "@/components/ui/resource-kit"
 import { ResourceLines } from "@/components/ui/resource-lines"
@@ -33,6 +35,7 @@ import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { TokenInput, TokenInputEditor } from "@/components/ui/token-input"
 import { useFieldOptions } from "@/components/ui/use-field-options"
+import { useKeptAmounts } from "@/components/ui/use-resource-amounts"
 import { isRecord } from "@/lib/narrow"
 import { cn } from "@/lib/utils"
 
@@ -41,6 +44,8 @@ type Values = Readonly<Record<string, unknown>>
 type FieldContext<T> = {
   /** The record the form edits; `undefined` in a create. */
   row: T | undefined
+  /** The record under the form's values, for an amount whose currency isn't a field of it; `row` by default. */
+  record?: unknown
   disabled?: boolean
   /** Where a nested field's values start: the key of the object field it's in. */
   path?: string
@@ -66,7 +71,9 @@ type FieldRules = {
 
 type RuleContext = { row: unknown; values: unknown; session: Session | undefined }
 
-// Perf: `compute` re-renders the field only when its `hidden` or `readOnly` answer changes, not on every keystroke.
+const over = (values: Values, record: unknown) => (isRecord(record) ? { ...record, ...values } : values)
+
+// Perf: `compute` re-renders the field only when its `hidden`, `readOnly` or currency changes, not on every keystroke.
 function useFieldRules<T>(field: ResolvedField<T>, context: FieldContext<T>) {
   const form = useFormInstance()
   const { session } = useDataLayer()
@@ -77,9 +84,19 @@ function useFieldRules<T>(field: ResolvedField<T>, context: FieldContext<T>) {
       const scoped = context.path === undefined ? all : valueAt(all, context.path)
       const values = isRecord(scoped) ? scoped : {}
       const asked = { row: context.row, values, session }
-      return { hidden: rules.hidden(values, asked), readOnly: rules.readOnly(context.row, asked) }
+      const { currency } = field
+      return {
+        hidden: rules.hidden(values, asked),
+        readOnly: rules.readOnly(context.row, asked),
+        currency: typeof currency === "function" ? currencyIn(field, values, all, context) : currency,
+      }
     },
   })
+}
+
+function currencyIn<T>(field: ResolvedField<T>, values: Values, all: Values, context: FieldContext<T>) {
+  const record = over(all, context.record ?? context.row)
+  return currencyOf(field, context.path === undefined ? record : values, record)
 }
 
 function useBlurCheck<T>(field: ResolvedField<T>, context: FieldContext<T>) {
@@ -117,9 +134,10 @@ function controlFor<T>(
   options: readonly Option[],
   localeCode: string,
   row?: T,
+  currency?: string,
 ): ReactElement<BlurProps> {
   const placeholder = field.placeholder
-  const symbol = field.kind === FieldKind.currency ? currencySymbol(field.currency ?? "EUR", localeCode) : undefined
+  const symbol = field.kind === FieldKind.currency ? currencySymbol(currency ?? "EUR", localeCode) : undefined
   switch (field.kind) {
     case FieldKind.textarea:
     case FieldKind.markdown:
@@ -129,22 +147,24 @@ function controlFor<T>(
     case FieldKind.password:
       return <Input type="password" readOnly={readOnly} placeholder={placeholder} />
     case FieldKind.number:
-    case FieldKind.currency:
+    case FieldKind.currency: {
+      const shown = shownField({ ...field, currency })
       return (
-        <NumberInput min={field.min} max={field.max} step={numberStep(field)} snap={false} readOnly={readOnly}>
+        <NumberInput min={shown.min} max={shown.max} step={numberStep(shown)} snap={false} readOnly={readOnly}>
           <NumberInputGroup>
             {symbol?.beforeAmount === true ? (
               <NumberInputUnit className="ps-control-x pe-0">{symbol.text}</NumberInputUnit>
             ) : null}
             <NumberInputControl
               placeholder={placeholder}
-              inputMode={numberKeypad(field)}
+              inputMode={numberKeypad(shown)}
               className={cn("pe-control-x text-start", symbol?.beforeAmount === true ? "ps-inline" : "ps-control-x")}
             />
             {symbol?.beforeAmount === false ? <NumberInputUnit>{symbol.text}</NumberInputUnit> : null}
           </NumberInputGroup>
         </NumberInput>
       )
+    }
     case FieldKind.date:
       return <DatePicker readOnly={readOnly} placeholder={placeholder} labels={dateLabels(labels)} />
     case FieldKind.time:
@@ -228,7 +248,7 @@ function ResourceField<T>({ field, context }: { field: ResolvedField<T>; context
               key: `${field.key}.${child.key}`,
               ...(child.altField === undefined ? {} : { altField: `${field.key}.${child.altField}` }),
             }}
-            context={{ row: undefined, disabled: readOnly, path: field.key }}
+            context={{ row: undefined, record: context.record ?? context.row, disabled: readOnly, path: field.key }}
           />
         ))}
       </FieldSet>
@@ -243,6 +263,7 @@ function ResourceField<T>({ field, context }: { field: ResolvedField<T>; context
         readOnly={readOnly}
         total={field.total}
         layout={field.layout}
+        record={context.record ?? context.row}
       />
     )
   if (field.kind === FieldKind.recurrence && !render)
@@ -276,9 +297,9 @@ function ResourceField<T>({ field, context }: { field: ResolvedField<T>; context
       label={field.label}
       description={field.description}
       className={span}
-      {...(choosesNumbers(field) ? { bind: numberChoice } : {})}
+      {...bindingOf(field, rules.currency)}
     >
-      {withBlur(controlFor(field, readOnly, labels, options, localeCode, context.row), onBlur)}
+      {withBlur(controlFor(field, readOnly, labels, options, localeCode, context.row, rules.currency), onBlur)}
     </FormField>
   )
 }
@@ -292,6 +313,7 @@ function ResourceFields<T>({
   context: FieldContext<T>
   grid?: boolean
 }) {
+  useKeptAmounts(fields, context.record ?? context.row)
   const layout = cn("grid gap-group", grid && "sm:grid-cols-2")
   const groups: { name: string | undefined; description: string | undefined; fields: ResolvedField<T>[] }[] = []
   for (const field of fields) {

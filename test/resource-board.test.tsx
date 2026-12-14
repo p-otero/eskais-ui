@@ -1,4 +1,5 @@
 import {
+  ColumnKind,
   createSession,
   defineBoard,
   defineResource,
@@ -238,5 +239,176 @@ describe("ResourceBoard", () => {
     await user.click(screen.getByRole("button", { name: "Try again" }))
     expect(await screen.findByText("Write the brief")).toBeTruthy()
     expect(screen.getByText("Showing 1–2")).toBeTruthy()
+  })
+})
+
+const move = (...args: unknown[]) => agent.act({ steps: [{ ref: "Deals cards", action: "move", args }] })
+
+const namesIn = (column: string) =>
+  within(screen.getByRole("list", { name: column }))
+    .queryAllByRole("listitem")
+    .map((card) => within(card).getByRole("link").textContent)
+
+async function dropOnLost(user: ReturnType<typeof userEvent.setup>) {
+  await screen.findByText("Acme")
+  grab("Acme")
+  await user.keyboard(" {ArrowRight}{ArrowRight} ")
+  return screen.findByRole("dialog", { name: "Mark as lost" })
+}
+
+describe("a ResourceBoard whose column asks first", () => {
+  const deal = z.object({
+    id: z.number(),
+    name: z.string(),
+    stage: z.enum(["open", "won", "lost", "void"]),
+    amount: z.number(),
+    reason: z.string().optional(),
+  })
+  type Deal = z.infer<typeof deal>
+
+  function showDeals(options: { refuse?: () => ServiceFailure; limit?: number } = {}) {
+    const memory = memoryService<Deal, number>(deal, {
+      rows: [
+        { id: 1, name: "Acme", stage: "open", amount: 1200.5 },
+        { id: 2, name: "Globex", stage: "open", amount: 300 },
+        { id: 3, name: "Initech", stage: "won", amount: 50 },
+      ],
+      requests: {
+        "{id}/move": (body) => {
+          if (options.refuse) throw options.refuse()
+          return { stage: body.stage, ...(body.reason === undefined ? {} : { reason: body.reason }) }
+        },
+      },
+    })
+    const deals = defineResource<Deal>()({
+      key: "deals",
+      label: { one: "Deal", other: "Deals" },
+      schema: deal,
+      service: memory,
+      title: (row) => row.name,
+      columns: [{ key: "name" }, { key: "amount", as: ColumnKind.currency, currency: "EUR" }],
+    })
+    const board = defineBoard(deals, {
+      groupBy: "stage",
+      columns: defineValues(
+        { open: "open", won: "won", lost: "lost", void: "void" },
+        { labels: { open: "Open", won: "Won", lost: "Lost", void: "Void" } },
+      ),
+      total: "amount",
+      ...(options.limit === undefined ? {} : { limit: options.limit }),
+      move: {
+        request: { path: "{id}/move" },
+        into: {
+          lost: {
+            label: "Mark as lost",
+            input: z.object({ reason: z.string().min(3) }),
+            fields: { reason: { label: "Reason" } },
+          },
+          void: { label: "Void the deal", confirm: { tone: "destructive", title: "Void it?" } },
+        },
+      },
+    })
+    render(
+      <Layer session={editor} router={memoryRouter("/deals")}>
+        <ResourceBoard board={board} moveMenu />
+      </Layer>,
+    )
+    return { memory }
+  }
+
+  test("a drop there opens the form, and closing it leaves the card where it was", async () => {
+    const user = userEvent.setup({ delay: null })
+    const { memory } = showDeals()
+    const dialog = await dropOnLost(user)
+    expect(memory.rows()[0]!.stage).toBe("open")
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }))
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull()
+    })
+    expect(namesIn("Open")).toEqual(["Acme", "Globex"])
+    expect(namesIn("Lost")).toEqual([])
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Move Acme" }))
+    expect(memory.rows()[0]!.stage).toBe("open")
+  })
+
+  test("the answer goes with the move, and the card follows", async () => {
+    const user = userEvent.setup({ delay: null })
+    const { memory } = showDeals()
+    const dialog = await dropOnLost(user)
+    await user.type(within(dialog).getByRole("textbox", { name: /Reason/u }), "Too expensive")
+    await user.click(within(dialog).getByRole("button", { name: "Mark as lost" }))
+    await waitFor(() => {
+      expect(namesIn("Lost")).toEqual(["Acme"])
+    })
+    expect(memory.rows()[0]).toMatchObject({ stage: "lost", reason: "Too expensive" })
+    expect(screen.queryByRole("dialog")).toBeNull()
+  })
+
+  test("the server's field error lands on its field, with the dialog open and the card in place", async () => {
+    const user = userEvent.setup({ delay: null })
+    showDeals({
+      refuse: () =>
+        new ServiceFailure(
+          serviceError(ServiceErrorKind.validation, "Invalid", {
+            fields: [{ path: "reason", message: "Pick one of the list." }],
+          }),
+        ),
+    })
+    const dialog = await dropOnLost(user)
+    const reason = within(dialog).getByRole("textbox", { name: /Reason/u })
+    await user.type(reason, "Too expensive")
+    await user.click(within(dialog).getByRole("button", { name: "Mark as lost" }))
+    expect(await within(dialog).findByText("Pick one of the list.")).toBeTruthy()
+    expect(reason.getAttribute("aria-invalid")).toBe("true")
+    expect(namesIn("Open")).toContain("Acme")
+  })
+
+  test("each card's menu moves it, or asks first", async () => {
+    const user = userEvent.setup({ delay: null })
+    const { memory } = showDeals()
+    await screen.findByText("Acme")
+    await user.click(screen.getByRole("button", { name: "Move Acme to…" }))
+    const items = await screen.findAllByRole("menuitem")
+    expect(items.map((item) => item.textContent)).toEqual(["Won", "Lost", "Void"])
+    await user.click(items[0]!)
+    await waitFor(() => {
+      expect(memory.rows()[0]!.stage).toBe("won")
+    })
+    await user.click(screen.getByRole("button", { name: "Move Globex to…" }))
+    await user.click(await screen.findByRole("menuitem", { name: "Lost" }))
+    expect(await screen.findByRole("dialog", { name: "Mark as lost" })).toBeTruthy()
+    expect(memory.rows()[1]!.stage).toBe("open")
+  })
+
+  test("each column adds its cards up, as the amount's column prints it", async () => {
+    showDeals()
+    await screen.findByText("Acme")
+    const summary = screen.getByRole("region", { name: "Open" }).querySelector('[data-slot="board-column-summary"]')
+    expect(summary?.textContent).toContain("1,500.50")
+    expect(summary?.textContent).toContain("€")
+  })
+
+  test("a board that stopped at its limit says the total adds the loaded cards", async () => {
+    showDeals({ limit: 1 })
+    await screen.findByText("Acme")
+    const summary = screen.getByRole("region", { name: "Open" }).querySelector('[data-slot="board-column-summary"]')
+    expect(summary?.textContent).toContain("Amount (loaded cards): €1,200.50")
+  })
+
+  test("an agent gives what the column asks, is told when it's missing, and can't confirm for a person", async () => {
+    const { memory } = showDeals()
+    await screen.findByText("Acme")
+    const missing = await move("Acme", "Lost")
+    expect(missing.ok).toBe(false)
+    expect(missing.error?.message).toContain("reason")
+    expect(memory.rows()[0]!.stage).toBe("open")
+    const moved = await move("Acme", "Lost", { reason: "Too expensive" })
+    expect(moved.ok, moved.error?.message).toBe(true)
+    expect(memory.rows()[0]).toMatchObject({ stage: "lost", reason: "Too expensive" })
+    const voided = await move("Globex", "Void")
+    expect(voided.ok).toBe(false)
+    expect(parseActionRefusal(voided.error?.message)).toMatchObject({ action: "move", kind: "unavailable" })
+    expect(voided.error?.message).toContain("Void the deal")
+    expect(memory.rows()[1]!.stage).toBe("open")
   })
 })

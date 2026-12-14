@@ -1,8 +1,13 @@
 import { FormStage, ResourceAction } from "../core/constants.ts"
 import { isFunction, isOneOf, isRecord, isString, valuesOf } from "../core/guards.ts"
+import { shortId } from "../core/short-id.ts"
 import { isMessageRef, type Locale } from "../i18n/locale.ts"
 import type { AnyResource } from "../resource/resource.ts"
 import type { AnyAction } from "../action/action.ts"
+import { isRequestPerTarget } from "../action/action-request.ts"
+import { actionInputSchema, rowSchema, type JsonSchema } from "../openapi/json-schema.ts"
+import { placeholdersOf } from "../services/path-template.ts"
+import { TenantTransport } from "../tenant/tenant.ts"
 import type { AnyApp } from "./define-app.ts"
 
 export const ProblemSeverity = { error: "error", warning: "warning" } as const
@@ -17,6 +22,7 @@ export const AppProblemCode = {
   refusalWithoutReason: "refusal-without-reason",
   navMissingResource: "nav-missing-resource",
   destructiveWithoutConfirm: "destructive-without-confirm",
+  actionRequest: "action-request",
   fieldLabel: "field-label",
   rawFetch: "raw-fetch",
   tenantTransport: "tenant-transport",
@@ -48,9 +54,6 @@ const destructiveVerb =
 const namesReason = /\brefuse\s*\(|\breason\b|\bmsg\s*\(|\ballowed\s*:/u
 
 const resourceActions: readonly string[] = valuesOf(ResourceAction)
-
-const shortId = (id: string, resource: string | undefined) =>
-  resource !== undefined && id.startsWith(`${resource}.`) ? id.slice(resource.length + 1) : id
 
 const list = (values: readonly string[]) => values.join(", ")
 
@@ -213,6 +216,40 @@ function destructive(action: AnyAction, problems: AppProblem[]) {
   })
 }
 
+function propertyNames(schema: JsonSchema | undefined): readonly string[] {
+  return isRecord(schema?.properties) ? Object.keys(schema.properties) : []
+}
+
+function actionRequest(action: AnyAction, problems: AppProblem[]) {
+  const { request } = action
+  const { resource, input } = action.options
+  if (request === undefined || isRequestPerTarget(request) || resource === undefined) return
+  const report = (message: string, suggestion: string) =>
+    problems.push({
+      severity: ProblemSeverity.error,
+      code: AppProblemCode.actionRequest,
+      action: action.id,
+      message,
+      suggestion,
+    })
+  if (!resource.service.request)
+    report(
+      `${action.id} sends a request, and the service of ${resource.key} has no request to send it with`,
+      "give the service a request (restService and springService have one), or the action a run",
+    )
+  const asked = propertyNames(actionInputSchema(action))
+  const send = resource.service.wire?.options.tenant?.send
+  const tenant = send?.transport === TenantTransport.path ? [send.placeholder ?? "tenant"] : []
+  const known = new Set(["id", ...tenant, ...propertyNames(rowSchema(resource)), ...asked])
+  const unknown = placeholdersOf(request.path).filter((name) => !known.has(name))
+  const unreadable = input !== undefined && asked.length === 0
+  if (unknown.length > 0 && !unreadable)
+    report(
+      `${action.id}'s path "${request.path}" needs ${list(unknown)}, which neither ${resource.key} nor the action's input has`,
+      "name a field of the record or of the input between the braces",
+    )
+}
+
 function permissions(app: AnyApp, problems: AppProblem[]) {
   const { rules, grants } = app.permissions.options
   const byRole = rules?.roles !== undefined || rules?.otherwise !== undefined || grants !== undefined
@@ -329,6 +366,7 @@ export function checkApp(app: AnyApp): AppProblem[] {
   refusalReasons(app, problems)
   nav(app, problems)
   for (const action of app.actions) destructive(action, problems)
+  for (const action of app.actions) actionRequest(action, problems)
   for (const resource of app.resources) fieldLabels(resource, locales, problems)
   tenants(app, problems)
   return problems

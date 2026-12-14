@@ -2,6 +2,7 @@ import es from "@eskais/app-sdk/locales/es.json"
 import {
   ActionScope,
   ActionTargetKind,
+  createSession,
   defineAction,
   defineErrors,
   defineLocale,
@@ -12,6 +13,8 @@ import {
   memoryService,
   msg,
   type ActionTarget,
+  type CallContext,
+  type Session,
 } from "@eskais/app-sdk"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
@@ -23,7 +26,7 @@ import { z } from "zod"
 
 import { FormField } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
-import { ActionForm } from "@/components/ui/resource-action-form"
+import { ActionForm, ActionFormDialog } from "@/components/ui/resource-action-form"
 import { ResourceActionButton } from "@/components/ui/resource-actions"
 import { ResourceForm } from "@/components/ui/resource-form"
 import { ResourceTable } from "@/components/ui/resource-table"
@@ -45,7 +48,7 @@ const spanish = defineLocale("es", {
   },
 })
 
-function Layer({ children }: { children: ReactNode }) {
+function Layer({ children, session }: { children: ReactNode; session?: Session }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
     <DataLayer
@@ -53,6 +56,7 @@ function Layer({ children }: { children: ReactNode }) {
       router={memoryRouter("/members")}
       locale={spanish}
       errors={defineErrors({ retry: { attempts: 0 } })}
+      {...(session ? { session } : {})}
     >
       {children}
       <ToastStack labels={{ close: "Cerrar" }} />
@@ -372,5 +376,112 @@ describe("row-dependent actions", () => {
       </Layer>,
     )
     expect(await screen.findByRole("switch")).toBeTruthy()
+  })
+})
+
+describe("an action's form", () => {
+  const office = backoffice({ count: 4 })
+  const customer = office.customerService.rows()[0]!
+  const target: ActionTarget<Customer> = { kind: ActionTargetKind.row, row: customer }
+  const renameInput = z.object({ name: z.string().min(1).meta({ title: "Nombre" }) })
+
+  function rename(options: { visible?: boolean; can?: boolean } = {}, ran: unknown[] = []) {
+    return defineAction({
+      id: "customers.rename",
+      label: "Renombrar",
+      resource: office.customers,
+      input: renameInput,
+      defaults: (row) => ({ name: row?.name }),
+      visible: () => options.visible ?? true,
+      can: () => options.can ?? { allowed: false, reason: "Solo lectura." },
+      run: (_target, input) => {
+        ran.push(input)
+        return Promise.resolve()
+      },
+    })
+  }
+
+  test("opens with the action's defaults, and the button's own title, values and submit go over them", async () => {
+    const ran: unknown[] = []
+    render(
+      <Layer>
+        <ResourceActionButton action={rename({ can: true }, ran)} target={target}>
+          Uno
+        </ResourceActionButton>
+        <ResourceActionButton
+          action={rename({ can: true }, ran)}
+          target={target}
+          defaults={{ name: "Otro" }}
+          title="Nuevo nombre"
+          description="Se ve en las facturas."
+          labels={{ submit: "Guardar" }}
+        >
+          Dos
+        </ResourceActionButton>
+      </Layer>,
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Uno" }))
+    const first = await screen.findByRole("dialog", { name: "Renombrar" })
+    expect(within(first).getByRole<HTMLInputElement>("textbox", { name: /Nombre/u }).value).toBe(customer.name)
+    fireEvent.click(within(first).getByRole("button", { name: "Cancelar" }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    fireEvent.click(screen.getByRole("button", { name: "Dos" }))
+    const second = await screen.findByRole("dialog", { name: "Nuevo nombre" })
+    expect(within(second).getByText("Se ve en las facturas.")).toBeTruthy()
+    fireEvent.click(within(second).getByRole("button", { name: "Guardar" }))
+    await waitFor(() => expect(ran).toEqual([{ name: "Otro" }]))
+  })
+
+  test("its dialog has no button where the action isn't visible, and one that says why where it's refused", () => {
+    render(
+      <Layer>
+        <div data-testid="hidden">
+          <ActionFormDialog action={rename({ visible: false, can: true })} target={target} trigger="Oculta" />
+        </div>
+        <ActionFormDialog action={rename()} target={target} trigger="Renombrar" />
+      </Layer>,
+    )
+    expect(screen.getByTestId("hidden").childElementCount).toBe(0)
+    const button = screen.getByRole("button", { name: "Renombrar" })
+    expect(button.getAttribute("aria-disabled")).toBe("true")
+    const described = button.getAttribute("aria-describedby")
+    expect(described === null ? null : document.getElementById(described)?.textContent).toContain("Solo lectura")
+    fireEvent.click(button)
+    expect(screen.queryByRole("dialog")).toBeNull()
+  })
+
+  test("a field's options loader gets the session and a signal, and a record is chosen by its name", async () => {
+    const asked: CallContext[] = []
+    const assign = defineAction({
+      id: "customers.assign",
+      label: "Asignar",
+      resource: office.customers,
+      input: z.object({ team: z.string(), countryId: z.number() }),
+      fields: {
+        team: {
+          label: "Equipo",
+          as: FieldKind.radio,
+          options: (context) => {
+            asked.push(context)
+            return Promise.resolve([{ value: "north", label: "Norte" }])
+          },
+        },
+        countryId: { label: "País", resource: () => office.countries },
+      },
+      run: () => Promise.resolve(),
+    })
+    const session = createSession({ user: { id: "ana" }, tenant: "acme", can: () => true })
+    render(
+      <Layer session={session}>
+        <ActionForm action={assign} target={target} />
+      </Layer>,
+    )
+    expect(await screen.findByRole("radio", { name: "Norte" })).toBeTruthy()
+    expect(asked).toHaveLength(1)
+    expect(asked[0]?.session?.tenant).toBe("acme")
+    expect(asked[0]?.signal).toBeInstanceOf(AbortSignal)
+    const country = screen.getByRole("combobox", { name: /País/u })
+    fireEvent.click(country)
+    expect(await screen.findByRole("option", { name: /España/u })).toBeTruthy()
   })
 })

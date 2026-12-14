@@ -14,10 +14,11 @@ import type { CallContext } from "../core/contracts.ts"
 import { packageText } from "../i18n/app-locale.ts"
 import type { Locale } from "../i18n/locale.ts"
 import { toServiceError, type ServiceError } from "../core/errors.ts"
-import { isFunction, isNumber, isObject, isRecord, isString } from "../core/guards.ts"
+import { isFunction, isNumber, isRecord, isString } from "../core/guards.ts"
 import { FileReadError } from "../files/bytes.ts"
 import { refuse, type Allowed } from "../core/refusal.ts"
-import { toCsv } from "../export/csv.ts"
+import { errorsCsv } from "./errors-csv.ts"
+import { storedValues } from "../resource/amounts.ts"
 import { formSchemaOf } from "../resource/form-schema.ts"
 import type { ResolvedField, Resource } from "../resource/resource.ts"
 import { issuePath, validate, type StandardIssue } from "../resource/schema.ts"
@@ -130,7 +131,7 @@ export type Import<T, Id = unknown, F = unknown> = {
   accept: readonly string[]
   /** By key, label and `match`, ignoring case, accents and punctuation. */
   match(header: readonly string[], locale?: Locale): ImportMapping
-  /** Each text turned into its field's type. */
+  /** Each text turned into its field's type: 12.34 in a file is 1234 for an amount in minor units. */
   recordsOf(table: CsvTable, mapping: ImportMapping): Record<string, unknown>[]
   /** Against the create schema; `firstLine` defaults to 2, under a header. */
   check(records: readonly unknown[], firstLine?: number, options?: ImportCheckOptions): Promise<ImportPreview<T>>
@@ -330,7 +331,8 @@ export function defineImport<T, Id, F>(resource: Resource<T, Id, F>, options: Im
       )
     },
     recordsOf(table, mapping) {
-      const byKey = new Map(fields().map((field) => [field.key, field]))
+      const known = fields()
+      const byKey = new Map(known.map((field) => [field.key, field]))
       return table.rows.map((cells) => {
         const record: Record<string, unknown> = {}
         for (const [index, name] of table.header.entries()) {
@@ -340,10 +342,11 @@ export function defineImport<T, Id, F>(resource: Resource<T, Id, F>, options: Im
           const value = convert(field, cells[index] ?? "")
           if (value !== undefined) record[key] = value
         }
-        return record
+        return storedValues(known, record)
       })
     },
     async check(records, firstLine = 2, checking = {}) {
+      const known = fields()
       const describe = checking.describe ?? ((issue: StandardIssue) => issue.message)
       const schema =
         options.localCheck === false
@@ -351,7 +354,8 @@ export function defineImport<T, Id, F>(resource: Resource<T, Id, F>, options: Im
           : formSchemaOf(
               resource,
               FormStage.create,
-              fields().map((field) => field.key),
+              known.map((field) => field.key),
+              { fields: known },
             )
       const checked = await Promise.all(
         records.map(async (record, index): Promise<ImportRow<T>> => {
@@ -365,7 +369,7 @@ export function defineImport<T, Id, F>(resource: Resource<T, Id, F>, options: Im
         }),
       )
       const rows = checking.context
-        ? await withRelated(fields(), checked, checking.context, checking.missing ?? ((id) => `no record ${id}`))
+        ? await withRelated(known, checked, checking.context, checking.missing ?? ((id) => `no record ${id}`))
         : checked
       return {
         rows,
@@ -384,21 +388,7 @@ export function defineImport<T, Id, F>(resource: Resource<T, Id, F>, options: Im
       }
       return audited(audit, entry, () => save(rows, given), { wait: false })
     },
-    errorsCsv(invalid, errorColumn, lineColumn) {
-      const keys = [...new Set(invalid.flatMap((row) => Object.keys(isRecord(row.values) ? row.values : {})))]
-      return toCsv(invalid, [
-        { key: "line", label: lineColumn, format: (row) => String(row.line) },
-        ...keys.map((key) => ({ key, label: key, format: (row: ImportRow<T>) => cellOf(valueAt(row.values, key)) })),
-        {
-          key: "issues",
-          label: errorColumn,
-          format: (row) =>
-            row.issues
-              .map((issue) => (issue.field === "" ? issue.message : `${issue.field}: ${issue.message}`))
-              .join("; "),
-        },
-      ])
-    },
+    errorsCsv: (invalid, errorColumn, lineColumn) => errorsCsv(fields(), invalid, { errorColumn, lineColumn }),
   }
 }
 
@@ -447,10 +437,4 @@ function idsAt(values: unknown, key: string): string[] {
   const raw = valueAt(values, key)
   const list: readonly unknown[] = Array.isArray(raw) ? raw : [raw]
   return list.flatMap((entry) => (isString(entry) || isNumber(entry) ? [String(entry)] : []))
-}
-
-function cellOf(value: unknown): string {
-  if (value === undefined || value === null) return ""
-  if (Array.isArray(value)) return value.map(cellOf).join(", ")
-  return isObject(value) ? JSON.stringify(value) : String(value)
 }

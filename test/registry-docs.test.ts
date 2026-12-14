@@ -54,7 +54,16 @@ const external = new Set([
   ].flatMap((module) => Object.keys(module)),
   ...Object.getOwnPropertyNames(globalThis),
 ])
-const sampleNames = new Set(["AppTopbar", "GlobalSearch", "UserMenu", "ArkType", "createSet", "WebSocketServer"])
+const sampleNames = new Set([
+  "AppTopbar",
+  "GlobalSearch",
+  "UserMenu",
+  "ArkType",
+  "createSet",
+  "WebSocketServer",
+  "OrderScreen",
+  "EntryScreen",
+])
 
 const identifier = /(?<![\w.$-])(?:[A-Z][a-z0-9]+[A-Z]\w*|use[A-Z]\w*|create[A-Z]\w*)\b/g
 

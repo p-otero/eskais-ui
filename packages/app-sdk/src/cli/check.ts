@@ -17,7 +17,7 @@ Checks an app built on App SDK, offline: it loads, with its path aliases and JSX
 of app.ts, src/app.ts, lib/app.ts, src/lib/app.ts, admin/app.ts, src/admin/app.ts; its \`app\` export, its default one or the first app it exports) and
 reports resources nothing permits, action labels some language lacks, refusals without a reason, nav items for missing
 resources, destructive actions without a confirmation, field labels some language lacks, tenant resources whose
-service sends no tenant; then every problem of i18n check, and fetch("/api…") by hand in the sources (--src, the
+service sends no tenant, actions whose request has nothing to send it or to fill its path; then every problem of i18n check, and fetch("/api…") by hand in the sources (--src, the
 project by default). Exits 1 on an error, or on a warning with --strict.`
 
 const candidates = ["", "src/", "lib/", "src/lib/", "admin/", "src/admin/"].map((folder) => `${folder}app.ts`)

@@ -36,6 +36,7 @@ const guides: GuideMeta[] = [
       "elapsed-seconds",
       "announce-change",
       "use-media-query",
+      "lazy-part",
       "sidebar-rail",
       "sheet-reader",
     ],
@@ -117,8 +118,8 @@ const guides: GuideMeta[] = [
       "resource-kit",
       "resource-actions",
       "resource-conflict",
-      "resource-history",
       "resource-routes",
+      "resource-screen",
       "nav-command",
       "app-next-backend",
     ],
@@ -146,7 +147,7 @@ const guides: GuideMeta[] = [
     metaTitle: "App SDK actions, bulk actions and errors",
     description:
       "Row, bulk and global actions with confirmation and undo, error reasons, retries, idempotency keys and dialogs, by example.",
-    covers: ["resource-status", "resource-approvals", "resource-audit-log"],
+    covers: ["resource-status"],
   },
   {
     slug: "app-sdk-permissions",

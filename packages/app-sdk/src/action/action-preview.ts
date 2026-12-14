@@ -9,6 +9,8 @@ export type PreviewRecord = {
   readonly resource?: string | undefined
   /** `updated` by default. */
   readonly kind?: RevisionKind | undefined
+  /** The record as it is, where an amount's currency is read from it. */
+  readonly record?: unknown
   /** The fields it would change, before and after. */
   readonly changes?: readonly RevisionChange[] | undefined
 }

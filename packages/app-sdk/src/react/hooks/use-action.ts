@@ -1,9 +1,10 @@
 "use client"
 
-import { useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { notifyManager, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { useCallback, useMemo, useRef, useState } from "react"
 
 import type { Action, ActionTarget } from "../../action/action.ts"
+import { answeredRecords } from "../../action/action-request.ts"
 import { executeAction } from "../../approval/governed.ts"
 import { assumeType } from "../../core/assume.ts"
 import {
@@ -20,10 +21,12 @@ import { AppActionRefusedError, unavailableError, type Allowed } from "../../cor
 import type { AppError } from "../../errors/define-errors.ts"
 import { idempotencyKey } from "../../errors/idempotency.ts"
 import type { AnyResource } from "../../resource/resource.ts"
+import { sessionScope, type SessionScope } from "../../session/scope.ts"
 import type { Session } from "../../session/session.ts"
 import { useDataLayer, type DataLayerValue } from "../data-layer.tsx"
+import { resourceDetailKey } from "../keys.ts"
 import { changeCachedRows, restoreCache, type CacheSnapshot } from "../optimistic.ts"
-import { invalidateResource } from "./use-resource.ts"
+import { invalidateResource, writeRow } from "../resource-cache.ts"
 
 const noTarget = { kind: ActionTargetKind.none } as const
 
@@ -41,6 +44,21 @@ function applyOptimistic<T, I>(
 /** Refreshes the action's resource, the resources showing it, and its `invalidates`. */
 export async function invalidateAfter(client: QueryClient, action: { refreshes(): readonly AnyResource[] }) {
   await Promise.all(action.refreshes().map((entry) => invalidateResource(client, entry)))
+}
+
+function keepAnswered(
+  client: QueryClient,
+  action: { refreshes(): readonly AnyResource[] },
+  resource: AnyResource,
+  records: readonly unknown[],
+  scope: SessionScope,
+) {
+  notifyManager.batch(() => {
+    for (const record of records) writeRow<unknown, unknown, unknown>(client, resource, record, { scope })
+  })
+  const except = records.map((record) => resourceDetailKey(resource, resource.idKey(resource.idOf(record)), scope))
+  for (const entry of action.refreshes())
+    void invalidateResource(client, entry, entry.key === resource.key ? { except } : {})
 }
 
 type Outcome<R> =
@@ -71,7 +89,9 @@ async function perform<T, I, R>(
       approvals: layer.approvals,
       audit: layer.audit,
     })
-    await invalidateAfter(client, action)
+    const records = answeredRecords(result)
+    if (resource && records.length > 0) keepAnswered(client, action, resource, records, sessionScope(layer.session))
+    else await invalidateAfter(client, action)
     return { ok: true, result }
   } catch (failure) {
     restoreCache(client, snapshot)

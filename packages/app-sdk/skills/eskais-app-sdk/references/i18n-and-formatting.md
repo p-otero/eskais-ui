@@ -14,6 +14,8 @@ A resource's key and field names are its message keys, under `resources.<key>`:
 | `descriptions.<field>`       | a field's help                                                                        |
 | `values.<field>.<value>`     | an enum value in pills, badges, radios and filters                                    |
 | `actions.<id>`               | the action `<key>.<id>` (`orders.markPaid` reads `resources.orders.actions.markPaid`) |
+| `did.<action>`               | what that action did, after the person's name in the record's history ("approved it") |
+| `steps.<step>`               | the stage it was done in ("Finance")                                                  |
 | `tabs.<id>`, `sections.<id>` | the record page's own tabs and sections                                               |
 
 Everything else is a key of yours, used with `msg("key", values)` wherever a `define…` takes a text: labels, confirmations, toasts, refusal reasons, nav groups, scopes and presets.
@@ -153,14 +155,14 @@ export const taskMessages = {
 } satisfies MessagesInput
 ```
 
-| To change                                      | Set                                                                                                         |
-| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| A record that doesn't exist, or can't be seen  | `resources.<key>.notFound`, `.forbidden`; `NavNotFound resource={tasks}` in a record's `not-found.tsx`      |
-| A page no route has, or the session can't open | `notFoundPage`, `forbiddenPage`; or `NavNotFound title description`, `NavForbidden title reason`            |
-| The delete confirmation                        | `resources.<key>.confirmRemove`, `.confirmRemoveDescription`, `.remove`, `.cancel`                          |
-| An action's confirmation                       | its `confirm: { title, description, confirmLabel, cancelLabel }` ("Keep order")                             |
-| The stale-save alert                           | `resources.<key>.editConflict.changed`, `.changedDescription`; or `ResourceConflictAlert title description` |
-| A countdown past a day ("2d 1h")               | `TimeLeft largestUnit="hour"`, `fmt.duration(ms, { largestUnit: DurationUnit.hour })`                       |
+| To change                                      | Set                                                                                                                                                             |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A record that doesn't exist, or can't be seen  | `resources.<key>.notFound`, `.forbidden`; `NavNotFound resource={tasks}` in a record's `not-found.tsx`                                                          |
+| A page no route has, or the session can't open | `notFoundPage`, `forbiddenPage`; or `NavNotFound title description`, `NavForbidden title reason`                                                                |
+| The delete confirmation                        | `resources.<key>.confirmRemove`, `.confirmRemoveDescription`, `.remove`, `.cancel`; `.confirmRemoveButton` when its button says more than the one that opens it |
+| An action's confirmation                       | its `confirm: { title, description, confirmLabel, cancelLabel }` ("Keep order")                                                                                 |
+| The stale-save alert                           | `resources.<key>.editConflict.changed`, `.changedDescription`; or `ResourceConflictAlert title description`                                                     |
+| A countdown past a day ("2d 1h")               | `TimeLeft largestUnit="hour"`, `fmt.duration(ms, { largestUnit: DurationUnit.hour })`                                                                           |
 
 A `labels` object given to the `DataLayer` replaces the catalog, and these with it.
 
@@ -354,6 +356,50 @@ export function OrderSummary({ order }: { order: Order }) {
 - `duration(ms, { style, maxUnits, smallestUnit, largestUnit })` writes a length of time in its two largest units, its sign ignored: "1h 29m" (`DurationStyle.narrow`, the default), "1 hr, 29 min" or "1 hour, 29 minutes", in the locale through `Intl.DurationFormat` where the runtime has it and the same CLDR units otherwise, so server and browser agree. What's below `smallestUnit` is dropped, never rounded up, and what's above `largestUnit` counts in it (`DurationUnit.hour`: "49h 30m"). For a countdown, see "The shared clock" in `references/async-and-live.md`.
 - `currency(value)` without a code, and without `currency` in the options, throws.
 - `format(locale, options)` is the same formatter without React, on the server.
+
+## Money: currencies and amounts in cents
+
+`currency` on a column or field says its number is money: an ISO 4217 code, or a function of the record. `minorUnits: true` says the backend stores whole cents (1234 is 12.34 €). Declare it once, on the column or the field; the other one and the filter of the same key take it.
+
+```ts
+// admin/orders.ts
+import { defineResource, embeds, quantityTimes, restService } from "@eskais/app-sdk"
+import { z } from "zod"
+
+const orderLine = z.object({ id: z.number(), product: z.string(), price: z.int(), quantity: z.int() })
+const order = z.object({
+  id: z.number(),
+  number: z.string(),
+  currency: z.enum(["EUR", "JPY", "BHD"]),
+  total: z.int().min(100), // in cents: 1 € or more
+  lines: z.array(orderLine).optional(),
+})
+type Order = z.infer<typeof order>
+
+export const orders = defineResource<Order>()({
+  key: "orders",
+  schema: order,
+  service: restService<Order, number>("/api/orders"),
+  relations: { lines: embeds(z.array(orderLine)) },
+  columns: [{ key: "number" }, { key: "total", minorUnits: true, currency: (row) => row.currency }],
+  fields: [
+    { key: "currency" },
+    { key: "total" },
+    {
+      key: "lines",
+      fields: [{ key: "price", minorUnits: true, currency: (_line, record) => String(record.currency) }],
+      total: { amount: quantityTimes("price") },
+    },
+  ],
+})
+```
+
+- Never divide or multiply by 100, in a service, a form or a `render`. The decimals are the currency's: none for JPY, three for BHD.
+- **Stored in code, shown to whoever reads.** The schema, the service, the URL, saved views, a metric's `target` and your own functions have 1234. People and agents see and give 12.34 everywhere, and files are imported and exported with 12.34.
+- The schema's `min`, `max` and `multipleOf` are in cents, and the field shows them in the unit people type. 12.345 € is refused with "Use at most 2 decimals.", never rounded.
+- A filter or a metric over records in several currencies needs a `currency` of its own (`defineMetric` throws without it); a filter reads in the locale's otherwise.
+- In your own UI: `fmt.currency(row.total, row.currency, { minorUnits: true })`, and `toMinorUnits(12.34, "EUR")` or `fromMinorUnits(1234, "EUR")`.
+- A backend that stores 12.34 needs only `currency`.
 
 ## Calendar days
 

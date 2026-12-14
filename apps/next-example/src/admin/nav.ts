@@ -1,6 +1,7 @@
 import { count, defineNav, defineShortcuts, msg, navItem, settingsItem } from "@eskais/app-sdk"
 import { LayoutDashboardIcon, SettingsIcon } from "lucide-react"
 
+import { CustomersList, OrdersList, ProductsList } from "./list-screens"
 import { preferences } from "./preferences"
 import { countries, customers, orders, products, purchaseOrders } from "./resources"
 import { OrderStatus } from "./schemas"
@@ -13,13 +14,22 @@ export const nav = defineNav({
       group: "operations",
       label: msg("nav.operations"),
       items: [
-        navItem(customers, { shortcut: "g c", mobile: true }),
-        navItem(orders, { shortcut: "g o", mobile: true, badge: count(orders, { status: [OrderStatus.pending] }) }),
+        navItem(customers, { shortcut: "g c", mobile: true, screens: { list: CustomersList } }),
+        navItem(orders, {
+          shortcut: "g o",
+          mobile: true,
+          badge: count(orders, { status: [OrderStatus.pending] }),
+          screens: { list: OrdersList },
+        }),
         navItem(purchaseOrders, { shortcut: "g p" }),
         { id: "dashboard", label: msg("nav.dashboard"), icon: LayoutDashboardIcon, to: "/dashboard", shortcut: "g d" },
       ],
     },
-    { group: "reference", label: msg("nav.reference"), items: [navItem(countries), navItem(products)] },
+    {
+      group: "reference",
+      label: msg("nav.reference"),
+      items: [navItem(countries), navItem(products, { screens: { list: ProductsList } })],
+    },
     {
       group: "system",
       label: msg("nav.system"),

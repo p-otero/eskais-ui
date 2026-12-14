@@ -180,7 +180,7 @@ test("in a Form: text that isn't a duration reaches the schema, shows its error,
   const onSubmit = vi.fn()
   render(
     <Form
-      schema={z.object({ length: z.number("Not a time").min(60).nullable() })}
+      schema={z.object({ length: z.number("Not a time").min(60, "At least a minute").nullable() })}
       defaultValues={{ length: null }}
       onSubmit={onSubmit}
     >
@@ -198,7 +198,7 @@ test("in a Form: text that isn't a duration reaches the schema, shows its error,
   await user.clear(field())
   await user.type(field(), "45{Tab}")
   await user.click(screen.getByRole("button", { name: "Save" }))
-  await screen.findByText("Enter 60 or more.")
+  await screen.findByText("At least a minute")
   await user.clear(field())
   await user.type(field(), "130{Tab}")
   expect(field().value).toBe("1:30")

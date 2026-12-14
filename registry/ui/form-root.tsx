@@ -4,7 +4,14 @@ import type { StandardSchemaV1 } from "@standard-schema/spec"
 import { createParts } from "@ui-sdk/react/primitive"
 import { useMemo, useRef, useState, type SyntheticEvent, type ReactNode } from "react"
 import type { PasswordInputController } from "@ui-sdk/react/password-input"
-import { useForm, type DefaultValues, type FieldValues, type Path, type UseFormReturn } from "react-hook-form"
+import {
+  useForm,
+  type DefaultValues,
+  type FieldErrors,
+  type FieldValues,
+  type Path,
+  type UseFormReturn,
+} from "react-hook-form"
 
 import { FieldLabelPlacementDefault, type FieldLabelPlacement } from "@/components/ui/field"
 import {
@@ -12,10 +19,13 @@ import {
   clearSecrets,
   forgetSecrets,
   issueResolver,
+  errorAt,
   loadSecrets,
+  rememberAnswer,
   requiredProbe,
   toFieldError,
   type FormContextValue,
+  type ServerAnswers,
   type SubmitInterceptor,
 } from "@/components/ui/form-context"
 import { toFormErrors, type FormErrorInput, type FormMessages } from "@/components/ui/form-messages"
@@ -94,7 +104,26 @@ function setFormError(form: UseFormReturn, name: string, error: FormErrorInput) 
   form.setError(name === "root" ? "root.server" : name, toFieldError(error))
 }
 
-function applyFormError(form: UseFormReturn, fields: Map<string, unknown>, error: unknown) {
+type ErrorPlaces = {
+  form: UseFormReturn
+  fields: Map<string, unknown>
+  secrets: Map<string, unknown>
+  answers: ServerAnswers
+}
+
+function setServerError({ form, secrets, answers }: ErrorPlaces, name: string, error: FormErrorInput) {
+  setFormError(form, name, error)
+  if (name !== "root") rememberAnswer(answers, name, error, form.getValues(), secrets.has(name))
+}
+
+function restoreAnswers(form: UseFormReturn, answers: ServerAnswers, errors: FieldErrors) {
+  for (const [name, { error }] of answers) {
+    if (!errorAt(errors, name)) setFormError(form, name, error)
+  }
+}
+
+function applyFormError(places: ErrorPlaces, error: unknown) {
+  const { form, fields } = places
   const parsed = toFormErrors(error)
   if (!parsed) {
     setFormError(form, "root", error instanceof Error ? error.message : String(error))
@@ -102,7 +131,7 @@ function applyFormError(form: UseFormReturn, fields: Map<string, unknown>, error
   }
   const unmapped: string[] = []
   for (const [name, fieldError] of Object.entries(parsed.fieldErrors ?? {})) {
-    if (fields.has(name) || form.getValues(name) !== undefined) setFormError(form, name, fieldError)
+    if (fields.has(name) || form.getValues(name) !== undefined) setServerError(places, name, fieldError)
     else unmapped.push(typeof fieldError === "string" ? fieldError : (fieldError.message ?? fieldError.code))
   }
   if (parsed.message !== undefined) setFormError(form, "root", parsed.message)
@@ -136,7 +165,8 @@ function Form<Schema extends StandardSchemaV1>({
 }: FormProps<Schema>) {
   const requiredLabel = labels?.required
   type Values = StandardSchemaV1.InferInput<Schema> & FieldValues
-  const resolver = useMemo(() => issueResolver(schema), [schema])
+  const [answers] = useState<ServerAnswers>(() => new Map())
+  const resolver = useMemo(() => issueResolver(schema, answers), [schema, answers])
   const [initialValues] = useState(defaultValues)
   const requires = useMemo(() => requiredProbe(schema, initialValues), [schema, initialValues])
   const form = useForm<Values>({ resolver, defaultValues, shouldFocusError: false })
@@ -163,8 +193,14 @@ function Form<Schema extends StandardSchemaV1>({
 
   // Workaround: react-hook-form's instance is invariant in its values, and the context takes UseFormReturn.
   const untyped = assumeType<UseFormReturn>(form)
+  const places = useMemo(() => ({ form: untyped, fields, secrets, answers }), [untyped, fields, secrets, answers])
   const setError: FormSubmitHelpers<Values>["setError"] = (name, error) => {
-    setFormError(untyped, name, error)
+    setServerError(places, name, error)
+  }
+  const reset = () => {
+    answers.clear()
+    form.reset()
+    clearSecrets(secrets)
   }
 
   const handleSubmit = async (event: SyntheticEvent<HTMLFormElement>) => {
@@ -193,12 +229,13 @@ function Form<Schema extends StandardSchemaV1>({
     const fail = (error: unknown) => {
       failed = true
       intercept?.onError?.(error)
-      applyFormError(untyped, fields, error)
+      applyFormError(places, error)
     }
     form.clearErrors("root")
     loadSecrets(untyped, secrets)
     const submit = form.handleSubmit(
       async (values) => {
+        answers.clear()
         setPending(true)
         await settle(
           async () => {
@@ -215,6 +252,7 @@ function Form<Schema extends StandardSchemaV1>({
       },
       (errors) => {
         failed = true
+        restoreAnswers(untyped, answers, errors)
         intercept?.onInvalid?.(errors)
       },
     )
@@ -242,8 +280,9 @@ function Form<Schema extends StandardSchemaV1>({
       requires,
       isPending: pending,
       disabled,
-      fields,
-      secrets,
+      fields: places.fields,
+      secrets: places.secrets,
+      answers: places.answers,
       setRoot: (root) => {
         rootElement.current = root
       },
@@ -256,13 +295,13 @@ function Form<Schema extends StandardSchemaV1>({
         interceptor.current = next
       },
       applyError: (error) => {
-        applyFormError(untyped, fields, error)
+        applyFormError(places, error)
       },
       requestFocus: () => {
         setFocusRequest((count) => count + 1)
       },
     }),
-    [untyped, messages, labelPlacement, requiredLabel, requires, pending, disabled, fields, secrets],
+    [untyped, messages, labelPlacement, requiredLabel, requires, pending, disabled, places],
   )
 
   return (
@@ -274,10 +313,7 @@ function Form<Schema extends StandardSchemaV1>({
         named={Boolean(label || labelledBy)}
         confirm={confirm}
         blocked={blockedReason}
-        onResetRequest={() => {
-          form.reset()
-          clearSecrets(secrets)
-        }}
+        onResetRequest={reset}
         aria-label={label}
         aria-labelledby={labelledBy}
         aria-busy={pending || undefined}
@@ -287,8 +323,7 @@ function Form<Schema extends StandardSchemaV1>({
         }}
         onReset={(event: SyntheticEvent<HTMLFormElement>) => {
           event.preventDefault()
-          form.reset()
-          clearSecrets(secrets)
+          reset()
         }}
         className={cn("flex min-w-0 flex-col gap-group", className)}
       >

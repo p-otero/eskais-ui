@@ -233,6 +233,8 @@
     "maxItems": "Escolha no máximo {max}.",
     "min": "Introduza {min} ou mais.",
     "max": "Introduza {max} ou menos.",
+    "multipleOf": "Introduza um múltiplo de {multipleOf}.",
+    "decimals": "{max, plural, =0 {Introduza um número inteiro.} one {Use no máximo # casa decimal.} other {Use no máximo # casas decimais.}}",
     "email": "Introduza um endereço de e-mail válido.",
     "url": "Introduza um URL válido.",
     "pattern": "Use o formato indicado.",
@@ -362,6 +364,9 @@
     "removed": "Eliminação",
     "someone": "Alguém",
     "entry": "{kind, select, created {{actor} criou o registo} removed {{actor} eliminou o registo} other {{actor} alterou {fields}}}",
+    "did": "{actor} {did}",
+    "atStep": "{entry} ({step})",
+    "withReason": "{entry}: {reason}",
     "change": "{field}: {before} → {after}",
     "hidden": "{field}: alterado (oculto)",
     "field": "Campo",
@@ -694,7 +699,9 @@
   "board": {
     "name": "Quadro de {other}",
     "cards": "Cartões de {other}",
-    "wip": "{count}/{limit}"
+    "wip": "{count}/{limit}",
+    "moveTo": "Mover {title} para…",
+    "loadedTotal": "{field} (cartões carregados)"
   },
   "dashboard": {
     "figures": "Valores de {name}",

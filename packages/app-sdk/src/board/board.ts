@@ -1,13 +1,18 @@
 import type { Action } from "../action/action.ts"
 import { assumeType } from "../core/assume.ts"
-import { ResourceAction } from "../core/constants.ts"
+import { ColumnKind, ResourceAction } from "../core/constants.ts"
 import type { CallContext, CheckContext } from "../core/contracts.ts"
 import { firstRefusal, refuse, type Allowed } from "../core/refusal.ts"
 import { packageText } from "../i18n/app-locale.ts"
+import { isRecord } from "../core/guards.ts"
+import { linesTotal, linesTotalText } from "../forms/lines.ts"
+import { format } from "../i18n/fmt.ts"
 import type { Locale } from "../i18n/locale.ts"
+import { amountText } from "../money/amount-text.ts"
 import type { RegisteredOperation } from "../permissions/permissions.ts"
 import type { Path, ResolvedColumn, Resource, ToneName } from "../resource/resource-types.ts"
 import { valueLabelsIn } from "../resource/resource-relations.ts"
+import { valueAt } from "../services/memory-query.ts"
 import { defineValues, type AnyValues, type Values } from "../values/values.ts"
 import type { ViewOptions } from "../view/view.ts"
 import {
@@ -15,8 +20,18 @@ import {
   type MoveInput,
   type TransitionDef,
   type TransitionInputs,
+  type TransitionRequest,
   type Workflow,
 } from "../workflow/workflow.ts"
+
+/** What a board's `run` gets besides the card and the column: the call's context, and what the column asked. */
+export type BoardMoveContext = CallContext & { readonly input: unknown }
+
+/**
+ * What a move into one column adds, as a workflow's transition says it: an `input` asked in a dialog first, a
+ * confirmation, a rule (`when`), an endpoint of its own.
+ */
+export type BoardMoveInto<T, V extends string = string> = Omit<TransitionDef<T, V, unknown>, "from" | "to" | "run">
 
 /** How a board's cards move when it isn't given a `defineWorkflow`. */
 export type BoardMoveOptions<T, V extends string = string> = {
@@ -24,8 +39,15 @@ export type BoardMoveOptions<T, V extends string = string> = {
   allowed?: Readonly<Partial<Record<V, readonly V[]>>>
   /** Asked of the session for every move; by default the resource's `update` on the card. */
   requires?: RegisteredOperation
+  /**
+   * By column, what a move into it asks or checks first: `{ lost: { input: z.object({ reason: z.string().min(1) }) } }`
+   * opens a dialog for the reason after a drag, a key or the card's menu, and cancelling it leaves the card where it was.
+   */
+  into?: Readonly<Partial<Record<V, BoardMoveInto<T, V>>>>
+  /** The endpoint a move goes to, `{ path: "{id}/move" }`: the body is the column by `groupBy`'s name, then the input. */
+  request?: TransitionRequest<T, V>
   /** The move itself; by default the service's update of `groupBy`, with the card's version. */
-  run?: (row: T, to: V, context: CallContext) => Promise<unknown>
+  run?: (row: T, to: V, context: BoardMoveContext) => Promise<unknown>
 }
 
 export type BoardOptions<T, F, V extends string> = {
@@ -41,6 +63,8 @@ export type BoardOptions<T, F, V extends string> = {
   columns?: Values<V>
   /** The fields under each card's title, by key: their column's label and kind render them. */
   card?: readonly (Path<T> | (string & {}))[]
+  /** A field added up under each column's title, as its column prints it: `"amount"` with `ColumnKind.currency`. */
+  total?: Path<T>
   /** The most cards a column holds: a card from elsewhere can't enter a full column. */
   wipLimits?: Readonly<Partial<Record<V, number>>>
   /** A `defineWorkflow` over `groupBy`, or which columns go to which. */
@@ -83,6 +107,11 @@ export type Board<T, F = Record<string, unknown>, Id = unknown> = {
   group(rows: readonly T[]): Readonly<Record<string, readonly T[]>>
   /** The resource's columns the card shows, in `card`'s order. */
   cardFields(): readonly ResolvedColumn<T>[]
+  /**
+   * The `total` field's label and the sum of `rows` as its column prints it, one per currency: "€12.00 and $5.00".
+   * `undefined` without a `total`.
+   */
+  totalOf(rows: readonly T[]): { readonly label: string; readonly text: string } | undefined
   /**
    * Whether the card may go to the column: the resource's `update` on it, the workflow's way there and, with the
    * board's `rows`, the column's WIP limit.
@@ -131,16 +160,19 @@ function builtWorkflow<T, Id, F, V extends string>(
   move: BoardMoveOptions<T, V>,
 ): Workflow<T, V, TransitionInputs> {
   const list = states.list
+  const { run, into } = move
   const transitions = Object.fromEntries(
     list.map((to): [string, TransitionDef<T, V, unknown>] => {
-      const run = move.run
       return [
         to,
         {
           from: list.filter((from) => from !== to && (move.allowed?.[from]?.includes(to) ?? true)),
           to,
           requires: move.requires ?? false,
-          ...(run ? { run: (row: T, _input: unknown, context: CallContext) => run(row, to, context) } : {}),
+          ...into?.[to],
+          ...(run
+            ? { run: (row: T, input: unknown, context: CallContext) => run(row, to, { ...context, input }) }
+            : {}),
         },
       ]
     }),
@@ -150,6 +182,7 @@ function builtWorkflow<T, Id, F, V extends string>(
     field,
     states,
     transitions,
+    ...(move.request === undefined ? {} : { request: move.request }),
     ...(move.requires === undefined
       ? { when: (row: T, session) => resource.check(ResourceAction.update, row, { session }) }
       : {}),
@@ -218,6 +251,23 @@ export function defineBoard<T, Id, F, V extends string = string>(
         return lists
       },
       cardFields: () => local.columns([...keys]),
+      totalOf(rows) {
+        const [column] = options.total === undefined ? [] : local.columns([options.total])
+        if (!column) return undefined
+        const fmt = format(locale ?? "en")
+        const amount = (row: unknown) => Number(valueAt(row, column.key) ?? 0)
+        const { label, currency, minorUnits = false } = column
+        const money = { amount, minorUnits, ...(currency === undefined ? {} : { currency }) }
+        const text =
+          column.kind === ColumnKind.currency
+            ? linesTotalText(
+                rows.flatMap((row) => (isRecord(row) ? [row] : [])),
+                money,
+                { fmt },
+              )
+            : amountText(fmt, { ...column, kind: ColumnKind.number }, linesTotal(rows, amount))
+        return { label, text }
+      },
       checkMove(row, to, context = {}) {
         const { rows, ...check } = context
         const limit = limits[to]

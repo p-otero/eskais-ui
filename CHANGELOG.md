@@ -4,6 +4,87 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Breaking changes` when it has any, `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## 0.5.0 (2026-12-14)
+
+Screens of your own in the manifest, actions that are one call to the backend, a summary beside a list's rows, amounts stored in cents declared once, and a history that says what was done to a record. Lists and records open sooner, and App SDK has no dependencies. Update the `nav-*`, `resource-*`, `form`, `filter-field`, `data-table` and `server-data-table` items together with `@eskais/app-sdk` 0.12.0.
+
+### Breaking changes
+
+| Before                                                            | After                                                                                  |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `<NavScreen nav={nav} lists={{ customers: <CustomersList /> }}>`  | `navItem(customers, { screens: { list: CustomersList } })` and `<NavScreen nav={nav}>` |
+| `ResourceRoutes<Id>`, `ResourceScreens<Id>`                       | `ResourceRoutes<T, Id, F>`, `ResourceScreens<T, Id, F>`                                |
+| `navPage(nav, { render: (screen) => … })` reads `screen.resource` | `screen.resource` is `undefined` for an item's own page, which has `screen.item`       |
+| `navPage(nav, { render: (screen: NextScreen) => … })`             | `(screen: NavPlace) => …`, or no annotation; `resourcePage` keeps `NextScreen`         |
+| `import type { DetailSection } from "resource-detail"`            | `RecordSection`, from the same file: `fields`, or `content(row)`                       |
+| `fmt.currency(row.total, col.currency)` on a resolved column      | `fmt.currency(row.total, currencyOf(col, row))`: a `currency` may be a function        |
+| the same, for a column in minor units                             | `amountText(fmt, col, row.total, row)`, for any of them                                |
+
+### Added
+
+- App SDK: a record's history can say what was done to it, not only which fields changed. A revision with `action: "approved"` reads "Ana Ruiz approved it" once the catalog has `resources.orders.did.approved: "approved it"`, with an optional `step` ("Finance") and the comment the person wrote. Without those words it uses the backend's own `message`, else the action's label. `restHistory` reads `action`, `step`, `message` and `comment` from the backend's answer, and changes and actions share one timeline.
+- App SDK: `historyWords(…).summary(entry)` is the whole sentence, "Leo Gil rejected it (Finance): the receipt is missing". It takes any `{ action, actor, step, reason }`, so a review the record carries reads the same way. `action` and `step` word each on its own, and `isActionEntry` tells an action from a change.
+- `resource-history`: actions in the timeline, with their step and comment in sight; only an entry that changed fields opens. Agents read both in each entry.
+- Docs site: pages with a live example for `resource-history`, `resource-approvals` and `resource-audit-log`.
+- App SDK: screens of your own in the manifest. `navItem(orders, { screens: { list, create, detail, edit } })` replaces a resource's pages, and `{ id, label, to, can, screen }` is a page that belongs to no resource. `NavScreen`, the TanStack routes and `navPage` draw them with the permission check, the title, the breadcrumb and the prefetch of the block's screens. A record's component mounts with the record read and permitted, as `row`; `ListScreenProps` and `RecordScreenProps` type it. `nav.placeAt(path)` and `nav.screensOf(resource)` are the same for a router of your own.
+- App SDK: a list's `summary`: what its endpoint answers beside the rows, over every row that matches (slots in use, an amount, a count per status). `defineResource({ summary: { schema, line, stats, totals } })` declares it once; `useResourceList` and `useResourceFeed` return it typed, cached and refreshed with its page, and the table and the list show it. `restService`, `springService`, `memoryService({ summary })`, `resourceHandler` and the OpenAPI document know it, and `listPage` is the checked read without React.
+- App SDK: `hasMany` with `mode: RowsMode.section` shows the related table under the record's values, always in view instead of in a tab, and `RowsMode.list` a read-only list.
+- App SDK: `useResource(resource, id, { refresh: { interval } })` polls a record, waiting out a 429 as lists do.
+- App SDK: `resources.<key>.confirmRemoveButton` words the confirmation's button apart from the button that opens it.
+- `resource-summary`: the sentence and the figures of a list's `summary`, for markup of your own.
+- `resource-screen`: a component of the app's own in place of a resource's screen, with the record's loading, missing and forbidden states.
+- `resource-detail`: a section may have `content(row)` of its own instead of `fields`.
+- `resource-routes`: `resourceRoute` and `resourceRoutes` take `screens`.
+- `data-table`: `totals`, a last row with a figure under each column. `server-data-table` and `server-list`: `renderSummary(page)`, and `totals(page)` on the table.
+- App SDK: an action that is one call to the backend declares it, `defineAction({ id: "orders.approve", resource: orders, request: { path: "{id}/approve" } })`, instead of writing a `run`. It goes through the resource's service, with its headers, tenant, version, retries and errors; the input is the body, and the record it answers goes to the cache without another read. `defineBulkAction` and `defineWorkflow`'s transitions take it too. `app-sdk openapi` describes it at its own path, `app-sdk check` has `action-request` for one that can't be sent, and `memoryService` answers it with `requests`.
+- App SDK: `defineBoard`'s `move.into` says what a column asks before a card enters it (`input`, `confirm`, `when`…), `move.request` is the endpoint a move goes to, and `total` names a field to add up for each column. `useBoard` has `stepTo`, and its `move` takes an `input`.
+- App SDK: an action's `defaults` are what its form opens with, and its `fields` can choose a record by name with `resource`. A transition takes `fields` and `defaults`. The row's type comes from `resource`, so `defineAction` needs no type arguments.
+- `resource-board`: a column that asks something opens its form after a drop, a keyboard move or the card's menu, with the server's errors on the fields; closing it leaves the card where it was. Agents give the answer as `move`'s third argument. Each column shows its `total`, which says it adds the loaded cards on a board that stopped at its `limit`, and `moveMenu` gives each card a menu of columns. Its texts are new in the five languages, `board.moveTo` and `board.loadedTotal`.
+- `resource-actions`: `ResourceActionButton` takes the dialog's `title`, `description`, `labels.submit` and `defaults`. An entry of `rowActions` or `bulkActions` takes `defaults`.
+- `board`: `BoardColumn summary`, a line under the column's title.
+- `lazy-part`: a part of a screen that loads beside the first render: `lazyModule(() => import(…))`, `<LazyPart module={…}>` and `useLazyModule`. It starts to load with the app, so a dialog it draws opens as fast as one that came with the page; the server's HTML has the part, and a failed load is tried again.
+- App SDK: `minorUnits: true` on a column or field, for a backend that stores whole cents: 1234 is 12.34 €. Say it once and forms, lines and their total, tables, inline edits, records, filters and their chips, dashboards, imports, exports, history, previews, approvals, conflicts, the audit log and agents show and take 12.34, while the schema, the URL and the request keep 1234. One decimal too many is an error on the field ("Use at most 2 decimals."), never rounded. Delete your own `* 100` and `/ 100`.
+- App SDK: `currency` may be a function of the record, `(order) => order.currency`, and a line's gets the record too. The decimals follow it: none for JPY, three for BHD.
+- App SDK: `fmt.currency(value, code, { minorUnits: true })`, `amountText`, `toMinorUnits`, `fromMinorUnits` and `currencyDigits`, for amounts in your own UI.
+- App SDK: `resources.<key>.errors.<field>.<code>` in the catalog also words what the schema refuses: `resources.orders.errors.customer.required`.
+- `filter-schema`: a number field's `unit` lets people and agents give it in another unit than the one stored.
+
+### Changed
+
+- App SDK: the history texts `history.did`, `history.atStep` and `history.withReason` are new in the five languages. A catalog of your own for another language needs them, and `app-sdk i18n check` lists them. If your backend already sends `action`, `message` or `comment` in each revision and `restHistory` has no `map`, they now show: leave them out in `map` to keep the timeline as it was.
+- `resource-history`: an agent that asks to `show` an entry with no changes is told "No field changed." instead of that the entry doesn't exist.
+- A record's page reloads at its resource's `refresh.interval`, as its lists do.
+- A component in a resource's `routes` for `detail` or `edit` mounts once the record is read and the session may see it, and gets `resource` and `row` besides `id`. A read of its own finds the record in the cache.
+- App SDK: a transition with an `input` or a `confirm` changes the state once it's done, not while it's being saved. The dialog used to close, with its error lost, when the save failed.
+- App SDK: a transition with an `input` and no `run` saves the input's fields with the state. They used to be dropped.
+- App SDK: a field's `options` function gets the call's `signal` and `session`, and its answer is cached for each session.
+- App SDK: the OpenAPI document lists `POST /api/actions/<id>` only for actions without a `request`. `x-permission`'s `use` is a list where several actions share an endpoint.
+- `resource-board`: a drop on a transition with a `confirm` asks for it. An agent's `move` through a destructive one is refused, since a person has to confirm it.
+- App SDK: the package has no dependencies. It brought Rolldown, some 24 MB, which only `app-sdk check` and `app-sdk openapi` used; they now load your app with the Rolldown inside Vite 8 or the compiler of Next.js, so in those projects there's nothing to do. In a project with neither, a module with JSX or an `enum` stops them with the command to run once: `npm install -D rolldown`.
+- App SDK blocks: a list or a record shows sooner, as its forms load beside the first screen instead of before it. On a simulated 4G connection with a cold cache, the rows of a list were on screen in 1.15 s instead of 1.27 s and the first paint came at 1.00 s instead of 1.12 s; with the CPU slowed four times the first paint gains 0.2 s and the rows come when they did. Opening a create or edit form takes as long as before. An app's first JavaScript has some 60 KB less (gzip): `nav-shell` alone goes from 365 to 232 KB, without React. A cold load of a create page's own address paints 0.1 s sooner too, but its fields come 0.1 s later on a fast computer (0.2 s sooner on a slow one). A test that looks for a form right after rendering `ResourcePage` or pressing New should wait for it (`findByRole`).
+- `toast`: `ToastStack` puts its empty region on the page after the first render, so it no longer lays the page out twice before the first paint.
+- `scroll-area`: an area without a corner doesn't write `--scroll-area-corner-width` and `--scroll-area-corner-height`, which restyled everything inside as it mounted. They're unset instead of `0px`: give your own CSS a fallback, `var(--scroll-area-corner-width, 0px)`.
+- `resource-combobox` no longer brings the `form` item and `react-hook-form` with it.
+- `eskais-app-sdk-skill`: `SKILL.md` is less than half its size, so it takes less of a coding agent's context in every task. It keeps how to shape an app, the rules and the checks, and says by task which reference to open. Installing moved to a new `references/install.md`, and the choice between App SDK and `server-data` to `references/data-and-services.md`.
+- `form`: a field shows the first of its own `messages`, the sentence the server or the schema's author wrote, the form's `messages` and the English default. Before, the form's `messages` and the defaults hid a schema's sentence for a known validator: `z.string().min(1, "Choose a customer.")` read "This field is required.". If a form relied on that to translate its schema's sentences, drop them from the schema or make them keys. Zod applies a message on the type to the checks after it too: `z.number("Not a number").min(60)` now reads "Not a number" for 45, so give the check its own.
+- App SDK: a column with a `currency` and no `as` is a currency column.
+- App SDK: `messageSource: ErrorMessage.server` covers field errors too: the server's sentence for the field comes before its code's words in your catalog.
+- `resource-dashboard`: a chart's tooltip and its table for screen readers print values in the metric's format.
+
+### Fixed
+
+- `resource-page`, `resource-table`: no actions column when opening the row is all it offers.
+- `link: false` on a column takes its link away, also from a `belongsTo`.
+- A `msg(…)` returned by a column's `cell` is worded in the app's language instead of showing as JSON.
+- The record page's delete button reads `resources.<key>.remove`.
+- `useResource` with `paths` reads the record again when it reloads, instead of only its relations.
+- `resource-action-form`: `ActionFormDialog` has no button where the action isn't `visible`, and one that is off and says why where it's refused. Both were ignored.
+- `form`: the server's sentence for a field was lost when the next submit was stopped in the page, and "This field is required." took its place. It now stays until the field's value changes.
+- `form`, `resource-form`, `resource-action-form`: a validator's own text ("Invalid input: expected string, received undefined") no longer reaches a person or an agent. It reads "Enter a valid value.".
+- `resource-action-form`: an agent's `submit` the schema refuses says why for each field, not only which.
+- `resource-table`: a number typed in a cell is read in the `DataLayer`'s language, as a form's field reads it: "93,50" and "1.234,50" were refused in Spanish. The editor starts from the same writing. "1.234" is now 1234 in Spanish (it was 1.234), and text that could be two numbers, like "1.234" in French, stays in the cell with why. An agent's `editCell` takes a number or plain text, as before.
+- `resource-table`: when the server refuses a cell, the toast and an agent's `editCell` say what it said of the field, worded as a form words it, instead of only the general error.
+
 ## 0.4.2 (2026-12-14)
 
 Forms save the number a person typed, a line's fields do what you declare for them, and keyboard focus shows in tables again. Update `number-input`, `server-combobox` and the `resource-*` items together with `@eskais/app-sdk` 0.11.2.

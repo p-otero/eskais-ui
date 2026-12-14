@@ -1,26 +1,18 @@
 import { packageText } from "../i18n/app-locale.ts"
 import { NavMatch, ResourceAction, ResourceScreen } from "../core/constants.ts"
 import type { AttachContext, CheckContext } from "../core/contracts.ts"
-import { isRecord, isString } from "../core/guards.ts"
+import { isString } from "../core/guards.ts"
 import type { PreferencesStore } from "../preferences/stores.ts"
 import { firstRefusal, RefusalSubject, refuse, refuseUnknown, type Allowed, type Refusal } from "../core/refusal.ts"
-import type { AnyResource, ToneName } from "../resource/resource.ts"
+import type { AnyResource, Resource, ResourceScreens, ScreenComponent } from "../resource/resource.ts"
 import { scopedUnder } from "../resource/scope.ts"
 import { memoryRouter, type RouterAdapter } from "./router.ts"
 import type { Session } from "../session/session.ts"
 import { resolveText, type Locale, type Text, type TextRefusal } from "../i18n/locale.ts"
+import type { NavBadge } from "./nav-count.ts"
 import { entriesOf, shortcutsOf, type ShortcutDef, type Shortcuts } from "./define-shortcuts.ts"
 import { checkWith, flatten, matches, pathOf, unique } from "./nav-match.ts"
-
-export type NavCount = {
-  readonly resource: AnyResource
-  readonly filter: Record<string, unknown>
-  readonly tone?: ToneName
-  /** In ms; off by default. */
-  readonly refresh?: number
-}
-
-export type NavBadge = NavCount | { count: () => Promise<number>; refresh?: number; tone?: ToneName } | string | number
+import { pageItem, resourcePlace, screensIn, screenUse, type AnyResourceScreens, type NavPlace } from "./nav-places.ts"
 
 export type NavItem = {
   id: string
@@ -38,8 +30,23 @@ export type NavItem = {
   shortcut?: string
   keywords?: readonly string[]
   mobile?: boolean | { order: number }
+  /** Where it shows: `sidebar`, `mobile`, `more` and `palette`. `[]` is a page off every menu, with its `screens`. */
   placements?: readonly string[]
   resource?: AnyResource
+  /** Components of the app's own in place of the resource's screens (`navItem` types them), over its `routes`. */
+  screens?: AnyResourceScreens
+  /**
+   * A page that belongs to no resource, like Today: `NavScreen`, `navPage` and `tanstackRoutes` show it at `to`, under
+   * the item's `can` and title. With a `match`, it also has the paths that matches.
+   */
+  screen?: ScreenComponent<NavPageProps>
+}
+
+/** What an item's `screen` gets. */
+export type NavPageProps = {
+  item: NavItem
+  /** Without the mount `base`: the rest of the path for an item with a `match`. */
+  pathname: string
 }
 
 /** Whether a `collapsible` group is folded is kept in `preferences`; it opens when the current page is in it. */
@@ -102,6 +109,13 @@ export type Nav<Route = unknown> = {
   current(pathname?: string): NavItem | undefined
   trail(pathname?: string): readonly TrailEntry[]
   documentTitle(pathname?: string, locale?: Locale): string | undefined
+  /**
+   * What the manifest has at a path: an item's own `screen`, else a resource's screen. `undefined` for a path it
+   * doesn't have.
+   */
+  placeAt(pathname?: string): NavPlace | undefined
+  /** The resource's own components: its item's `screens` over its `routes`'. */
+  screensOf(resource: AnyResource): AnyResourceScreens
   /** The items' resources, after the resources with a `scope` under them, whose nested paths come first. */
   resources(): readonly AnyResource[]
   routes(): Route[]
@@ -126,18 +140,11 @@ export type Nav<Route = unknown> = {
   shortcuts(): Shortcuts
 }
 
-const screenUses = {
-  [ResourceScreen.list]: ResourceAction.list,
-  [ResourceScreen.create]: ResourceAction.create,
-  [ResourceScreen.detail]: ResourceAction.get,
-  [ResourceScreen.edit]: ResourceAction.update,
-} as const satisfies Record<ResourceScreen, ResourceAction>
-
-export function screenUse(screen: ResourceScreen): ResourceAction {
-  return screenUses[screen]
-}
-
-export function navItem(resource: AnyResource, overrides: Partial<NavItem> = {}): NavItem {
+/** `screens` gives components of the app's own for its list, record, create and edit pages, typed for its records. */
+export function navItem<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  overrides: Omit<Partial<NavItem>, "screens"> & { screens?: ResourceScreens<T, Id, F> } = {},
+): NavItem {
   return {
     id: resource.key,
     label: (_t, locale) => resource.in(locale).label(2),
@@ -148,18 +155,6 @@ export function navItem(resource: AnyResource, overrides: Partial<NavItem> = {})
     ...(resource.shortcuts.list === undefined ? {} : { shortcut: resource.shortcuts.list }),
     ...overrides,
   }
-}
-
-export function count(
-  resource: AnyResource,
-  filter: Record<string, unknown> = {},
-  options: { tone?: ToneName; refresh?: number } = {},
-): NavCount {
-  return { resource, filter, ...options }
-}
-
-export function isNavCount(badge: unknown): badge is NavCount {
-  return isRecord(badge) && "resource" in badge && "filter" in badge
 }
 
 function isGroup(entry: NavGroup | NavItem): entry is NavGroup {
@@ -320,7 +315,19 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
   function resourcesAndScoped() {
     const found = [...new Set(allItems().flatMap((item) => (item.resource ? [item.resource] : [])))]
     const scoped = found.flatMap((resource) => scopedUnder(resource)).filter((resource) => !found.includes(resource))
-    return [...scoped, ...found]
+    const nested = found.filter((resource) => resource.scope !== undefined)
+    return [...scoped, ...nested, ...found.filter((resource) => resource.scope === undefined)]
+  }
+
+  function placeAt(given?: string): NavPlace | undefined {
+    const path = pathname(given)
+    const item = pageItem(allItems(), path)
+    if (item) return { item, pathname: path }
+    for (const resource of resourcesAndScoped()) {
+      const place = resourcePlace(resource, path)
+      if (place) return place
+    }
+    return undefined
   }
 
   const nav: Nav<Route> = {
@@ -348,11 +355,10 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
     check,
     checkPath(given, { session: asking = sessionNow(), notAllowed = "" } = {}) {
       const path = pathname(given)
-      for (const resource of resourcesAndScoped()) {
-        const match = resource.match(path)
-        if (match) return resource.check(screenUse(match.screen), undefined, { session: asking, notAllowed })
-      }
-      const item = current(path)
+      const place = placeAt(path)
+      if (place?.resource)
+        return place.resource.check(screenUse(place.screen), undefined, { session: asking, notAllowed })
+      const item = place?.item ?? current(path)
       return item ? checkWith(item, asking, notAllowed) : true
     },
     checkNavigate,
@@ -371,6 +377,8 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
       const text = last === undefined ? undefined : resolveText(last, locale)
       return text === undefined || text === "" ? undefined : text
     },
+    placeAt,
+    screensOf: (resource) => screensIn(allItems(), resource),
     resources: resourcesAndScoped,
     routes() {
       if (!options.routes) throw new Error(noRouteBuilder)

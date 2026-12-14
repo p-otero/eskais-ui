@@ -20,6 +20,8 @@ export type ReadService<T, Id = string, F = Record<string, unknown>> = {
   getMany?(ids: readonly Id[], context: CallContext): Promise<T[]>
   export?: ResourceService<T, Id, F>["export"]
   aggregate?(query: AggregateQuery<F>, context: CallContext): Promise<AggregateResult>
+  /** An action's `request` still goes: the records change by their actions only. */
+  request?: ResourceService<T, Id, F>["request"]
   versionOf?(row: T): Version | undefined
   readonly wire?: RestWire | undefined
 }
@@ -37,7 +39,7 @@ function refused(operation: string): Promise<never> {
 export function readOnlyService<T, Id = string, F = Record<string, unknown>>(
   service: ReadService<T, Id, F>,
 ): ResourceService<T, Id, F> {
-  const { count, getMany, export: exportRows, aggregate, versionOf, wire } = service
+  const { count, getMany, export: exportRows, aggregate, request, versionOf, wire } = service
   return {
     capabilities: { ...service.capabilities, readOnly: true, restore: false },
     list: (query, context) => service.list(query, context),
@@ -46,6 +48,7 @@ export function readOnlyService<T, Id = string, F = Record<string, unknown>>(
     ...(getMany ? { getMany: getMany.bind(service) } : {}),
     ...(exportRows ? { export: exportRows.bind(service) } : {}),
     ...(aggregate ? { aggregate: aggregate.bind(service) } : {}),
+    ...(request ? { request: request.bind(service) } : {}),
     ...(versionOf ? { versionOf: versionOf.bind(service) } : {}),
     ...(wire ? { wire } : {}),
     create: () => refused("create"),

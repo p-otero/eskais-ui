@@ -36,6 +36,20 @@ export const listFiltersCode = `filters: [
   { key: "lowStock", as: FilterKind.checkbox },
 ]`
 
+export const listSummaryCode = `export const orders = defineResource<Order>()({
+  key: "orders",
+  schema: order,
+  service: restService<Order, string>("/api/orders"), // { items, total, summary: { count, held, amount } }
+  columns: [{ key: "number" }, { key: "total", as: ColumnKind.currency }],
+  summary: {
+    schema: z.object({ count: z.number(), held: z.number(), amount: z.number() }),
+    line: msg("orders.summary"), // "{held} of {count} orders on hold"
+    totals: { total: "amount" }, // the last row of the table
+  },
+})
+
+useResourceList(orders).summary?.held // number | undefined`
+
 export const noPageTableCode = `<ResourceTable resource={members} actions={[changeRole]} onRowOpen={false} inlineActions />
 
 // a "new since" count that isn't the table's total

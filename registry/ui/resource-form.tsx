@@ -179,13 +179,18 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
   })
   const [conflict, setConflict] = useState<{ error: EditConflict<T>; values: Values }>()
   const [readFor, setReadFor] = useState<{ formKey: number; version: Version | undefined; values: Values }>()
+  const row = record.row
   const one = resource.label(1)
   const shown = permittedFields(pickFields(resource.fields(stage), chosen, locale), session, resource)
   const keys = shown.map((field) => field.key)
   const series = stage === FormStage.create ? shown.find((field) => field.kind === FieldKind.recurrence) : undefined
   const children = useResourceChildren(shown, id)
   const seriesCreate = useSeriesCreate(series)
-  const schema = formFieldsSchema(formSchemaOf(resource, stage, keys) ?? passThrough, shown)
+  const base = { ...(isRecord(defaults) ? defaults : {}), ...(isRecord(row) ? row : {}) }
+  const schema = formFieldsSchema(
+    formSchemaOf(resource, stage, keys, { fields: shown, record: base }) ?? passThrough,
+    shown,
+  )
   const words: ServerWords = {
     failed: labels.failed,
     code: (failure) => errors.codeText(failure.code, locale),
@@ -200,7 +205,6 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
     },
     onSaved: (saved) => void finish(saved, conflictValues.current.values, conflictValues.current.sent),
   })
-  const row = record.row
   const title =
     stage === FormStage.create
       ? (resource.createLabel ?? labels.create(one))
@@ -262,7 +266,7 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
     const unshown = Object.fromEntries(
       Object.entries(isRecord(defaults) ? defaults : {}).filter(([key]) => !keys.includes(key)),
     )
-    await children.check(values)
+    await children.check(values, base)
     const own = sentValues(values, shown, children.keys)
     const body = stage === FormStage.create ? { ...unshown, ...own } : replaces ? own : changedValues(own, read.values)
     const input = resource.inputOf(seriesCreate.body(body, skip))
@@ -310,7 +314,7 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
       {draft.draft ? <DraftControls draft={draft} label={draftLabel} /> : null}
       <ResourceFields
         fields={shown}
-        context={{ row, disabled: allowed !== undefined }}
+        context={{ row, record: base, disabled: allowed !== undefined }}
         grid={layout === FormLayout.grid}
       />
       {seriesCreate.alert}

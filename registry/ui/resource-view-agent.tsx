@@ -6,7 +6,9 @@ import {
   RefusalSubject,
   refuseUnknown,
   SortDirection,
+  storedFilter,
   unavailableError,
+  type Locale,
   type SortSpec,
   type View,
   type ViewState,
@@ -39,11 +41,13 @@ function sortsOf(value: unknown): SortSpec[] | undefined {
   return Array.isArray(value) ? value.filter(isRecord).map((spec) => sortOf(spec.field, spec.direction)) : undefined
 }
 
-function linkState<T, F, Id>(view: View<T, F, Id>, value: unknown): Partial<ViewState<F>> {
+function linkState<T, F, Id>(view: View<T, F, Id>, value: unknown, locale: Locale): Partial<ViewState<F>> {
   if (!isRecord(value)) return view.getState()
   const sort = sortsOf(value.sort)
   return {
-    ...(isRecord(value.filter) ? { filter: view.resource.filterOf(value.filter) } : {}),
+    ...(isRecord(value.filter)
+      ? { filter: view.resource.filterOf(storedFilter(view.resource.in(locale), value.filter)) }
+      : {}),
     ...(typeof value.search === "string" ? { search: value.search } : {}),
     ...(sort ? { sort } : {}),
     ...(value.page === undefined ? {} : { page: Number(value.page) }),
@@ -68,7 +72,7 @@ type ResourceViewAgentProps<T, F, Id> = {
  * The view for agents, named "Customers list": `filter`, `search`, `sort`, `page`, the saved views (`shareView` takes a
  * view's id and the groups' ids or names), the selection, `link` (the URL of the view now, or of
  * `{ filter, search, sort, page, scope }`) and `editCell(id, column, value)` for a table's editable columns, each
- * refusing with why. `removeView` is on "Delete customers views", which needs a person's approval.
+ * refusing with why. An amount in minor units is given as it reads: 12.34, not 1234. `removeView` is on "Delete customers views", which needs a person's approval.
  */
 function ResourceViewAgent<T, F, Id>({ view, pageCount, sortable, cells }: ResourceViewAgentProps<T, F, Id>) {
   const { labels, locale, router } = useDataLayer()
@@ -88,7 +92,7 @@ function ResourceViewAgent<T, F, Id>({ view, pageCount, sortable, cells }: Resou
       filter(field, value) {
         const key = String(field)
         const refused = refusalReason(view.checkFilter(key))
-        if (refused === undefined) view.setFilter(key, value)
+        if (refused === undefined) view.setFilter(key, storedFilter(view.resource.in(locale), { [key]: value })[key])
         return refused
       },
       search(text) {
@@ -145,7 +149,7 @@ function ResourceViewAgent<T, F, Id>({ view, pageCount, sortable, cells }: Resou
         return undefined
       },
       checkLink(state) {
-        const { filter = {}, scope, page = 1 } = linkState(view, state)
+        const { filter = {}, scope, page = 1 } = linkState(view, state, locale)
         const checks = [
           ...Object.keys(filter).map((key) => view.checkFilter(key)),
           view.checkScope(scope),
@@ -153,7 +157,7 @@ function ResourceViewAgent<T, F, Id>({ view, pageCount, sortable, cells }: Resou
         ]
         return checks.map(refusalReason).find((reason) => reason !== undefined)
       },
-      link: (state) => new URL(view.url(linkState(view, state), { router }), document.baseURI).href,
+      link: (state) => new URL(view.url(linkState(view, state, locale), { router }), document.baseURI).href,
       checkCell: (id, column) => (cells ? cells.check(stringOf(id), stringOf(column)) : noColumn(column)),
       editCell: (id, column, value) =>
         cells

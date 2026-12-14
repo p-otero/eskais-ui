@@ -233,6 +233,8 @@
     "maxItems": "Wählen Sie höchstens {max} aus.",
     "min": "Geben Sie {min} oder mehr ein.",
     "max": "Geben Sie {max} oder weniger ein.",
+    "multipleOf": "Geben Sie ein Vielfaches von {multipleOf} ein.",
+    "decimals": "{max, plural, =0 {Geben Sie eine ganze Zahl ein.} one {Verwenden Sie höchstens # Nachkommastelle.} other {Verwenden Sie höchstens # Nachkommastellen.}}",
     "email": "Geben Sie eine gültige E-Mail-Adresse ein.",
     "url": "Geben Sie eine gültige URL ein.",
     "pattern": "Verwenden Sie das erwartete Format.",
@@ -362,6 +364,9 @@
     "removed": "Gelöscht",
     "someone": "Jemand",
     "entry": "{kind, select, created {{actor} hat den Datensatz erstellt} removed {{actor} hat den Datensatz gelöscht} other {{actor} hat {fields} geändert}}",
+    "did": "{actor} {did}",
+    "atStep": "{entry} ({step})",
+    "withReason": "{entry}: {reason}",
     "change": "{field}: {before} → {after}",
     "hidden": "{field}: geändert (verborgen)",
     "field": "Feld",
@@ -694,7 +699,9 @@
   "board": {
     "name": "Board der {Other}",
     "cards": "Karten der {Other}",
-    "wip": "{count}/{limit}"
+    "wip": "{count}/{limit}",
+    "moveTo": "{title} verschieben nach…",
+    "loadedTotal": "{field} (geladene Karten)"
   },
   "dashboard": {
     "figures": "Kennzahlen: {name}",

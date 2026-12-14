@@ -21,19 +21,19 @@ export {
   type ResourceTableQuery,
 } from "./keys.ts"
 export {
-  invalidateResource,
   refreshOptions,
   useResource,
   useResourceList,
   useResourceMutations,
-  writeRow,
   type UseResourceListOptions,
+  type UseResourceOptions,
   type ResourceListState,
   type ResourceMutations,
   type ResourceState,
   type TotalInfo,
   type WriteOptions,
 } from "./hooks/use-resource.ts"
+export { invalidateResource, writeRow } from "./resource-cache.ts"
 export { politeInterval, politeRead } from "./polling.ts"
 export {
   resourceOptionsQuery,

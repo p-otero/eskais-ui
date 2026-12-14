@@ -24,7 +24,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { createParts } from "@ui-sdk/react/primitive"
 import { createContext, use, useState } from "react"
 
-import { formControlAdapters } from "@/components/ui/form"
+import { formControlAdapters } from "@/components/ui/field"
 import { Select } from "@/components/ui/select"
 import {
   ServerCombobox,

@@ -8,22 +8,20 @@ export {
   sequenceTimeout,
   type KeyBinding,
 } from "./key-match.ts"
+export { count, isNavCount, type NavBadge, type NavCount } from "./nav-count.ts"
 export {
-  count,
   defineNav,
-  isNavCount,
   navItem,
-  screenUse,
   type Nav,
-  type NavBadge,
-  type NavCount,
   type NavGroup,
   type NavItem,
   type NavOptions,
+  type NavPageProps,
   type NavRouteBuilder,
   type NavSnapshot,
   type TrailEntry,
 } from "./nav.ts"
+export { screenUse, type AnyResourceScreens, type NavPlace, type PagePlace, type ResourcePlace } from "./nav-places.ts"
 export {
   hashRouter,
   historyRouter,

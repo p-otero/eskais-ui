@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { NavBreadcrumb } from "@/components/ui/nav-breadcrumb"
 import { NavIdleTimeout } from "@/components/ui/nav-idle-timeout"
+import { NavForbidden, NavScreen } from "@/components/ui/nav-screen"
 import { NavShell } from "@/components/ui/nav-shell"
 import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
 import { createDataClient } from "@/components/ui/server-data"
@@ -15,7 +16,6 @@ import { errors } from "./errors"
 import { Language, locales } from "./locale"
 import { nav, router } from "./nav"
 import { permissions, Role, type User } from "./permissions"
-import { Screen } from "./screens"
 import { countryService, customerService, orderService, productService } from "./services"
 import { preferences } from "./settings"
 import { DemoControls, ShellActions } from "./toolbar"
@@ -44,6 +44,8 @@ type ShopProps = {
   language: Language
   onLanguageChange: (language: Language) => void
 }
+
+const forbiddenPage = (reason: string) => <NavForbidden reason={reason} headingLevel={2} />
 
 function Shop({ role, onRoleChange, language, onLanguageChange }: ShopProps) {
   useApprovalByPerson()
@@ -84,7 +86,7 @@ function Shop({ role, onRoleChange, language, onLanguageChange }: ShopProps) {
               <div className="flex flex-col gap-group p-inset-surface">
                 <div className="flex min-w-0 flex-col gap-items">
                   <NavBreadcrumb nav={nav} />
-                  <Screen />
+                  <NavScreen nav={nav} forbidden={forbiddenPage} />
                 </div>
                 <NavIdleTimeout
                   after={Number(values.idleMinutes) * minute}

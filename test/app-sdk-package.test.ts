@@ -115,7 +115,7 @@ describe("the @eskais/app-sdk package", () => {
     }
   })
 
-  it("keeps the core free of React, Next and TanStack, and the bundler in the command line", () => {
+  it("keeps the core free of React, Next and TanStack, and installs nothing with the package", () => {
     const reached = new Map<string, string[]>()
     const visit = (file: string) => {
       if (reached.has(file)) return
@@ -128,11 +128,8 @@ describe("the @eskais/app-sdk package", () => {
     expect(reached.size).toBeGreaterThan(50)
     expect([...reached.values()].flat().filter((specifier) => !specifier.startsWith("."))).toEqual([])
 
-    expect(manifest.dependencies).toEqual({ rolldown: expect.stringMatching(/^\d+\.\d+\.\d+$/u) as string })
-    const bundlers = packed.filter((file) => file.endsWith(".js") && importsOf(file).includes("rolldown"))
-    expect(bundlers).toEqual(["dist/cli/load-module.js"])
-    const mockup = JSON.parse(readFileSync(join(repo, "packages", "mockup", "package.json"), "utf8")) as typeof manifest
-    expect(manifest.dependencies).toEqual(mockup.dependencies)
+    expect(manifest.dependencies).toBeUndefined()
+    expect(packed.filter((file) => file.endsWith(".js") && importsOf(file).includes("rolldown"))).toEqual([])
   })
 
   it("keeps the test runners optional: the testing entry imports neither", () => {

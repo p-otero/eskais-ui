@@ -11,7 +11,7 @@ export type OpenApiParameterIn = (typeof OpenApiParameterIn)[keyof typeof OpenAp
 
 /**
  * What a backend may serve beside the resources, and where each is by default: `POST /api/actions/<id>` for a server's
- * actions, and the paths `restApprovals`, `restAuditSink`, `restViews`, `restNotifications`, `defineTenant`'s `list`
+ * actions without a `request` of their own, and the paths `restApprovals`, `restAuditSink`, `restViews`, `restNotifications`, `defineTenant`'s `list`
  * and `backendSession` call.
  */
 export const openApiEndpointPaths = {
@@ -90,7 +90,8 @@ export type OpenApiOperation = {
   requestBody?: JsonSchema
   responses: Record<string, JsonSchema>
   /** What the app asks the session about before it calls: `session.can(use, { resource, row })`. */
-  "x-permission"?: { use: string; resource?: string }
+  /** Several uses at an endpoint that several actions share: the one the body is for. */
+  "x-permission"?: { use: string | readonly string[]; resource?: string }
 }
 
 /** A path's operations by method, with the path's own parameters, and its server when a service calls another origin. */

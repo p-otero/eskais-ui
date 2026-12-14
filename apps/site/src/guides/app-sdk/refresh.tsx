@@ -24,7 +24,8 @@ export function AppSdkRefresh() {
         new tickets&quot; from a backend&apos;s count endpoint, is <Code>useResourceCount</Code> with{" "}
         <Code>refresh.interval</Code>: it keeps the last count through a 429.{" "}
         <Code>ResourceTable footer=&quot;page&quot;</Code> says &quot;Page 2 of 16&quot; instead of the rows shown, in
-        the data layer&apos;s language.
+        the data layer&apos;s language. A record&apos;s page polls at the resource&apos;s interval too, and{" "}
+        <Code>useResource</Code> does when it&apos;s given <Code>refresh.interval</Code>.
       </P>
       <Pre code={countPollCode} />
       <Gallery id="refresh-examples" title="Refresh examples" examples={refreshExamples} />

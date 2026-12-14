@@ -1,8 +1,18 @@
 // Spec: the @eskais/app-sdk npm package, packed, installed into a clean project, imported from Node and type-checked
-// under both module resolutions an app uses, and its bin run. With `--next`, a Next.js app built from the tarball
-// serves a catch-all page whose list is in the server's HTML.
+// under both module resolutions an app uses, and its bin run, over an app of Next.js (and the starter block's), one of
+// Vite and one with neither. With `--next`, a Next.js app built from the tarball serves a catch-all page whose list is
+// in the server's HTML.
 import { spawn, spawnSync } from "node:child_process"
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs"
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from "node:fs"
 import { createServer } from "node:net"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
@@ -11,6 +21,9 @@ const repo = resolve(import.meta.dirname, "..")
 const packageDir = join(repo, "packages", "app-sdk")
 const manifest = JSON.parse(readFileSync(join(repo, "package.json"), "utf8"))
 const versions = { ...manifest.dependencies, ...manifest.devDependencies }
+
+const viteVersion = JSON.parse(readFileSync(join(repo, "apps", "showcase", "package.json"), "utf8")).devDependencies
+  .vite
 
 const args = process.argv.slice(2)
 const manager = args.find((arg) => !arg.startsWith("--")) ?? "npm"
@@ -166,8 +179,8 @@ import { customers } from "../src/check.ts"
 
 const nav = defineNav({ items: [navItem(customers)] })
 const getSession = nextSession(({ cookies }) => createSession({ user: cookies.get("user")?.value ?? null }))
-export const page: NextPage = navPage(nav, { render: (screen: NextScreen) => screen.resource.key, session: getSession })
-export const one: NextPage = resourcePage(customers, { render: () => null })
+export const page: NextPage = navPage(nav, { render: (screen) => (screen.resource ? screen.resource.key : screen.item.id), session: getSession })
+export const one: NextPage = resourcePage(customers, { render: (screen: NextScreen) => screen.resource.key })
 export const { GET, POST } = resourceHandler(customers, { session: getSession })
 export const client = [useNextRouter, ScreenHydration] as const
 `,
@@ -245,10 +258,78 @@ export const invoices = defineResource<z.infer<typeof invoice>>()({
   run(exec[0], [...exec.slice(1), "tsc", "-p", "tsconfig.next.json"], app)
   run(exec[0], [...exec.slice(1), "app-sdk", "routes", "--from", "@/resources", "--resource", "customers"], app)
   if (!existsSync(join(app, "src", "routes", "customers", "index.tsx"))) throw new Error("app-sdk routes wrote nothing")
-  const checked = run(exec[0], [...exec.slice(1), "app-sdk", "check"], join(app, "aliased"))
-  if (!/^0 errors/mu.test(checked)) throw new Error(`app-sdk check failed on an app with path aliases\n${checked}`)
+  noBundler(app, "a Next.js app")
+  appChecks(exec, join(app, "aliased"), "a Next.js app")
+  starterChecks(exec, app)
+  checksElsewhere(exec, root, tarball)
   if (withNext) await nextApp(app, exec)
   console.log(`@eskais/app-sdk package check passed with ${manager} in ${app}`)
+}
+
+function appChecks(exec, cwd, name) {
+  const started = performance.now()
+  const checked = run(exec[0], [...exec.slice(1), "app-sdk", "check"], cwd)
+  if (!/^0 errors/mu.test(checked)) throw new Error(`app-sdk check failed on ${name}\n${checked}`)
+  console.log(`app-sdk check on ${name}: ok in ${String(Math.round(performance.now() - started))} ms`)
+}
+
+// Spec: the library alone brings no bundler: only Vite, or the project itself, may.
+function noBundler(cwd, name) {
+  const packages = join(cwd, "node_modules")
+  const found = [packages, join(packages, ".pnpm")]
+    .filter(existsSync)
+    .flatMap((folder) => readdirSync(folder))
+    .filter((entry) => /^@?rolldown/u.test(entry))
+  if (found.length > 0) throw new Error(`Installing the package in ${name} brought ${found.join(", ")}`)
+}
+
+// Spec: `npx app-sdk check` right after `shadcn add app-next-backend`, which installs nothing for it.
+function starterChecks(exec, app) {
+  const starter = join(app, "starter")
+  cpSync(join(repo, "registry", "blocks", "app-next-backend", "admin"), join(starter, "src", "admin"), {
+    recursive: true,
+  })
+  write(starter, { "tsconfig.json": { compilerOptions: { paths: { "@/*": ["./src/*"] } } } })
+  appChecks(exec, starter, "the starter block")
+}
+
+function checksElsewhere(exec, root, tarball) {
+  const project = (name, devDependencies) => {
+    const dir = join(root, name)
+    cpSync(join(root, "app", "aliased"), dir, { recursive: true })
+    write(dir, {
+      "package.json": {
+        name,
+        private: true,
+        type: "module",
+        dependencies: {
+          "@eskais/app-sdk": `file:${tarball.replaceAll("\\", "/")}`,
+          react: versions.react,
+          zod: versions.zod,
+        },
+        devDependencies,
+      },
+      "pnpm-workspace.yaml": "minimumReleaseAge: 0\n",
+      "tsconfig.json": { compilerOptions: { jsx: "react-jsx", paths: { "@/*": ["./src/*"] } }, include: ["src"] },
+    })
+    run(manager, ["install"], dir)
+    return dir
+  }
+  appChecks(exec, project("vite-app", { vite: viteVersion }), "a Vite app")
+
+  const plain = project("plain-app", {})
+  noBundler(plain, "an app without a bundler")
+  const add = { npm: "npm install -D rolldown", pnpm: "pnpm add -D rolldown", bun: "bun add -d rolldown" }[manager]
+  const refused = spawnSync(exec[0], [...exec.slice(1), "app-sdk", "check"], {
+    cwd: plain,
+    encoding: "utf8",
+    shell: process.platform === "win32",
+  })
+  if (refused.status === 0 || !`${refused.stdout}${refused.stderr}`.includes(add))
+    throw new Error(`app-sdk check didn't say "${add}"\n${refused.stdout}${refused.stderr}`)
+  const [command, ...addArgs] = add.split(" ")
+  run(command, addArgs, plain)
+  appChecks(exec, plain, "an app that added Rolldown")
 }
 
 const nextFiles = {

@@ -11,7 +11,7 @@ import type { Thread, ThreadMessage, ThreadMessageKind, ThreadPost, ThreadPosted
 import { sessionScope } from "../../session/scope.ts"
 import { useDataLayer } from "../data-layer.tsx"
 import { threadKey } from "../keys.ts"
-import { invalidateResource, writeRow } from "./use-resource.ts"
+import { invalidateResource, writeRow } from "../resource-cache.ts"
 
 export type UseThreadOptions<P> = {
   /** The record, for permission rules that read it. */

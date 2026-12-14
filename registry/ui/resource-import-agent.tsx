@@ -4,6 +4,7 @@ import {
   invalidRowsText,
   refusalReason,
   ResourceAction,
+  storedValues,
   unavailableError,
   type DataLabels,
   type Import,
@@ -37,7 +38,7 @@ function importChecking(
 
 /**
  * The import for agents: "Customers import", whose `import({ rows })` checks every row first and is refused with how
- * many are invalid and the first three.
+ * many are invalid and the first three. An amount in minor units is given as it reads: 12.34, not 1234.
  */
 function ResourceImportAgent<T, Id, F>({ importer }: { importer: Import<T, Id, F> }) {
   const { labels, audit, resource } = useResourceLayer(importer.resource)
@@ -51,7 +52,9 @@ function ResourceImportAgent<T, Id, F>({ importer }: { importer: Import<T, Id, F
       const rows: unknown = isRecord(args) ? args.rows : args
       if (!Array.isArray(rows)) throw unavailableError("import", "it needs { rows }", labels.refusal)
       const context = { signal: new AbortController().signal, session }
-      const read = await importer.check(rows, 1, importChecking(client, labels, session))
+      const fields = importer.fields()
+      const stored = rows.map((row: unknown) => (isRecord(row) ? storedValues(fields, row) : row))
+      const read = await importer.check(stored, 1, importChecking(client, labels, session))
       const checked = await importer.dryRun(read, context)
       if (checked.invalid.length > 0) throw new Error(`import isn't valid: ${invalidRowsText(checked.invalid)}.`)
       const result = await importer.run(checked.valid, { ...context, audit })

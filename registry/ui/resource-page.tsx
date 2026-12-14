@@ -29,9 +29,10 @@ import { PageHeader } from "@/components/ui/page-header"
 import { PageLayout } from "@/components/ui/page-layout"
 import type { AnyAction } from "@/components/ui/resource-actions"
 import { ResourceDetail } from "@/components/ui/resource-detail"
-import { ResourceForm } from "@/components/ui/resource-form"
-import { isScreen, useResolveText } from "@/components/ui/resource-kit"
+import { LazyResourceForm } from "@/components/ui/resource-form-lazy"
+import { useResolveText } from "@/components/ui/resource-kit"
 import { ResourceList } from "@/components/ui/resource-list"
+import { ResourceOwnScreen } from "@/components/ui/resource-screen"
 import type { ExporterOption } from "@/components/ui/resource-export"
 import { ResourceTable, type SelectionBarVisibility } from "@/components/ui/resource-table"
 import type { ServerDataTableFilterUi, ServerDataTableFooter } from "@/components/ui/server-data-table"
@@ -142,7 +143,7 @@ function EditScreen<T, Id, F>({ resource: resourceProp, id }: { resource: Resour
   return (
     <PageFrame className="max-w-2xl gap-section">
       {row === undefined ? null : <PageHeader title={labels.editRecord(resource.title(row))} />}
-      <ResourceForm
+      <LazyResourceForm
         resource={resource}
         id={id}
         layout={FormLayout.grid}
@@ -225,27 +226,30 @@ function ResourcePage<T, Id, F>({
     else if (match?.screen === ResourceScreen.create) toList()
     onCreated?.(row)
   }
-  const { create: OwnCreate, edit: OwnEdit, detail: OwnDetail } = resource.screens
+  const recordId = match?.id === undefined ? undefined : resource.parseId(match.id)
 
-  if (match?.screen === ResourceScreen.create && isScreen<Record<never, never>>(OwnCreate)) return <OwnCreate />
-  if (match?.screen === ResourceScreen.edit && match.id !== undefined && isScreen<{ id: Id }>(OwnEdit))
-    return <OwnEdit key={match.id} id={resource.parseId(match.id)} />
-  if (match?.screen === ResourceScreen.detail && match.id !== undefined && isScreen<{ id: Id }>(OwnDetail))
-    return <OwnDetail key={match.id} id={resource.parseId(match.id)} />
   if (match?.screen === ResourceScreen.create)
     return (
-      <PageFrame className="max-w-2xl gap-section">
-        <PageHeader title={resource.createLabel ?? labels.create(resource.label(1))} />
-        <ResourceForm resource={resource} layout={FormLayout.grid} onSaved={created} onCancel={toList} />
-      </PageFrame>
+      <ResourceOwnScreen resource={resource} screen={match.screen}>
+        <PageFrame className="max-w-2xl gap-section">
+          <PageHeader title={resource.createLabel ?? labels.create(resource.label(1))} />
+          <LazyResourceForm resource={resource} layout={FormLayout.grid} onSaved={created} onCancel={toList} />
+        </PageFrame>
+      </ResourceOwnScreen>
     )
-  if (match?.screen === ResourceScreen.edit && match.id !== undefined)
-    return <EditScreen key={match.id} resource={resource} id={resource.parseId(match.id)} />
-  if (match?.screen === ResourceScreen.detail && match.id !== undefined)
+  if (match?.screen === ResourceScreen.edit && recordId !== undefined)
     return (
-      <PageFrame>
-        <ResourceDetail resource={resource} id={resource.parseId(match.id)} actions={rowActions} history={history} />
-      </PageFrame>
+      <ResourceOwnScreen resource={resource} screen={match.screen} id={recordId}>
+        <EditScreen key={match.id} resource={resource} id={recordId} />
+      </ResourceOwnScreen>
+    )
+  if (match?.screen === ResourceScreen.detail && recordId !== undefined)
+    return (
+      <ResourceOwnScreen resource={resource} screen={match.screen} id={recordId}>
+        <PageFrame>
+          <ResourceDetail resource={resource} id={recordId} actions={rowActions} history={history} />
+        </PageFrame>
+      </ResourceOwnScreen>
     )
 
   const pageForms = form === ResourceFormMode.page
@@ -331,7 +335,7 @@ function ResourcePage<T, Id, F>({
       )}
       {form !== false && !pageForms ? (
         <>
-          <ResourceForm
+          <LazyResourceForm
             resource={resource}
             mode={overlay}
             open={creating}
@@ -339,7 +343,7 @@ function ResourcePage<T, Id, F>({
             onSaved={created}
           />
           {editing === null ? null : (
-            <ResourceForm
+            <LazyResourceForm
               resource={resource}
               id={resource.idOf(editing)}
               mode={overlay}

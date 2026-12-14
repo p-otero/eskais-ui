@@ -1,17 +1,20 @@
 import { assumeType } from "../core/assume.ts"
-import { Operation, ResourceAction } from "../core/constants.ts"
+import { FieldKind, Operation, ResourceAction } from "../core/constants.ts"
 import { callWith, type CallContext, type CheckContext, type RunOptions } from "../core/contracts.ts"
-import { isFunction, isRecord } from "../core/guards.ts"
+import { isFunction, isRecord, isString } from "../core/guards.ts"
 import { isRefusal, unavailableError, type Allowed } from "../core/refusal.ts"
 import { localeOr } from "../i18n/app-locale.ts"
 import { format } from "../i18n/fmt.ts"
 import { lookup, resolveText, type Locale, type Text } from "../i18n/locale.ts"
+import { fromMinorUnits, resolveMoney } from "../money/amount.ts"
 import { listAll } from "../resource/list-all.ts"
+import { declaredMoney } from "../resource/resource-relations.ts"
+import { moneyKind } from "../resource/resource-schema.ts"
 import type { Path, Resource } from "../resource/resource-types.ts"
 import { defineView, type View, type ViewUrlOptions } from "../view/view.ts"
 import {
   aggregateRows,
-  type Aggregate,
+  Aggregate,
   type AggregateGroup,
   type AggregatePoint,
   type AggregateQuery,
@@ -48,11 +51,19 @@ export type MetricOptions<T, F, Id = unknown> = {
   period?: MetricPeriod
   /** `Compare.previousPeriod`: the same aggregate over the `days` before. Needs `period`. */
   compare?: Compare
-  /** Default `MetricFormat.number`; a function gets the value and the locale. */
+  /**
+   * Default `MetricFormat.number`, or `currency` over an amount in minor units; a function gets the stored value and
+   * the locale.
+   */
   format?: MetricFormat | ((value: number, locale: Locale) => string)
-  /** For `MetricFormat.currency`: the ISO 4217 code; the locale's by default. */
+  /** For `MetricFormat.currency`: the ISO 4217 code; the field's, then the locale's by default. */
   currency?: string
-  /** A goal: the value's `progress` is its share of it. */
+  /**
+   * The value is whole minor units (cents): it reads as 12.34 €, and `value`, `target` and the rows keep 1234. The
+   * field's by default.
+   */
+  minorUnits?: boolean
+  /** A goal, in the unit the rows are stored in: the value's `progress` is its share of it. */
   target?: number
   /** Lower is better (costs, failures): a rise is the bad direction. */
   invert?: boolean
@@ -109,6 +120,8 @@ export type Metric<T, F = Record<string, unknown>, Id = unknown> = {
   load(options?: MetricLoadOptions): Promise<MetricValue>
   /** `null` reads as an empty value: "–". */
   format(value: number | null): string
+  /** A value of `load` as people see it, for a chart or an agent: 1234 cents as 12.34, any other as it is. */
+  shown(value: number): number
   /** The list filtered as the metric counts: its filter and, where the resource filters on it, the period. */
   url(options?: MetricUrlOptions): string
 }
@@ -145,6 +158,18 @@ export function defineMetric<T, Id, F>(
 ): Metric<T, F, Id> {
   if ((options.timeBucket !== undefined || options.compare !== undefined) && options.period === undefined)
     throw new TypeError(`The metric "${options.id}" needs a period for its timeBucket or compare.`)
+  const { field } = options
+  const counts = options.aggregate === Aggregate.count || field === undefined
+  const declared = counts ? [] : declaredMoney(resource.options, field)
+  const money = resolveMoney([options, ...declared], undefined)
+  const isMinor = !counts && money.minorUnits === true
+  if (isFunction(money.currency) && (isMinor || options.format === MetricFormat.currency))
+    throw new TypeError(
+      `The metric "${options.id}" adds up "${String(field)}", whose currency depends on the record: give the metric a currency, and a filter for its rows.`,
+    )
+  const currency = isString(money.currency) ? money.currency : undefined
+  const chosen =
+    options.format ?? (isMinor && moneyKind(declared) !== FieldKind.number ? MetricFormat.currency : undefined)
   let ownView: View<T, F, Id> | undefined
   const viewOf = (): View<T, F, Id> => {
     if (options.view) return options.view
@@ -189,13 +214,14 @@ export function defineMetric<T, Id, F>(
     const formatValue = (value: number | null) => {
       if (value === null) return empty
       const words = localeOr(locale)
-      const chosen = options.format
       if (isFunction(chosen)) return chosen(value, words)
       const formatter = format(words)
-      if (chosen === MetricFormat.currency) return formatter.currency(value, options.currency)
+      if (chosen === MetricFormat.currency)
+        return formatter.currency(value, currency ?? words.currency, { minorUnits: isMinor })
       if (chosen === MetricFormat.percent) return formatter.percent(value, 1)
-      return formatter.number(value, { maximumFractionDigits: 2 })
+      return formatter.number(shown(value), { maximumFractionDigits: 2 })
     }
+    const shown = (value: number) => (isMinor ? fromMinorUnits(value, currency ?? localeOr(locale).currency) : value)
     const label =
       resolveText(options.label, locale) ??
       lookup(locale, `resources.${resource.key}.metrics.${options.id}`) ??
@@ -218,6 +244,7 @@ export function defineMetric<T, Id, F>(
       query,
       check,
       format: formatValue,
+      shown,
       async load(run = {}) {
         const allowed = check({ session: run.session })
         if (isRefusal(allowed)) throw unavailableError(options.id, allowed.reason)

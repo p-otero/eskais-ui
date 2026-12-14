@@ -53,13 +53,14 @@ export const allowedForbiddenFailures: Readonly<Record<string, string>> = {
  * new one is either misuse (raise the count) or a refusal, which throws `unavailableError`/`refusedError` instead.
  */
 export const misuseThrows: Readonly<Record<string, number>> = {
-  "action/action.ts": 1,
+  "action/action.ts": 3,
   "appearance/appearance.ts": 2,
   "approval/rest-approvals.ts": 1,
   "async/lease.ts": 1,
   "board/board.ts": 1,
   "audit/audit.ts": 1,
-  "cli/load-module.ts": 2,
+  "cli/bundle-module.ts": 2,
+  "cli/load-module.ts": 1,
   "cli/routes.ts": 2,
   "core/assume.ts": 1,
   "dialogs/dialogs.ts": 1,
@@ -68,7 +69,7 @@ export const misuseThrows: Readonly<Record<string, number>> = {
   "i18n/format.ts": 1,
   "i18n/plain-date.ts": 1,
   "metric/dashboard.ts": 2,
-  "metric/metric.ts": 1,
+  "metric/metric.ts": 2,
   "navigation/define-shortcuts.ts": 1,
   "navigation/nav.ts": 1,
   "navigation/url-state.ts": 2,
@@ -80,6 +81,7 @@ export const misuseThrows: Readonly<Record<string, number>> = {
   "react/hooks/use-resource.ts": 3,
   "react/hooks/use-url-state.ts": 1,
   "react/locale.tsx": 2,
+  "resource/amounts.ts": 1,
   "resource/relations.ts": 1,
   "resource/resource.ts": 1,
   "services/rng.ts": 1,

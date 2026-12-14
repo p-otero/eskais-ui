@@ -21,6 +21,8 @@ type PageResult<T> = {
   hasPrevious?: boolean
   nextCursor?: string | null
   prevCursor?: string | null
+  /** What the answer says over every row that matches: a total, slots in use. */
+  summary?: unknown
 }
 
 type SourceContext = { signal: AbortSignal }

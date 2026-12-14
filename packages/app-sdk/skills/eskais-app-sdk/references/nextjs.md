@@ -259,46 +259,50 @@ export function AdminProviders({ payload, children }: { payload: SessionPayload<
 // admin/screen.tsx
 "use client"
 
+import { NavScreen } from "@/components/ui/nav-screen"
+
+import { nav } from "./nav"
+
+export function AdminScreen() {
+  return <NavScreen nav={nav} />
+}
+```
+
+A screen that isn't the block's default is a component the manifest names: `navItem(customers, { screens: { list: CustomersList } })`.
+
+```tsx
+// admin/list-screens.tsx
+"use client"
+
 import { FileFormat, ResourceFormMode } from "@eskais/app-sdk"
 
-import { NavScreen } from "@/components/ui/nav-screen"
 import { ResourcePage } from "@/components/ui/resource-page"
 
 import { cancelOrders, markOrderPaid } from "./actions"
 import { customerImport } from "./imports"
-import { nav } from "./nav"
 import { customers, orders } from "./resources"
 
 const spreadsheets = { formats: [FileFormat.csv, FileFormat.xlsx] }
 
-export function AdminScreen() {
+export function CustomersList() {
   return (
-    <NavScreen
-      nav={nav}
-      lists={{
-        customers: (
-          <ResourcePage
-            resource={customers}
-            form={ResourceFormMode.page}
-            importer={customerImport}
-            exporter={spreadsheets}
-          />
-        ),
-        orders: (
-          <ResourcePage resource={orders} rowActions={[markOrderPaid]} bulkActions={[markOrderPaid, cancelOrders]} />
-        ),
-      }}
-    />
+    <ResourcePage resource={customers} form={ResourceFormMode.page} importer={customerImport} exporter={spreadsheets} />
   )
+}
+
+export function OrdersList() {
+  return <ResourcePage resource={orders} rowActions={[markOrderPaid]} bulkActions={[markOrderPaid, cancelOrders]} />
 }
 ```
 
 - `useNextRouter()` is a hook, never a module-level adapter, since a module-level one would mix people's requests on the server. A query-only change (a filter, the page) goes through the History API without a server round trip. With a path tenant, pass the model: `useNextRouter({ tenant: tenants })` keeps the `/t/acme` segment in links and navigations (see `multi-tenancy.md`).
 - `documentTitle={false}`: Next.js titles pages through `generateMetadata`.
-- `NavScreen lists` replaces a resource's list screen with yours. The create, record and edit screens stay the blocks'.
+- `screens` takes `list`, `create`, `detail` and `edit`, and an item with no resource takes `screen`. Each keeps the prefetch, the title, the permission and the 404 of `navPage`: `permissions-and-nav.md`, "Screens of your own". Don't write a route under `app/` for them.
 - A Next `<Link>` doesn't go through the router adapter, so a draft's `guard` doesn't see it. Navigate with `router.navigate` (or `NavShell`'s links) inside forms that guard.
 
 ## A page of your own
+
+A page that only reads in the browser is a nav item with a `screen` (`{ id: "today", label, to: "/today", screen: TodayPage }`): `navPage` serves it, titled and permitted, with no route of its own. Write a route when the page needs the server's `searchParams` or data of its own:
 
 ```tsx
 // app/(admin)/dashboard/page.tsx
@@ -398,7 +402,7 @@ export const { requireSession, signInPage } = nextSessionGuard(getSession, {
 
 Without `definePermissions`: `nextSession(async () => { const user = await account.read({ backend: serverBackend }); return user === null ? undefined : createSession({ user }) })`. `app-next-backend` writes the version with permissions: `admin/permissions.ts` lets everyone signed in read and write until you name your roles.
 
-**3. The resource, with the backend's contract declared once.** The contract says how it pages and sorts, what its errors look like and how it checks versions; each is an option, never code of yours (see "A real backend" in `SKILL.md`). One function builds the service for both sides: the browser calls `/api/projects` on its own origin, the server calls the backend with the person's cookie.
+**3. The resource, with the backend's contract declared once.** The contract says how it pages and sorts, what its errors look like and how it checks versions; each is an option, never code of yours (see "A real backend" in `references/data-and-services.md`). One function builds the service for both sides: the browser calls `/api/projects` on its own origin, the server calls the backend with the person's cookie.
 
 ```ts
 // admin/projects.ts
@@ -605,7 +609,7 @@ export const errors = defineErrors({ reauthenticate: account.reauthenticate })
 
 The sign-in screen takes these. In `admin/providers.tsx`, give the `defineErrors` you already pass (`admin/errors.ts`) the same `reauthenticate: account.reauthenticate`. A 401 from any call (an expired cookie, a sign-out in another tab) then runs `endSession("expired")` and loads `/sign-in?next=<the page>`. Put `<NavSignOut session={account} />` in `NavShell`'s actions: it flushes drafts, deletes the session and opens the sign-in page. For your own client calls, `createBackendClient()` hits the same-origin proxy with the cookie.
 
-**7. Now define the first resource.** Sign-in isn't the data layer: in the same step, declare the resource of the first screen people open after signing in (`restService` against the backend, as in "A real backend" in the skill) and render it with `ResourcePage` or `ResourceTable`. A session over screens that still `fetch` + `useState` their records isn't done; `eskais-mockup inspect` prints `warning App SDK is installed but no resource is defined` until a resource exists.
+**7. Now define the first resource.** Sign-in isn't the data layer: in the same step, declare the resource of the first screen people open after signing in (`restService` against the backend, as in "A real backend" in `references/data-and-services.md`) and render it with `ResourcePage` or `ResourceTable`. A session over screens that still `fetch` + `useState` their records isn't done; `eskais-mockup inspect` prints `warning App SDK is installed but no resource is defined` until a resource exists.
 
 ### Next 16's `proxy.ts`
 

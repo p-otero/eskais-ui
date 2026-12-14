@@ -167,8 +167,9 @@ export default function AppSdk() {
         <li>
           A <Code>belongsTo</Code> is a link with a preview in tables and records and a combobox that creates in forms;
           a <Code>manyToMany</Code> chips; a <Code>hasMany</Code> a tab on a real path (<Code>/customers/7/orders</Code>
-          ) whose New starts with the parent, or with <Code>RowsMode.inline</Code> rows edited and saved with the
-          record; an <Code>embeds</Code> nested fields or rows.
+          ) whose New starts with the parent, <Code>RowsMode.section</Code> its table always in view on the
+          record&apos;s page, or <Code>RowsMode.inline</Code> rows edited and saved with the record; an{" "}
+          <Code>embeds</Code> nested fields or rows.
         </li>
         <li>
           Filtering by a relation uses its combobox (<Code>customerId in […]</Code>); sorting by a related field needs{" "}
@@ -195,10 +196,11 @@ export default function AppSdk() {
         One manifest feeds the sidebar, the bottom bar, the breadcrumb, the palette and <Code>document.title</Code>.
         With TanStack Router, <Code>tanstackRoutes</Code> from the <Code>resource-routes</Code> item builds each
         resource&apos;s routes; <Code>resourceRoute.edit(customers)</Code> fits a file route, and{" "}
-        <Code>npx app-sdk routes --from @/resources --resource customers</Code> writes the four files. Without a router
-        library, <Code>hashRouter()</Code> or <Code>historyRouter()</Code>, and <Code>ResourcePage</Code> resolves its
-        own paths. A <Code>collapsible</Code> group folds, is remembered in <Code>preferences</Code> and opens by itself
-        when the current page is in it.
+        <Code>npx app-sdk routes --from @/resources --resource customers</Code> writes the four files. A route you write
+        yourself gets the same record states and permission check from <Code>ResourceOwnScreen</Code>, in the{" "}
+        <Code>resource-screen</Code> item. Without a router library, <Code>hashRouter()</Code> or{" "}
+        <Code>historyRouter()</Code>, and <Code>ResourcePage</Code> resolves its own paths. A <Code>collapsible</Code>{" "}
+        group folds, is remembered in <Code>preferences</Code> and opens by itself when the current page is in it.
       </P>
       <Pre code={nav} />
 
@@ -288,10 +290,11 @@ export default function AppSdk() {
       </P>
       <Pre code={thirdPartyTab} />
       <P>
-        A page of your own in the navigation is a nav item with a path and your route. To change one screen of a
-        resource, <Code>routes</Code> takes a component for <Code>list</Code>, <Code>create</Code>, <Code>detail</Code>{" "}
-        or <Code>edit</Code>; <Code>NavScreen</Code>, <Code>nav.routes()</Code>, <Code>resourceRoute</Code> and{" "}
-        <Code>navPage</Code> draw it instead.
+        A page of your own is a nav item with a path and a <Code>screen</Code>. To change one screen of a resource, its
+        item&apos;s <Code>screens</Code> take a component for <Code>list</Code>, <Code>create</Code>,{" "}
+        <Code>detail</Code> or <Code>edit</Code>. <Code>NavScreen</Code>, <Code>nav.routes()</Code> and{" "}
+        <Code>navPage</Code> draw them with the same permission check, title, breadcrumb and prefetch, and a
+        record&apos;s component mounts with the record already read.
       </P>
       <Pre code={customPage} />
 

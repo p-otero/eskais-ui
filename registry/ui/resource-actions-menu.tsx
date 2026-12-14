@@ -31,6 +31,8 @@ type ResourceActionsMenuProps = {
   after?: ReactNode
   /** Delete, last: it opens the caller's confirmation. */
   onRemove?: (() => void) | undefined
+  /** Delete's words, like the resource's own; the catalog's `remove` by default. */
+  removeLabel?: string
   onDone?: (result: unknown) => void
   onOpenChange?: (open: boolean) => void
   variant?: "ghost" | "outline"
@@ -49,6 +51,7 @@ function ResourceActionsMenu({
   before,
   after,
   onRemove,
+  removeLabel,
   onDone,
   onOpenChange,
   variant = "ghost",
@@ -100,7 +103,7 @@ function ResourceActionsMenu({
           {destructive.map(item)}
           {onRemove ? (
             <DropdownMenuItem value="$remove" destructive onSelect={onRemove}>
-              {labels.remove}
+              {removeLabel ?? labels.remove}
             </DropdownMenuItem>
           ) : null}
         </DropdownMenuContent>

@@ -3,6 +3,7 @@ import { documentBuilder, ref } from "./builder.ts"
 import { contractRules } from "./contract-rules.ts"
 import type { JsonSchema } from "./json-schema.ts"
 import { errorBodies, resourcePaths, type DocumentContext } from "./resource-paths.ts"
+import { requestPaths, servedByActions } from "./request-paths.ts"
 import { actionPaths, historyPaths, storePaths, threadPaths } from "./store-paths.ts"
 import { sharedSchemas } from "./store-schemas.ts"
 import {
@@ -20,7 +21,7 @@ export function endpointsOf(
   options: Pick<OpenApiOptions, "endpoints"> = {},
 ): Partial<Record<OpenApiEndpoint, string>> {
   const chosen = {
-    actions: (source.actions?.length ?? 0) > 0,
+    actions: source.actions?.some(servedByActions) === true,
     tenants: source.tenant !== undefined,
     ...source.endpoints,
     ...options.endpoints,
@@ -62,12 +63,13 @@ export function openApiDocument(source: OpenApiSource, options: OpenApiOptions =
   const endpoints = endpointsOf(source, options)
   const context: DocumentContext = { builder, source, approvals: endpoints.approvals !== undefined }
   for (const resource of source.resources) resourcePaths(context, resource)
+  requestPaths(context, source.actions ?? [])
   historyPaths(context)
   threadPaths(context, source.threads ?? [])
   for (const endpoint of endpointNames) {
     const path = endpoints[endpoint]
     if (path === undefined) continue
-    if (endpoint === "actions") actionPaths(context, path, source.actions ?? [])
+    if (endpoint === "actions") actionPaths(context, path, (source.actions ?? []).filter(servedByActions))
     else storePaths[endpoint](context, path)
   }
   const info = options.info ?? {}

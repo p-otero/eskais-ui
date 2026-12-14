@@ -16,6 +16,12 @@ export type HistoryLabels = {
   someone: string
   /** What an entry did, in a sentence: "Ana Ruiz changed Status and Total". */
   entry: (kind: string, actor: string, fields: string) => string
+  /** What was done, after who did it: "Ana Ruiz" and "approved it". */
+  did: (actor: string, did: string) => string
+  /** An entry's sentence with the step it was done in: "Ana Ruiz approved it (Finance)". */
+  atStep: (entry: string, step: string) => string
+  /** An entry's sentence with what the person wrote: "Leo Gil rejected it: the receipt is missing". */
+  withReason: (entry: string, reason: string) => string
   /** "Status: Draft → Paid". */
   change: (field: string, before: string, after: string) => string
   /** A changed field whose values never show (a password). */
@@ -51,6 +57,12 @@ const entryText =
   (verbs: Readonly<Record<string, string>>, changed: string) => (kind: string, actor: string, fields: string) =>
     `${actor} ${verbs[kind] ?? `${changed} ${fields}`}`
 
+const sentenceLabels = {
+  did: (actor: string, did: string) => `${actor} ${did}`,
+  atStep: (entry: string, step: string) => `${entry} (${step})`,
+  withReason: (entry: string, reason: string) => `${entry}: ${reason}`,
+}
+
 export const historyLabelsEn: HistoryLabels = {
   title: "History",
   view: "View history",
@@ -63,6 +75,7 @@ export const historyLabelsEn: HistoryLabels = {
   removed: "Deleted",
   someone: "Someone",
   entry: entryText(entryEn, "changed"),
+  ...sentenceLabels,
   change: (field, before, after) => `${field}: ${before} → ${after}`,
   hidden: (field) => `${field}: changed (hidden)`,
   field: "Field",
@@ -92,6 +105,7 @@ export const historyLabelsEs: HistoryLabels = {
   removed: "Eliminación",
   someone: "Alguien",
   entry: entryText(entryEs, "cambió"),
+  ...sentenceLabels,
   change: (field, before, after) => `${field}: ${before} → ${after}`,
   hidden: (field) => `${field}: cambiado (oculto)`,
   field: "Campo",

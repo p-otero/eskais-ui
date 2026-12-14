@@ -266,6 +266,8 @@ const metaDescriptions: Record<string, string> = {
     "A React table for an App SDK resource: server search and filters, saved views, columns, CSV export, row menus and bulk actions.",
   "resource-list":
     "A React card list for an App SDK resource that loads as you scroll, each card from the columns' mobile slots and its status.",
+  "resource-summary":
+    "The sentence, figures and totals row of an App SDK list in React: what its endpoint answers about every row that matches.",
   "resource-board":
     "A React kanban for an App SDK resource: cards moved by drag or keyboard are saved at once, reverted on failure, within WIP limits.",
   "resource-dashboard":
@@ -292,6 +294,12 @@ const metaDescriptions: Record<string, string> = {
     "A React day schedule over an App SDK resource: a day's bookings by room, and a press on a free slot opens the create form with its times.",
   "resource-thread":
     "A React reply and internal-note thread on an App SDK record: a composer with Reply and Note, Cmd+Enter to send, and the server's errors.",
+  "resource-history":
+    "A React timeline for an App SDK record: who approved, rejected or changed it, their comment, and the fields of each change.",
+  "resource-approvals":
+    "A React approval inbox for App SDK: what an agent or a person asks to run, what it would change, and Approve and Reject.",
+  "resource-audit-log":
+    "A React audit log for App SDK: who did what, a person or an agent, how it ended, with filters, search and secrets hidden.",
   "resource-upload":
     "A React file field for an App SDK upload: each file sent as it's chosen, with progress, Cancel and Retry, keeping the stored reference.",
   "nav-shell":

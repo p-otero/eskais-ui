@@ -224,7 +224,40 @@ export const dataRouter = tanstackRouter(router)
 
 `<DataLayer router={dataRouter}>` goes around the `<RouterProvider router={router} />`, and the root route renders `NavShell` around its `Outlet`.
 
-For file routes, `npx app-sdk routes --from @/admin/resources --resource customers` writes them.
+For file routes, `npx app-sdk routes --from @/admin/resources --resource customers --resource orders` writes them.
+
+## A part that loads beside the first screen
+
+The blocks load their forms beside the first screen, so a list shows sooner and its form opens as fast. Do the same on a screen of your own with the `lazy-part` item, for what the first screen doesn't show and people are likely to open (a dialog, a form):
+
+```tsx
+// src/admin/new-customer.tsx
+import { ResourceFormMode } from "@eskais/app-sdk"
+import { useText } from "@eskais/app-sdk/react"
+
+import { LazyPart } from "@/components/ui/lazy-part"
+import { lazyModule } from "@/components/ui/use-lazy-module"
+
+import { customers } from "./resources"
+
+const form = lazyModule(() => import("@/components/ui/resource-form"))
+
+export function NewCustomer() {
+  const t = useText()
+  return (
+    <LazyPart module={form} trigger={t("customers.new")}>
+      {({ ResourceForm }, dialog) => (
+        <ResourceForm resource={customers} mode={ResourceFormMode.dialog} trigger={t("customers.new")} {...dialog} />
+      )}
+    </LazyPart>
+  )
+}
+```
+
+- `lazyModule` goes at the top of the module: it asks for the code as the app starts, not when someone presses.
+- Pressed before the code is here, the trigger opens the dialog as soon as it is. A failed load is tried again.
+- Without `trigger` or `open` the part is drawn in place, and the server's HTML has it. `useLazyModule(form)` gives the module itself, or `undefined` while it loads.
+- A test waits for the form (`findByRole`), also for the one `ResourcePage` opens.
 
 ## The backend in development
 

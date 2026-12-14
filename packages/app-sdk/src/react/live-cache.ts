@@ -7,7 +7,7 @@ import type { Resource } from "../resource/resource-types.ts"
 import { sessionScope, type SessionScope } from "../session/scope.ts"
 import type { Session } from "../session/session.ts"
 import { pinTenant } from "../tenant/tenant.ts"
-import { writeRow } from "./hooks/use-resource.ts"
+import { writeRow } from "./resource-cache.ts"
 import { isStaleScope, resourceRecordKey } from "./keys.ts"
 
 /**

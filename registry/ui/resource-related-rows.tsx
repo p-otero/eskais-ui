@@ -4,7 +4,7 @@ import { FormStage, permitted, ResourceAction, ResourceFormMode, type AnyResourc
 import { useResourceLayer } from "@eskais/app-sdk/react"
 import { PlusIcon } from "lucide-react"
 
-import { ResourceForm } from "@/components/ui/resource-form"
+import { LazyResourceForm } from "@/components/ui/resource-form-lazy"
 import { ResourceTable } from "@/components/ui/resource-table"
 
 type ResourceRelatedRowsProps = {
@@ -32,7 +32,7 @@ function ResourceRelatedRows({ resource: resourceProp, foreignKey, parentId }: R
         toolbar={false}
         createButton={
           canCreate ? (
-            <ResourceForm
+            <LazyResourceForm
               resource={resource}
               mode={ResourceFormMode.dialog}
               defaults={{ [foreignKey]: parentId }}

@@ -6,7 +6,7 @@ import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react
 import type { UploadItem, UploadQueue, UploadSnapshot } from "../../upload/queue.ts"
 import type { Upload } from "../../upload/upload.ts"
 import { useDataLayer } from "../data-layer.tsx"
-import { writeRow } from "./use-resource.ts"
+import { writeRow } from "../resource-cache.ts"
 
 export type UseUploadOptions<Ref> = {
   /** How many files the field already holds, toward `maxFiles`. */

@@ -90,7 +90,7 @@ type FormFieldProps<Values extends FieldValues = FieldValues> = {
     required?: string
   }
   disabled?: boolean
-  /** Messages for this field only; they win over the form's. */
+  /** Messages for this field only; they win over the server's, the schema's and the form's. */
   messages?: FormMessages
   /** `"checked"` binds `checked`/`onCheckedChange`; an adapter binds any other prop pair. Read from the child by default. */
   bind?: "value" | "checked" | FormControlAdapter
@@ -183,7 +183,7 @@ function FormField<Values extends FieldValues = FieldValues>({
   useSensitiveField(context.form, context.secrets, name, secretController)
 
   const error = fieldState.error
-  const message = error ? errorText(error, name, textLabel, messages, context.messages) : undefined
+  const message = error ? errorText(error, name, textLabel, context.messages, messages) : undefined
   const fieldDisabled = Boolean(disabled) || context.disabled
   const state = useMemo<FormFieldState>(
     () => ({
@@ -211,6 +211,7 @@ function FormField<Values extends FieldValues = FieldValues>({
     floats = typeof child.type !== "string" && floatingLabelControls.has(child.type)
     control = secretController
       ? bindSecretWithoutItsValue(child, name, required, secretController, () => {
+          context.answers.delete(name)
           if (context.form.getFieldState(name).error) context.form.clearErrors(name)
         })
       : cloneElement(child, {

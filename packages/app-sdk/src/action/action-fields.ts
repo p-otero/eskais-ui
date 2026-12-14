@@ -1,34 +1,42 @@
-import { FieldKind } from "../core/constants.ts"
-import { isFunction } from "../core/guards.ts"
+import { FieldKind, JsonType, type CreateMode } from "../core/constants.ts"
+import { isFunction, isRecord } from "../core/guards.ts"
 import type { FieldCheck } from "../forms/field-checks.ts"
 import { resolveText, type Locale, type Text } from "../i18n/locale.ts"
+import { resolveMoney, type Amount, type MoneyDef } from "../money/amount.ts"
+import { declaredMoney } from "../resource/resource-relations.ts"
 import type { AnyResource, FieldDef, Option, ResolvedField } from "../resource/resource-types.ts"
 import type { Session } from "../session/session.ts"
-import { fieldReadOnly, hasFewChoices, schemaFields } from "../resource/resource-schema.ts"
+import type { ActionDefaults } from "./action-options.ts"
+import { fieldReadOnly, hasFewChoices, moneyKind, schemaFields } from "../resource/resource-schema.ts"
 
 type Values = Record<string, unknown>
 
 /**
  * What an action's input field shows that its schema can't say, keyed by the input's path: a label, a masked input
- * (`as: FieldKind.password`), options loaded from the server, a field only in the form (`transient`) and a rule over
- * the form (`validate`).
+ * (`as: FieldKind.password`), options loaded from the server, a record chosen by name (`resource`), a field only in
+ * the form (`transient`) and a rule over the form (`validate`).
  */
 export type ActionFieldDef<T = unknown> = Pick<
   FieldDef<Values>,
   "label" | "placeholder" | "as" | "options" | "valueLabels" | "values" | "readOnly" | "colSpan"
-> & {
-  description?: Text
-  /**
-   * Left out of the form: always, or as a function of the form's values, the row the action runs on (`undefined` for a
-   * global or bulk action) and the session: `hidden: (values, { row }) => row?.paid === true`.
-   */
-  hidden?: boolean | ((values: Partial<Values>, context: ActionFieldContext<T>) => boolean)
-  multiple?: boolean
-  /** Only in the form, never sent: a repeated password. The input schema never sees it. */
-  transient?: boolean
-  /** A rule over the whole form, on submit and when the field loses focus: `validate: matches("password")`. */
-  validate?: FieldCheck
-}
+> &
+  MoneyDef & {
+    description?: Text
+    /**
+     * Left out of the form: always, or as a function of the form's values, the row the action runs on (`undefined` for a
+     * global or bulk action) and the session: `hidden: (values, { row }) => row?.paid === true`.
+     */
+    hidden?: boolean | ((values: Partial<Values>, context: ActionFieldContext<T>) => boolean)
+    multiple?: boolean
+    /** A record chosen by its name, as a resource's own field: the input gets its id. */
+    resource?: () => AnyResource
+    /** For `resource`: creates what's typed, from the text or (`CreateMode.form`) in a form. */
+    create?: boolean | CreateMode
+    /** Only in the form, never sent: a repeated password. The input schema never sees it. */
+    transient?: boolean
+    /** A rule over the whole form, on submit and when the field loses focus: `validate: matches("password")`. */
+    validate?: FieldCheck
+  }
 
 export type ActionFields<T = unknown> = Readonly<Record<string, ActionFieldDef<T>>>
 
@@ -83,9 +91,10 @@ function optionsOf<T>(
 
 function kindOf<T>(def: ActionFieldDef<T>, base: ResolvedField<Values>) {
   if (def.as !== undefined) return def.as
+  if (def.resource) return FieldKind.resource
   if (def.values) return hasFewChoices(def.values.list) ? FieldKind.radio : FieldKind.select
   if (def.options !== undefined && base.kind === FieldKind.text) return FieldKind.select
-  return base.kind
+  return moneyKind([def]) ?? base.kind
 }
 
 function hiddenOf<T>(hidden: ActionFieldDef<T>["hidden"], context: ActionFieldContext<T>) {
@@ -103,10 +112,14 @@ function merged<T>(
   const description = resolveText(def.description, locale) ?? base.description
   const placeholder = resolveText(def.placeholder, locale)
   const { readOnly, hidden } = def
+  const kind = kindOf(def, base)
+  const money = amountOn(resolveMoney([def, base], locale?.currency), context.row)
+  const { currency: _currency, minorUnits: _minorUnits, ...rest } = base
   return {
-    ...base,
+    ...rest,
     label: resolveText(def.label, locale) ?? base.label,
-    kind: kindOf(def, base),
+    kind,
+    ...(kind === FieldKind.currency || money.minorUnits === true ? money : {}),
     multiple: def.multiple ?? base.multiple,
     colSpan: def.colSpan ?? base.colSpan,
     ...(readOnly === undefined ? {} : { readOnly: fieldReadOnly(readOnly) }),
@@ -114,13 +127,36 @@ function merged<T>(
     ...(description === undefined ? {} : { description }),
     ...(placeholder === undefined ? {} : { placeholder }),
     ...(options === undefined ? {} : { options }),
+    ...(def.resource ? { resource: def.resource } : {}),
+    ...(def.create === undefined ? {} : { create: def.create }),
     ...(def.transient === true ? { transient: true } : {}),
     ...(def.validate ? { validate: def.validate } : {}),
   }
 }
 
+/** What an action's form opens with, for `context`'s row and session: its `defaults`. */
+export function actionDefaults<T>(
+  action: { readonly options: { readonly defaults?: ActionDefaults<T> | undefined } },
+  context: ActionFieldContext<T> = noContext,
+): Readonly<Record<string, unknown>> {
+  const { defaults } = action.options
+  return (isFunction(defaults) ? defaults(context.row, context.session) : defaults) ?? {}
+}
+
+function amountOn(money: Amount, row: unknown): Amount {
+  const { currency, minorUnits } = money
+  const asked = isFunction(currency)
+    ? (values: unknown, record: unknown = values) => {
+        const base = isRecord(row) && isRecord(record) ? { ...row, ...record } : record
+        return currency(values === record ? base : values, base)
+      }
+    : currency
+  return { ...(asked === undefined ? {} : { currency: asked }), ...(minorUnits === true ? { minorUnits } : {}) }
+}
+
 /**
- * An action's form fields: its input schema's, with its resource's labels, and its `fields` over them. A declared key
+ * An action's form fields: its input schema's, with its resource's labels and amounts (an input
+ * `total` is money as the resource's `total` is), and its `fields` over them. A declared key
  * the schema lacks (a `transient` repeat of a password) goes right after the declared key before it. A field's `hidden`
  * is asked with `context`: the row the form acts on and the session.
  */
@@ -130,10 +166,16 @@ export function actionFields<T>(
 ): ResolvedField<Values>[] {
   const { locale, options } = action
   const resource = options.resource?.in(locale)
-  const fromSchema = schemaFields(options.input, options.resource?.options.introspect).map((field) => ({
-    ...field,
-    label: resource?.fieldLabel(field.key) ?? field.label,
-  }))
+  const fromSchema = schemaFields(options.input, options.resource?.options.introspect).map((field) => {
+    const declaredHere = resource ? declaredMoney(resource.options, field.key) : []
+    const kind =
+      field.valueType === JsonType.number || field.valueType === JsonType.integer ? moneyKind(declaredHere) : undefined
+    return {
+      ...field,
+      label: resource?.fieldLabel(field.key) ?? field.label,
+      ...(kind === undefined ? {} : { kind, ...amountOn(resolveMoney(declaredHere, locale?.currency), context.row) }),
+    }
+  })
   const declared = Object.entries(options.fields ?? {})
   const fields = [...fromSchema]
   let previous: string | undefined

@@ -11,6 +11,9 @@ export const historyEn = {
   someone: "Someone",
   entry:
     "{kind, select, created {{actor} created the record} removed {{actor} deleted the record} other {{actor} changed {fields}}}",
+  did: "{actor} {did}",
+  atStep: "{entry} ({step})",
+  withReason: "{entry}: {reason}",
   change: "{field}: {before} → {after}",
   hidden: "{field}: changed (hidden)",
   field: "Field",

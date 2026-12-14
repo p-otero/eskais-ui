@@ -1,12 +1,47 @@
+import { amountText } from "../money/amount-text.ts"
+import { currencyOf, resolveMoney, type Amount, type MoneyDef } from "../money/amount.ts"
+import type { Formatter } from "../i18n/fmt.ts"
+
 /** How a record's lines are drawn: rows of one table, or one labelled group of fields per line ("Line 1"). */
 export const LinesLayout = { table: "table", groups: "groups" } as const
 export type LinesLayout = (typeof LinesLayout)[keyof typeof LinesLayout]
 
-/** A running total under a list of lines: each line's amount, summed, in `currency` when given. */
-export type LinesTotal = {
+/**
+ * A running total under a list of lines: each line's amount, summed, as money with a `currency`. Where the lines hold
+ * amounts in minor units the total does too, in their currency; `minorUnits: false` says it counts something else.
+ */
+export type LinesTotal = MoneyDef & {
   amount: (line: Readonly<Record<string, unknown>>) => number
-  /** An ISO 4217 code: the total prints as money. */
-  currency?: string
+}
+
+type LinesMoney = {
+  /** The lines' fields, for the money the total doesn't declare. */
+  fields?: readonly Amount[] | undefined
+  /** The record they're in, for a currency read from it. */
+  record?: unknown
+  fmt: Formatter
+}
+
+/** A total under its lines as text; lines in different currencies give one sum each: "€12.00 and $5.00". */
+export function linesTotalText(
+  lines: readonly Readonly<Record<string, unknown>>[],
+  total: LinesTotal,
+  { fields = [], record, fmt }: LinesMoney,
+): string {
+  const price = total.minorUnits === undefined ? fields.find((field) => field.minorUnits === true) : undefined
+  const { currency, minorUnits } = resolveMoney([total, price], undefined)
+  if (currency === undefined) return amountText(fmt, { minorUnits, kind: "number" }, linesTotal(lines, total.amount))
+  const money = { currency, minorUnits }
+  const groups = new Map<string | undefined, Readonly<Record<string, unknown>>[]>()
+  for (const line of lines) {
+    const code = currencyOf(money, line, record)
+    groups.set(code, [...(groups.get(code) ?? []), line])
+  }
+  if (groups.size === 0) groups.set(currencyOf(money, {}, record), [])
+  const sums = [...groups].map(([code, own]) =>
+    amountText(fmt, { currency: code, minorUnits }, linesTotal(own, total.amount)),
+  )
+  return fmt.list(sums)
 }
 
 /** A copy with the item at `from` moved to `to`; out-of-range indexes return the list unchanged. */

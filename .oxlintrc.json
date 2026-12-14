@@ -333,9 +333,9 @@
               {
                 "id": "eskais-ui-below-app-sdk",
                 "from": "^registry/",
-                "fromNot": "^registry/ui/((resource|nav)-[^/]+|(use-)?app-command[^/]*)$|^registry/blocks/app-next-backend/",
+                "fromNot": "^registry/ui/(use-)?((resource|nav)-[^/]+|field-options\\.ts|app-command[^/]*)$|^registry/blocks/app-next-backend/",
                 "to": "^@eskais/app-sdk(/.*)?$|^packages/app-sdk/",
-                "message": "Eskais UI never imports App SDK; only the resource-* and nav-* blocks, the app command palette and the app-next-backend wiring build on it."
+                "message": "Eskais UI never imports App SDK; only the resource-* and nav-* blocks, their use-field-options, the app command palette and the app-next-backend wiring build on it."
               }
             ]
           }

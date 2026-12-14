@@ -1,17 +1,9 @@
 import { ResourceScreen } from "../core/constants.ts"
 import type { Nav } from "../navigation/nav.ts"
+import { resourcePlace, type ResourcePlace } from "../navigation/nav-places.ts"
 import type { AnyResource } from "../resource/resource.ts"
 
-export type NextScreen = {
-  resource: AnyResource
-  screen: ResourceScreen
-  /** As the resource parses it: a number for numeric ids. */
-  id: unknown
-  /** Without the mount `base`. */
-  pathname: string
-  /** The `hasMany` tab segment: `orders` in `/customers/7/orders`. */
-  tab?: string
-}
+export type NextScreen = ResourcePlace
 
 export type RouteParams = Record<string, string | readonly string[] | undefined>
 
@@ -40,27 +32,13 @@ export function pathOfParams(params: RouteParams, prefix = ""): string {
 }
 
 export function resourceScreen(resource: AnyResource, pathname: string): NextScreen | undefined {
-  const match = resource.match(pathname)
-  if (!match) return undefined
-  const scope = resource.scope
-  const shown = scope && match.parent !== undefined ? resource.at(scope.parent().parseId(match.parent)) : resource
-  const id: unknown = match.id === undefined ? undefined : shown.parseId(match.id)
-  return {
-    resource: shown,
-    screen: match.screen,
-    id,
-    pathname,
-    ...(match.tab === undefined ? {} : { tab: match.tab }),
-  }
+  return resourcePlace(resource, pathname)
 }
 
-/** `undefined` when no resource of the manifest has that path. */
+/** `undefined` when no resource of the manifest has that path; `nav.placeAt` also finds the app's own pages. */
 export function navScreen<Route>(nav: Nav<Route>, pathname: string): NextScreen | undefined {
-  for (const resource of nav.resources()) {
-    const screen = resourceScreen(resource, pathname)
-    if (screen) return screen
-  }
-  return undefined
+  const place = nav.placeAt(pathname)
+  return place?.resource ? place : undefined
 }
 
 export function isRecordScreen(screen: NextScreen): boolean {

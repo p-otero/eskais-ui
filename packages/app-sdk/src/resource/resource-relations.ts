@@ -7,10 +7,14 @@ import {
   fieldReadOnly,
   fieldsOfProperties,
   isGroup,
+  moneyKind,
   optionsOfEnum,
   propertyAt,
 } from "./resource-schema.ts"
-import type { FieldDef, FieldGroup, ResolvedField } from "./resource-types.ts"
+import { isFunction } from "../core/guards.ts"
+import { resolveMoney } from "../money/amount.ts"
+import { valueAt } from "../services/memory-query.ts"
+import type { ColumnDef, FieldDef, FieldGroup, ResolvedField } from "./resource-types.ts"
 import { isListSchema, zodIntrospect, type Introspect, type SchemaProperty } from "./schema.ts"
 import type { AnyResource, ResolvedRelation } from "./resource-types.ts"
 import { resourceTexts, type ResourceTexts } from "./resource-texts.ts"
@@ -165,7 +169,34 @@ export function relationTools<T>({ relations, properties, introspect, texts }: R
   return { relationAt, relationField }
 }
 
-export function inheritedColumn(related: AnyResource | undefined, rest: string | undefined) {
+/** What a resource declares about the money under `key`, its column's first. */
+export function declaredMoney(
+  options: {
+    columns?: readonly ColumnDef<never, string>[] | undefined
+    fields?: readonly (FieldDef<never> | FieldGroup<never>)[] | undefined
+  },
+  key: string,
+) {
+  const fields = (options.fields ?? []).flatMap((entry) => (isGroup(entry) ? entry.fields : [entry]))
+  return [options.columns?.find((entry) => entry.key === key), fields.find((entry) => entry.key === key)]
+}
+
+function moneyThrough(related: AnyResource | undefined, name: string, rest: string | undefined) {
+  if (!related || rest === undefined) return undefined
+  const declared = declaredMoney(related.options, rest)
+  const as = moneyKind(declared)
+  if (as === undefined) return undefined
+  const { currency, minorUnits } = resolveMoney(declared, undefined)
+  return {
+    as,
+    ...(currency === undefined
+      ? {}
+      : { currency: isFunction(currency) ? (row: unknown) => currency(valueAt(row, name)) : currency }),
+    ...(minorUnits === undefined ? {} : { minorUnits }),
+  }
+}
+
+export function inheritedColumn(related: AnyResource | undefined, name: string, rest: string | undefined) {
   const declared = rest === undefined ? undefined : related?.options.columns?.find((entry) => entry.key === rest)
   const property = rest === undefined ? undefined : propertyAt(related?.properties() ?? [], rest)
   const labels = related && rest !== undefined ? valueLabelsIn(related.options, rest) : undefined
@@ -174,6 +205,7 @@ export function inheritedColumn(related: AnyResource | undefined, rest: string |
   return {
     tones: declared?.tones,
     align: declared?.align,
+    money: moneyThrough(related, name, rest),
     options: optionsOfEnum(property, labelOf),
     kind: (toned: boolean) => declared?.as ?? (property ? columnKindOf(property, toned) : undefined),
   }

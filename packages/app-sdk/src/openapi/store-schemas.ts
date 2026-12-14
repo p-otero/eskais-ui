@@ -208,6 +208,9 @@ export const sharedSchemas = {
       at: instant,
       actor: object({ id: text, name: text }, ["id"]),
       kind: oneOf(valuesOf(RevisionKind)),
+      action: text,
+      step: text,
+      message: text,
       reason: text,
       snapshot: { description: "The whole record after it; `null` once removed. Or `changes`." },
       changes: listOf(ref("Change")),
@@ -265,20 +268,17 @@ export const sharedSchemas = {
 
 export type SharedSchema = keyof typeof sharedSchemas
 
-/** A page of `items`, or the bare list. */
-export function pageOf(items: JsonSchema, list = "items"): JsonSchema {
-  return {
-    oneOf: [
-      object(
-        {
-          [list]: listOf(items),
-          total: integer,
-          hasMore: flag,
-          nextCursor: { type: [JsonType.string, JsonType.null] },
-        },
-        [list],
-      ),
-      listOf(items),
-    ],
-  }
+/** A page of `items`, or the bare list; with a `summary`, which a bare list can't hold, only the page. */
+export function pageOf(items: JsonSchema, list = "items", summary?: JsonSchema): JsonSchema {
+  const page = object(
+    {
+      [list]: listOf(items),
+      total: integer,
+      hasMore: flag,
+      nextCursor: { type: [JsonType.string, JsonType.null] },
+      ...(summary ? { summary } : {}),
+    },
+    summary ? [list, "summary"] : [list],
+  )
+  return summary ? page : { oneOf: [page, listOf(items)] }
 }

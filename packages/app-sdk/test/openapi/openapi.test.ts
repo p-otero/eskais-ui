@@ -15,7 +15,7 @@ import {
   restService,
 } from "../../src/index.ts"
 import { openApiDocument, OpenApiParameterIn } from "../../src/openapi/index.ts"
-import { app, customers, plans } from "../fixtures/apps/contract/app.ts"
+import { app, block, customers, plans } from "../fixtures/apps/contract/app.ts"
 import { operationNamed, operationsOf, paramsOf, refsOf, resolveRef } from "./document-reader.ts"
 
 const info = { title: "Shop", version: "2.0.0" }
@@ -55,6 +55,27 @@ describe("openApiDocument", () => {
       expect(Object.keys(one.operation.responses)).toContain("default")
       expect(Object.keys(one.operation.responses).some((status) => status.startsWith("2"))).toBe(true)
     }
+  })
+
+  test("an action's request is at its own endpoint, not under the server's actions", () => {
+    const at = (path: string) => document.paths[path]
+    expect(at("/api/customers/{id}/activate")?.post).toMatchObject({
+      operationId: "customers_activate",
+      "x-permission": { use: "customers.activate", resource: "customers" },
+    })
+    expect(at("/api/customers/{id}/activate")?.post?.requestBody).toBeUndefined()
+    expect(at("/api/customers/{id}/plans/{planId}")?.put?.responses["200"]).toEqual(
+      operationNamed(document, "customers_update").operation.responses["200"],
+    )
+    const served = Object.keys(document.paths).filter((path) => path.startsWith("/api/actions/"))
+    expect(served).toEqual(["/api/actions/customers.block"])
+    const body = at("/api/customers/{id}/status")?.post?.requestBody
+    expect(JSON.stringify(body)).toContain("customers_reopen.body")
+    expect(JSON.stringify(body)).toContain("customers_suspend.body")
+    expect(at("/api/customers/{id}/status")?.post?.["x-permission"]).toEqual({
+      use: ["customers.reopen", "customers.suspend"],
+      resource: "customers",
+    })
   })
 
   test("a resource with no REST service gets the default paths, a scoped one under its parent", () => {
@@ -166,7 +187,7 @@ describe("openApiDocument", () => {
   })
 
   test("endpoints are off until named, but for the app's actions and tenants", () => {
-    const bare = { resources: [plans], actions: app.actions, tenant: app.tenant }
+    const bare = { resources: [plans], actions: [block], tenant: app.tenant }
     const paths = Object.keys(openApiDocument(bare).paths)
     expect(paths).toContain("/api/actions/customers.block")
     expect(paths).toContain("/api/tenants")

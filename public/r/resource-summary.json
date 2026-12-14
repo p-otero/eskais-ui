@@ -1,0 +1,30 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "resource-summary",
+  "title": "Resource Summary",
+  "description": "What an App SDK resource's list says over every row that matches, as its summary declares it: a sentence and figures above the rows, and the totals under a table's columns.",
+  "dependencies": [
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
+    "@eskais/app-sdk@0.12.0",
+    "@tanstack/react-query@5.107.1"
+  ],
+  "registryDependencies": [
+    "@eskais/resource-kit",
+    "@eskais/skeleton",
+    "@eskais/stat",
+    "@eskais/narrow",
+    "@eskais/page-source",
+    "@eskais/utils",
+    "@eskais/eskais-app-sdk-skill"
+  ],
+  "files": [
+    {
+      "path": "registry/ui/resource-summary.tsx",
+      "content": "\"use client\"\n\nimport type { ResolvedColumn, Resource } from \"@eskais/app-sdk\"\nimport { useResourceLayer } from \"@eskais/app-sdk/react\"\nimport type { ReactNode } from \"react\"\n\nimport { renderCell, type CellOptions } from \"@/components/ui/resource-cell\"\nimport { SkeletonLine } from \"@/components/ui/skeleton\"\nimport { Stat, StatGroup, StatGroupNarrow, StatLabel, StatValue } from \"@/components/ui/stat\"\nimport { isRecord } from \"@/lib/narrow\"\nimport type { PageResult } from \"@/lib/page-source\"\nimport { cn } from \"@/lib/utils\"\n\ntype Figure = { key: string; label: string; value: ReactNode }\n\nfunction figureOf<T>(column: ResolvedColumn<T>, field: string, summary: object, options: CellOptions): ReactNode {\n  const { cell: _cell, relation: _relation, relationPath: _path, link: _link, ...format } = column\n  return renderCell<object>({ ...format, key: field }, summary, options)\n}\n\n/** The last row of a resource's table, by column: the `totals` of its `summary`. `undefined` without any. */\nfunction resourceTotals<T, Id, F>(\n  resource: Resource<T, Id, F>,\n  columns: readonly ResolvedColumn<T>[],\n  options: CellOptions,\n): ((page: PageResult<T> | undefined) => Readonly<Record<string, ReactNode>> | undefined) | undefined {\n  const totals = resource.summary()?.totals ?? {}\n  const shown = columns.filter((column) => totals[column.key] !== undefined)\n  if (shown.length === 0) return undefined\n  return (page) => {\n    if (page === undefined)\n      return Object.fromEntries(shown.map(({ key }) => [key, <SkeletonLine key={key} className=\"ms-auto max-w-20\" />]))\n    const { summary } = page\n    if (!isRecord(summary)) return undefined\n    return Object.fromEntries(\n      shown.map((column) => [column.key, figureOf(column, totals[column.key] ?? \"\", summary, options)]),\n    )\n  }\n}\n\ntype ResourceSummaryProps<T, Id, F> = {\n  resource: Resource<T, Id, F>\n  /** The page's `summary`, from `useResourceList` or a table's `summary`. */\n  summary: unknown\n  /** Keeps its place while the first page loads. */\n  loading?: boolean\n  /** Also shows the figures its `totals` put under a table's columns, for a list that has none. Default false. */\n  totals?: boolean\n  className?: string\n}\n\n/**\n * What a resource's list says over every row that matches, as its `summary` declares it: the sentence and the figures.\n * Nothing without them.\n */\nfunction ResourceSummary<T, Id, F>({\n  resource: resourceProp,\n  summary,\n  loading = false,\n  totals = false,\n  className,\n}: ResourceSummaryProps<T, Id, F>) {\n  const { resource, labels, localeCode: locale } = useResourceLayer(resourceProp)\n  const words = resource.summary()\n  if (words === undefined || (!loading && !isRecord(summary))) return null\n  const record = isRecord(summary) ? summary : {}\n  const options = { labels, locale }\n  const waiting = <SkeletonLine className=\"max-w-24\" />\n  const under = totals ? resource.columns().filter((column) => words.totals[column.key] !== undefined) : []\n  const figures: Figure[] = [\n    ...words.stats.map((stat) => ({\n      key: stat.key,\n      label: stat.label,\n      value: loading ? waiting : renderCell(stat, record, options),\n    })),\n    ...under.map((column) => ({\n      key: `$${column.key}`,\n      label: column.label,\n      value: loading ? waiting : figureOf(column, words.totals[column.key] ?? \"\", record, options),\n    })),\n  ]\n  const line = words.line(record)\n  if (figures.length === 0 && line === undefined) return null\n  return (\n    <div\n      data-slot=\"resource-summary\"\n      aria-busy={loading || undefined}\n      className={cn(\"flex min-w-0 flex-col gap-items\", className)}\n    >\n      {line === undefined ? null : (\n        <div data-slot=\"resource-summary-line\" className=\"text-body-sm text-muted-foreground tabular-nums\">\n          {loading ? <SkeletonLine className=\"max-w-60\" /> : line}\n        </div>\n      )}\n      {figures.length === 0 ? null : (\n        <StatGroup narrow={StatGroupNarrow.rows} className=\"gap-items\">\n          {figures.map((figure) => (\n            <Stat key={figure.key}>\n              <StatLabel>{figure.label}</StatLabel>\n              <StatValue className=\"text-display-sm\">{figure.value}</StatValue>\n            </Stat>\n          ))}\n        </StatGroup>\n      )}\n    </div>\n  )\n}\n\nexport { ResourceSummary, resourceTotals }\nexport type { ResourceSummaryProps }\n",
+      "type": "registry:ui"
+    }
+  ],
+  "docs": "Installed with `ResourceTable` and `ResourceList`, which show it for a resource with a `summary`. In a list of your own: `const { rows, summary, isLoading } = useResourceList(orders)`, then `<ResourceSummary resource={orders} summary={summary} loading={isLoading} />`; `totals` adds the figures a table puts under its columns. Each figure formats as a column does, and its place is kept while the first page loads.",
+  "type": "registry:ui"
+}

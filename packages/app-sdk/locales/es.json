@@ -233,6 +233,8 @@
     "maxItems": "Elige como máximo {max}.",
     "min": "Introduce {min} o más.",
     "max": "Introduce {max} o menos.",
+    "multipleOf": "Introduce un múltiplo de {multipleOf}.",
+    "decimals": "{max, plural, =0 {Introduce un número entero.} one {Usa como máximo # decimal.} other {Usa como máximo # decimales.}}",
     "email": "Introduce un correo electrónico válido.",
     "url": "Introduce una URL válida.",
     "pattern": "Usa el formato indicado.",
@@ -362,6 +364,9 @@
     "removed": "Eliminación",
     "someone": "Alguien",
     "entry": "{kind, select, created {{actor} creó el registro} removed {{actor} eliminó el registro} other {{actor} cambió {fields}}}",
+    "did": "{actor} {did}",
+    "atStep": "{entry} ({step})",
+    "withReason": "{entry}: {reason}",
     "change": "{field}: {before} → {after}",
     "hidden": "{field}: cambiado (oculto)",
     "field": "Campo",
@@ -694,7 +699,9 @@
   "board": {
     "name": "Tablero de {other}",
     "cards": "Tarjetas de {other}",
-    "wip": "{count}/{limit}"
+    "wip": "{count}/{limit}",
+    "moveTo": "Mover {title} a…",
+    "loadedTotal": "{field} (tarjetas cargadas)"
   },
   "dashboard": {
     "figures": "Cifras de {name}",

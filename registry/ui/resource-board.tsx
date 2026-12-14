@@ -1,7 +1,9 @@
 "use client"
 
 import {
+  ActionTargetKind,
   AppActionRefusedError,
+  formErrorTexts,
   failedError,
   refusalReason,
   RefusalSubject,
@@ -14,12 +16,20 @@ import {
 } from "@eskais/app-sdk"
 import { useAgentSession, useBoard, useResourceLayer } from "@eskais/app-sdk/react"
 import { createParts } from "@ui-sdk/react/primitive"
-import { useMemo, type ReactNode } from "react"
+import { useMemo, useState, type ReactNode } from "react"
 
 import { Board, BoardColumn, BoardItem, BoardItemHandle } from "@/components/ui/board"
 import { ErrorState } from "@/components/ui/error-state"
 import { Link } from "@/components/ui/link"
 import { renderCell } from "@/components/ui/resource-cell"
+import { storedInput } from "@/components/ui/resource-action-input"
+import {
+  BoardMoveMenu,
+  BoardQuestionDialog,
+  questionOf,
+  questionPreload,
+  type BoardQuestion,
+} from "@/components/ui/resource-board-move"
 import { resourceBoard, type ResourceBoardHandle } from "@/components/ui/resource-board-primitive"
 import { ResourceFilters, type ResourceFiltersProps } from "@/components/ui/resource-filters"
 import { useCanRead, useRecordLink } from "@/components/ui/resource-kit"
@@ -28,11 +38,13 @@ import { ResourceViewAgent } from "@/components/ui/resource-view-agent"
 import { SkeletonLine } from "@/components/ui/skeleton"
 import { toast } from "@/components/ui/toast"
 import { useNow } from "@/components/ui/use-now"
-import { isOneOf } from "@/lib/narrow"
+import { isOneOf, isRecord } from "@/lib/narrow"
 import type { Tone } from "@/lib/tone"
 import { cn } from "@/lib/utils"
 
 const { Root: AgentRoot } = createParts(resourceBoard, { root: "span" })
+
+const noCards: readonly never[] = []
 
 const tones = ["neutral", "info", "success", "warning", "destructive", "violet"] as const satisfies readonly Tone[]
 
@@ -49,6 +61,8 @@ type ResourceBoardProps<T, F, Id> = {
   toolbar?: ReactNode
   /** How the search and the filters show, as a `ResourceTable`'s; `ServerDataTableFilterUi.none` hides them. */
   filterUi?: ResourceFiltersProps<T, Id, F>["filterUi"]
+  /** A menu on each card with the columns it can go to, for whoever doesn't drag. Default false. */
+  moveMenu?: boolean
   /** Over the catalog's `board` texts. */
   labels?: Partial<BoardLabels>
   className?: string
@@ -64,11 +78,19 @@ function ResourceBoardSkeleton({ label }: { label: string }) {
   )
 }
 
+function ColumnTotal({ label, text }: { label: string; text: string }) {
+  return (
+    <>
+      {label}: <span className="font-medium text-foreground tabular-nums">{text}</span>
+    </>
+  )
+}
+
 /**
- * A `defineBoard` as columns of cards under the view's search, filters and saved views, as a `ResourceTable`'s: drag a card by its handle, or press Space on the handle and use the arrows,
- * and the move is saved at once and put back if it fails. Columns that refuse the card (the way there, a full
- * column) are skipped, and cards the session can't update can't be picked up. Agents get "Tasks cards" with `move`,
- * `open` and `cards`, refused with why, and the view's filters and search on "Tasks list".
+ * A `defineBoard` as columns of cards under the view's search, filters and saved views, as a `ResourceTable`'s: a card
+ * moves by its handle (drag it, or Space and the arrows), saved at once and put back if it fails. A column that asks
+ * something first (`move.into`, a transition's `input` or `confirm`) opens its dialog, and closing it moves nothing.
+ * Agents get "Tasks cards" with `move` (the answer to what a column asks is its third argument), `open` and `cards`.
  */
 function ResourceBoard<T, F, Id>({
   board: given,
@@ -78,6 +100,7 @@ function ResourceBoard<T, F, Id>({
   onCardOpen,
   toolbar = true,
   filterUi,
+  moveMenu = false,
   labels: labelsProp,
   className,
 }: ResourceBoardProps<T, F, Id>) {
@@ -90,6 +113,7 @@ function ResourceBoard<T, F, Id>({
   const record = useRecordLink(resource)
   const canRead = useCanRead()
   const now = useNow()
+  const [question, setQuestion] = useState<BoardQuestion | null>(null)
   const fields = board.cardFields()
   const byId = useMemo(() => new Map(rows.map((row) => [resource.idKey(resource.idOf(row)), row])), [rows, resource])
   const value = useMemo(
@@ -142,17 +166,44 @@ function ResourceBoard<T, F, Id>({
     const error = errors.classify(raw)
     toast.error(data.failed, { description: `${errors.text(error, locale, data.errors)} ${data.reverted}` })
   }
+  const moveNow = (row: T, to: string) =>
+    state.move(row, to).catch((error: unknown) => {
+      fail(error)
+      throw error
+    })
+  const failureText = (error: unknown) => {
+    const { fields: onFields, root } = formErrorTexts(errors.classify(error), errors, {
+      locale,
+      fallback: data.errors,
+    })
+    const named = Object.entries(onFields).map(([key, message]) => `${key}: ${message}`)
+    return [...(root === undefined ? [] : [root]), ...named].join("; ")
+  }
   const handle: ResourceBoardHandle = {
     refusal: data.refusal,
-    checkMove: (raw, column) =>
-      refusalReason(state.checkMove(cardOf("move", raw), columnOf("move", column).value, { session: agentSession })),
-    move: (raw, column) =>
-      state
-        .move(cardOf("move", raw), columnOf("move", column).value, { session: agentSession })
+    checkMove: (raw, column) => {
+      const row = cardOf("move", raw)
+      const to = columnOf("move", column).value
+      const refused = refusalReason(state.checkMove(row, to, { session: agentSession }))
+      if (refused !== undefined) return refused
+      const step = state.stepTo(row, to, { session: agentSession })
+      return step?.destructive === true ? data.palette.needsApproval(step.label) : undefined
+    },
+    async move(raw, column, answer) {
+      const row = cardOf("move", raw)
+      const to = columnOf("move", column).value
+      const step = state.stepTo(row, to, { session: agentSession })
+      const input =
+        step?.asks === true
+          ? await storedInput(step.action, { kind: ActionTargetKind.row, row }, answer, agentSession)
+          : answer
+      return state
+        .move(row, to, { session: agentSession, ...(isRecord(input) ? { input } : {}) })
         .catch((error: unknown) => {
           if (error instanceof AppActionRefusedError) throw error
-          throw failedError("move", errors.text(errors.classify(error), locale, data.errors), error)
-        }),
+          throw failedError("move", failureText(error), error)
+        })
+    },
     checkOpen: (raw) => {
       cardOf("open", raw)
       return open ? undefined : data.refusals.noRecordPage
@@ -196,6 +247,8 @@ function ResourceBoard<T, F, Id>({
       </dl>
     ) : null
 
+  const preload = questionPreload(Object.values(board.workflow.actions))
+
   // Perf: the same element per card while one is carried, so an arrow key renders the card that moves and not all of them.
   const cards = new Map(
     rows.map((row) => {
@@ -204,7 +257,7 @@ function ResourceBoard<T, F, Id>({
       const link = onCardOpen ? undefined : record?.(row)
       return [
         id,
-        <BoardItem key={id} value={id}>
+        <BoardItem key={id} value={id} {...preload}>
           <BoardItemHandle label={title} />
           <div className="flex min-w-0 flex-1 flex-col gap-inline">
             {link ? (
@@ -221,6 +274,16 @@ function ResourceBoard<T, F, Id>({
             )}
             {body(row)}
           </div>
+          {moveMenu ? (
+            <BoardMoveMenu
+              state={state}
+              row={row}
+              label={labels.moveTo(title)}
+              heading={resource.fieldLabel(board.field) ?? board.field}
+              move={moveNow}
+              ask={setQuestion}
+            />
+          ) : null}
         </BoardItem>,
       ]
     }),
@@ -273,11 +336,15 @@ function ResourceBoard<T, F, Id>({
           onValueChange={(_lists, details) => {
             const row = byId.get(details.key)
             if (row === undefined || details.from === details.to) return
-            state.move(row, details.to).catch(fail)
+            const asked = questionOf(state, row, details.to)
+            if (asked) setQuestion(asked)
+            else state.move(row, details.to).catch(fail)
           }}
         >
           {columns.map((column) => {
-            const count = lists[column.value]?.length ?? 0
+            const held = lists[column.value] ?? noCards
+            const count = held.length
+            const total = board.totalOf(held)
             return (
               <BoardColumn
                 key={column.value}
@@ -287,6 +354,16 @@ function ResourceBoard<T, F, Id>({
                 empty={state.isLoading ? <ResourceBoardSkeleton label={data.loading} /> : data.empty(other)}
                 {...(column.tone !== undefined && isOneOf(tones, column.tone) ? { tone: column.tone } : {})}
                 {...(column.wipLimit === undefined ? {} : { count: labels.wip(count, column.wipLimit) })}
+                {...(total && !state.isLoading
+                  ? {
+                      summary: (
+                        <ColumnTotal
+                          label={state.truncated ? labels.loadedTotal(total.label) : total.label}
+                          text={total.text}
+                        />
+                      ),
+                    }
+                  : {})}
                 data-full={column.wipLimit !== undefined && count >= column.wipLimit ? "" : undefined}
               >
                 {(ids) => ids.map((id) => cards.get(id))}
@@ -295,6 +372,14 @@ function ResourceBoard<T, F, Id>({
           })}
         </Board>
       )}
+      {question ? (
+        <BoardQuestionDialog
+          question={question}
+          onClose={() => {
+            setQuestion(null)
+          }}
+        />
+      ) : null}
     </div>
   )
 }

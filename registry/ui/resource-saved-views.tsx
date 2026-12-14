@@ -2,7 +2,6 @@
 
 import { isSharedView, type SavedView, type View, type ViewAudienceEntry, type ViewSnapshot } from "@eskais/app-sdk"
 import { useDataLayer } from "@eskais/app-sdk/react"
-import type { StandardSchemaV1 } from "@standard-schema/spec"
 import { MoreHorizontalIcon } from "lucide-react"
 import { useRef, useState } from "react"
 
@@ -20,27 +19,13 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { FormField } from "@/components/ui/form"
-import { FormDialog } from "@/components/ui/form-dialog"
-import { Input } from "@/components/ui/input"
+import { LazyPart } from "@/components/ui/lazy-part"
 import { ResourceViewSelect } from "@/components/ui/resource-view-select"
 import { audienceLabel, hasEntry, toggleAudience } from "@/components/ui/resource-view-sharing"
 import { toast } from "@/components/ui/toast"
+import { lazyModule } from "@/components/ui/use-lazy-module"
 
-type ViewNameValues = { name: string }
-
-function nameSchema(message: string): StandardSchemaV1<ViewNameValues> {
-  return {
-    "~standard": {
-      version: 1,
-      vendor: "resource-saved-views",
-      validate(value) {
-        const name = typeof value === "object" && value !== null && "name" in value ? String(value.name).trim() : ""
-        return name === "" ? { issues: [{ message, path: ["name"] }] } : { value: { name } }
-      },
-    },
-  }
-}
+const nameDialog = lazyModule(() => import("@/components/ui/resource-view-name-dialog"))
 
 const renameValue = "$rename"
 const defaultValue = "$default"
@@ -63,6 +48,7 @@ type ResourceSavedViewsProps<T, Id, F> = {
 function ResourceSavedViews<T, Id, F>({ view, snapshot }: ResourceSavedViewsProps<T, Id, F>) {
   const { labels, session } = useDataLayer()
   const [dialog, setDialog] = useState<{ kind: ViewDialog; view: SavedView<F> } | null>(null)
+  const [saving, setSaving] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const context = () => ({ session })
   const currentId = snapshot.state.view
@@ -89,6 +75,7 @@ function ResourceSavedViews<T, Id, F>({ view, snapshot }: ResourceSavedViewsProp
     else if (value === defaultValue)
       view.views.setDefault(saved.isDefault === true ? undefined : saved.id, context()).catch(fail)
   }
+  const saveTrigger = view.views.unsaved() ? labels.saveView : undefined
   return (
     <div ref={root} data-slot="resource-saved-views" className="contents">
       {sharedWith === undefined ? null : (
@@ -101,25 +88,19 @@ function ResourceSavedViews<T, Id, F>({ view, snapshot }: ResourceSavedViewsProp
           {labels.saveViewChanges}
         </Button>
       ) : null}
-      <FormDialog
-        messages={labels.issues}
-        schema={nameSchema(labels.viewName)}
-        defaultValues={{ name: "" }}
-        title={labels.saveView}
-        trigger={view.views.unsaved() ? labels.saveView : undefined}
-        triggerVariant="ghost"
-        returnFocus={() =>
-          root.current?.querySelector<HTMLElement>("[data-slot=dialog-trigger], [role=combobox]") ?? null
-        }
-        labels={{ submit: labels.save, cancel: labels.cancel }}
-        onSubmit={async ({ name }) => {
-          await view.views.save(name, context())
-        }}
-      >
-        <FormField name="name" label={labels.viewName}>
-          <Input autoComplete="off" />
-        </FormField>
-      </FormDialog>
+      <LazyPart module={nameDialog} trigger={saveTrigger} triggerVariant="ghost" open={saving} onOpenChange={setSaving}>
+        {({ ViewNameDialog }, opened) => (
+          <ViewNameDialog
+            {...opened}
+            title={labels.saveView}
+            trigger={saveTrigger}
+            returnFocus={() =>
+              root.current?.querySelector<HTMLElement>("[data-slot=dialog-trigger], [role=combobox]") ?? null
+            }
+            onSave={(name) => view.views.save(name, context())}
+          />
+        )}
+      </LazyPart>
       <ResourceViewSelect view={view} snapshot={snapshot} />
       {saved ? (
         <>
@@ -172,25 +153,23 @@ function ResourceSavedViews<T, Id, F>({ view, snapshot }: ResourceSavedViewsProp
         </>
       ) : null}
       {dialog?.kind === ViewDialog.rename ? (
-        <FormDialog
-          messages={labels.issues}
+        <LazyPart
           key={dialog.view.id}
-          schema={nameSchema(labels.viewName)}
-          defaultValues={{ name: dialog.view.label }}
-          title={labels.renameView}
+          module={nameDialog}
           open
           onOpenChange={(open) => {
             if (!open) setDialog(null)
           }}
-          labels={{ submit: labels.save, cancel: labels.cancel }}
-          onSubmit={async ({ name }) => {
-            await view.views.rename(dialog.view.id, name, context())
-          }}
         >
-          <FormField name="name" label={labels.viewName}>
-            <Input autoComplete="off" />
-          </FormField>
-        </FormDialog>
+          {({ ViewNameDialog }, opened) => (
+            <ViewNameDialog
+              {...opened}
+              title={labels.renameView}
+              name={dialog.view.label}
+              onSave={(name) => view.views.rename(dialog.view.id, name, context())}
+            />
+          )}
+        </LazyPart>
       ) : null}
       {dialog?.kind === ViewDialog.remove ? (
         <ConfirmDialog

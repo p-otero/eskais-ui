@@ -9,7 +9,8 @@ import { ConflictChoice } from "../concurrency/concurrency.ts"
 import { ErrorReason, JobState } from "../core/constants.ts"
 import type { ControlLabels, DataLabels, UploadLabels, WorkLabels } from "../core/data-labels.ts"
 import { Gender } from "./messages.ts"
-import { lookup, type Locale } from "./locale.ts"
+import { issuesOf } from "./field-error-key.ts"
+import type { Locale } from "./locale.ts"
 import {
   consentLabelsOf,
   flowLabelsOf,
@@ -21,7 +22,7 @@ import {
 } from "./flow-messages.ts"
 import { assigneeLabelsOf, workflowLabelsOf } from "./workflow-messages.ts"
 import { notificationsLabelsOf } from "./notifications-messages.ts"
-import { appearanceLabelsOf } from "./appearance-messages.ts"
+import { appearanceLabelsOf, settingsScreenLabelsOf } from "./appearance-messages.ts"
 import type { MessageValues } from "./format.ts"
 
 const Flag = { yes: "yes", no: "no" } as const
@@ -267,6 +268,7 @@ function build(given: Locale, gender: string, resource: string | undefined): Dat
     exportTooLarge: (count, limit) => t("exportTooLarge", { count, limit }),
     confirmRemove: (target, count = 1) => t("confirmRemove", { target, count, gender }),
     confirmRemoveDescription: t("confirmRemoveDescription"),
+    ...(locale.has("confirmRemoveButton") ? { confirmRemoveButton: t("confirmRemoveButton") } : {}),
     removeAgentConfirm: (target) => t("removeAgentConfirm", { target, gender }),
     removed: (count, name) => t("removed", { count, ...other(name) }),
     created: (title) => t("created", { title, gender }),
@@ -307,8 +309,7 @@ function build(given: Locale, gender: string, resource: string | undefined): Dat
     fileUpTo: (size) => t("fileUpTo", { size }),
     imageFiles: t("imageFiles"),
     controls: controlsOf(t),
-    issues: ({ code: issue, params, label }) =>
-      lookup(locale, `issues.${issue}`, { ...params, ...(label === undefined ? {} : { label }) }),
+    issues: issuesOf(given, locale, resource),
     missingRecord: (id) => t("missingRecord", { id }),
     addRow: t("addRow"),
     removeRow: (row) => t("removeRow", { row }),
@@ -381,12 +382,7 @@ function build(given: Locale, gender: string, resource: string | undefined): Dat
     viewSharing: viewSharingLabelsOf(t),
     refusals: refusalLabelsOf(t),
     handler: handlerLabelsOf(t),
-    settingsScreen: {
-      title: t("settingsScreen.title"),
-      saved: t("settingsScreen.saved"),
-      reset: t("settingsScreen.reset"),
-      changed: t("settingsScreen.changed"),
-    },
+    settingsScreen: settingsScreenLabelsOf(t),
     notificationsScreen: notificationsLabelsOf(t),
     appearanceScreen: appearanceLabelsOf(t),
   }

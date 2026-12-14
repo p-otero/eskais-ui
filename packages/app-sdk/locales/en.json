@@ -233,6 +233,8 @@
     "maxItems": "Choose at most {max}.",
     "min": "Enter {min} or more.",
     "max": "Enter {max} or less.",
+    "multipleOf": "Enter a multiple of {multipleOf}.",
+    "decimals": "{max, plural, =0 {Enter a whole number.} one {Use at most # decimal.} other {Use at most # decimals.}}",
     "email": "Enter a valid email address.",
     "url": "Enter a valid URL.",
     "pattern": "Use the expected format.",
@@ -362,6 +364,9 @@
     "removed": "Deleted",
     "someone": "Someone",
     "entry": "{kind, select, created {{actor} created the record} removed {{actor} deleted the record} other {{actor} changed {fields}}}",
+    "did": "{actor} {did}",
+    "atStep": "{entry} ({step})",
+    "withReason": "{entry}: {reason}",
     "change": "{field}: {before} → {after}",
     "hidden": "{field}: changed (hidden)",
     "field": "Field",
@@ -694,7 +699,9 @@
   "board": {
     "name": "{Other} board",
     "cards": "{Other} cards",
-    "wip": "{count}/{limit}"
+    "wip": "{count}/{limit}",
+    "moveTo": "Move {title} to…",
+    "loadedTotal": "{field} (loaded cards)"
   },
   "dashboard": {
     "figures": "{name} figures",

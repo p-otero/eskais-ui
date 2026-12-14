@@ -12,7 +12,7 @@ import { NavBreadcrumb } from "@/components/ui/nav-breadcrumb"
 import { NavCommand } from "@/components/ui/nav-command"
 import { NavShell } from "@/components/ui/nav-shell"
 import { ResourceList } from "@/components/ui/resource-list"
-import { resourceRoutes } from "@/components/ui/resource-routes"
+import { resourceRoutes, tanstackRoutes } from "@/components/ui/resource-routes"
 import { parseActionRefusal } from "@/lib/action-refusal"
 
 import { backoffice } from "./fixtures/backoffice"
@@ -221,5 +221,38 @@ describe("resourceRoutes", () => {
     expect(await screen.findByRole("form", { name: `Editar ${row.name}` })).toBeTruthy()
     await act(() => router.navigate({ to: "/customers/new" }))
     expect(await screen.findByRole("form", { name: "Nuevo cliente" })).toBeTruthy()
+  })
+
+  test("nav.routes() gives a page of the app's own and a resource's own screen theirs", async () => {
+    const office = backoffice({ count: 1 })
+    const row = office.customerService.rows()[0]!
+    const rootRoute = createRootRoute({ component: () => <Outlet /> })
+    const nav = defineNav({
+      items: [
+        { id: "today", label: "Hoy", to: "/today", screen: () => <h1>Hoy</h1> },
+        {
+          id: "private",
+          label: "Privado",
+          to: "/private",
+          can: () => ({ allowed: false, reason: "Solo administración." }),
+          screen: () => <h1>Privado</h1>,
+        },
+        navItem(office.customers, { screens: { detail: ({ row: shown }) => <h1>Ficha de {shown.name}</h1> } }),
+      ],
+      routes: tanstackRoutes({ parent: () => rootRoute }),
+    })
+    const routeTree = rootRoute.addChildren(nav.routes())
+    const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: ["/today"] }) })
+    const { tanstackRouter } = await import("@eskais/app-sdk")
+    render(
+      <Layer router={tanstackRouter(router)} session={office.session}>
+        <RouterProvider router={router} />
+      </Layer>,
+    )
+    expect(await screen.findByRole("heading", { name: "Hoy" })).toBeTruthy()
+    await act(() => router.navigate({ to: "/private" }))
+    expect(await screen.findByText("Solo administración.")).toBeTruthy()
+    await act(() => router.navigate({ to: `/customers/${String(row.id)}` }))
+    expect(await screen.findByRole("heading", { name: `Ficha de ${row.name}` })).toBeTruthy()
   })
 })
