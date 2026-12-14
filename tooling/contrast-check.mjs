@@ -143,7 +143,7 @@ const tokenPairs = [
   ["primary-foreground", "primary", 4.5],
   ["primary", "background", 4.5],
   ["primary", "card", 3],
-  ["ring", "background", 3],
+  ...["background", "card", "muted", "diff-added", "diff-removed"].map((surface) => ["ring", surface, 3]),
   ["foreground", "background", 4.5],
   ["muted-foreground", "muted", 4.5],
   ["muted-foreground", "background", 4.5],

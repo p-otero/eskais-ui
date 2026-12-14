@@ -16465,7 +16465,10 @@ type NextPageOptions = {
   tenant?: AnyTenant
   /** The route param that holds the tenant with a path location: `tenant` by default. */
   tenantParam?: string
-  /** A request without a signed-in `session` redirects here, with `next` set to the page asked for. */
+  /**
+   * A request without a signed-in `session` redirects here, with `next` set to the path asked for, whether or not a
+   * screen has it.
+   */
   signIn?: string
   /** By resource key; the resources' own otherwise. */
   services?: Readonly<Record<string, AnyService>>

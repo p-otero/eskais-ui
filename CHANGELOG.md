@@ -4,9 +4,9 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Breaking changes` when it has any, `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
-## Unreleased
+## 0.4.2 (2026-12-14)
 
-Forms save the number a person typed, and a line's fields do what you declare for them. Update `number-input` and the `resource-*` items together with `@eskais/app-sdk`.
+Forms save the number a person typed, a line's fields do what you declare for them, and keyboard focus shows in tables again. Update `number-input`, `server-combobox` and the `resource-*` items together with `@eskais/app-sdk` 0.11.2.
 
 ### Added
 
@@ -24,6 +24,11 @@ Forms save the number a person typed, and a line's fields do what you declare fo
 - `filter-field`: a number filter without a `step` filters by the number typed, decimals included.
 - App SDK: the `fields` of an embedded list, a subdocument or an inline `hasMany` only used `label`, `as` and `resource`. They now use `options`, `values`, `valueLabels`, `placeholder`, `description`, `hidden`, `readOnly`, `requires`, `colSpan`, `render` and the rest, and the catalog's words for them (`values.lines.status.in_stock`). A line's `{ key: "id", hidden: true }` is no longer shown.
 - App SDK: a whole-number field with no limits (`z.int()`) no longer takes JavaScript's largest integers as its `min` and `max`.
+- `data-table` and `server-data-table`: the row or cell with keyboard focus shows its outline again, also when the row is selected or has a pinned column. Only a faint grey fill showed before.
+- `diff-view`, `image-scan` and `chart`: the same outline was missing on a focused line, region and chart. On a photo, a region's outline now sits on a band of the background colour, so it shows on any image.
+- `server-combobox` and `resource-combobox`: choosing an option keeps the focus in the field and its label in view while the app reads the record. The field was disabled and replaced for a moment, and the focus was lost.
+- `server-combobox`: a value whose label is still loading no longer disables the field: it shows "Loading…", and you can already search and choose.
+- App SDK: with `signIn`, `navPage` and `resourcePage` send a signed-out person to the sign-in page from every path, with the path as `next`. A path without a screen gave a 404. Signed in, it still does.
 
 ## 0.4.1 (2026-12-14)
 

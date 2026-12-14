@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs"
 import { createRequire } from "node:module"
 import { join, resolve } from "node:path"
 
+import { focusMark, focusMarkResult } from "./focus-mark.mjs"
 import { withShowcaseDemo } from "./showcase-browser.mjs"
 
 const axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js")
@@ -138,7 +139,42 @@ async function checkListInScrollArea(page) {
   check("ServerList in a ScrollArea: Eskais draws the scrollbar", hidden.native === "none" && hidden.drawn !== "none")
 }
 
+const row = (table, index) => `[data-testid=${table}] tbody tr:nth-child(${String(index)})`
+
+async function checkFocusMarks(page, scheme) {
+  await page.setViewportSize({ width: 1100, height: 1000 })
+  await page.goto(`${new URL(page.url()).origin}/?demo=server-data-check&ui=focus`)
+  await page.getByTestId("focus-cells-pinned").waitFor()
+  await page.evaluate((dark) => {
+    document.documentElement.classList.toggle("dark", dark)
+    document.documentElement.classList.toggle("light", !dark)
+  }, scheme === "dark")
+  await page.keyboard.press("Tab")
+  const mark = async (label, selector, scrolled = 0) => {
+    const target = page.locator(selector)
+    await target.focus()
+    await target.evaluate((element, left) => {
+      const viewport = element.closest("[data-slot=scroll-area-viewport]")
+      if (viewport) viewport.scrollLeft = left
+    }, scrolled)
+    await settle(page)
+    if (shots) await page.screenshot({ path: join(shots, `focus-${scheme}-${label.replaceAll(/\W+/g, "-")}.png`) })
+    const measured = await focusMark(page)
+    const { ok, detail } = focusMarkResult(measured)
+    check(`focus ${scheme}: ${label} has a 2px outline at 3:1 on every edge`, ok, detail)
+    if (label.includes("selected")) check(`focus ${scheme}: ${label} is selected`, measured.selected)
+  }
+  await mark("a row", row("focus-rows", 2))
+  await mark("a selected row", row("focus-rows", 3))
+  await mark("the last row", row("focus-rows", 5))
+  await mark("a cell", `${row("focus-cells", 2)} td:nth-child(3)`)
+  await mark("a selected row's cell", `${row("focus-cells", 3)} td:nth-child(3)`)
+  await mark("a row under a pinned column", row("focus-rows-pinned", 2), 200)
+  await mark("a pinned cell", `${row("focus-cells-pinned", 2)} td:first-child`, 200)
+}
+
 await withShowcaseDemo(async (page) => {
+  for (const scheme of schemes) await checkFocusMarks(page, scheme)
   await checkListInScrollArea(page)
   for (const { ui, hash } of uis) {
     for (const width of widths) {

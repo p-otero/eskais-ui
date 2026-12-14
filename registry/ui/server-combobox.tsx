@@ -8,7 +8,7 @@ import {
   ComboboxStatus,
   ComboboxValue,
 } from "@ui-sdk/react/combobox"
-import { useRef } from "react"
+import { useRef, useState } from "react"
 import { PlusIcon, XIcon } from "lucide-react"
 
 import {
@@ -61,6 +61,8 @@ const serverComboboxLabels: ServerComboboxLabels = {
 }
 
 type Option = { value: string; label: string }
+
+const noLabels: Readonly<Record<string, string>> = {}
 
 const isOption = (item: unknown): item is Option =>
   isRecord(item) && typeof item.value === "string" && typeof item.label === "string"
@@ -150,6 +152,8 @@ function ServerCombobox<T>({ className, locale: localeProp, ...props }: ServerCo
   const labels = { ...serverComboboxLabels, ...props.labels }
   const cursors = useRef(new Map<number, string | null>())
   const known = useRef(new Map<string, string>())
+  const [chosenLabels, setChosenLabels] = useState(noLabels)
+  const [ownValue, setOwnValue] = useState(props.multiple ? null : (props.defaultValue ?? null))
 
   const options = useAsyncOptions<Option>(
     async (query, { signal, page }) => {
@@ -269,18 +273,28 @@ function ServerCombobox<T>({ className, locale: localeProp, ...props }: ServerCo
       </Combobox>
     )
   }
-  const chosen = props.value ?? props.defaultValue ?? null
-  const resolving = valuesLoading && chosen !== null && valueLabels?.[chosen] === undefined
+  const value = props.value === undefined ? ownValue : props.value
+  const resolving =
+    valuesLoading && value !== null && valueLabels?.[value] === undefined && chosenLabels[value] === undefined
+  // Workaround: UI SDK's Combobox (0.1.0-beta.25) writes a label that arrives late only over the raw value, never over
+  // an empty input, but it always writes a new value's label. So it gets the value once its label is known.
+  const labelledValue = resolving ? null : value
   return (
-    // Workaround: UI SDK's Combobox (0.1.0-beta.25) puts a label that arrives later in the input only while it shows
-    // the raw value, so it waits disabled until the label is known and mounts again with it.
     <Combobox
-      key={resolving ? "resolving" : "resolved"}
       {...root}
-      disabled={disabled === true || resolving}
-      value={props.value}
+      value={labelledValue}
       defaultValue={props.defaultValue}
-      onValueChange={(value) => props.onValueChange?.(value, changeOf(value === null ? [] : [value]))}
+      onValueChange={(next) => {
+        const label = next === null ? undefined : known.current.get(next)
+        if (next !== null && label !== undefined) setChosenLabels((labelled) => ({ ...labelled, [next]: label }))
+        setOwnValue(next)
+        props.onValueChange?.(next, changeOf(next === null ? [] : [next]))
+      }}
+      onQueryChange={(query, { reason }) => {
+        const showsValue = reason === "imperative" && query === (labelledValue === null ? "" : labelOf(labelledValue))
+        if (showsValue && options.query === "") return
+        options.setQuery(query)
+      }}
     >
       <ComboboxControl className={className}>
         <ComboboxInput
@@ -288,8 +302,8 @@ function ServerCombobox<T>({ className, locale: localeProp, ...props }: ServerCo
           aria-busy={resolving || undefined}
           placeholder={resolving ? labels.loading : placeholder}
         />
-        <ComboboxClear aria-label={labels.clear} tooltip={disabled === true || resolving ? false : undefined} />
-        <ComboboxTrigger aria-label={labels.trigger} tooltip={disabled === true || resolving ? false : undefined} />
+        <ComboboxClear aria-label={labels.clear} tooltip={disabled === true ? false : undefined} />
+        <ComboboxTrigger aria-label={labels.trigger} tooltip={disabled === true ? false : undefined} />
       </ComboboxControl>
       {list}
     </Combobox>

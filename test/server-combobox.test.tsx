@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react"
+import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { createAgent } from "@ui-sdk/react/agent"
 import { useState } from "react"
@@ -138,4 +138,119 @@ test("agents choose an option by its label; no axe violations", async () => {
   expect(result.ok, result.error?.message).toBe(true)
   expect(onValueChange).toHaveBeenLastCalledWith("p5")
   expect(await axeViolations(container)).toEqual([])
+})
+
+const nothingKnown: Readonly<Record<string, string>> = {}
+
+/** The value's label comes from a read of its own, which `resolve` ends. */
+function lateLabels() {
+  const reads = new Map<string, () => void>()
+  function Owner({ initial = null }: { initial?: string | null }) {
+    const [value, setValue] = useState<string | null>(initial)
+    const [labels, setLabels] = useState(nothingKnown)
+    if (value !== null)
+      reads.set(value, () => setLabels((known) => ({ ...known, [value]: people.find(({ id }) => id === value)!.name })))
+    return (
+      <Field>
+        <FieldLabel>Owner</FieldLabel>
+        <ServerCombobox
+          source={source}
+          getLabel={(person) => person.name}
+          value={value}
+          valueLabels={labels}
+          valuesLoading={value !== null && labels[value] === undefined}
+          onValueChange={setValue}
+          pageSize={10}
+          debounce={0}
+        />
+        <button type="button" onClick={() => setValue("p44")}>
+          Assign Edsger
+        </button>
+      </Field>
+    )
+  }
+  const source = peopleSource()
+  const fetchPage = vi.spyOn(source, "fetchPage")
+  const resolve = (value: string) => act(() => reads.get(value)?.())
+  return { Owner, fetchPage, resolve }
+}
+
+const ownerInput = () => screen.getByRole<HTMLInputElement>("combobox", { name: "Owner" })
+
+test("choosing keeps the focus and the label while the value's own label is read", async () => {
+  const user = userEvent.setup({ delay: null })
+  const { Owner, resolve } = lateLabels()
+  render(<Owner />)
+  const input = ownerInput()
+  await user.type(input, "Grace 2")
+  await user.keyboard("{ArrowDown}")
+  await waitFor(() => expect(optionNames()).toEqual(["Grace 2", "Grace 22", "Grace 27"]))
+  await user.click(screen.getByRole("option", { name: "Grace 2" }))
+  const expectChosen = () => {
+    expect(document.activeElement).toBe(input)
+    expect(input.isConnected).toBe(true)
+    expect(input.disabled).toBe(false)
+    expect(input.value).toBe("Grace 2")
+  }
+  expectChosen()
+  resolve("p2")
+  expectChosen()
+})
+
+test("a value set elsewhere, whose label arrives later, keeps the field, its focus and what's being typed", async () => {
+  const user = userEvent.setup({ delay: null })
+  const { Owner, resolve } = lateLabels()
+  render(<Owner />)
+  const input = ownerInput()
+  await user.click(screen.getByRole("button", { name: "Assign Edsger" }))
+  await user.click(input)
+  await user.type(input, "Al")
+  expect(document.activeElement).toBe(input)
+  resolve("p44")
+  expect(document.activeElement).toBe(input)
+  expect(input.value).toBe("Al")
+  await user.tab()
+  await waitFor(() => expect(input.value).toBe("Edsger 44"))
+})
+
+test("a form that opens with a value shows its label once it's read, without searching for it", async () => {
+  const { Owner, fetchPage, resolve } = lateLabels()
+  render(<Owner initial="p44" />)
+  const input = ownerInput()
+  expect(input.value).toBe("")
+  expect(input.placeholder).toBe("Loading…")
+  expect(input.getAttribute("aria-busy")).toBe("true")
+  await waitFor(() => expect(fetchPage).toHaveBeenCalledTimes(1))
+  resolve("p44")
+  expect(ownerInput().value).toBe("Edsger 44")
+  expect(ownerInput().getAttribute("aria-busy")).toBeNull()
+  await new Promise((done) => setTimeout(done, 20))
+  expect(fetchPage).toHaveBeenCalledTimes(1)
+})
+
+test("an uncontrolled value whose label arrives later shows it, and takes another choice", async () => {
+  const user = userEvent.setup({ delay: null })
+  const source = peopleSource()
+  const onValueChange = vi.fn()
+  const field = (labels: Readonly<Record<string, string>>) => (
+    <ServerCombobox
+      aria-label="Owner"
+      source={source}
+      getLabel={(person) => person.name}
+      defaultValue="p44"
+      valueLabels={labels}
+      valuesLoading={labels === nothingKnown}
+      onValueChange={onValueChange}
+      pageSize={10}
+      debounce={0}
+    />
+  )
+  const { rerender } = render(field(nothingKnown))
+  expect(ownerInput().value).toBe("")
+  rerender(field({ p44: "Edsger 44" }))
+  expect(ownerInput().value).toBe("Edsger 44")
+  await user.click(screen.getByRole("button", { name: "Show options" }))
+  await user.click(await screen.findByRole("option", { name: "Alan 3" }))
+  expect(onValueChange).toHaveBeenLastCalledWith("p3", { labels: { p3: "Alan 3" } })
+  expect(ownerInput().value).toBe("Alan 3")
 })

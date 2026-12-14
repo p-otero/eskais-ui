@@ -103,6 +103,62 @@ describe("navPage", () => {
   })
 })
 
+function signInPages(user: { id: string } | null) {
+  const { nav, customers } = setup()
+  const options = {
+    render: () => null,
+    client: () => new QueryClient(),
+    session: () => createSession({ user }),
+    signIn: "/sign-in",
+  }
+  return {
+    nav: navPage(nav, options),
+    admin: navPage(nav, { ...options, base: "/admin" }),
+    empty: navPage(defineNav({ items: [] }), options),
+    resource: resourcePage(customers, options),
+    detail: resourcePage(customers, { ...options, screen: ResourceScreen.detail }),
+  }
+}
+
+const toSignIn = (next: string) => `NEXT_REDIRECT /sign-in?next=${encodeURIComponent(next)}`
+
+describe("signIn", () => {
+  test("a signed-out person goes to sign in from every path, with a screen or without", async () => {
+    const pages = signInPages(null)
+    await expect(pages.nav.Page(props(["customers", "3"], { tab: "orders" }))).rejects.toThrow(
+      toSignIn("/customers/3?tab=orders"),
+    )
+    await expect(pages.nav.Page(props(["reports", "q 1"], { year: "2026" }))).rejects.toThrow(
+      toSignIn("/reports/q%201?year=2026"),
+    )
+    await expect(pages.nav.generateMetadata(props(["reports"]))).rejects.toThrow(toSignIn("/reports"))
+    await expect(pages.admin.Page(props(["reports"]))).rejects.toThrow(toSignIn("/admin/reports"))
+    await expect(pages.resource.Page(props(["3", "nothing", "here"]))).rejects.toThrow(
+      toSignIn("/customers/3/nothing/here"),
+    )
+    await expect(
+      pages.detail.Page({ params: Promise.resolve({ id: "4" }), searchParams: Promise.resolve({}) }),
+    ).rejects.toThrow(toSignIn("/customers/4"))
+  })
+
+  test("the root asks to sign in without a next, also when the nav has no page to go to", async () => {
+    const pages = signInPages(null)
+    await expect(pages.nav.Page(props())).rejects.toThrow(/^NEXT_REDIRECT \/sign-in$/u)
+    await expect(pages.empty.Page(props())).rejects.toThrow(/^NEXT_REDIRECT \/sign-in$/u)
+  })
+
+  test("next never leaves the app's origin", async () => {
+    await expect(signInPages(null).nav.Page(props(["", "evil.example"]))).rejects.toThrow(/^NEXT_REDIRECT \/sign-in$/u)
+  })
+
+  test("a signed-in person still gets notFound, and the root's first page", async () => {
+    const pages = signInPages({ id: "u1" })
+    await expect(pages.nav.Page(props(["reports"]))).rejects.toThrow("NEXT_NOT_FOUND")
+    await expect(pages.resource.Page(props(["3", "nothing", "here"]))).rejects.toThrow("NEXT_NOT_FOUND")
+    await expect(pages.nav.Page(props())).rejects.toThrow("NEXT_REDIRECT /customers")
+  })
+})
+
 function guarded() {
   const { customerService } = backoffice()
   const hidden = defineResource<Customer>()({

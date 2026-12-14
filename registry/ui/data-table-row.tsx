@@ -32,11 +32,16 @@ type DataTableRowProps<Row> = {
   measure?: (node: HTMLElement | null) => (() => void) | undefined
 }
 
-// Spec: a table row draws no box-shadow, and an outer outline would be clipped by the scroller, so the ring is inset.
-const rowClassName =
-  "scroll-mt-(--control-height) outline-none data-selected:bg-muted focus-visible:bg-muted/70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+// Spec: a table row draws no box-shadow, and an outer outline would be clipped by the scroller, so the ring is inset. A
+// column the app pins (`sticky` cells) paints over its row's outline, so a layer above the cells repeats it.
+const rowClassName = cn(
+  "scroll-mt-(--control-height) outline-none data-selected:bg-muted focus-visible:bg-muted/70",
+  "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid",
+  "focus-visible:relative focus-visible:isolate focus-visible:after:pointer-events-none focus-visible:after:absolute focus-visible:after:inset-0 focus-visible:after:z-10 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring",
+)
 
-const cellClassName = "outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+const cellClassName =
+  "outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring"
 
 type GenericDataTableRow = <Row>(props: DataTableRowProps<Row>) => ReactNode
 

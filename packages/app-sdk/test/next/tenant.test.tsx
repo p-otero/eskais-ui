@@ -218,6 +218,9 @@ describe("navPage in a tenant", () => {
     await expect(page(new QueryClient(), "/sign-in").built.Page(props("acme", ["orders"]))).rejects.toThrow(
       `NEXT_REDIRECT /sign-in?next=${encodeURIComponent("/t/acme/orders")}`,
     )
+    await expect(page(new QueryClient(), "/sign-in").built.Page(props("acme", ["reports"]))).rejects.toThrow(
+      `NEXT_REDIRECT /sign-in?next=${encodeURIComponent("/t/acme/reports")}`,
+    )
     await expect(page(new QueryClient(), undefined, "/app").built.Page(props("acme", []))).rejects.toThrow(
       "NEXT_REDIRECT /app/t/acme/orders",
     )

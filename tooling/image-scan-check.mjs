@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs"
 import { join, resolve } from "node:path"
 
 import { mapRegionBox } from "../registry/lib/image-scan-geometry.ts"
+import { focusMark, focusMarkResult } from "./focus-mark.mjs"
 import { withShowcaseDemo } from "./showcase-browser.mjs"
 
 const failures = []
@@ -190,6 +191,16 @@ async function checkMotion(page, label) {
   )
 }
 
+async function checkFocus(page, label) {
+  await page.keyboard.press("Tab")
+  await page.getByTestId("natural").getByRole("button", { name: /^Red/ }).focus()
+  await settle(page)
+  const mark = await focusMark(page)
+  const { top: _underTheRegionsName, ...contrast } = mark.contrast
+  const { ok, detail } = focusMarkResult({ ...mark, contrast })
+  check(`${label}: a focused region has a 2px outline at 3:1 against the photo's band around it`, ok, detail)
+}
+
 async function screenshotStates(page, label) {
   if (!shots) return
   for (const testid of ["uploaded", "indeterminate", "determinate", "result", "error"]) {
@@ -207,6 +218,7 @@ await withShowcaseDemo(async (page) => {
       await checkRegions(page, label)
       await checkMotion(page, label)
       await screenshotStates(page, label.replace(/ /g, "-"))
+      if (width === 1440) await checkFocus(page, label)
     }
   }
 

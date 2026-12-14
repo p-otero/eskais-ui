@@ -44,7 +44,10 @@ export type NextPageOptions = {
   tenant?: AnyTenant
   /** The route param that holds the tenant with a path location: `tenant` by default. */
   tenantParam?: string
-  /** A request without a signed-in `session` redirects here, with `next` set to the page asked for. */
+  /**
+   * A request without a signed-in `session` redirects here, with `next` set to the path asked for, whether or not a
+   * screen has it.
+   */
   signIn?: string
   /** By resource key; the resources' own otherwise. */
   services?: Readonly<Record<string, AnyService>>
@@ -95,7 +98,13 @@ function defaultTitle(screen: NextScreen, row: unknown, labels: DataLabels, loca
 
 type Resolved = NextScreen | { home: string | undefined } | undefined
 
-function screenPage(resolve: (params: RouteParams) => Resolved, options: NextPageOptions): NextPage {
+type ScreenRoute = {
+  /** The path the route asks for, whether or not a screen has it. */
+  pathname: (params: RouteParams) => string
+  resolve: (params: RouteParams) => Resolved
+}
+
+function screenPage(route: ScreenRoute, options: NextPageOptions): NextPage {
   const clientOf = options.client ?? requestClient
   // Perf: `Page` and `generateMetadata` share one load per request, so the screen is fetched once whatever the client.
   const requestLoads = cache(() => new Map<string, ReturnType<typeof loadScreen>>())
@@ -126,11 +135,12 @@ function screenPage(resolve: (params: RouteParams) => Resolved, options: NextPag
       tenant?.location.kind === TenantLocation.path && id !== undefined
         ? `${base}${tenant.href(path, id)}`
         : `${base}${path}`
-    const screen = resolve(params)
+    // Security: before any answer about the path, so a signed-out request can't tell the app's paths from missing ones.
+    if (options.signIn !== undefined && !isSignedIn(given))
+      redirect(signInHref(options.signIn, at(`${route.pathname(params)}${search}`)))
+    const screen = route.resolve(params)
     if (screen && "home" in screen && screen.home !== undefined) redirect(at(screen.home))
     if (!screen || "home" in screen) notFound()
-    if (options.signIn !== undefined && !isSignedIn(given))
-      redirect(signInHref(options.signIn, at(`${screen.pathname}${search}`)))
     const member = tenant ? await tenantSession(tenant, given, id) : given
     // Security: a tenant the session doesn't belong to is a missing page, so its existence stays unknown.
     if (member === null) notFound()
@@ -173,24 +183,41 @@ export function navPage<Route>(source: Nav<Route> | AnyApp, options: NextPageOpt
 }
 
 function navScreenPage<Route>(nav: Nav<Route>, options: NextPageOptions): NextPage {
-  return screenPage((params) => {
-    const pathname = pathOfParams(params)
-    return pathname === "/" ? { home: nav.visibleItems()[0]?.to } : navScreen(nav, pathname)
-  }, options)
+  return screenPage(
+    {
+      pathname: pathOfParams,
+      resolve(params) {
+        const pathname = pathOfParams(params)
+        return pathname === "/" ? { home: nav.visibleItems()[0]?.to } : navScreen(nav, pathname)
+      },
+    },
+    options,
+  )
+}
+
+function fixedScreenPath(resource: AnyResource, screen: ResourceScreen, params: RouteParams): string | undefined {
+  if (screen === ResourceScreen.list) return resource.paths.list()
+  if (screen === ResourceScreen.create) return resource.paths.create()
+  const id = isSegments(params.id) ? params.id[0] : params.id
+  if (!isString(id)) return undefined
+  const parsed: unknown = resource.parseId(id)
+  return screen === ResourceScreen.edit ? resource.paths.edit(parsed) : resource.paths.detail(parsed)
 }
 
 /** Without `screen` it reads the screen from a catch-all's segments; with it, the record's id from the `id` param. */
 export function resourcePage(resource: AnyResource, options: NextPageOptions & { screen?: ResourceScreen }): NextPage {
   const fixed = options.screen
-  return screenPage((params) => {
-    if (fixed === undefined) return resourceScreen(resource, pathOfParams(params, resource.paths.list()))
-    const raw = params.id
-    const id = isSegments(raw) ? raw[0] : raw
-    if (fixed === ResourceScreen.list) return resourceScreen(resource, resource.paths.list())
-    if (fixed === ResourceScreen.create) return resourceScreen(resource, resource.paths.create())
-    if (!isString(id)) return undefined
-    const parsed: unknown = resource.parseId(id)
-    const path = fixed === ResourceScreen.edit ? resource.paths.edit(parsed) : resource.paths.detail(parsed)
-    return resourceScreen(resource, path)
-  }, options)
+  const list = resource.paths.list()
+  const pathOf = (params: RouteParams) =>
+    fixed === undefined ? pathOfParams(params, list) : fixedScreenPath(resource, fixed, params)
+  return screenPage(
+    {
+      pathname: (params) => pathOf(params) ?? list,
+      resolve(params) {
+        const pathname = pathOf(params)
+        return pathname === undefined ? undefined : resourceScreen(resource, pathname)
+      },
+    },
+    options,
+  )
 }
