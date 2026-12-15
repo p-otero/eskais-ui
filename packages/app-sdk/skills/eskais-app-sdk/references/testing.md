@@ -105,23 +105,49 @@ test("an agent can pay an order but can't delete it alone", async ({ page }) => 
 
 Instead of booting a fresh browser context for every business-logic permutation, split verification into three deterministic tiers using `@eskais/app-sdk`, `@eskais/app-sdk/react` and `@eskais/app-sdk/testing`:
 
-| Tier                                     | What it verifies                                                                                                                                                        | Tools                                                                              | Typical speed                              |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------ |
-| **Tier 1 — Headless controllers (Node)** | Permissions, filters, pagination, 422 validation, version conflicts, WIP limits, debounce, retries, cache invalidation (against memory services or real route handlers) | `createAppTest`, `defineController`, `createControllerTestHost`                    | ~0.1–1 ms / state                          |
-| **Tier 2 — Real browser journeys**       | Critical user flows, SSR/hydration, cookies/auth, JSX wiring, real hit-testing, toasts, focus/ARIA                                                                      | `<AppTestHarness>`, `playwrightTabOpener`, `createE2E`, `createBrowserSuite`       | ~70–140 ms / flow (`freezeFlowAnimations`) |
-| **Tier 3 — Visual regression matrix**    | Every `screen × appearance` (`dark`, `density`, `radius`, `theme`) with frozen transitions and pixel diffing                                                            | `createE2E` / `runVisualMatrix`, `appearanceVariants`, `fsBaselines`, `comparePng` | ~15–20 ms / state across 8 parallel tabs   |
+| Tier                                     | What it verifies                                                                                                                                                        | Tools                                                                              | Typical speed                            |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ---------------------------------------- |
+| **Tier 1 — Headless controllers (Node)** | Permissions, filters, pagination, 422 validation, version conflicts, WIP limits, debounce, retries, cache invalidation (against memory services or real route handlers) | `createAppTest`, `defineController`, `createControllerTestHost`                    | ~0.1–1 ms / state                        |
+| **Tier 2 — Real browser journeys**       | Critical user flows, SSR/hydration, cookies/auth, JSX wiring, real hit-testing, toasts, focus/ARIA                                                                      | `<AppTestHarness>`, `playwrightTabOpener`, `createE2E`, `createBrowserSuite`       | ~75–150 ms / flow (frozen transitions)   |
+| **Tier 3 — Visual regression matrix**    | Every `screen × appearance` (`dark`, `density`, `radius`, `theme`) with frozen transitions and pixel diffing                                                            | `createE2E` / `runVisualMatrix`, `appearanceVariants`, `fsBaselines`, `comparePng` | ~15–20 ms / state across 8 parallel tabs |
 
 ### Tier 1: pure-Node controller tests (`createAppTest`)
 
 Every `use*` data/action hook in `@eskais/app-sdk/react` wraps a headless `create*` controller built on `defineController`, and custom screens can define their own with `defineController` + `useController`. `createAppTest` pre-wires `QueryClient`, `ControllerScope`, `session`, `locale` and `errors` across all 16 controllers — test them in Node (`@vitest-environment node`) with zero DOM:
 
 ```ts
-// @vitest-environment node
+// src/customers/customers-controller.node.test.ts
+import { createSession, defineAction, defineResource, memoryService } from "@eskais/app-sdk"
 import { createAppTest } from "@eskais/app-sdk/react"
 import { expect, test } from "vitest"
+import { z } from "zod"
+
+const customerSchema = z.object({ id: z.number(), name: z.string(), status: z.enum(["active", "paused"]) })
+type Customer = z.infer<typeof customerSchema>
+const customers = defineResource<Customer>()({
+  key: "customers",
+  schema: customerSchema,
+  service: memoryService<Customer, number>(customerSchema, {
+    rows: [
+      { id: 1, name: "Ana", status: "active" },
+      { id: 2, name: "Luis", status: "paused" },
+    ],
+  }),
+  columns: [{ key: "name" }, { key: "status" }],
+  filters: [{ key: "status" }],
+})
+const inviteInput = z.object({ email: z.string().email() })
+const inviteMember = defineAction<unknown, z.infer<typeof inviteInput>>({
+  id: "invite-member",
+  input: inviteInput,
+  requires: "write",
+  run: () => Promise.resolve({ ok: true }),
+})
 
 test("filters, paginates, checks roles and resets atomically without a browser", async () => {
-  using app = createAppTest({ session: admin, locale: es })
+  const admin = createSession({ user: { id: 1 }, can: () => true })
+  const viewer = createSession({ user: { id: 2 }, can: () => false })
+  using app = createAppTest({ session: admin })
 
   const list = app.list(customers)
   const viewerForm = app.with({ session: viewer }).actionForm(inviteMember)
@@ -131,7 +157,7 @@ test("filters, paginates, checks roles and resets atomically without a browser",
   await app.settled()
   expect(list.getState().rows.every((row) => row.status === "active")).toBe(true)
 
-  const denied = await viewerForm.submit({ email: "ana@x.es" })
+  const denied = await viewerForm.submit({ email: "ana@example.com" })
   expect(denied.outcome).toBe("failed")
 
   await app.reset()
@@ -144,55 +170,74 @@ test("filters, paginates, checks roles and resets atomically without a browser",
 Mount `<AppTestHarness>` inside `<DataLayer>` (only when `NEXT_PUBLIC_E2E_HARNESS=1` or non-production), passing any app-specific cleanup (such as dismissing open toasts) in `onReset`:
 
 ```tsx
-<DataLayer client={client} router={router} session={session}>
-  <AppTestHarness enabled={process.env.NEXT_PUBLIC_E2E_HARNESS === "1"} onReset={() => toast.dismiss()}>
-    {children}
-  </AppTestHarness>
-</DataLayer>
+// src/app/providers.tsx
+import { createSession, memoryRouter } from "@eskais/app-sdk"
+import { AppTestHarness, DataLayer } from "@eskais/app-sdk/react"
+import { QueryClient } from "@tanstack/react-query"
+import type { ReactNode } from "react"
+
+import { toast } from "@/components/ui/toast"
+
+const client = new QueryClient()
+const router = memoryRouter("/")
+const session = createSession({ user: { id: 1 } })
+
+export function Providers({ children }: { children: ReactNode }) {
+  return (
+    <DataLayer client={client} router={router} session={session}>
+      <AppTestHarness enabled={process.env.NEXT_PUBLIC_E2E_HARNESS === "1"} onReset={() => toast.dismiss()}>
+        {children}
+      </AppTestHarness>
+    </DataLayer>
+  )
+}
 ```
 
-Drive both Tier 2 journeys and Tier 3 visual matrices over one shared `playwrightTabOpener` with atomic resets, deterministic `settled()`, frozen CSS transitions, filesystem PNG baselines and formatted failure reports (no `waitForTimeout`, no `networkidle`):
+Drive both Tier 2 journeys and Tier 3 visual matrices over one shared `playwrightTabOpener` with atomic resets, deterministic `settled()`, CSS transitions frozen by default, filesystem PNG baselines and formatted failure reports (no `waitForTimeout`, no `networkidle`):
 
 ```ts
+// e2e/run-suite.ts
 import { appearanceVariants, createE2E, fsBaselines, playwrightTabOpener } from "@eskais/app-sdk/testing"
+import type { Browser, Page } from "playwright"
 
-const e2e = createE2E({
-  openTab: playwrightTabOpener(browser, {
-    origin,
-    route: "/customers",
-    cookies: [{ name: "session", value: "1", url: origin }],
-    deviceScaleFactor: 2,
-    disableEventSource: true,
-  }),
-  lanes: 4,
-  freezeFlowAnimations: true,
-  visualLanes: 8,
-  baselines: fsBaselines("e2e/__snapshots__"),
-  updateBaselines: process.env.UPDATE_SNAPSHOTS === "1",
-})
+export async function runSuite(browser: Browser, origin: string) {
+  const e2e = createE2E<Page>({
+    openTab: playwrightTabOpener<Page>(browser, {
+      origin,
+      route: "/customers",
+      cookies: [{ name: "session", value: "1", url: origin }],
+      deviceScaleFactor: 2,
+      disableEventSource: true,
+    }),
+    lanes: 4,
+    visualLanes: 8,
+    baselines: fsBaselines("e2e/__snapshots__"),
+    updateBaselines: process.env.UPDATE_SNAPSHOTS === "1",
+  })
 
-await e2e.assertFlows([
-  {
-    id: "customers-paging",
-    route: "/customers",
-    run: async ({ page, harness }) => {
-      await page.getByRole("button", { name: /Next/i }).click()
-      await harness.settled()
+  await e2e.assertFlows([
+    {
+      id: "customers-paging",
+      route: "/customers",
+      run: async ({ page, harness }) => {
+        await page.getByRole("button", { name: /Next/i }).click()
+        await harness.settled()
+      },
     },
-  },
-])
+  ])
 
-await e2e.assertVisual({
-  screens: [
-    { id: "dashboard", route: "/dashboard" },
-    { id: "customers", route: "/customers" },
-  ],
-  variants: appearanceVariants({
-    dark: [false, true],
-    densities: [null, "compact"],
-    radii: ["none", "sm", "md", "lg", "full"],
-  }),
-})
+  await e2e.assertVisual({
+    screens: [
+      { id: "dashboard", route: "/dashboard" },
+      { id: "customers", route: "/customers" },
+    ],
+    variants: appearanceVariants({
+      dark: [false, true],
+      densities: [null, "compact"],
+      radii: ["none", "sm", "md", "lg", "full"],
+    }),
+  })
 
-await e2e.close()
+  await e2e.close()
+}
 ```

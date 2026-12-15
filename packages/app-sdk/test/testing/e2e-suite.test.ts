@@ -54,7 +54,10 @@ function fakeSuitePage() {
       for (const listener of pageErrorListeners) Reflect.apply(listener, undefined, [error])
     },
     resets: () => resets,
-    evaluate: (fn: (call: HarnessPageCall) => Promise<unknown>, call: HarnessPageCall) => fn(call),
+    evaluate: (fn: (call: HarnessPageCall) => Promise<unknown>, call: HarnessPageCall) => {
+      if (call.kind === "freeze") return Promise.resolve()
+      return fn(call)
+    },
   }
   return page
 }
@@ -157,7 +160,7 @@ describe("createBrowserSuite", () => {
     await expect(suite.run({ id: "after-close", run: () => Promise.resolve() })).rejects.toThrow(/already closed/u)
   })
 
-  test("applies freezeAnimations once per pooled tab and merges resetDefaults into each flow reset", async () => {
+  test("freezes CSS animations by default once per pooled tab, allows opt-out, and merges resetDefaults", async () => {
     const resetCalls: Record<string, unknown>[] = []
     const evaluateCalls: string[] = []
     Reflect.set(globalThis, TEST_HARNESS_KEY, {
@@ -180,7 +183,6 @@ describe("createBrowserSuite", () => {
 
     const suite = createBrowserSuite({
       lanes: 1,
-      freezeAnimations: true,
       resetDefaults: { remount: false },
       openTab: () => Promise.resolve({ page, close: () => Promise.resolve() }),
     })
@@ -195,5 +197,15 @@ describe("createBrowserSuite", () => {
     expect(resetCalls[0]).toMatchObject({ remount: false, route: "/a" })
     expect(resetCalls[1]).toMatchObject({ remount: true, route: "/b" })
     await suite.close()
+
+    evaluateCalls.length = 0
+    const optOut = createBrowserSuite({
+      lanes: 1,
+      freezeAnimations: false,
+      openTab: () => Promise.resolve({ page, close: () => Promise.resolve() }),
+    })
+    await optOut.run({ id: "c", route: "/c", run: () => Promise.resolve() })
+    expect(evaluateCalls.filter((kind) => kind === "freeze")).toHaveLength(0)
+    await optOut.close()
   })
 })

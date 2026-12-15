@@ -44,7 +44,10 @@ function mockPage() {
   })
   const page: SuitePage & { goto: (url: string) => Promise<void> } = {
     goto: vi.fn(() => Promise.resolve()),
-    evaluate: (fn: (call: HarnessPageCall) => Promise<unknown>, call: HarnessPageCall) => fn(call),
+    evaluate: (fn: (call: HarnessPageCall) => Promise<unknown>, call: HarnessPageCall) => {
+      if (call.kind === "freeze") return Promise.resolve()
+      return fn(call)
+    },
     context: () => ({ newCDPSession }),
   }
   return page

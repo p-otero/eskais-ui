@@ -157,7 +157,7 @@ export type BrowserSuiteOptions<P extends SuitePage = SuitePage> = {
   harness?: BrowserHarnessOptions | undefined
   /** Default options merged into every pre-flow `harness.reset()` (e.g. `{ remount: false }` for faster soft resets). */
   resetDefaults?: TestResetOptions | undefined
-  /** Freezes CSS animations and transitions on each pooled tab so `settled()` never waits on fades (default `false`). */
+  /** Freezes CSS animations and transitions on each pooled tab so `settled()` never waits on fades (default `true`). */
   freezeAnimations?: boolean | undefined
   /** Fails a flow if any uncaught `pageerror` fires during it. Default `true`. */
   failOnPageError?: boolean | undefined
@@ -199,7 +199,7 @@ export function createBrowserSuite<P extends SuitePage = SuitePage>(options: Bro
   const maxLanes = Math.max(1, options.lanes ?? 1)
   const failOnPageError = options.failOnPageError !== false
   const failOnConsoleError = options.failOnConsoleError === true
-  const freezeAnimations = options.freezeAnimations === true
+  const freezeAnimations = options.freezeAnimations !== false
   const resetDefaults = options.resetDefaults
   const slots: LaneSlot<P>[] = []
   let closed = false

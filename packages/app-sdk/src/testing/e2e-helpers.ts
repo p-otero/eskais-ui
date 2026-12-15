@@ -211,7 +211,7 @@ export type CreateE2EOptions<P extends SuitePage = SuitePage> = {
   updateBaselines?: boolean | undefined
   /** Default options merged into every Tier 2 pre-flow `harness.reset()` (e.g. `{ remount: false }`). */
   resetDefaults?: TestResetOptions | undefined
-  /** Freezes CSS animations/transitions during Tier 2 flows too so `settled()` skips fade delays (default `false`). */
+  /** Freezes CSS animations/transitions during Tier 2 flows so `settled()` skips fade delays (default `true`). */
   freezeFlowAnimations?: boolean | undefined
   harness?: BrowserHarnessOptions | undefined
   failOnPageError?: boolean | undefined
@@ -243,7 +243,7 @@ export function createE2E<P extends SuitePage = SuitePage>(options: CreateE2EOpt
     lanes: options.lanes,
     harness: options.harness,
     resetDefaults: options.resetDefaults,
-    freezeAnimations: options.freezeFlowAnimations,
+    freezeAnimations: options.freezeFlowAnimations !== false,
     failOnPageError: options.failOnPageError,
     failOnConsoleError: options.failOnConsoleError,
   })

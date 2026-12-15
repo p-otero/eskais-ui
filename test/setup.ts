@@ -1,3 +1,10 @@
+import {
+  CompressionStream,
+  DecompressionStream,
+  ReadableStream,
+  TransformStream,
+  WritableStream,
+} from "node:stream/web"
 import { cleanup, configure } from "@testing-library/react"
 import { overlays } from "@ui-sdk/core/overlays"
 import { afterEach, beforeEach } from "vitest"
@@ -11,6 +18,24 @@ declare global {
 
 globalThis.__UI_SDK_STRICT__ = true
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+// Workaround: Vitest's `vmForks`/`vmThreads` jsdom context omits Node's Web Streams globals and `performance.getEntriesByType`.
+if (typeof globalThis.ReadableStream === "undefined") {
+  Object.assign(globalThis, {
+    ReadableStream,
+    WritableStream,
+    TransformStream,
+    CompressionStream,
+    DecompressionStream,
+  })
+}
+if (typeof globalThis.performance !== "undefined" && typeof globalThis.performance.getEntriesByType !== "function") {
+  const perfProto = Object.getPrototypeOf(globalThis.performance) as Partial<Performance> | null
+  if (perfProto !== null && typeof perfProto.getEntriesByType !== "function") {
+    perfProto.getEntriesByType = () => []
+  }
+  globalThis.performance.getEntriesByType = () => []
+}
 
 function noop() {}
 
