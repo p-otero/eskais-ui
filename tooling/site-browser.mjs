@@ -78,10 +78,14 @@ async function openPage(browser, url, { width = 1440, height = 900, colorScheme 
   const errors = []
   page.on("console", (message) => message.type() === "error" && errors.push(message.text()))
   page.on("pageerror", (error) => errors.push(error.message))
-  await page.goto(url)
-  await page.waitForLoadState("networkidle")
+  await page.goto(url, { waitUntil: "load" })
+  await page
+    .waitForFunction(() => !document.querySelector("[data-prerendered], [data-site-pending]"), undefined, {
+      timeout: 15_000,
+    })
+    .catch(() => undefined)
   await page.evaluate(() => document.fonts.ready)
   return { page, context, errors }
 }
 
-export { openPage, withSite }
+export { openPage, serve, withSite }

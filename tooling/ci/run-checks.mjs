@@ -1,17 +1,20 @@
-/* oxlint-disable no-await-in-loop -- the checks run one after another, each with the whole machine */
+/* oxlint-disable no-await-in-loop -- exclusive checks run one after another, each with the whole machine */
 import { spawn } from "node:child_process"
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { availableParallelism, tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
+import { chromium } from "playwright"
+
+import { serveShowcase } from "../showcase-browser.mjs"
 import { checks } from "./checks.mjs"
 import { buildGraph } from "./graph.mjs"
 import { checkCoverage } from "./select.mjs"
 
-const usage = `Runs browser checks from tooling/ci/checks.mjs one after another and reports each one's time, carrying on
-past a failure so one run shows them all.
+const usage = `Runs browser checks from tooling/ci/checks.mjs on a shared showcase server and Chrome instance, reporting
+each one's time and carrying on past a failure so one run shows them all.
 
-  node tooling/ci/run-checks.mjs [--suite=showcase|compiler] [--checks=overlay,shell] [--record]
+  node tooling/ci/run-checks.mjs [--suite=showcase|compiler] [--checks=overlay,shell] [--concurrency=4] [--record]
 
 Without --checks it runs every check of the suite. --record also logs every address each check opens, and fails when
 a check opens a showcase page its entry in checks.mjs doesn't cover, so what a change runs can't drift from what the
@@ -29,21 +32,37 @@ const ids =
   checks.filter((check) => check.suites.includes(suite)).map((check) => check.id)
 const record = process.argv.includes("--record")
 const ci = Boolean(process.env.GITHUB_ACTIONS)
+const defaultConcurrency = Math.min(4, Math.max(1, Math.floor(availableParallelism() / 2)))
+const concurrency = Math.max(1, Number(arg("concurrency") ?? defaultConcurrency))
 
 const unknown = ids.filter((id) => !checks.some((check) => check.id === id))
 if (unknown.length > 0) throw new Error(`Unknown checks: ${unknown.join(", ")}`)
 
+const selected = ids.map((id) => checks.find((entry) => entry.id === id))
 const coverage = record ? checkCoverage(buildGraph(), (file) => readFileSync(join(root, file), "utf8")) : undefined
 const logs = mkdtempSync(join(tmpdir(), "checks-"))
 
-function run(check, demoLog) {
+const needsShowcase = selected.some((check) => check.showcase !== false)
+const sharedServer = needsShowcase ? await serveShowcase() : undefined
+const sharedBrowser = needsShowcase ? await chromium.launchServer({ channel: "chrome" }) : undefined
+const sharedEnv = {
+  ...(sharedServer ? { SHOWCASE_ORIGIN: sharedServer.origin } : {}),
+  ...(sharedBrowser ? { SHOWCASE_WS_ENDPOINT: sharedBrowser.wsEndpoint() } : {}),
+}
+
+function run(check, demoLog, buffered) {
   return new Promise((done) => {
     const child = spawn(process.execPath, [check.script, ...(check.args ?? [])], {
       cwd: root,
-      stdio: "inherit",
-      env: { ...process.env, ...(demoLog ? { CHECK_DEMO_LOG: demoLog } : {}) },
+      stdio: buffered ? ["ignore", "pipe", "pipe"] : "inherit",
+      env: { ...process.env, ...sharedEnv, ...(demoLog ? { CHECK_DEMO_LOG: demoLog } : {}) },
     })
-    child.on("exit", (code, signal) => done(code ?? (signal ? 1 : 0)))
+    const chunks = []
+    if (buffered) {
+      child.stdout?.on("data", (chunk) => chunks.push({ stream: process.stdout, chunk }))
+      child.stderr?.on("data", (chunk) => chunks.push({ stream: process.stderr, chunk }))
+    }
+    child.on("exit", (code, signal) => done({ code: code ?? (signal ? 1 : 0), chunks }))
   })
 }
 
@@ -61,20 +80,25 @@ function pagesOpened(file, pages) {
   return { demos: [...demos], scenarios: [...scenarios] }
 }
 
-const results = []
-for (const id of ids) {
-  const check = checks.find((entry) => entry.id === id)
-  const demoLog = record ? join(logs, `${id}.log`) : undefined
-  if (ci) console.log(`::group::${id}`)
-  else console.log(`\n▶ ${id}`)
+async function runOne(check, buffered) {
+  const demoLog = record ? join(logs, `${check.id}.log`) : undefined
+  if (!buffered) {
+    if (ci) console.log(`::group::${check.id}`)
+    else console.log(`\n▶ ${check.id}`)
+  }
   const started = performance.now()
-  const code = await run(check, demoLog)
+  const { code, chunks } = await run(check, demoLog, buffered)
   const minutes = (performance.now() - started) / 60_000
+  if (buffered) {
+    if (ci) console.log(`::group::${check.id}`)
+    else console.log(`\n▶ ${check.id}`)
+    for (const { stream, chunk } of chunks) stream.write(chunk)
+  }
   if (ci) console.log("::endgroup::")
-  const result = { id, ok: code === 0, minutes, estimate: check.minutes, problems: [] }
+  const result = { id: check.id, ok: code === 0, minutes, estimate: check.minutes, problems: [] }
   if (code !== 0) result.problems.push(`exited with ${String(code)}`)
   if (record && code === 0) {
-    const declared = coverage.coverage.get(id)
+    const declared = coverage.coverage.get(check.id)
     const seen = pagesOpened(demoLog, coverage.showcase.pages)
     const pages = seen.demos.filter((demo) => demo !== "blank" && !declared.demos.includes(demo))
     const scenarios = declared.scenarios.length > 0 ? seen.scenarios.filter((s) => !declared.scenarios.includes(s)) : []
@@ -85,11 +109,37 @@ for (const id of ids) {
       )
     }
   }
-  if (!result.ok && ci) console.log(`::error title=${id}::${result.problems.join("; ")}`)
-  results.push(result)
+  if (!result.ok && ci) console.log(`::error title=${check.id}::${result.problems.join("; ")}`)
+  return result
 }
-rmSync(logs, { recursive: true, force: true })
 
+const resultsById = new Map()
+try {
+  const parallel = selected.filter((check) => !check.exclusive)
+  const exclusive = selected.filter((check) => check.exclusive)
+
+  const workerCount = Math.min(concurrency, parallel.length)
+  if (workerCount <= 1) {
+    for (const check of parallel) resultsById.set(check.id, await runOne(check, false))
+  } else {
+    const queue = parallel.toSorted((a, b) => b.minutes - a.minutes || a.id.localeCompare(b.id))
+    await Promise.all(
+      Array.from({ length: workerCount }, async () => {
+        for (let check = queue.shift(); check !== undefined; check = queue.shift()) {
+          resultsById.set(check.id, await runOne(check, true))
+        }
+      }),
+    )
+  }
+
+  for (const check of exclusive) resultsById.set(check.id, await runOne(check, false))
+} finally {
+  if (sharedBrowser) await sharedBrowser.close()
+  if (sharedServer) await sharedServer.close()
+  rmSync(logs, { recursive: true, force: true })
+}
+
+const results = ids.map((id) => resultsById.get(id))
 const rows = results.map(
   (result) =>
     `| ${result.ok ? "✅" : "❌"} | ${result.id} | ${result.minutes.toFixed(1)} | ${String(result.estimate)} | ${result.problems.join("; ")} |`,

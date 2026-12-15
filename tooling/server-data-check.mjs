@@ -82,12 +82,17 @@ function overlaps(page) {
 }
 
 async function settle(page) {
-  await page.waitForTimeout(250)
-  await page.evaluate(() => {
-    for (const animation of document.getAnimations()) {
-      if (animation instanceof CSSTransition) animation.finish()
-    }
-  })
+  await page.evaluate(
+    () =>
+      new Promise((done) => {
+        requestAnimationFrame(() => {
+          for (const animation of document.getAnimations()) {
+            if (animation instanceof CSSTransition) animation.finish()
+          }
+          requestAnimationFrame(() => done())
+        })
+      }),
+  )
 }
 
 async function checkListInScrollArea(page) {
@@ -112,10 +117,16 @@ async function checkListInScrollArea(page) {
   const rendered = await rows.count()
   check("ServerList in a ScrollArea: 312 rows virtualize", rendered > 0 && rendered < 120, `${rendered} rendered`)
   await viewport.evaluate((el) => el.scrollTo(0, 0))
-  await page.waitForTimeout(200)
-  await rows.first().getByRole("button").first().focus()
+  const firstRow = page.locator('[data-slot="list-item"][data-item-id="T-001"]')
+  await firstRow.waitFor()
+  await firstRow.getByRole("button").first().focus()
   for (let press = 0; press < 30; press++) await page.keyboard.press("ArrowDown")
-  await page.waitForTimeout(200)
+  await page.evaluate(
+    () =>
+      new Promise((done) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => done()))
+      }),
+  )
   const focus = await viewport.evaluate((el) => {
     const row = document.activeElement.closest("[data-slot=list-item]")
     const box = document.activeElement.getBoundingClientRect()

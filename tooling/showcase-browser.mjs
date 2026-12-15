@@ -1,11 +1,80 @@
 import { spawn, spawnSync } from "node:child_process"
-import { appendFileSync } from "node:fs"
+import { appendFileSync, existsSync } from "node:fs"
+import { readFile, stat } from "node:fs/promises"
+import { createServer as createHttpServer } from "node:http"
 import { createServer } from "node:net"
-import { resolve } from "node:path"
+import { extname, join, normalize, resolve } from "node:path"
 
 import { chromium } from "playwright"
 
+import { createE2E, playwrightTabOpener } from "../packages/app-sdk/src/testing/index.ts"
+
 const apps = resolve(import.meta.dirname, "..", "apps")
+
+const mimeTypes = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".ico": "image/x-icon",
+  ".woff2": "font/woff2",
+  ".woff": "font/woff",
+  ".webp": "image/webp",
+  ".xml": "application/xml",
+  ".txt": "text/plain; charset=utf-8",
+  ".md": "text/markdown; charset=utf-8",
+  ".webmanifest": "application/manifest+json",
+  ".glb": "model/gltf-binary",
+  ".wasm": "application/wasm",
+  ".bin": "application/octet-stream",
+  ".task": "application/octet-stream",
+  ".pdf": "application/pdf",
+  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ".xls": "application/vnd.ms-excel",
+  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+}
+
+async function resolveStaticFile(dist, pathname) {
+  const relative = normalize(decodeURIComponent(pathname.slice(1))).replace(/^(\.\.[/\\])+/, "")
+  let file = join(dist, relative)
+  try {
+    if ((await stat(file)).isDirectory()) file = join(file, "index.html")
+    await stat(file)
+    return file
+  } catch {
+    return undefined
+  }
+}
+
+async function serveDist(app) {
+  const dist = resolve(apps, app, "dist")
+  const server = createHttpServer(async (request, response) => {
+    const { pathname } = new URL(request.url ?? "/", "http://localhost")
+    const file = await resolveStaticFile(dist, pathname)
+    if (!file) {
+      response.writeHead(404, { "content-type": "text/plain; charset=utf-8" })
+      response.end("Not found")
+      return
+    }
+    response.writeHead(200, { "content-type": mimeTypes[extname(file)] ?? "application/octet-stream" })
+    response.end(await readFile(file))
+  })
+  await new Promise((ready) => server.listen(0, ready))
+  const { port } = server.address()
+  return {
+    origin: `http://localhost:${String(port)}`,
+    close: () => new Promise((done) => server.close(done)),
+  }
+}
+
+function serveShowcase() {
+  return serveDist("showcase")
+}
 
 async function freePort() {
   const server = createServer()
@@ -34,15 +103,42 @@ function withSite(run, pageOptions = {}, launchOptions = {}) {
 }
 
 async function withApp(app, run, pageOptions, launchOptions, path) {
-  const port = await freePort()
-  const server = spawn("npx", ["vite", "preview", "--port", String(port), "--strictPort"], {
-    cwd: resolve(apps, app),
-    stdio: ["ignore", "pipe", "inherit"],
-    shell: process.platform === "win32",
-    detached: process.platform !== "win32",
-  })
-  await new Promise((ready) => server.stdout.on("data", (chunk) => String(chunk).includes(String(port)) && ready()))
-  const browser = instrumented(await chromium.launch({ channel: "chrome", ...launchOptions }))
+  const sharedOrigin = app === "showcase" ? process.env.SHOWCASE_ORIGIN : undefined
+  let origin = sharedOrigin
+  let staticServer
+  let viteServer
+  if (!origin) {
+    if (existsSync(resolve(apps, app, "dist", "index.html"))) {
+      staticServer = await serveDist(app)
+      origin = staticServer.origin
+    } else {
+      const port = await freePort()
+      viteServer = spawn("npx", ["vite", "preview", "--port", String(port), "--strictPort"], {
+        cwd: resolve(apps, app),
+        stdio: ["ignore", "pipe", "inherit"],
+        shell: process.platform === "win32",
+        detached: process.platform !== "win32",
+      })
+      await new Promise((ready) =>
+        viteServer.stdout.on("data", (chunk) => String(chunk).includes(String(port)) && ready()),
+      )
+      origin = `http://localhost:${String(port)}`
+    }
+  }
+  const sharedWs = process.env.SHOWCASE_WS_ENDPOINT
+  const useSharedBrowser = Boolean(sharedWs) && Object.keys(launchOptions).length === 0
+  const rawBrowser = useSharedBrowser
+    ? await chromium.connect(sharedWs)
+    : await chromium.launch({ channel: "chrome", ...launchOptions })
+  const openedContexts = new Set()
+  const rawNewContext = rawBrowser.newContext.bind(rawBrowser)
+  rawBrowser.newContext = async (...args) => {
+    const context = await rawNewContext(...args)
+    openedContexts.add(context)
+    context.once("close", () => openedContexts.delete(context))
+    return context
+  }
+  const browser = instrumented(rawBrowser)
   const errors = []
   try {
     const page = await browser.newPage({ viewport: { width: 1100, height: 900 }, deviceScaleFactor: 2, ...pageOptions })
@@ -67,15 +163,19 @@ async function withApp(app, run, pageOptions, launchOptions, path) {
       const described = [...new Set([error.name, error.message, error.stack].filter(Boolean))].join(" | ")
       errors.push(`${whenAndWhere(page)} uncaught ${described}`)
     })
-    await page.goto(new URL(path, `http://localhost:${String(port)}/`).href)
+    await page.goto(new URL(path, `${origin}/`).href)
     await rendered(page)
     await run(page)
   } finally {
+    await Promise.all([...openedContexts].map((context) => context.close().catch(() => undefined)))
     await browser.close()
-    // Workaround: npx starts vite as a grandchild that keeps our stdout pipe open, so kill the whole tree or Node never exits.
-    if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(server.pid), "/T", "/F"])
-    else process.kill(-server.pid, "SIGTERM")
-    server.stdout.destroy()
+    if (staticServer) await staticServer.close()
+    if (viteServer) {
+      // Workaround: npx starts vite as a grandchild that keeps our stdout pipe open, so kill the whole tree or Node never exits.
+      if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(viteServer.pid), "/T", "/F"])
+      else process.kill(-viteServer.pid, "SIGTERM")
+      viteServer.stdout.destroy()
+    }
   }
   const logged = await Promise.all(errors)
   if (logged.length > 0) throw new Error(`Console errors:\n${logged.join("\n")}`)
@@ -160,15 +260,122 @@ async function setAppearance(page, theme, mode, palette) {
   // Workaround: the pointer stays where the last click left it, and a check that then scrolls the page can slide a
   // control that opens on hover under it (the navigation menu's triggers), whose popup covers what it measures.
   await page.mouse.move(0, 0)
-  await page.waitForTimeout(250)
   // Workaround: inside `content-visibility: auto` columns off screen, a color transition only starts when something
-  // reads the style, so axe would read the previous theme's colors. Start them all, then finish them.
-  await page.evaluate(() => {
+  // reads the style, so axe would read the previous theme's colors. Wait a frame for React to commit, start them all,
+  // finish them, and let the next frame paint.
+  await page.evaluate(async () => {
+    await new Promise((done) => requestAnimationFrame(done))
     for (const element of document.querySelectorAll("*")) void getComputedStyle(element).color
     for (const animation of document.getAnimations()) {
       if (animation instanceof CSSTransition) animation.finish()
     }
+    await new Promise((done) => requestAnimationFrame(done))
   })
 }
 
-export { rendered, setAppearance, withShowcase, withShowcaseDemo, withSite }
+/**
+ * Runs a showcase check on `@eskais/app-sdk/testing`'s `createE2E` runner with pooled reused tabs, atomic
+ * `harness.reset()` via `?harness=1`, and shared CI server/Chrome reuse (`SHOWCASE_ORIGIN`, `SHOWCASE_WS_ENDPOINT`).
+ */
+async function withShowcaseE2E(run, options = {}) {
+  const {
+    home = false,
+    route = home ? "/?harness=1" : "/?harness=1&demo=blank",
+    lanes = 4,
+    visualLanes = 4,
+    freezeFlowAnimations = true,
+    resetDefaults,
+    viewport = { width: 1100, height: 900 },
+    deviceScaleFactor = 2,
+    contextOptions,
+    launchOptions = {},
+    setup,
+    failOnConsoleError = true,
+    failOnPageError = true,
+    harness,
+  } = options
+
+  let origin = process.env.SHOWCASE_ORIGIN
+  let staticServer
+  let viteServer
+  if (!origin) {
+    if (existsSync(resolve(apps, "showcase", "dist", "index.html"))) {
+      staticServer = await serveDist("showcase")
+      origin = staticServer.origin
+    } else {
+      const port = await freePort()
+      viteServer = spawn("npx", ["vite", "preview", "--port", String(port), "--strictPort"], {
+        cwd: resolve(apps, "showcase"),
+        stdio: ["ignore", "pipe", "inherit"],
+        shell: process.platform === "win32",
+        detached: process.platform !== "win32",
+      })
+      await new Promise((ready) =>
+        viteServer.stdout.on("data", (chunk) => String(chunk).includes(String(port)) && ready()),
+      )
+      origin = `http://localhost:${String(port)}`
+    }
+  }
+
+  const sharedWs = process.env.SHOWCASE_WS_ENDPOINT
+  const useSharedBrowser = Boolean(sharedWs) && Object.keys(launchOptions).length === 0
+  const rawBrowser = useSharedBrowser
+    ? await chromium.connect(sharedWs)
+    : await chromium.launch({ channel: "chrome", ...launchOptions })
+  const openedContexts = new Set()
+  const rawNewContext = rawBrowser.newContext.bind(rawBrowser)
+  rawBrowser.newContext = async (...args) => {
+    const context = await rawNewContext(...args)
+    openedContexts.add(context)
+    context.once("close", () => openedContexts.delete(context))
+    return context
+  }
+  const browser = instrumented(rawBrowser)
+
+  const e2e = createE2E({
+    openTab: playwrightTabOpener(browser, {
+      origin,
+      route,
+      viewport,
+      deviceScaleFactor,
+      contextOptions,
+      timeoutMs: 10_000 * cpuRate,
+      async setup(page, lane) {
+        await page.addInitScript((marker) => {
+          addEventListener("unhandledrejection", ({ reason }) => {
+            const described =
+              reason !== null && typeof reason === "object"
+                ? [reason.constructor?.name, reason.name, reason.message, reason.stack].filter(Boolean).join(" | ")
+                : String(reason)
+            console.error(`${marker} ${described}`)
+          })
+        }, rejectionMarker)
+        await rendered(page)
+        if (setup) await setup(page, lane)
+      },
+    }),
+    lanes,
+    visualLanes,
+    freezeFlowAnimations,
+    resetDefaults,
+    failOnConsoleError,
+    failOnPageError,
+    harness: { timeoutMs: 60_000 * cpuRate, ...harness },
+  })
+
+  try {
+    await run({ e2e, origin, browser })
+  } finally {
+    await e2e.close().catch(() => undefined)
+    await Promise.all([...openedContexts].map((context) => context.close().catch(() => undefined)))
+    await browser.close()
+    if (staticServer) await staticServer.close()
+    if (viteServer) {
+      if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(viteServer.pid), "/T", "/F"])
+      else process.kill(-viteServer.pid, "SIGTERM")
+      viteServer.stdout.destroy()
+    }
+  }
+}
+
+export { rendered, serveShowcase, setAppearance, withShowcase, withShowcaseDemo, withShowcaseE2E, withSite }

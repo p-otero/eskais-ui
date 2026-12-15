@@ -83,9 +83,8 @@ function DarkToggle() {
   )
 }
 
-const onLiquidGlassDemo = new URLSearchParams(location.search).get("demo") === "liquid-glass"
-
 function AppearanceControls() {
+  const onLiquidGlassDemo = new URLSearchParams(location.search).get("demo") === "liquid-glass"
   return (
     <div className="flex flex-wrap items-end gap-4">
       <ThemePicker />

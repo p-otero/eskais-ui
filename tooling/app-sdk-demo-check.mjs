@@ -1,6 +1,8 @@
 /* oxlint-disable no-await-in-loop -- each step drives the page in order */
+import { chromium } from "playwright"
+
 import { parseActionRefusal } from "../registry/lib/action-refusal.ts"
-import { withSite } from "./site-browser.mjs"
+import { serve } from "./site-browser.mjs"
 
 const failures = []
 const requireWebMcp = process.argv.includes("--require-webmcp")
@@ -180,13 +182,13 @@ async function isPending(tools) {
       await tools.call("act", { steps: [{ ref: filters.ref, action: "filter", args: ["status", ["pending"]] }] })
       break
     }
-    await new Promise((resolve) => setTimeout(resolve, 200))
+    await new Promise((resolve) => setTimeout(resolve, 40))
   }
-  for (let tries = 0; tries < 20; tries += 1) {
+  for (let tries = 0; tries < 100; tries += 1) {
     const found = await tools.call("query", { text: "SO-1158" })
     if (Array.isArray(found) && found.some((entry) => entry.items?.some((item) => item.label === "SO-1158")))
       return true
-    await new Promise((resolve) => setTimeout(resolve, 250))
+    await new Promise((resolve) => setTimeout(resolve, 40))
   }
   return false
 }
@@ -274,7 +276,7 @@ async function toolsReady(tools) {
   const until = Date.now() + 20_000
   while (Date.now() < until) {
     if ((await tools.names()).includes("act")) return
-    await new Promise((resolve) => setTimeout(resolve, 200))
+    await new Promise((resolve) => setTimeout(resolve, 40))
   }
   throw new Error("The demo never published its WebMCP tools.")
 }
@@ -290,43 +292,60 @@ async function openDemo(browser, { args, width = 1440 } = {}) {
   return { page, context, errors }
 }
 
-await withSite(async ({ browser, origin }) => {
-  const { page, context, errors } = await openDemo(browser)
-  await page.goto(origin + route)
-  const tools = pageTools(page)
-  await toolsReady(tools)
-  await scenario(page, tools, "stand-in modelContext")
-  check("the demo logs no errors", errors.length === 0, errors.join(" | "))
-  await context.close()
-})
-
-for (const width of [1440, 390]) {
-  await withSite(async ({ browser, origin }) => {
-    const { page, context, errors } = await openDemo(browser, { width })
-    await page.goto(origin + route)
-    const tools = pageTools(page)
-    await toolsReady(tools)
-    await runnerScenario(page, tools, width)
-    check(`the runner at ${String(width)}px logs no errors`, errors.length === 0, errors.join(" | "))
-    await context.close()
-  })
-}
-
 let native = true
-await withSite(
-  async ({ browser, origin }) => {
-    const { page, context } = await openDemo(browser, { args: true })
-    native = await page.evaluate(() => typeof document.modelContext?.registerTool === "function")
-    if (native) {
-      const tools = await protocolTools(page)
-      await page.goto(origin + route)
-      await toolsReady(tools)
-      await scenario(page, tools, "WebMCP over CDP")
-    }
-    await context.close()
-  },
-  { args: ["--enable-features=WebMCP"] },
-)
+const site = await serve()
+try {
+  const [defaultBrowser, webMcpBrowser] = await Promise.all([
+    chromium.launch({ channel: "chrome" }),
+    chromium.launch({ channel: "chrome", args: ["--enable-features=WebMCP"] }),
+  ])
+  try {
+    await Promise.all([
+      (async () => {
+        const { page, context, errors } = await openDemo(defaultBrowser)
+        try {
+          await page.goto(site.origin + route)
+          const tools = pageTools(page)
+          await toolsReady(tools)
+          await scenario(page, tools, "stand-in modelContext")
+          check("the demo logs no errors", errors.length === 0, errors.join(" | "))
+        } finally {
+          await context.close()
+        }
+      })(),
+      ...[1440, 390].map(async (width) => {
+        const { page, context, errors } = await openDemo(defaultBrowser, { width })
+        try {
+          await page.goto(site.origin + route)
+          const tools = pageTools(page)
+          await toolsReady(tools)
+          await runnerScenario(page, tools, width)
+          check(`the runner at ${String(width)}px logs no errors`, errors.length === 0, errors.join(" | "))
+        } finally {
+          await context.close()
+        }
+      }),
+      (async () => {
+        const { page, context } = await openDemo(webMcpBrowser, { args: true })
+        try {
+          native = await page.evaluate(() => typeof document.modelContext?.registerTool === "function")
+          if (native) {
+            const tools = await protocolTools(page)
+            await page.goto(site.origin + route)
+            await toolsReady(tools)
+            await scenario(page, tools, "WebMCP over CDP")
+          }
+        } finally {
+          await context.close()
+        }
+      })(),
+    ])
+  } finally {
+    await Promise.all([defaultBrowser.close(), webMcpBrowser.close()])
+  }
+} finally {
+  await site.close()
+}
 if (!native) {
   const message = "this Chrome has no document.modelContext with --enable-features=WebMCP (Chrome 158 or later has it)"
   if (requireWebMcp) failures.push(message)
