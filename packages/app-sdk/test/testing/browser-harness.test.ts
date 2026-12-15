@@ -75,4 +75,70 @@ describe("browserHarness", () => {
     await harness.close()
     expect(detach).toHaveBeenCalledTimes(1)
   })
+
+  test("waits for animation frames and settles finite animations without fixed sleeps", async () => {
+    let rafCalls = 0
+    const origRaf = globalThis.requestAnimationFrame
+    globalThis.requestAnimationFrame = (callback: FrameRequestCallback) => {
+      rafCalls += 1
+      callback(0)
+      return rafCalls
+    }
+
+    const finishFinite = vi.fn()
+    const finishInfinite = vi.fn()
+    let finiteDone = false
+    let resolveFinite: (() => void) | undefined
+    const finiteAnim = {
+      playState: "running",
+      effect: { getComputedTiming: () => ({ endTime: 250 }) },
+      finish: () => {
+        finishFinite()
+        finiteDone = true
+      },
+      get finished() {
+        return new Promise<void>((resolve) => {
+          resolveFinite = () => {
+            finiteDone = true
+            resolve()
+          }
+          queueMicrotask(() => resolveFinite?.())
+        })
+      },
+    }
+    const infiniteAnim = {
+      playState: "running",
+      effect: { getComputedTiming: () => ({ endTime: Number.POSITIVE_INFINITY }) },
+      finish: finishInfinite,
+      finished: new Promise(() => undefined),
+    }
+    const origGetAnimations = document.getAnimations
+    Object.defineProperty(document, "getAnimations", {
+      configurable: true,
+      value: () => (finiteDone ? [infiniteAnim] : [finiteAnim, infiniteAnim]),
+    })
+
+    try {
+      const { page } = mockPage()
+      const harness = browserHarness(page)
+
+      await harness.nextFrame(3)
+      expect(rafCalls).toBe(3)
+
+      rafCalls = 0
+      await harness.settleAnimations({ finish: true, fonts: false, frames: 2 })
+      expect(finishFinite).toHaveBeenCalledTimes(1)
+      expect(finishInfinite).not.toHaveBeenCalled()
+      expect(rafCalls).toBe(2)
+
+      finiteDone = false
+      rafCalls = 0
+      await harness.settleAnimations({ fonts: false, frames: 1 })
+      expect(finiteDone).toBe(true)
+      expect(rafCalls).toBe(1)
+    } finally {
+      globalThis.requestAnimationFrame = origRaf
+      Object.defineProperty(document, "getAnimations", { configurable: true, value: origGetAnimations })
+    }
+  })
 })

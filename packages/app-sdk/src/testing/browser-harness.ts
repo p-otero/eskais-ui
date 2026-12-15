@@ -4,6 +4,7 @@ import {
   type TestResetOptions,
   type TestSettledOptions,
 } from "../controller/harness-types.ts"
+import { JobState } from "../core/constants.ts"
 import { isFunction, isNumber, isRecord, isString } from "../core/guards.ts"
 
 export type HarnessCdpSession = {
@@ -21,7 +22,8 @@ export type HarnessPageCall =
   | { kind: "inspect"; global: string }
   | { kind: "appearance"; appearance: BrowserAppearance }
   | { kind: "freeze"; enabled: boolean }
-  | { kind: "frame" }
+  | { kind: "frame"; count: number }
+  | { kind: "settleAnimations"; finish: boolean; fonts: boolean; frames: number; runningState: string }
 
 /** The part of a Playwright `Page` `browserHarness` uses. */
 export type HarnessPage = {
@@ -54,6 +56,15 @@ export type FastCaptureOptions = {
   waitFrame?: boolean | undefined
 }
 
+export type SettleAnimationsOptions = {
+  /** Immediately finish running finite CSS transitions and WAAPI animations instead of waiting (default `false`). */
+  finish?: boolean | undefined
+  /** Wait for `document.fonts.ready` before painting the settled frames (default `true`). */
+  fonts?: boolean | undefined
+  /** Number of animation frames to wait after animations settle (default `2`). */
+  frames?: number | undefined
+}
+
 export type BrowserHarnessStatus = {
   epoch: number
   activeControllers: number
@@ -77,6 +88,10 @@ export type BrowserHarness = {
   setAppearance: (appearance: BrowserAppearance) => Promise<void>
   /** Freezes or restores CSS transitions and animations for deterministic pixel captures without waiting. */
   setAnimationsFrozen: (frozen: boolean) => Promise<void>
+  /** Waits for one or more browser animation frames (`requestAnimationFrame`), replacing fixed sleeps. */
+  nextFrame: (count?: number) => Promise<void>
+  /** Waits for (or finishes) running finite CSS/WAAPI animations, optional web fonts, and settled frames. */
+  settleAnimations: (options?: SettleAnimationsOptions) => Promise<void>
   /** Captures the viewport via CDP `Page.captureScreenshot` with `optimizeForSpeed` for PNGs. */
   capture: (options?: FastCaptureOptions) => Promise<Uint8Array>
   /** Reads the current remount epoch and active controller count from `<AppTestHarness>`. */
@@ -131,8 +146,61 @@ async function runInPage(call: HarnessPageCall): Promise<unknown> {
   }
   if (call.kind === "frame") {
     await new Promise<void>((resolve) => {
-      requestAnimationFrame(() => resolve())
+      let left = Math.max(1, Math.floor(call.count))
+      const tick = () => {
+        left -= 1
+        if (left <= 0) resolve()
+        else requestAnimationFrame(tick)
+      }
+      requestAnimationFrame(tick)
     })
+    return null
+  }
+  if (call.kind === "settleAnimations") {
+    const getAnimations: unknown = Reflect.get(document, "getAnimations")
+    // oxlint-disable-next-line unicorn/no-instanceof-builtins -- runs serialized in the page realm without outer guards
+    if (getAnimations instanceof Function) {
+      if (call.finish) {
+        for (const animation of document.getAnimations()) {
+          if (
+            animation.playState === call.runningState &&
+            Number.isFinite(animation.effect?.getComputedTiming().endTime)
+          ) {
+            animation.finish()
+          }
+        }
+      } else {
+        const awaitPass = async (remaining: number): Promise<void> => {
+          if (remaining <= 0) return
+          const running = document
+            .getAnimations()
+            .filter(
+              (animation) =>
+                animation.playState === call.runningState &&
+                Number.isFinite(animation.effect?.getComputedTiming().endTime),
+            )
+          if (running.length === 0) return
+          await Promise.allSettled(running.map((animation) => animation.finished))
+          await awaitPass(remaining - 1)
+        }
+        await awaitPass(8)
+      }
+    }
+    if (call.fonts && document.fonts !== undefined) {
+      await document.fonts.ready
+    }
+    const total = Math.max(0, Math.floor(call.frames))
+    if (total > 0) {
+      await new Promise<void>((resolve) => {
+        let left = total
+        const tick = () => {
+          left -= 1
+          if (left <= 0) resolve()
+          else requestAnimationFrame(tick)
+        }
+        requestAnimationFrame(tick)
+      })
+    }
     return null
   }
   if (call.kind === "appearance") {
@@ -253,9 +321,21 @@ export function browserHarness(page: HarnessPage, options: BrowserHarnessOptions
     async setAnimationsFrozen(frozen) {
       await page.evaluate(runInPage, { kind: "freeze", enabled: frozen })
     },
+    async nextFrame(count = 1) {
+      await page.evaluate(runInPage, { kind: "frame", count })
+    },
+    async settleAnimations(settleOptions = {}) {
+      await page.evaluate(runInPage, {
+        kind: "settleAnimations",
+        finish: settleOptions.finish === true,
+        fonts: settleOptions.fonts !== false,
+        frames: settleOptions.frames ?? 2,
+        runningState: JobState.running,
+      })
+    },
     async capture(captureOptions = {}) {
       if (captureOptions.waitFrame !== false) {
-        await page.evaluate(runInPage, { kind: "frame" })
+        await page.evaluate(runInPage, { kind: "frame", count: 1 })
       }
       const cdp = await ensureCdp()
       const format = captureOptions.format ?? CaptureFormat.png

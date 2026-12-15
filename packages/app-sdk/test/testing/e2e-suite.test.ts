@@ -208,4 +208,80 @@ describe("createBrowserSuite", () => {
     expect(evaluateCalls.filter((kind) => kind === "freeze")).toHaveLength(0)
     await optOut.close()
   })
+
+  test("pools tabs per named profile, enforces lanes cap, and supports requireHarness: false", async () => {
+    const opened: { lane: number; profile: string | undefined }[] = []
+    let closedTabs = 0
+    let active = 0
+    let maxActive = 0
+
+    const suite = createBrowserSuite({
+      lanes: 2,
+      requireHarness: false,
+      openTab: (lane, profile) => {
+        opened.push({ lane, profile })
+        const page: SuitePage = {
+          evaluate: (_fn, call) => {
+            if (call.kind === "freeze") return Promise.resolve()
+            return Promise.reject(new Error(`Unexpected harness call: ${call.kind}`))
+          },
+        }
+        return Promise.resolve({
+          page,
+          close: () => {
+            closedTabs += 1
+            return Promise.resolve()
+          },
+        })
+      },
+    })
+
+    const seenProfiles: Record<string, string | undefined> = {}
+    const report = await suite.runAll([
+      {
+        id: "desktop-1",
+        run: async ({ profile }) => {
+          active += 1
+          maxActive = Math.max(maxActive, active)
+          await Promise.resolve()
+          seenProfiles["desktop-1"] = profile
+          active -= 1
+        },
+      },
+      {
+        id: "mobile-1",
+        profile: "mobile",
+        run: async ({ profile }) => {
+          active += 1
+          maxActive = Math.max(maxActive, active)
+          await Promise.resolve()
+          seenProfiles["mobile-1"] = profile
+          active -= 1
+        },
+      },
+      {
+        id: "mobile-2",
+        profile: "mobile",
+        run: async ({ profile }) => {
+          active += 1
+          maxActive = Math.max(maxActive, active)
+          await Promise.resolve()
+          seenProfiles["mobile-2"] = profile
+          active -= 1
+        },
+      },
+    ])
+
+    expect(report.ok).toBe(true)
+    expect(report.passed).toBe(3)
+    expect(maxActive).toBeLessThanOrEqual(2)
+    expect(seenProfiles).toEqual({ "desktop-1": undefined, "mobile-1": "mobile", "mobile-2": "mobile" })
+    expect(opened).toEqual([
+      { lane: 0, profile: undefined },
+      { lane: 0, profile: "mobile" },
+    ])
+
+    await suite.close()
+    expect(closedTabs).toBe(2)
+  })
 })
