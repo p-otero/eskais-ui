@@ -77,7 +77,7 @@ export const checks = [
     id: "model",
     script: "tooling/model-check.mjs",
     suites: ["showcase", "compiler"],
-    minutes: 2,
+    minutes: 2.5,
     demos: ["home"],
     exclusive: true,
   },

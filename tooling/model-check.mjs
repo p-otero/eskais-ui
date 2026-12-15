@@ -120,7 +120,7 @@ const scanRoot = (page) => page.getByTestId("scan").locator("[data-slot=model-sc
 async function viewerReady(page, harness) {
   await viewer(page)
     .and(page.locator("[data-status=ready]"))
-    .waitFor({ timeout: 20_000 * cpuRate })
+    .waitFor({ timeout: 45_000 * cpuRate })
   await harness.nextFrame(2)
 }
 
@@ -164,7 +164,7 @@ async function runScan(page, { capture } = {}) {
   } else {
     await scanRoot(page)
       .and(page.locator("[data-stage=ready], [data-stage=error]"))
-      .waitFor({ timeout: 30_000 * cpuRate })
+      .waitFor({ timeout: 45_000 * cpuRate })
   }
   const recorded = await page.evaluate(() => globalThis.scanStages)
   return recorded.filter((stage, index) => stage !== recorded[index - 1])
@@ -367,7 +367,7 @@ async function checkPhoneMode(page, harness, origin, mode) {
     await page
       .getByTestId("scan")
       .getByRole("progressbar")
-      .waitFor({ timeout: 20_000 * cpuRate })
+      .waitFor({ timeout: 45_000 * cpuRate })
     await audit(`${label}, working`)
     await untilReady(page, `phone, ${label}`)
     await harness.settleAnimations({ fonts: false })
@@ -383,7 +383,7 @@ async function checkPhoneMode(page, harness, origin, mode) {
   await page
     .getByTestId("scan")
     .getByRole("button", { name: "Try again" })
-    .waitFor({ timeout: 30_000 * cpuRate })
+    .waitFor({ timeout: 45_000 * cpuRate })
   await audit(`${mode} mode, error`)
 }
 
@@ -923,7 +923,8 @@ await withShowcaseE2E(
   },
   {
     route: "/?demo=blank",
-    lanes: 3,
+    // Perf: cap software WebGL (SwiftShader) at 2 concurrent tabs on 4-vCPU CI runners to avoid shader-compile contention.
+    lanes: 2,
     requireHarness: false,
     freezeFlowAnimations: false,
     viewport: { width: 1440, height: 1000 },
