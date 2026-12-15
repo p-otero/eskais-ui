@@ -123,9 +123,25 @@ async function loadTiles(page) {
     await tiles.nth(index).scrollIntoViewIfNeeded()
     await tiles.nth(index).locator('[data-slot="scroll-area-viewport"]').first().waitFor({ timeout: 20_000 })
   }
-  await page.waitForLoadState("networkidle")
-  await page.evaluate(() => document.fonts.ready)
-  await page.waitForTimeout(300)
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll('[role="tabpanel"]:not([hidden]) [data-slot="gallery-tile"] img')].every(
+        (img) => img.complete,
+      ),
+    undefined,
+    { timeout: 10_000 },
+  )
+  await page.evaluate(async () => {
+    await document.fonts.ready
+    await new Promise((done) => {
+      requestAnimationFrame(() => {
+        for (const animation of document.getAnimations()) {
+          if (animation instanceof CSSTransition) animation.finish()
+        }
+        requestAnimationFrame(() => done())
+      })
+    })
+  })
   return count
 }
 

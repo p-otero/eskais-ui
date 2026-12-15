@@ -3,7 +3,7 @@ import { mkdirSync } from "node:fs"
 import { createRequire } from "node:module"
 import { join, resolve } from "node:path"
 
-import { rendered, withShowcaseDemo } from "./showcase-browser.mjs"
+import { rendered, withShowcaseE2E } from "./showcase-browser.mjs"
 
 const axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js")
 const shotsArg = process.argv.find((arg) => arg.startsWith("--screenshots="))
@@ -64,10 +64,17 @@ const look = ({ mode, theme, dir }) => {
 
 async function appear(page, options) {
   await page.evaluate(look, options)
-  await page.waitForTimeout(250)
-  await page.evaluate(() => {
-    for (const animation of document.getAnimations()) if (animation instanceof CSSTransition) animation.finish()
-  })
+  await page.evaluate(
+    () =>
+      new Promise((done) => {
+        requestAnimationFrame(() => {
+          for (const animation of document.getAnimations()) {
+            if (animation instanceof CSSTransition) animation.finish()
+          }
+          requestAnimationFrame(() => done())
+        })
+      }),
+  )
 }
 
 const geometry = () => {
@@ -280,7 +287,22 @@ async function checkLayers(page, phone) {
   await page.getByRole("button", { name: "Finish session" }).tap()
   const toast = page.locator('[data-slot="toast"]')
   await toast.waitFor()
-  await page.waitForTimeout(400)
+  await page
+    .waitForFunction(() => !document.querySelector('[data-slot="toast"][data-starting-style]'), undefined, {
+      timeout: 2000,
+    })
+    .catch(() => {})
+  await page.evaluate(
+    () =>
+      new Promise((done) => {
+        requestAnimationFrame(() => {
+          for (const animation of document.getAnimations()) {
+            if (animation instanceof CSSTransition) animation.finish()
+          }
+          requestAnimationFrame(() => done())
+        })
+      }),
+  )
   const [toastBox, bar] = [await toast.boundingBox(), await page.evaluate(geometry)]
   check(
     `${phone.name}: a toast shows above the bar`,
@@ -359,31 +381,52 @@ async function checkWide(page) {
   await page.emulateMedia({ reducedMotion: "no-preference" })
 }
 
-await withShowcaseDemo(async (page) => {
-  const browser = page.context().browser()
-  for (const phone of phones) {
-    const context = await browser.newContext({
-      viewport: phone.viewport,
-      deviceScaleFactor: 3,
-      hasTouch: true,
-      isMobile: true,
-    })
-    const touch = await context.newPage()
-    touch.setDefaultTimeout(15_000)
-    const errors = []
-    touch.on("pageerror", (error) => errors.push(error.message))
-    touch.on("console", (message) => message.type() === "error" && errors.push(message.text()))
-    await touch.goto(page.url())
-    await checkLayout(touch, phone)
-    await checkKeyboard(touch, phone)
-    await checkLayers(touch, phone)
-    await checkTouch(touch, phone)
-    await checkLooks(touch, phone)
-    check(`${phone.name}: no console errors`, errors.length === 0, errors.join("; "))
+async function withPhonePage(browser, origin, phone, run) {
+  const context = await browser.newContext({
+    viewport: phone.viewport,
+    deviceScaleFactor: 3,
+    hasTouch: true,
+    isMobile: true,
+  })
+  const touch = await context.newPage()
+  touch.setDefaultTimeout(15_000)
+  const errors = []
+  touch.on("pageerror", (error) => errors.push(error.message))
+  touch.on("console", (message) => message.type() === "error" && errors.push(message.text()))
+  try {
+    await touch.goto(`${origin}/?demo=blank`)
+    await run(touch)
+  } finally {
     await context.close()
   }
-  await checkWide(page)
-})
+  return errors
+}
+
+await withShowcaseE2E(
+  async ({ e2e, origin, browser }) => {
+    const phoneResults = await Promise.all([
+      ...phones.map(async (phone) => ({
+        phone,
+        errors: await withPhonePage(browser, origin, phone, async (touch) => {
+          await checkLayout(touch, phone)
+          await checkKeyboard(touch, phone)
+          await checkLayers(touch, phone)
+          await checkTouch(touch, phone)
+        }),
+      })),
+      ...phones.map(async (phone) => ({
+        phone,
+        errors: await withPhonePage(browser, origin, phone, (touch) => checkLooks(touch, phone)),
+      })),
+      e2e.assertFlows([{ id: "wide", autoReset: false, run: ({ page }) => checkWide(page) }]),
+    ])
+    for (const phone of phones) {
+      const errors = phoneResults.filter((entry) => entry && entry.phone === phone).flatMap((entry) => entry.errors)
+      check(`${phone.name}: no console errors`, errors.length === 0, errors.join("; "))
+    }
+  },
+  { lanes: 1, route: "/?harness=1&demo=live-training" },
+)
 
 if (failures.length > 0) {
   console.error(`\n${String(failures.length)} live training check(s) failed`)
