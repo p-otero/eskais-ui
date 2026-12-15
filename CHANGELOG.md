@@ -4,6 +4,12 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Breaking changes` when it has any, `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Added
+
+- App SDK: `createResourceList(resource, options)` in `@eskais/app-sdk/react` is a headless controller for a resource's paged list (view state or external `View`, TanStack's `QueryObserver`, held and counted new rows, rate-limited polling, typed `summary`, referentially stable snapshots, `settled()` and `dispose()`), usable in Node without React or a DOM. `useResourceList` is now a thin React binding over the same controller.
+
 ## 0.5.0 (2026-12-14)
 
 Screens of your own in the manifest, actions that are one call to the backend, a summary beside a list's rows, amounts stored in cents declared once, and a history that says what was done to a record. Lists and records open sooner, and App SDK has no dependencies. Update the `nav-*`, `resource-*`, `form`, `filter-field`, `data-table` and `server-data-table` items together with `@eskais/app-sdk` 0.12.0.

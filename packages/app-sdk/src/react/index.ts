@@ -21,6 +21,12 @@ export {
   type ResourceTableQuery,
 } from "./keys.ts"
 export {
+  createResourceList,
+  type ResourceListController,
+  type ResourceListControllerOptions,
+  type ResourceListSnapshot,
+} from "./list-controller.ts"
+export {
   refreshOptions,
   useResource,
   useResourceList,

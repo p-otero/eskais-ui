@@ -1,47 +1,34 @@
 "use client"
 
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { useCallback, useMemo, useState, useSyncExternalStore } from "react"
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
 
-import { Operation, ResourceAction, ServiceErrorKind, TargetKind, TotalKind } from "../../core/constants.ts"
+import { Operation, ResourceAction, ServiceErrorKind, TargetKind } from "../../core/constants.ts"
 import { EditConflict, isEditConflictError } from "../../concurrency/concurrency.ts"
-import type { CallContext, Page, Query, Target, Version } from "../../core/contracts.ts"
+import type { CallContext, Target, Version } from "../../core/contracts.ts"
 import { ServiceFailure, serviceError, toServiceError, type ServiceError } from "../../core/errors.ts"
 import { checkWrite, resourceWriter, type WriteOptions } from "../../resource/resource-writer.ts"
 
 export type { WriteOptions }
 import type { Errors } from "../../errors/define-errors.ts"
 import { refreshPolicy, type RefreshPolicy, type Resource } from "../../resource/resource.ts"
-import type { ResolvedRefresh, ResourceInputs } from "../../resource/resource-types.ts"
-import { isSummarized, listPage, type ResourceSummarized } from "../../resource/resource-summary.ts"
+import type { ResourceInputs } from "../../resource/resource-types.ts"
+import type { ResourceSummarized } from "../../resource/resource-summary.ts"
 import { includeOf, resolveRelations } from "../../resource/relations.ts"
 import { parentFilter } from "../../resource/scope.ts"
 import { sessionScope } from "../../session/scope.ts"
 import type { View, ViewState } from "../../view/view.ts"
 import { useDataLayer } from "../data-layer.tsx"
-import { keptData } from "../kept-data.ts"
-import { inSessionScope, resourceDetailKey, resourceDetailWithKey, resourcePageKey } from "../keys.ts"
-import { heldRead } from "../new-rows.ts"
+import { inSessionScope, resourceDetailKey, resourceDetailWithKey } from "../keys.ts"
+import { createResourceListBinding, type ResourceListBindingInputs, type TotalInfo } from "../list-controller.ts"
 import { cachedRows, changeCachedRows, restoreCache } from "../optimistic.ts"
 import { relationContext } from "../relation-context.ts"
-import { politeInterval, politeRead } from "../polling.ts"
+import { politeRead, refreshOptions } from "../polling.ts"
 import { invalidateResource, writeRow } from "../resource-cache.ts"
-import { useNewRows } from "./use-new-rows.ts"
-import { useNewRowsCount } from "./use-new-rows-count.ts"
 
-const pageMeta = { serverData: "page" }
+export { refreshOptions, type TotalInfo }
+
 const resourceMeta = { serverData: "resource" }
-
-export type TotalInfo =
-  | { kind: typeof TotalKind.exact; value: number }
-  | { kind: typeof TotalKind.estimate; value: number }
-  | { kind: typeof TotalKind.none }
-
-function totalOf(page: Page<unknown> | undefined): TotalInfo {
-  if (page?.total !== undefined) return { kind: TotalKind.exact, value: page.total }
-  if (page?.totalEstimate !== undefined) return { kind: TotalKind.estimate, value: page.totalEstimate }
-  return { kind: TotalKind.none }
-}
 
 const toError = (error: unknown): ServiceError | undefined =>
   error === null || error === undefined ? undefined : toServiceError(error)
@@ -79,98 +66,52 @@ export type UseResourceListOptions<T, F, Id> = {
   refresh?: RefreshPolicy
 }
 
-/** A rate-limited poll (429) waits as long as the server's `Retry-After`, then polls at `interval` again. */
-export function refreshOptions(policy: ResolvedRefresh) {
-  return {
-    staleTime: policy.staleTime,
-    refetchOnWindowFocus: policy.onFocus,
-    refetchOnReconnect: policy.onReconnect,
-    refetchInterval: politeInterval(policy.interval),
-  }
-}
-
-const emptyFilter = {}
-
 export function useResourceList<T, Id, F, S = undefined>(
   resource: Resource<T, Id, F> & ResourceSummarized<S>,
   options: UseResourceListOptions<T, F, Id> = {},
 ): ResourceListState<T, F, S> {
   const layer = useDataLayer()
   const client = useQueryClient()
-  const policy = refreshPolicy(resource, options.refresh)
-  const [own, setOwn] = useState<ViewState<F>>(() => ({
-    filter: {},
-    search: "",
-    sort: resource.defaultSort,
-    page: 1,
-    size: 25,
-  }))
-  const view = options.view
-  const subscribe = useCallback((listener: () => void) => view?.subscribe(listener) ?? (() => {}), [view])
-  const viewed = useSyncExternalStore(
-    subscribe,
-    () => view?.getState(),
-    () => view?.getState(),
+  const enabled = options.enabled !== false
+  const [binding] = useState(() =>
+    createResourceListBinding(resource, {
+      client,
+      session: layer.session,
+      errors: layer.errors,
+      view: options.view,
+      filter: options.filter,
+      enabled,
+      refresh: options.refresh,
+      autoStart: false,
+    }),
   )
-  const state = viewed ?? own
-  const fixed = options.filter ?? emptyFilter
-  const query: Query<F> = useMemo(() => {
-    const base = view ? view.filter() : state.filter
-    const filter = resource.filterOf({ ...base, ...fixed })
-    return {
-      filter,
-      search: state.search === "" ? undefined : state.search,
-      sort: state.sort,
-      size: state.size,
-      position: { page: state.page },
-    }
-  }, [resource, view, state, fixed])
-  const scope = sessionScope(layer.session)
-  const queryKey = [...resourcePageKey(resource, query), scope]
-  const result = useQuery<Page<T>>({
-    queryKey,
-    queryFn: (context) =>
-      politeRead(context, () =>
-        heldRead(client, resource, queryKey, policy.newRows, () =>
-          read(layer, context.signal, (call) => listPage(resource, query, call)),
-        ),
-      ),
-    retry: false,
-    enabled: options.enabled !== false,
-    ...refreshOptions(policy),
-    placeholderData: keptData(resource.queryKey, [scope]),
-    meta: pageMeta,
-  })
-  const held = useNewRows(queryKey)
-  const counted = useNewRowsCount(resource, queryKey, {
-    source: policy.newRowsCount,
-    filter: query.filter,
-    search: query.search,
-    interval: policy.interval,
-  })
-  const setState = useCallback(
-    (patch: Partial<ViewState<F>>) => {
-      if (view) view.setState(patch)
-      else setOwn((previous) => ({ ...previous, ...patch }))
-    },
-    [view, setOwn],
-  )
-  const { refetch } = result
+  const inputs: ResourceListBindingInputs<T, Id, F, S> = {
+    resource,
+    session: layer.session,
+    errors: layer.errors,
+    view: options.view,
+    filter: options.filter,
+    enabled,
+    refresh: options.refresh,
+  }
+  useEffect(() => {
+    binding.sync({
+      resource,
+      session: layer.session,
+      errors: layer.errors,
+      view: options.view,
+      filter: options.filter,
+      enabled,
+      refresh: options.refresh,
+    })
+  }, [binding, resource, layer.session, layer.errors, options.view, options.filter, enabled, options.refresh])
+  useSyncExternalStore(binding.controller.subscribe, binding.controller.getState, binding.controller.getServerState)
+  const snapshot = binding.snapshotFor(inputs)
   return {
-    rows: result.data?.items ?? [],
-    total: totalOf(result.data),
-    summary: isSummarized(resource, result.data) ? result.data.summary : undefined,
-    state,
-    setState,
-    isLoading: result.isPending,
-    isFetching: result.isFetching,
-    error: toError(result.error),
-    refetch: () => void refetch(),
-    newRows: held.count + counted.count,
-    showNewRows: () => {
-      if (counted.count > 0) counted.show()
-      else held.apply()
-    },
+    ...snapshot,
+    setState: binding.controller.setState,
+    refetch: binding.controller.refetch,
+    showNewRows: binding.controller.showNewRows,
   }
 }
 

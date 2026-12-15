@@ -12,41 +12,44 @@ declare global {
 globalThis.__UI_SDK_STRICT__ = true
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
-configure({ defaultIgnore: ignoreAnnouncer })
+function noop() {}
 
-// Workaround: tests render components without the app's toast region, and the global toaster warns (a throw under
-// strict mode) when a toast stays open a second with no host: it fired in whichever later test ran then. This stands
-// in for the app's host.
-overlays.attachHost()
+if (typeof document !== "undefined") {
+  configure({ defaultIgnore: ignoreAnnouncer })
 
-// Workaround: jsdom gaps UI SDK needs filled (the ui-sdk skill's testing.md#jsdom).
-HTMLElement.prototype.showPopover = function showPopover() {}
-HTMLElement.prototype.hidePopover = function hidePopover() {}
-Element.prototype.getAnimations = () => []
-Element.prototype.scrollIntoView = function scrollIntoView() {}
-Element.prototype.checkVisibility = () => true
-Element.prototype.getClientRects = () => [] as unknown as DOMRectList
-document.elementFromPoint = () => null
-document.elementsFromPoint = () => []
-// Workaround: jsdom's canvas getContext logs "not implemented"; return null quietly so feature detection falls back.
-HTMLCanvasElement.prototype.getContext = (() => null) as typeof HTMLCanvasElement.prototype.getContext
-globalThis.ResizeObserver ??= class {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
+  // Workaround: tests render components without the app's toast region, and the global toaster warns (a throw under
+  // strict mode) when a toast stays open a second with no host: it fired in whichever later test ran then. This stands
+  // in for the app's host.
+  overlays.attachHost()
+
+  // Workaround: jsdom gaps UI SDK needs filled (the ui-sdk skill's testing.md#jsdom).
+  HTMLElement.prototype.showPopover = noop
+  HTMLElement.prototype.hidePopover = noop
+  Element.prototype.getAnimations = () => []
+  Element.prototype.scrollIntoView = noop
+  Element.prototype.checkVisibility = () => true
+  Element.prototype.getClientRects = () => [] as unknown as DOMRectList
+  document.elementFromPoint = () => null
+  document.elementsFromPoint = () => []
+  // Workaround: jsdom's canvas getContext logs "not implemented"; return null quietly so feature detection falls back.
+  HTMLCanvasElement.prototype.getContext = (() => null) as typeof HTMLCanvasElement.prototype.getContext
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  document.head.append(
+    Object.assign(document.createElement("style"), { textContent: "[popover] { display: block !important }" }),
+  )
+
+  // Workaround: jsdom has no Element.scrollTo, which UI SDK calls to put back the boxes a popup's autofocus scrolled.
+  // Tests that stub it delete theirs afterwards, so each test gets it again.
+  beforeEach(() => {
+    if (!Object.hasOwn(Element.prototype, "scrollTo")) Element.prototype.scrollTo = noop
+  })
+
+  afterEach(() => {
+    cleanup()
+    resetAnnouncer()
+  })
 }
-document.head.append(
-  Object.assign(document.createElement("style"), { textContent: "[popover] { display: block !important }" }),
-)
-
-// Workaround: jsdom has no Element.scrollTo, which UI SDK calls to put back the boxes a popup's autofocus scrolled.
-// Tests that stub it delete theirs afterwards, so each test gets it again.
-function scrollElementTo() {}
-beforeEach(() => {
-  if (!Object.hasOwn(Element.prototype, "scrollTo")) Element.prototype.scrollTo = scrollElementTo
-})
-
-afterEach(() => {
-  cleanup()
-  resetAnnouncer()
-})

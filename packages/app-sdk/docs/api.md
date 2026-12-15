@@ -15681,19 +15681,6 @@ declare function useResourceLayer<Value extends Localizable<Value> & Worded>(
 <!-- reference /react use-resource -->
 
 ```ts
-type TotalInfo =
-  | {
-      kind: typeof TotalKind.exact
-      value: number
-    }
-  | {
-      kind: typeof TotalKind.estimate
-      value: number
-    }
-  | {
-      kind: typeof TotalKind.none
-    }
-
 type ResourceListState<T, F, S = undefined> = {
   rows: T[]
   total: TotalInfo
@@ -15719,14 +15706,6 @@ type UseResourceListOptions<T, F, Id> = {
   filter?: Partial<F>
   enabled?: boolean
   refresh?: RefreshPolicy
-}
-
-/** A rate-limited poll (429) waits as long as the server's `Retry-After`, then polls at `interval` again. */
-declare function refreshOptions(policy: ResolvedRefresh): {
-  staleTime: number
-  refetchOnWindowFocus: boolean
-  refetchOnReconnect: boolean
-  refetchInterval: number | false | ((query: object) => number)
 }
 
 declare function useResourceList<T, Id, F, S = undefined>(
@@ -15790,6 +15769,27 @@ type ResourceMutations<T, Id, F, Create = Partial<T>, Update = Partial<T>> = {
 declare function useResourceMutations<T, Id, F, Create = Partial<T>, Update = Partial<T>>(
   resource: Resource<T, Id, F> & ResourceInputs<Create, Update>,
 ): ResourceMutations<T, Id, F, Create, Update>
+
+type TotalInfo =
+  | {
+      kind: typeof TotalKind.exact
+      value: number
+    }
+  | {
+      kind: typeof TotalKind.estimate
+      value: number
+    }
+  | {
+      kind: typeof TotalKind.none
+    }
+
+/** A rate-limited poll (429) waits as long as the server's `Retry-After`, then polls at `interval` again. */
+declare function refreshOptions(policy: ResolvedRefresh): {
+  staleTime: number
+  refetchOnWindowFocus: boolean
+  refetchOnReconnect: boolean
+  refetchInterval: number | false | ((query: object) => number)
+}
 
 type WriteOptions = {
   signal?: AbortSignal | undefined
@@ -17963,6 +17963,73 @@ declare function writeRow<T, Id, F>(
     from?: SessionScope | undefined
   },
 ): void
+```
+
+<!-- /reference -->
+
+## Unplaced reference
+
+<!-- reference /react list-controller -->
+
+```ts
+type ResourceListSnapshot<T, F, S = undefined> = {
+  rows: T[]
+  total: TotalInfo
+  /** What the answer says over every row that matches, from the page the rows are of; typed by the resource's `summary.schema`. */
+  summary: S | undefined
+  state: ViewState<F>
+  isLoading: boolean
+  isFetching: boolean
+  error: ServiceError | undefined
+  /**
+   * Rows a background reload found and holds back, under `refresh.newRows: NewRows.hold`, and the rows
+   * `refresh.newRowsCount` counts.
+   */
+  newRows: number
+}
+
+type ResourceListControllerOptions<T, Id, F> = {
+  client: QueryClient
+  session?: CallContext["session"] | undefined
+  errors?: Errors | undefined
+  view?: View<T, F, Id> | undefined
+  filter?: Partial<F> | undefined
+  enabled?: boolean | undefined
+  refresh?: RefreshPolicy | undefined
+  /**
+   * `true` (default) subscribes and starts reading immediately, for headless code and tests.
+   * `false` waits for the first `subscribe()` listener and stops when the last unsubscribes, for React SSR and
+   * StrictMode.
+   */
+  autoStart?: boolean | undefined
+}
+
+type ResourceListController<T, Id, F, S = undefined> = {
+  /** Referentially stable snapshot until an observed field changes (`useSyncExternalStore`-ready). */
+  getState: () => ResourceListSnapshot<T, F, S>
+  /** Server/SSR snapshot: reads hydrated cache data without starting fetches or subscriptions. */
+  getServerState: () => ResourceListSnapshot<T, F, S>
+  subscribe: (listener: () => void) => () => void
+  setState: (patch: Partial<ViewState<F>>) => void
+  refetch: () => void
+  showNewRows: () => void
+  /** Resolves once no page read of this controller is in flight. */
+  settled: () => Promise<void>
+  /** Tears down every observer and subscription. */
+  dispose: () => void
+  readonly resourceKey: string
+  readonly idOf?: ((row: T) => Id) | undefined
+}
+
+/**
+ * Headless controller for a resource's paged list: owns view state (or follows an external `View`), TanStack's
+ * `QueryObserver`, held and counted new rows, rate-limited polling and typed summaries, with no React dependency.
+ * `useResourceList` is a thin React binding over the same controller.
+ */
+declare function createResourceList<T, Id, F, S = undefined>(
+  resource: Resource<T, Id, F> & ResourceSummarized<S>,
+  options: ResourceListControllerOptions<T, Id, F>,
+): ResourceListController<T, Id, F, S>
 ```
 
 <!-- /reference -->

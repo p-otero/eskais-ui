@@ -1,6 +1,7 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query"
 
 import { pollDelay, rateLimitedUntil } from "../refresh/rate-limit.ts"
+import type { ResolvedRefresh } from "../resource/resource-types.ts"
 
 const waits = new WeakMap<object, number>()
 
@@ -36,4 +37,14 @@ export function politeInterval<Query extends object>(
 ): number | false | ((query: Query) => number) {
   if (interval === false) return false
   return (query) => pollDelay(interval, waits.get(query))
+}
+
+/** A rate-limited poll (429) waits as long as the server's `Retry-After`, then polls at `interval` again. */
+export function refreshOptions(policy: ResolvedRefresh) {
+  return {
+    staleTime: policy.staleTime,
+    refetchOnWindowFocus: policy.onFocus,
+    refetchOnReconnect: policy.onReconnect,
+    refetchInterval: politeInterval(policy.interval),
+  }
 }
