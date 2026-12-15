@@ -286,7 +286,11 @@ async function checkHydration(browser, origin) {
       if (response.status() !== 200) fail(path, `status ${response.status()}`)
       await page.waitForLoadState("load")
       await page.waitForFunction(() => !document.querySelector("[data-prerendered], [data-slot=client-only]"))
-      await page.waitForTimeout(250)
+      await page.evaluate(() =>
+        document.fonts.ready.then(
+          () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+        ),
+      )
       for (const error of errors) fail(path, `console ${error}`)
       // Security: the site sets no cookies, has no analytics and asks no third party; the photo scanner's models load
       // only once a person starts a scan.
@@ -300,7 +304,7 @@ async function checkHydration(browser, origin) {
     }
     await context.close()
   }
-  await Promise.all([worker(), worker(), worker(), worker()])
+  await Promise.all(Array.from({ length: 6 }, () => worker()))
   console.log(`${listed.length + unlisted.length} pages hydrated`)
 }
 
@@ -354,27 +358,29 @@ async function checkCheckedItem(browser, origin) {
 }
 
 async function checkNotFound(browser, origin) {
-  for (const path of ["nothing", "docs/nothing/", "docs/components/nothing/at/all/"]) {
-    const context = await browser.newContext()
-    const page = await context.newPage()
-    const errors = []
-    const missing = []
-    page.on("pageerror", (error) => errors.push(error.message))
-    page.on("response", (response) => response.status() >= 400 && missing.push(new URL(response.url()).pathname))
-    const response = await page.goto(origin + path)
-    await page.waitForLoadState("networkidle")
-    if (response.status() !== 404) fail(`/${path}`, `status ${response.status()}`)
-    if (missing.join() !== `/${path}`) fail(`/${path}`, `missing ${missing.join(", ")}`)
-    for (const error of errors) fail(`/${path}`, error)
-    await page.getByRole("heading", { level: 1, name: "Page not found" }).waitFor()
-    await page.getByRole("link", { name: "Browse components" }).click()
-    await page.waitForURL(`${origin}docs/components/`)
-    await page.getByRole("heading", { level: 1, name: "Every component" }).waitFor()
-    await page.goBack()
-    if (!(await page.locator("main h1").textContent()).includes("Page not found"))
-      fail(`/${path}`, "back shows another page")
-    await context.close()
-  }
+  await Promise.all(
+    ["nothing", "docs/nothing/", "docs/components/nothing/at/all/"].map(async (path) => {
+      const context = await browser.newContext()
+      const page = await context.newPage()
+      const errors = []
+      const missing = []
+      page.on("pageerror", (error) => errors.push(error.message))
+      page.on("response", (response) => response.status() >= 400 && missing.push(new URL(response.url()).pathname))
+      const response = await page.goto(origin + path, { waitUntil: "load" })
+      await page.waitForFunction(() => !document.querySelector("[data-prerendered]"))
+      if (response.status() !== 404) fail(`/${path}`, `status ${response.status()}`)
+      if (missing.join() !== `/${path}`) fail(`/${path}`, `missing ${missing.join(", ")}`)
+      for (const error of errors) fail(`/${path}`, error)
+      await page.getByRole("heading", { level: 1, name: "Page not found" }).waitFor()
+      await page.getByRole("link", { name: "Browse components" }).click()
+      await page.waitForURL(`${origin}docs/components/`)
+      await page.getByRole("heading", { level: 1, name: "Every component" }).waitFor()
+      await page.goBack()
+      if (!(await page.locator("main h1").textContent()).includes("Page not found"))
+        fail(`/${path}`, "back shows another page")
+      await context.close()
+    }),
+  )
   console.log("unknown addresses serve the not found page")
 }
 
@@ -397,30 +403,32 @@ const painted = (page) =>
   })
 
 async function checkFirstPaint(browser, origin) {
-  for (const [saved, system, dark] of [
-    [{}, "light", false],
-    [{}, "dark", true],
-    [{ "eskais-site-scheme": "dark", "eskais-site-theme": "glass" }, "light", true],
-    [{ "eskais-site-scheme": "light" }, "dark", false],
-    [{ "eskais-site-density": "compact" }, "light", false],
-  ]) {
-    const context = await browser.newContext({ colorScheme: system })
-    await context.addInitScript((values) => {
-      for (const [key, value] of Object.entries(values)) localStorage.setItem(key, value)
-    }, saved)
-    const page = await context.newPage()
-    await page.route("**/assets/*.js", (route) => route.abort())
-    await page.goto(`${origin}docs/components/button/`)
-    const first = await painted(page)
-    const scope = `first paint, ${system} system, ${JSON.stringify(saved)}`
-    if (first.hydrated) fail(scope, "measured after hydration")
-    if (first.scheme !== (saved["eskais-site-scheme"] ?? "system")) fail(scope, `scheme ${first.scheme}`)
-    if (first.theme !== (saved["eskais-site-theme"] ?? "default")) fail(scope, `theme ${first.theme}`)
-    if (first.density !== (saved["eskais-site-density"] ?? "default")) fail(scope, `density ${first.density}`)
-    if (first.background !== first.color) fail(scope, `background ${first.background}, theme-color ${first.color}`)
-    if (dark !== (first.background !== "#ffffff")) fail(scope, `background ${first.background}`)
-    await context.close()
-  }
+  await Promise.all(
+    [
+      [{}, "light", false],
+      [{}, "dark", true],
+      [{ "eskais-site-scheme": "dark", "eskais-site-theme": "glass" }, "light", true],
+      [{ "eskais-site-scheme": "light" }, "dark", false],
+      [{ "eskais-site-density": "compact" }, "light", false],
+    ].map(async ([saved, system, dark]) => {
+      const context = await browser.newContext({ colorScheme: system })
+      await context.addInitScript((values) => {
+        for (const [key, value] of Object.entries(values)) localStorage.setItem(key, value)
+      }, saved)
+      const page = await context.newPage()
+      await page.route("**/assets/*.js", (route) => route.abort())
+      await page.goto(`${origin}docs/components/button/`)
+      const first = await painted(page)
+      const scope = `first paint, ${system} system, ${JSON.stringify(saved)}`
+      if (first.hydrated) fail(scope, "measured after hydration")
+      if (first.scheme !== (saved["eskais-site-scheme"] ?? "system")) fail(scope, `scheme ${first.scheme}`)
+      if (first.theme !== (saved["eskais-site-theme"] ?? "default")) fail(scope, `theme ${first.theme}`)
+      if (first.density !== (saved["eskais-site-density"] ?? "default")) fail(scope, `density ${first.density}`)
+      if (first.background !== first.color) fail(scope, `background ${first.background}, theme-color ${first.color}`)
+      if (dark !== (first.background !== "#ffffff")) fail(scope, `background ${first.background}`)
+      await context.close()
+    }),
+  )
   console.log("first paint follows the saved and the system appearance")
 }
 
@@ -466,49 +474,56 @@ async function checkPrerenderedLayout(context, origin, scope) {
 }
 
 async function checkSavedLayout(browser, origin) {
-  for (const viewport of [
-    { width: 1440, height: 900 },
-    { width: 390, height: 844 },
-  ]) {
-    const scope = `saved compact layout at ${viewport.width}px`
-    const context = await browser.newContext({ viewport })
-    await context.addInitScript((values) => {
-      for (const [key, value] of Object.entries(values)) localStorage.setItem(key, value)
-      globalThis.loadShifts = []
-      new PerformanceObserver((list) => {
-        for (const entry of list.getEntries()) {
-          if (!entry.hadRecentInput) globalThis.loadShifts.push(entry.value)
+  await Promise.all(
+    [
+      { width: 1440, height: 900 },
+      { width: 390, height: 844 },
+    ].map(async (viewport) => {
+      const scope = `saved compact layout at ${viewport.width}px`
+      const context = await browser.newContext({ viewport })
+      await context.addInitScript((values) => {
+        for (const [key, value] of Object.entries(values)) localStorage.setItem(key, value)
+        globalThis.loadShifts = []
+        new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) {
+            if (!entry.hadRecentInput) globalThis.loadShifts.push(entry.value)
+          }
+        }).observe({ type: "layout-shift", buffered: true })
+      }, savedLayout)
+      const prerendered = await checkPrerenderedLayout(context, origin, scope)
+      const page = await context.newPage()
+      await page.goto(`${origin}docs/components/data-table/`, { waitUntil: "load" })
+      await page.waitForFunction(() => !document.querySelector("[data-prerendered]"))
+      await page.evaluate(() =>
+        document.fonts.ready.then(
+          () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+        ),
+      )
+      const hydrated = await savedLayoutBoxes(page)
+      for (const part of ["nav", "cells"]) {
+        if (hydrated[part] !== prerendered[part]) {
+          fail(scope, `hydration moved the ${part} from ${prerendered[part]} to ${hydrated[part]}`)
         }
-      }).observe({ type: "layout-shift", buffered: true })
-    }, savedLayout)
-    const prerendered = await checkPrerenderedLayout(context, origin, scope)
-    const page = await context.newPage()
-    await page.goto(`${origin}docs/components/data-table/`)
-    await page.waitForLoadState("networkidle")
-    await page.waitForTimeout(1000)
-    const hydrated = await savedLayoutBoxes(page)
-    for (const part of ["nav", "cells"]) {
-      if (hydrated[part] !== prerendered[part]) {
-        fail(scope, `hydration moved the ${part} from ${prerendered[part]} to ${hydrated[part]}`)
       }
-    }
-    const { density, radius, shift } = await page.evaluate(() => ({
-      density: document.documentElement.dataset.density,
-      radius: document.documentElement.dataset.radius,
-      shift: globalThis.loadShifts.reduce((sum, value) => sum + value, 0),
-    }))
-    if (density !== "compact" || radius !== "sm") fail(scope, `density ${density}, radius ${radius}`)
-    if (shift > 0.01) fail(scope, `the page shifted by ${shift.toFixed(4)} while it loaded`)
-    await context.close()
-  }
+      const { density, radius, shift } = await page.evaluate(() => ({
+        density: document.documentElement.dataset.density,
+        radius: document.documentElement.dataset.radius,
+        shift: globalThis.loadShifts.reduce((sum, value) => sum + value, 0),
+      }))
+      if (density !== "compact" || radius !== "sm") fail(scope, `density ${density}, radius ${radius}`)
+      if (shift > 0.01) fail(scope, `the page shifted by ${shift.toFixed(4)} while it loaded`)
+      await context.close()
+    }),
+  )
   console.log("a saved density, radius and sidebar don't move the prerendered page")
 }
 
 async function checkNavigation(browser, origin) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
   const page = await context.newPage()
-  await page.goto(`${origin}docs/components/button/#api`)
-  await page.waitForLoadState("networkidle")
+  await page.goto(`${origin}docs/components/button/#api`, { waitUntil: "load" })
+  await page.waitForFunction(() => !document.querySelector("[data-prerendered]"))
+  await page.evaluate(() => document.fonts.ready)
   const top = await page.locator("#api").evaluate((heading) => heading.getBoundingClientRect().top)
   if (top < 0 || top > 300) fail("/docs/components/button/#api", `the target is at ${top}px`)
   await page.evaluate(() => (window.sameDocument = true))
@@ -548,12 +563,14 @@ checkMarkdown()
 console.log(`${pages.size} prerendered pages read`)
 
 await withSite(async ({ browser, origin }) => {
-  await checkWithoutScripts(origin)
-  await checkCheckedItem(browser, origin)
-  await checkNotFound(browser, origin)
-  await checkFirstPaint(browser, origin)
-  await checkSavedLayout(browser, origin)
-  await checkNavigation(browser, origin)
+  await Promise.all([
+    checkWithoutScripts(origin),
+    checkCheckedItem(browser, origin),
+    checkNotFound(browser, origin),
+    checkFirstPaint(browser, origin),
+    checkSavedLayout(browser, origin),
+    checkNavigation(browser, origin),
+  ])
   await checkHydration(browser, origin)
 })
 
