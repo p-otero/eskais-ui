@@ -1,8 +1,22 @@
 import { createRequire } from "node:module"
 
-import { setAppearance, withShowcase } from "./showcase-browser.mjs"
+import { setAppearance, withShowcaseE2E } from "./showcase-browser.mjs"
 
 const axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js")
+const cdpSessions = new WeakMap()
+
+async function cdpFor(page) {
+  let session = cdpSessions.get(page)
+  if (!session) {
+    session = await page.context().newCDPSession(page)
+    cdpSessions.set(page, session)
+  }
+  return session
+}
+
+async function flushFrames(page) {
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+}
 const palettesFlag = process.argv.find((arg) => arg.startsWith("--palettes="))
 const [themesArg, glassOpacity] = process.argv.slice(2).filter((arg) => arg !== palettesFlag)
 const themes = (themesArg ?? "default,compact").split(",")
@@ -79,11 +93,24 @@ async function measure(page, selector) {
     }
     const size = Number.parseFloat(style.fontSize)
     const large = size >= 24 || (size >= 18.66 && Number(style.fontWeight) >= 700)
-    return { boxes, color, large }
+    return { boxes, color, large, scrollX: window.scrollX, scrollY: window.scrollY }
   }, selector)
   if (!text || text.boxes.length === 0) return null
   const pngs = []
-  for (const box of text.boxes) pngs.push(await page.screenshot({ clip: box, animations: "disabled" }))
+  const cdp = await cdpFor(page)
+  for (const box of text.boxes) {
+    const { data } = await cdp.send("Page.captureScreenshot", {
+      format: "png",
+      clip: {
+        x: box.x + text.scrollX,
+        y: box.y + text.scrollY,
+        width: box.width,
+        height: box.height,
+        scale: 1,
+      },
+    })
+    pngs.push(data)
+  }
   await page.evaluate((target) => {
     const element = document.querySelector(target)
     element?.style.removeProperty("-webkit-text-fill-color")
@@ -92,25 +119,41 @@ async function measure(page, selector) {
     if (!element) return
     for (const mark of element.querySelectorAll("[data-contrast-mark]")) delete mark.dataset.contrastMark
   }, selector)
-  const pixels = []
-  for (const png of pngs) {
-    const lineData = await page.evaluate(async (base64) => {
-      const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob())
-      const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d")
-      context.drawImage(bitmap, 0, 0)
-      return [...context.getImageData(0, 0, bitmap.width, bitmap.height).data]
-    }, png.toString("base64"))
-    for (const value of lineData) pixels.push(value)
-  }
-  const [r, g, b, alpha] = text.color
-  const ratios = []
-  for (let index = 0; index < pixels.length; index += 4) {
-    const background = [pixels[index], pixels[index + 1], pixels[index + 2]]
-    const blend = (front, back) => (front * alpha) / 255 + (back * (255 - alpha)) / 255
-    ratios.push(ratio([blend(r, background[0]), blend(g, background[1]), blend(b, background[2])], background))
-  }
-  ratios.sort((x, y) => x - y)
-  return { contrast: ratios[Math.floor(ratios.length * 0.02)], required: text.large ? 3 : 4.5 }
+  const contrast = await page.evaluate(
+    async ({ encodedList, color: [r, g, b, alpha] }) => {
+      // oxlint-disable-next-line unicorn/consistent-function-scoping -- runs in the page, which can't see module scope
+      const ch = (value) => {
+        const c = value / 255
+        return c <= 0.040_45 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+      }
+      const lum = ([red, green, blue]) => 0.2126 * ch(red) + 0.7152 * ch(green) + 0.0722 * ch(blue)
+      const contrastRatio = (a, bColor) => {
+        const la = lum(a)
+        const lb = lum(bColor)
+        return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05)
+      }
+      const ratios = []
+      for (const encoded of encodedList) {
+        const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${encoded}`)).blob())
+        const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d")
+        context.drawImage(bitmap, 0, 0)
+        const { data } = context.getImageData(0, 0, bitmap.width, bitmap.height)
+        for (let index = 0; index < data.length; index += 4) {
+          const bg = [data[index], data[index + 1], data[index + 2]]
+          const fg = [
+            (r * alpha + bg[0] * (255 - alpha)) / 255,
+            (g * alpha + bg[1] * (255 - alpha)) / 255,
+            (b * alpha + bg[2] * (255 - alpha)) / 255,
+          ]
+          ratios.push(contrastRatio(fg, bg))
+        }
+      }
+      ratios.sort((x, y) => x - y)
+      return ratios[Math.floor(ratios.length * 0.02)]
+    },
+    { encodedList: pngs, color: text.color },
+  )
+  return { contrast, required: text.large ? 3 : 4.5 }
 }
 
 async function check(page, scope, context) {
@@ -299,47 +342,62 @@ const popups = [
   },
 ]
 
-await withShowcase(async (page) => {
-  await page.addScriptTag({ path: axePath })
-  await page.addStyleTag({
-    content:
-      "[data-contrast-measure] { text-decoration-color: transparent !important }\n" +
-      "[data-contrast-measure] [data-contrast-mark] { visibility: hidden !important }",
-  })
-  for (const palette of palettes) {
-    for (const theme of themes) {
-      for (const mode of ["light", "dark"]) {
-        await setAppearance(page, theme, mode, palette)
-        if (theme === "glass" && glassOpacity) {
-          await page.evaluate(
-            (value) => document.documentElement.style.setProperty("--glass-opacity", `${value}%`),
-            glassOpacity,
-          )
-        }
-        const scope = palette ? `${palette} ${theme}/${mode}` : `${theme}/${mode}`
-        await checkTokens(page, scope)
-        await check(page, scope, "body")
-        await page.getByRole("button", { name: "Show toast types" }).click()
-        await page.locator('[data-slot="toast"][data-type="error"]').waitFor()
-        await page.waitForTimeout(250)
-        await check(page, `${scope} toasts`, '[data-slot="toast-region"]')
-        await page.evaluate(() => {
-          for (const close of document.querySelectorAll('[data-slot="toast"] [aria-label="Dismiss"]')) close.click()
-        })
-        await page.locator('[data-slot="toast"]').first().waitFor({ state: "detached" })
-        for (const popup of popups) {
-          if (popup.press) await page.keyboard.press(popup.press)
-          else await popup.open(page).click()
-          await page.locator(popup.selector).first().waitFor()
-          await page.waitForTimeout(250)
-          await check(page, `${scope} ${popup.name}`, popup.selector)
-          await page.keyboard.press("Escape")
-          await page.locator(popup.selector).first().waitFor({ state: "hidden" })
-        }
-      }
-    }
-  }
-})
+const combinations = palettes.flatMap((palette) =>
+  themes.flatMap((theme) => ["light", "dark"].map((mode) => ({ palette, theme, mode }))),
+)
+
+await withShowcaseE2E(
+  async ({ e2e }) => {
+    await e2e.assertFlows(
+      combinations.map(({ palette, theme, mode }) => ({
+        id: palette ? `${palette}:${theme}:${mode}` : `${theme}:${mode}`,
+        autoReset: false,
+        async run({ page }) {
+          await setAppearance(page, theme, mode, palette)
+          if (theme === "glass" && glassOpacity) {
+            await page.evaluate(
+              (value) => document.documentElement.style.setProperty("--glass-opacity", `${value}%`),
+              glassOpacity,
+            )
+          }
+          const scope = palette ? `${palette} ${theme}/${mode}` : `${theme}/${mode}`
+          await checkTokens(page, scope)
+          await check(page, scope, "body")
+          await page.getByRole("button", { name: "Show toast types" }).click()
+          await page.locator('[data-slot="toast"][data-type="error"]').waitFor()
+          await flushFrames(page)
+          await check(page, `${scope} toasts`, '[data-slot="toast-region"]')
+          await page.evaluate(() => {
+            for (const close of document.querySelectorAll('[data-slot="toast"] [aria-label="Dismiss"]')) close.click()
+          })
+          await page.locator('[data-slot="toast"]').first().waitFor({ state: "detached" })
+          for (const popup of popups) {
+            if (popup.press) await page.keyboard.press(popup.press)
+            else await popup.open(page).click()
+            await page.locator(popup.selector).first().waitFor()
+            await flushFrames(page)
+            await check(page, `${scope} ${popup.name}`, popup.selector)
+            await page.keyboard.press("Escape")
+            await page.locator(popup.selector).first().waitFor({ state: "hidden" })
+          }
+        },
+      })),
+    )
+  },
+  {
+    home: true,
+    lanes: Math.min(4, combinations.length),
+    freezeFlowAnimations: true,
+    async setup(page) {
+      await page.addScriptTag({ path: axePath })
+      await page.addStyleTag({
+        content:
+          "[data-contrast-measure] { text-decoration-color: transparent !important }\n" +
+          "[data-contrast-measure] [data-contrast-mark] { visibility: hidden !important }",
+      })
+    },
+  },
+)
 
 if (failures.length > 0) {
   console.error(failures.join("\n"))

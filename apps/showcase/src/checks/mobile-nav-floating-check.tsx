@@ -35,14 +35,13 @@ const backgrounds = {
   stripes: { background: "repeating-linear-gradient(45deg, #000 0 14px, #fff 14px 28px, #e11d48 28px 42px)" },
 }
 
-const params = new URLSearchParams(location.search)
-
-function background() {
+function background(params: URLSearchParams) {
   const name = params.get("bg")
   return name === "light" || name === "dark" || name === "stripes" ? name : "photo"
 }
 
 function MobileNavFloatingCheck() {
+  const params = new URLSearchParams(location.search)
   const [current, setCurrent] = useState("Home")
   const [searches, setSearches] = useState(0)
   const items = tabs.slice(0, Number(params.get("items") ?? 5)).map((tab) => ({
@@ -60,7 +59,7 @@ function MobileNavFloatingCheck() {
     ),
   }))
   return (
-    <div data-testid="background" style={backgrounds[background()]} className="flow-root">
+    <div data-testid="background" style={backgrounds[background(params)]} className="flow-root">
       <main
         data-testid="page"
         className="mx-auto mb-(--mobile-nav-offset) flex max-w-xl flex-col gap-group p-group pb-0"

@@ -26,15 +26,6 @@ import { PageLayout } from "@/components/ui/page-layout"
 import { SidebarBrand } from "@/components/ui/sidebar"
 import { toast, ToastStack } from "@/components/ui/toast"
 
-const params = new URLSearchParams(location.search)
-const hashMode = params.get("router") === "hash"
-const fillMode = params.get("main") === "fill"
-const sidebarDensity = (["default", "compact"] as const).find((density) => density === params.get("sidebarDensity"))
-const sidebarGroupGap = params.get("groupGap") ?? undefined
-const sidebarGroupHeaderHeight = params.get("groupHeaderHeight") ?? undefined
-const placement = params.get("sidebarPlacement") === "below-topbar" ? "below-topbar" : "full-height"
-const planInFooter = params.get("footer") === "plan"
-
 const pages: ShellRoute[] = [
   { id: "inbox", label: "Inbox", href: "/inbox", icon: InboxIcon, group: "work", mobile: true, badge: 3 },
   { id: "today", label: "Today", href: "/today", icon: SunIcon, group: "work", mobile: true },
@@ -46,7 +37,7 @@ const pages: ShellRoute[] = [
   { id: "archive", label: "Archive", href: "/archive", icon: ArchiveIcon, group: "legacy" },
 ]
 
-const routes = hashMode ? pages.map((page) => ({ ...page, href: `#${page.href}` })) : pages
+const hashRoutes: ShellRoute[] = pages.map((page) => ({ ...page, href: `#${page.href}` }))
 
 const groups: ShellRouteGroup[] = [
   { id: "work", label: "Workspace" },
@@ -61,11 +52,21 @@ function subscribeToHash(notify: () => void) {
 }
 
 function ShellBlockDemo() {
+  const params = new URLSearchParams(location.search)
+  const hashMode = params.get("router") === "hash"
+  const fillMode = params.get("main") === "fill"
+  const sidebarDensity = (["default", "compact"] as const).find((density) => density === params.get("sidebarDensity"))
+  const sidebarGroupGap = params.get("groupGap") ?? undefined
+  const sidebarGroupHeaderHeight = params.get("groupHeaderHeight") ?? undefined
+  const placement = params.get("sidebarPlacement") === "below-topbar" ? "below-topbar" : "full-height"
+  const planInFooter = params.get("footer") === "plan"
+  const routes = hashMode ? hashRoutes : pages
+
   const [statePath, setStatePath] = useState("/inbox")
   const hash = useSyncExternalStore(subscribeToHash, () => location.hash)
   const currentHref = hashMode ? hash || "#/inbox" : statePath
   const onNavigate = useCallback((href: string) => setStatePath(href), [])
-  const current = useMemo(() => routes.find((route) => route.href === currentHref), [currentHref])
+  const current = useMemo(() => routes.find((route) => route.href === currentHref), [currentHref, routes])
 
   return (
     <>

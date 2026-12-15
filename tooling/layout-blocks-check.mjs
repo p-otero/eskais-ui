@@ -4,10 +4,16 @@ const axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js")
 
 const widths = [1440, 768, 390]
 const schemes = ["light", "dark"]
+const pageHarnesses = new WeakMap()
 
 async function open(page, demo, width, scheme, query = "", ready = `[data-slot="${demo}"]`) {
   await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
-  await page.goto(`${new URL(page.url()).origin}/?demo=${demo}${query}`)
+  const harness = pageHarnesses.get(page)
+  if (harness) {
+    await harness.reset({ route: `/?harness=1&demo=${demo}${query}` })
+  } else {
+    await page.goto(`${new URL(page.url()).origin}/?demo=${demo}${query}`)
+  }
   await page.locator(ready).first().waitFor()
   await page.evaluate((dark) => {
     localStorage.clear()
@@ -21,12 +27,13 @@ async function open(page, demo, width, scheme, query = "", ready = `[data-slot="
 }
 
 async function settle(page) {
-  await page.waitForTimeout(250)
-  await page.evaluate(() => {
+  await page.evaluate(async () => {
+    await new Promise((done) => requestAnimationFrame(done))
     for (const element of document.querySelectorAll("*")) void getComputedStyle(element).color
     for (const animation of document.getAnimations()) {
       if (animation instanceof CSSTransition) animation.finish()
     }
+    await new Promise((done) => requestAnimationFrame(done))
   })
 }
 
@@ -400,9 +407,9 @@ async function settingsPageFocus(page, check) {
     })
   await page.setViewportSize({ width: 1440, height: 900 })
 
-  await page.goto(`${origin}/?demo=settings-page-check#/settings?section=danger-zone`)
+  await page.goto(`${origin}/?harness=1&demo=settings-page-check#/settings?section=danger-zone`)
   await page.getByRole("heading", { name: "Danger zone" }).waitFor()
-  await page.waitForTimeout(300)
+  await page.waitForFunction(() => document.activeElement?.textContent?.trim() === "Danger zone")
   check(`${tag}: a section the URL names that mounts later takes focus`, (await focusedHeading()) === "Danger zone")
   check(`${tag}: and is scrolled into view`, await inView("Danger zone"))
   check(
@@ -411,7 +418,7 @@ async function settingsPageFocus(page, check) {
   )
 
   await page.goto("about:blank")
-  await page.goto(`${origin}/?demo=settings-page-check#/settings?section=danger-zone`)
+  await page.goto(`${origin}/?harness=1&demo=settings-page-check#/settings?section=danger-zone`)
   await page.getByRole("heading", { name: "Account" }).waitFor()
   await page.keyboard.press("Shift")
   const before = await page.evaluate(() => scrollY)
@@ -448,7 +455,12 @@ function visiblePanes(root) {
 async function masterDetailModes(page, check, shot, scheme) {
   const tag = `master-detail modes ${scheme}`
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto(`${new URL(page.url()).origin}/?demo=master-detail-check`)
+  const harness = pageHarnesses.get(page)
+  if (harness) {
+    await harness.reset({ route: "/?harness=1&demo=master-detail-check" })
+  } else {
+    await page.goto(`${new URL(page.url()).origin}/?demo=master-detail-check`)
+  }
   await page.locator('[data-slot="master-detail"]').first().waitFor()
   await page.evaluate((dark) => {
     localStorage.clear()
@@ -547,4 +559,54 @@ async function checkLayoutBlocks(page, check, shot) {
   await settingsPageFocus(page, check)
 }
 
-export { axe, checkLayoutBlocks, layout, open, overlaps, settle }
+function bindLayoutFlow(run) {
+  return async ({ page, harness }) => {
+    pageHarnesses.set(page, harness)
+    await run(page)
+  }
+}
+
+function layoutBlockFlows(check, shot) {
+  return [
+    ...widths.flatMap((width) =>
+      schemes.map((scheme) => ({
+        id: `layout:master-detail:${width}:${scheme}`,
+        autoReset: false,
+        run: bindLayoutFlow((page) => masterDetail(page, check, shot, width, scheme)),
+      })),
+    ),
+    ...schemes.map((scheme) => ({
+      id: `layout:master-detail-modes:${scheme}`,
+      autoReset: false,
+      run: bindLayoutFlow((page) => masterDetailModes(page, check, shot, scheme)),
+    })),
+    ...widths.flatMap((width) =>
+      schemes.map((scheme) => ({
+        id: `layout:list-row-actions:${width}:${scheme}`,
+        autoReset: false,
+        run: bindLayoutFlow((page) => listRowActions(page, check, shot, width, scheme)),
+      })),
+    ),
+    ...widths.flatMap((width) =>
+      schemes.map((scheme) => ({
+        id: `layout:dashboard-grid:${width}:${scheme}`,
+        autoReset: false,
+        run: bindLayoutFlow((page) => dashboardGrid(page, check, shot, width, scheme)),
+      })),
+    ),
+    ...widths.flatMap((width) =>
+      schemes.map((scheme) => ({
+        id: `layout:settings-page:${width}:${scheme}`,
+        autoReset: false,
+        run: bindLayoutFlow((page) => settingsPage(page, check, shot, width, scheme)),
+      })),
+    ),
+    {
+      id: "layout:settings-page-focus",
+      autoReset: false,
+      run: bindLayoutFlow((page) => settingsPageFocus(page, check)),
+    },
+  ]
+}
+
+export { axe, checkLayoutBlocks, layout, layoutBlockFlows, open, overlaps, settle }

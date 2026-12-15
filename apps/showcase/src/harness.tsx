@@ -32,10 +32,10 @@ function ShowcaseHarnessBody({ resolvePage }: { resolvePage: (params: URLSearchP
   const Current = state.Component
   return state.wrapAppearance ? (
     <Appearance appearance={appearance}>
-      <Current />
+      <Current key={state.key} />
     </Appearance>
   ) : (
-    <Current />
+    <Current key={state.key} />
   )
 }
 

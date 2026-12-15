@@ -2,8 +2,25 @@ import { mkdirSync } from "node:fs"
 import { createRequire } from "node:module"
 import { join, resolve } from "node:path"
 
-import { checkLayoutBlocks } from "./layout-blocks-check.mjs"
-import { withShowcase } from "./showcase-browser.mjs"
+import { layoutBlockFlows } from "./layout-blocks-check.mjs"
+import { withShowcaseE2E } from "./showcase-browser.mjs"
+
+const pageHarnesses = new WeakMap()
+
+async function navigateRoute(page, route) {
+  const harness = pageHarnesses.get(page)
+  if (harness) {
+    await harness.reset({
+      route: route.includes("harness=1") ? route : `${route}${route.includes("?") ? "&" : "?"}harness=1`,
+    })
+  } else {
+    await page.goto(`${new URL(page.url()).origin}${route}`)
+  }
+}
+
+async function flushFrames(page) {
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+}
 
 const failures = []
 const axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js")
@@ -20,7 +37,7 @@ function check(label, ok, detail = "") {
 
 async function shot(page, file, fullPage = false) {
   if (!shots) return
-  await page.waitForTimeout(400)
+  await flushFrames(page)
   await page.screenshot({ path: join(shots, file), animations: "disabled", fullPage })
   console.log(`     ${join(shots, file)}`)
 }
@@ -49,9 +66,9 @@ async function onScreen(locator) {
   })
 }
 
-async function shell(page, width) {
+async function shell(page, width, query = "") {
   await page.setViewportSize({ width, height: 720 })
-  await page.goto(`${new URL(page.url()).origin}/?demo=shell`)
+  await navigateRoute(page, `/?demo=shell${query}`)
   await page.getByRole("navigation", { name: "Workspace" }).first().waitFor({ state: "attached" })
   await page.evaluate(() => document.fonts.ready)
 }
@@ -59,21 +76,29 @@ async function shell(page, width) {
 async function clearOfFades(tab) {
   return tab.evaluate(async (element) => {
     const list = element.closest('[role="tablist"]')
-    await new Promise((done) => setTimeout(done, 600))
-    const style = getComputedStyle(list)
-    const fadeLeft =
-      Number.parseFloat(style.getPropertyValue("--fade-left")) *
-      (style.getPropertyValue("--fade-left").includes("rem") ? 16 : 1)
-    const fadeRight =
-      Number.parseFloat(style.getPropertyValue("--fade-right")) *
-      (style.getPropertyValue("--fade-right").includes("rem") ? 16 : 1)
-    const box = element.getBoundingClientRect()
-    const bounds = list.getBoundingClientRect()
-    const ok = box.left >= bounds.left + fadeLeft - 1 && box.right <= bounds.right - fadeRight + 1
-    return {
-      ok,
-      detail: `tab ${Math.round(box.left)}–${Math.round(box.right)}, clear ${Math.round(bounds.left + fadeLeft)}–${Math.round(bounds.right - fadeRight)}`,
+    const checkClear = () => {
+      const style = getComputedStyle(list)
+      const fadeLeft =
+        Number.parseFloat(style.getPropertyValue("--fade-left")) *
+        (style.getPropertyValue("--fade-left").includes("rem") ? 16 : 1)
+      const fadeRight =
+        Number.parseFloat(style.getPropertyValue("--fade-right")) *
+        (style.getPropertyValue("--fade-right").includes("rem") ? 16 : 1)
+      const box = element.getBoundingClientRect()
+      const bounds = list.getBoundingClientRect()
+      const ok = box.left >= bounds.left + fadeLeft - 1 && box.right <= bounds.right - fadeRight + 1
+      return {
+        ok,
+        detail: `tab ${Math.round(box.left)}–${Math.round(box.right)}, clear ${Math.round(bounds.left + fadeLeft)}–${Math.round(bounds.right - fadeRight)}`,
+      }
     }
+    const deadline = performance.now() + 600
+    let result = checkClear()
+    while (!result.ok && performance.now() < deadline) {
+      await new Promise((done) => requestAnimationFrame(done))
+      result = checkClear()
+    }
+    return result
   })
 }
 
@@ -177,7 +202,7 @@ async function checkSegmentsIn(page, dir) {
 
 async function checkSegments(page) {
   await page.setViewportSize({ width: 1100, height: 900 })
-  await page.goto(`${new URL(page.url()).origin}/`)
+  await navigateRoute(page, "/")
   await page.locator('[data-slot="time-input"]').first().waitFor()
   await page.evaluate(() => document.fonts.ready)
   await checkSegmentsIn(page, "ltr")
@@ -277,7 +302,7 @@ async function checkThemeAxes(page) {
 
 async function checkCardHeaders(page) {
   await page.setViewportSize({ width: 1100, height: 900 })
-  await page.goto(`${new URL(page.url()).origin}/?demo=card-header-check`)
+  await navigateRoute(page, "/?demo=card-header-check")
   await page.getByTestId("card-26rem-wide").waitFor()
   await page.evaluate(() => document.fonts.ready)
   const cases = ["15rem", "19rem", "22rem", "26rem"].flatMap((width) =>
@@ -313,7 +338,7 @@ async function checkCardHeaders(page) {
 
 async function checkSidePanelHeader(page) {
   await page.setViewportSize({ width: 1100, height: 900 })
-  await page.goto(`${new URL(page.url()).origin}/?demo=side-panel-check`)
+  await navigateRoute(page, "/?demo=side-panel-check")
   await page.getByTestId("side-panel-both").waitFor()
   await page.evaluate(() => document.fonts.ready)
   const kinds = ["both", "pill"]
@@ -354,7 +379,6 @@ async function checkSidePanelHeader(page) {
 
 async function checkSidePanelNarrow(page) {
   await page.setViewportSize({ width: 375, height: 720 })
-  const origin = new URL(page.url()).origin
   const boxes = () =>
     page.evaluate(() =>
       Object.fromEntries(
@@ -366,7 +390,7 @@ async function checkSidePanelNarrow(page) {
       ),
     )
 
-  await page.goto(`${origin}/?demo=side-panel-check&narrow=stack`)
+  await navigateRoute(page, "/?demo=side-panel-check&narrow=stack")
   await page.getByRole("complementary").waitFor()
   await page.evaluate(() => document.fonts.ready)
   let { layout, list, panel } = await boxes()
@@ -379,7 +403,7 @@ async function checkSidePanelNarrow(page) {
   )
   await shot(page, "side-panel-narrow-stack.png", true)
 
-  await page.goto(`${origin}/?demo=side-panel-check&narrow=overlay`)
+  await navigateRoute(page, "/?demo=side-panel-check&narrow=overlay")
   await page.getByRole("complementary").waitFor()
   ;({ layout, list, panel } = await boxes())
   check(
@@ -390,7 +414,7 @@ async function checkSidePanelNarrow(page) {
   )
   await shot(page, "side-panel-narrow-overlay.png")
 
-  await page.goto(`${origin}/?demo=side-panel-check&narrow=sheet`)
+  await navigateRoute(page, "/?demo=side-panel-check&narrow=sheet")
   const sheet = page.getByRole("dialog", { name: "Webhook retries" })
   check("SidePanel narrow=sheet: a visible bottom sheet", await onScreen(sheet))
   const inside = await sheet.evaluate((element) => element.contains(document.activeElement))
@@ -406,7 +430,7 @@ async function checkSidePanelNarrow(page) {
 
 async function checkTableWrap(page) {
   await page.setViewportSize({ width: 1100, height: 700 })
-  await page.goto(`${new URL(page.url()).origin}/?demo=table-check`)
+  await navigateRoute(page, "/?demo=table-check")
   const table = page.getByTestId("table")
   await table.getByRole("cell").first().waitFor()
   await page.evaluate(() => document.fonts.ready)
@@ -441,7 +465,7 @@ async function checkTableWrap(page) {
 
 async function checkDescriptionList(page) {
   await page.setViewportSize({ width: 1100, height: 900 })
-  await page.goto(`${new URL(page.url()).origin}/?demo=description-list-check`)
+  await navigateRoute(page, "/?demo=description-list-check")
   await page.getByTestId("grid-wide").waitFor()
   await page.evaluate(() => document.fonts.ready)
   const measure = (id) =>
@@ -469,7 +493,7 @@ async function checkDescriptionList(page) {
 
 async function checkGauges(page) {
   await page.setViewportSize({ width: 1100, height: 900 })
-  await page.goto(`${new URL(page.url()).origin}/?demo=gauge-check`)
+  await navigateRoute(page, "/?demo=gauge-check")
   const storage = page.getByRole("meter", { name: "Storage" })
   await storage.waitFor()
   await page.evaluate(() => document.fonts.ready)
@@ -550,7 +574,7 @@ async function checkGauges(page) {
 
 async function checkMobileNav(page) {
   await page.setViewportSize({ width: 320, height: 640 })
-  await page.goto(`${new URL(page.url()).origin}/?demo=mobile-nav-check`)
+  await navigateRoute(page, "/?demo=mobile-nav-check")
   const nav = page.getByRole("navigation", { name: "Primary" })
   await nav.waitFor()
   await page.evaluate(() => document.fonts.ready)
@@ -580,7 +604,7 @@ async function checkMobileNav(page) {
   check("MobileNav: --mobile-nav-offset covers the bar, border included", gap === 0, `bar minus offset ${gap}px`)
   await shot(page, "mobile-nav-320.png")
 
-  await page.goto(`${new URL(page.url()).origin}/?demo=mobile-nav-check&overflow`)
+  await navigateRoute(page, "/?demo=mobile-nav-check&overflow")
   await nav.waitFor()
   const routes = await nav.getByRole("link").count()
   const moreButton = await nav.getByRole("button", { name: "More" }).count()
@@ -589,7 +613,7 @@ async function checkMobileNav(page) {
 
 async function checkFieldPlacement(page) {
   await page.setViewportSize({ width: 1100, height: 720 })
-  await page.goto(`${new URL(page.url()).origin}/?demo=field-placement-check`)
+  await navigateRoute(page, "/?demo=field-placement-check")
   await page.locator("[data-case]").first().waitFor()
   await page.evaluate(() => document.fonts.ready)
   const cases = await page.locator("[data-case]").evaluateAll((wrappers) =>
@@ -631,7 +655,7 @@ async function checkFieldPlacement(page) {
 async function shellBlock(page, width, scheme, query = "") {
   await page.setViewportSize({ width, height: 800 })
   await page.emulateMedia({ colorScheme: scheme })
-  await page.goto(`${new URL(page.url()).origin}/?demo=shell-block${query}`)
+  await navigateRoute(page, `/?demo=shell-block${query}`)
   await page.getByRole("main").waitFor()
   await page.evaluate((value) => {
     localStorage.clear()
@@ -641,13 +665,14 @@ async function shellBlock(page, width, scheme, query = "") {
     html.setAttribute("data-color-scheme", value)
   }, scheme)
   await page.evaluate(() => document.fonts.ready)
-  await page.waitForTimeout(300)
+  await flushFrames(page)
 }
 
 async function axeClean(page, scope) {
-  await page.waitForTimeout(300)
-  await page.evaluate(() => {
+  await page.evaluate(async () => {
+    await new Promise((done) => requestAnimationFrame(done))
     for (const animation of document.getAnimations()) animation.finish()
+    await new Promise((done) => requestAnimationFrame(done))
   })
   if (!(await page.evaluate(() => "axe" in window))) await page.addScriptTag({ path: axePath })
   const violations = await page.evaluate(async () => {
@@ -782,7 +807,7 @@ async function checkShellAt(page, width, scheme) {
   await shot(page, `shell-${width}-${scheme}.png`)
   await axeClean(page, scope)
   await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
-  await page.waitForTimeout(200)
+  await flushFrames(page)
   const end = await overlaps(page, false)
   const problems = [...top.problems, ...end.problems]
   check(`${scope}: ${top.names.join(", ")} don't overlap, at the top or the end`, problems.length === 0, problems)
@@ -844,11 +869,10 @@ async function checkFillScroll(page) {
 }
 
 async function checkFloatingNav(page) {
-  const origin = new URL(page.url()).origin
   const nav = page.getByRole("navigation", { name: "Primary" })
   const open = async (width, query) => {
     await page.setViewportSize({ width, height: 640 })
-    await page.goto(`${origin}/?demo=mobile-nav-floating&${query}`)
+    await navigateRoute(page, `/?demo=mobile-nav-floating&${query}`)
     await nav.waitFor()
     await page.evaluate(() => document.fonts.ready)
   }
@@ -904,7 +928,7 @@ async function checkFloatingNav(page) {
     await page.evaluate((value) => document.documentElement.setAttribute("dir", value), dir)
     for (const name of ["Usage", "Home"]) {
       await nav.getByRole("link", { name }).click()
-      await page.waitForTimeout(400)
+      await flushFrames(page)
       const off = await slide()
       check(`Floating MobileNav ${dir}: the indicator slides to ${name}`, off <= 1, `${off}px off`)
     }
@@ -913,7 +937,7 @@ async function checkFloatingNav(page) {
   await page.evaluate(() => document.documentElement.removeAttribute("dir"))
   await page.emulateMedia({ reducedMotion: "reduce" })
   await nav.getByRole("link", { name: "Agents" }).click()
-  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+  await flushFrames(page)
   const still = await slide()
   check("Floating MobileNav: no slide under reduced motion", still <= 1, `${still}px off`)
   await page.emulateMedia({ reducedMotion: "no-preference" })
@@ -921,7 +945,7 @@ async function checkFloatingNav(page) {
   await page.getByText("Searches: 1").waitFor()
   await open(390, "overflow")
   await nav.getByRole("button", { name: "More" }).click()
-  await page.waitForTimeout(400)
+  await flushFrames(page)
   const more = await nav.evaluate((element) => {
     const indicator = element.querySelector('[data-slot="mobile-nav-indicator"]').getBoundingClientRect()
     const trigger = element.querySelector("button[aria-expanded=true]").getBoundingClientRect()
@@ -933,7 +957,7 @@ async function checkFloatingNav(page) {
 
 async function checkPaletteReopen(page) {
   await page.setViewportSize({ width: 1024, height: 700 })
-  await page.goto(`${new URL(page.url()).origin}/?demo=palette-reopen-check`)
+  await navigateRoute(page, "/?demo=palette-reopen-check")
   const palette = page.getByRole("dialog", { name: "Palette" })
   const search = palette.getByRole("combobox", { name: "Find a command" })
   await page.getByRole("button", { name: /Open palette/ }).waitFor()
@@ -999,18 +1023,20 @@ async function setPage(page, attributes) {
       else html.removeAttribute(name)
     }
   }, attributes)
-  await page.waitForTimeout(250)
+  await flushFrames(page)
 }
 
 async function railWidth(page) {
   await page.getByRole("main").click({ position: { x: 5, y: 5 } })
   await page.keyboard.press("ControlOrMeta+b")
-  await page.waitForTimeout(400)
+  await page.locator('nav[aria-label="Main"][data-collapsed]').waitFor()
+  await flushFrames(page)
   const width = await page
     .getByRole("navigation", { name: "Main" })
     .evaluate((nav) => Math.round(nav.getBoundingClientRect().width))
   await page.keyboard.press("ControlOrMeta+b")
-  await page.waitForTimeout(400)
+  await page.locator('nav[aria-label="Main"]:not([data-collapsed])').waitFor()
+  await flushFrames(page)
   return width
 }
 
@@ -1022,7 +1048,8 @@ async function checkRailFooter(page) {
   const wideShown = (await plan.isVisible()) && (await account.isVisible())
   await page.getByRole("main").click({ position: { x: 5, y: 5 } })
   await page.keyboard.press("ControlOrMeta+b")
-  await page.waitForTimeout(400)
+  await page.locator('nav[aria-label="Main"][data-collapsed]').waitFor()
+  await flushFrames(page)
   const rail = await sidebar.evaluate((nav) => {
     const box = nav.getBoundingClientRect()
     const footer = nav.querySelector('[data-slot="sidebar-footer"]')
@@ -1038,7 +1065,8 @@ async function checkRailFooter(page) {
   const accountShown = await account.isVisible()
   await shot(page, "sidebar-rail-footer.png")
   await page.keyboard.press("ControlOrMeta+b")
-  await page.waitForTimeout(400)
+  await page.locator('nav[aria-label="Main"]:not([data-collapsed])').waitFor()
+  await flushFrames(page)
   const restored = (await plan.isVisible()) && (await account.isVisible())
   check(
     "Shell 1100px rail: a plain footer card hides, the account menu keeps its avatar inside the rail",
@@ -1163,115 +1191,140 @@ async function checkSidebarDensity(page) {
   }
 }
 
-async function checkShell(page) {
-  const cases = ["light", "dark"].flatMap((scheme) => [1440, 768, 390].map((width) => ({ scheme, width })))
-  await cases.reduce(
-    (previous, { scheme, width }) => previous.then(() => checkShellAt(page, width, scheme)),
-    Promise.resolve(),
-  )
-
-  await shellBlock(page, 1440, "light")
-  await page.keyboard.press("Tab")
-  const skip = page.getByRole("link", { name: "Skip to content" })
-  check("Shell: Tab reaches the skip link first", await skip.evaluate((link) => link === document.activeElement))
-  await page.keyboard.press("Enter")
-  const onMain = await page.evaluate(() => document.activeElement?.tagName === "MAIN" && location.hash === "")
-  check("Shell: the skip link focuses main without changing the URL", onMain)
-
-  await shellBlock(page, 1440, "light")
-  const collapsedBy = async () =>
-    page.getByRole("navigation", { name: "Main" }).evaluate((nav) => nav.hasAttribute("data-collapsed"))
-  await page.getByRole("main").click({ position: { x: 5, y: 5 } })
-  await page.keyboard.press("ControlOrMeta+b")
-  const collapsedByShortcut = await collapsedBy()
-  await page.keyboard.press("ControlOrMeta+b")
-  check("Shell: sidebarShortcut collapses and expands the sidebar", collapsedByShortcut && !(await collapsedBy()))
-
-  await checkFill(page, 1440)
-  await checkFill(page, 390)
-  await checkSidebarDensity(page)
-  await checkRailFooter(page)
-
-  await shellBlock(page, 1440, "light", "&router=hash")
-  const sidebar = page.getByRole("navigation", { name: "Main" })
-  await sidebar.getByRole("link", { name: "Archive" }).click()
-  await page.waitForFunction(() => location.hash === "#/archive")
-  await sidebar
-    .locator('[aria-current="page"]', { hasText: "Archive" })
-    .waitFor({ timeout: 2000 })
-    .catch(() => {})
-  const archived = await page.getByRole("main").getByRole("heading", { level: 1 }).textContent()
-  const marked = await sidebar.getByRole("link", { name: "Archive" }).getAttribute("aria-current")
-  check(
-    "Shell hash router: a #/route link routes and becomes current",
-    archived === "Archive" && marked === "page",
-    `${archived}, ${marked}`,
-  )
-  await shellBlock(page, 390, "light", "&router=hash")
-  const bar = page.getByRole("navigation", { name: "Bottom bar" })
-  await bar.getByRole("link", { name: "Calendar" }).click()
-  await page.waitForFunction(() => location.hash === "#/calendar")
-  await bar
-    .locator('[aria-current="page"]', { hasText: "Calendar" })
-    .waitFor({ timeout: 2000 })
-    .catch(() => {})
-  const calendar = await bar.getByRole("link", { name: "Calendar" }).getAttribute("aria-current")
-  check("Shell hash router 390px: the bottom bar routes and marks the route", calendar === "page", calendar)
+function bindFlow(id, run) {
+  return {
+    id,
+    autoReset: false,
+    async run({ page, harness }) {
+      pageHarnesses.set(page, harness)
+      await run(page)
+    },
+  }
 }
 
-await withShowcase(async (page) => {
-  if (onlySidebarDensity) return checkSidebarDensity(page)
-  await checkLayoutBlocks(page, check, shot)
-  if (onlyLayout) return
-  await checkShell(page)
-  await checkPaletteReopen(page)
-  await shell(page, 375)
-  const search = page.getByRole("dialog", { name: "Search the workspace" })
-  await page.getByRole("button", { name: "Search the workspace" }).click()
-  check("narrow: the compact search button opens a visible dialog", await onScreen(search))
-  await shot(page, "topbar-search-narrow.png")
-  await page.keyboard.press("Escape")
-  await search.waitFor({ state: "detached" })
-  await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Search the workspace")
-  await page.keyboard.press("ControlOrMeta+k")
-  check("narrow: mod+k opens a visible dialog", await onScreen(search))
-  await page.keyboard.press("Escape")
-  await search.waitFor({ state: "detached" })
+await withShowcaseE2E(
+  async ({ e2e }) => {
+    if (onlySidebarDensity) {
+      await e2e.assertFlows([bindFlow("sidebar-density", checkSidebarDensity)])
+      return
+    }
+    const layoutFlows = layoutBlockFlows(check, shot)
+    if (onlyLayout) {
+      await e2e.assertFlows(layoutFlows)
+      return
+    }
+    const shellCases = ["light", "dark"].flatMap((scheme) => [1440, 768, 390].map((width) => ({ scheme, width })))
+    await e2e.assertFlows([
+      ...layoutFlows,
+      ...shellCases.map(({ scheme, width }) =>
+        bindFlow(`shell:${width}:${scheme}`, (page) => checkShellAt(page, width, scheme)),
+      ),
+      bindFlow("shell:skip-and-shortcut", async (page) => {
+        await shellBlock(page, 1440, "light")
+        await page.keyboard.press("Tab")
+        const skip = page.getByRole("link", { name: "Skip to content" })
+        check("Shell: Tab reaches the skip link first", await skip.evaluate((link) => link === document.activeElement))
+        await page.keyboard.press("Enter")
+        const onMain = await page.evaluate(() => document.activeElement?.tagName === "MAIN" && location.hash === "")
+        check("Shell: the skip link focuses main without changing the URL", onMain)
 
-  const banner = page.getByRole("banner")
-  check(
-    "narrow: one drawer button, in the Topbar",
-    (await page.getByRole("button", { name: "Open navigation" }).count()) === 1,
-  )
-  await banner.getByRole("button", { name: "Open navigation" }).click()
-  const drawer = page.getByRole("dialog", { name: "Workspace" })
-  check("narrow: the Topbar's SidebarTrigger opens a visible sidebar drawer", await onScreen(drawer))
-  await shot(page, "sidebar-drawer-narrow.png")
-  await page.keyboard.press("Escape")
-  await drawer.waitFor({ state: "detached" })
-  const focused = await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))
-  check("narrow: closing the drawer returns focus to the Topbar trigger", focused === "Open navigation", focused)
+        await shellBlock(page, 1440, "light")
+        const collapsedBy = async () =>
+          page.getByRole("navigation", { name: "Main" }).evaluate((nav) => nav.hasAttribute("data-collapsed"))
+        await page.getByRole("main").click({ position: { x: 5, y: 5 } })
+        await page.keyboard.press("ControlOrMeta+b")
+        const collapsedByShortcut = await collapsedBy()
+        await page.keyboard.press("ControlOrMeta+b")
+        check("Shell: sidebarShortcut collapses and expands the sidebar", collapsedByShortcut && !(await collapsedBy()))
+      }),
+      bindFlow("shell:fill-1440", (page) => checkFill(page, 1440)),
+      bindFlow("shell:fill-390", (page) => checkFill(page, 390)),
+      bindFlow("shell:sidebar-density", checkSidebarDensity),
+      bindFlow("shell:rail-footer", checkRailFooter),
+      bindFlow("shell:hash-router", async (page) => {
+        await shellBlock(page, 1440, "light", "&router=hash")
+        const sidebar = page.getByRole("navigation", { name: "Main" })
+        await sidebar.getByRole("link", { name: "Archive" }).click()
+        await page.waitForFunction(() => location.hash === "#/archive")
+        await sidebar
+          .locator('[aria-current="page"]', { hasText: "Archive" })
+          .waitFor({ timeout: 2000 })
+          .catch(() => {})
+        const archived = await page.getByRole("main").getByRole("heading", { level: 1 }).textContent()
+        const marked = await sidebar.getByRole("link", { name: "Archive" }).getAttribute("aria-current")
+        check(
+          "Shell hash router: a #/route link routes and becomes current",
+          archived === "Archive" && marked === "page",
+          `${archived}, ${marked}`,
+        )
+        await shellBlock(page, 390, "light", "&router=hash")
+        const bar = page.getByRole("navigation", { name: "Bottom bar" })
+        await bar.getByRole("link", { name: "Calendar" }).click()
+        await page.waitForFunction(() => location.hash === "#/calendar")
+        await bar
+          .locator('[aria-current="page"]', { hasText: "Calendar" })
+          .waitFor({ timeout: 2000 })
+          .catch(() => {})
+        const calendar = await bar.getByRole("link", { name: "Calendar" }).getAttribute("aria-current")
+        check("Shell hash router 390px: the bottom bar routes and marks the route", calendar === "page", calendar)
+      }),
+      bindFlow("palette-reopen", checkPaletteReopen),
+      bindFlow("narrow-search-and-drawer", async (page) => {
+        await shell(page, 375)
+        const search = page.getByRole("dialog", { name: "Search the workspace" })
+        await page.getByRole("button", { name: "Search the workspace" }).click()
+        check("narrow: the compact search button opens a visible dialog", await onScreen(search))
+        await shot(page, "topbar-search-narrow.png")
+        await page.keyboard.press("Escape")
+        await search.waitFor({ state: "detached" })
+        await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Search the workspace")
+        await page.keyboard.press("ControlOrMeta+k")
+        check("narrow: mod+k opens a visible dialog", await onScreen(search))
+        await page.keyboard.press("Escape")
+        await search.waitFor({ state: "detached" })
 
-  await checkTabs(page, "ltr")
-  await checkTabs(page, "rtl")
-  await shell(page, 320)
-  await page.goto(`${new URL(page.url()).origin}/?demo=shell&view=Settings`)
-  const preselected = await clearOfFades(page.getByRole("tab", { name: "Settings" }))
-  check("320px: a tab selected on load is scrolled into view", preselected.ok, preselected.detail)
-
-  await checkCardHeaders(page)
-  await checkSidePanelHeader(page)
-  await checkSidePanelNarrow(page)
-  await checkTableWrap(page)
-  await checkDescriptionList(page)
-  await checkGauges(page)
-  await checkMobileNav(page)
-  await checkFloatingNav(page)
-  await checkFillScroll(page)
-  await checkFieldPlacement(page)
-  await checkSegments(page)
-  await checkThemeAxes(page)
-})
+        const banner = page.getByRole("banner")
+        check(
+          "narrow: one drawer button, in the Topbar",
+          (await page.getByRole("button", { name: "Open navigation" }).count()) === 1,
+        )
+        await banner.getByRole("button", { name: "Open navigation" }).click()
+        const drawer = page.getByRole("dialog", { name: "Workspace" })
+        check("narrow: the Topbar's SidebarTrigger opens a visible sidebar drawer", await onScreen(drawer))
+        await shot(page, "sidebar-drawer-narrow.png")
+        await page.keyboard.press("Escape")
+        await drawer.waitFor({ state: "detached" })
+        const focused = await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))
+        check("narrow: closing the drawer returns focus to the Topbar trigger", focused === "Open navigation", focused)
+      }),
+      bindFlow("tabs:ltr", (page) => checkTabs(page, "ltr")),
+      bindFlow("tabs:rtl", (page) => checkTabs(page, "rtl")),
+      bindFlow("tabs:preselected", async (page) => {
+        await shell(page, 320, "&view=Settings")
+        const preselected = await clearOfFades(page.getByRole("tab", { name: "Settings" }))
+        check("320px: a tab selected on load is scrolled into view", preselected.ok, preselected.detail)
+      }),
+      bindFlow("card-headers", checkCardHeaders),
+      bindFlow("side-panel-header", checkSidePanelHeader),
+      bindFlow("side-panel-narrow", checkSidePanelNarrow),
+      bindFlow("table-wrap", checkTableWrap),
+      bindFlow("description-list", checkDescriptionList),
+      bindFlow("gauges", checkGauges),
+      bindFlow("mobile-nav", checkMobileNav),
+      bindFlow("floating-nav", checkFloatingNav),
+      bindFlow("fill-scroll", checkFillScroll),
+      bindFlow("field-placement", checkFieldPlacement),
+      bindFlow("segments", checkSegments),
+      bindFlow("theme-axes", checkThemeAxes),
+    ])
+  },
+  {
+    home: true,
+    route: "/?harness=1&demo=blank",
+    lanes: 4,
+    freezeFlowAnimations: true,
+  },
+)
 
 if (failures.length > 0) {
   console.error(`\n${failures.length} shell check(s) failed`)

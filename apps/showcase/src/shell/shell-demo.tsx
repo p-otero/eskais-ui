@@ -24,7 +24,6 @@ import { Topbar } from "@/components/ui/topbar"
 import { GlobalSearch, SearchCompactTrigger, SearchTrigger } from "./global-search"
 
 const views = ["Overview", "Deployments", "Logs", "Analytics", "Agents", "Usage", "Domains", "Secrets", "Settings"]
-const initialView = views.find((view) => view === new URLSearchParams(location.search).get("view")) ?? "Overview"
 
 const projects = [
   { name: "Apollo", detail: "Deployed 2 hours ago", tone: "success", state: "Ready" },
@@ -70,6 +69,7 @@ function AccountMenu() {
 }
 
 function ShellDemo() {
+  const initialView = views.find((view) => view === new URLSearchParams(location.search).get("view")) ?? "Overview"
   const [controller] = useState(() => createSidebarController())
   const [collapsed, setCollapsed] = useState(false)
   const [search] = useState(() => createCommandDialogController())

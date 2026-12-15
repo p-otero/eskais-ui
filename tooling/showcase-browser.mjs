@@ -7,6 +7,8 @@ import { extname, join, normalize, resolve } from "node:path"
 
 import { chromium } from "playwright"
 
+import { createE2E, playwrightTabOpener } from "../packages/app-sdk/src/testing/index.ts"
+
 const apps = resolve(import.meta.dirname, "..", "apps")
 
 const mimeTypes = {
@@ -271,4 +273,109 @@ async function setAppearance(page, theme, mode, palette) {
   })
 }
 
-export { rendered, serveShowcase, setAppearance, withShowcase, withShowcaseDemo, withSite }
+/**
+ * Runs a showcase check on `@eskais/app-sdk/testing`'s `createE2E` runner with pooled reused tabs, atomic
+ * `harness.reset()` via `?harness=1`, and shared CI server/Chrome reuse (`SHOWCASE_ORIGIN`, `SHOWCASE_WS_ENDPOINT`).
+ */
+async function withShowcaseE2E(run, options = {}) {
+  const {
+    home = false,
+    route = home ? "/?harness=1" : "/?harness=1&demo=blank",
+    lanes = 4,
+    visualLanes = 4,
+    freezeFlowAnimations = true,
+    resetDefaults,
+    viewport = { width: 1100, height: 900 },
+    deviceScaleFactor = 2,
+    contextOptions,
+    launchOptions = {},
+    setup,
+    failOnConsoleError = true,
+    failOnPageError = true,
+    harness,
+  } = options
+
+  let origin = process.env.SHOWCASE_ORIGIN
+  let staticServer
+  let viteServer
+  if (!origin) {
+    if (existsSync(resolve(apps, "showcase", "dist", "index.html"))) {
+      staticServer = await serveDist("showcase")
+      origin = staticServer.origin
+    } else {
+      const port = await freePort()
+      viteServer = spawn("npx", ["vite", "preview", "--port", String(port), "--strictPort"], {
+        cwd: resolve(apps, "showcase"),
+        stdio: ["ignore", "pipe", "inherit"],
+        shell: process.platform === "win32",
+        detached: process.platform !== "win32",
+      })
+      await new Promise((ready) =>
+        viteServer.stdout.on("data", (chunk) => String(chunk).includes(String(port)) && ready()),
+      )
+      origin = `http://localhost:${String(port)}`
+    }
+  }
+
+  const sharedWs = process.env.SHOWCASE_WS_ENDPOINT
+  const useSharedBrowser = Boolean(sharedWs) && Object.keys(launchOptions).length === 0
+  const rawBrowser = useSharedBrowser
+    ? await chromium.connect(sharedWs)
+    : await chromium.launch({ channel: "chrome", ...launchOptions })
+  const openedContexts = new Set()
+  const rawNewContext = rawBrowser.newContext.bind(rawBrowser)
+  rawBrowser.newContext = async (...args) => {
+    const context = await rawNewContext(...args)
+    openedContexts.add(context)
+    context.once("close", () => openedContexts.delete(context))
+    return context
+  }
+  const browser = instrumented(rawBrowser)
+
+  const e2e = createE2E({
+    openTab: playwrightTabOpener(browser, {
+      origin,
+      route,
+      viewport,
+      deviceScaleFactor,
+      contextOptions,
+      timeoutMs: 10_000 * cpuRate,
+      async setup(page, lane) {
+        await page.addInitScript((marker) => {
+          addEventListener("unhandledrejection", ({ reason }) => {
+            const described =
+              reason !== null && typeof reason === "object"
+                ? [reason.constructor?.name, reason.name, reason.message, reason.stack].filter(Boolean).join(" | ")
+                : String(reason)
+            console.error(`${marker} ${described}`)
+          })
+        }, rejectionMarker)
+        await rendered(page)
+        if (setup) await setup(page, lane)
+      },
+    }),
+    lanes,
+    visualLanes,
+    freezeFlowAnimations,
+    resetDefaults,
+    failOnConsoleError,
+    failOnPageError,
+    harness: { timeoutMs: 60_000 * cpuRate, ...harness },
+  })
+
+  try {
+    await run({ e2e, origin, browser })
+  } finally {
+    await e2e.close().catch(() => undefined)
+    await Promise.all([...openedContexts].map((context) => context.close().catch(() => undefined)))
+    await browser.close()
+    if (staticServer) await staticServer.close()
+    if (viteServer) {
+      if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(viteServer.pid), "/T", "/F"])
+      else process.kill(-viteServer.pid, "SIGTERM")
+      viteServer.stdout.destroy()
+    }
+  }
+}
+
+export { rendered, serveShowcase, setAppearance, withShowcase, withShowcaseDemo, withShowcaseE2E, withSite }

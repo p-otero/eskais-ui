@@ -150,8 +150,10 @@ function checkCoverage(graph, read) {
     const demos = new Set(check.demos ?? [])
     if (check.showcase !== false) {
       for (const name of showcase.pages.keys()) if (literals.has(name)) demos.add(name)
-      if (/\bwithShowcase\(/.test(source)) demos.add("home")
-      if (/\bwithShowcaseDemo\(/.test(source)) demos.add("blank")
+      if (/\bwithShowcase\(/.test(source) || /\bwithShowcaseE2E\([\s\S]*?\bhome:\s*true\b/.test(source)) {
+        demos.add("home")
+      }
+      if (/\bwithShowcaseDemo\(/.test(source) || /\bwithShowcaseE2E\(/.test(source)) demos.add("blank")
     }
     const scenarios = demos.has("perf") ? [...showcase.scenarios.keys()].filter((id) => literals.has(id)) : []
     const entries = [check.script]
