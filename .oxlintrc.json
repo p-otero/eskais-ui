@@ -123,7 +123,83 @@
   "overrides": [
     {
       "files": ["apps/**", "registry/**"],
-      "rules": { "eskais/data-through-resource": "error" }
+      "rules": {
+        "eskais/data-through-resource": "error"
+      }
+    },
+    {
+      "files": ["tooling/**"],
+      "rules": {
+        "eskais/no-fixed-wait": "error"
+      }
+    },
+    {
+      "files": [
+        "tooling/agent-chat-check.mjs",
+        "tooling/app-sdk-check.mjs",
+        "tooling/app-sdk-demo-check.mjs",
+        "tooling/app-sdk-shots.mjs",
+        "tooling/calendar-check.mjs",
+        "tooling/contrast-check.mjs",
+        "tooling/contrast-modes-check.mjs",
+        "tooling/conversation-check.mjs",
+        "tooling/dialog-body-check.mjs",
+        "tooling/dialog-mobile-check.mjs",
+        "tooling/diff-bench.mjs",
+        "tooling/document-workspace-check.mjs",
+        "tooling/fast-link-check.mjs",
+        "tooling/git-view-check.mjs",
+        "tooling/glass-check.mjs",
+        "tooling/icon-tooltip-check.mjs",
+        "tooling/image-scan-check.mjs",
+        "tooling/instruments-check.mjs",
+        "tooling/layout-blocks-check.mjs",
+        "tooling/live-sky-check.mjs",
+        "tooling/live-training-check.mjs",
+        "tooling/log-bench.mjs",
+        "tooling/log-viewer-check.mjs",
+        "tooling/markdown-size/editor-perf.mjs",
+        "tooling/model-check.mjs",
+        "tooling/model-scan-capture.mjs",
+        "tooling/next-check.mjs",
+        "tooling/overlay-check.mjs",
+        "tooling/perf/appearance-bench.mjs",
+        "tooling/perf/board-agent-bench.mjs",
+        "tooling/perf/ci.mjs",
+        "tooling/perf/interactions.mjs",
+        "tooling/perf/layers.mjs",
+        "tooling/perf/lens-bench.mjs",
+        "tooling/perf/resource-load.mjs",
+        "tooling/perf/scenarios.mjs",
+        "tooling/perf/site.mjs",
+        "tooling/perf/text-restyle.mjs",
+        "tooling/perf/three-first-frame.mjs",
+        "tooling/perf/vitals-core.mjs",
+        "tooling/photo-scan-check.mjs",
+        "tooling/popover-check.mjs",
+        "tooling/press-check.mjs",
+        "tooling/prism-check.mjs",
+        "tooling/readme-screenshots.mjs",
+        "tooling/retro-check.mjs",
+        "tooling/schedule-gantt-check.mjs",
+        "tooling/screenshots.mjs",
+        "tooling/server-data-check.mjs",
+        "tooling/shell-check.mjs",
+        "tooling/showcase-browser.mjs",
+        "tooling/signs-check.mjs",
+        "tooling/site-browser.mjs",
+        "tooling/site-check.mjs",
+        "tooling/site-gallery-check.mjs",
+        "tooling/site-pages-check.mjs",
+        "tooling/sortable-check.mjs",
+        "tooling/terminal-check.mjs",
+        "tooling/three-posters.mjs",
+        "tooling/tree-focus-check.mjs",
+        "tooling/voice-input-check.mjs"
+      ],
+      "rules": {
+        "eskais/no-fixed-wait": "off"
+      }
     },
     {
       "files": ["registry/**"],

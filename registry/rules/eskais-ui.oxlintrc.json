@@ -79,6 +79,10 @@
       "rules": { "shadcn/no-restyle": "off" }
     },
     {
+      "files": ["**/*.spec.{ts,tsx,js,mjs}", "**/*.e2e.{ts,tsx,js,mjs}", "**/e2e/**", "**/playwright/**"],
+      "rules": { "eskais/no-fixed-wait": "warn" }
+    },
+    {
       "files": ["**/lib/diff-async.ts", "**/lib/diff-lines.ts", "**/lib/diff-sequence.ts", "**/lib/sky-photo.ts"],
       "rules": {
         "unicorn/consistent-function-scoping": "warn",

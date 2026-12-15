@@ -4,6 +4,12 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Breaking changes` when it has any, `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Added
+
+- `lint-rules`: `eskais/no-fixed-wait` (warn, on `**/*.spec.*`, `**/*.e2e.*`, `**/e2e/**` and `**/playwright/**`) flags a browser test that waits a fixed time: `waitForTimeout` on a page or frame of any name, `"networkidle"` in `waitUntil` or `waitForLoadState`, and a promise that only resolves after a timeout, in the test or inside `page.evaluate` (`setTimeout` from `node:timers/promises` too). A turn of the event loop and a frame are left alone. Wait for a locator, `page.waitForFunction`, a part with no `data-starting-style` or `data-ending-style` left, or `page.clock`; a wait that asserts nothing happens keeps its line with a disable comment and the reason. The item now installs `eskais-fixed-wait.js`.
+
 ## 0.5.0 (2026-12-14)
 
 Screens of your own in the manifest, actions that are one call to the backend, a summary beside a list's rows, amounts stored in cents declared once, and a history that says what was done to a record. Lists and records open sooner, and App SDK has no dependencies. Update the `nav-*`, `resource-*`, `form`, `filter-field`, `data-table` and `server-data-table` items together with `@eskais/app-sdk` 0.12.0.
