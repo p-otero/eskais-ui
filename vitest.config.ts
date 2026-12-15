@@ -1,7 +1,31 @@
 import { fileURLToPath } from "node:url"
 import { defineConfig } from "vitest/config"
+import { BaseSequencer, type TestSpecification } from "vitest/node"
 
 const root = (path: string) => fileURLToPath(new URL(path, import.meta.url))
+
+// Perf: schedule long-running integration/compiler suites first even on cold CI runs (no Vitest duration cache) so
+// they start at t=0 on their own cores instead of landing in the tail after fast files finish.
+const heavyTestPatterns = [
+  /packages\/mockup\/test\/(integration|npm|levels)\.test\.ts$/u,
+  /test\/markdown-editor-fidelity\.test\.tsx$/u,
+  /packages\/app-sdk\/test\/cli\/load-module\.test\.ts$/u,
+  /test\/app-sdk-(package|skill-samples)\.test\.ts$/u,
+]
+
+function heavyRank(spec: TestSpecification): number {
+  const normalized = spec.moduleId.replaceAll("\\", "/")
+  const index = heavyTestPatterns.findIndex((pattern) => pattern.test(normalized))
+  return index === -1 ? heavyTestPatterns.length : index
+}
+
+class HeavyFirstSequencer extends BaseSequencer {
+  override async sort(files: TestSpecification[]): Promise<TestSpecification[]> {
+    // oxlint-disable-next-line unicorn/no-array-sort -- BaseSequencer.sort is Vitest's sequencer method, not Array#sort
+    const sorted = await super.sort(files)
+    return sorted.toSorted((a, b) => heavyRank(a) - heavyRank(b))
+  }
+}
 
 const alias = {
   "@/lib": root("./registry/lib"),
@@ -46,6 +70,9 @@ const domTsTests = [
   "test/three-stage.test.ts",
 ]
 
+// Workaround: tests that mutate `process.env.TZ` across tests need process isolation (`forks`) rather than `threads`.
+const forkNodeTests = ["test/values-format.test.ts"]
+
 // Workaround: tests that stub `globalThis.document` or rely on cross-realm `FormData`/structured DOM prototypes under
 // jsdom stay in `forks` (jsdom's VM global marks `document` non-configurable under `vmForks`).
 const forkDomTests = ["test/app-sdk-locale-ssr.test.tsx", "test/resource-amounts.test.tsx"]
@@ -60,16 +87,27 @@ export default defineConfig({
     // Perf: one worker per physical core. With one per logical core, beside the tests that start TypeScript, Bun and
     // Chrome, a test took three to five times its time alone and the slowest passed their timeouts on a busy machine.
     maxWorkers: "50%",
+    sequence: { sequencer: HeavyFirstSequencer },
     projects: [
       {
         extends: true,
         test: {
           name: "node",
           environment: "node",
-          pool: "forks",
+          pool: "threads",
           setupFiles: [],
           include: ["test/**/*.test.ts", "packages/*/test/**/*.test.ts"],
-          exclude: domTsTests,
+          exclude: [...domTsTests, ...forkNodeTests],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "node-fork",
+          environment: "node",
+          pool: "forks",
+          setupFiles: [],
+          include: forkNodeTests,
         },
       },
       {
