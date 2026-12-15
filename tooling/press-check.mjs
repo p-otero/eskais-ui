@@ -69,10 +69,20 @@ await withShowcaseDemo(async (page) => {
     const target = await item.boundingBox()
     const point = { x: target.x + target.width / 2, y: target.y + target.height / 2 }
     await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] })
-    await touch.waitForTimeout(100)
+    await touch.evaluate(
+      () =>
+        new Promise((done) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => done()))
+        }),
+    )
     check(`${control.kind} with activateOnPress: a touch doesn't select on press`, !(await isOn(touch, control, true)))
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
-    await touch.waitForTimeout(100)
+    await touch.evaluate(
+      () =>
+        new Promise((done) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => done()))
+        }),
+    )
     check(`${control.kind} with activateOnPress: the touch selects on release`, await isOn(touch, control, true))
   }
   await context.close()

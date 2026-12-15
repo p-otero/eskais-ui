@@ -79,15 +79,19 @@ await withShowcaseDemo(async (page) => {
   check("axe finds nothing on the list", violations.length === 0, violations.join(", "))
 
   await open(page, "#/customers?status=blocked")
-  const onlyBlocked = async () => {
-    const statuses = await table.locator("[data-slot=status-pill]").allTextContents()
-    return statuses.length > 0 && statuses.every((text) => text === "Bloqueado")
-  }
-  let filtered = false
-  for (let attempt = 0; attempt < 50 && !filtered; attempt++) {
-    filtered = await onlyBlocked()
-    if (!filtered) await page.waitForTimeout(100)
-  }
+  const filtered = await page
+    .waitForFunction(
+      () => {
+        const pills = [...document.querySelectorAll('table[aria-label="Clientes"] [data-slot=status-pill]')]
+        return pills.length > 0 && pills.every((el) => el.textContent === "Bloqueado")
+      },
+      undefined,
+      { timeout: 5000 },
+    )
+    .then(
+      () => true,
+      () => false,
+    )
   check("a filter in the URL reaches the server", filtered)
 
   await open(page, "#/customers/3")
@@ -131,7 +135,12 @@ await withShowcaseDemo(async (page) => {
   await handle.focus()
   for (const key of ["Space", "ArrowRight", "Space"]) {
     await page.keyboard.press(key)
-    await page.waitForTimeout(150)
+    await page.evaluate(
+      () =>
+        new Promise((done) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => done()))
+        }),
+    )
   }
   await column("Pagado").nth(counts.to).waitFor()
   check(

@@ -87,6 +87,20 @@ function band(list, label, rtl) {
   check(`${label}: no gap between days in a week`, gaps.length === 0, gaps.join(", "))
 }
 
+async function settleTransitions(page) {
+  await page.evaluate(
+    () =>
+      new Promise((done) => {
+        requestAnimationFrame(() => {
+          for (const animation of document.getAnimations()) {
+            if (animation instanceof CSSTransition) animation.finish()
+          }
+          requestAnimationFrame(() => done())
+        })
+      }),
+  )
+}
+
 await withShowcaseDemo(async (page) => {
   await page.goto(`${new URL(page.url()).origin}/?demo=calendar-check`)
   await page.getByTestId("calendar-ltr-week").waitFor()
@@ -106,7 +120,7 @@ await withShowcaseDemo(async (page) => {
     }, attribute)
     for (const [mode, apply] of modes) {
       await page.evaluate(apply)
-      await page.waitForTimeout(250)
+      await settleTransitions(page)
       for (const dir of ["ltr", "rtl"]) {
         for (const range of ["week", "weeks", "one-day", "two-days"]) {
           band(await days(page, `${dir}-${range}`), `${theme} ${mode} ${dir} ${range}`, dir === "rtl")
@@ -143,7 +157,12 @@ await withShowcaseDemo(async (page) => {
   await picker.locator("[data-slot=date-picker-trigger]").click()
   const popup = page.locator("[data-slot=date-picker-content]")
   await popup.getByRole("grid").waitFor()
-  await page.waitForTimeout(300)
+  await page
+    .waitForFunction(() => !document.querySelector("[data-slot=date-picker-content][data-starting-style]"), undefined, {
+      timeout: 2000,
+    })
+    .catch(() => {})
+  await settleTransitions(page)
   const pickerDays = await popup.evaluate((root) =>
     [...root.querySelectorAll("[data-range-middle]")].map((day) => getComputedStyle(day).backgroundColor),
   )

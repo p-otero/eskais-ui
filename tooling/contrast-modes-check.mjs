@@ -1,5 +1,5 @@
-/* oxlint-disable no-await-in-loop -- each mode and scheme is emulated, measured and reset on one page in turn */
-import { withShowcaseDemo } from "./showcase-browser.mjs"
+/* oxlint-disable no-await-in-loop -- each palette is measured and reset on its tab in turn */
+import { withShowcaseE2E } from "./showcase-browser.mjs"
 
 const failures = []
 const shots = process.argv.find((arg) => arg.startsWith("--shots="))?.slice("--shots=".length)
@@ -211,16 +211,30 @@ function tokenColorsOverPage(names) {
 
 const tokenNames = ["--muted-foreground", "--muted", "--background", "--card", "--input", "--input-strong", "--border"]
 
+async function settleColors(page) {
+  await page.evaluate(
+    () =>
+      new Promise((done) => {
+        requestAnimationFrame(() => {
+          for (const animation of document.getAnimations()) {
+            if (animation instanceof CSSTransition) animation.finish()
+          }
+          requestAnimationFrame(() => done())
+        })
+      }),
+  )
+}
+
 async function measureContrast(page, scheme, palette) {
   const label = (text) => `more contrast, ${scheme}, ${palette}: ${text}`
   await page.evaluate((name) => {
     document.documentElement.dataset.palette = name
   }, palette)
   await page.emulateMedia({ forcedColors: "none", contrast: "no-preference", colorScheme: scheme })
-  await page.waitForTimeout(400)
+  await settleColors(page)
   const base = await page.evaluate(tokenColorsOverPage, tokenNames)
   await page.emulateMedia({ contrast: "more", colorScheme: scheme })
-  await page.waitForTimeout(400)
+  await settleColors(page)
   const more = await page.evaluate(tokenColorsOverPage, tokenNames)
   for (const surface of ["--muted", "--background", "--card"]) {
     const value = ratio(more["--muted-foreground"], more[surface])
@@ -242,43 +256,55 @@ async function measureContrast(page, scheme, palette) {
     ratio(more["--border"], more["--background"]) > ratio(base["--border"], base["--background"]),
   )
   await page.emulateMedia({ contrast: "no-preference" })
-  await page.waitForTimeout(400)
+  await settleColors(page)
   const after = await page.evaluate(tokenColorsOverPage, tokenNames)
   check(label("the default look is unchanged"), JSON.stringify(after) === JSON.stringify(base))
 }
 
-await withShowcaseDemo(async (page) => {
-  const origin = new URL(page.url()).origin
-  // Spec: controls transition their colours, so each mode is emulated before the page loads, not switched under it.
-  const open = async (scheme) => {
-    await page.goto(`${origin}/?demo=contrast-modes-check`)
-    await page.getByRole("heading", { name: "Contrast modes check" }).waitFor()
-    await page.evaluate((dark) => {
-      document.documentElement.classList.toggle("dark", dark)
-    }, scheme === "dark")
-    await page.evaluate(installElementReaders)
-    await page.waitForTimeout(400)
-  }
+// Spec: controls transition their colours, so each mode is emulated before the page loads, not switched under it.
+async function openMode(page, origin, scheme) {
+  await page.goto(`${origin}/?demo=contrast-modes-check`)
+  await page.getByRole("heading", { name: "Contrast modes check" }).waitFor()
+  await page.evaluate((dark) => {
+    document.documentElement.classList.toggle("dark", dark)
+  }, scheme === "dark")
+  await page.evaluate(installElementReaders)
+  await settleColors(page)
+}
 
-  for (const scheme of ["light", "dark"]) {
-    await page.emulateMedia({ forcedColors: "active", colorScheme: scheme, contrast: "no-preference" })
-    await open(scheme)
-    await measureForced(page, scheme)
-    if (shots) {
-      await page.evaluate(() => {
-        document.activeElement?.blur()
-      })
-      await page.screenshot({ path: `${shots}/forced-colors-${scheme}.png`, fullPage: true })
-    }
-  }
-
-  await page.emulateMedia({ forcedColors: "none" })
-  for (const scheme of ["light", "dark"]) {
-    await page.emulateMedia({ colorScheme: scheme })
-    await open(scheme)
-    for (const palette of ["neutral", "blue", "violet", "green", "orange"]) await measureContrast(page, scheme, palette)
-  }
-})
+await withShowcaseE2E(
+  async ({ e2e, origin }) => {
+    await e2e.assertFlows([
+      ...["light", "dark"].map((scheme) => ({
+        id: `forced-${scheme}`,
+        autoReset: false,
+        async run({ page }) {
+          await page.emulateMedia({ forcedColors: "active", colorScheme: scheme, contrast: "no-preference" })
+          await openMode(page, origin, scheme)
+          await measureForced(page, scheme)
+          if (shots) {
+            await page.evaluate(() => {
+              document.activeElement?.blur()
+            })
+            await page.screenshot({ path: `${shots}/forced-colors-${scheme}.png`, fullPage: true })
+          }
+        },
+      })),
+      ...["light", "dark"].map((scheme) => ({
+        id: `contrast-${scheme}`,
+        autoReset: false,
+        async run({ page }) {
+          await page.emulateMedia({ forcedColors: "none", colorScheme: scheme, contrast: "no-preference" })
+          await openMode(page, origin, scheme)
+          for (const palette of ["neutral", "blue", "violet", "green", "orange"]) {
+            await measureContrast(page, scheme, palette)
+          }
+        },
+      })),
+    ])
+  },
+  { lanes: 4, route: "/?harness=1&demo=contrast-modes-check" },
+)
 
 if (failures.length > 0) {
   console.error(`\n${String(failures.length)} contrast mode check(s) failed`)

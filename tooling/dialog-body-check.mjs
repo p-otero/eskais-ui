@@ -75,12 +75,29 @@ function measureRoomForFocusRing() {
   return Math.min(...room)
 }
 
+async function settleDialog(page) {
+  await page
+    .waitForFunction(() => !document.querySelector("[role=dialog][data-starting-style]"), undefined, { timeout: 2000 })
+    .catch(() => {})
+  await page.evaluate(
+    () =>
+      new Promise((done) => {
+        requestAnimationFrame(() => {
+          for (const animation of document.getAnimations()) {
+            if (animation instanceof CSSTransition) animation.finish()
+          }
+          requestAnimationFrame(() => done())
+        })
+      }),
+  )
+}
+
 async function checkDialog(page, name, { trigger, scrolls }) {
   const label = `${trigger.replace("Open ", "")} (${name})`
   await page.getByRole("button", { name: trigger, exact: true }).click()
   const dialog = page.getByRole("dialog").last()
   await dialog.waitFor()
-  await page.waitForTimeout(400)
+  await settleDialog(page)
   const end = await page.evaluate(measureEnd)
   check(`${label}: its body ${scrolls ? "scrolls" : "fits"}`, end.overflows === scrolls)
   check(
@@ -112,7 +129,12 @@ async function checkDialog(page, name, { trigger, scrolls }) {
       body.scrollTop = 0
     })
     await dialog.getByLabel("Last note").focus()
-    await page.waitForTimeout(100)
+    await page.evaluate(
+      () =>
+        new Promise((done) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => done()))
+        }),
+    )
     const focused = await page.evaluate(measureFocused)
     check(
       `${label}: a focused last field is in full view, the inset above the body's edge`,

@@ -847,9 +847,13 @@ async function checkFillScroll(page) {
     const button = document.createElement("button")
     button.textContent = "Far below"
     main.append(tall, button)
-    await new Promise((done) => setTimeout(done, 200))
+    await new Promise((done) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => done()))
+    })
     button.focus()
-    await new Promise((done) => setTimeout(done, 200))
+    await new Promise((done) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => done()))
+    })
     const box = button.getBoundingClientRect()
     const view = main.getBoundingClientRect()
     const bar = main.parentElement.querySelector('[data-slot="scroll-area-scrollbar"][data-orientation="vertical"]')
@@ -883,8 +887,13 @@ async function checkFloatingNav(page) {
     [390, "items=3"],
   ]) {
     await open(width, query)
-    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
-    await page.waitForTimeout(150)
+    await page.evaluate(
+      () =>
+        new Promise((done) => {
+          scrollTo(0, document.documentElement.scrollHeight)
+          requestAnimationFrame(() => requestAnimationFrame(() => done()))
+        }),
+    )
     const state = await nav.evaluate((element) => {
       const bar = element.getBoundingClientRect()
       const pill = element.querySelector('[data-slot="mobile-nav-pill"]').getBoundingClientRect()

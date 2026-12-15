@@ -34,12 +34,14 @@ await withShowcaseDemo(async (page) => {
   const hovered = page.getByRole("dialog", { name: "Hover criteria" })
   const start = await center(trigger)
   await page.mouse.move(start.x, start.y)
+  // oxlint-disable-next-line eskais/no-fixed-wait -- negative assertion: confirms the hover popover stays closed before its open delay
   await page.waitForTimeout(50)
   check("hover: nothing opens before the delay", !(await hovered.isVisible()))
   await hovered.waitFor()
   check("hover: opening leaves focus where it was", await page.evaluate(() => document.activeElement === document.body))
   const inside = await center(page.getByRole("button", { name: "Close criteria" }))
   await page.mouse.move(inside.x, inside.y, { steps: 8 })
+  // oxlint-disable-next-line eskais/no-fixed-wait -- negative assertion: confirms the popover stays open past its close delay after crossing into it
   await page.waitForTimeout(400)
   check("hover: crossing into the popover keeps it open", await hovered.isVisible())
   const away = await center(page.getByText("Somewhere else on the page"))
@@ -48,6 +50,7 @@ await withShowcaseDemo(async (page) => {
   check("hover: leaving it closes it", true)
 
   await trigger.focus()
+  // oxlint-disable-next-line eskais/no-fixed-wait -- negative assertion: confirms keyboard focus alone does not open the hover popover
   await page.waitForTimeout(300)
   check("hover: keyboard focus alone doesn't open it", !(await hovered.isVisible()))
   await page.keyboard.press("Enter")
@@ -71,22 +74,31 @@ await withShowcaseDemo(async (page) => {
   await page.getByRole("button", { name: "Open task" }).click()
   const task = page.getByRole("dialog", { name: "Task with an open popover" })
   await task.waitFor()
-  await page.waitForTimeout(400)
   const popover = page.getByRole("dialog", { name: "Acceptance criteria" })
+  await popover.waitFor({ timeout: 2000 }).catch(() => {})
+  await page.evaluate(
+    () =>
+      new Promise((done) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => done()))
+      }),
+  )
   check("defaultOpen in a dialog: the popover is open after the dialog took focus", await popover.isVisible())
   check(
     "defaultOpen in a dialog: the dialog holds focus",
     await task.evaluate((element) => element === document.activeElement),
   )
   await page.getByRole("button", { name: "After the popover" }).focus()
-  await page.waitForTimeout(200)
+  await popover.waitFor({ state: "hidden", timeout: 2000 }).catch(() => {})
   check("defaultOpen in a dialog: focus leaving it then closes it", !(await popover.isVisible()))
   await page.keyboard.press("Escape")
   await task.waitFor({ state: "hidden" })
 
   await page.goto(`${new URL(page.url()).origin}/?demo=task-dialog&task=T-121&acceptance=1`)
   await page.getByRole("dialog", { name: /Back off webhook retries/ }).waitFor()
-  await page.waitForTimeout(400)
+  await page
+    .getByRole("dialog", { name: "Acceptance" })
+    .waitFor({ timeout: 2000 })
+    .catch(() => {})
   check(
     "task dialog: AcceptancePopover open from the start shows its criteria",
     await page.getByRole("dialog", { name: "Acceptance" }).isVisible(),
