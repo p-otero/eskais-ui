@@ -3,6 +3,7 @@
 import { QueryClient, QueryClientContext, QueryClientProvider } from "@tanstack/react-query"
 import { createContext, use, useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } from "react"
 
+import { createControllerScope, type ControllerScope } from "../controller/controller.ts"
 import type { DataLabels } from "../core/data-labels.ts"
 import { createDialogQueue, type DialogQueue } from "../dialogs/dialogs.ts"
 import { isString } from "../core/guards.ts"
@@ -38,6 +39,8 @@ export type DataLayerValue = {
   timeZone: string | undefined
   errors: Errors
   dialogs: DialogQueue
+  /** Live `Controller` scope for this layer: tracks `useResourceList` and `useController` instances. */
+  scope: ControllerScope
   /** Actions run through it: a call a rule covers waits for a person's approval. */
   approvals: ApprovalSource | undefined
   /** Actions and writes are recorded in it. */
@@ -70,6 +73,8 @@ export type DataLayerProps = {
   preferences?: PreferencesStore
   /** Default `defineErrors()`. */
   errors?: Errors
+  /** Optional `ControllerScope` for atomic resets and settlement checks across this layer. */
+  scope?: ControllerScope
   /**
    * The app's `defineApprovals(…)`: actions run through it, and the approval inbox reads it. `restApprovals(…)` when
    * the backend holds the calls: the inbox reads it, and a held call answers as waiting.
@@ -107,6 +112,7 @@ export function DataLayer({
   locales,
   timeZone,
   errors,
+  scope: givenScope,
   approvals,
   audit,
   agent,
@@ -118,6 +124,8 @@ export function DataLayer({
   const existing = use(QueryClientContext)
   const [own] = useState(() => client ?? existing ?? newClient())
   const [dialogs] = useState(createDialogQueue)
+  const [ownScope] = useState(createControllerScope)
+  const scope = givenScope ?? ownScope
   const session = useSessionRevision(given)
   useSessionReset(client ?? existing ?? own, session)
   const i18n =
@@ -140,11 +148,12 @@ export function DataLayer({
       timeZone: zone,
       errors: errors ?? defaultErrors,
       dialogs,
+      scope,
       approvals,
       audit,
       agent,
     }),
-    [session, router, preferences, code, i18n, zone, errors, dialogs, approvals, audit, agent],
+    [session, router, preferences, code, i18n, zone, errors, dialogs, scope, approvals, audit, agent],
   )
   const noLocaleSwitch = useCallback(
     (next: string) => refuse(packageText("language.unsupported", { code: next }, i18n)),

@@ -20,6 +20,62 @@ export {
   type AgentSteps,
 } from "./agent-testing.ts"
 export {
+  browserHarness,
+  CaptureFormat,
+  type BrowserAppearance,
+  type BrowserHarness,
+  type BrowserHarnessOptions,
+  type BrowserHarnessStatus,
+  type FastCaptureOptions,
+  type HarnessCdpSession,
+  type HarnessPage,
+  type HarnessPageCall,
+} from "./browser-harness.ts"
+export { bytesEqual, comparePng, PngDiffKind, type PngDiffOptions, type PngDiffResult } from "./png-diff.ts"
+export {
+  appearanceVariants,
+  runVisualMatrix,
+  type AppearanceAxes,
+  type VisualBaselineStore,
+  type VisualCaptureResult,
+  type VisualMatrixOptions,
+  type VisualMatrixReport,
+  type VisualScreen,
+  type VisualTabHandle,
+  type VisualVariant,
+} from "./visual-matrix.ts"
+export {
+  assertReportOk,
+  createE2E,
+  formatReport,
+  fsBaselines,
+  playwrightTabOpener,
+  type CreateE2EOptions,
+  type E2ERunner,
+  type E2EVisualInput,
+  type PlaywrightBrowserLike,
+  type PlaywrightContextLike,
+  type PlaywrightCookie,
+  type PlaywrightTabOpenerOptions,
+} from "./e2e-helpers.ts"
+export {
+  createBrowserSuite,
+  createControllerTestHost,
+  type BrowserFlow,
+  type BrowserFlowContext,
+  type BrowserFlowResult,
+  type BrowserSuite,
+  type BrowserSuiteOptions,
+  type BrowserSuiteReport,
+  type BrowserSuiteTabHandle,
+  type ControllerTestHost,
+  type ControllerTestHostOptions,
+  type SuiteConsoleMessage,
+  type SuitePage,
+  type SuitePageListener,
+  type TestQueryClientLike,
+} from "./e2e-suite.ts"
+export {
   pageAgent,
   provideModelContext,
   type AgentPage,

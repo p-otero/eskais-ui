@@ -173,44 +173,69 @@ function pointerOut(region: HTMLElement) {
   fireEvent.pointerLeave(region, pointer)
 }
 
+async function advance(ms: number) {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms)
+  })
+}
+
 test("a pointer passing over a toast doesn't pause its timer", async () => {
-  const { region } = await showTimedToast(400)
-  pointerIn(region)
-  await settle(100)
-  expect(region.hasAttribute("data-expanded")).toBe(false)
-  pointerOut(region)
-  await settle(450)
-  expect(screen.queryByRole("group")).toBeNull()
+  vi.useFakeTimers()
+  try {
+    const { region } = await showTimedToast(400)
+    pointerIn(region)
+    await advance(100)
+    expect(region.hasAttribute("data-expanded")).toBe(false)
+    pointerOut(region)
+    await advance(450)
+    expect(screen.queryByRole("group")).toBeNull()
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 test("a pointer resting on a toast pauses its timer until it leaves", async () => {
-  const { region, item } = await showTimedToast(1000)
-  pointerIn(region)
-  await settle(300)
-  expect(region.hasAttribute("data-expanded")).toBe(true)
-  await settle(1000)
-  expect(screen.getByRole("group")).toBe(item)
-  pointerOut(region)
-  await settle()
-  expect(region.hasAttribute("data-expanded")).toBe(false)
-  await settle(1100)
-  expect(screen.queryByRole("group")).toBeNull()
+  vi.useFakeTimers()
+  try {
+    const { region, item } = await showTimedToast(1000)
+    pointerIn(region)
+    await advance(300)
+    expect(region.hasAttribute("data-expanded")).toBe(true)
+    await advance(1000)
+    expect(screen.getByRole("group")).toBe(item)
+    pointerOut(region)
+    await advance(0)
+    expect(region.hasAttribute("data-expanded")).toBe(false)
+    await advance(1100)
+    expect(screen.queryByRole("group")).toBeNull()
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 test("a touch doesn't pause the timer", async () => {
-  const { region } = await showTimedToast(Number.POSITIVE_INFINITY)
-  pointerIn(region, { pointerType: "touch" })
-  await settle(300)
-  expect(region.hasAttribute("data-expanded")).toBe(false)
+  vi.useFakeTimers()
+  try {
+    const { region } = await showTimedToast(Number.POSITIVE_INFINITY)
+    pointerIn(region, { pointerType: "touch" })
+    await advance(300)
+    expect(region.hasAttribute("data-expanded")).toBe(false)
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 test("focus in a toast pauses its timer at once", async () => {
-  const user = userEvent.setup({ delay: null })
-  const { item } = await showTimedToast(1000)
-  await user.keyboard("{F6}")
-  expect(document.activeElement).toBe(item)
-  await settle(1300)
-  expect(screen.getByRole("group")).toBe(item)
+  vi.useFakeTimers()
+  try {
+    const { item } = await showTimedToast(1000)
+    fireEvent.keyDown(document, { key: "F6" })
+    expect(document.activeElement).toBe(item)
+    await advance(1300)
+    expect(screen.getByRole("group")).toBe(item)
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 test("each type shows a decorative icon in its tone, a spinner while loading and none by default", async () => {

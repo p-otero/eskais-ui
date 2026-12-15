@@ -1,12 +1,12 @@
 "use client"
 
-import { useCallback, useState } from "react"
+import { useQueryClient } from "@tanstack/react-query"
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
 
 import type { Action, ActionTarget } from "../../action/action.ts"
-import { isBulkResult } from "../../action/bulk.ts"
-import { ActionTargetKind } from "../../core/constants.ts"
+import { createActionDialogBinding, type ActionDialogBindingInputs } from "../action-dialog-controller.ts"
 import { useDataLayer } from "../data-layer.tsx"
-import { useAction, type ActionState } from "./use-action.ts"
+import type { ActionState } from "./use-action.ts"
 
 export type UseActionDialogOptions<R> = {
   /** Closes once it succeeds; `true` by default. A failure always keeps it open, with the error inside. */
@@ -32,36 +32,55 @@ export function useActionDialog<T, I, R>(
   target?: ActionTarget<T>,
   { closeOnSuccess = true, onSuccess }: UseActionDialogOptions<R> = {},
 ): ActionDialogState<R> {
-  const { locale } = useDataLayer()
-  const { run, reset, ...state } = useAction(action, target)
-  const [open, setOpenState] = useState(false)
-
-  const setOpen = useCallback(
-    (next: boolean) => {
-      setOpenState(next)
-      if (!next) reset()
-    },
-    [reset],
+  const layer = useDataLayer()
+  const client = useQueryClient()
+  const [binding] = useState(() =>
+    createActionDialogBinding(action, {
+      client,
+      target,
+      closeOnSuccess,
+      session: layer.session,
+      errors: layer.errors,
+      locale: layer.locale,
+      labels: layer.labels,
+      approvals: layer.approvals,
+      audit: layer.audit,
+      autoStart: false,
+    }),
   )
-
+  const inputs: ActionDialogBindingInputs<T, I, R> = {
+    source: action,
+    target,
+    session: layer.session,
+    errors: layer.errors,
+    locale: layer.locale,
+    labels: layer.labels,
+    approvals: layer.approvals,
+    audit: layer.audit,
+  }
+  useEffect(() => layer.scope.register(binding.controller), [layer.scope, binding])
+  useEffect(() => {
+    binding.sync({
+      source: action,
+      target,
+      session: layer.session,
+      errors: layer.errors,
+      locale: layer.locale,
+      labels: layer.labels,
+      approvals: layer.approvals,
+      audit: layer.audit,
+    })
+  }, [binding, action, target, layer.session, layer.errors, layer.locale, layer.labels, layer.approvals, layer.audit])
+  useSyncExternalStore(binding.controller.subscribe, binding.controller.getState, binding.controller.getServerState)
+  const snapshot = binding.snapshotFor(inputs)
   const submit = useCallback(
-    async (input?: unknown) => {
-      try {
-        const result = await run(input, target === undefined ? {} : { target })
-        if (closeOnSuccess) setOpenState(false)
-        if (onSuccess) {
-          const count = isBulkResult(result)
-            ? result.succeeded.length
-            : (action.countOf(target ?? { kind: ActionTargetKind.none }) ?? 0)
-          onSuccess(result, action.in(locale).successText(result, count))
-        }
-        return result
-      } catch {
-        return undefined
-      }
-    },
-    [action, closeOnSuccess, locale, onSuccess, run, target],
+    (input?: unknown) => binding.submitWith(input, { closeOnSuccess, onSuccess }),
+    [binding, closeOnSuccess, onSuccess],
   )
-
-  return { ...state, reset, open, setOpen, submit }
+  return {
+    ...snapshot,
+    reset: binding.controller.reset,
+    setOpen: binding.controller.setOpen,
+    submit,
+  }
 }

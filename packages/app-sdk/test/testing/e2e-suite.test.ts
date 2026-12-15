@@ -1,0 +1,211 @@
+// Spec: @vitest-environment node
+
+import { QueryClient } from "@tanstack/react-query"
+import { afterEach, describe, expect, test } from "vitest"
+
+import { TEST_HARNESS_KEY } from "../../src/controller/harness-types.ts"
+import { createResourceList } from "../../src/react/index.ts"
+import {
+  createBrowserSuite,
+  createControllerTestHost,
+  type HarnessPageCall,
+  type SuitePage,
+} from "../../src/testing/index.ts"
+import { backoffice } from "../fixtures.ts"
+
+afterEach(() => {
+  Reflect.deleteProperty(globalThis, TEST_HARNESS_KEY)
+})
+
+function fakeSuitePage() {
+  const pageErrorListeners = new Set<(arg: never) => void>()
+  const consoleListeners = new Set<(arg: never) => void>()
+  const resets: (string | undefined)[] = []
+  let epoch = 0
+  Reflect.set(globalThis, TEST_HARNESS_KEY, {
+    reset: (options?: { route?: string }) => {
+      epoch += 1
+      resets.push(options?.route)
+      return Promise.resolve()
+    },
+    settled: () => Promise.resolve(),
+    epoch: () => epoch,
+    activeControllers: () => 1,
+  })
+  function on(event: "pageerror", listener: (error: Error) => void): void
+  function on(event: "console", listener: (message: { type: () => string; text: () => string }) => void): void
+  function on(event: "pageerror" | "console", listener: (arg: never) => void): void {
+    if (event === "pageerror") pageErrorListeners.add(listener)
+    else consoleListeners.add(listener)
+  }
+  function off(event: "pageerror", listener: (error: Error) => void): void
+  function off(event: "console", listener: (message: { type: () => string; text: () => string }) => void): void
+  function off(event: "pageerror" | "console", listener: (arg: never) => void): void {
+    if (event === "pageerror") pageErrorListeners.delete(listener)
+    else consoleListeners.delete(listener)
+  }
+  const page: SuitePage & {
+    emitPageError: (error: Error) => void
+    resets: () => readonly (string | undefined)[]
+  } = {
+    on,
+    off,
+    emitPageError: (error) => {
+      for (const listener of pageErrorListeners) Reflect.apply(listener, undefined, [error])
+    },
+    resets: () => resets,
+    evaluate: (fn: (call: HarnessPageCall) => Promise<unknown>, call: HarnessPageCall) => {
+      if (call.kind === "freeze") return Promise.resolve()
+      return fn(call)
+    },
+  }
+  return page
+}
+
+describe("createControllerTestHost", () => {
+  test("manages scope + QueryClient reset, settled and leak checks in pure Node", async () => {
+    expect(typeof document).toBe("undefined")
+    const { customers } = backoffice({ count: 12 })
+    let resetHookCalls = 0
+    const host = createControllerTestHost({
+      client: new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+      onReset: () => {
+        resetHookCalls += 1
+      },
+    })
+
+    const list = host.use(createResourceList(customers, { client: host.client }))
+    await host.settled()
+    expect(list.getState().rows).toHaveLength(12)
+
+    list.setState({ size: 5, page: 2 })
+    await host.settled()
+    expect(list.getState().rows).toHaveLength(5)
+
+    await host.reset()
+    expect(resetHookCalls).toBe(1)
+    expect(list.getState().state.page).toBe(1)
+
+    expect(() => host.assertNoLeaks()).toThrow(/leaked 1 active controller/u)
+    host.dispose()
+    expect(() => host.assertNoLeaks()).not.toThrow()
+  })
+})
+
+describe("createBrowserSuite", () => {
+  test("runs flows across pooled reused tabs, resets atomically and fails on uncaught pageerror", async () => {
+    const pages: ReturnType<typeof fakeSuitePage>[] = []
+    let closedTabs = 0
+
+    const suite = createBrowserSuite({
+      lanes: 2,
+      openTab: () => {
+        const page = fakeSuitePage()
+        pages.push(page)
+        return Promise.resolve({
+          page,
+          close: () => {
+            closedTabs += 1
+            return Promise.resolve()
+          },
+        })
+      },
+    })
+
+    const report = await suite.runAll([
+      {
+        id: "ok-1",
+        route: "/customers",
+        run: async ({ harness }) => {
+          const status = await harness.status()
+          expect(status.activeControllers).toBe(1)
+        },
+      },
+      {
+        id: "ok-2",
+        route: "/orders",
+        run: async ({ harness }) => {
+          await harness.settled()
+        },
+      },
+      {
+        id: "pageerror-flow",
+        route: "/dashboard",
+        run: ({ page }) => {
+          page.emitPageError(new Error("Unhandled rejection"))
+          return Promise.resolve()
+        },
+      },
+    ])
+
+    expect(pages).toHaveLength(2)
+    expect(report.total).toBe(3)
+    expect(report.passed).toBe(2)
+    expect(report.failed).toBe(1)
+    expect(report.ok).toBe(false)
+    expect(report.failures[0]?.id).toBe("pageerror-flow")
+    expect(report.failures[0]?.pageErrors).toEqual(["Unhandled rejection"])
+
+    const single = await suite.run({
+      id: "single-run",
+      route: "/products",
+      run: async ({ harness }) => {
+        expect((await harness.status()).epoch).toBeGreaterThan(0)
+      },
+    })
+    expect(single.ok).toBe(true)
+
+    await suite.close()
+    expect(closedTabs).toBe(2)
+    await expect(suite.run({ id: "after-close", run: () => Promise.resolve() })).rejects.toThrow(/already closed/u)
+  })
+
+  test("freezes CSS animations by default once per pooled tab, allows opt-out, and merges resetDefaults", async () => {
+    const resetCalls: Record<string, unknown>[] = []
+    const evaluateCalls: string[] = []
+    Reflect.set(globalThis, TEST_HARNESS_KEY, {
+      reset: (options?: Record<string, unknown>) => {
+        resetCalls.push(options ?? {})
+        return Promise.resolve()
+      },
+      settled: () => Promise.resolve(),
+      epoch: () => 1,
+      activeControllers: () => 1,
+    })
+
+    const page: SuitePage = {
+      evaluate: (fn: (call: HarnessPageCall) => Promise<unknown>, call: HarnessPageCall) => {
+        evaluateCalls.push(call.kind)
+        if (call.kind === "freeze") return Promise.resolve()
+        return fn(call)
+      },
+    }
+
+    const suite = createBrowserSuite({
+      lanes: 1,
+      resetDefaults: { remount: false },
+      openTab: () => Promise.resolve({ page, close: () => Promise.resolve() }),
+    })
+
+    const report = await suite.runAll([
+      { id: "a", route: "/a", run: () => Promise.resolve() },
+      { id: "b", route: "/b", reset: { remount: true }, run: () => Promise.resolve() },
+    ])
+
+    expect(report.ok).toBe(true)
+    expect(evaluateCalls.filter((kind) => kind === "freeze")).toHaveLength(1)
+    expect(resetCalls[0]).toMatchObject({ remount: false, route: "/a" })
+    expect(resetCalls[1]).toMatchObject({ remount: true, route: "/b" })
+    await suite.close()
+
+    evaluateCalls.length = 0
+    const optOut = createBrowserSuite({
+      lanes: 1,
+      freezeAnimations: false,
+      openTab: () => Promise.resolve({ page, close: () => Promise.resolve() }),
+    })
+    await optOut.run({ id: "c", route: "/c", run: () => Promise.resolve() })
+    expect(evaluateCalls.filter((kind) => kind === "freeze")).toHaveLength(0)
+    await optOut.close()
+  })
+})

@@ -1,14 +1,14 @@
 "use client"
 
-import { useQuery } from "@tanstack/react-query"
+import { useQueryClient } from "@tanstack/react-query"
+import { useEffect, useState, useSyncExternalStore } from "react"
 
 import type { ActionTarget, AnyAction } from "../../action/action.ts"
 import type { ActionPreview } from "../../action/action-preview.ts"
-import { idsOf, rowsOf, stable } from "../../approval/approval-call.ts"
-import { toServiceError, type ServiceError } from "../../core/errors.ts"
+import type { ServiceError } from "../../core/errors.ts"
 import type { Session } from "../../session/session.ts"
+import { createActionPreviewBinding, type ActionPreviewBindingInputs } from "../action-preview-controller.ts"
 import { useDataLayer } from "../data-layer.tsx"
-import { previewKey } from "../keys.ts"
 
 export type UseActionPreviewOptions = {
   /** Default true. */
@@ -24,12 +24,6 @@ export type ActionPreviewState = {
   error: ServiceError | undefined
 }
 
-function callOf(action: AnyAction, target: ActionTarget<unknown>, input: unknown) {
-  const resource = action.options.resource
-  const rows = resource ? idsOf(target, resource) : rowsOf(target)
-  return stable([target.kind, rows, input ?? null])
-}
-
 /**
  * What the action would change on `target` with `input`, nothing committed: its `preview`, checked like a run with the
  * layer's session (or `options.session`, an agent's). Off while `enabled` is false, as a confirm step that isn't open.
@@ -41,18 +35,35 @@ export function useActionPreview(
   options: UseActionPreviewOptions = {},
 ): ActionPreviewState {
   const layer = useDataLayer()
+  const client = useQueryClient()
   const session = options.session ?? layer.session
-  const enabled = action.previews && options.enabled !== false
-  const query = useQuery({
-    queryKey: previewKey(action.id, callOf(action, target, input), session),
+  const enabled = options.enabled !== false
+  const [binding] = useState(() =>
+    createActionPreviewBinding(action, target, {
+      client,
+      input,
+      enabled,
+      session,
+      autoStart: false,
+    }),
+  )
+  const inputs: ActionPreviewBindingInputs = {
+    action,
+    target,
+    input,
     enabled,
-    staleTime: 0,
-    gcTime: 0,
-    queryFn: ({ signal }) => action.preview(target, input, { signal, session }),
-  })
-  return {
-    preview: enabled ? query.data : undefined,
-    isLoading: enabled && query.isLoading,
-    error: enabled && query.error ? toServiceError(query.error) : undefined,
+    session,
   }
+  useEffect(() => layer.scope.register(binding.controller), [layer.scope, binding])
+  useEffect(() => {
+    binding.sync({
+      action,
+      target,
+      input,
+      enabled,
+      session,
+    })
+  }, [binding, action, target, input, enabled, session])
+  useSyncExternalStore(binding.controller.subscribe, binding.controller.getState, binding.controller.getServerState)
+  return binding.snapshotFor(inputs)
 }

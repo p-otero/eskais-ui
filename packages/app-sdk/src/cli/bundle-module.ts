@@ -84,7 +84,13 @@ export async function importBundled(bundler: string, cwd: string, path: string):
   const file = join(folder, `${randomUUID()}.mjs`)
   mkdirSync(folder, { recursive: true })
   try {
-    writeFileSync(file, code)
+    try {
+      writeFileSync(file, code)
+    } catch {
+      // Workaround: a concurrent run's `removeIfEmpty` can remove `folder` between `mkdirSync` and `writeFileSync`.
+      mkdirSync(folder, { recursive: true })
+      writeFileSync(file, code)
+    }
     return await import(/* @vite-ignore */ pathToFileURL(file).href)
   } finally {
     rmSync(file, { force: true })

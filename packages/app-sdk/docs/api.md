@@ -8895,16 +8895,6 @@ The `resource-action-form` block draws it: `<ActionForm action target defaults /
 <!-- reference /react use-action-form -->
 
 ```ts
-type UseActionFormOptions<R> = {
-  /** An answer that isn't done keeps the form open with its message: a bulk result with failures by default. */
-  partial?: (answer: ActionAnswer<R>) => PartialAnswer | undefined
-  /** A field's label for `{field}` in a code's message. */
-  label?: FieldLabel
-  /** Values for a code's message the server doesn't send: a setting's maximum. */
-  values?: FieldTextOptions["values"]
-  onSuccess?: (result: R, message: string | undefined) => void
-}
-
 /** A partial answer, worded. */
 type ActionFormPartial = {
   message: string
@@ -8926,6 +8916,16 @@ type ActionFormSubmit<R> =
       outcome: typeof FormOutcome.failed
       error: AppError
     } & FormErrorTexts)
+
+type UseActionFormOptions<R> = {
+  /** An answer that isn't done keeps the form open with its message: a bulk result with failures by default. */
+  partial?: (answer: ActionAnswer<R>) => PartialAnswer | undefined
+  /** A field's label for `{field}` in a code's message. */
+  label?: FieldLabel
+  /** Values for a code's message the server doesn't send: a setting's maximum. */
+  values?: FieldTextOptions["values"]
+  onSuccess?: (result: R, message: string | undefined) => void
+}
 
 type ActionFormState<R> = {
   /** What `can`, the session and the capabilities say for the target. */
@@ -10567,19 +10567,19 @@ declare function defineBoard<T, Id, F, V extends string = string>(
 <!-- reference /react use-board -->
 
 ```ts
+type BoardMoveRun = {
+  /** Instead of the `DataLayer`'s: an agent's, from `useAgentSession`. */
+  session?: Session | undefined
+  /** What the column asks for (`move.into`), by field: checked by its schema, and its errors are the failure's `fields`. */
+  input?: Readonly<Record<string, unknown>> | undefined
+}
+
 type UseBoardOptions<T, F, Id> = {
   /** Its filters and search; a `defineView` with the board's `view` options, in the URL, by default. */
   view?: View<T, F, Id>
   /** Always applies, under the view's. */
   filter?: Partial<F>
   enabled?: boolean
-}
-
-type BoardMoveRun = {
-  /** Instead of the `DataLayer`'s: an agent's, from `useAgentSession`. */
-  session?: Session | undefined
-  /** What the column asks for (`move.into`), by field: checked by its schema, and its errors are the failure's `fields`. */
-  input?: Readonly<Record<string, unknown>> | undefined
 }
 
 type BoardState<T, F, Id> = {
@@ -10891,27 +10891,10 @@ declare function defineMetric<T, Id, F>(
 <!-- reference /react use-dashboard -->
 
 ```ts
-type UseDashboardOptions = {
-  /** The end of every period: the time it mounted by default. */
-  now?: Date | number
-  enabled?: boolean
-}
-
 type DashboardTileState = ResolvedTile & {
   value: MetricValue | undefined
   isLoading: boolean
   error: ServiceError | undefined
-}
-
-type DashboardState = {
-  /** Worded in the layer's language. */
-  dashboard: Dashboard
-  /** The tiles the session may read, each with its value. */
-  tiles: readonly DashboardTileState[]
-  isLoading: boolean
-  /** The end of the periods the values cover. */
-  now: number
-  refetch: () => void
 }
 
 /** The query a metric's value is cached under: below its resource's key, so a save to the resource reloads it. */
@@ -10924,6 +10907,23 @@ declare function metricQuery(
   queryFn: ({ signal }: { signal: AbortSignal }) => Promise<MetricValue>
   retry: boolean
   staleTime: number
+}
+
+type UseDashboardOptions = {
+  /** The end of every period: the time it mounted by default. */
+  now?: Date | number
+  enabled?: boolean
+}
+
+type DashboardState = {
+  /** Worded in the layer's language. */
+  dashboard: Dashboard
+  /** The tiles the session may read, each with its value. */
+  tiles: readonly DashboardTileState[]
+  isLoading: boolean
+  /** The end of the periods the values cover. */
+  now: number
+  refetch: () => void
 }
 
 /** Every tile of a dashboard the session may read, each metric loaded and cached on its own. */
@@ -15587,6 +15587,8 @@ type DataLayerValue = {
   timeZone: string | undefined
   errors: Errors
   dialogs: DialogQueue
+  /** Live `Controller` scope for this layer: tracks `useResourceList` and `useController` instances. */
+  scope: ControllerScope
   /** Actions run through it: a call a rule covers waits for a person's approval. */
   approvals: ApprovalSource | undefined
   /** Actions and writes are recorded in it. */
@@ -15617,6 +15619,8 @@ type DataLayerProps = {
   preferences?: PreferencesStore
   /** Default `defineErrors()`. */
   errors?: Errors
+  /** Optional `ControllerScope` for atomic resets and settlement checks across this layer. */
+  scope?: ControllerScope
   /**
    * The app's `defineApprovals(…)`: actions run through it, and the approval inbox reads it. `restApprovals(…)` when
    * the backend holds the calls: the inbox reads it, and a held call answers as waiting.
@@ -15641,6 +15645,7 @@ declare function DataLayer({
   locales,
   timeZone,
   errors,
+  scope: givenScope,
   approvals,
   audit,
   agent,
@@ -15681,19 +15686,6 @@ declare function useResourceLayer<Value extends Localizable<Value> & Worded>(
 <!-- reference /react use-resource -->
 
 ```ts
-type TotalInfo =
-  | {
-      kind: typeof TotalKind.exact
-      value: number
-    }
-  | {
-      kind: typeof TotalKind.estimate
-      value: number
-    }
-  | {
-      kind: typeof TotalKind.none
-    }
-
 type ResourceListState<T, F, S = undefined> = {
   rows: T[]
   total: TotalInfo
@@ -15721,14 +15713,6 @@ type UseResourceListOptions<T, F, Id> = {
   refresh?: RefreshPolicy
 }
 
-/** A rate-limited poll (429) waits as long as the server's `Retry-After`, then polls at `interval` again. */
-declare function refreshOptions(policy: ResolvedRefresh): {
-  staleTime: number
-  refetchOnWindowFocus: boolean
-  refetchOnReconnect: boolean
-  refetchInterval: number | false | ((query: object) => number)
-}
-
 declare function useResourceList<T, Id, F, S = undefined>(
   resource: Resource<T, Id, F> & ResourceSummarized<S>,
   options?: UseResourceListOptions<T, F, Id>,
@@ -15748,7 +15732,7 @@ type UseResourceOptions = {
    * When the record reloads: on focus and on reconnect as the resource's `refresh` by default, and every `interval` ms
    * while the page is visible only when it's given here.
    */
-  refresh?: Pick<RefreshPolicy, "onFocus" | "onReconnect" | "interval" | "staleTime">
+  refresh?: ResourceRefreshPolicy
 }
 
 /**
@@ -15760,15 +15744,6 @@ declare function useResource<T, Id, F>(
   id: Id | undefined,
   options?: UseResourceOptions,
 ): ResourceState<T>
-
-type UpdateOptions<T> = WriteOptions & {
-  /** A newer version on the server is an `EditConflict`. */
-  version?: Version | undefined
-  /** The conflict's `base`; default the cached record. */
-  base?: T | undefined
-  /** Shows the change in every cached copy at once and puts it back on failure: `true` merges the patch. */
-  optimistic?: boolean | ((row: T) => T)
-}
 
 /**
  * An expired session signs in again and the write runs once more; a network error retries only for a write the
@@ -15790,6 +15765,36 @@ type ResourceMutations<T, Id, F, Create = Partial<T>, Update = Partial<T>> = {
 declare function useResourceMutations<T, Id, F, Create = Partial<T>, Update = Partial<T>>(
   resource: Resource<T, Id, F> & ResourceInputs<Create, Update>,
 ): ResourceMutations<T, Id, F, Create, Update>
+
+type TotalInfo =
+  | {
+      kind: typeof TotalKind.exact
+      value: number
+    }
+  | {
+      kind: typeof TotalKind.estimate
+      value: number
+    }
+  | {
+      kind: typeof TotalKind.none
+    }
+
+/** A rate-limited poll (429) waits as long as the server's `Retry-After`, then polls at `interval` again. */
+declare function refreshOptions(policy: ResolvedRefresh): {
+  staleTime: number
+  refetchOnWindowFocus: boolean
+  refetchOnReconnect: boolean
+  refetchInterval: number | false | ((query: object) => number)
+}
+
+type UpdateOptions<T> = WriteOptions & {
+  /** A newer version on the server is an `EditConflict`. */
+  version?: Version | undefined
+  /** The conflict's `base`; default the cached record. */
+  base?: T | undefined
+  /** Shows the change in every cached copy at once and puts it back on failure: `true` merges the patch. */
+  optimistic?: boolean | ((row: T) => T)
+}
 
 type WriteOptions = {
   signal?: AbortSignal | undefined
@@ -15876,6 +15881,15 @@ type ResourceOptionsState<T> = {
 }
 
 /**
+ * Every row of a small resource as `{ value, label }` options, for a native select, a radio group or a filter's
+ * choices: all its pages, cached per filter and session for the resource's `staleTime`.
+ */
+declare function useResourceOptions<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  read?: UseResourceOptionsOptions<T, F>,
+): ResourceOptionsState<T>
+
+/**
  * The query `useResourceOptions` caches a resource's rows under, for `useQueries` or a server prefetch: blocks that
  * read several resources whole share its cache entries.
  */
@@ -15889,15 +15903,6 @@ declare function resourceOptionsQuery<T, Id, F>(
   retry: boolean
   staleTime: number
 }
-
-/**
- * Every row of a small resource as `{ value, label }` options, for a native select, a radio group or a filter's
- * choices: all its pages, cached per filter and session for the resource's `staleTime`.
- */
-declare function useResourceOptions<T, Id, F>(
-  resource: Resource<T, Id, F>,
-  read?: UseResourceOptionsOptions<T, F>,
-): ResourceOptionsState<T>
 ```
 
 <!-- /reference -->
@@ -17579,6 +17584,394 @@ declare function expectAgentNeedsApproval(
   approved: AgentActResult | undefined
 }>
 
+type HarnessCdpSession = {
+  send: (
+    method: "Page.captureScreenshot",
+    params?: {
+      format?: CaptureFormat
+      quality?: number
+      optimizeForSpeed?: boolean
+    },
+  ) => Promise<unknown>
+  detach?: (() => Promise<void>) | undefined
+}
+
+type HarnessPageCall =
+  | {
+      kind: "ready"
+      global: string
+      event: string
+      timeoutMs: number
+    }
+  | {
+      kind: "reset"
+      global: string
+      options: TestResetOptions
+    }
+  | {
+      kind: "settled"
+      global: string
+      options: TestSettledOptions
+    }
+  | {
+      kind: "inspect"
+      global: string
+    }
+  | {
+      kind: "appearance"
+      appearance: BrowserAppearance
+    }
+  | {
+      kind: "freeze"
+      enabled: boolean
+    }
+  | {
+      kind: "frame"
+    }
+
+/** The part of a Playwright `Page` `browserHarness` uses. */
+type HarnessPage = {
+  evaluate: (pageFunction: (call: HarnessPageCall) => Promise<unknown>, call: HarnessPageCall) => Promise<unknown>
+  context?:
+    | (() => {
+        newCDPSession: (page: never) => Promise<HarnessCdpSession>
+      })
+    | undefined
+}
+
+type BrowserAppearance = {
+  /** `data-theme` on `<html>` (`"glass"`, `"liquid"`, `"compact"`, or `null` to remove). */
+  theme?: string | null | undefined
+  /** `data-density` on `<html>` (`"compact"`, `"default"`, or `null` to remove). */
+  density?: string | null | undefined
+  /** `data-radius` on `<html>` (`"none"`, `"sm"`, `"md"`, `"lg"`, `"full"`, or `null` to remove). */
+  radius?: string | null | undefined
+  /** `data-elevation` on `<html>` (`"flat"`, or `null` to remove). */
+  elevation?: string | null | undefined
+  /** Toggles the `dark` class on `<html>`. */
+  dark?: boolean | undefined
+}
+
+declare const CaptureFormat: {
+  readonly png: "png"
+  readonly jpeg: "jpeg"
+}
+type CaptureFormat = (typeof CaptureFormat)[keyof typeof CaptureFormat]
+
+type FastCaptureOptions = {
+  /** Image format: `CaptureFormat.png` (default) or `CaptureFormat.jpeg`. */
+  format?: CaptureFormat | undefined
+  /** JPEG quality `0–100` (ignored for PNG). */
+  quality?: number | undefined
+  /** Wait for one animation frame before capturing so layout and styles have painted (default `true`). */
+  waitFrame?: boolean | undefined
+}
+
+type BrowserHarnessStatus = {
+  epoch: number
+  activeControllers: number
+}
+
+type BrowserHarnessOptions = {
+  /** Global holding the app's `AppTestHarness` handle (defaults to `__eskaisTestHarness`). */
+  readonly global?: string | undefined
+  /** Optional pre-opened CDP session for fast viewport captures. */
+  readonly cdp?: HarnessCdpSession | undefined
+}
+
+type BrowserHarness = {
+  /** Waits until `<AppTestHarness>` has hydrated and attached to the page (no React internals, no polling). */
+  ready: (options?: TestSettledOptions) => Promise<void>
+  /** Atomically resets the app inside the reused tab via `<AppTestHarness>`. */
+  reset: (options?: TestResetOptions) => Promise<void>
+  /** Waits for controllers, TanStack Query and finite UI SDK transitions without fixed sleeps. */
+  settled: (options?: TestSettledOptions) => Promise<void>
+  /** Switches appearance attributes (`data-theme`, `data-density`, `data-radius`, `data-elevation`, `dark`) on `<html>` without reloading. */
+  setAppearance: (appearance: BrowserAppearance) => Promise<void>
+  /** Freezes or restores CSS transitions and animations for deterministic pixel captures without waiting. */
+  setAnimationsFrozen: (frozen: boolean) => Promise<void>
+  /** Captures the viewport via CDP `Page.captureScreenshot` with `optimizeForSpeed` for PNGs. */
+  capture: (options?: FastCaptureOptions) => Promise<Uint8Array>
+  /** Reads the current remount epoch and active controller count from `<AppTestHarness>`. */
+  status: () => Promise<BrowserHarnessStatus>
+  /** Detaches the CDP session opened by `capture()`, if any. */
+  close: () => Promise<void>
+}
+
+/**
+ * Drives an app's `<AppTestHarness>` from a Playwright page on a reused tab: atomic `reset()`, deterministic
+ * `settled()`, in-place appearance switches and fast CDP viewport captures.
+ */
+declare function browserHarness(page: HarnessPage, options?: BrowserHarnessOptions): BrowserHarness
+
+/** Cookie descriptor accepted by Playwright `BrowserContext.addCookies(...)`. */
+type PlaywrightCookie = {
+  name: string
+  value: string
+  url?: string
+  domain?: string
+  path?: string
+}
+
+/** Structural subset of Playwright's `BrowserContext`, typed without importing `playwright`. */
+type PlaywrightContextLike<P extends SuitePage = SuitePage> = {
+  addCookies?: ((cookies: readonly PlaywrightCookie[]) => Promise<unknown>) | undefined
+  addInitScript?: ((script: () => void) => Promise<unknown>) | undefined
+  newPage: () => Promise<
+    P & {
+      goto: (url: string) => Promise<unknown>
+      setDefaultTimeout?: ((ms: number) => void) | undefined
+    }
+  >
+  close: () => Promise<void>
+}
+
+/** Structural subset of Playwright's `Browser`, typed without importing `playwright`. */
+type PlaywrightBrowserLike<P extends SuitePage = SuitePage> = {
+  newContext: (options?: Record<string, unknown>) => Promise<PlaywrightContextLike<P>>
+}
+
+type PlaywrightTabOpenerOptions<P extends SuitePage = SuitePage> = {
+  /** Base URL of the running app (e.g. `"http://localhost:3000"`). */
+  origin: string
+  /** Initial route opened once when a tab boots (default `"/"`). */
+  route?: string | undefined
+  /** Cookies added to every fresh isolated context (e.g. session cookie). */
+  cookies?: readonly PlaywrightCookie[] | undefined
+  /** Browser locale (e.g. `"es-ES"`). */
+  locale?: string | undefined
+  /** Viewport size (default `{ width: 1440, height: 900 }`). */
+  viewport?:
+    | {
+        width: number
+        height: number
+      }
+    | undefined
+  /** Device pixel ratio (e.g. `2` for crisp @2x visual captures). */
+  deviceScaleFactor?: number | undefined
+  /** Extra options forwarded to `browser.newContext(...)`. */
+  contextOptions?: Record<string, unknown> | undefined
+  /** Default Playwright action timeout in ms on each opened page. */
+  timeoutMs?: number | undefined
+  /** Replaces `window.EventSource` with a no-op stub so SSE streams never hold connections open. */
+  disableEventSource?: boolean | undefined
+  /** Optional hook run once per opened tab before returning it to the pool. */
+  setup?: ((page: P, lane: number) => Promise<void>) | undefined
+}
+
+/**
+ * Builds an `openTab` callback compatible with both `createBrowserSuite` and `runVisualMatrix` from any Playwright
+ * `Browser`, removing repeated `newContext` / cookie / viewport / `goto` setup boilerplate.
+ */
+declare function playwrightTabOpener<P extends SuitePage = SuitePage>(
+  browser: PlaywrightBrowserLike<P>,
+  options: PlaywrightTabOpenerOptions<P>,
+): (lane: number) => Promise<BrowserSuiteTabHandle<P>>
+
+/**
+ * Node filesystem `VisualBaselineStore` backed by `<directory>/<name>.png`. Uses dynamic `node:fs/promises` and
+ * `node:path` imports so browser bundles never pull Node built-ins unless called.
+ */
+declare function fsBaselines(directory: string): VisualBaselineStore
+
+/** Formats a concise human-readable summary of a `BrowserSuiteReport` or `VisualMatrixReport`. */
+declare function formatReport(report: BrowserSuiteReport | VisualMatrixReport): string
+
+/** Throws a formatted `Error` listing every failed flow or visual diff when `report.ok` is `false`. */
+declare function assertReportOk(report: BrowserSuiteReport | VisualMatrixReport): void
+
+type E2EVisualInput = {
+  screens: readonly VisualScreen[]
+  variants: readonly VisualVariant[]
+  lanes?: number | undefined
+  baselines?: VisualBaselineStore | undefined
+  updateBaselines?: boolean | undefined
+  diff?: PngDiffOptions | undefined
+  capture?: FastCaptureOptions | undefined
+  freezeAnimations?: boolean | undefined
+}
+
+type CreateE2EOptions<P extends SuitePage = SuitePage> = {
+  /** Shared tab opener used by both browser flows (Tier 2) and visual matrices (Tier 3). */
+  openTab: (lane: number) => Promise<BrowserSuiteTabHandle<P>>
+  /** Default parallel reused tabs for Tier 2 browser flows. Default `1`. */
+  lanes?: number | undefined
+  /** Default parallel isolated tabs for Tier 3 visual matrices. Default `4`. */
+  visualLanes?: number | undefined
+  /** Default baseline store for Tier 3 visual matrices (e.g. `fsBaselines("e2e/__snapshots__")`). */
+  baselines?: VisualBaselineStore | undefined
+  /** Default `updateBaselines` flag for Tier 3 visual matrices. */
+  updateBaselines?: boolean | undefined
+  /** Default options merged into every Tier 2 pre-flow `harness.reset()` (e.g. `{ remount: false }`). */
+  resetDefaults?: TestResetOptions | undefined
+  /** Freezes CSS animations/transitions during Tier 2 flows so `settled()` skips fade delays (default `true`). */
+  freezeFlowAnimations?: boolean | undefined
+  harness?: BrowserHarnessOptions | undefined
+  failOnPageError?: boolean | undefined
+  failOnConsoleError?: boolean | undefined
+}
+
+type E2ERunner<P extends SuitePage = SuitePage> = {
+  /** Runs one browser flow on a pooled reused tab and returns its result. */
+  runFlow: (flow: BrowserFlow<P>) => ReturnType<BrowserSuite<P>["run"]>
+  /** Runs all browser flows across pooled reused tabs and returns the report. */
+  runFlows: (flows: readonly BrowserFlow<P>[]) => Promise<BrowserSuiteReport>
+  /** Runs all browser flows and throws a formatted error if any fails. */
+  assertFlows: (flows: readonly BrowserFlow<P>[]) => Promise<BrowserSuiteReport>
+  /** Runs a `screens × variants` visual matrix and returns the report. */
+  runVisual: (input: E2EVisualInput) => Promise<VisualMatrixReport>
+  /** Runs a visual matrix and throws a formatted error if any snapshot differs. */
+  assertVisual: (input: E2EVisualInput) => Promise<VisualMatrixReport>
+  /** Closes all pooled Tier 2 tabs cleanly. */
+  close: () => Promise<void>
+}
+
+/**
+ * Unified declarative runner combining Tier 2 (`createBrowserSuite`) and Tier 3 (`runVisualMatrix`) over a single
+ * `openTab` setup, with built-in formatted assertions (`assertFlows`, `assertVisual`).
+ */
+declare function createE2E<P extends SuitePage = SuitePage>(options: CreateE2EOptions<P>): E2ERunner<P>
+
+/** Minimal QueryClient-shaped interface accepted by `createControllerTestHost` without importing TanStack Query. */
+type TestQueryClientLike = {
+  clear?: (() => void) | undefined
+  cancelQueries?: (() => Promise<void>) | undefined
+  getQueryCache?:
+    | (() => {
+        getAll: () => readonly {
+          getObserversCount: () => number
+        }[]
+      })
+    | undefined
+}
+
+type ControllerTestHostOptions<Client extends TestQueryClientLike | undefined = undefined> = {
+  /** Optional `QueryClient` cleared on `reset()` and checked for leaked observers on `assertNoLeaks()`. */
+  client?: Client
+  /** Extra cleanup run during `reset()` (e.g. reseeding an in-memory service). */
+  onReset?: (() => void | Promise<void>) | undefined
+}
+
+type ControllerTestHost<Client extends TestQueryClientLike | undefined = undefined> = {
+  readonly client: Client
+  readonly scope: ControllerScope
+  /** Registers a controller in `scope` and returns it for concise test setup. */
+  use: <C extends Controller<unknown, Record<string, unknown>>>(controller: C) => C
+  /** Waits until every controller in `scope` is settled. */
+  settled: () => Promise<void>
+  /** Resets every controller in `scope`, clears `client` if present, runs `onReset`, and waits to settle. */
+  reset: () => Promise<void>
+  /** Disposes every controller in `scope` and clears `client` if present. */
+  dispose: () => void
+  /** Throws when any controller remains registered or any `QueryCache` entry still has active observers. */
+  assertNoLeaks: () => void
+}
+
+/**
+ * Tier 1 (pure Node) test host for `defineController` and `create*` controllers: owns a `ControllerScope`, clears an
+ * optional `QueryClient` on `reset()`, waits via `settled()`, and checks for leaked observers on `assertNoLeaks()`.
+ */
+declare function createControllerTestHost<Client extends TestQueryClientLike>(
+  options: ControllerTestHostOptions<Client> & {
+    client: Client
+  },
+): ControllerTestHost<Client>
+declare function createControllerTestHost(options?: ControllerTestHostOptions<undefined>): ControllerTestHost<undefined>
+
+/** Console message shape emitted by Playwright `page.on("console", ...)`, typed structurally with zero dependency. */
+type SuiteConsoleMessage = {
+  type: () => string
+  text: () => string
+}
+
+/** Structural overload matching Playwright `Page.on` / `Page.off` for `"pageerror"` and `"console"` events. */
+type SuitePageListener = {
+  (event: "pageerror", listener: (error: Error) => void): unknown
+  (event: "console", listener: (message: SuiteConsoleMessage) => void): unknown
+}
+
+/** `HarnessPage` with optional Playwright-compatible event listeners for automatic pageerror/console capture. */
+type SuitePage = HarnessPage & {
+  on?: SuitePageListener | undefined
+  off?: SuitePageListener | undefined
+}
+
+type BrowserSuiteTabHandle<P extends SuitePage = SuitePage> = {
+  page: P
+  close: () => Promise<void>
+}
+
+type BrowserFlowContext<P extends SuitePage = SuitePage> = {
+  page: P
+  harness: BrowserHarness
+  lane: number
+}
+
+type BrowserFlow<P extends SuitePage = SuitePage> = {
+  /** Stable identifier reported in results and failures. */
+  id: string
+  /** Optional route passed to atomic `harness.reset({ route })` before running the flow. */
+  route?: string | undefined
+  /** Extra reset options merged with `route` (e.g. `storage: false` or `appearance`). */
+  reset?: TestResetOptions | undefined
+  /** Set `false` to skip the automatic pre-flow `harness.reset()`. Default `true`. */
+  autoReset?: boolean | undefined
+  run: (context: BrowserFlowContext<P>) => Promise<void>
+}
+
+type BrowserFlowResult = {
+  id: string
+  ok: boolean
+  durationMs: number
+  error: unknown
+  pageErrors: readonly string[]
+  consoleErrors: readonly string[]
+}
+
+type BrowserSuiteReport = {
+  ok: boolean
+  total: number
+  passed: number
+  failed: number
+  durationMs: number
+  perFlowMs: number
+  results: BrowserFlowResult[]
+  failures: BrowserFlowResult[]
+}
+
+type BrowserSuiteOptions<P extends SuitePage = SuitePage> = {
+  /** Opens one isolated browser tab already navigated to the app origin (and authenticated if needed). */
+  openTab: (lane: number) => Promise<BrowserSuiteTabHandle<P>>
+  /** Number of parallel reused browser tabs for `runAll()`. Default `1`. */
+  lanes?: number | undefined
+  /** Options forwarded to `browserHarness(page, options)`. */
+  harness?: BrowserHarnessOptions | undefined
+  /** Default options merged into every pre-flow `harness.reset()` (e.g. `{ remount: false }` for faster soft resets). */
+  resetDefaults?: TestResetOptions | undefined
+  /** Freezes CSS animations and transitions on each pooled tab so `settled()` never waits on fades (default `true`). */
+  freezeAnimations?: boolean | undefined
+  /** Fails a flow if any uncaught `pageerror` fires during it. Default `true`. */
+  failOnPageError?: boolean | undefined
+  /** Fails a flow if any `console.error` fires during it. Default `false`. */
+  failOnConsoleError?: boolean | undefined
+}
+
+type BrowserSuite<P extends SuitePage = SuitePage> = {
+  /** Runs one flow on a pooled reused tab (opening a tab lazily on first use). */
+  run: (flow: BrowserFlow<P>) => Promise<BrowserFlowResult>
+  /** Runs a list of flows across up to `lanes` parallel reused tabs and returns a structured report. */
+  runAll: (flows: readonly BrowserFlow<P>[]) => Promise<BrowserSuiteReport>
+  /** Closes every open harness and browser tab. */
+  close: () => Promise<void>
+}
+
+/**
+ * Tier 2 (real browser) E2E suite runner over `browserHarness`: manages pooled reused browser tabs, runs atomic
+ * `harness.reset()` before each flow, captures uncaught `pageerror` / `console.error` events, and runs flows either
+ * one-by-one (`run()`) or in parallel across isolated tabs (`runAll()`).
+ */
+declare function createBrowserSuite<P extends SuitePage = SuitePage>(options: BrowserSuiteOptions<P>): BrowserSuite<P>
+
 /** What a page function receives: the bridge tool to call, its input, and the global that holds the bridge, if any. */
 type AgentPageCall = {
   tool: string
@@ -17613,6 +18006,133 @@ declare function provideModelContext(page: AgentPage): Promise<void>
  * in the page through its WebMCP tools, where the app's `registerTools` `allow` applies, or the global in `options`.
  */
 declare function pageAgent(page: AgentPage, options?: PageAgentOptions): AgentDriver
+
+declare const PngDiffKind: {
+  readonly identical: "identical"
+  readonly withinTolerance: "within-tolerance"
+  readonly pixelDiff: "pixel-diff"
+  readonly sizeMismatch: "size-mismatch"
+  readonly missingBaseline: "missing-baseline"
+  readonly updated: "updated"
+}
+type PngDiffKind = (typeof PngDiffKind)[keyof typeof PngDiffKind]
+
+type PngDiffOptions = {
+  /** Maximum per-channel (R/G/B/A) delta ignored as subpixel/anti-aliasing noise (0–255, default `2`). */
+  maxChannelDelta?: number | undefined
+  /** Maximum fraction of pixels allowed to exceed `maxChannelDelta` (0–1, default `0.001`). */
+  maxDiffRatio?: number | undefined
+}
+
+type PngDiffResult = {
+  match: boolean
+  kind: PngDiffKind
+  diffPixels: number
+  totalPixels: number
+  diffRatio: number
+  width: number
+  height: number
+}
+
+/** Constant-allocation exact equality check for two byte buffers. */
+declare function bytesEqual(a: Uint8Array, b: Uint8Array): boolean
+
+/**
+ * Compares two PNG images with a zero-decode byte-exact fast path and pure-TypeScript pixel diffing when bytes
+ * differ (supports RGB/RGBA/grayscale 8-bit non-interlaced PNGs, as Chrome's CDP screenshot produces).
+ */
+declare function comparePng(actual: Uint8Array, expected: Uint8Array, options?: PngDiffOptions): Promise<PngDiffResult>
+
+type VisualScreen = {
+  /** Stable identifier used in snapshot names (e.g. `"customers"`). */
+  id: string
+  /** Route path (and optional query) navigated via `harness.reset({ route })`. */
+  route: string
+  /** Optional setup run after navigation and settle (e.g. opening a dialog or menu via UI SDK). */
+  prepare?: ((page: HarnessPage, harness: BrowserHarness) => Promise<void>) | undefined
+}
+
+type VisualVariant = {
+  /** Stable identifier appended to the snapshot name (e.g. `"dark-compact-sm"`). */
+  id: string
+  appearance: BrowserAppearance
+}
+
+type AppearanceAxes = {
+  dark?: readonly boolean[] | undefined
+  themes?: readonly (string | null)[] | undefined
+  densities?: readonly (string | null)[] | undefined
+  radii?: readonly (string | null)[] | undefined
+  elevations?: readonly (string | null)[] | undefined
+}
+
+type VisualBaselineStore = {
+  read: (name: string) => Promise<Uint8Array | undefined>
+  write: (name: string, bytes: Uint8Array) => Promise<void>
+}
+
+type VisualTabHandle = {
+  page: HarnessPage
+  close: () => Promise<void>
+}
+
+type VisualCaptureResult = {
+  name: string
+  screen: string
+  variant: string
+  bytes: number
+  durationMs: number
+  diff: PngDiffResult | undefined
+}
+
+type VisualMatrixOptions = {
+  screens: readonly VisualScreen[]
+  variants: readonly VisualVariant[]
+  /**
+   * Opens one isolated browser tab (own `BrowserContext` so Chrome keeps delivering frames to every tab in parallel),
+   * already signed in and navigated to the app origin.
+   */
+  openTab: (lane: number) => Promise<VisualTabHandle>
+  /** Number of parallel browser tabs (default `Math.min(4, screens.length)`). */
+  lanes?: number | undefined
+  /** Optional baseline store for comparing or updating reference PNGs. */
+  baselines?: VisualBaselineStore | undefined
+  /** Overwrites baselines with the freshly captured screenshots. */
+  updateBaselines?: boolean | undefined
+  /** Pixel diff tolerances (`maxChannelDelta` default `2`, `maxDiffRatio` default `0.001`). */
+  diff?: PngDiffOptions | undefined
+  /** Capture options forwarded to `browserHarness.capture()`. */
+  capture?: FastCaptureOptions | undefined
+  /** Freezes CSS transitions and animations during captures for pixel determinism (default `true`). */
+  freezeAnimations?: boolean | undefined
+  /** Options forwarded to `browserHarness(page, options)`. */
+  harness?: BrowserHarnessOptions | undefined
+  /** Optional hook receiving each captured result and raw image bytes. */
+  onCapture?: ((entry: VisualCaptureResult, bytes: Uint8Array) => void | Promise<void>) | undefined
+}
+
+type VisualMatrixReport = {
+  ok: boolean
+  total: number
+  passed: number
+  failed: number
+  updated: number
+  durationMs: number
+  perStateMs: number
+  results: VisualCaptureResult[]
+  failures: VisualCaptureResult[]
+}
+
+/**
+ * Builds the Cartesian product of appearance axes into named `VisualVariant` entries for `runVisualMatrix`.
+ */
+declare function appearanceVariants(axes: AppearanceAxes): VisualVariant[]
+
+/**
+ * Runs a visual matrix (`screens × variants`) across `lanes` parallel isolated browser tabs using `browserHarness`.
+ * Each tab navigates once per screen and sweeps every appearance variant in place with fast CDP captures.
+ */
+declare function runVisualMatrix(options: VisualMatrixOptions): Promise<VisualMatrixReport>
 ```
 
 <!-- /reference -->
@@ -17963,6 +18483,1284 @@ declare function writeRow<T, Id, F>(
     from?: SessionScope | undefined
   },
 ): void
+```
+
+<!-- /reference -->
+
+## Unplaced reference
+
+<!-- reference /react list-controller -->
+
+```ts
+type ResourceListSnapshot<T, F, S = undefined> = {
+  rows: T[]
+  total: TotalInfo
+  /** What the answer says over every row that matches, from the page the rows are of; typed by the resource's `summary.schema`. */
+  summary: S | undefined
+  state: ViewState<F>
+  isLoading: boolean
+  isFetching: boolean
+  error: ServiceError | undefined
+  /**
+   * Rows a background reload found and holds back, under `refresh.newRows: NewRows.hold`, and the rows
+   * `refresh.newRowsCount` counts.
+   */
+  newRows: number
+}
+
+type ResourceListControllerOptions<T, Id, F> = {
+  client: QueryClient
+  session?: CallContext["session"] | undefined
+  errors?: Errors | undefined
+  view?: View<T, F, Id> | undefined
+  filter?: Partial<F> | undefined
+  enabled?: boolean | undefined
+  refresh?: RefreshPolicy | undefined
+  /**
+   * `true` (default) subscribes and starts reading immediately, for headless code and tests.
+   * `false` waits for the first `subscribe()` listener and stops when the last unsubscribes, for React SSR and
+   * StrictMode.
+   */
+  autoStart?: boolean | undefined
+  /** Optional controller scope for atomic test resets and leak checks. */
+  scope?: ControllerScope | undefined
+}
+
+type ResourceListActions<F> = {
+  setState: (patch: Partial<ViewState<F>>) => void
+  refetch: () => void
+  showNewRows: () => void
+}
+
+type ResourceListController<T, Id, F, S = undefined> = Controller<
+  ResourceListSnapshot<T, F, S>,
+  ResourceListActions<F>
+> &
+  ResourceListActions<F> & {
+    readonly resourceKey: string
+    readonly idOf?: ((row: T) => Id) | undefined
+  }
+
+/**
+ * Headless controller for a resource's paged list, built on `defineController`: owns view state (or follows an
+ * external `View`), TanStack's `QueryObserver`, held and counted new rows, rate-limited polling and typed summaries,
+ * with no React dependency. `useResourceList` is a thin React binding over the same controller.
+ */
+declare function createResourceList<T, Id, F, S = undefined>(
+  resource: Resource<T, Id, F> & ResourceSummarized<S>,
+  options: ResourceListControllerOptions<T, Id, F>,
+): ResourceListController<T, Id, F, S>
+```
+
+<!-- /reference -->
+
+## Unplaced reference
+
+<!-- reference . controller -->
+
+```ts
+type Subscribable = {
+  subscribe: (listener: () => void) => () => void
+}
+
+type ControllerState<T> = {
+  get: () => T
+  set: (next: T) => void
+  update: (recipe: (previous: T) => T) => void
+  reset: () => void
+}
+
+type Controller<State, Actions extends Record<string, unknown> = Record<string, never>> = {
+  /** Referentially stable snapshot until an observed field changes (`useSyncExternalStore` / signal ready). */
+  getState: () => State
+  /** Pure server/SSR snapshot: reads current/hydrated state without activating subscriptions or side effects. */
+  getServerState: () => State
+  /** Subscribe to state changes. Activates lazy effects while at least one listener is attached. */
+  subscribe: (listener: () => void) => () => void
+  /** Resolves once every pending read, owned child controller and tracked async work has finished. */
+  settled: () => Promise<void>
+  /** Restores local state and runs every registered `onReset` handler and owned child's `reset()`. */
+  reset: () => void
+  /** Tears down every active effect, subscription and owned child controller. */
+  dispose: () => void
+  readonly actions: Actions
+}
+
+type AnyController = Pick<Controller<unknown>, "reset" | "dispose" | "settled">
+
+type ControllerScope = {
+  /** Registers a controller so `reset()`, `settled()` and `dispose()` reach it. Returns an unregister callback. */
+  register: (controller: AnyController) => () => void
+  /** Resets every live controller in this scope. */
+  reset: () => void
+  /** Resolves once every live controller in this scope has settled. */
+  settled: () => Promise<void>
+  /** Disposes every live controller in this scope. */
+  dispose: () => void
+  /** Number of currently live controllers registered in this scope. */
+  size: () => number
+}
+
+type DefineControllerOptions<State> = {
+  /**
+   * `true` (default) activates effects immediately, for headless code and Node tests.
+   * `false` waits for the first `subscribe()` listener and cleans up when the last unsubscribes, for React SSR and
+   * StrictMode.
+   */
+  autoStart?: boolean | undefined
+  /** Snapshot comparator for referential stability; defaults to `shallowEqual`. */
+  equal?: ((a: State, b: State) => boolean) | undefined
+  /** Optional scope tracking this controller for atomic `reset()` / `settled()` / `dispose()`. */
+  scope?: ControllerScope | undefined
+}
+
+type ControllerContext = {
+  /** Whether this controller was created with `autoStart` enabled. */
+  readonly autoStart: boolean
+  /** Local reactive state: changing it recomputes the snapshot and notifies subscribers; `reset()` restores `initial`. */
+  state: <T>(initial: T) => ControllerState<T>
+  /**
+   * Composes a child controller owned by this one: subscribes while active, forwards changes, includes it in
+   * `settled()` and `reset()`, and calls `child.dispose()` when this controller disposes.
+   */
+  own: <Child extends Controller<unknown, Record<string, unknown>>>(child: Child) => Child
+  /**
+   * Observes an external subscribable (such as a shared `View`, `Session` or `Controller`) without owning its
+   * lifecycle: subscribes while active, forwards changes and includes `settled()` if present, without disposing it.
+   */
+  watch: <
+    Source extends Subscribable & {
+      settled?: () => Promise<void>
+    },
+  >(
+    source: Source,
+  ) => Source
+  /**
+   * Registers an effect that runs whenever the controller activates (immediately under `autoStart: true`, or on the
+   * first `subscribe()` listener under `autoStart: false`) and runs its cleanup on deactivate or dispose.
+   */
+  effect: (start: () => (() => void) | void) => void
+  /** Tracks an async operation so `settled()` waits until it finishes. */
+  track: <R>(work: Promise<R> | (() => Promise<R>)) => Promise<R>
+  /** Registers a predicate that tells `settled()` whether the controller still has work in flight. */
+  isBusy: (check: () => boolean) => void
+  /** Registers a custom handler to run on `reset()`. */
+  onReset: (handler: () => void) => void
+  /** Re-evaluates the snapshot and notifies subscribers when it changed. */
+  notify: () => void
+  /** Whether the controller is currently active (auto-started or has at least one subscriber). */
+  isActive: () => boolean
+  /** Whether `dispose()` has been called on this controller. */
+  isDisposed: () => boolean
+}
+
+type ControllerDefinition<State, Actions extends Record<string, unknown> = Record<string, never>> = {
+  read: () => State
+  /** Pure SSR snapshot reader; falls back to `read` when omitted. */
+  readServer?: (() => State) | undefined
+  actions?: Actions | undefined
+}
+
+/** Shallow equality for snapshots: `Object.is` for primitives, element-wise for arrays, key-wise for plain objects. */
+declare function shallowEqual<T>(a: T, b: T): boolean
+
+/** Scoped registry of live controllers for atomic resets, settlement checks and leak assertions in tests. */
+declare function createControllerScope(): ControllerScope
+
+/**
+ * Defines a headless, framework-agnostic application controller with referentially stable snapshots, lazy activation
+ * (SSR and StrictMode safe), child composition, deterministic `settled()` and atomic `reset()`.
+ */
+declare function defineController<State>(
+  setup: (context: ControllerContext) => {
+    read: () => State
+    readServer?: (() => State) | undefined
+    actions?: undefined
+  },
+  options?: DefineControllerOptions<State>,
+): Controller<State>
+declare function defineController<State, Actions extends Record<string, unknown>>(
+  setup: (context: ControllerContext) => {
+    read: () => State
+    readServer?: (() => State) | undefined
+    actions: Actions
+  },
+  options?: DefineControllerOptions<State>,
+): Controller<State, Actions>
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-controller -->
+
+```ts
+type ControllerFactory<State, Actions extends Record<string, unknown>> = (options: {
+  autoStart: false
+}) => Controller<State, Actions>
+
+type ControllerHookState<State, Actions extends Record<string, unknown>> = {
+  state: State
+  actions: Actions
+  controller: Controller<State, Actions>
+}
+
+/**
+ * Binds a `Controller` (or a lazy factory called once with `{ autoStart: false }`) to React via
+ * `useSyncExternalStore`: safe for SSR (zero subscriptions on the server) and StrictMode (deactivates cleanly between
+ * simulated unmounts).
+ */
+declare function useController<State, Actions extends Record<string, unknown> = Record<string, never>>(
+  source: Controller<State, Actions> | ControllerFactory<State, Actions>,
+): ControllerHookState<State, Actions>
+
+/**
+ * Reads a derived slice of a `Controller`'s state and only re-renders when the selected value changes according to
+ * `equal` (defaults to `shallowEqual`).
+ */
+declare function useControllerSelector<
+  State,
+  Selected,
+  Actions extends Record<string, unknown> = Record<string, never>,
+>(
+  controller: Controller<State, Actions>,
+  select: (state: State) => Selected,
+  equal?: (a: Selected, b: Selected) => boolean,
+): Selected
+```
+
+<!-- /reference -->
+
+## Unplaced reference
+
+<!-- reference /react test-harness -->
+
+```ts
+declare const TEST_HARNESS_KEY = "__eskaisTestHarness"
+
+type TestResetOptions = {
+  /** Navigate inside the same tab without reloading the document. */
+  route?: string | undefined
+  /** Clear `localStorage` and `sessionStorage` (default `true`). */
+  storage?: boolean | undefined
+  /** Cancel in-flight queries and clear `QueryClient` cache (default `true`). */
+  cache?: boolean | undefined
+  /** Bump the React root `key` to wipe local `useState`, `useRef` and Context across custom components (default `true`). */
+  remount?: boolean | undefined
+  /** Wait for `settled()` after resetting (default `true`). */
+  settle?: boolean | undefined
+  /** Maximum milliseconds to wait while settling (default `10_000`). */
+  timeoutMs?: number | undefined
+}
+
+type TestSettledOptions = {
+  /** Maximum milliseconds to wait before rejecting (default `10_000`). */
+  timeoutMs?: number | undefined
+}
+
+type AppTestHarnessHandle = {
+  /** Atomically resets cache, dialogs, live controllers, storage, optional route and React state. */
+  reset: (options?: TestResetOptions) => Promise<void>
+  /** Resolves once controllers, TanStack queries/mutations and finite UI SDK transitions have settled. */
+  settled: (options?: TestSettledOptions) => Promise<void>
+  /** Current remount epoch (`0` initially, increments on every remounting `reset()`). */
+  epoch: () => number
+  /** Number of live controllers currently registered in the enclosing `DataLayer`'s scope. */
+  activeControllers: () => number
+}
+
+type AppTestHarnessProps = {
+  /** Enables the harness; when `false`, renders `children` untouched with zero overhead. Default `true`. */
+  enabled?: boolean | undefined
+  /** Exposes the handle on `globalThis.__eskaisTestHarness` for Playwright / CDP. Default `true`. */
+  expose?: boolean | undefined
+  /** Optional router adapter used by `reset({ route })` when mounted outside `<DataLayer>` or overriding its router. */
+  router?: RouterAdapter | undefined
+  /** App-specific cleanup called during `reset()` (dismiss toasts, reset an in-memory backend, clear singletons). */
+  onReset?: (() => void | Promise<void>) | undefined
+  /** Extra settlement wait called during `settled()` (e.g. pending lazy route loads or custom async queues). */
+  onSettled?: (() => void | Promise<void>) | undefined
+  /** Receives the handle on mount and `undefined` on unmount (for in-process tests without reading `globalThis`). */
+  onHandle?: ((handle: AppTestHarnessHandle | undefined) => void) | undefined
+  children: ReactNode
+}
+
+/**
+ * Wraps an app (under `<DataLayer>` or standalone in any `eskais-ui` app) to provide atomic reused-tab test resets
+ * (`reset()` cancels and clears TanStack Query when present, clears dialogs and storage, resets live `Controller`s,
+ * runs `onReset`, navigates and remounts the React tree) and deterministic `settled()` waiting (controllers,
+ * queries/mutations, `onSettled` and finite UI SDK transitions).
+ */
+declare function AppTestHarness({
+  enabled,
+  expose,
+  router,
+  onReset,
+  onSettled,
+  onHandle,
+  children,
+}: AppTestHarnessProps):
+  | string
+  | number
+  | bigint
+  | boolean
+  | import("react").JSX.Element
+  | Iterable<ReactNode>
+  | Promise<
+      | string
+      | number
+      | bigint
+      | boolean
+      | Iterable<ReactNode>
+      | import("react").ReactElement<unknown, string | import("react").JSXElementConstructor<any>>
+      | import("react").ReactPortal
+      | null
+      | undefined
+    >
+  | null
+  | undefined
+```
+
+<!-- /reference -->
+
+## Unplaced reference
+
+<!-- reference /react resource-controller -->
+
+```ts
+type ResourceRefreshPolicy = Pick<RefreshPolicy, "onFocus" | "onReconnect" | "interval" | "staleTime">
+
+type ResourceSnapshot<T> = {
+  row: T | undefined
+  version: Version | undefined
+  isLoading: boolean
+  error: ServiceError | undefined
+}
+
+type ResourceControllerActions<Id> = {
+  refetch: () => void
+  /** Switches the record id observed by this controller (`undefined` pauses reading). */
+  setId: (id: Id | undefined) => void
+}
+
+type ResourceControllerOptions = {
+  client: QueryClient
+  session?: CallContext["session"] | undefined
+  errors?: Errors | undefined
+  paths?: readonly string[] | undefined
+  /**
+   * When the record reloads: on focus and on reconnect as the resource's `refresh` by default, and every `interval` ms
+   * while the page is visible only when it's given here.
+   */
+  refresh?: ResourceRefreshPolicy | undefined
+  /**
+   * `true` (default) subscribes and starts reading immediately, for headless code and tests.
+   * `false` waits for the first `subscribe()` listener and stops when the last unsubscribes, for React SSR and
+   * StrictMode.
+   */
+  autoStart?: boolean | undefined
+  /** Optional controller scope for atomic test resets and leak checks. */
+  scope?: ControllerScope | undefined
+}
+
+type ResourceController<T, Id> = Controller<ResourceSnapshot<T>, ResourceControllerActions<Id>> &
+  ResourceControllerActions<Id> & {
+    readonly resourceKey: string
+  }
+
+/**
+ * Headless controller for a single resource record (with optional related `paths` resolved through the shared cache,
+ * rate-limited polling, `settled()`, `reset()` and `dispose()`), built on `defineController`. `useResource` is a thin
+ * React binding over the same controller.
+ */
+declare function createResource<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  id: Id | undefined,
+  options: ResourceControllerOptions,
+): ResourceController<T, Id>
+```
+
+<!-- /reference -->
+
+<!-- reference /react action-controller -->
+
+```ts
+type ActionSnapshot<R> = {
+  status: ActionStatus
+  isPending: boolean
+  allowed: Allowed
+  error: AppError | undefined
+  errorText: string | undefined
+  /** The action's `feedback.error`, or the policy's for its reason. */
+  feedback: Feedback | undefined
+  result: R | undefined
+}
+
+type ActionControllerActions<R> = {
+  /**
+   * Refuses first what `can` or the session refuses: it rejects with the tagged `AppActionRefusedError` and `error`
+   * holds the refusal for the UI. While a `block` action runs, the same call again gets its promise and another target,
+   * input or session is refused.
+   */
+  run: (input?: unknown, options?: ActionSubmitOptions) => Promise<R>
+  /** Forgets the last result, error and retry idempotency key. */
+  reset: () => void
+}
+
+type ActionControllerOptions<T> = {
+  client: QueryClient
+  target?: ActionTarget<T> | undefined
+  session?: Session | undefined
+  errors?: Errors | undefined
+  locale?: Locale | undefined
+  labels?: DataLabels | undefined
+  approvals?: ApprovalSource | undefined
+  audit?: Audit | undefined
+  autoStart?: boolean | undefined
+  scope?: ControllerScope | undefined
+}
+
+type ActionController<R> = Controller<ActionSnapshot<R>, ActionControllerActions<R>> &
+  ActionControllerActions<R> & {
+    readonly actionId: string
+  }
+
+/**
+ * Headless controller for an `Action` built on `defineController`: handles permission checks, `Concurrency.block`,
+ * retry `Idempotency.key`, optimistic cache updates and rollback, approvals, audit logging, `settled()` and `reset()`,
+ * with no React dependency. `useAction` is a thin React binding over the same controller.
+ */
+declare function createAction<T, I, R>(
+  source: Action<T, I, R>,
+  options: ActionControllerOptions<T>,
+): ActionController<R>
+```
+
+<!-- /reference -->
+
+## Unplaced reference
+
+<!-- reference /react action-form-controller -->
+
+```ts
+type ActionFormSnapshot<R> = {
+  /** What `can`, the session and the capabilities say for the target. */
+  allowed: Allowed
+  /** The input's fields, in the app's language: the schema's with the action's `fields` over them. */
+  fields: ResolvedField<Record<string, unknown>>[]
+  isPending: boolean
+  /** The last failure's field errors, worded by code, by form path. */
+  fieldErrors: Record<string, string>
+  /** The last failure's sentence for what isn't on a field. */
+  rootError: string | undefined
+  error: AppError | undefined
+  /** The last success's sentence: the action's `success`. */
+  message: string | undefined
+  partial: ActionFormPartial | undefined
+  result: R | undefined
+}
+
+type ActionFormControllerActions<R> = {
+  /** Never rejects: a refusal, a failure and a partial answer come back as what happened. */
+  submit: (values: unknown) => Promise<ActionFormSubmit<R>>
+  /** The last values again, with the partial answer's `retry.input` over them. */
+  retry: () => Promise<ActionFormSubmit<R>>
+  /** Forgets the errors, the sentence and the partial answer. */
+  reset: () => void
+}
+
+type ActionFormControllerOptions<T, R> = {
+  client: QueryClient
+  target?: ActionTarget<T> | undefined
+  session?: Session | undefined
+  errors?: Errors | undefined
+  locale?: Locale | undefined
+  labels?: DataLabels | undefined
+  approvals?: ApprovalSource | undefined
+  audit?: Audit | undefined
+  /** An answer that isn't done keeps the form open with its message: a bulk result with failures by default. */
+  partial?: ((answer: ActionAnswer<R>) => PartialAnswer | undefined) | undefined
+  /** A field's label for `{field}` in a code's message. */
+  label?: FieldLabel | undefined
+  /** Values for a code's message the server doesn't send: a setting's maximum. */
+  values?: FieldTextOptions["values"] | undefined
+  onSuccess?: ((result: R, message: string | undefined) => void) | undefined
+  autoStart?: boolean | undefined
+  scope?: ControllerScope | undefined
+}
+
+type ActionFormController<R> = Controller<ActionFormSnapshot<R>, ActionFormControllerActions<R>> &
+  ActionFormControllerActions<R> & {
+    readonly actionId: string
+  }
+
+/**
+ * Headless controller for an action form built on `defineController`: checks permissions and field validators,
+ * strips transient fields, maps server 422 errors by field code, handles partial answers with `retry()`, and tracks
+ * submissions in `settled()` and `reset()`, with no React dependency. `useActionForm` is a thin React binding over
+ * the same controller.
+ */
+declare function createActionForm<T, I, R>(
+  source: Action<T, I, R>,
+  options: ActionFormControllerOptions<T, R>,
+): ActionFormController<R>
+```
+
+<!-- /reference -->
+
+<!-- reference /react board-controller -->
+
+```ts
+type BoardSnapshot<T, F, Id> = {
+  /** Worded in the layer's language. */
+  board: Board<T, F, Id>
+  view: View<T, F, Id>
+  columns: readonly BoardColumn[]
+  /** Each column's cards, in order, the moves in flight already shown. */
+  lists: Readonly<Record<string, readonly T[]>>
+  rows: readonly T[]
+  /** More cards matched than the board's `limit`. */
+  truncated: boolean
+  isLoading: boolean
+  isFetching: boolean
+  error: ServiceError | undefined
+}
+
+type BoardControllerActions<T> = {
+  refetch: () => void
+  /** `board.checkMove` with the cards on the board, for the controller's session or an agent's. */
+  checkMove: (row: T, to: string, options?: BoardMoveRun) => Allowed
+  /** The step a move there takes, for your own markup: `asks` says it needs an input, and `action` is its form's. */
+  stepTo: (row: T, to: string, options?: Pick<BoardMoveRun, "session">) => WorkflowStep<T> | undefined
+  /**
+   * Moves the card at once and saves it; a failure puts it back and rejects with the `ServiceFailure`, a refusal
+   * rejects with the tagged `AppActionRefusedError` before anything changes.
+   */
+  move: (row: T, to: string, options?: BoardMoveRun) => Promise<unknown>
+}
+
+type BoardControllerOptions<T, F, Id> = {
+  client: QueryClient
+  /** Its filters and search; a `defineView` with the board's `view` options by default. */
+  view?: View<T, F, Id> | undefined
+  /** Always applies, under the view's. */
+  filter?: Partial<F> | undefined
+  enabled?: boolean | undefined
+  session?: Session | undefined
+  errors?: Errors | undefined
+  locale?: Locale | undefined
+  labels?: DataLabels | undefined
+  approvals?: ApprovalSource | undefined
+  audit?: Audit | undefined
+  autoStart?: boolean | undefined
+  scope?: ControllerScope | undefined
+}
+
+type BoardController<T, F, Id> = Controller<BoardSnapshot<T, F, Id>, BoardControllerActions<T>> &
+  BoardControllerActions<T> & {
+    readonly boardId: string
+  }
+
+/**
+ * Headless controller for a `Board` built on `defineController`: loads all matching cards (up to `limit`) under the
+ * view's filters and search, groups them by column, checks WIP limits and workflow transitions, and runs optimistic
+ * card moves with rollback, `settled()` and `reset()`, with no React dependency. `useBoard` is a thin React binding
+ * over the same controller.
+ */
+declare function createBoard<T, Id, F>(
+  source: Board<T, F, Id>,
+  options: BoardControllerOptions<T, F, Id>,
+): BoardController<T, F, Id>
+```
+
+<!-- /reference -->
+
+<!-- reference /react dashboard-controller -->
+
+```ts
+type DashboardSnapshot = {
+  /** Worded in the layer's language. */
+  dashboard: Dashboard
+  /** The tiles the session may read, each with its value. */
+  tiles: readonly DashboardTileState[]
+  isLoading: boolean
+  /** The end of the periods the values cover. */
+  now: number
+}
+
+type DashboardControllerActions = {
+  refetch: () => void
+  /** Changes the period end timestamp and reloads every tile for the new window. */
+  setNow: (next: Date | number) => void
+}
+
+type DashboardControllerOptions = {
+  client: QueryClient
+  /** The end of every period: the time it was created by default. */
+  now?: Date | number | undefined
+  enabled?: boolean | undefined
+  session?: Session | undefined
+  errors?: Errors | undefined
+  locale?: Locale | undefined
+  autoStart?: boolean | undefined
+  scope?: ControllerScope | undefined
+}
+
+type DashboardController = Controller<DashboardSnapshot, DashboardControllerActions> &
+  DashboardControllerActions & {
+    readonly dashboardId: string
+  }
+
+/**
+ * Headless controller for a `Dashboard` built on `defineController`: filters readable tiles for the active session,
+ * observes each metric under its resource's cache key, reports aggregate `settled()` across all tiles, and supports
+ * `setNow()`, `refetch()` and `reset()`, with no React dependency. `useDashboard` is a thin React binding over the
+ * same controller.
+ */
+declare function createDashboard(source: Dashboard, options: DashboardControllerOptions): DashboardController
+```
+
+<!-- /reference -->
+
+## Unplaced reference
+
+<!-- reference /react bulk-action-controller -->
+
+```ts
+type BulkActionSnapshot<T> = ActionSnapshot<BulkResult<T>> & {
+  failed: BulkResult<T>["failed"]
+}
+
+type BulkActionControllerActions<T> = {
+  /** Runs it on `target`; the rows that failed stay selected, the others leave the selection. */
+  run: (target: ActionTarget<T>, input?: unknown) => Promise<BulkResult<T> | undefined>
+  /** Runs it on the failed rows only, each with its own idempotency key. */
+  retryFailed: (input?: unknown) => Promise<BulkResult<T> | undefined>
+  /** Forgets the last result, error and retry idempotency key. */
+  reset: () => void
+}
+
+type BulkActionControllerOptions = {
+  client: QueryClient
+  selection?: BulkSelection | undefined
+  session?: Session | undefined
+  errors?: Errors | undefined
+  locale?: Locale | undefined
+  labels?: DataLabels | undefined
+  approvals?: ApprovalSource | undefined
+  audit?: Audit | undefined
+  autoStart?: boolean | undefined
+  scope?: ControllerScope | undefined
+}
+
+type BulkActionController<T> = Controller<BulkActionSnapshot<T>, BulkActionControllerActions<T>> &
+  BulkActionControllerActions<T> & {
+    readonly actionId: string
+  }
+
+/**
+ * Headless controller for a bulk `Action` built on `defineController` (composing `createAction` via `ctx.own`):
+ * runs bulk targets, keeps failed rows selected via `selection`, retries only failed rows with their idempotency key,
+ * and supports `settled()` and `reset()`, with no React dependency. `useBulkAction` is a thin React binding over the
+ * same controller.
+ */
+declare function createBulkAction<T, I>(
+  action: Action<T, I, BulkResult<T>>,
+  options: BulkActionControllerOptions,
+): BulkActionController<T>
+```
+
+<!-- /reference -->
+
+<!-- reference /react edit-conflict-controller -->
+
+```ts
+type EditConflictSnapshot<T> = {
+  /** A save that found a newer version, until Reload, Save anyway or `dismiss`. */
+  conflict: EditConflict<T> | undefined
+  isPending: boolean
+}
+
+type EditConflictControllerActions<T> = {
+  /**
+   * Updates the record with the version it was read at (the cached one by default). A newer version on the server is
+   * held as `conflict` and resolves `undefined`; any other failure rejects.
+   */
+  save: (change: Partial<T>, version?: Version) => Promise<T | undefined>
+  /** Holds the conflict a write made elsewhere rejected with; `false` for any other error. */
+  hold: (error: unknown) => boolean
+  /** Drops the edit and shows the server's record in every cached copy and in `onReload`. */
+  reload: () => void
+  /** Sends the edit again over the newer version. Rejects, saying why, without a conflict. */
+  saveAnyway: () => Promise<T | undefined>
+  dismiss: () => void
+}
+
+type EditConflictControllerOptions<T> = {
+  client: QueryClient
+  session?: Session | undefined
+  errors?: Errors | undefined
+  audit?: Audit | undefined
+  labels?: DataLabels | undefined
+  /** The server's record after Reload: reset a form to it. */
+  onReload?: ((row: T) => void) | undefined
+  /** The record a save or Save anyway wrote. */
+  onSaved?: ((row: T) => void) | undefined
+  autoStart?: boolean | undefined
+  scope?: ControllerScope | undefined
+}
+
+type EditConflictController<T> = Controller<EditConflictSnapshot<T>, EditConflictControllerActions<T>> &
+  EditConflictControllerActions<T> & {
+    readonly resourceKey: string
+  }
+
+/**
+ * Headless controller for versioned edit conflicts built on `defineController`: detects concurrent server updates,
+ * holds the `EditConflict`, reloads the server record into the shared cache, or forces `saveAnyway()`, with
+ * `settled()` and `reset()` and no React dependency. `useEditConflict` is a thin React binding over the same
+ * controller.
+ */
+declare function createEditConflict<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  id: Id | undefined,
+  options: EditConflictControllerOptions<T>,
+): EditConflictController<T>
+```
+
+<!-- /reference -->
+
+<!-- reference /react feed-controller -->
+
+```ts
+type ResourceFeedSnapshot<T, S = undefined> = {
+  /** Every page read so far, each row once. */
+  rows: T[]
+  /** The first page's, the one a poll reads again. */
+  summary: S | undefined
+  hasMore: boolean
+  isLoading: boolean
+  isFetching: boolean
+  isLoadingMore: boolean
+  error: ServiceError | undefined
+}
+
+type ResourceFeedControllerActions = {
+  /** Does nothing while a page is loading or when there's none. */
+  loadMore: () => void
+  refetch: () => void
+}
+
+type ResourceFeedControllerOptions<F> = {
+  client: QueryClient
+  filter?: Partial<F> | undefined
+  search?: string | undefined
+  /** Default the resource's `defaultSort`. */
+  sort?: readonly SortSpec[] | undefined
+  /** Default 25. */
+  size?: number | undefined
+  enabled?: boolean | undefined
+  refresh?: RefreshPolicy | undefined
+  session?: Session | undefined
+  errors?: Errors | undefined
+  autoStart?: boolean | undefined
+  scope?: ControllerScope | undefined
+}
+
+type ResourceFeedController<T, S = undefined> = Controller<ResourceFeedSnapshot<T, S>, ResourceFeedControllerActions> &
+  ResourceFeedControllerActions & {
+    readonly resourceKey: string
+  }
+
+/**
+ * Headless controller for an infinite cursor/page `Resource` feed built on `defineController`: deduplicates rows
+ * across pages, exposes typed `summary`, supports rate-limited first-page polling, `loadMore()`, `refetch()`,
+ * `settled()` and `reset()`, with no React dependency. `useResourceFeed` is a thin React binding over the same
+ * controller.
+ */
+declare function createResourceFeed<T, Id, F, S = undefined>(
+  resource: Resource<T, Id, F> & ResourceSummarized<S>,
+  options: ResourceFeedControllerOptions<F>,
+): ResourceFeedController<T, S>
+```
+
+<!-- /reference -->
+
+<!-- reference /react search-controller -->
+
+```ts
+type SearchSnapshot = {
+  /** The last answer, kept while the next one loads. */
+  results: SearchResults | undefined
+  /** Typing hasn't paused yet, or the search is reading; `results.text` is the text it answered. */
+  isFetching: boolean
+  error: ServiceError | undefined
+}
+
+type SearchControllerActions = {
+  /** Updates the search query text, debouncing by `search.debounce` before firing a new read. */
+  setText: (text: string) => void
+}
+
+type SearchControllerOptions = {
+  client: QueryClient
+  /** Initial search text. Default `""`. */
+  text?: string | undefined
+  /** Default `true`. */
+  enabled?: boolean | undefined
+  session?: Session | undefined
+  locale?: Locale | undefined
+  autoStart?: boolean | undefined
+  scope?: ControllerScope | undefined
+}
+
+type SearchController = Controller<SearchSnapshot, SearchControllerActions> &
+  SearchControllerActions & {
+    readonly searchId: string
+  }
+
+/**
+ * Headless controller for a debounced `Search` built on `defineController`: debounces `setText()`, caches answers
+ * per session and locale, keeps previous results while typing, reports `settled()` only after both debounce and read
+ * complete, and cleans up timers on `reset()` / `dispose()`, with no React dependency. `useSearch` is a thin React
+ * binding over the same controller.
+ */
+declare function createSearch(search: Search, options: SearchControllerOptions): SearchController
+```
+
+<!-- /reference -->
+
+<!-- reference /react thread-controller -->
+
+```ts
+type ThreadSnapshot = {
+  /** Oldest first, as a conversation reads. */
+  messages: ThreadMessage[]
+  /** `thread.checkRead(row)`, its reason in the controller's locale; nothing is read while refused. */
+  allowed: Allowed
+  hasMore: boolean
+  isLoading: boolean
+  isLoadingMore: boolean
+  error: ServiceError | undefined
+  isPending: boolean
+}
+
+type ThreadControllerActions<P> = {
+  /** `thread.check(kind, row)` for each of the thread's kinds. */
+  can: (kind: ThreadMessageKind) => Allowed
+  /** Reads older messages; does nothing while a page is loading or when there's none. */
+  loadMore: () => void
+  refetch: () => void
+  /**
+   * Posts through `thread.post`, then adds the message to the conversation and, when the answer holds the record,
+   * updates it in every cached copy and refreshes the resource's lists. Rejects as `thread.post` does.
+   */
+  post: (input: ThreadPost) => Promise<ThreadPosted<P>>
+}
+
+type ThreadControllerOptions<P> = {
+  client: QueryClient
+  /** The record, for permission rules that read it. */
+  row?: P | undefined
+  /** Messages per read. Default 30. */
+  size?: number | undefined
+  enabled?: boolean | undefined
+  session?: Session | undefined
+  errors?: Errors | undefined
+  labels?: DataLabels | undefined
+  autoStart?: boolean | undefined
+  scope?: ControllerScope | undefined
+}
+
+type ThreadController<P> = Controller<ThreadSnapshot, ThreadControllerActions<P>> &
+  ThreadControllerActions<P> & {
+    readonly threadId: string
+  }
+
+/**
+ * Headless controller for a record `Thread` built on `defineController`: checks read/write permissions, loads pages
+ * ordered oldest-first via `InfiniteQueryObserver`, appends posted messages to the cache and updates/invalidates the
+ * parent record, with `settled()` and `reset()` and no React dependency. `useThread` is a thin React binding over the
+ * same controller.
+ */
+declare function createThread<P, Id, F>(
+  thread: Thread<P, Id, F>,
+  id: Id,
+  options: ThreadControllerOptions<P>,
+): ThreadController<P>
+```
+
+<!-- /reference -->
+
+## Unplaced reference
+
+<!-- reference /react count-controller -->
+
+```ts
+type ResourceCountRead<F> = {
+  key: string
+  count: (filter: F, context: CountContext) => Promise<number>
+}
+
+type ResourceCountSnapshot = {
+  count: number | undefined
+  error: ServiceError | undefined
+  isFetching: boolean
+}
+
+type ResourceCountControllerActions = {
+  refetch: () => void
+}
+
+type ResourceCountControllerOptions<F = Record<string, unknown>> = {
+  client: QueryClient
+  /**
+   * `interval` polls every so many ms while the page is visible; a 429 waits for its `Retry-After`, keeping the last
+   * count. No polling by default.
+   */
+  refresh?: Omit<RefreshPolicy, "newRows" | "newRowsCount"> | undefined
+  /** Polls while the page is hidden too. Default false. */
+  refetchIntervalInBackground?: boolean | undefined
+  enabled?: boolean | undefined
+  /** Counts what a list searching for it shows; a `q` in `filter` is the search too. */
+  search?: string | undefined
+  /**
+   * A count of its own, kept apart from the table's total: a "new since" endpoint the list's filter never carries.
+   * `key` names it in the cache.
+   */
+  read?: ResourceCountRead<F> | undefined
+  session?: Session | undefined
+  errors?: Errors | undefined
+  autoStart?: boolean | undefined
+  scope?: ControllerScope | undefined
+}
+
+type ResourceCountController = Controller<ResourceCountSnapshot, ResourceCountControllerActions> &
+  ResourceCountControllerActions & {
+    readonly resourceKey: string
+  }
+
+/**
+ * Headless controller for a filtered resource count built on `defineController`: shares totals with `ResourceTable`
+ * when the service exposes `count`, supports rate-limited polling, `refetch()`, `settled()` and `reset()`, with no
+ * React dependency. `useResourceCount` is a thin React binding over the same controller.
+ */
+declare function createResourceCount<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  filter: Partial<F>,
+  options: ResourceCountControllerOptions<F>,
+): ResourceCountController
+```
+
+<!-- /reference -->
+
+<!-- reference /react history-controller -->
+
+```ts
+type ResourceHistorySnapshot<T> = {
+  /** Newest first, each with its changes. */
+  entries: HistoryEntry<T>[]
+  /** `check(ResourceAction.history, row)`, its reason in the controller's locale; nothing is read while refused. */
+  allowed: Allowed
+  hasMore: boolean
+  isLoading: boolean
+  isLoadingMore: boolean
+  error: ServiceError | undefined
+}
+
+type ResourceHistoryControllerActions = {
+  /** Does nothing while a page is loading or when there's none. */
+  loadMore: () => void
+  refetch: () => void
+}
+
+type ResourceHistoryControllerOptions<T> = {
+  client: QueryClient
+  /** The record, for permission rules that read it. */
+  row?: T | undefined
+  /** Revisions per read. Default 20. */
+  size?: number | undefined
+  enabled?: boolean | undefined
+  session?: Session | undefined
+  errors?: Errors | undefined
+  labels?: DataLabels | undefined
+  autoStart?: boolean | undefined
+  scope?: ControllerScope | undefined
+}
+
+type ResourceHistoryController<T> = Controller<ResourceHistorySnapshot<T>, ResourceHistoryControllerActions> &
+  ResourceHistoryControllerActions & {
+    readonly resourceKey: string
+  }
+
+/**
+ * Headless controller for a record's revision history built on `defineController`: checks `ResourceAction.history`
+ * permission, paginates revisions via `InfiniteQueryObserver`, computes field diffs, and supports `loadMore()`,
+ * `refetch()`, `settled()` and `reset()`, with no React dependency. `useResourceHistory` is a thin React binding
+ * over the same controller.
+ */
+declare function createResourceHistory<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  id: Id,
+  options: ResourceHistoryControllerOptions<T>,
+): ResourceHistoryController<T>
+```
+
+<!-- /reference -->
+
+<!-- reference /react options-controller -->
+
+```ts
+type ResourceOptionsSnapshot<T> = {
+  options: readonly Option[]
+  rows: readonly T[]
+  /** More rows matched than `limit`: the options aren't all of them. */
+  truncated: boolean
+  isLoading: boolean
+  error: ServiceError | undefined
+}
+
+type ResourceOptionsControllerActions = {
+  refetch: () => void
+}
+
+type ResourceOptionsControllerOptions<T, F> = {
+  client: QueryClient
+  filter?: Partial<F> | undefined
+  /** Default the resource's `title`. */
+  label?: ((row: T) => string) | undefined
+  /** Default the row's id, as text. */
+  value?: ((row: T) => string) | undefined
+  /** Default the resource's `defaultSort`. */
+  sort?: readonly SortSpec[] | undefined
+  /** The most rows it reads; past it, `truncated` is true and development builds warn. Default `listAllLimit`. */
+  limit?: number | undefined
+  enabled?: boolean | undefined
+  session?: Session | undefined
+  errors?: Errors | undefined
+  autoStart?: boolean | undefined
+  scope?: ControllerScope | undefined
+}
+
+type ResourceOptionsController<T> = Controller<ResourceOptionsSnapshot<T>, ResourceOptionsControllerActions> &
+  ResourceOptionsControllerActions & {
+    readonly resourceKey: string
+  }
+
+/**
+ * Headless controller for a resource's full `{ value, label }` option list built on `defineController`: shares
+ * `resourceOptionsQuery` cache keys, tracks truncation, `refetch()`, `settled()` and `reset()`, with no React
+ * dependency. `useResourceOptions` is a thin React binding over the same controller.
+ */
+declare function createResourceOptions<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  options: ResourceOptionsControllerOptions<T, F>,
+): ResourceOptionsController<T>
+```
+
+<!-- /reference -->
+
+<!-- reference /react action-dialog-controller -->
+
+```ts
+type ActionDialogSnapshot<R> = ActionSnapshot<R> & {
+  open: boolean
+}
+
+type ActionDialogControllerActions<R> = {
+  /** Opens or closes it; closing forgets the error, and a submit still running finishes on its own. */
+  setOpen: (open: boolean) => void
+  /**
+   * A second press while it runs gets the same promise; the next submit of the same input keeps its idempotency key.
+   * Resolves `undefined` on failure instead of rejecting, leaving the error in `error`.
+   */
+  submit: (input?: unknown) => Promise<R | undefined>
+  /** Forgets the last result, error and retry idempotency key. */
+  reset: () => void
+}
+
+type ActionDialogControllerOptions<T, R> = {
+  client: QueryClient
+  target?: ActionTarget<T> | undefined
+  /** Closes once it succeeds; `true` by default. A failure always keeps it open, with the error inside. */
+  closeOnSuccess?: boolean | undefined
+  /** The result and the action's `success` message for it, in the controller's language. */
+  onSuccess?: ((result: R, message: string | undefined) => void) | undefined
+  session?: Session | undefined
+  errors?: Errors | undefined
+  locale?: Locale | undefined
+  labels?: DataLabels | undefined
+  approvals?: ApprovalSource | undefined
+  audit?: Audit | undefined
+  autoStart?: boolean | undefined
+  scope?: ControllerScope | undefined
+}
+
+type ActionDialogController<R> = Controller<ActionDialogSnapshot<R>, ActionDialogControllerActions<R>> &
+  ActionDialogControllerActions<R> & {
+    readonly actionId: string
+  }
+
+/**
+ * Headless controller for an action dialog built on `defineController` (composing `createAction` via `ctx.own`):
+ * tracks `open`, clears errors on close, keeps failures inside the dialog while closing on success, and supports
+ * `settled()` and `reset()`, with no React dependency. `useActionDialog` is a thin React binding over the same
+ * controller.
+ */
+declare function createActionDialog<T, I, R>(
+  action: Action<T, I, R>,
+  options: ActionDialogControllerOptions<T, R>,
+): ActionDialogController<R>
+```
+
+<!-- /reference -->
+
+<!-- reference /react action-preview-controller -->
+
+```ts
+type ActionPreviewSnapshot = {
+  preview: ActionPreview | undefined
+  isLoading: boolean
+  /** Why there's no preview: the action declares none, the session can't run it, or its `preview` failed. */
+  error: ServiceError | undefined
+}
+
+type ActionPreviewControllerActions = {
+  refetch: () => void
+}
+
+type ActionPreviewControllerOptions = {
+  client: QueryClient
+  input?: unknown
+  /** Default true. */
+  enabled?: boolean | undefined
+  session?: Session | undefined
+  autoStart?: boolean | undefined
+  scope?: ControllerScope | undefined
+}
+
+type ActionPreviewController = Controller<ActionPreviewSnapshot, ActionPreviewControllerActions> &
+  ActionPreviewControllerActions & {
+    readonly actionId: string
+  }
+
+/**
+ * Headless controller for an action's dry-run `preview` built on `defineController`: checks permissions and previews
+ * changes without committing, tracks `settled()` and `reset()`, with no React dependency. `useActionPreview` is a
+ * thin React binding over the same controller.
+ */
+declare function createActionPreview(
+  action: AnyAction,
+  target: ActionTarget<unknown>,
+  options: ActionPreviewControllerOptions,
+): ActionPreviewController
+```
+
+<!-- /reference -->
+
+## Unplaced reference
+
+<!-- reference /react app-test -->
+
+```ts
+type AppTestOptions = {
+  /** Custom `QueryClient`; by default a fresh client with `queries.retry: false`. */
+  client?: QueryClient | undefined
+  session?: Session | undefined
+  locale?: Locale | undefined
+  errors?: Errors | undefined
+  labels?: DataLabels | undefined
+  approvals?: ApprovalSource | undefined
+  audit?: Audit | undefined
+  /** Extra cleanup run on `reset()` (e.g. reseeding an in-memory backend). */
+  onReset?: (() => void | Promise<void>) | undefined
+}
+
+type AppTest = {
+  readonly client: QueryClient
+  readonly scope: ControllerScope
+  readonly session: Session | undefined
+  /** Returns a scoped view sharing the same `client` and `scope` with overridden context (`session`, `locale`, …). */
+  with: (overrides: Omit<AppTestOptions, "client" | "onReset">) => AppTest
+  /** Registers any custom `defineController` in `scope` and returns it. */
+  use: <C extends Controller<unknown, Record<string, unknown>>>(controller: C) => C
+  list: <T, Id, F, S = undefined>(
+    resource: Resource<T, Id, F> & ResourceSummarized<S>,
+    options?: Managed<ResourceListControllerOptions<T, Id, F>>,
+  ) => ResourceListController<T, Id, F, S>
+  record: <T, Id, F>(
+    resource: Resource<T, Id, F>,
+    id: Id | undefined,
+    options?: Managed<ResourceControllerOptions>,
+  ) => ResourceController<T, Id>
+  action: <T, I, R>(action: Action<T, I, R>, options?: Managed<ActionControllerOptions<T>>) => ActionController<R>
+  actionForm: <T, I, R>(
+    action: Action<T, I, R>,
+    options?: Managed<ActionFormControllerOptions<T, R>>,
+  ) => ActionFormController<R>
+  actionDialog: <T, I, R>(
+    action: Action<T, I, R>,
+    options?: Managed<ActionDialogControllerOptions<T, R>>,
+  ) => ActionDialogController<R>
+  actionPreview: (
+    action: AnyAction,
+    target: ActionTarget<unknown>,
+    options?: Managed<ActionPreviewControllerOptions>,
+  ) => ActionPreviewController
+  bulkAction: <T, I>(
+    action: Action<T, I, BulkResult<T>>,
+    options?: Managed<BulkActionControllerOptions>,
+  ) => BulkActionController<T>
+  board: <T, Id, F>(
+    board: Board<T, F, Id>,
+    options?: Managed<BoardControllerOptions<T, F, Id>>,
+  ) => BoardController<T, F, Id>
+  dashboard: (dashboard: Dashboard, options?: Managed<DashboardControllerOptions>) => DashboardController
+  editConflict: <T, Id, F>(
+    resource: Resource<T, Id, F>,
+    id: Id | undefined,
+    options?: Managed<EditConflictControllerOptions<T>>,
+  ) => EditConflictController<T>
+  feed: <T, Id, F, S = undefined>(
+    resource: Resource<T, Id, F> & ResourceSummarized<S>,
+    options?: Managed<ResourceFeedControllerOptions<F>>,
+  ) => ResourceFeedController<T, S>
+  search: (search: Search, options?: Managed<SearchControllerOptions>) => SearchController
+  thread: <P, Id, F>(
+    thread: Thread<P, Id, F>,
+    id: Id,
+    options?: Managed<ThreadControllerOptions<P>>,
+  ) => ThreadController<P>
+  count: <T, Id, F>(
+    resource: Resource<T, Id, F>,
+    filter?: Partial<F>,
+    options?: Managed<ResourceCountControllerOptions<F>>,
+  ) => ResourceCountController
+  history: <T, Id, F>(
+    resource: Resource<T, Id, F>,
+    id: Id,
+    options?: Managed<ResourceHistoryControllerOptions<T>>,
+  ) => ResourceHistoryController<T>
+  options: <T, Id, F>(
+    resource: Resource<T, Id, F>,
+    options?: Managed<ResourceOptionsControllerOptions<T, F>>,
+  ) => ResourceOptionsController<T>
+  /** Waits until every registered controller in `scope` finishes loading/running. */
+  settled: () => Promise<void>
+  /** Cancels queries, resets all controllers, clears the cache, runs `onReset`, and waits to settle. */
+  reset: () => Promise<void>
+  /** Disposes every controller in `scope` and clears the cache. */
+  dispose: () => void
+  /** Throws if any controller remains registered or any `QueryCache` entry still has active observers. */
+  assertNoLeaks: () => void
+}
+
+/**
+ * Declarative Tier 1 (pure Node) test environment for `@eskais/app-sdk`: creates a shared `QueryClient` and
+ * `ControllerScope`, pre-wires `session`, `locale`, `errors`, `labels`, `approvals` and `audit` into all 16
+ * headless controllers (`app.list`, `app.record`, `app.actionForm`, `app.board`, `app.dashboard`, …), supports
+ * multi-role/locale switching via `app.with({ session })`, and disposes cleanly with `app.dispose()`.
+ */
+declare function createAppTest(options?: AppTestOptions): AppTest
 ```
 
 <!-- /reference -->

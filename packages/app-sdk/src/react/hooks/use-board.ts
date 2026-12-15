@@ -1,22 +1,18 @@
 "use client"
 
-import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { useMemo } from "react"
+import { useQueryClient } from "@tanstack/react-query"
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
 
-import { ActionTargetKind, Operation } from "../../core/constants.ts"
-import { toServiceError, type ServiceError } from "../../core/errors.ts"
-import { isRefusal, unavailableError, type Allowed } from "../../core/refusal.ts"
 import type { Board, BoardColumn } from "../../board/board.ts"
-import { listAll } from "../../resource/list-all.ts"
-import { sessionScope } from "../../session/scope.ts"
-import type { Session } from "../../session/session.ts"
+import type { ServiceError } from "../../core/errors.ts"
+import type { Allowed } from "../../core/refusal.ts"
 import type { View } from "../../view/view.ts"
 import type { WorkflowStep } from "../../workflow/workflow.ts"
+import { createBoardBinding, type BoardBindingInputs, type BoardMoveRun } from "../board-controller.ts"
 import { useDataLayer } from "../data-layer.tsx"
-import { keptData } from "../kept-data.ts"
-import { relationContext } from "../relation-context.ts"
-import { runAction } from "./use-action.ts"
 import { useView } from "./use-view.ts"
+
+export type { BoardMoveRun }
 
 export type UseBoardOptions<T, F, Id> = {
   /** Its filters and search; a `defineView` with the board's `view` options, in the URL, by default. */
@@ -24,13 +20,6 @@ export type UseBoardOptions<T, F, Id> = {
   /** Always applies, under the view's. */
   filter?: Partial<F>
   enabled?: boolean
-}
-
-export type BoardMoveRun = {
-  /** Instead of the `DataLayer`'s: an agent's, from `useAgentSession`. */
-  session?: Session | undefined
-  /** What the column asks for (`move.into`), by field: checked by its schema, and its errors are the failure's `fields`. */
-  input?: Readonly<Record<string, unknown>> | undefined
 }
 
 export type BoardState<T, F, Id> = {
@@ -58,10 +47,6 @@ export type BoardState<T, F, Id> = {
   move(row: T, to: string, options?: BoardMoveRun): Promise<unknown>
 }
 
-type BoardPage<T> = { items: T[]; truncated: boolean }
-
-const noRows: readonly never[] = []
-
 /**
  * A board's cards, read whole (up to its `limit`) under the view's filters and search and grouped by column; cached
  * under the resource's key, so a save, a live event or `invalidateResource` reloads it.
@@ -71,71 +56,71 @@ export function useBoard<T, Id, F>(
   read: UseBoardOptions<T, F, Id> = {},
 ): BoardState<T, F, Id> {
   const layer = useDataLayer()
-  const { session, errors, labels } = layer
   const board = useMemo(() => source.in(layer.locale), [source, layer.locale])
-  const { view, state } = useView(board.resource, read.view, board.options.view)
+  const { view } = useView(board.resource, read.view, board.options.view)
   const client = useQueryClient()
-  const filter = board.resource.filterOf({ ...view.filter(), ...read.filter })
-  const search = state.search === "" ? undefined : state.search
-  const scope = sessionScope(session)
-  const boardKey = [...board.resource.queryKey, "board", board.id]
-  const result = useQuery({
-    queryKey: [...boardKey, filter, search, board.limit, scope],
-    queryFn: async ({ signal }): Promise<BoardPage<T>> => {
-      const all = await errors.run(
-        (context) =>
-          listAll(
-            board.resource,
-            { ...relationContext(client, session), ...context },
-            {
-              filter,
-              ...(search === undefined ? {} : { search }),
-              limit: board.limit,
-              paths: board.cardFields().map((column) => column.key),
-            },
-          ),
-        { operation: Operation.query, signal, session },
-      )
-      return { items: all.rows, truncated: all.truncated }
-    },
-    placeholderData: keptData(boardKey, [scope]),
-    retry: false,
-    staleTime: board.resource.staleTime,
-    enabled: read.enabled !== false,
-  })
-  const rows = result.data?.items ?? noRows
-  const lists = useMemo(() => board.group(rows), [board, rows])
-  const checkMove = (row: T, to: string, options: BoardMoveRun = {}) =>
-    board.checkMove(row, to, { session: options.session ?? session, notAllowed: labels.notAllowed, rows })
-  const { refetch } = result
-  const stepTo = (row: T, to: string, options: Pick<BoardMoveRun, "session"> = {}) =>
-    board.workflow.stepTo(row, to, { session: options.session ?? session, notAllowed: labels.notAllowed })
-  return {
-    board,
+  const enabled = read.enabled !== false
+  const [binding] = useState(() =>
+    createBoardBinding(source, {
+      client,
+      view,
+      filter: read.filter,
+      enabled,
+      session: layer.session,
+      errors: layer.errors,
+      locale: layer.locale,
+      labels: layer.labels,
+      approvals: layer.approvals,
+      audit: layer.audit,
+      autoStart: false,
+    }),
+  )
+  const inputs: BoardBindingInputs<T, F, Id> = {
+    source,
     view,
-    columns: board.columns(),
-    lists,
-    rows,
-    truncated: result.data?.truncated ?? false,
-    isLoading: result.isPending && read.enabled !== false,
-    isFetching: result.isFetching,
-    error: result.error === null ? undefined : toServiceError(result.error),
-    refetch: () => void refetch(),
-    checkMove,
-    stepTo,
-    async move(row, to, options = {}) {
-      const allowed = checkMove(row, to, options)
-      if (isRefusal(allowed)) throw unavailableError(board.move.id, allowed.reason, labels.refusal)
-      return runAction(
-        client,
-        board.move,
-        { kind: ActionTargetKind.row, row },
-        { ...options.input, to },
-        {
-          ...layer,
-          session: options.session ?? session,
-        },
-      )
-    },
+    filter: read.filter,
+    enabled,
+    session: layer.session,
+    errors: layer.errors,
+    locale: layer.locale,
+    labels: layer.labels,
+    approvals: layer.approvals,
+    audit: layer.audit,
+  }
+  useEffect(() => layer.scope.register(binding.controller), [layer.scope, binding])
+  useEffect(() => {
+    binding.sync({
+      source,
+      view,
+      filter: read.filter,
+      enabled,
+      session: layer.session,
+      errors: layer.errors,
+      locale: layer.locale,
+      labels: layer.labels,
+      approvals: layer.approvals,
+      audit: layer.audit,
+    })
+  }, [
+    binding,
+    source,
+    view,
+    read.filter,
+    enabled,
+    layer.session,
+    layer.errors,
+    layer.locale,
+    layer.labels,
+    layer.approvals,
+    layer.audit,
+  ])
+  useSyncExternalStore(binding.controller.subscribe, binding.controller.getState, binding.controller.getServerState)
+  const snapshot = binding.snapshotFor(inputs)
+  return {
+    ...snapshot,
+    refetch: binding.controller.refetch,
+    checkMove: binding.controller.checkMove,
+    stepTo: binding.controller.stepTo,
+    move: binding.controller.move,
   }
 }

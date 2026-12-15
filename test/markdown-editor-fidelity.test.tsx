@@ -33,7 +33,7 @@ beforeAll(() => {
   Range.prototype.getBoundingClientRect = () => new DOMRect()
 })
 
-const tick = () => act(() => new Promise((resolve) => setTimeout(resolve, 5)))
+const tick = () => act(() => vi.advanceTimersByTimeAsync(5))
 
 function check(markdown: string) {
   const onChange = vi.fn()
@@ -63,24 +63,29 @@ function check(markdown: string) {
 }
 
 test(`load then serialize is byte-identical across ${corpus.length} documents, with no onChange`, async () => {
+  vi.useFakeTimers()
   const failures: string[] = []
-  for (const [name, markdown] of corpus) {
-    let result: ReturnType<typeof check>
-    try {
-      result = check(markdown)
-    } catch (error) {
-      failures.push(`${name}: ${(error as Error).message}`)
+  try {
+    for (const [name, markdown] of corpus) {
+      let result: ReturnType<typeof check>
+      try {
+        result = check(markdown)
+      } catch (error) {
+        failures.push(`${name}: ${(error as Error).message}`)
+        cleanup()
+        continue
+      }
+      const { view, onChange, onDirtyChange, transactions } = result
+      await tick()
+      const out = view.state.sliceDoc()
+      if (out !== markdown) failures.push(`${name}: bytes differ`)
+      if (onChange.mock.calls.length) failures.push(`${name}: onChange fired`)
+      if (onDirtyChange.mock.calls.length) failures.push(`${name}: onDirtyChange fired`)
+      if (transactions.some(Boolean)) failures.push(`${name}: a decoration pass changed the text`)
       cleanup()
-      continue
     }
-    const { view, onChange, onDirtyChange, transactions } = result
-    await tick()
-    const out = view.state.sliceDoc()
-    if (out !== markdown) failures.push(`${name}: bytes differ`)
-    if (onChange.mock.calls.length) failures.push(`${name}: onChange fired`)
-    if (onDirtyChange.mock.calls.length) failures.push(`${name}: onDirtyChange fired`)
-    if (transactions.some(Boolean)) failures.push(`${name}: a decoration pass changed the text`)
-    cleanup()
+  } finally {
+    vi.useRealTimers()
   }
   expect(failures).toEqual([])
 }, 120_000)

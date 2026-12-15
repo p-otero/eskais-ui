@@ -20,6 +20,135 @@ export {
   sourcePageKey,
   type ResourceTableQuery,
 } from "./keys.ts"
+export { createAppTest, type AppTest, type AppTestOptions } from "./app-test.ts"
+export {
+  AppTestHarness,
+  TEST_HARNESS_KEY,
+  type AppTestHarnessHandle,
+  type AppTestHarnessProps,
+  type TestResetOptions,
+  type TestSettledOptions,
+} from "./test-harness.tsx"
+export {
+  useController,
+  useControllerSelector,
+  type ControllerFactory,
+  type ControllerHookState,
+} from "./hooks/use-controller.ts"
+export {
+  createResource,
+  type ResourceController,
+  type ResourceControllerActions,
+  type ResourceControllerOptions,
+  type ResourceRefreshPolicy,
+  type ResourceSnapshot,
+} from "./resource-controller.ts"
+export {
+  createAction,
+  type ActionController,
+  type ActionControllerActions,
+  type ActionControllerOptions,
+  type ActionSnapshot,
+} from "./action-controller.ts"
+export {
+  createActionForm,
+  type ActionFormController,
+  type ActionFormControllerActions,
+  type ActionFormControllerOptions,
+  type ActionFormSnapshot,
+} from "./action-form-controller.ts"
+export {
+  createBoard,
+  type BoardController,
+  type BoardControllerActions,
+  type BoardControllerOptions,
+  type BoardSnapshot,
+} from "./board-controller.ts"
+export {
+  createDashboard,
+  type DashboardController,
+  type DashboardControllerActions,
+  type DashboardControllerOptions,
+  type DashboardSnapshot,
+} from "./dashboard-controller.ts"
+export {
+  createBulkAction,
+  type BulkActionController,
+  type BulkActionControllerActions,
+  type BulkActionControllerOptions,
+  type BulkActionSnapshot,
+} from "./bulk-action-controller.ts"
+export {
+  createEditConflict,
+  type EditConflictController,
+  type EditConflictControllerActions,
+  type EditConflictControllerOptions,
+  type EditConflictSnapshot,
+} from "./edit-conflict-controller.ts"
+export {
+  createResourceFeed,
+  type ResourceFeedController,
+  type ResourceFeedControllerActions,
+  type ResourceFeedControllerOptions,
+  type ResourceFeedSnapshot,
+} from "./feed-controller.ts"
+export {
+  createSearch,
+  type SearchController,
+  type SearchControllerActions,
+  type SearchControllerOptions,
+  type SearchSnapshot,
+} from "./search-controller.ts"
+export {
+  createThread,
+  type ThreadController,
+  type ThreadControllerActions,
+  type ThreadControllerOptions,
+  type ThreadSnapshot,
+} from "./thread-controller.ts"
+export {
+  createResourceCount,
+  type ResourceCountController,
+  type ResourceCountControllerActions,
+  type ResourceCountControllerOptions,
+  type ResourceCountRead,
+  type ResourceCountSnapshot,
+} from "./count-controller.ts"
+export {
+  createResourceHistory,
+  type ResourceHistoryController,
+  type ResourceHistoryControllerActions,
+  type ResourceHistoryControllerOptions,
+  type ResourceHistorySnapshot,
+} from "./history-controller.ts"
+export {
+  createResourceOptions,
+  type ResourceOptionsController,
+  type ResourceOptionsControllerActions,
+  type ResourceOptionsControllerOptions,
+  type ResourceOptionsSnapshot,
+} from "./options-controller.ts"
+export {
+  createActionDialog,
+  type ActionDialogController,
+  type ActionDialogControllerActions,
+  type ActionDialogControllerOptions,
+  type ActionDialogSnapshot,
+} from "./action-dialog-controller.ts"
+export {
+  createActionPreview,
+  type ActionPreviewController,
+  type ActionPreviewControllerActions,
+  type ActionPreviewControllerOptions,
+  type ActionPreviewSnapshot,
+} from "./action-preview-controller.ts"
+export {
+  createResourceList,
+  type ResourceListActions,
+  type ResourceListController,
+  type ResourceListControllerOptions,
+  type ResourceListSnapshot,
+} from "./list-controller.ts"
 export {
   refreshOptions,
   useResource,

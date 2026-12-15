@@ -1,12 +1,15 @@
 "use client"
 
-import { useCallback } from "react"
+import { useQueryClient } from "@tanstack/react-query"
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
 
 import type { Action, ActionTarget } from "../../action/action.ts"
-import { failedTarget, type BulkResult } from "../../action/bulk.ts"
-import { useAction, type ActionState } from "./use-action.ts"
+import type { BulkResult } from "../../action/bulk.ts"
+import { createBulkActionBinding, type BulkActionBindingInputs, type BulkSelection } from "../bulk-action-controller.ts"
+import { useDataLayer } from "../data-layer.tsx"
+import type { ActionState } from "./use-action.ts"
 
-export type BulkSelection = { select(ids: readonly string[]): void }
+export type { BulkSelection }
 
 export type UseBulkActionOptions = { selection?: BulkSelection | undefined }
 
@@ -22,35 +25,56 @@ export function useBulkAction<T, I>(
   action: Action<T, I, BulkResult<T>>,
   options: UseBulkActionOptions = {},
 ): BulkActionState<T> {
-  const { run: runAction, ...state } = useAction(action)
-  const resource = action.options.resource
+  const layer = useDataLayer()
+  const client = useQueryClient()
   const { selection } = options
-  const last = state.result
-
-  const settle = useCallback(
-    (result: BulkResult<T> | undefined) => {
-      if (result && selection && resource)
-        selection.select(result.failed.map((entry) => resource.idKey(resource.idOf(entry.row))))
-      return result
-    },
-    [resource, selection],
+  const [binding] = useState(() =>
+    createBulkActionBinding(action, {
+      client,
+      selection,
+      session: layer.session,
+      errors: layer.errors,
+      locale: layer.locale,
+      labels: layer.labels,
+      approvals: layer.approvals,
+      audit: layer.audit,
+      autoStart: false,
+    }),
   )
-
+  const inputs: BulkActionBindingInputs<T, I> = {
+    source: action,
+    selection,
+    session: layer.session,
+    errors: layer.errors,
+    locale: layer.locale,
+    labels: layer.labels,
+    approvals: layer.approvals,
+    audit: layer.audit,
+  }
+  useEffect(() => layer.scope.register(binding.controller), [layer.scope, binding])
+  useEffect(() => {
+    binding.sync({
+      source: action,
+      selection: undefined,
+      session: layer.session,
+      errors: layer.errors,
+      locale: layer.locale,
+      labels: layer.labels,
+      approvals: layer.approvals,
+      audit: layer.audit,
+    })
+  }, [binding, action, layer.session, layer.errors, layer.locale, layer.labels, layer.approvals, layer.audit])
+  useSyncExternalStore(binding.controller.subscribe, binding.controller.getState, binding.controller.getServerState)
+  const snapshot = binding.snapshotFor(inputs)
   const run = useCallback(
-    async (target: ActionTarget<T>, input?: unknown) => settle(await runAction(input, { target })),
-    [runAction, settle],
+    (target: ActionTarget<T>, input?: unknown) => binding.runWith(target, input, selection),
+    [binding, selection],
   )
-
-  const retryFailed = useCallback(
-    async (input?: unknown) => {
-      if (!last || last.failed.length === 0) return last
-      const key = last.idempotencyKey
-      return settle(
-        await runAction(input, { target: failedTarget(last), ...(key === undefined ? {} : { idempotencyKey: key }) }),
-      )
-    },
-    [last, runAction, settle],
-  )
-
-  return { ...state, run, retryFailed, failed: last?.failed ?? [] }
+  const retryFailed = useCallback((input?: unknown) => binding.retryFailedWith(input, selection), [binding, selection])
+  return {
+    ...snapshot,
+    run,
+    retryFailed,
+    reset: binding.controller.reset,
+  }
 }
