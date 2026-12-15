@@ -1,3 +1,4 @@
+import type { TestResetOptions } from "../controller/harness-types.ts"
 import { isRecord } from "../core/guards.ts"
 import type { BrowserHarnessOptions, FastCaptureOptions } from "./browser-harness.ts"
 import {
@@ -208,6 +209,10 @@ export type CreateE2EOptions<P extends SuitePage = SuitePage> = {
   baselines?: VisualBaselineStore | undefined
   /** Default `updateBaselines` flag for Tier 3 visual matrices. */
   updateBaselines?: boolean | undefined
+  /** Default options merged into every Tier 2 pre-flow `harness.reset()` (e.g. `{ remount: false }`). */
+  resetDefaults?: TestResetOptions | undefined
+  /** Freezes CSS animations/transitions during Tier 2 flows too so `settled()` skips fade delays (default `false`). */
+  freezeFlowAnimations?: boolean | undefined
   harness?: BrowserHarnessOptions | undefined
   failOnPageError?: boolean | undefined
   failOnConsoleError?: boolean | undefined
@@ -237,6 +242,8 @@ export function createE2E<P extends SuitePage = SuitePage>(options: CreateE2EOpt
     openTab: options.openTab,
     lanes: options.lanes,
     harness: options.harness,
+    resetDefaults: options.resetDefaults,
+    freezeAnimations: options.freezeFlowAnimations,
     failOnPageError: options.failOnPageError,
     failOnConsoleError: options.failOnConsoleError,
   })

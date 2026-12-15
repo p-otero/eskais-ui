@@ -17802,6 +17802,10 @@ type CreateE2EOptions<P extends SuitePage = SuitePage> = {
   baselines?: VisualBaselineStore | undefined
   /** Default `updateBaselines` flag for Tier 3 visual matrices. */
   updateBaselines?: boolean | undefined
+  /** Default options merged into every Tier 2 pre-flow `harness.reset()` (e.g. `{ remount: false }`). */
+  resetDefaults?: TestResetOptions | undefined
+  /** Freezes CSS animations/transitions during Tier 2 flows too so `settled()` skips fade delays (default `false`). */
+  freezeFlowAnimations?: boolean | undefined
   harness?: BrowserHarnessOptions | undefined
   failOnPageError?: boolean | undefined
   failOnConsoleError?: boolean | undefined
@@ -17942,6 +17946,10 @@ type BrowserSuiteOptions<P extends SuitePage = SuitePage> = {
   lanes?: number | undefined
   /** Options forwarded to `browserHarness(page, options)`. */
   harness?: BrowserHarnessOptions | undefined
+  /** Default options merged into every pre-flow `harness.reset()` (e.g. `{ remount: false }` for faster soft resets). */
+  resetDefaults?: TestResetOptions | undefined
+  /** Freezes CSS animations and transitions on each pooled tab so `settled()` never waits on fades (default `false`). */
+  freezeAnimations?: boolean | undefined
   /** Fails a flow if any uncaught `pageerror` fires during it. Default `true`. */
   failOnPageError?: boolean | undefined
   /** Fails a flow if any `console.error` fires during it. Default `false`. */

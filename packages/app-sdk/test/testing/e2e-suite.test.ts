@@ -156,4 +156,44 @@ describe("createBrowserSuite", () => {
     expect(closedTabs).toBe(2)
     await expect(suite.run({ id: "after-close", run: () => Promise.resolve() })).rejects.toThrow(/already closed/u)
   })
+
+  test("applies freezeAnimations once per pooled tab and merges resetDefaults into each flow reset", async () => {
+    const resetCalls: Record<string, unknown>[] = []
+    const evaluateCalls: string[] = []
+    Reflect.set(globalThis, TEST_HARNESS_KEY, {
+      reset: (options?: Record<string, unknown>) => {
+        resetCalls.push(options ?? {})
+        return Promise.resolve()
+      },
+      settled: () => Promise.resolve(),
+      epoch: () => 1,
+      activeControllers: () => 1,
+    })
+
+    const page: SuitePage = {
+      evaluate: (fn: (call: HarnessPageCall) => Promise<unknown>, call: HarnessPageCall) => {
+        evaluateCalls.push(call.kind)
+        if (call.kind === "freeze") return Promise.resolve()
+        return fn(call)
+      },
+    }
+
+    const suite = createBrowserSuite({
+      lanes: 1,
+      freezeAnimations: true,
+      resetDefaults: { remount: false },
+      openTab: () => Promise.resolve({ page, close: () => Promise.resolve() }),
+    })
+
+    const report = await suite.runAll([
+      { id: "a", route: "/a", run: () => Promise.resolve() },
+      { id: "b", route: "/b", reset: { remount: true }, run: () => Promise.resolve() },
+    ])
+
+    expect(report.ok).toBe(true)
+    expect(evaluateCalls.filter((kind) => kind === "freeze")).toHaveLength(1)
+    expect(resetCalls[0]).toMatchObject({ remount: false, route: "/a" })
+    expect(resetCalls[1]).toMatchObject({ remount: true, route: "/b" })
+    await suite.close()
+  })
 })

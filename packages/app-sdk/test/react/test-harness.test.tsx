@@ -176,6 +176,47 @@ describe("AppTestHarness", () => {
     overlay.remove()
   })
 
+  test("reset({ remount: false }) keeps mounted query observers alive and settles cleanly", async () => {
+    const { customers } = backoffice({ count: 30 })
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const session = createSession({ user: { id: 1, name: "Ana" } })
+    const router = memoryRouter("/customers")
+    let handle: AppTestHarnessHandle | undefined
+
+    function ListScreen() {
+      const list = useResourceList(customers)
+      return (
+        <div>
+          <span data-testid="soft-page">{list.state.page}</span>
+          <span data-testid="soft-rows">{list.rows.length}</span>
+          <button type="button" onClick={() => list.setState({ page: 2 })}>
+            Next
+          </button>
+        </div>
+      )
+    }
+
+    render(
+      <DataLayer client={client} session={session} router={router}>
+        <AppTestHarness onHandle={(next) => (handle = next)}>
+          <ListScreen />
+        </AppTestHarness>
+      </DataLayer>,
+    )
+
+    await waitFor(() => expect(screen.getByTestId("soft-rows").textContent).toBe("25"))
+    act(() => screen.getByRole("button", { name: "Next" }).click())
+    await waitFor(() => expect(screen.getByTestId("soft-rows").textContent).toBe("5"))
+
+    await act(async () => {
+      await handle?.reset({ remount: false, route: "/customers" })
+    })
+
+    expect(handle?.epoch()).toBe(0)
+    expect(screen.getByTestId("soft-page").textContent).toBe("1")
+    expect(screen.getByTestId("soft-rows").textContent).toBe("25")
+  })
+
   test("does not mount harness or expose global handle when enabled is false", () => {
     const client = new QueryClient()
     const onHandle = vi.fn()

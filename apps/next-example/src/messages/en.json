@@ -315,6 +315,27 @@
       "total": "Total",
       "placedAt": "Placed"
     },
+    "simulator": {
+      "title": "Margin simulator",
+      "description": "Custom screen built with plain Eskais UI and defineController (no CRUD resource).",
+      "unitPrice": "Unit price (€)",
+      "quantity": "Quantity",
+      "discount": "Discount (%)",
+      "rushShipping": "Rush shipping",
+      "reset": "Reset",
+      "needsApproval": "Approval required",
+      "summary": "Net revenue {net} · Profit {profit}",
+      "presets": {
+        "standard": "Standard",
+        "volume": "Volume",
+        "clearance": "Clearance"
+      },
+      "tier": {
+        "healthy": "Healthy margin",
+        "tight": "Tight margin",
+        "loss": "Loss"
+      }
+    },
     "signedOut": {
       "title": "Signed out",
       "description": "You were signed out after a while without activity.",

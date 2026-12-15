@@ -7,6 +7,7 @@ import { PageLayout } from "@/components/ui/page-layout"
 
 import { Dashboard } from "../../../admin/dashboard"
 import { dashboardFilter, DashboardStatus } from "../../../admin/dashboard-filter"
+import { MarginSimulator } from "../../../admin/margin-simulator"
 import { requireSession } from "../../../admin/session"
 
 const filterState = defineUrlState(dashboardFilter)
@@ -25,7 +26,10 @@ export default async function DashboardPage() {
   const t = await getTranslations("app.dashboard")
   return (
     <PageLayout header={<PageHeader title={t("title")} description={t("description")} />}>
-      <Dashboard />
+      <div className="flex flex-col gap-section">
+        <Dashboard />
+        <MarginSimulator />
+      </div>
     </PageLayout>
   )
 }

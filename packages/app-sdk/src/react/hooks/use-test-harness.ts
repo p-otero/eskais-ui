@@ -184,8 +184,14 @@ function waitRouterLocation(router: RouterAdapter, target: string, deadline: num
         ),
       )
     }, remaining)
+    let retries = 3
     const stop = router.subscribe(() => {
-      if (matches()) finish()
+      if (matches()) {
+        finish()
+      } else if (retries > 0) {
+        retries -= 1
+        router.navigate(target, { replace: true })
+      }
     })
     if (matches()) finish()
   })
@@ -252,22 +258,32 @@ export function useTestHarness({ enabled, expose, onReset, onHandle }: UseTestHa
       if (onReset !== undefined) {
         await onReset()
       }
-      layer.scope.reset()
-      if (options.cache !== false) {
-        client.clear()
-      }
       if (options.storage !== false) {
         clearStorageSafe()
       }
+      layer.scope.reset()
       if (options.remount !== false) {
+        if (options.cache !== false) {
+          client.clear()
+        }
         await new Promise<void>((resolve) => {
           commitWaitersRef.current.add(resolve)
           setEpoch((value) => value + 1)
         })
-      }
-      if (options.route !== undefined && layer.router !== undefined) {
-        layer.router.navigate(options.route, { replace: true })
-        await waitRouterLocation(layer.router, options.route, deadline)
+        if (options.route !== undefined && layer.router !== undefined) {
+          layer.router.navigate(options.route, { replace: true })
+          await waitRouterLocation(layer.router, options.route, deadline)
+        }
+      } else {
+        if (options.route !== undefined && layer.router !== undefined) {
+          layer.router.navigate(options.route, { replace: true })
+          await waitRouterLocation(layer.router, options.route, deadline)
+        }
+        if (options.cache !== false) {
+          client.getMutationCache().clear()
+          client.removeQueries({ type: "inactive" })
+          await client.invalidateQueries({ refetchType: "active" })
+        }
       }
       if (options.settle !== false) {
         await settled({ timeoutMs: Math.max(0, deadline - Date.now()) })

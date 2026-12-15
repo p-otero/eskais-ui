@@ -105,11 +105,11 @@ test("an agent can pay an order but can't delete it alone", async ({ page }) => 
 
 Instead of booting a fresh browser context for every business-logic permutation, split verification into three deterministic tiers using `@eskais/app-sdk`, `@eskais/app-sdk/react` and `@eskais/app-sdk/testing`:
 
-| Tier                                     | What it verifies                                                                                                                                                        | Tools                                                                              | Typical speed                            |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ---------------------------------------- |
-| **Tier 1 — Headless controllers (Node)** | Permissions, filters, pagination, 422 validation, version conflicts, WIP limits, debounce, retries, cache invalidation (against memory services or real route handlers) | `createAppTest`, `defineController`, `createControllerTestHost`                    | ~0.5–1 ms / state                        |
-| **Tier 2 — Real browser journeys**       | Critical user flows, SSR/hydration, cookies/auth, JSX wiring, real hit-testing, toasts, focus/ARIA                                                                      | `<AppTestHarness>`, `playwrightTabOpener`, `createE2E`, `createBrowserSuite`       | ~180–350 ms / flow on reused tabs        |
-| **Tier 3 — Visual regression matrix**    | Every `screen × appearance` (`dark`, `density`, `radius`, `theme`) with frozen transitions and pixel diffing                                                            | `createE2E` / `runVisualMatrix`, `appearanceVariants`, `fsBaselines`, `comparePng` | ~17–20 ms / state across 8 parallel tabs |
+| Tier                                     | What it verifies                                                                                                                                                        | Tools                                                                              | Typical speed                              |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------ |
+| **Tier 1 — Headless controllers (Node)** | Permissions, filters, pagination, 422 validation, version conflicts, WIP limits, debounce, retries, cache invalidation (against memory services or real route handlers) | `createAppTest`, `defineController`, `createControllerTestHost`                    | ~0.1–1 ms / state                          |
+| **Tier 2 — Real browser journeys**       | Critical user flows, SSR/hydration, cookies/auth, JSX wiring, real hit-testing, toasts, focus/ARIA                                                                      | `<AppTestHarness>`, `playwrightTabOpener`, `createE2E`, `createBrowserSuite`       | ~70–140 ms / flow (`freezeFlowAnimations`) |
+| **Tier 3 — Visual regression matrix**    | Every `screen × appearance` (`dark`, `density`, `radius`, `theme`) with frozen transitions and pixel diffing                                                            | `createE2E` / `runVisualMatrix`, `appearanceVariants`, `fsBaselines`, `comparePng` | ~15–20 ms / state across 8 parallel tabs   |
 
 ### Tier 1: pure-Node controller tests (`createAppTest`)
 
@@ -165,6 +165,7 @@ const e2e = createE2E({
     disableEventSource: true,
   }),
   lanes: 4,
+  freezeFlowAnimations: true,
   visualLanes: 8,
   baselines: fsBaselines("e2e/__snapshots__"),
   updateBaselines: process.env.UPDATE_SNAPSHOTS === "1",

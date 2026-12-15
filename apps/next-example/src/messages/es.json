@@ -316,6 +316,27 @@
       "total": "Total",
       "placedAt": "Fecha"
     },
+    "simulator": {
+      "title": "Simulador de margen",
+      "description": "Componente propio con Eskais UI y defineController (sin recurso CRUD).",
+      "unitPrice": "Precio unitario (€)",
+      "quantity": "Cantidad",
+      "discount": "Descuento (%)",
+      "rushShipping": "Envío urgente",
+      "reset": "Restablecer",
+      "needsApproval": "Requiere aprobación",
+      "summary": "Ingreso neto {net} · Beneficio {profit}",
+      "presets": {
+        "standard": "Estándar",
+        "volume": "Volumen",
+        "clearance": "Liquidación"
+      },
+      "tier": {
+        "healthy": "Margen sano",
+        "tight": "Margen ajustado",
+        "loss": "En pérdidas"
+      }
+    },
     "signedOut": {
       "title": "Sesión cerrada",
       "description": "Se ha cerrado tu sesión tras un rato sin actividad.",
