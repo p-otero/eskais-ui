@@ -1,18 +1,14 @@
 "use client"
 
-import { useInfiniteQuery, type InfiniteData } from "@tanstack/react-query"
-import { useMemo } from "react"
+import { useQueryClient } from "@tanstack/react-query"
+import { useEffect, useState, useSyncExternalStore } from "react"
 
-import { ResourceAction } from "../../core/constants.ts"
-import type { Page, PagePosition } from "../../core/contracts.ts"
-import { firstPosition, nextPosition } from "../../core/feed-position.ts"
-import { toServiceError, type ServiceError } from "../../core/errors.ts"
+import type { ServiceError } from "../../core/errors.ts"
 import type { Allowed } from "../../core/refusal.ts"
-import { historyEntries, readHistory, type HistoryEntry, type Revision } from "../../history/history.ts"
+import type { HistoryEntry } from "../../history/history.ts"
 import type { Resource } from "../../resource/resource-types.ts"
-import { sessionScope } from "../../session/scope.ts"
 import { useDataLayer } from "../data-layer.tsx"
-import { resourceHistoryKey } from "../keys.ts"
+import { createResourceHistoryBinding, type ResourceHistoryBindingInputs } from "../history-controller.ts"
 
 export type UseResourceHistoryOptions<T> = {
   /** The record, for permission rules that read it. */
@@ -45,56 +41,49 @@ export function useResourceHistory<T, Id, F>(
   id: Id,
   options: UseResourceHistoryOptions<T> = {},
 ): ResourceHistoryState<T> {
-  const { session, errors, labels } = useDataLayer()
-  const size = options.size ?? 20
-  const cursor = resource.audit?.history?.cursor === true
-  const allowed = resource.check(ResourceAction.history, options.row, {
-    session,
-    notAllowed: labels.history.notAllowed,
-  })
-  const enabled = options.enabled !== false && allowed === true
-  const result = useInfiniteQuery<
-    Page<Revision<T>>,
-    Error,
-    InfiniteData<Page<Revision<T>>, PagePosition>,
-    readonly unknown[],
-    PagePosition
-  >({
-    queryKey: resourceHistoryKey(resource, resource.idKey(id), sessionScope(session), size),
-    initialPageParam: firstPosition(cursor),
-    queryFn: (context) =>
-      readHistory(
-        resource,
-        id,
-        { size, position: context.pageParam },
-        { session, errors, signal: context.signal, row: options.row },
-      ),
-    getNextPageParam: (page, pages) => nextPosition(page, pages, size, cursor),
-    retry: false,
-    enabled,
-    staleTime: resource.staleTime,
-  })
-  const pages = result.data?.pages
-  const { hasNextPage, isFetchingNextPage, fetchNextPage, refetch } = result
-  const entries = useMemo(
-    () =>
-      historyEntries(
-        resource,
-        (pages ?? []).flatMap((page) => page.items),
-        { complete: !hasNextPage, session },
-      ),
-    [pages, resource, hasNextPage, session],
+  const layer = useDataLayer()
+  const client = useQueryClient()
+  const enabled = options.enabled !== false
+  const [binding] = useState(() =>
+    createResourceHistoryBinding(resource, id, {
+      client,
+      row: options.row,
+      size: options.size,
+      enabled,
+      session: layer.session,
+      errors: layer.errors,
+      labels: layer.labels,
+      autoStart: false,
+    }),
   )
+  const inputs: ResourceHistoryBindingInputs<T, Id, F> = {
+    resource,
+    id,
+    row: options.row,
+    size: options.size,
+    enabled,
+    session: layer.session,
+    errors: layer.errors,
+    labels: layer.labels,
+  }
+  useEffect(() => layer.scope.register(binding.controller), [layer.scope, binding])
+  useEffect(() => {
+    binding.sync({
+      resource,
+      id,
+      row: options.row,
+      size: options.size,
+      enabled,
+      session: layer.session,
+      errors: layer.errors,
+      labels: layer.labels,
+    })
+  }, [binding, resource, id, options.row, options.size, enabled, layer.session, layer.errors, layer.labels])
+  useSyncExternalStore(binding.controller.subscribe, binding.controller.getState, binding.controller.getServerState)
+  const snapshot = binding.snapshotFor(inputs)
   return {
-    entries,
-    allowed,
-    hasMore: hasNextPage,
-    loadMore: () => {
-      if (hasNextPage && !isFetchingNextPage) void fetchNextPage()
-    },
-    isLoading: enabled && result.isPending,
-    isLoadingMore: isFetchingNextPage,
-    error: result.error === null ? undefined : toServiceError(result.error),
-    refetch: () => void refetch(),
+    ...snapshot,
+    loadMore: binding.controller.loadMore,
+    refetch: binding.controller.refetch,
   }
 }

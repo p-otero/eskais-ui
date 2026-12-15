@@ -106,6 +106,42 @@ export {
   type ThreadSnapshot,
 } from "./thread-controller.ts"
 export {
+  createResourceCount,
+  type ResourceCountController,
+  type ResourceCountControllerActions,
+  type ResourceCountControllerOptions,
+  type ResourceCountRead,
+  type ResourceCountSnapshot,
+} from "./count-controller.ts"
+export {
+  createResourceHistory,
+  type ResourceHistoryController,
+  type ResourceHistoryControllerActions,
+  type ResourceHistoryControllerOptions,
+  type ResourceHistorySnapshot,
+} from "./history-controller.ts"
+export {
+  createResourceOptions,
+  type ResourceOptionsController,
+  type ResourceOptionsControllerActions,
+  type ResourceOptionsControllerOptions,
+  type ResourceOptionsSnapshot,
+} from "./options-controller.ts"
+export {
+  createActionDialog,
+  type ActionDialogController,
+  type ActionDialogControllerActions,
+  type ActionDialogControllerOptions,
+  type ActionDialogSnapshot,
+} from "./action-dialog-controller.ts"
+export {
+  createActionPreview,
+  type ActionPreviewController,
+  type ActionPreviewControllerActions,
+  type ActionPreviewControllerOptions,
+  type ActionPreviewSnapshot,
+} from "./action-preview-controller.ts"
+export {
   createResourceList,
   type ResourceListActions,
   type ResourceListController,

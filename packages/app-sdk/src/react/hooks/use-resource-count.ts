@@ -1,18 +1,13 @@
 "use client"
 
-import { useQuery } from "@tanstack/react-query"
+import { useQueryClient } from "@tanstack/react-query"
+import { useEffect, useState, useSyncExternalStore } from "react"
 
-import { Operation } from "../../core/constants.ts"
 import type { CountContext } from "../../core/contracts.ts"
-import { toServiceError, type ServiceError } from "../../core/errors.ts"
-import { isRecord, isString } from "../../core/guards.ts"
-import { refreshPolicy, searchKey, type RefreshPolicy, type Resource } from "../../resource/resource.ts"
-import { parentFilter } from "../../resource/scope.ts"
-import { sessionScope } from "../../session/scope.ts"
+import type { ServiceError } from "../../core/errors.ts"
+import type { RefreshPolicy, Resource } from "../../resource/resource.ts"
+import { createResourceCountBinding, type ResourceCountBindingInputs } from "../count-controller.ts"
 import { useDataLayer } from "../data-layer.tsx"
-import { resourceCountKey, resourceSourceKey } from "../keys.ts"
-import { politeRead } from "../polling.ts"
-import { refreshOptions } from "./use-resource.ts"
 
 export type UseResourceCountOptions<F = Record<string, unknown>> = {
   /**
@@ -30,12 +25,6 @@ export type UseResourceCountOptions<F = Record<string, unknown>> = {
    * `key` names it in the cache.
    */
   read?: { key: string; count: (filter: F, context: CountContext) => Promise<number> } | undefined
-}
-
-function searchOf(filter: object, search: string | undefined) {
-  const { [searchKey]: inFilter, ...rest } = isRecord(filter) ? filter : {}
-  const given = search ?? (isString(inFilter) ? inFilter : undefined)
-  return { rest, search: given === "" ? undefined : given }
 }
 
 export type ResourceCountState = {
@@ -56,46 +45,63 @@ export function useResourceCount<T, Id, F>(
   filter: Partial<F>,
   options: UseResourceCountOptions<F> = {},
 ): ResourceCountState {
-  const { session, errors } = useDataLayer()
-  const scope = sessionScope(session)
-  const own = options.read
-  const { rest, search } = searchOf(filter, options.search)
-  const full = resource.filterOf(rest)
-  const shown = search === undefined ? rest : { ...rest, [searchKey]: search }
-  const queryKey = own
-    ? [...resourceCountKey(resource, shown, scope), own.key]
-    : resource.service.count
-      ? [...resourceSourceKey(resource, parentFilter(resource), [], scope), "total", shown]
-      : resourceCountKey(resource, shown, scope)
-  const policy = refreshPolicy(resource, options.refresh)
-  const interval = options.refresh?.interval ?? false
-  const result = useQuery<number>({
-    queryKey,
-    queryFn: (context) =>
-      politeRead(context, () =>
-        errors.run(
-          async (call) => {
-            if (own) return own.count(full, { ...call, search })
-            if (resource.service.count) return resource.service.count(full, { ...call, search })
-            const page = await resource.service.list(
-              { filter: full, search, sort: [], size: 1, position: { page: 1 } },
-              call,
-            )
-            return page.total ?? page.items.length
-          },
-          { operation: Operation.query, signal: context.signal, session },
-        ),
-      ),
-    retry: false,
-    enabled: options.enabled !== false,
-    refetchIntervalInBackground: options.refetchIntervalInBackground === true,
-    ...refreshOptions({ ...policy, interval }),
-  })
-  const { refetch } = result
+  const layer = useDataLayer()
+  const client = useQueryClient()
+  const enabled = options.enabled !== false
+  const bg = options.refetchIntervalInBackground === true
+  const [binding] = useState(() =>
+    createResourceCountBinding(resource, filter, {
+      client,
+      refresh: options.refresh,
+      refetchIntervalInBackground: bg,
+      enabled,
+      search: options.search,
+      read: options.read,
+      session: layer.session,
+      errors: layer.errors,
+      autoStart: false,
+    }),
+  )
+  const inputs: ResourceCountBindingInputs<T, Id, F> = {
+    resource,
+    filter,
+    refresh: options.refresh,
+    refetchIntervalInBackground: bg,
+    enabled,
+    search: options.search,
+    read: options.read,
+    session: layer.session,
+    errors: layer.errors,
+  }
+  useEffect(() => layer.scope.register(binding.controller), [layer.scope, binding])
+  useEffect(() => {
+    binding.sync({
+      resource,
+      filter,
+      refresh: options.refresh,
+      refetchIntervalInBackground: bg,
+      enabled,
+      search: options.search,
+      read: options.read,
+      session: layer.session,
+      errors: layer.errors,
+    })
+  }, [
+    binding,
+    resource,
+    filter,
+    options.refresh,
+    bg,
+    enabled,
+    options.search,
+    options.read,
+    layer.session,
+    layer.errors,
+  ])
+  useSyncExternalStore(binding.controller.subscribe, binding.controller.getState, binding.controller.getServerState)
+  const snapshot = binding.snapshotFor(inputs)
   return {
-    count: result.data,
-    error: result.error === null ? undefined : toServiceError(result.error),
-    isFetching: result.isFetching,
-    refetch: () => void refetch(),
+    ...snapshot,
+    refetch: binding.controller.refetch,
   }
 }
