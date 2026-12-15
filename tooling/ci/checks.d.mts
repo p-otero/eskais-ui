@@ -7,4 +7,5 @@ export declare const checks: {
   demos?: string[]
   paths?: string[]
   showcase?: false
+  exclusive?: boolean
 }[]

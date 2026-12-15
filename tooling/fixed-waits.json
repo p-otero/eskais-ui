@@ -42,7 +42,6 @@
   "tooling/readme-screenshots.mjs": 1,
   "tooling/retro-check.mjs": 8,
   "tooling/schedule-gantt-check.mjs": 6,
-  "tooling/server-data-check.mjs": 3,
   "tooling/shell-check.mjs": 3,
   "tooling/signs-check.mjs": 10,
   "tooling/site-check.mjs": 17,
