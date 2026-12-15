@@ -2,6 +2,7 @@ import { actionLabel, actionOrder } from "./eskais-action-rules.js"
 import { destructiveNeedsConfirm, noBareInteractive } from "./eskais-agent-rules.js"
 import { attribute, CLASS_FUNCTIONS, elementName, inClassContext, splitVariants } from "./eskais-class-context.js"
 import { dataThroughResource } from "./eskais-data-through-resource.js"
+import { noFixedWait } from "./eskais-fixed-wait.js"
 import { floatingElevation } from "./eskais-floating-elevation.js"
 import { noIgnoredProps } from "./eskais-ignored-props.js"
 import {
@@ -312,6 +313,7 @@ export {
   iconButtonNeedsLabel,
   imageSize,
   noBareInteractive,
+  noFixedWait,
   noHoverFontWeight,
   noIgnoredProps,
   noInlineIcons,
@@ -334,6 +336,7 @@ export default {
     "icon-button-needs-label": iconButtonNeedsLabel,
     "image-size": imageSize,
     "no-bare-interactive": noBareInteractive,
+    "no-fixed-wait": noFixedWait,
     "no-hover-font-weight": noHoverFontWeight,
     "no-ignored-props": noIgnoredProps,
     "no-inline-icons": noInlineIcons,
