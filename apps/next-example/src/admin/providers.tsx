@@ -2,10 +2,10 @@
 
 import { ActionTargetKind, LiveStatus, localPreferences, type SessionPayload } from "@eskais/app-sdk"
 import { useNextRouter } from "@eskais/app-sdk/next"
-import { DataLayer, useLive, usePermissionSession, useRoutedNav } from "@eskais/app-sdk/react"
+import { AppTestHarness, DataLayer, useLive, usePermissionSession, useRoutedNav } from "@eskais/app-sdk/react"
 import { useRouter } from "next/navigation"
 import { useTranslations } from "next-intl"
-import { useState, type ReactNode } from "react"
+import { useCallback, useState, type ReactNode } from "react"
 
 import { NavBreadcrumb } from "@/components/ui/nav-breadcrumb"
 import { NavIdleTimeout } from "@/components/ui/nav-idle-timeout"
@@ -15,7 +15,7 @@ import { NavShell } from "@/components/ui/nav-shell"
 import { NavSignOut } from "@/components/ui/nav-sign-in"
 import { createDataClient } from "@/components/ui/server-data"
 import { StatusPill } from "@/components/ui/status-pill"
-import { ToastStack } from "@/components/ui/toast"
+import { ToastStack, toast } from "@/components/ui/toast"
 import { Tone } from "@/lib/tone"
 
 import { account } from "./account"
@@ -102,11 +102,17 @@ export function AdminProviders({ payload, children }: { payload: SessionPayload<
   const [preferences] = useState(() => localPreferences("next-example"))
   const app = useTranslations("app")
   const session = usePermissionSession(permissions, payload)
+  const resetToasts = useCallback(() => {
+    toast.dismiss()
+  }, [])
+  const harnessEnabled = process.env.NEXT_PUBLIC_E2E_HARNESS === "1" || process.env.NODE_ENV !== "production"
   return (
     <DataLayer client={client} session={session} router={router} preferences={preferences} errors={errors}>
-      <DensityScope>
-        <AdminShell role={payload.claims.role}>{children}</AdminShell>
-      </DensityScope>
+      <AppTestHarness enabled={harnessEnabled} onReset={resetToasts}>
+        <DensityScope>
+          <AdminShell role={payload.claims.role}>{children}</AdminShell>
+        </DensityScope>
+      </AppTestHarness>
       <ToastStack labels={{ close: app("close") }} />
     </DataLayer>
   )

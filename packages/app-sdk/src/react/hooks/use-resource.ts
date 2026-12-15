@@ -94,6 +94,7 @@ export function useResourceList<T, Id, F, S = undefined>(
     enabled,
     refresh: options.refresh,
   }
+  useEffect(() => layer.scope.register(binding.controller), [layer.scope, binding])
   useEffect(() => {
     binding.sync({
       resource,

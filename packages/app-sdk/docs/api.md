@@ -15587,6 +15587,8 @@ type DataLayerValue = {
   timeZone: string | undefined
   errors: Errors
   dialogs: DialogQueue
+  /** Live `Controller` scope for this layer: tracks `useResourceList` and `useController` instances. */
+  scope: ControllerScope
   /** Actions run through it: a call a rule covers waits for a person's approval. */
   approvals: ApprovalSource | undefined
   /** Actions and writes are recorded in it. */
@@ -15617,6 +15619,8 @@ type DataLayerProps = {
   preferences?: PreferencesStore
   /** Default `defineErrors()`. */
   errors?: Errors
+  /** Optional `ControllerScope` for atomic resets and settlement checks across this layer. */
+  scope?: ControllerScope
   /**
    * The app's `defineApprovals(…)`: actions run through it, and the approval inbox reads it. `restApprovals(…)` when
    * the backend holds the calls: the inbox reads it, and a held call answers as waiting.
@@ -15641,6 +15645,7 @@ declare function DataLayer({
   locales,
   timeZone,
   errors,
+  scope: givenScope,
   approvals,
   audit,
   agent,
@@ -18206,6 +18211,91 @@ declare function useControllerSelector<
   select: (state: State) => Selected,
   equal?: (a: Selected, b: Selected) => boolean,
 ): Selected
+```
+
+<!-- /reference -->
+
+## Unplaced reference
+
+<!-- reference /react test-harness -->
+
+```ts
+declare const TEST_HARNESS_KEY = "__eskaisTestHarness"
+
+type TestResetOptions = {
+  /** Navigate inside the same tab without reloading the document. */
+  route?: string | undefined
+  /** Clear `localStorage` and `sessionStorage` (default `true`). */
+  storage?: boolean | undefined
+  /** Cancel in-flight queries and clear `QueryClient` cache (default `true`). */
+  cache?: boolean | undefined
+  /** Bump the React root `key` to wipe local `useState`, `useRef` and Context across custom components (default `true`). */
+  remount?: boolean | undefined
+  /** Wait for `settled()` after resetting (default `true`). */
+  settle?: boolean | undefined
+  /** Maximum milliseconds to wait while settling (default `10_000`). */
+  timeoutMs?: number | undefined
+}
+
+type TestSettledOptions = {
+  /** Maximum milliseconds to wait before rejecting (default `10_000`). */
+  timeoutMs?: number | undefined
+}
+
+type AppTestHarnessHandle = {
+  /** Atomically resets cache, dialogs, live controllers, storage, optional route and React state. */
+  reset: (options?: TestResetOptions) => Promise<void>
+  /** Resolves once controllers, TanStack queries/mutations and finite UI SDK transitions have settled. */
+  settled: (options?: TestSettledOptions) => Promise<void>
+  /** Current remount epoch (`0` initially, increments on every remounting `reset()`). */
+  epoch: () => number
+  /** Number of live controllers currently registered in the enclosing `DataLayer`'s scope. */
+  activeControllers: () => number
+}
+
+type AppTestHarnessProps = {
+  /** Enables the harness; when `false`, renders `children` untouched with zero overhead. Default `true`. */
+  enabled?: boolean | undefined
+  /** Exposes the handle on `globalThis.__eskaisTestHarness` for Playwright / CDP. Default `true`. */
+  expose?: boolean | undefined
+  /** App-specific cleanup called during `reset()` (dismiss toasts, reset an in-memory backend, clear singletons). */
+  onReset?: (() => void | Promise<void>) | undefined
+  /** Receives the handle on mount and `undefined` on unmount (for in-process tests without reading `globalThis`). */
+  onHandle?: ((handle: AppTestHarnessHandle | undefined) => void) | undefined
+  children: ReactNode
+}
+
+/**
+ * Wraps an app under `<DataLayer>` to provide atomic reused-tab test resets (`reset()` cancels and clears TanStack
+ * Query, clears dialogs and storage, resets live `Controller`s, runs `onReset`, navigates and remounts the React tree)
+ * and deterministic `settled()` waiting (controllers, queries/mutations and finite UI SDK transitions).
+ */
+declare function AppTestHarness({
+  enabled,
+  expose,
+  onReset,
+  onHandle,
+  children,
+}: AppTestHarnessProps):
+  | string
+  | number
+  | bigint
+  | boolean
+  | import("react").JSX.Element
+  | Iterable<ReactNode>
+  | Promise<
+      | string
+      | number
+      | bigint
+      | boolean
+      | Iterable<ReactNode>
+      | import("react").ReactElement<unknown, string | import("react").JSXElementConstructor<any>>
+      | import("react").ReactPortal
+      | null
+      | undefined
+    >
+  | null
+  | undefined
 ```
 
 <!-- /reference -->

@@ -21,6 +21,14 @@ export {
   type ResourceTableQuery,
 } from "./keys.ts"
 export {
+  AppTestHarness,
+  TEST_HARNESS_KEY,
+  type AppTestHarnessHandle,
+  type AppTestHarnessProps,
+  type TestResetOptions,
+  type TestSettledOptions,
+} from "./test-harness.tsx"
+export {
   useController,
   useControllerSelector,
   type ControllerFactory,

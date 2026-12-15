@@ -1,9 +1,10 @@
 "use client"
 
-import { useCallback, useRef, useState, useSyncExternalStore } from "react"
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react"
 
 import { shallowEqual, type Controller } from "../../controller/controller.ts"
 import { isFunction } from "../../core/guards.ts"
+import { useOptionalDataLayer } from "../data-layer.tsx"
 
 export type ControllerFactory<State, Actions extends Record<string, unknown>> = (options: {
   autoStart: false
@@ -23,10 +24,13 @@ export type ControllerHookState<State, Actions extends Record<string, unknown>> 
 export function useController<State, Actions extends Record<string, unknown> = Record<string, never>>(
   source: Controller<State, Actions> | ControllerFactory<State, Actions>,
 ): ControllerHookState<State, Actions> {
+  const layer = useOptionalDataLayer()
   const [created] = useState<Controller<State, Actions>>(() =>
     isFunction(source) ? source({ autoStart: false }) : source,
   )
   const controller = isFunction(source) ? created : source
+  const scope = layer?.scope
+  useEffect(() => scope?.register(controller), [scope, controller])
   const state = useSyncExternalStore(controller.subscribe, controller.getState, controller.getServerState)
   return { state, actions: controller.actions, controller }
 }
