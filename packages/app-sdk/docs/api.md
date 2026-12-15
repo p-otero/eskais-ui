@@ -15745,15 +15745,6 @@ declare function useResource<T, Id, F>(
   options?: UseResourceOptions,
 ): ResourceState<T>
 
-type UpdateOptions<T> = WriteOptions & {
-  /** A newer version on the server is an `EditConflict`. */
-  version?: Version | undefined
-  /** The conflict's `base`; default the cached record. */
-  base?: T | undefined
-  /** Shows the change in every cached copy at once and puts it back on failure: `true` merges the patch. */
-  optimistic?: boolean | ((row: T) => T)
-}
-
 /**
  * An expired session signs in again and the write runs once more; a network error retries only for a write the
  * resource declares `idempotency` for. A versioned write that finds a newer record rejects with an `EditConflict`.
@@ -15794,6 +15785,15 @@ declare function refreshOptions(policy: ResolvedRefresh): {
   refetchOnWindowFocus: boolean
   refetchOnReconnect: boolean
   refetchInterval: number | false | ((query: object) => number)
+}
+
+type UpdateOptions<T> = WriteOptions & {
+  /** A newer version on the server is an `EditConflict`. */
+  version?: Version | undefined
+  /** The conflict's `base`; default the cached record. */
+  base?: T | undefined
+  /** Shows the change in every cached copy at once and puts it back on failure: `true` merges the patch. */
+  optimistic?: boolean | ((row: T) => T)
 }
 
 type WriteOptions = {
@@ -18842,6 +18842,276 @@ type DashboardController = Controller<DashboardSnapshot, DashboardControllerActi
  * same controller.
  */
 declare function createDashboard(source: Dashboard, options: DashboardControllerOptions): DashboardController
+```
+
+<!-- /reference -->
+
+## Unplaced reference
+
+<!-- reference /react bulk-action-controller -->
+
+```ts
+type BulkActionSnapshot<T> = ActionSnapshot<BulkResult<T>> & {
+  failed: BulkResult<T>["failed"]
+}
+
+type BulkActionControllerActions<T> = {
+  /** Runs it on `target`; the rows that failed stay selected, the others leave the selection. */
+  run: (target: ActionTarget<T>, input?: unknown) => Promise<BulkResult<T> | undefined>
+  /** Runs it on the failed rows only, each with its own idempotency key. */
+  retryFailed: (input?: unknown) => Promise<BulkResult<T> | undefined>
+  /** Forgets the last result, error and retry idempotency key. */
+  reset: () => void
+}
+
+type BulkActionControllerOptions = {
+  client: QueryClient
+  selection?: BulkSelection | undefined
+  session?: Session | undefined
+  errors?: Errors | undefined
+  locale?: Locale | undefined
+  labels?: DataLabels | undefined
+  approvals?: ApprovalSource | undefined
+  audit?: Audit | undefined
+  autoStart?: boolean | undefined
+  scope?: ControllerScope | undefined
+}
+
+type BulkActionController<T> = Controller<BulkActionSnapshot<T>, BulkActionControllerActions<T>> &
+  BulkActionControllerActions<T> & {
+    readonly actionId: string
+  }
+
+/**
+ * Headless controller for a bulk `Action` built on `defineController` (composing `createAction` via `ctx.own`):
+ * runs bulk targets, keeps failed rows selected via `selection`, retries only failed rows with their idempotency key,
+ * and supports `settled()` and `reset()`, with no React dependency. `useBulkAction` is a thin React binding over the
+ * same controller.
+ */
+declare function createBulkAction<T, I>(
+  action: Action<T, I, BulkResult<T>>,
+  options: BulkActionControllerOptions,
+): BulkActionController<T>
+```
+
+<!-- /reference -->
+
+<!-- reference /react edit-conflict-controller -->
+
+```ts
+type EditConflictSnapshot<T> = {
+  /** A save that found a newer version, until Reload, Save anyway or `dismiss`. */
+  conflict: EditConflict<T> | undefined
+  isPending: boolean
+}
+
+type EditConflictControllerActions<T> = {
+  /**
+   * Updates the record with the version it was read at (the cached one by default). A newer version on the server is
+   * held as `conflict` and resolves `undefined`; any other failure rejects.
+   */
+  save: (change: Partial<T>, version?: Version) => Promise<T | undefined>
+  /** Holds the conflict a write made elsewhere rejected with; `false` for any other error. */
+  hold: (error: unknown) => boolean
+  /** Drops the edit and shows the server's record in every cached copy and in `onReload`. */
+  reload: () => void
+  /** Sends the edit again over the newer version. Rejects, saying why, without a conflict. */
+  saveAnyway: () => Promise<T | undefined>
+  dismiss: () => void
+}
+
+type EditConflictControllerOptions<T> = {
+  client: QueryClient
+  session?: Session | undefined
+  errors?: Errors | undefined
+  audit?: Audit | undefined
+  labels?: DataLabels | undefined
+  /** The server's record after Reload: reset a form to it. */
+  onReload?: ((row: T) => void) | undefined
+  /** The record a save or Save anyway wrote. */
+  onSaved?: ((row: T) => void) | undefined
+  autoStart?: boolean | undefined
+  scope?: ControllerScope | undefined
+}
+
+type EditConflictController<T> = Controller<EditConflictSnapshot<T>, EditConflictControllerActions<T>> &
+  EditConflictControllerActions<T> & {
+    readonly resourceKey: string
+  }
+
+/**
+ * Headless controller for versioned edit conflicts built on `defineController`: detects concurrent server updates,
+ * holds the `EditConflict`, reloads the server record into the shared cache, or forces `saveAnyway()`, with
+ * `settled()` and `reset()` and no React dependency. `useEditConflict` is a thin React binding over the same
+ * controller.
+ */
+declare function createEditConflict<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  id: Id | undefined,
+  options: EditConflictControllerOptions<T>,
+): EditConflictController<T>
+```
+
+<!-- /reference -->
+
+<!-- reference /react feed-controller -->
+
+```ts
+type ResourceFeedSnapshot<T, S = undefined> = {
+  /** Every page read so far, each row once. */
+  rows: T[]
+  /** The first page's, the one a poll reads again. */
+  summary: S | undefined
+  hasMore: boolean
+  isLoading: boolean
+  isFetching: boolean
+  isLoadingMore: boolean
+  error: ServiceError | undefined
+}
+
+type ResourceFeedControllerActions = {
+  /** Does nothing while a page is loading or when there's none. */
+  loadMore: () => void
+  refetch: () => void
+}
+
+type ResourceFeedControllerOptions<F> = {
+  client: QueryClient
+  filter?: Partial<F> | undefined
+  search?: string | undefined
+  /** Default the resource's `defaultSort`. */
+  sort?: readonly SortSpec[] | undefined
+  /** Default 25. */
+  size?: number | undefined
+  enabled?: boolean | undefined
+  refresh?: RefreshPolicy | undefined
+  session?: Session | undefined
+  errors?: Errors | undefined
+  autoStart?: boolean | undefined
+  scope?: ControllerScope | undefined
+}
+
+type ResourceFeedController<T, S = undefined> = Controller<ResourceFeedSnapshot<T, S>, ResourceFeedControllerActions> &
+  ResourceFeedControllerActions & {
+    readonly resourceKey: string
+  }
+
+/**
+ * Headless controller for an infinite cursor/page `Resource` feed built on `defineController`: deduplicates rows
+ * across pages, exposes typed `summary`, supports rate-limited first-page polling, `loadMore()`, `refetch()`,
+ * `settled()` and `reset()`, with no React dependency. `useResourceFeed` is a thin React binding over the same
+ * controller.
+ */
+declare function createResourceFeed<T, Id, F, S = undefined>(
+  resource: Resource<T, Id, F> & ResourceSummarized<S>,
+  options: ResourceFeedControllerOptions<F>,
+): ResourceFeedController<T, S>
+```
+
+<!-- /reference -->
+
+<!-- reference /react search-controller -->
+
+```ts
+type SearchSnapshot = {
+  /** The last answer, kept while the next one loads. */
+  results: SearchResults | undefined
+  /** Typing hasn't paused yet, or the search is reading; `results.text` is the text it answered. */
+  isFetching: boolean
+  error: ServiceError | undefined
+}
+
+type SearchControllerActions = {
+  /** Updates the search query text, debouncing by `search.debounce` before firing a new read. */
+  setText: (text: string) => void
+}
+
+type SearchControllerOptions = {
+  client: QueryClient
+  /** Initial search text. Default `""`. */
+  text?: string | undefined
+  /** Default `true`. */
+  enabled?: boolean | undefined
+  session?: Session | undefined
+  locale?: Locale | undefined
+  autoStart?: boolean | undefined
+  scope?: ControllerScope | undefined
+}
+
+type SearchController = Controller<SearchSnapshot, SearchControllerActions> &
+  SearchControllerActions & {
+    readonly searchId: string
+  }
+
+/**
+ * Headless controller for a debounced `Search` built on `defineController`: debounces `setText()`, caches answers
+ * per session and locale, keeps previous results while typing, reports `settled()` only after both debounce and read
+ * complete, and cleans up timers on `reset()` / `dispose()`, with no React dependency. `useSearch` is a thin React
+ * binding over the same controller.
+ */
+declare function createSearch(search: Search, options: SearchControllerOptions): SearchController
+```
+
+<!-- /reference -->
+
+<!-- reference /react thread-controller -->
+
+```ts
+type ThreadSnapshot = {
+  /** Oldest first, as a conversation reads. */
+  messages: ThreadMessage[]
+  /** `thread.checkRead(row)`, its reason in the controller's locale; nothing is read while refused. */
+  allowed: Allowed
+  hasMore: boolean
+  isLoading: boolean
+  isLoadingMore: boolean
+  error: ServiceError | undefined
+  isPending: boolean
+}
+
+type ThreadControllerActions<P> = {
+  /** `thread.check(kind, row)` for each of the thread's kinds. */
+  can: (kind: ThreadMessageKind) => Allowed
+  /** Reads older messages; does nothing while a page is loading or when there's none. */
+  loadMore: () => void
+  refetch: () => void
+  /**
+   * Posts through `thread.post`, then adds the message to the conversation and, when the answer holds the record,
+   * updates it in every cached copy and refreshes the resource's lists. Rejects as `thread.post` does.
+   */
+  post: (input: ThreadPost) => Promise<ThreadPosted<P>>
+}
+
+type ThreadControllerOptions<P> = {
+  client: QueryClient
+  /** The record, for permission rules that read it. */
+  row?: P | undefined
+  /** Messages per read. Default 30. */
+  size?: number | undefined
+  enabled?: boolean | undefined
+  session?: Session | undefined
+  errors?: Errors | undefined
+  labels?: DataLabels | undefined
+  autoStart?: boolean | undefined
+  scope?: ControllerScope | undefined
+}
+
+type ThreadController<P> = Controller<ThreadSnapshot, ThreadControllerActions<P>> &
+  ThreadControllerActions<P> & {
+    readonly threadId: string
+  }
+
+/**
+ * Headless controller for a record `Thread` built on `defineController`: checks read/write permissions, loads pages
+ * ordered oldest-first via `InfiniteQueryObserver`, appends posted messages to the cache and updates/invalidates the
+ * parent record, with `settled()` and `reset()` and no React dependency. `useThread` is a thin React binding over the
+ * same controller.
+ */
+declare function createThread<P, Id, F>(
+  thread: Thread<P, Id, F>,
+  id: Id,
+  options: ThreadControllerOptions<P>,
+): ThreadController<P>
 ```
 
 <!-- /reference -->

@@ -1,17 +1,13 @@
 "use client"
 
 import { useQueryClient } from "@tanstack/react-query"
-import { useCallback, useState } from "react"
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
 
-import { isEditConflict, type EditConflict } from "../../concurrency/concurrency.ts"
+import type { EditConflict } from "../../concurrency/concurrency.ts"
 import type { Version } from "../../core/contracts.ts"
-import { unavailableError } from "../../core/refusal.ts"
 import type { Resource } from "../../resource/resource-types.ts"
-import { sessionScope } from "../../session/scope.ts"
 import { useDataLayer } from "../data-layer.tsx"
-import { resourceDetailKey } from "../keys.ts"
-import { writeRow } from "../resource-cache.ts"
-import { useResourceMutations } from "./use-resource.ts"
+import { createEditConflictBinding } from "../edit-conflict-controller.ts"
 
 export type UseEditConflictOptions<T> = {
   /** The server's record after Reload: reset a form to it. */
@@ -48,64 +44,47 @@ export function useEditConflict<T, Id, F>(
   options: UseEditConflictOptions<T> = {},
 ): EditConflictState<T> {
   const client = useQueryClient()
-  const { session, labels } = useDataLayer()
-  const mutations = useResourceMutations<T, Id, F>(resource)
-  const [conflict, setConflict] = useState<EditConflict<T> | undefined>()
-  const [pending, setPending] = useState(false)
+  const layer = useDataLayer()
   const { onReload, onSaved } = options
-
-  const hold = useCallback((error: unknown) => {
-    if (!isEditConflict<T>(error)) return false
-    setConflict(error)
-    return true
-  }, [])
-
-  const write = useCallback(
-    async (change: Partial<T>, version: Version | undefined) => {
-      if (id === undefined) throw unavailableError("save", labels.editConflict.noRecord)
-      setPending(true)
-      const saved = await mutations.update(id, change, { version }).then(
-        (row): T | undefined => row,
-        (error: unknown) => {
-          setPending(false)
-          if (hold(error)) return undefined
-          throw error
-        },
-      )
-      setPending(false)
-      if (saved !== undefined) {
-        setConflict(undefined)
-        onSaved?.(saved)
-      }
-      return saved
-    },
-    [hold, id, labels, mutations, onSaved],
+  const [binding] = useState(() =>
+    createEditConflictBinding(resource, id, {
+      client,
+      session: layer.session,
+      errors: layer.errors,
+      audit: layer.audit,
+      labels: layer.labels,
+      autoStart: false,
+    }),
   )
-
+  useEffect(() => layer.scope.register(binding.controller), [layer.scope, binding])
+  useEffect(() => {
+    binding.sync({
+      resource,
+      id,
+      session: layer.session,
+      errors: layer.errors,
+      audit: layer.audit,
+      labels: layer.labels,
+    })
+  }, [binding, resource, id, layer.session, layer.errors, layer.audit, layer.labels])
+  const snapshot = useSyncExternalStore(
+    binding.controller.subscribe,
+    binding.controller.getState,
+    binding.controller.getServerState,
+  )
   const save = useCallback(
-    (change: Partial<T>, version?: Version) => {
-      const cached =
-        id === undefined
-          ? undefined
-          : client.getQueryData<T>(resourceDetailKey(resource, resource.idKey(id), sessionScope(session)))
-      return write(change, version ?? (cached === undefined ? undefined : resource.versionOf(cached)))
-    },
-    [client, id, resource, session, write],
+    (change: Partial<T>, version?: Version) => binding.saveWith(change, version, { onSaved }),
+    [binding, onSaved],
   )
-
-  const reload = useCallback(() => {
-    if (!conflict) return
-    writeRow(client, resource, conflict.current, { own: false })
-    setConflict(undefined)
-    onReload?.(conflict.current)
-  }, [client, conflict, onReload, resource])
-
-  const saveAnyway = useCallback(() => {
-    if (!conflict) return Promise.reject(unavailableError("saveAnyway", labels.editConflict.noConflict))
-    return write(conflict.mine, resource.versionOf(conflict.current))
-  }, [conflict, labels, resource, write])
-
-  const dismiss = useCallback(() => setConflict(undefined), [])
-
-  return { conflict, isPending: pending, save, hold, reload, saveAnyway, dismiss }
+  const reload = useCallback(() => binding.reloadWith({ onReload }), [binding, onReload])
+  const saveAnyway = useCallback(() => binding.saveAnywayWith({ onSaved }), [binding, onSaved])
+  return {
+    conflict: snapshot.conflict,
+    isPending: snapshot.isPending,
+    save,
+    hold: binding.controller.hold,
+    reload,
+    saveAnyway,
+    dismiss: binding.controller.dismiss,
+  }
 }

@@ -3,11 +3,10 @@
 import { useQueryClient } from "@tanstack/react-query"
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
 
-import { Operation, ResourceAction, ServiceErrorKind, TargetKind } from "../../core/constants.ts"
-import { EditConflict, isEditConflictError } from "../../concurrency/concurrency.ts"
+import { ResourceAction, ServiceErrorKind, TargetKind } from "../../core/constants.ts"
 import type { Target, Version } from "../../core/contracts.ts"
 import { ServiceFailure, serviceError, type ServiceError } from "../../core/errors.ts"
-import { checkWrite, resourceWriter, type WriteOptions } from "../../resource/resource-writer.ts"
+import { resourceWriter, type WriteOptions } from "../../resource/resource-writer.ts"
 
 export type { WriteOptions }
 import type { RefreshPolicy, Resource } from "../../resource/resource.ts"
@@ -19,14 +18,17 @@ import type { View, ViewState } from "../../view/view.ts"
 import { useDataLayer } from "../data-layer.tsx"
 import { inSessionScope, resourceDetailKey } from "../keys.ts"
 import { createResourceListBinding, type ResourceListBindingInputs, type TotalInfo } from "../list-controller.ts"
-import { cachedRows, changeCachedRows, restoreCache } from "../optimistic.ts"
+import { cachedRows } from "../optimistic.ts"
 import { refreshOptions } from "../polling.ts"
-import { invalidateResource, writeRow } from "../resource-cache.ts"
+import { invalidateResource } from "../resource-cache.ts"
 import {
   createResourceBinding,
   type ResourceBindingInputs,
   type ResourceRefreshPolicy,
 } from "../resource-controller.ts"
+import { conflictOf, updateResourceRow, type UpdateOptions } from "../resource-update.ts"
+
+export type { UpdateOptions }
 
 export { refreshOptions, type TotalInfo }
 
@@ -172,15 +174,6 @@ export function useResource<T, Id, F>(
   }
 }
 
-export type UpdateOptions<T> = WriteOptions & {
-  /** A newer version on the server is an `EditConflict`. */
-  version?: Version | undefined
-  /** The conflict's `base`; default the cached record. */
-  base?: T | undefined
-  /** Shows the change in every cached copy at once and puts it back on failure: `true` merges the patch. */
-  optimistic?: boolean | ((row: T) => T)
-}
-
 /**
  * An expired session signs in again and the write runs once more; a network error retries only for a write the
  * resource declares `idempotency` for. A versioned write that finds a newer record rejects with an `EditConflict`.
@@ -193,10 +186,6 @@ export type ResourceMutations<T, Id, F, Create = Partial<T>, Update = Partial<T>
   restore(target: Target<Id, F>, options?: WriteOptions): Promise<void>
 }
 
-function isServerRow<T>(value: unknown): value is T {
-  return value !== undefined
-}
-
 export function useResourceMutations<T, Id, F, Create = Partial<T>, Update = Partial<T>>(
   resource: Resource<T, Id, F> & ResourceInputs<Create, Update>,
 ): ResourceMutations<T, Id, F, Create, Update> {
@@ -204,23 +193,6 @@ export function useResourceMutations<T, Id, F, Create = Partial<T>, Update = Par
   const client = useQueryClient()
   return useMemo(() => {
     const scope = sessionScope(session)
-    const conflictOf = async (
-      raw: unknown,
-      id: Id,
-      options: WriteOptions & { version?: Version | undefined },
-      base: T | undefined,
-      mine: Partial<T>,
-    ) => {
-      const error = errors.classify(raw)
-      if (!isEditConflictError(error, options.version !== undefined)) return raw
-      const current = isServerRow<T>(error.current)
-        ? error.current
-        : await errors.run((context) => resource.service.get(id, context), {
-            operation: Operation.query,
-            session: options.session ?? session,
-          })
-      return new EditConflict<T>(error, { current, base, mine })
-    }
     const write = resourceWriter(resource, { session, errors, audit, labels })
     const rowsOf = (ids: readonly Id[]) =>
       cachedRows(
@@ -240,30 +212,8 @@ export function useResourceMutations<T, Id, F, Create = Partial<T>, Update = Par
         void invalidateResource(client, resource)
         return row
       },
-      async update(id, given, options = {}) {
-        const patch = resource.inputOf(given)
-        const key = resource.idKey(id)
-        const base = options.base ?? client.getQueryData<T>(resourceDetailKey(resource, key, scope))
-        const rows = base === undefined ? rowsOf([id]) : [base]
-        const { optimistic = false } = options
-        const as = { session: options.session ?? session, notAllowed: labels.notAllowed }
-        const allowed = checkWrite(resource, ResourceAction.update, rows, as) === true
-        const show = optimistic === true ? (row: T): T => Object.assign({}, row, patch) : optimistic
-        const snapshot = show === false || !allowed ? undefined : await changeCachedRows(client, resource, [key], show)
-        try {
-          const row = await write(
-            ResourceAction.update,
-            options,
-            (context) => resource.service.update(id, patch, { ...context, version: options.version }),
-            { ids: [id], input: patch, rows },
-          )
-          writeRow(client, resource, row, { scope })
-          void invalidateResource(client, resource)
-          return row
-        } catch (error) {
-          restoreCache(client, snapshot)
-          throw await conflictOf(error, id, options, base, patch)
-        }
+      update(id, given, options = {}) {
+        return updateResourceRow(resource, { client, session, errors, audit, labels }, id, given, options)
       },
       async remove(target, options = {}) {
         try {
@@ -277,7 +227,7 @@ export function useResourceMutations<T, Id, F, Create = Partial<T>, Update = Par
           const [only] = target.kind === TargetKind.ids ? target.ids : []
           if (only === undefined) throw error
           const base = client.getQueryData<T>(resourceDetailKey(resource, resource.idKey(only), scope))
-          throw await conflictOf(error, only, options, base, {})
+          throw await conflictOf(resource, { session, errors }, error, only, options, base, {})
         } finally {
           // Spec: a delete of several ids that fails may still have removed some of them.
           void invalidateResource(client, resource)

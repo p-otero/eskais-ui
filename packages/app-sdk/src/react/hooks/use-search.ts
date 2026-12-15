@@ -1,14 +1,12 @@
 "use client"
 
-import { useQuery } from "@tanstack/react-query"
-import { useEffect, useState } from "react"
+import { useQueryClient } from "@tanstack/react-query"
+import { useEffect, useState, useSyncExternalStore } from "react"
 
-import { toServiceError, type ServiceError } from "../../core/errors.ts"
+import type { ServiceError } from "../../core/errors.ts"
 import type { Search, SearchResults } from "../../palette/search.ts"
-import { queryRoot } from "../../resource/resource.ts"
-import { sessionScope } from "../../session/scope.ts"
 import { useDataLayer } from "../data-layer.tsx"
-import { keptData } from "../kept-data.ts"
+import { createSearchBinding, type SearchBindingInputs } from "../search-controller.ts"
 
 export type UseSearchOptions = {
   /** Default true. */
@@ -23,42 +21,41 @@ export type SearchState = {
   error: ServiceError | undefined
 }
 
-function useDebounced(text: string, delay: number) {
-  const [settled, setSettled] = useState(text)
-  useEffect(() => {
-    if (settled === text) return undefined
-    const timer = setTimeout(() => {
-      setSettled(text)
-    }, delay)
-    return () => {
-      clearTimeout(timer)
-    }
-  }, [text, delay, settled])
-  return settled
-}
-
 /**
  * Searches as the `DataLayer`'s session once typing pauses for the search's `debounce`. A newer text cancels the
  * request before it; the answer is cached per session and tenant.
  */
 export function useSearch(search: Search, text: string, options: UseSearchOptions = {}): SearchState {
-  const { session, locale } = useDataLayer()
-  const settled = useDebounced(text.trim(), search.debounce)
-  const enabled = options.enabled !== false && settled.length >= search.minLength
-  const searchKey = [queryRoot, "search", search.id, sessionScope(session), locale.code]
-  const query = useQuery({
-    queryKey: [...searchKey, settled],
-    queryFn: ({ signal }) => search.query(settled, { signal, session, locale }),
+  const layer = useDataLayer()
+  const client = useQueryClient()
+  const enabled = options.enabled !== false
+  const [binding] = useState(() =>
+    createSearchBinding(search, {
+      client,
+      text,
+      enabled,
+      session: layer.session,
+      locale: layer.locale,
+      autoStart: false,
+    }),
+  )
+  const inputs: SearchBindingInputs = {
+    search,
+    text,
     enabled,
-    placeholderData: keptData(searchKey),
-    staleTime: 30_000,
-    retry: false,
-  })
-  const long = text.trim().length >= search.minLength
-  const typing = long && settled !== text.trim()
-  return {
-    results: enabled && long ? query.data : undefined,
-    isFetching: typing || (enabled && query.isFetching),
-    error: query.error === null ? undefined : toServiceError(query.error),
+    session: layer.session,
+    locale: layer.locale,
   }
+  useEffect(() => layer.scope.register(binding.controller), [layer.scope, binding])
+  useEffect(() => {
+    binding.sync({
+      search,
+      text,
+      enabled,
+      session: layer.session,
+      locale: layer.locale,
+    })
+  }, [binding, search, text, enabled, layer.session, layer.locale])
+  useSyncExternalStore(binding.controller.subscribe, binding.controller.getState, binding.controller.getServerState)
+  return binding.snapshotFor(inputs)
 }
