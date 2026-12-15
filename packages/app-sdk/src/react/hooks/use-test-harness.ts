@@ -3,31 +3,18 @@
 import { useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 
+import {
+  TEST_HARNESS_KEY,
+  TEST_HARNESS_READY_EVENT,
+  type TestResetOptions,
+  type TestSettledOptions,
+} from "../../controller/harness-types.ts"
 import { ValueType } from "../../core/constants.ts"
 import { isFunction, isNumber } from "../../core/guards.ts"
+import { splitPath, type RouterAdapter } from "../../navigation/router.ts"
 import { useDataLayer } from "../data-layer.tsx"
 
-export const TEST_HARNESS_KEY = "__eskaisTestHarness"
-
-export type TestResetOptions = {
-  /** Navigate inside the same tab without reloading the document. */
-  route?: string | undefined
-  /** Clear `localStorage` and `sessionStorage` (default `true`). */
-  storage?: boolean | undefined
-  /** Cancel in-flight queries and clear `QueryClient` cache (default `true`). */
-  cache?: boolean | undefined
-  /** Bump the React root `key` to wipe local `useState`, `useRef` and Context across custom components (default `true`). */
-  remount?: boolean | undefined
-  /** Wait for `settled()` after resetting (default `true`). */
-  settle?: boolean | undefined
-  /** Maximum milliseconds to wait while settling (default `10_000`). */
-  timeoutMs?: number | undefined
-}
-
-export type TestSettledOptions = {
-  /** Maximum milliseconds to wait before rejecting (default `10_000`). */
-  timeoutMs?: number | undefined
-}
+export { TEST_HARNESS_KEY, type TestResetOptions, type TestSettledOptions }
 
 export type AppTestHarnessHandle = {
   /** Atomically resets cache, dialogs, live controllers, storage, optional route and React state. */
@@ -48,6 +35,7 @@ export type UseTestHarnessOptions = {
 }
 
 const defaultTimeoutMs = 10_000
+const maxTransitionMs = 1_000
 const transitionSelector = "[data-starting-style], [data-ending-style]"
 
 function clearStorageSafe() {
@@ -106,7 +94,7 @@ function finiteRunningAnimations(): Animation[] {
     if (timing === undefined) return false
     const iterations = timing.iterations ?? 1
     const duration = isNumber(timing.duration) ? timing.duration : 0
-    return Number.isFinite(iterations) && Number.isFinite(duration) && duration > 0
+    return Number.isFinite(iterations) && Number.isFinite(duration) && duration > 0 && duration <= maxTransitionMs
   })
 }
 
@@ -136,10 +124,22 @@ function waitUiTransitionsIdle(deadline: number): Promise<void> {
       )
     }, remaining)
 
+    const watched = new WeakSet<Animation>()
+    const watchRunning = (animations: Animation[]) => {
+      const fresh = animations.filter((animation) => !watched.has(animation))
+      if (fresh.length === 0) return
+      for (const animation of fresh) watched.add(animation)
+      void Promise.allSettled(fresh.map((animation) => animation.finished)).then(check)
+    }
+
     const check = () => {
-      if (document.querySelector(transitionSelector) === null && finiteRunningAnimations().length === 0) {
+      if (done) return
+      const stillRunning = finiteRunningAnimations()
+      if (document.querySelector(transitionSelector) === null && stillRunning.length === 0) {
         finish()
+        return
       }
+      watchRunning(stillRunning)
     }
 
     if (typeof MutationObserver !== ValueType.undefined && document.documentElement !== null) {
@@ -152,11 +152,42 @@ function waitUiTransitionsIdle(deadline: number): Promise<void> {
       })
     }
 
-    if (running.length > 0) {
-      void Promise.allSettled(running.map((animation) => animation.finished)).then(check)
-    } else {
-      check()
+    watchRunning(running)
+    if (running.length === 0) check()
+  })
+}
+
+function waitRouterLocation(router: RouterAdapter, target: string, deadline: number): Promise<void> {
+  const wanted = splitPath(target)
+  const matches = () => {
+    const current = router.location()
+    return current.pathname === wanted.pathname && current.search === wanted.search
+  }
+  if (matches()) return Promise.resolve()
+  return new Promise((resolve, reject) => {
+    let done = false
+    const remaining = Math.max(0, deadline - Date.now())
+    const finish = (error?: DOMException) => {
+      if (done) return
+      done = true
+      clearTimeout(timer)
+      stop()
+      if (error !== undefined) reject(error)
+      else resolve()
     }
+    const timer = setTimeout(() => {
+      const current = router.location()
+      finish(
+        new DOMException(
+          `AppTestHarness.reset() timed out waiting for route "${target}" (still at "${current.pathname}${current.search}").`,
+          "TimeoutError",
+        ),
+      )
+    }, remaining)
+    const stop = router.subscribe(() => {
+      if (matches()) finish()
+    })
+    if (matches()) finish()
   })
 }
 
@@ -213,6 +244,7 @@ export function useTestHarness({ enabled, expose, onReset, onHandle }: UseTestHa
     }
 
     async function reset(options: TestResetOptions = {}): Promise<void> {
+      const deadline = Date.now() + (options.timeoutMs ?? defaultTimeoutMs)
       if (options.cache !== false) {
         await client.cancelQueries()
       }
@@ -227,17 +259,18 @@ export function useTestHarness({ enabled, expose, onReset, onHandle }: UseTestHa
       if (options.storage !== false) {
         clearStorageSafe()
       }
-      if (options.route !== undefined && layer.router !== undefined) {
-        layer.router.navigate(options.route, { replace: true })
-      }
       if (options.remount !== false) {
         await new Promise<void>((resolve) => {
           commitWaitersRef.current.add(resolve)
           setEpoch((value) => value + 1)
         })
       }
+      if (options.route !== undefined && layer.router !== undefined) {
+        layer.router.navigate(options.route, { replace: true })
+        await waitRouterLocation(layer.router, options.route, deadline)
+      }
       if (options.settle !== false) {
-        await settled({ timeoutMs: options.timeoutMs })
+        await settled({ timeoutMs: Math.max(0, deadline - Date.now()) })
       }
     }
 
@@ -258,6 +291,9 @@ export function useTestHarness({ enabled, expose, onReset, onHandle }: UseTestHa
     reportHandle(handle)
     if (expose) {
       Reflect.set(globalThis, TEST_HARNESS_KEY, handle)
+      if (isFunction(globalThis.dispatchEvent) && typeof Event !== ValueType.undefined) {
+        globalThis.dispatchEvent(new Event(TEST_HARNESS_READY_EVENT))
+      }
     }
     return () => {
       reportHandle(undefined)

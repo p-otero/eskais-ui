@@ -17584,6 +17584,120 @@ declare function expectAgentNeedsApproval(
   approved: AgentActResult | undefined
 }>
 
+type HarnessCdpSession = {
+  send: (
+    method: "Page.captureScreenshot",
+    params?: {
+      format?: CaptureFormat
+      quality?: number
+      optimizeForSpeed?: boolean
+    },
+  ) => Promise<unknown>
+  detach?: (() => Promise<void>) | undefined
+}
+
+type HarnessPageCall =
+  | {
+      kind: "ready"
+      global: string
+      event: string
+      timeoutMs: number
+    }
+  | {
+      kind: "reset"
+      global: string
+      options: TestResetOptions
+    }
+  | {
+      kind: "settled"
+      global: string
+      options: TestSettledOptions
+    }
+  | {
+      kind: "inspect"
+      global: string
+    }
+  | {
+      kind: "appearance"
+      appearance: BrowserAppearance
+    }
+  | {
+      kind: "frame"
+    }
+
+/** The part of a Playwright `Page` `browserHarness` uses. */
+type HarnessPage = {
+  evaluate: (pageFunction: (call: HarnessPageCall) => Promise<unknown>, call: HarnessPageCall) => Promise<unknown>
+  context?:
+    | (() => {
+        newCDPSession: (page: never) => Promise<HarnessCdpSession>
+      })
+    | undefined
+}
+
+type BrowserAppearance = {
+  /** `data-theme` on `<html>` (`"glass"`, `"liquid"`, `"compact"`, or `null` to remove). */
+  theme?: string | null | undefined
+  /** `data-density` on `<html>` (`"compact"`, `"default"`, or `null` to remove). */
+  density?: string | null | undefined
+  /** `data-radius` on `<html>` (`"none"`, `"sm"`, `"md"`, `"lg"`, `"full"`, or `null` to remove). */
+  radius?: string | null | undefined
+  /** `data-elevation` on `<html>` (`"flat"`, or `null` to remove). */
+  elevation?: string | null | undefined
+  /** Toggles the `dark` class on `<html>`. */
+  dark?: boolean | undefined
+}
+
+declare const CaptureFormat: {
+  readonly png: "png"
+  readonly jpeg: "jpeg"
+}
+type CaptureFormat = (typeof CaptureFormat)[keyof typeof CaptureFormat]
+
+type FastCaptureOptions = {
+  /** Image format: `CaptureFormat.png` (default) or `CaptureFormat.jpeg`. */
+  format?: CaptureFormat | undefined
+  /** JPEG quality `0–100` (ignored for PNG). */
+  quality?: number | undefined
+  /** Wait for one animation frame before capturing so layout and styles have painted (default `true`). */
+  waitFrame?: boolean | undefined
+}
+
+type BrowserHarnessStatus = {
+  epoch: number
+  activeControllers: number
+}
+
+type BrowserHarnessOptions = {
+  /** Global holding the app's `AppTestHarness` handle (defaults to `__eskaisTestHarness`). */
+  readonly global?: string | undefined
+  /** Optional pre-opened CDP session for fast viewport captures. */
+  readonly cdp?: HarnessCdpSession | undefined
+}
+
+type BrowserHarness = {
+  /** Waits until `<AppTestHarness>` has hydrated and attached to the page (no React internals, no polling). */
+  ready: (options?: TestSettledOptions) => Promise<void>
+  /** Atomically resets the app inside the reused tab via `<AppTestHarness>`. */
+  reset: (options?: TestResetOptions) => Promise<void>
+  /** Waits for controllers, TanStack Query and finite UI SDK transitions without fixed sleeps. */
+  settled: (options?: TestSettledOptions) => Promise<void>
+  /** Switches appearance attributes (`data-theme`, `data-density`, `data-radius`, `data-elevation`, `dark`) on `<html>` without reloading. */
+  setAppearance: (appearance: BrowserAppearance) => Promise<void>
+  /** Captures the viewport via CDP `Page.captureScreenshot` with `optimizeForSpeed` for PNGs. */
+  capture: (options?: FastCaptureOptions) => Promise<Uint8Array>
+  /** Reads the current remount epoch and active controller count from `<AppTestHarness>`. */
+  status: () => Promise<BrowserHarnessStatus>
+  /** Detaches the CDP session opened by `capture()`, if any. */
+  close: () => Promise<void>
+}
+
+/**
+ * Drives an app's `<AppTestHarness>` from a Playwright page on a reused tab: atomic `reset()`, deterministic
+ * `settled()`, in-place appearance switches and fast CDP viewport captures.
+ */
+declare function browserHarness(page: HarnessPage, options?: BrowserHarnessOptions): BrowserHarness
+
 /** What a page function receives: the bridge tool to call, its input, and the global that holds the bridge, if any. */
 type AgentPageCall = {
   tool: string

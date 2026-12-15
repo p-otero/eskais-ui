@@ -20,6 +20,18 @@ export {
   type AgentSteps,
 } from "./agent-testing.ts"
 export {
+  browserHarness,
+  CaptureFormat,
+  type BrowserAppearance,
+  type BrowserHarness,
+  type BrowserHarnessOptions,
+  type BrowserHarnessStatus,
+  type FastCaptureOptions,
+  type HarnessCdpSession,
+  type HarnessPage,
+  type HarnessPageCall,
+} from "./browser-harness.ts"
+export {
   pageAgent,
   provideModelContext,
   type AgentPage,

@@ -10,6 +10,7 @@ Each version lists `### Breaking changes` when it has any, `### Added`, `### Cha
 
 - App SDK: `defineController(setup, options)` and `createControllerScope()` in `@eskais/app-sdk` provide a framework-agnostic application controller primitive (local state, owned child composition, lazy effects safe for SSR/StrictMode, referentially stable `shallowEqual` snapshots, aggregated `settled()`, atomic `reset()` and `dispose()`), usable in Node without React or a DOM. `@eskais/app-sdk/react` adds `useController`, `useControllerSelector`, `DataLayer`'s `scope` and `<AppTestHarness>` (atomic reused-tab `reset()` with cache/dialogs/storage/route/React-tree remount and deterministic `settled()` over controllers, TanStack Query and UI SDK transitions).
 - App SDK: `createResourceList(resource, options)` in `@eskais/app-sdk/react` is a headless controller for a resource's paged list built on `defineController`, and `useResourceList` is now a thin React binding over the same controller.
+- App SDK: `browserHarness(page, options)` in `@eskais/app-sdk/testing` drives `<AppTestHarness>` from Playwright on a reused tab: `ready()` (waits for hydration via an event, with no React internals), atomic `reset()`, deterministic `settled()`, in-place `setAppearance()`, `status()` and fast CDP viewport `capture()`.
 
 ## 0.5.0 (2026-12-14)
 
