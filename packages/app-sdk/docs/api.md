@@ -19752,14 +19752,13 @@ type AppTest = {
   dispose: () => void
   /** Throws if any controller remains registered or any `QueryCache` entry still has active observers. */
   assertNoLeaks: () => void
-  [Symbol.dispose]: () => void
 }
 
 /**
  * Declarative Tier 1 (pure Node) test environment for `@eskais/app-sdk`: creates a shared `QueryClient` and
  * `ControllerScope`, pre-wires `session`, `locale`, `errors`, `labels`, `approvals` and `audit` into all 16
  * headless controllers (`app.list`, `app.record`, `app.actionForm`, `app.board`, `app.dashboard`, …), supports
- * multi-role/locale switching via `app.with({ session })`, and disposes cleanly with `app.dispose()` or `using`.
+ * multi-role/locale switching via `app.with({ session })`, and disposes cleanly with `app.dispose()`.
  */
 declare function createAppTest(options?: AppTestOptions): AppTest
 ```

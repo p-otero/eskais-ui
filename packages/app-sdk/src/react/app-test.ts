@@ -165,7 +165,6 @@ export type AppTest = {
   dispose: () => void
   /** Throws if any controller remains registered or any `QueryCache` entry still has active observers. */
   assertNoLeaks: () => void
-  [Symbol.dispose]: () => void
 }
 
 function buildAppTest(client: QueryClient, scope: ControllerScope, defaults: Omit<AppTestOptions, "client">): AppTest {
@@ -230,7 +229,6 @@ function buildAppTest(client: QueryClient, scope: ControllerScope, defaults: Omi
     reset,
     dispose,
     assertNoLeaks,
-    [Symbol.dispose]: dispose,
   }
 }
 
@@ -238,7 +236,7 @@ function buildAppTest(client: QueryClient, scope: ControllerScope, defaults: Omi
  * Declarative Tier 1 (pure Node) test environment for `@eskais/app-sdk`: creates a shared `QueryClient` and
  * `ControllerScope`, pre-wires `session`, `locale`, `errors`, `labels`, `approvals` and `audit` into all 16
  * headless controllers (`app.list`, `app.record`, `app.actionForm`, `app.board`, `app.dashboard`, …), supports
- * multi-role/locale switching via `app.with({ session })`, and disposes cleanly with `app.dispose()` or `using`.
+ * multi-role/locale switching via `app.with({ session })`, and disposes cleanly with `app.dispose()`.
  */
 export function createAppTest(options: AppTestOptions = {}): AppTest {
   const client = options.client ?? new QueryClient({ defaultOptions: { queries: { retry: false } } })

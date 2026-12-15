@@ -147,21 +147,25 @@ const inviteMember = defineAction<unknown, z.infer<typeof inviteInput>>({
 test("filters, paginates, checks roles and resets atomically without a browser", async () => {
   const admin = createSession({ user: { id: 1 }, can: () => true })
   const viewer = createSession({ user: { id: 2 }, can: () => false })
-  using app = createAppTest({ session: admin })
+  const app = createAppTest({ session: admin })
 
-  const list = app.list(customers)
-  const viewerForm = app.with({ session: viewer }).actionForm(inviteMember)
-  await app.settled()
+  try {
+    const list = app.list(customers)
+    const viewerForm = app.with({ session: viewer }).actionForm(inviteMember)
+    await app.settled()
 
-  list.setState({ filter: { status: "active" }, page: 1, size: 10 })
-  await app.settled()
-  expect(list.getState().rows.every((row) => row.status === "active")).toBe(true)
+    list.setState({ filter: { status: "active" }, page: 1, size: 10 })
+    await app.settled()
+    expect(list.getState().rows.every((row) => row.status === "active")).toBe(true)
 
-  const denied = await viewerForm.submit({ email: "ana@example.com" })
-  expect(denied.outcome).toBe("failed")
+    const denied = await viewerForm.submit({ email: "ana@example.com" })
+    expect(denied.outcome).toBe("failed")
 
-  await app.reset()
-  expect(list.getState().state.page).toBe(1)
+    await app.reset()
+    expect(list.getState().state.page).toBe(1)
+  } finally {
+    app.dispose()
+  }
 })
 ```
 
