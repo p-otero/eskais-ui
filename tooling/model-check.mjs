@@ -164,7 +164,7 @@ async function runScan(page, { capture } = {}) {
   } else {
     await scanRoot(page)
       .and(page.locator("[data-stage=ready], [data-stage=error]"))
-      .waitFor({ timeout: 45_000 * cpuRate })
+      .waitFor({ timeout: 60_000 * cpuRate })
   }
   const recorded = await page.evaluate(() => globalThis.scanStages)
   return recorded.filter((stage, index) => stage !== recorded[index - 1])
@@ -385,6 +385,8 @@ async function checkPhoneMode(page, harness, origin, mode) {
     .getByRole("button", { name: "Try again" })
     .waitFor({ timeout: 45_000 * cpuRate })
   await audit(`${mode} mode, error`)
+  // Perf: release the phone tab's SwiftShader WebGL context before Phase 2 starts on desktop lanes.
+  await page.goto("about:blank")
 }
 
 await withShowcaseE2E(
