@@ -45,6 +45,22 @@ export {
   type VisualVariant,
 } from "./visual-matrix.ts"
 export {
+  createBrowserSuite,
+  createControllerTestHost,
+  type BrowserFlow,
+  type BrowserFlowContext,
+  type BrowserFlowResult,
+  type BrowserSuite,
+  type BrowserSuiteOptions,
+  type BrowserSuiteReport,
+  type BrowserSuiteTabHandle,
+  type ControllerTestHost,
+  type ControllerTestHostOptions,
+  type SuiteConsoleMessage,
+  type SuitePage,
+  type TestQueryClientLike,
+} from "./e2e-suite.ts"
+export {
   pageAgent,
   provideModelContext,
   type AgentPage,

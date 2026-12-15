@@ -15881,6 +15881,15 @@ type ResourceOptionsState<T> = {
 }
 
 /**
+ * Every row of a small resource as `{ value, label }` options, for a native select, a radio group or a filter's
+ * choices: all its pages, cached per filter and session for the resource's `staleTime`.
+ */
+declare function useResourceOptions<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  read?: UseResourceOptionsOptions<T, F>,
+): ResourceOptionsState<T>
+
+/**
  * The query `useResourceOptions` caches a resource's rows under, for `useQueries` or a server prefetch: blocks that
  * read several resources whole share its cache entries.
  */
@@ -15894,15 +15903,6 @@ declare function resourceOptionsQuery<T, Id, F>(
   retry: boolean
   staleTime: number
 }
-
-/**
- * Every row of a small resource as `{ value, label }` options, for a native select, a radio group or a filter's
- * choices: all its pages, cached per filter and session for the resource's `staleTime`.
- */
-declare function useResourceOptions<T, Id, F>(
-  resource: Resource<T, Id, F>,
-  read?: UseResourceOptionsOptions<T, F>,
-): ResourceOptionsState<T>
 ```
 
 <!-- /reference -->
@@ -17704,6 +17704,136 @@ type BrowserHarness = {
  */
 declare function browserHarness(page: HarnessPage, options?: BrowserHarnessOptions): BrowserHarness
 
+/** Minimal QueryClient-shaped interface accepted by `createControllerTestHost` without importing TanStack Query. */
+type TestQueryClientLike = {
+  clear?: (() => void) | undefined
+  cancelQueries?: (() => Promise<void>) | undefined
+  getQueryCache?:
+    | (() => {
+        getAll: () => readonly {
+          getObserversCount: () => number
+        }[]
+      })
+    | undefined
+}
+
+type ControllerTestHostOptions<Client extends TestQueryClientLike | undefined = undefined> = {
+  /** Optional `QueryClient` cleared on `reset()` and checked for leaked observers on `assertNoLeaks()`. */
+  client?: Client
+  /** Extra cleanup run during `reset()` (e.g. reseeding an in-memory service). */
+  onReset?: (() => void | Promise<void>) | undefined
+}
+
+type ControllerTestHost<Client extends TestQueryClientLike | undefined = undefined> = {
+  readonly client: Client
+  readonly scope: ControllerScope
+  /** Registers a controller in `scope` and returns it for concise test setup. */
+  use: <C extends Controller<unknown, Record<string, unknown>>>(controller: C) => C
+  /** Waits until every controller in `scope` is settled. */
+  settled: () => Promise<void>
+  /** Resets every controller in `scope`, clears `client` if present, runs `onReset`, and waits to settle. */
+  reset: () => Promise<void>
+  /** Disposes every controller in `scope` and clears `client` if present. */
+  dispose: () => void
+  /** Throws when any controller remains registered or any `QueryCache` entry still has active observers. */
+  assertNoLeaks: () => void
+}
+
+/**
+ * Tier 1 (pure Node) test host for `defineController` and `create*` controllers: owns a `ControllerScope`, clears an
+ * optional `QueryClient` on `reset()`, waits via `settled()`, and checks for leaked observers on `assertNoLeaks()`.
+ */
+declare function createControllerTestHost<Client extends TestQueryClientLike>(
+  options: ControllerTestHostOptions<Client> & {
+    client: Client
+  },
+): ControllerTestHost<Client>
+declare function createControllerTestHost(options?: ControllerTestHostOptions<undefined>): ControllerTestHost<undefined>
+
+/** Console message shape emitted by Playwright `page.on("console", ...)`, typed structurally with zero dependency. */
+type SuiteConsoleMessage = {
+  type: () => string
+  text: () => string
+}
+
+/** `HarnessPage` with optional Playwright-compatible event listeners for automatic pageerror/console capture. */
+type SuitePage = HarnessPage & {
+  on?: ((event: string, listener: (arg: unknown) => void) => void) | undefined
+  off?: ((event: string, listener: (arg: unknown) => void) => void) | undefined
+}
+
+type BrowserSuiteTabHandle<P extends SuitePage = SuitePage> = {
+  page: P
+  close: () => Promise<void>
+}
+
+type BrowserFlowContext<P extends SuitePage = SuitePage> = {
+  page: P
+  harness: BrowserHarness
+  lane: number
+}
+
+type BrowserFlow<P extends SuitePage = SuitePage> = {
+  /** Stable identifier reported in results and failures. */
+  id: string
+  /** Optional route passed to atomic `harness.reset({ route })` before running the flow. */
+  route?: string | undefined
+  /** Extra reset options merged with `route` (e.g. `storage: false` or `appearance`). */
+  reset?: TestResetOptions | undefined
+  /** Set `false` to skip the automatic pre-flow `harness.reset()`. Default `true`. */
+  autoReset?: boolean | undefined
+  run: (context: BrowserFlowContext<P>) => Promise<void>
+}
+
+type BrowserFlowResult = {
+  id: string
+  ok: boolean
+  durationMs: number
+  error: unknown
+  pageErrors: readonly string[]
+  consoleErrors: readonly string[]
+}
+
+type BrowserSuiteReport = {
+  ok: boolean
+  total: number
+  passed: number
+  failed: number
+  durationMs: number
+  perFlowMs: number
+  results: BrowserFlowResult[]
+  failures: BrowserFlowResult[]
+}
+
+type BrowserSuiteOptions<P extends SuitePage = SuitePage> = {
+  /** Opens one isolated browser tab already navigated to the app origin (and authenticated if needed). */
+  openTab: (lane: number) => Promise<BrowserSuiteTabHandle<P>>
+  /** Number of parallel reused browser tabs for `runAll()`. Default `1`. */
+  lanes?: number | undefined
+  /** Options forwarded to `browserHarness(page, options)`. */
+  harness?: BrowserHarnessOptions | undefined
+  /** Fails a flow if any uncaught `pageerror` fires during it. Default `true`. */
+  failOnPageError?: boolean | undefined
+  /** Fails a flow if any `console.error` fires during it. Default `false`. */
+  failOnConsoleError?: boolean | undefined
+}
+
+type BrowserSuite<P extends SuitePage = SuitePage> = {
+  /** Runs one flow on a pooled reused tab (opening a tab lazily on first use). */
+  run: (flow: BrowserFlow<P>) => Promise<BrowserFlowResult>
+  /** Runs a list of flows across up to `lanes` parallel reused tabs and returns a structured report. */
+  runAll: (flows: readonly BrowserFlow<P>[]) => Promise<BrowserSuiteReport>
+  /** Closes every open harness and browser tab. */
+  close: () => Promise<void>
+}
+
+/**
+ * Tier 2 (real browser) E2E suite runner over `browserHarness`: manages pooled reused browser tabs, runs atomic
+ * `harness.reset()` before each flow, captures uncaught `pageerror` / `console.error` events, and runs flows either
+ * one-by-one (`run()`) or in parallel across isolated tabs (`runAll()`).
+ */
+declare function createBrowserSuite<P extends SuitePage = SuitePage>(options: BrowserSuiteOptions<P>): BrowserSuite<P>
+
 /** What a page function receives: the bridge tool to call, its input, and the global that holds the bridge, if any. */
 type AgentPageCall = {
   tool: string
@@ -19112,6 +19242,272 @@ declare function createThread<P, Id, F>(
   id: Id,
   options: ThreadControllerOptions<P>,
 ): ThreadController<P>
+```
+
+<!-- /reference -->
+
+## Unplaced reference
+
+<!-- reference /react count-controller -->
+
+```ts
+type ResourceCountRead<F> = {
+  key: string
+  count: (filter: F, context: CountContext) => Promise<number>
+}
+
+type ResourceCountSnapshot = {
+  count: number | undefined
+  error: ServiceError | undefined
+  isFetching: boolean
+}
+
+type ResourceCountControllerActions = {
+  refetch: () => void
+}
+
+type ResourceCountControllerOptions<F = Record<string, unknown>> = {
+  client: QueryClient
+  /**
+   * `interval` polls every so many ms while the page is visible; a 429 waits for its `Retry-After`, keeping the last
+   * count. No polling by default.
+   */
+  refresh?: Omit<RefreshPolicy, "newRows" | "newRowsCount"> | undefined
+  /** Polls while the page is hidden too. Default false. */
+  refetchIntervalInBackground?: boolean | undefined
+  enabled?: boolean | undefined
+  /** Counts what a list searching for it shows; a `q` in `filter` is the search too. */
+  search?: string | undefined
+  /**
+   * A count of its own, kept apart from the table's total: a "new since" endpoint the list's filter never carries.
+   * `key` names it in the cache.
+   */
+  read?: ResourceCountRead<F> | undefined
+  session?: Session | undefined
+  errors?: Errors | undefined
+  autoStart?: boolean | undefined
+  scope?: ControllerScope | undefined
+}
+
+type ResourceCountController = Controller<ResourceCountSnapshot, ResourceCountControllerActions> &
+  ResourceCountControllerActions & {
+    readonly resourceKey: string
+  }
+
+/**
+ * Headless controller for a filtered resource count built on `defineController`: shares totals with `ResourceTable`
+ * when the service exposes `count`, supports rate-limited polling, `refetch()`, `settled()` and `reset()`, with no
+ * React dependency. `useResourceCount` is a thin React binding over the same controller.
+ */
+declare function createResourceCount<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  filter: Partial<F>,
+  options: ResourceCountControllerOptions<F>,
+): ResourceCountController
+```
+
+<!-- /reference -->
+
+<!-- reference /react history-controller -->
+
+```ts
+type ResourceHistorySnapshot<T> = {
+  /** Newest first, each with its changes. */
+  entries: HistoryEntry<T>[]
+  /** `check(ResourceAction.history, row)`, its reason in the controller's locale; nothing is read while refused. */
+  allowed: Allowed
+  hasMore: boolean
+  isLoading: boolean
+  isLoadingMore: boolean
+  error: ServiceError | undefined
+}
+
+type ResourceHistoryControllerActions = {
+  /** Does nothing while a page is loading or when there's none. */
+  loadMore: () => void
+  refetch: () => void
+}
+
+type ResourceHistoryControllerOptions<T> = {
+  client: QueryClient
+  /** The record, for permission rules that read it. */
+  row?: T | undefined
+  /** Revisions per read. Default 20. */
+  size?: number | undefined
+  enabled?: boolean | undefined
+  session?: Session | undefined
+  errors?: Errors | undefined
+  labels?: DataLabels | undefined
+  autoStart?: boolean | undefined
+  scope?: ControllerScope | undefined
+}
+
+type ResourceHistoryController<T> = Controller<ResourceHistorySnapshot<T>, ResourceHistoryControllerActions> &
+  ResourceHistoryControllerActions & {
+    readonly resourceKey: string
+  }
+
+/**
+ * Headless controller for a record's revision history built on `defineController`: checks `ResourceAction.history`
+ * permission, paginates revisions via `InfiniteQueryObserver`, computes field diffs, and supports `loadMore()`,
+ * `refetch()`, `settled()` and `reset()`, with no React dependency. `useResourceHistory` is a thin React binding
+ * over the same controller.
+ */
+declare function createResourceHistory<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  id: Id,
+  options: ResourceHistoryControllerOptions<T>,
+): ResourceHistoryController<T>
+```
+
+<!-- /reference -->
+
+<!-- reference /react options-controller -->
+
+```ts
+type ResourceOptionsSnapshot<T> = {
+  options: readonly Option[]
+  rows: readonly T[]
+  /** More rows matched than `limit`: the options aren't all of them. */
+  truncated: boolean
+  isLoading: boolean
+  error: ServiceError | undefined
+}
+
+type ResourceOptionsControllerActions = {
+  refetch: () => void
+}
+
+type ResourceOptionsControllerOptions<T, F> = {
+  client: QueryClient
+  filter?: Partial<F> | undefined
+  /** Default the resource's `title`. */
+  label?: ((row: T) => string) | undefined
+  /** Default the row's id, as text. */
+  value?: ((row: T) => string) | undefined
+  /** Default the resource's `defaultSort`. */
+  sort?: readonly SortSpec[] | undefined
+  /** The most rows it reads; past it, `truncated` is true and development builds warn. Default `listAllLimit`. */
+  limit?: number | undefined
+  enabled?: boolean | undefined
+  session?: Session | undefined
+  errors?: Errors | undefined
+  autoStart?: boolean | undefined
+  scope?: ControllerScope | undefined
+}
+
+type ResourceOptionsController<T> = Controller<ResourceOptionsSnapshot<T>, ResourceOptionsControllerActions> &
+  ResourceOptionsControllerActions & {
+    readonly resourceKey: string
+  }
+
+/**
+ * Headless controller for a resource's full `{ value, label }` option list built on `defineController`: shares
+ * `resourceOptionsQuery` cache keys, tracks truncation, `refetch()`, `settled()` and `reset()`, with no React
+ * dependency. `useResourceOptions` is a thin React binding over the same controller.
+ */
+declare function createResourceOptions<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  options: ResourceOptionsControllerOptions<T, F>,
+): ResourceOptionsController<T>
+```
+
+<!-- /reference -->
+
+<!-- reference /react action-dialog-controller -->
+
+```ts
+type ActionDialogSnapshot<R> = ActionSnapshot<R> & {
+  open: boolean
+}
+
+type ActionDialogControllerActions<R> = {
+  /** Opens or closes it; closing forgets the error, and a submit still running finishes on its own. */
+  setOpen: (open: boolean) => void
+  /**
+   * A second press while it runs gets the same promise; the next submit of the same input keeps its idempotency key.
+   * Resolves `undefined` on failure instead of rejecting, leaving the error in `error`.
+   */
+  submit: (input?: unknown) => Promise<R | undefined>
+  /** Forgets the last result, error and retry idempotency key. */
+  reset: () => void
+}
+
+type ActionDialogControllerOptions<T, R> = {
+  client: QueryClient
+  target?: ActionTarget<T> | undefined
+  /** Closes once it succeeds; `true` by default. A failure always keeps it open, with the error inside. */
+  closeOnSuccess?: boolean | undefined
+  /** The result and the action's `success` message for it, in the controller's language. */
+  onSuccess?: ((result: R, message: string | undefined) => void) | undefined
+  session?: Session | undefined
+  errors?: Errors | undefined
+  locale?: Locale | undefined
+  labels?: DataLabels | undefined
+  approvals?: ApprovalSource | undefined
+  audit?: Audit | undefined
+  autoStart?: boolean | undefined
+  scope?: ControllerScope | undefined
+}
+
+type ActionDialogController<R> = Controller<ActionDialogSnapshot<R>, ActionDialogControllerActions<R>> &
+  ActionDialogControllerActions<R> & {
+    readonly actionId: string
+  }
+
+/**
+ * Headless controller for an action dialog built on `defineController` (composing `createAction` via `ctx.own`):
+ * tracks `open`, clears errors on close, keeps failures inside the dialog while closing on success, and supports
+ * `settled()` and `reset()`, with no React dependency. `useActionDialog` is a thin React binding over the same
+ * controller.
+ */
+declare function createActionDialog<T, I, R>(
+  action: Action<T, I, R>,
+  options: ActionDialogControllerOptions<T, R>,
+): ActionDialogController<R>
+```
+
+<!-- /reference -->
+
+<!-- reference /react action-preview-controller -->
+
+```ts
+type ActionPreviewSnapshot = {
+  preview: ActionPreview | undefined
+  isLoading: boolean
+  /** Why there's no preview: the action declares none, the session can't run it, or its `preview` failed. */
+  error: ServiceError | undefined
+}
+
+type ActionPreviewControllerActions = {
+  refetch: () => void
+}
+
+type ActionPreviewControllerOptions = {
+  client: QueryClient
+  input?: unknown
+  /** Default true. */
+  enabled?: boolean | undefined
+  session?: Session | undefined
+  autoStart?: boolean | undefined
+  scope?: ControllerScope | undefined
+}
+
+type ActionPreviewController = Controller<ActionPreviewSnapshot, ActionPreviewControllerActions> &
+  ActionPreviewControllerActions & {
+    readonly actionId: string
+  }
+
+/**
+ * Headless controller for an action's dry-run `preview` built on `defineController`: checks permissions and previews
+ * changes without committing, tracks `settled()` and `reset()`, with no React dependency. `useActionPreview` is a
+ * thin React binding over the same controller.
+ */
+declare function createActionPreview(
+  action: AnyAction,
+  target: ActionTarget<unknown>,
+  options: ActionPreviewControllerOptions,
+): ActionPreviewController
 ```
 
 <!-- /reference -->

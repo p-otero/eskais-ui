@@ -98,3 +98,117 @@ test("an agent can pay an order but can't delete it alone", async ({ page }) => 
 2. One `expectAgentAllowed` per thing an agent should do, in the words a person would use.
 3. One `expectAgentRefused` per rule that forbids something (a permission, a workflow state, a read-only resource), matching its code or kind and a few words of the reason.
 4. One `expectAgentNeedsApproval` per `data-agent-confirm`, with its sentence in `confirm`.
+
+---
+
+## Fast 3-tier E2E architecture
+
+Instead of booting a fresh browser context for every business-logic permutation, split verification into three deterministic tiers using `@eskais/app-sdk`, `@eskais/app-sdk/react` and `@eskais/app-sdk/testing`:
+
+| Tier | What it verifies | Tools | Typical speed |
+| --- | --- | --- | --- |
+| **Tier 1 — Headless controllers (Node)** | Permissions, filters, pagination, 422 validation, version conflicts, WIP limits, debounce, retries, cache invalidation (against memory services or real route handlers) | `defineController`, `createResourceList`, `createResource`, `createAction`, `createActionForm`, `createBoard`, `createDashboard`, `createBulkAction`, `createEditConflict`, `createResourceFeed`, `createSearch`, `createThread`, `createControllerTestHost` | ~0.5–1 ms / state |
+| **Tier 2 — Real browser journeys** | Critical user flows, SSR/hydration, cookies/auth, JSX wiring, real hit-testing, toasts, focus/ARIA | `<AppTestHarness>`, `browserHarness`, `createBrowserSuite` | ~180–350 ms / flow on reused tabs |
+| **Tier 3 — Visual regression matrix** | Every `screen × appearance` (`dark`, `density`, `radius`, `theme`) with frozen transitions and pixel diffing | `runVisualMatrix`, `appearanceVariants`, `comparePng` | ~17–20 ms / state across 8 parallel tabs |
+
+### Tier 1: pure-Node controller tests (`createControllerTestHost`)
+
+Every `use*` data/action hook in `@eskais/app-sdk/react` wraps a headless `create*` controller built on `defineController`, and custom screens can define their own with `defineController` + `useController`. Test them in Node (`@vitest-environment node`) with zero DOM:
+
+```ts
+// @vitest-environment node
+import { QueryClient } from "@tanstack/react-query"
+import { createResourceList } from "@eskais/app-sdk/react"
+import { createControllerTestHost } from "@eskais/app-sdk/testing"
+import { afterEach, expect, test } from "vitest"
+
+const host = createControllerTestHost({
+  client: new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+})
+
+afterEach(() => {
+  host.dispose()
+  host.assertNoLeaks()
+})
+
+test("filters, paginates and resets atomically without a browser", async () => {
+  const list = host.use(createResourceList(customers, { client: host.client, session: admin }))
+  await host.settled()
+
+  list.setState({ filter: { status: "active" }, page: 1, size: 10 })
+  await host.settled()
+  expect(list.getState().rows.every((row) => row.status === "active")).toBe(true)
+
+  await host.reset()
+  expect(list.getState().state.page).toBe(1)
+})
+```
+
+### Tier 2: reused-tab browser flows (`<AppTestHarness>` + `createBrowserSuite`)
+
+Mount `<AppTestHarness>` inside `<DataLayer>` (only when `NEXT_PUBLIC_E2E_HARNESS=1` or non-production), passing any app-specific cleanup (such as dismissing open toasts) in `onReset`:
+
+```tsx
+<DataLayer client={client} router={router} session={session}>
+  <AppTestHarness
+    enabled={process.env.NEXT_PUBLIC_E2E_HARNESS === "1"}
+    onReset={() => toast.dismiss()}
+  >
+    {children}
+  </AppTestHarness>
+</DataLayer>
+```
+
+Drive critical journeys over pooled reused tabs with atomic resets (clears QueryClient, controllers, dialogs, storage, remounts the React tree and navigates) and deterministic `settled()` (no `waitForTimeout`, no `networkidle`):
+
+```ts
+import { createBrowserSuite } from "@eskais/app-sdk/testing"
+
+const suite = createBrowserSuite({
+  lanes: 4,
+  openTab: async () => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    await context.addCookies([{ name: "session", value: "1", url: origin }])
+    const page = await context.newPage()
+    await page.goto(`${origin}/customers`)
+    return { page, close: () => context.close() }
+  },
+})
+
+const report = await suite.runAll([
+  {
+    id: "customers-paging",
+    route: "/customers",
+    run: async ({ page, harness }) => {
+      await page.getByRole("button", { name: /Next/i }).click()
+      await harness.settled()
+    },
+  },
+])
+await suite.close()
+if (!report.ok) throw report.failures[0]?.error
+```
+
+### Tier 3: parallel visual matrix (`runVisualMatrix` + `comparePng`)
+
+Walk `screens × variants` across parallel isolated browser contexts with CSS transitions frozen and zero-dependency PNG comparison:
+
+```ts
+import { appearanceVariants, runVisualMatrix } from "@eskais/app-sdk/testing"
+
+const report = await runVisualMatrix({
+  screens: [
+    { id: "dashboard", route: "/dashboard" },
+    { id: "customers", route: "/customers" },
+  ],
+  variants: appearanceVariants({
+    dark: [false, true],
+    densities: [null, "compact"],
+    radii: ["none", "sm", "md", "lg", "full"],
+  }),
+  lanes: 8,
+  openTab,
+  baselines: fileStore, // { read(name), write(name, bytes) }
+  updateBaselines: process.env.UPDATE_SNAPSHOTS === "1",
+})
+```
