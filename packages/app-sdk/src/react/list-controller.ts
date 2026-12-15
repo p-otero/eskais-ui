@@ -1,5 +1,6 @@
 import { notifyManager, QueryObserver, type QueryKey, type QueryObserverResult } from "@tanstack/react-query"
 
+import { defineController, type ControllerContext } from "../controller/controller.ts"
 import type { Page } from "../core/contracts.ts"
 import { toServiceError, type ServiceError } from "../core/errors.ts"
 import { defineErrors } from "../errors/define-errors.ts"
@@ -14,6 +15,7 @@ import {
   samePolicy,
   sameTotal,
   totalOf,
+  type ResourceListActions,
   type ResourceListBinding,
   type ResourceListBindingInputs,
   type ResourceListController,
@@ -24,6 +26,7 @@ import {
 import { applyNewRows, markOwnChange, newRowsOf, subscribeNewRows } from "./new-rows.ts"
 
 export type {
+  ResourceListActions,
   ResourceListBinding,
   ResourceListBindingInputs,
   ResourceListController,
@@ -46,11 +49,9 @@ export function createResourceListBinding<T, Id, F, S = undefined>(
   let enabled = options.enabled !== false
   let policy = refreshPolicy(resource, options.refresh)
   let own: ViewState<F> = initialViewState(resource)
-  let disposed = false
 
-  function currentViewState(activeView: View<T, F, Id> | undefined): ViewState<F> {
-    return activeView !== undefined ? activeView.getState() : own
-  }
+  const currentViewState = (activeView: View<T, F, Id> | undefined): ViewState<F> =>
+    activeView !== undefined ? activeView.getState() : own
 
   let current = makePageConfig(client, resource, session, errors, policy, view, currentViewState(view), fixed, enabled)
   const pageObserver = new QueryObserver<Page<T>, Error, Page<T>, Page<T>, QueryKey>(client, current.page.options)
@@ -59,9 +60,7 @@ export function createResourceListBinding<T, Id, F, S = undefined>(
   let lastCountSince = 0
   let lastCountHash = ""
 
-  function readSince(pageKey: QueryKey): number {
-    return client.getQueryState(pageKey)?.dataUpdatedAt ?? 0
-  }
+  const readSince = (pageKey: QueryKey): number => client.getQueryState(pageKey)?.dataUpdatedAt ?? 0
 
   function ensureCountObserver(): QueryObserver<number, Error, number, number, QueryKey> | undefined {
     if (policy.newRowsCount === undefined) return undefined
@@ -126,52 +125,17 @@ export function createResourceListBinding<T, Id, F, S = undefined>(
     )
   }
 
-  function readCountValue(): number {
-    if (policy.newRowsCount === undefined) return 0
-    return ensureCountObserver()?.getCurrentResult().data ?? 0
-  }
+  const readCountValue = (): number =>
+    policy.newRowsCount === undefined ? 0 : (ensureCountObserver()?.getCurrentResult().data ?? 0)
 
-  function computeCurrentSnapshot(): ResourceListSnapshot<T, F, S> {
-    const result = active ? pageObserver.getCurrentResult() : pageObserver.getOptimisticResult(current.page.options)
-    return buildSnapshot(
-      resource,
-      currentViewState(view),
-      result,
-      newRowsOf(client, current.page.queryKey),
-      readCountValue(),
-    )
-  }
-
-  let active = false
-  let autoStarted = false
-  const listeners = new Set<() => void>()
-  const settledWaiters = new Set<() => void>()
-  let stopPage: (() => void) | undefined
   let stopView: (() => void) | undefined
-  let stopNewRows: (() => void) | undefined
   let stopCount: (() => void) | undefined
   let stopCache: (() => void) | undefined
-
-  let cachedSnapshot: ResourceListSnapshot<T, F, S> = computeCurrentSnapshot()
-
-  function flushSettledIfIdle() {
-    if (settledWaiters.size === 0 || pageObserver.getCurrentResult().isFetching) return
-    for (const resolve of settledWaiters) resolve()
-    settledWaiters.clear()
-  }
-
-  function emit() {
-    const next = computeCurrentSnapshot()
-    flushSettledIfIdle()
-    if (sameSnapshot(cachedSnapshot, next)) return
-    cachedSnapshot = next
-    for (const listener of listeners) listener()
-  }
-
-  const batchedEmit = notifyManager.batchCalls(emit)
+  let ctrlCtx: ControllerContext | undefined
+  let batchedNotify: (() => void) | undefined
 
   function syncCountSubscription() {
-    if (!active) return
+    if (ctrlCtx === undefined || !ctrlCtx.isActive()) return
     if (policy.newRowsCount === undefined) {
       stopCount?.()
       stopCount = undefined
@@ -180,28 +144,20 @@ export function createResourceListBinding<T, Id, F, S = undefined>(
       return
     }
     const observer = ensureCountObserver()
-    if (observer !== undefined && stopCount === undefined) stopCount = observer.subscribe(batchedEmit)
+    if (observer !== undefined && stopCount === undefined && batchedNotify !== undefined) {
+      stopCount = observer.subscribe(batchedNotify)
+    }
     if (stopCache === undefined) {
       stopCache = client.getQueryCache().subscribe(
         notifyManager.batchCalls(() => {
           const since = readSince(current.page.queryKey)
           if (since !== lastCountSince) {
             ensureCountObserver()
-            emit()
+            ctrlCtx?.notify()
           }
         }),
       )
     }
-  }
-
-  function syncViewSubscription() {
-    stopView?.()
-    stopView = undefined
-    if (!active || view === undefined) return
-    stopView = view.subscribe(() => {
-      refreshQueryOptions()
-      emit()
-    })
   }
 
   function refreshQueryOptions() {
@@ -211,108 +167,102 @@ export function createResourceListBinding<T, Id, F, S = undefined>(
     syncCountSubscription()
   }
 
-  function activate() {
-    if (active || disposed) return
-    active = true
-    stopPage = pageObserver.subscribe(batchedEmit)
-    pageObserver.updateResult()
-    stopNewRows = subscribeNewRows(client, emit)
-    syncViewSubscription()
-    syncCountSubscription()
-    const next = computeCurrentSnapshot()
-    if (!sameSnapshot(cachedSnapshot, next)) cachedSnapshot = next
-  }
-
-  function deactivate() {
-    if (!active) return
-    active = false
-    stopPage?.()
-    stopPage = undefined
+  function syncViewSubscription() {
     stopView?.()
     stopView = undefined
-    stopNewRows?.()
-    stopNewRows = undefined
-    stopCount?.()
-    stopCount = undefined
-    stopCache?.()
-    stopCache = undefined
-  }
-
-  if (options.autoStart !== false) {
-    autoStarted = true
-    activate()
-  }
-
-  function subscribe(listener: () => void): () => void {
-    if (disposed) return () => {}
-    listeners.add(listener)
-    activate()
-    return () => {
-      listeners.delete(listener)
-      if (!autoStarted && listeners.size === 0) deactivate()
-    }
-  }
-
-  function getState(): ResourceListSnapshot<T, F, S> {
-    const next = computeCurrentSnapshot()
-    if (!sameSnapshot(cachedSnapshot, next)) cachedSnapshot = next
-    return cachedSnapshot
-  }
-
-  function getServerState(): ResourceListSnapshot<T, F, S> {
-    const result = pageObserver.getOptimisticResult(current.page.options)
-    const next = buildSnapshot(resource, currentViewState(view), result, 0, 0)
-    if (!sameSnapshot(cachedSnapshot, next)) cachedSnapshot = next
-    return cachedSnapshot
-  }
-
-  function setState(patch: Partial<ViewState<F>>): void {
-    if (disposed) return
-    if (view !== undefined) {
-      view.setState(patch)
-      if (!active) refreshQueryOptions()
-      return
-    }
-    own = { ...own, ...patch }
-    refreshQueryOptions()
-    emit()
-  }
-
-  function refetch(): void {
-    if (!disposed) void pageObserver.refetch()
-  }
-
-  function showNewRows(): void {
-    if (disposed) return
-    if (readCountValue() > 0) {
-      markOwnChange(client, resource.key)
-      void client.refetchQueries({ queryKey: current.page.queryKey, exact: true })
-    } else {
-      void applyNewRows(client, current.page.queryKey)
-    }
-  }
-
-  function settled(): Promise<void> {
-    if (disposed) return Promise.resolve()
-    if (!active) activate()
-    if (!pageObserver.getCurrentResult().isFetching) return Promise.resolve()
-    return new Promise((resolve) => {
-      settledWaiters.add(resolve)
+    if (ctrlCtx === undefined || !ctrlCtx.isActive() || view === undefined) return
+    stopView = view.subscribe(() => {
+      refreshQueryOptions()
+      ctrlCtx?.notify()
     })
   }
 
-  function dispose(): void {
-    if (disposed) return
-    disposed = true
-    autoStarted = false
-    deactivate()
-    listeners.clear()
-    for (const resolve of settledWaiters) resolve()
-    settledWaiters.clear()
-  }
+  const base = defineController<ResourceListSnapshot<T, F, S>, ResourceListActions<F>>(
+    (ctx) => {
+      ctrlCtx = ctx
+      const batched = notifyManager.batchCalls(ctx.notify)
+      batchedNotify = batched
+
+      ctx.isBusy(() => pageObserver.getCurrentResult().isFetching)
+
+      ctx.effect(() => {
+        const stopPage = pageObserver.subscribe(batched)
+        pageObserver.updateResult()
+        const stopNewRows = subscribeNewRows(client, ctx.notify)
+        syncViewSubscription()
+        syncCountSubscription()
+        return () => {
+          stopPage()
+          stopNewRows()
+          stopView?.()
+          stopView = undefined
+          stopCount?.()
+          stopCount = undefined
+          stopCache?.()
+          stopCache = undefined
+        }
+      })
+
+      ctx.onReset(() => {
+        const fresh = initialViewState(resource)
+        if (view !== undefined) {
+          view.setState(fresh)
+        } else {
+          own = fresh
+        }
+        refreshQueryOptions()
+      })
+
+      const setState = (patch: Partial<ViewState<F>>): void => {
+        if (ctx.isDisposed()) return
+        if (view !== undefined) {
+          view.setState(patch)
+          if (!ctx.isActive()) refreshQueryOptions()
+          return
+        }
+        own = { ...own, ...patch }
+        refreshQueryOptions()
+        ctx.notify()
+      }
+
+      const refetch = (): void => {
+        if (!ctx.isDisposed()) void pageObserver.refetch()
+      }
+
+      const showNewRows = (): void => {
+        if (ctx.isDisposed()) return
+        if (readCountValue() > 0) {
+          markOwnChange(client, resource.key)
+          void client.refetchQueries({ queryKey: current.page.queryKey, exact: true })
+        } else {
+          void applyNewRows(client, current.page.queryKey)
+        }
+      }
+
+      return {
+        read: () => {
+          const result = ctx.isActive()
+            ? pageObserver.getCurrentResult()
+            : pageObserver.getOptimisticResult(current.page.options)
+          return buildSnapshot(
+            resource,
+            currentViewState(view),
+            result,
+            newRowsOf(client, current.page.queryKey),
+            readCountValue(),
+          )
+        },
+        readServer: () => {
+          const result = pageObserver.getOptimisticResult(current.page.options)
+          return buildSnapshot(resource, currentViewState(view), result, 0, 0)
+        },
+        actions: { setState, refetch, showNewRows },
+      }
+    },
+    { autoStart: options.autoStart, equal: sameSnapshot, scope: options.scope },
+  )
 
   function sync(inputs: ResourceListBindingInputs<T, Id, F, S>): void {
-    if (disposed) return
     const nextFilter = inputs.filter ?? emptyFilter
     const nextPolicy = refreshPolicy(inputs.resource, inputs.refresh)
     const next = makePageConfig(
@@ -349,7 +299,7 @@ export function createResourceListBinding<T, Id, F, S = undefined>(
     pageObserver.setOptions(next.page.options)
     if (policy.newRowsCount !== undefined) ensureCountObserver()
     syncCountSubscription()
-    emit()
+    ctrlCtx?.notify()
   }
 
   function snapshotFor(inputs: ResourceListBindingInputs<T, Id, F, S>): ResourceListSnapshot<T, F, S> {
@@ -374,7 +324,7 @@ export function createResourceListBinding<T, Id, F, S = undefined>(
       inputs.enabled === enabled &&
       samePolicy(policy, nextPolicy) &&
       next.page.queryHash === current.page.queryHash
-    if (matchesCommitted) return getState()
+    if (matchesCommitted) return base.getState()
 
     const result = pageObserver.getOptimisticResult(next.page.options)
     const held = newRowsOf(client, next.page.queryKey)
@@ -396,14 +346,10 @@ export function createResourceListBinding<T, Id, F, S = undefined>(
   }
 
   const controller: ResourceListController<T, Id, F, S> = {
-    getState,
-    getServerState,
-    subscribe,
-    setState,
-    refetch,
-    showNewRows,
-    settled,
-    dispose,
+    ...base,
+    setState: base.actions.setState,
+    refetch: base.actions.refetch,
+    showNewRows: base.actions.showNewRows,
     get resourceKey() {
       return resource.key
     },
@@ -413,9 +359,9 @@ export function createResourceListBinding<T, Id, F, S = undefined>(
 }
 
 /**
- * Headless controller for a resource's paged list: owns view state (or follows an external `View`), TanStack's
- * `QueryObserver`, held and counted new rows, rate-limited polling and typed summaries, with no React dependency.
- * `useResourceList` is a thin React binding over the same controller.
+ * Headless controller for a resource's paged list, built on `defineController`: owns view state (or follows an
+ * external `View`), TanStack's `QueryObserver`, held and counted new rows, rate-limited polling and typed summaries,
+ * with no React dependency. `useResourceList` is a thin React binding over the same controller.
  */
 export function createResourceList<T, Id, F, S = undefined>(
   resource: Resource<T, Id, F> & ResourceSummarized<S>,

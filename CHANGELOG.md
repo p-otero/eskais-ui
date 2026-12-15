@@ -8,7 +8,8 @@ Each version lists `### Breaking changes` when it has any, `### Added`, `### Cha
 
 ### Added
 
-- App SDK: `createResourceList(resource, options)` in `@eskais/app-sdk/react` is a headless controller for a resource's paged list (view state or external `View`, TanStack's `QueryObserver`, held and counted new rows, rate-limited polling, typed `summary`, referentially stable snapshots, `settled()` and `dispose()`), usable in Node without React or a DOM. `useResourceList` is now a thin React binding over the same controller.
+- App SDK: `defineController(setup, options)` and `createControllerScope()` in `@eskais/app-sdk` provide a framework-agnostic application controller primitive (local state, owned child composition, lazy effects safe for SSR/StrictMode, referentially stable `shallowEqual` snapshots, aggregated `settled()`, atomic `reset()` and `dispose()`), usable in Node without React or a DOM. `@eskais/app-sdk/react` adds `useController` and `useControllerSelector`.
+- App SDK: `createResourceList(resource, options)` in `@eskais/app-sdk/react` is a headless controller for a resource's paged list built on `defineController`, and `useResourceList` is now a thin React binding over the same controller.
 
 ## 0.5.0 (2026-12-14)
 

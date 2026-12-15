@@ -18002,34 +18002,210 @@ type ResourceListControllerOptions<T, Id, F> = {
    * StrictMode.
    */
   autoStart?: boolean | undefined
+  /** Optional controller scope for atomic test resets and leak checks. */
+  scope?: ControllerScope | undefined
 }
 
-type ResourceListController<T, Id, F, S = undefined> = {
-  /** Referentially stable snapshot until an observed field changes (`useSyncExternalStore`-ready). */
-  getState: () => ResourceListSnapshot<T, F, S>
-  /** Server/SSR snapshot: reads hydrated cache data without starting fetches or subscriptions. */
-  getServerState: () => ResourceListSnapshot<T, F, S>
-  subscribe: (listener: () => void) => () => void
+type ResourceListActions<F> = {
   setState: (patch: Partial<ViewState<F>>) => void
   refetch: () => void
   showNewRows: () => void
-  /** Resolves once no page read of this controller is in flight. */
-  settled: () => Promise<void>
-  /** Tears down every observer and subscription. */
-  dispose: () => void
-  readonly resourceKey: string
-  readonly idOf?: ((row: T) => Id) | undefined
 }
 
+type ResourceListController<T, Id, F, S = undefined> = Controller<
+  ResourceListSnapshot<T, F, S>,
+  ResourceListActions<F>
+> &
+  ResourceListActions<F> & {
+    readonly resourceKey: string
+    readonly idOf?: ((row: T) => Id) | undefined
+  }
+
 /**
- * Headless controller for a resource's paged list: owns view state (or follows an external `View`), TanStack's
- * `QueryObserver`, held and counted new rows, rate-limited polling and typed summaries, with no React dependency.
- * `useResourceList` is a thin React binding over the same controller.
+ * Headless controller for a resource's paged list, built on `defineController`: owns view state (or follows an
+ * external `View`), TanStack's `QueryObserver`, held and counted new rows, rate-limited polling and typed summaries,
+ * with no React dependency. `useResourceList` is a thin React binding over the same controller.
  */
 declare function createResourceList<T, Id, F, S = undefined>(
   resource: Resource<T, Id, F> & ResourceSummarized<S>,
   options: ResourceListControllerOptions<T, Id, F>,
 ): ResourceListController<T, Id, F, S>
+```
+
+<!-- /reference -->
+
+## Unplaced reference
+
+<!-- reference . controller -->
+
+```ts
+type Subscribable = {
+  subscribe: (listener: () => void) => () => void
+}
+
+type ControllerState<T> = {
+  get: () => T
+  set: (next: T) => void
+  update: (recipe: (previous: T) => T) => void
+  reset: () => void
+}
+
+type Controller<State, Actions extends Record<string, unknown> = Record<string, never>> = {
+  /** Referentially stable snapshot until an observed field changes (`useSyncExternalStore` / signal ready). */
+  getState: () => State
+  /** Pure server/SSR snapshot: reads current/hydrated state without activating subscriptions or side effects. */
+  getServerState: () => State
+  /** Subscribe to state changes. Activates lazy effects while at least one listener is attached. */
+  subscribe: (listener: () => void) => () => void
+  /** Resolves once every pending read, owned child controller and tracked async work has finished. */
+  settled: () => Promise<void>
+  /** Restores local state and runs every registered `onReset` handler and owned child's `reset()`. */
+  reset: () => void
+  /** Tears down every active effect, subscription and owned child controller. */
+  dispose: () => void
+  readonly actions: Actions
+}
+
+type AnyController = Pick<Controller<unknown>, "reset" | "dispose" | "settled">
+
+type ControllerScope = {
+  /** Registers a controller so `reset()`, `settled()` and `dispose()` reach it. Returns an unregister callback. */
+  register: (controller: AnyController) => () => void
+  /** Resets every live controller in this scope. */
+  reset: () => void
+  /** Resolves once every live controller in this scope has settled. */
+  settled: () => Promise<void>
+  /** Disposes every live controller in this scope. */
+  dispose: () => void
+  /** Number of currently live controllers registered in this scope. */
+  size: () => number
+}
+
+type DefineControllerOptions<State> = {
+  /**
+   * `true` (default) activates effects immediately, for headless code and Node tests.
+   * `false` waits for the first `subscribe()` listener and cleans up when the last unsubscribes, for React SSR and
+   * StrictMode.
+   */
+  autoStart?: boolean | undefined
+  /** Snapshot comparator for referential stability; defaults to `shallowEqual`. */
+  equal?: ((a: State, b: State) => boolean) | undefined
+  /** Optional scope tracking this controller for atomic `reset()` / `settled()` / `dispose()`. */
+  scope?: ControllerScope | undefined
+}
+
+type ControllerContext = {
+  /** Whether this controller was created with `autoStart` enabled. */
+  readonly autoStart: boolean
+  /** Local reactive state: changing it recomputes the snapshot and notifies subscribers; `reset()` restores `initial`. */
+  state: <T>(initial: T) => ControllerState<T>
+  /**
+   * Composes a child controller owned by this one: subscribes while active, forwards changes, includes it in
+   * `settled()` and `reset()`, and calls `child.dispose()` when this controller disposes.
+   */
+  own: <Child extends Controller<unknown, Record<string, unknown>>>(child: Child) => Child
+  /**
+   * Observes an external subscribable (such as a shared `View`, `Session` or `Controller`) without owning its
+   * lifecycle: subscribes while active, forwards changes and includes `settled()` if present, without disposing it.
+   */
+  watch: <
+    Source extends Subscribable & {
+      settled?: () => Promise<void>
+    },
+  >(
+    source: Source,
+  ) => Source
+  /**
+   * Registers an effect that runs whenever the controller activates (immediately under `autoStart: true`, or on the
+   * first `subscribe()` listener under `autoStart: false`) and runs its cleanup on deactivate or dispose.
+   */
+  effect: (start: () => (() => void) | void) => void
+  /** Tracks an async operation so `settled()` waits until it finishes. */
+  track: <R>(work: Promise<R> | (() => Promise<R>)) => Promise<R>
+  /** Registers a predicate that tells `settled()` whether the controller still has work in flight. */
+  isBusy: (check: () => boolean) => void
+  /** Registers a custom handler to run on `reset()`. */
+  onReset: (handler: () => void) => void
+  /** Re-evaluates the snapshot and notifies subscribers when it changed. */
+  notify: () => void
+  /** Whether the controller is currently active (auto-started or has at least one subscriber). */
+  isActive: () => boolean
+  /** Whether `dispose()` has been called on this controller. */
+  isDisposed: () => boolean
+}
+
+type ControllerDefinition<State, Actions extends Record<string, unknown> = Record<string, never>> = {
+  read: () => State
+  /** Pure SSR snapshot reader; falls back to `read` when omitted. */
+  readServer?: (() => State) | undefined
+  actions?: Actions | undefined
+}
+
+/** Shallow equality for snapshots: `Object.is` for primitives, element-wise for arrays, key-wise for plain objects. */
+declare function shallowEqual<T>(a: T, b: T): boolean
+
+/** Scoped registry of live controllers for atomic resets, settlement checks and leak assertions in tests. */
+declare function createControllerScope(): ControllerScope
+
+/**
+ * Defines a headless, framework-agnostic application controller with referentially stable snapshots, lazy activation
+ * (SSR and StrictMode safe), child composition, deterministic `settled()` and atomic `reset()`.
+ */
+declare function defineController<State>(
+  setup: (context: ControllerContext) => {
+    read: () => State
+    readServer?: (() => State) | undefined
+    actions?: undefined
+  },
+  options?: DefineControllerOptions<State>,
+): Controller<State>
+declare function defineController<State, Actions extends Record<string, unknown>>(
+  setup: (context: ControllerContext) => {
+    read: () => State
+    readServer?: (() => State) | undefined
+    actions: Actions
+  },
+  options?: DefineControllerOptions<State>,
+): Controller<State, Actions>
+```
+
+<!-- /reference -->
+
+<!-- reference /react use-controller -->
+
+```ts
+type ControllerFactory<State, Actions extends Record<string, unknown>> = (options: {
+  autoStart: false
+}) => Controller<State, Actions>
+
+type ControllerHookState<State, Actions extends Record<string, unknown>> = {
+  state: State
+  actions: Actions
+  controller: Controller<State, Actions>
+}
+
+/**
+ * Binds a `Controller` (or a lazy factory called once with `{ autoStart: false }`) to React via
+ * `useSyncExternalStore`: safe for SSR (zero subscriptions on the server) and StrictMode (deactivates cleanly between
+ * simulated unmounts).
+ */
+declare function useController<State, Actions extends Record<string, unknown> = Record<string, never>>(
+  source: Controller<State, Actions> | ControllerFactory<State, Actions>,
+): ControllerHookState<State, Actions>
+
+/**
+ * Reads a derived slice of a `Controller`'s state and only re-renders when the selected value changes according to
+ * `equal` (defaults to `shallowEqual`).
+ */
+declare function useControllerSelector<
+  State,
+  Selected,
+  Actions extends Record<string, unknown> = Record<string, never>,
+>(
+  controller: Controller<State, Actions>,
+  select: (state: State) => Selected,
+  equal?: (a: Selected, b: Selected) => boolean,
+): Selected
 ```
 
 <!-- /reference -->

@@ -21,7 +21,14 @@ export {
   type ResourceTableQuery,
 } from "./keys.ts"
 export {
+  useController,
+  useControllerSelector,
+  type ControllerFactory,
+  type ControllerHookState,
+} from "./hooks/use-controller.ts"
+export {
   createResourceList,
+  type ResourceListActions,
   type ResourceListController,
   type ResourceListControllerOptions,
   type ResourceListSnapshot,

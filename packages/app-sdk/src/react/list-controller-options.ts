@@ -1,5 +1,6 @@
 import { hashKey, type DefaultedQueryObserverOptions, type QueryClient, type QueryKey } from "@tanstack/react-query"
 
+import type { Controller, ControllerScope } from "../controller/controller.ts"
 import { Operation, TotalKind } from "../core/constants.ts"
 import type { CallContext, Page, Query } from "../core/contracts.ts"
 import type { ServiceError } from "../core/errors.ts"
@@ -77,24 +78,24 @@ export type ResourceListControllerOptions<T, Id, F> = {
    * StrictMode.
    */
   autoStart?: boolean | undefined
+  /** Optional controller scope for atomic test resets and leak checks. */
+  scope?: ControllerScope | undefined
 }
 
-export type ResourceListController<T, Id, F, S = undefined> = {
-  /** Referentially stable snapshot until an observed field changes (`useSyncExternalStore`-ready). */
-  getState: () => ResourceListSnapshot<T, F, S>
-  /** Server/SSR snapshot: reads hydrated cache data without starting fetches or subscriptions. */
-  getServerState: () => ResourceListSnapshot<T, F, S>
-  subscribe: (listener: () => void) => () => void
+export type ResourceListActions<F> = {
   setState: (patch: Partial<ViewState<F>>) => void
   refetch: () => void
   showNewRows: () => void
-  /** Resolves once no page read of this controller is in flight. */
-  settled: () => Promise<void>
-  /** Tears down every observer and subscription. */
-  dispose: () => void
-  readonly resourceKey: string
-  readonly idOf?: ((row: T) => Id) | undefined
 }
+
+export type ResourceListController<T, Id, F, S = undefined> = Controller<
+  ResourceListSnapshot<T, F, S>,
+  ResourceListActions<F>
+> &
+  ResourceListActions<F> & {
+    readonly resourceKey: string
+    readonly idOf?: ((row: T) => Id) | undefined
+  }
 
 export type ResourceListBindingInputs<T, Id, F, S = undefined> = {
   resource: Resource<T, Id, F> & ResourceSummarized<S>
