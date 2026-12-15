@@ -291,6 +291,7 @@ async function withShowcaseE2E(run, options = {}) {
     initScripts,
     profiles,
     requireHarness = true,
+    timeoutMs = 10_000 * cpuRate,
     launchOptions = {},
     setup,
     failOnConsoleError = true,
@@ -344,7 +345,7 @@ async function withShowcaseE2E(run, options = {}) {
       contextOptions,
       initScripts,
       profiles,
-      timeoutMs: 10_000 * cpuRate,
+      timeoutMs,
       async setup(page, lane, profile) {
         await page.addInitScript((marker) => {
           addEventListener("unhandledrejection", ({ reason }) => {

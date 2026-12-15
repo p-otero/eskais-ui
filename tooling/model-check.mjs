@@ -389,6 +389,8 @@ async function checkPhoneMode(page, harness, origin, mode) {
 
 await withShowcaseE2E(
   async ({ e2e, origin }) => {
+    // Perf: pair desktop viewer + chunk flows with phone touch audits (1 desktop + 1 phone = 2 SwiftShader tabs),
+    // then run the 4 remaining desktop scan/overflow flows across 2 desktop lanes with zero idle lane time.
     await e2e.assertFlows([
       {
         id: "chunk-defer",
@@ -591,6 +593,21 @@ await withShowcaseE2E(
           check("an arrow turns the camera 15°", true)
         },
       },
+      {
+        id: "phone-light",
+        profile: "phone",
+        autoReset: false,
+        run: ({ page, harness }) => checkPhoneMode(page, harness, origin, "light"),
+      },
+      {
+        id: "phone-dark",
+        profile: "phone",
+        autoReset: false,
+        run: ({ page, harness }) => checkPhoneMode(page, harness, origin, "dark"),
+      },
+    ])
+
+    await e2e.assertFlows([
       {
         id: "scan-detecting",
         autoReset: false,
@@ -829,18 +846,6 @@ await withShowcaseE2E(
         },
       },
       {
-        id: "phone-light",
-        profile: "phone",
-        autoReset: false,
-        run: ({ page, harness }) => checkPhoneMode(page, harness, origin, "light"),
-      },
-      {
-        id: "phone-dark",
-        profile: "phone",
-        autoReset: false,
-        run: ({ page, harness }) => checkPhoneMode(page, harness, origin, "dark"),
-      },
-      {
         id: "overflow-matrix",
         autoReset: false,
         async run({ page, harness }) {
@@ -925,6 +930,7 @@ await withShowcaseE2E(
     route: "/?demo=blank",
     // Perf: cap software WebGL (SwiftShader) at 2 concurrent tabs on 4-vCPU CI runners to avoid shader-compile contention.
     lanes: 2,
+    timeoutMs: 45_000 * cpuRate,
     requireHarness: false,
     freezeFlowAnimations: false,
     viewport: { width: 1440, height: 1000 },
