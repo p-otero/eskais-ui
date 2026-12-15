@@ -35,6 +35,21 @@ export {
   type ControllerHookState,
 } from "./hooks/use-controller.ts"
 export {
+  createResource,
+  type ResourceController,
+  type ResourceControllerActions,
+  type ResourceControllerOptions,
+  type ResourceRefreshPolicy,
+  type ResourceSnapshot,
+} from "./resource-controller.ts"
+export {
+  createAction,
+  type ActionController,
+  type ActionControllerActions,
+  type ActionControllerOptions,
+  type ActionSnapshot,
+} from "./action-controller.ts"
+export {
   createResourceList,
   type ResourceListActions,
   type ResourceListController,

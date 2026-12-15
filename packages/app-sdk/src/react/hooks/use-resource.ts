@@ -1,43 +1,34 @@
 "use client"
 
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQueryClient } from "@tanstack/react-query"
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
 
 import { Operation, ResourceAction, ServiceErrorKind, TargetKind } from "../../core/constants.ts"
 import { EditConflict, isEditConflictError } from "../../concurrency/concurrency.ts"
-import type { CallContext, Target, Version } from "../../core/contracts.ts"
-import { ServiceFailure, serviceError, toServiceError, type ServiceError } from "../../core/errors.ts"
+import type { Target, Version } from "../../core/contracts.ts"
+import { ServiceFailure, serviceError, type ServiceError } from "../../core/errors.ts"
 import { checkWrite, resourceWriter, type WriteOptions } from "../../resource/resource-writer.ts"
 
 export type { WriteOptions }
-import type { Errors } from "../../errors/define-errors.ts"
-import { refreshPolicy, type RefreshPolicy, type Resource } from "../../resource/resource.ts"
+import type { RefreshPolicy, Resource } from "../../resource/resource.ts"
 import type { ResourceInputs } from "../../resource/resource-types.ts"
 import type { ResourceSummarized } from "../../resource/resource-summary.ts"
-import { includeOf, resolveRelations } from "../../resource/relations.ts"
 import { parentFilter } from "../../resource/scope.ts"
 import { sessionScope } from "../../session/scope.ts"
 import type { View, ViewState } from "../../view/view.ts"
 import { useDataLayer } from "../data-layer.tsx"
-import { inSessionScope, resourceDetailKey, resourceDetailWithKey } from "../keys.ts"
+import { inSessionScope, resourceDetailKey } from "../keys.ts"
 import { createResourceListBinding, type ResourceListBindingInputs, type TotalInfo } from "../list-controller.ts"
 import { cachedRows, changeCachedRows, restoreCache } from "../optimistic.ts"
-import { relationContext } from "../relation-context.ts"
-import { politeRead, refreshOptions } from "../polling.ts"
+import { refreshOptions } from "../polling.ts"
 import { invalidateResource, writeRow } from "../resource-cache.ts"
+import {
+  createResourceBinding,
+  type ResourceBindingInputs,
+  type ResourceRefreshPolicy,
+} from "../resource-controller.ts"
 
 export { refreshOptions, type TotalInfo }
-
-const resourceMeta = { serverData: "resource" }
-
-const toError = (error: unknown): ServiceError | undefined =>
-  error === null || error === undefined ? undefined : toServiceError(error)
-
-type Layer = { errors: Errors; session: CallContext["session"] }
-
-function read<Value>(layer: Layer, signal: AbortSignal, call: (context: CallContext) => Promise<Value>) {
-  return layer.errors.run(call, { operation: Operation.query, signal, session: layer.session })
-}
 
 export type ResourceListState<T, F, S = undefined> = {
   rows: T[]
@@ -130,7 +121,7 @@ export type UseResourceOptions = {
    * When the record reloads: on focus and on reconnect as the resource's `refresh` by default, and every `interval` ms
    * while the page is visible only when it's given here.
    */
-  refresh?: Pick<RefreshPolicy, "onFocus" | "onReconnect" | "interval" | "staleTime">
+  refresh?: ResourceRefreshPolicy
 }
 
 /**
@@ -143,54 +134,41 @@ export function useResource<T, Id, F>(
   options: UseResourceOptions = {},
 ): ResourceState<T> {
   const layer = useDataLayer()
-  const { session } = layer
   const client = useQueryClient()
-  const policy = { ...refreshPolicy(resource, options.refresh), interval: options.refresh?.interval ?? false }
-  const key = id === undefined ? "" : resource.idKey(id)
-  const scope = sessionScope(session)
-  const include = includeOf(resource.relations, options.paths ?? [])
-  // Spec: the plain record's read is shared by every caller of this id, so it runs on its own query's signal.
-  const readPlain = (staleTime: number) =>
-    client.fetchQuery<T>({
-      queryKey: resourceDetailKey(resource, key, scope),
-      queryFn: ({ signal }) => {
-        if (id === undefined) return Promise.reject(new TypeError("No id."))
-        return read(layer, signal, (context) => resource.service.get(id, context))
-      },
-      retry: false,
-      staleTime,
+  const [binding] = useState(() =>
+    createResourceBinding(resource, id, {
+      client,
+      session: layer.session,
+      errors: layer.errors,
+      paths: options.paths,
+      refresh: options.refresh,
+      autoStart: false,
+    }),
+  )
+  const inputs: ResourceBindingInputs<T, Id, F> = {
+    resource,
+    id,
+    session: layer.session,
+    errors: layer.errors,
+    paths: options.paths,
+    refresh: options.refresh,
+  }
+  useEffect(() => layer.scope.register(binding.controller), [layer.scope, binding])
+  useEffect(() => {
+    binding.sync({
+      resource,
+      id,
+      session: layer.session,
+      errors: layer.errors,
+      paths: options.paths,
+      refresh: options.refresh,
     })
-  const queryKey = resourceDetailWithKey(resource, key, include, scope)
-  const result = useQuery<T>({
-    queryKey,
-    queryFn: (context) =>
-      politeRead(context, async () => {
-        const { signal } = context
-        if (id === undefined) return Promise.reject(new TypeError("No id."))
-        if (include.length === 0) return read(layer, signal, (call) => resource.service.get(id, call))
-        const reloads = client.getQueryData(queryKey) !== undefined
-        const plain = await readPlain(reloads ? 0 : policy.staleTime)
-        const [row] = await resolveRelations(resource, [plain], options.paths ?? [], {
-          ...relationContext(client, session),
-          signal,
-          session,
-        })
-        if (row === undefined) throw new TypeError("No record.")
-        return row
-      }),
-    enabled: id !== undefined,
-    ...refreshOptions(policy),
-    retry: false,
-    meta: resourceMeta,
-  })
-  const row = result.data
-  const { refetch } = result
+  }, [binding, resource, id, layer.session, layer.errors, options.paths, options.refresh])
+  useSyncExternalStore(binding.controller.subscribe, binding.controller.getState, binding.controller.getServerState)
+  const snapshot = binding.snapshotFor(inputs)
   return {
-    row,
-    version: row === undefined ? undefined : resource.versionOf(row),
-    isLoading: id !== undefined && result.isPending,
-    error: toError(result.error),
-    refetch: () => void refetch(),
+    ...snapshot,
+    refetch: binding.controller.refetch,
   }
 }
 

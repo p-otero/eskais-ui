@@ -15732,7 +15732,7 @@ type UseResourceOptions = {
    * When the record reloads: on focus and on reconnect as the resource's `refresh` by default, and every `interval` ms
    * while the page is visible only when it's given here.
    */
-  refresh?: Pick<RefreshPolicy, "onFocus" | "onReconnect" | "interval" | "staleTime">
+  refresh?: ResourceRefreshPolicy
 }
 
 /**
@@ -18410,6 +18410,121 @@ declare function AppTestHarness({
     >
   | null
   | undefined
+```
+
+<!-- /reference -->
+
+## Unplaced reference
+
+<!-- reference /react resource-controller -->
+
+```ts
+type ResourceRefreshPolicy = Pick<RefreshPolicy, "onFocus" | "onReconnect" | "interval" | "staleTime">
+
+type ResourceSnapshot<T> = {
+  row: T | undefined
+  version: Version | undefined
+  isLoading: boolean
+  error: ServiceError | undefined
+}
+
+type ResourceControllerActions<Id> = {
+  refetch: () => void
+  /** Switches the record id observed by this controller (`undefined` pauses reading). */
+  setId: (id: Id | undefined) => void
+}
+
+type ResourceControllerOptions = {
+  client: QueryClient
+  session?: CallContext["session"] | undefined
+  errors?: Errors | undefined
+  paths?: readonly string[] | undefined
+  /**
+   * When the record reloads: on focus and on reconnect as the resource's `refresh` by default, and every `interval` ms
+   * while the page is visible only when it's given here.
+   */
+  refresh?: ResourceRefreshPolicy | undefined
+  /**
+   * `true` (default) subscribes and starts reading immediately, for headless code and tests.
+   * `false` waits for the first `subscribe()` listener and stops when the last unsubscribes, for React SSR and
+   * StrictMode.
+   */
+  autoStart?: boolean | undefined
+  /** Optional controller scope for atomic test resets and leak checks. */
+  scope?: ControllerScope | undefined
+}
+
+type ResourceController<T, Id> = Controller<ResourceSnapshot<T>, ResourceControllerActions<Id>> &
+  ResourceControllerActions<Id> & {
+    readonly resourceKey: string
+  }
+
+/**
+ * Headless controller for a single resource record (with optional related `paths` resolved through the shared cache,
+ * rate-limited polling, `settled()`, `reset()` and `dispose()`), built on `defineController`. `useResource` is a thin
+ * React binding over the same controller.
+ */
+declare function createResource<T, Id, F>(
+  resource: Resource<T, Id, F>,
+  id: Id | undefined,
+  options: ResourceControllerOptions,
+): ResourceController<T, Id>
+```
+
+<!-- /reference -->
+
+<!-- reference /react action-controller -->
+
+```ts
+type ActionSnapshot<R> = {
+  status: ActionStatus
+  isPending: boolean
+  allowed: Allowed
+  error: AppError | undefined
+  errorText: string | undefined
+  /** The action's `feedback.error`, or the policy's for its reason. */
+  feedback: Feedback | undefined
+  result: R | undefined
+}
+
+type ActionControllerActions<R> = {
+  /**
+   * Refuses first what `can` or the session refuses: it rejects with the tagged `AppActionRefusedError` and `error`
+   * holds the refusal for the UI. While a `block` action runs, the same call again gets its promise and another target,
+   * input or session is refused.
+   */
+  run: (input?: unknown, options?: ActionSubmitOptions) => Promise<R>
+  /** Forgets the last result, error and retry idempotency key. */
+  reset: () => void
+}
+
+type ActionControllerOptions<T> = {
+  client: QueryClient
+  target?: ActionTarget<T> | undefined
+  session?: Session | undefined
+  errors?: Errors | undefined
+  locale?: Locale | undefined
+  labels?: DataLabels | undefined
+  approvals?: ApprovalSource | undefined
+  audit?: Audit | undefined
+  autoStart?: boolean | undefined
+  scope?: ControllerScope | undefined
+}
+
+type ActionController<R> = Controller<ActionSnapshot<R>, ActionControllerActions<R>> &
+  ActionControllerActions<R> & {
+    readonly actionId: string
+  }
+
+/**
+ * Headless controller for an `Action` built on `defineController`: handles permission checks, `Concurrency.block`,
+ * retry `Idempotency.key`, optimistic cache updates and rollback, approvals, audit logging, `settled()` and `reset()`,
+ * with no React dependency. `useAction` is a thin React binding over the same controller.
+ */
+declare function createAction<T, I, R>(
+  source: Action<T, I, R>,
+  options: ActionControllerOptions<T>,
+): ActionController<R>
 ```
 
 <!-- /reference -->
