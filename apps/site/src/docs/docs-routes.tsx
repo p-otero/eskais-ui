@@ -19,7 +19,7 @@ function Guide({ slug }: { slug: string }) {
 
 function Loading() {
   return (
-    <div className="flex justify-center py-section">
+    <div data-site-pending="" className="flex justify-center py-section">
       <Spinner label="Loading page" />
     </div>
   )

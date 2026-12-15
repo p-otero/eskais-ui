@@ -20,6 +20,18 @@ afterEach(() => {
   Reflect.deleteProperty(globalThis, TEST_HARNESS_KEY)
 })
 
+function StandaloneScreen() {
+  const [count, setCount] = useState(0)
+  return (
+    <div>
+      <span data-testid="standalone-count">{count}</span>
+      <button type="button" onClick={() => setCount((value) => value + 1)}>
+        Inc
+      </button>
+    </div>
+  )
+}
+
 describe("AppTestHarness", () => {
   test("atomically resets React useState, controllers, QueryClient, dialogs, storage and route without reloading", async () => {
     const { customers } = backoffice({ count: 30 })
@@ -215,6 +227,33 @@ describe("AppTestHarness", () => {
     expect(handle?.epoch()).toBe(0)
     expect(screen.getByTestId("soft-page").textContent).toBe("1")
     expect(screen.getByTestId("soft-rows").textContent).toBe("25")
+  })
+
+  test("works standalone without DataLayer or QueryClientProvider using an explicit router and onSettled", async () => {
+    const router = memoryRouter("/home")
+    const onReset = vi.fn()
+    const onSettled = vi.fn(() => Promise.resolve())
+    let handle: AppTestHarnessHandle | undefined
+
+    render(
+      <AppTestHarness router={router} onReset={onReset} onSettled={onSettled} onHandle={(next) => (handle = next)}>
+        <StandaloneScreen />
+      </AppTestHarness>,
+    )
+
+    expect(handle?.activeControllers()).toBe(0)
+    localStorage.setItem("standalone-leak", "1")
+    act(() => screen.getByRole("button", { name: "Inc" }).click())
+    expect(screen.getByTestId("standalone-count").textContent).toBe("1")
+
+    await handle?.reset({ route: "/docs/button" })
+
+    expect(onReset).toHaveBeenCalledTimes(1)
+    expect(onSettled).toHaveBeenCalledTimes(1)
+    expect(handle?.epoch()).toBe(1)
+    expect(router.location().pathname).toBe("/docs/button")
+    expect(localStorage.getItem("standalone-leak")).toBeNull()
+    expect(screen.getByTestId("standalone-count").textContent).toBe("0")
   })
 
   test("does not mount harness or expose global handle when enabled is false", () => {

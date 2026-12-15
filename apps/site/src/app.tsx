@@ -1,4 +1,4 @@
-import { createElement, Suspense, use } from "react"
+import { createElement, lazy, Suspense, use } from "react"
 
 import { Appearance } from "@/components/ui/appearance"
 import { SkipLink } from "@/components/ui/skip-link"
@@ -12,9 +12,12 @@ import { usePageHead } from "./hooks/use-page-head"
 import { isDocs, loadDocs, loadLanding, loadNotFound, loadViewport } from "./preload"
 import { useRoute } from "./router"
 
+const LazySiteTestHarness = lazy(() => import("./harness").then((module) => ({ default: module.SiteTestHarness })))
+const harnessEnabled = typeof location !== "undefined" && new URLSearchParams(location.search).get("harness") === "1"
+
 function Loading() {
   return (
-    <div className="flex flex-1 items-center justify-center py-section">
+    <div data-site-pending="" className="flex flex-1 items-center justify-center py-section">
       <Spinner label="Loading page" />
     </div>
   )
@@ -27,7 +30,7 @@ function Page({ route }: { route: string }) {
   return createElement(use(loadNotFound()).NotFound)
 }
 
-function App() {
+function SiteShell() {
   const route = useRoute()
   usePageHead(route)
   return (
@@ -43,6 +46,19 @@ function App() {
       <AgentApproval />
     </Appearance>
   )
+}
+
+function App() {
+  if (harnessEnabled) {
+    return (
+      <Suspense fallback={null}>
+        <LazySiteTestHarness>
+          <SiteShell />
+        </LazySiteTestHarness>
+      </Suspense>
+    )
+  }
+  return <SiteShell />
 }
 
 export { App }

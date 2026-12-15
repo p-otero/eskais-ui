@@ -225,19 +225,61 @@ const pages: Record<string, Page> = {
 }
 
 const loadApp: Page = () => import("./app").then((module) => module.App)
-const load = demo !== null && Object.hasOwn(pages, demo) ? pages[demo] : undefined
 
-void (load ?? loadApp)().then((Loaded) => {
-  createRoot(root).render(
-    <StrictMode>
-      {load ? (
-        <Appearance appearance={appearance}>
+function resolvePage(query: URLSearchParams): () => Promise<ComponentType> {
+  const name = query.get("demo")
+  if (name === "page") {
+    return () =>
+      Promise.all([import("./sections/page"), import("@/components/ui/skip-link")]).then(
+        ([{ demoStatuses, PageDemo }, { SkipLink }]) => {
+          const status = demoStatuses.find((value) => value === query.get("status")) ?? "success"
+          return function Page() {
+            return (
+              <>
+                <SkipLink>Skip to content</SkipLink>
+                <PageDemo status={status} as="main" />
+              </>
+            )
+          }
+        },
+      )
+  }
+  if (name === "task-dialog") {
+    return () =>
+      import("./sections/task-dialog").then(({ TaskDialogPage }) => {
+        return function TaskDialog() {
+          return <TaskDialogPage params={query} />
+        }
+      })
+  }
+  return name !== null && Object.hasOwn(pages, name) ? pages[name]! : loadApp
+}
+
+const useHarness = params.get("harness") === "1"
+
+if (useHarness) {
+  void import("./harness").then(({ ShowcaseHarnessRoot }) => {
+    createRoot(root).render(
+      <StrictMode>
+        <ShowcaseHarnessRoot resolvePage={resolvePage} />
+        <LiquidLens />
+      </StrictMode>,
+    )
+  })
+} else {
+  const load = demo !== null && Object.hasOwn(pages, demo) ? pages[demo] : undefined
+  void (load ?? loadApp)().then((Loaded) => {
+    createRoot(root).render(
+      <StrictMode>
+        {load ? (
+          <Appearance appearance={appearance}>
+            <Loaded />
+          </Appearance>
+        ) : (
           <Loaded />
-        </Appearance>
-      ) : (
-        <Loaded />
-      )}
-      <LiquidLens />
-    </StrictMode>,
-  )
-})
+        )}
+        <LiquidLens />
+      </StrictMode>,
+    )
+  })
+}

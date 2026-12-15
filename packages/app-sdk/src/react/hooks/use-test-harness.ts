@@ -1,7 +1,7 @@
 "use client"
 
-import { useQueryClient, type QueryClient } from "@tanstack/react-query"
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
+import { QueryClientContext, type QueryClient } from "@tanstack/react-query"
+import { use, useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 
 import {
   TEST_HARNESS_KEY,
@@ -12,7 +12,7 @@ import {
 import { ValueType } from "../../core/constants.ts"
 import { isFunction, isNumber } from "../../core/guards.ts"
 import { splitPath, type RouterAdapter } from "../../navigation/router.ts"
-import { useDataLayer } from "../data-layer.tsx"
+import { useOptionalDataLayer } from "../data-layer.tsx"
 
 export { TEST_HARNESS_KEY, type TestResetOptions, type TestSettledOptions }
 
@@ -30,7 +30,9 @@ export type AppTestHarnessHandle = {
 export type UseTestHarnessOptions = {
   enabled: boolean
   expose: boolean
+  router?: RouterAdapter | undefined
   onReset: (() => void | Promise<void>) | undefined
+  onSettled?: (() => void | Promise<void>) | undefined
   onHandle: ((handle: AppTestHarnessHandle | undefined) => void) | undefined
 }
 
@@ -216,9 +218,17 @@ function withDeadline<R>(work: Promise<R>, deadline: number, label: string): Pro
   })
 }
 
-export function useTestHarness({ enabled, expose, onReset, onHandle }: UseTestHarnessOptions): number {
-  const layer = useDataLayer()
-  const client = useQueryClient()
+export function useTestHarness({
+  enabled,
+  expose,
+  router: routerProp,
+  onReset,
+  onSettled,
+  onHandle,
+}: UseTestHarnessOptions): number {
+  const layer = useOptionalDataLayer()
+  const client = use(QueryClientContext) ?? undefined
+  const router = routerProp ?? layer?.router
   const [epoch, setEpoch] = useState(0)
   const epochRef = useRef(0)
   const commitWaitersRef = useRef<Set<() => void>>(new Set())
@@ -235,12 +245,18 @@ export function useTestHarness({ enabled, expose, onReset, onHandle }: UseTestHa
     async function settled(options: TestSettledOptions = {}): Promise<void> {
       const deadline = Date.now() + (options.timeoutMs ?? defaultTimeoutMs)
       const waitCycle = async (passesLeft: number): Promise<void> => {
-        await withDeadline(layer.scope.settled(), deadline, "controllers")
-        await waitQueryClientIdle(client, deadline)
+        if (layer !== undefined) {
+          await withDeadline(layer.scope.settled(), deadline, "controllers")
+        }
+        if (client !== undefined) {
+          await waitQueryClientIdle(client, deadline)
+        }
+        if (onSettled !== undefined) {
+          await withDeadline(Promise.resolve(onSettled()), deadline, "onSettled")
+        }
         await waitUiTransitionsIdle(deadline)
         const busyAgain =
-          client.isFetching() > 0 ||
-          client.isMutating() > 0 ||
+          (client !== undefined && (client.isFetching() > 0 || client.isMutating() > 0)) ||
           (typeof document !== ValueType.undefined && document.querySelector(transitionSelector) !== null)
         if (busyAgain && passesLeft > 0) {
           await waitCycle(passesLeft - 1)
@@ -251,35 +267,35 @@ export function useTestHarness({ enabled, expose, onReset, onHandle }: UseTestHa
 
     async function reset(options: TestResetOptions = {}): Promise<void> {
       const deadline = Date.now() + (options.timeoutMs ?? defaultTimeoutMs)
-      if (options.cache !== false) {
+      if (client !== undefined && options.cache !== false) {
         await client.cancelQueries()
       }
-      layer.dialogs.clear()
+      layer?.dialogs.clear()
       if (onReset !== undefined) {
         await onReset()
       }
       if (options.storage !== false) {
         clearStorageSafe()
       }
-      layer.scope.reset()
+      layer?.scope.reset()
       if (options.remount !== false) {
-        if (options.cache !== false) {
+        if (client !== undefined && options.cache !== false) {
           client.clear()
         }
         await new Promise<void>((resolve) => {
           commitWaitersRef.current.add(resolve)
           setEpoch((value) => value + 1)
         })
-        if (options.route !== undefined && layer.router !== undefined) {
-          layer.router.navigate(options.route, { replace: true })
-          await waitRouterLocation(layer.router, options.route, deadline)
+        if (options.route !== undefined && router !== undefined) {
+          router.navigate(options.route, { replace: true })
+          await waitRouterLocation(router, options.route, deadline)
         }
       } else {
-        if (options.route !== undefined && layer.router !== undefined) {
-          layer.router.navigate(options.route, { replace: true })
-          await waitRouterLocation(layer.router, options.route, deadline)
+        if (options.route !== undefined && router !== undefined) {
+          router.navigate(options.route, { replace: true })
+          await waitRouterLocation(router, options.route, deadline)
         }
-        if (options.cache !== false) {
+        if (client !== undefined && options.cache !== false) {
           client.getMutationCache().clear()
           client.removeQueries({ type: "inactive" })
           await client.invalidateQueries({ refetchType: "active" })
@@ -294,9 +310,9 @@ export function useTestHarness({ enabled, expose, onReset, onHandle }: UseTestHa
       reset,
       settled,
       epoch: () => epochRef.current,
-      activeControllers: () => layer.scope.size(),
+      activeControllers: () => layer?.scope.size() ?? 0,
     }
-  }, [layer, client, onReset])
+  }, [layer, client, router, onReset, onSettled])
 
   const reportHandle = useEffectEvent((next: AppTestHarnessHandle | undefined) => {
     onHandle?.(next)

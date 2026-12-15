@@ -70,7 +70,13 @@ function Preview({ item, preview }: { item: RegistryItem; preview: RefObject<HTM
           <ScrollArea>
             <ScrollAreaViewport className="flex min-h-64 items-center justify-center px-section py-section narrow:px-group">
               <div className="flex w-full min-w-0 justify-center">
-                <Suspense fallback={<Spinner label="Loading example" />}>
+                <Suspense
+                  fallback={
+                    <span data-site-pending="">
+                      <Spinner label="Loading example" />
+                    </span>
+                  }
+                >
                   <Example name={item.name} />
                 </Suspense>
               </div>
@@ -80,7 +86,7 @@ function Preview({ item, preview }: { item: RegistryItem; preview: RefObject<HTM
         </div>
       </TabsPanel>
       <TabsPanel value="code" keepMounted>
-        <Suspense fallback={<Skeleton className="h-40 w-full" />}>
+        <Suspense fallback={<Skeleton data-site-pending="" className="h-40 w-full" />}>
           <ExampleSource name={item.name} />
         </Suspense>
       </TabsPanel>
@@ -211,7 +217,7 @@ function ItemPage({ item }: { item: RegistryItem }) {
 
 function ItemBodyPending() {
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div data-site-pending="" className="flex min-h-dvh flex-col">
       <div className="flex min-h-64 items-center justify-center rounded-surface border bg-card">
         <Spinner label="Loading example" />
       </div>

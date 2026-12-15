@@ -44,6 +44,12 @@ function navigate(route: string) {
   else window.scrollTo({ top: 0 })
 }
 
+function replaceNavigate(route: string) {
+  history.replaceState(null, "", hrefFor(route))
+  notify()
+  window.scrollTo({ top: 0 })
+}
+
 /** Routes on the client on a mouse press, a click or Enter, and preloads the route's code on intent. */
 function linkTo(route: string) {
   return {
@@ -58,4 +64,4 @@ function followTo(route: string) {
   return { href: hrefFor(route), onFollow: () => navigate(route), onIntent: () => preloadRoute(route) }
 }
 
-export { followTo, hrefFor, linkTo, navigate, routeFromPathname, startAt, useRoute }
+export { followTo, hrefFor, linkTo, navigate, replaceNavigate, routeFromPathname, startAt, subscribe, useRoute }
