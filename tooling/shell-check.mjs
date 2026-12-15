@@ -924,11 +924,25 @@ async function checkFloatingNav(page) {
       const current = element.querySelector('[aria-current="page"]').getBoundingClientRect()
       return Math.round(Math.abs(indicator.left - current.left) + Math.abs(indicator.width - current.width))
     })
+  const waitIndicator = (targetSelector) =>
+    page
+      .waitForFunction(
+        (selector) => {
+          const element = document.querySelector('nav[aria-label="Primary"]')
+          const indicator = element?.querySelector('[data-slot="mobile-nav-indicator"]')?.getBoundingClientRect()
+          const target = element?.querySelector(selector)?.getBoundingClientRect()
+          if (!indicator || !target) return false
+          return Math.abs(indicator.left - target.left) + Math.abs(indicator.width - target.width) <= 1
+        },
+        targetSelector,
+        { timeout: 2000 },
+      )
+      .catch(() => undefined)
   for (const dir of ["ltr", "rtl"]) {
     await page.evaluate((value) => document.documentElement.setAttribute("dir", value), dir)
     for (const name of ["Usage", "Home"]) {
       await nav.getByRole("link", { name }).click()
-      await flushFrames(page)
+      await waitIndicator('[aria-current="page"]')
       const off = await slide()
       check(`Floating MobileNav ${dir}: the indicator slides to ${name}`, off <= 1, `${off}px off`)
     }
@@ -945,7 +959,7 @@ async function checkFloatingNav(page) {
   await page.getByText("Searches: 1").waitFor()
   await open(390, "overflow")
   await nav.getByRole("button", { name: "More" }).click()
-  await flushFrames(page)
+  await waitIndicator("button[aria-expanded=true]")
   const more = await nav.evaluate((element) => {
     const indicator = element.querySelector('[data-slot="mobile-nav-indicator"]').getBoundingClientRect()
     const trigger = element.querySelector("button[aria-expanded=true]").getBoundingClientRect()
