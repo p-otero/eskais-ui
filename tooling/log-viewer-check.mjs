@@ -1,7 +1,7 @@
 import { mkdir } from "node:fs/promises"
 import { resolve } from "node:path"
 
-import { withShowcaseDemo } from "./showcase-browser.mjs"
+import { withShowcaseE2E } from "./showcase-browser.mjs"
 
 const shotsArg = process.argv.find((arg) => arg.startsWith("--screenshots="))
 const shots = shotsArg ? resolve(shotsArg.slice(14)) : undefined
@@ -102,86 +102,115 @@ async function setScheme(page, mode, palette) {
       html.dataset.colorScheme = scheme
       if (name === "default") delete html.dataset.palette
       else html.dataset.palette = name
+      return new Promise((done) => {
+        requestAnimationFrame(() => {
+          for (const animation of document.getAnimations()) {
+            if (animation instanceof CSSTransition) animation.finish()
+          }
+          requestAnimationFrame(() => done())
+        })
+      })
     },
     [mode, palette],
   )
-  await page.waitForTimeout(150)
 }
 
 const failures = []
-await withShowcaseDemo(async (page) => {
-  const url = new URL(page.url())
-  await page.goto(`${url.origin}/?demo=log-bench&highlight=full`)
-  await page.waitForFunction(() => globalThis.logBench !== undefined)
-  await page.evaluate((input) => globalThis.logBench.store.append(input), lines)
-  await page.waitForTimeout(300)
-  for (const mode of ["light", "dark"]) {
-    for (const palette of palettes) {
-      await setScheme(page, mode, palette)
-      const result = await measure(page, '[data-slot="log-viewer-text"] span[style]', 4.5)
-      console.log(
-        `${mode} ${palette}: ${String(result.checked)} coloured runs, lowest ${result.lowest.toFixed(2)}:1, ${String(result.failures.length)} under 4.5:1`,
-      )
-      if (result.checked < 250)
-        failures.push(`${mode} ${palette}: only ${String(result.checked)} coloured runs measured`)
-      failures.push(...result.failures.map((failure) => `${mode} ${palette}: ${failure}`))
-    }
-  }
-
-  await page.goto(`${url.origin}/?demo=log-bench`)
-  await page.waitForFunction(() => globalThis.logBench !== undefined)
-  await page.evaluate(
-    (input) => globalThis.logBench.store.append(input),
-    Array.from({ length: 10 }, () => levelLines).flat(),
-  )
-  await page.waitForTimeout(300)
-  for (const mode of ["light", "dark"]) {
-    for (const palette of palettes) {
-      await setScheme(page, mode, palette)
-      for (const [name, selector, minimum, expected] of levelChecks) {
-        const result = await measure(page, selector, minimum)
-        console.log(
-          `levels ${mode} ${palette} ${name}: ${String(result.checked)} measured, lowest ${result.lowest.toFixed(2)}:1`,
-        )
-        if (result.checked < expected)
-          failures.push(`levels ${mode} ${palette} ${name}: only ${String(result.checked)} measured`)
-        failures.push(
-          ...result.failures.map((failure) => `levels ${mode} ${palette} ${name}: ${failure} (< ${String(minimum)})`),
-        )
-      }
-    }
-  }
-})
-
-if (shots) {
-  await mkdir(shots, { recursive: true })
-  for (const [width, height] of [
-    [1100, 720],
-    [390, 760],
-  ]) {
-    await withShowcaseDemo(
-      async (page) => {
-        const url = new URL(page.url())
-        await page.goto(`${url.origin}/?demo=log-viewer`)
-        await page.locator('[data-slot="log-viewer-log"]').waitFor()
-        await page.waitForTimeout(1500)
-        for (const mode of ["light", "dark"]) {
-          await page.evaluate((scheme) => {
-            document.documentElement.classList.toggle("dark", scheme === "dark")
-            document.documentElement.dataset.colorScheme = scheme
-          }, mode)
-          await page.getByRole("button", { name: "Pause stream" }).click()
-          await page.waitForTimeout(300)
-          await page.screenshot({ path: resolve(shots, `log-viewer-${mode}-${String(width)}.png`) })
-          await page.getByRole("button", { name: "Resume stream" }).click()
-          await page.waitForTimeout(800)
-        }
+await withShowcaseE2E(
+  async ({ e2e, origin }) => {
+    await e2e.assertFlows([
+      {
+        id: "highlight-full",
+        autoReset: false,
+        async run({ page }) {
+          await page.goto(`${origin}/?demo=log-bench&highlight=full`)
+          await page.waitForFunction(() => globalThis.logBench !== undefined)
+          await page.evaluate((input) => globalThis.logBench.store.append(input), lines)
+          await page.waitForFunction(
+            () => document.querySelectorAll('[data-slot="log-viewer-text"] span[style]').length >= 250,
+            undefined,
+            { timeout: 3000 },
+          )
+          for (const mode of ["light", "dark"]) {
+            for (const palette of palettes) {
+              await setScheme(page, mode, palette)
+              const result = await measure(page, '[data-slot="log-viewer-text"] span[style]', 4.5)
+              console.log(
+                `${mode} ${palette}: ${String(result.checked)} coloured runs, lowest ${result.lowest.toFixed(2)}:1, ${String(result.failures.length)} under 4.5:1`,
+              )
+              if (result.checked < 250)
+                failures.push(`${mode} ${palette}: only ${String(result.checked)} coloured runs measured`)
+              failures.push(...result.failures.map((failure) => `${mode} ${palette}: ${failure}`))
+            }
+          }
+        },
       },
-      { viewport: { width, height } },
-    )
-  }
-  console.log(`Screenshots in ${shots}`)
-}
+      {
+        id: "levels",
+        autoReset: false,
+        async run({ page }) {
+          await page.goto(`${origin}/?demo=log-bench`)
+          await page.waitForFunction(() => globalThis.logBench !== undefined)
+          await page.evaluate(
+            (input) => globalThis.logBench.store.append(input),
+            Array.from({ length: 10 }, () => levelLines).flat(),
+          )
+          await page.waitForFunction(
+            () => document.querySelectorAll('[data-slot="log-viewer-text"]').length >= 45,
+            undefined,
+            { timeout: 3000 },
+          )
+          for (const mode of ["light", "dark"]) {
+            for (const palette of palettes) {
+              await setScheme(page, mode, palette)
+              for (const [name, selector, minimum, expected] of levelChecks) {
+                const result = await measure(page, selector, minimum)
+                console.log(
+                  `levels ${mode} ${palette} ${name}: ${String(result.checked)} measured, lowest ${result.lowest.toFixed(2)}:1`,
+                )
+                if (result.checked < expected)
+                  failures.push(`levels ${mode} ${palette} ${name}: only ${String(result.checked)} measured`)
+                failures.push(
+                  ...result.failures.map(
+                    (failure) => `levels ${mode} ${palette} ${name}: ${failure} (< ${String(minimum)})`,
+                  ),
+                )
+              }
+            }
+          }
+        },
+      },
+      ...(shots
+        ? [
+            [1100, 720],
+            [390, 760],
+          ].map(([width, height]) => ({
+            id: `shots-${String(width)}`,
+            autoReset: false,
+            async run({ page }) {
+              await mkdir(shots, { recursive: true })
+              await page.setViewportSize({ width, height })
+              await page.goto(`${origin}/?demo=log-viewer`)
+              await page.locator('[data-slot="log-viewer-log"]').waitFor()
+              await page.waitForFunction(
+                () => document.querySelectorAll('[data-slot="log-viewer-text"]').length >= 5,
+                undefined,
+                { timeout: 5000 },
+              )
+              for (const mode of ["light", "dark"]) {
+                await setScheme(page, mode, "default")
+                await page.getByRole("button", { name: "Pause stream" }).click()
+                await page.screenshot({ path: resolve(shots, `log-viewer-${mode}-${String(width)}.png`) })
+                await page.getByRole("button", { name: "Resume stream" }).click()
+              }
+            },
+          }))
+        : []),
+    ])
+    if (shots) console.log(`Screenshots in ${shots}`)
+  },
+  { lanes: 2, route: "/?harness=1&demo=log-bench" },
+)
 
 if (failures.length > 0) {
   console.error(failures.join("\n"))

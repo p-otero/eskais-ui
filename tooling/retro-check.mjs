@@ -1,5 +1,5 @@
 /* oxlint-disable no-await-in-loop -- each phosphor and each step waits for the frame the one before painted */
-import { withShowcaseDemo } from "./showcase-browser.mjs"
+import { withShowcaseE2E } from "./showcase-browser.mjs"
 
 const failures = []
 const minimumTextContrast = 4.5
@@ -9,19 +9,7 @@ function check(label, ok, detail = "") {
   if (!ok) failures.push(label)
 }
 
-function channel(value) {
-  const c = value / 255
-  return c <= 0.040_45 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
-}
-
-const luminance = ([r, g, b]) => 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
-
-function ratio(a, b) {
-  const [light, dark] = [luminance(a), luminance(b)].toSorted((x, y) => y - x)
-  return (light + 0.05) / (dark + 0.05)
-}
-
-const demo = (page, name) => page.goto(page.url().replace(/\/(\?.*)?$/, `/?demo=${name}`))
+const demo = (page, origin, name) => page.goto(`${origin}/?demo=${name}`)
 
 async function phosphorContrast(page) {
   const texts = await page.evaluate(() => {
@@ -54,19 +42,36 @@ async function phosphorContrast(page) {
   for (const text of texts) {
     if (text.box.width < 1 || text.box.height < 1) continue
     const png = await page.screenshot({ clip: text.box, animations: "disabled" })
-    const pixels = await page.evaluate(async (base64) => {
-      const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob())
-      const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d")
-      context.drawImage(bitmap, 0, 0)
-      return [...context.getImageData(0, 0, bitmap.width, bitmap.height).data]
-    }, png.toString("base64"))
-    const underScanline = text.color.map((value) => value * (1 - text.scanline))
-    const ratios = []
-    for (let index = 0; index < pixels.length; index += 4) {
-      ratios.push(ratio(underScanline, [pixels[index], pixels[index + 1], pixels[index + 2]]))
-    }
-    ratios.sort((a, b) => a - b)
-    results.push({ text: text.text, contrast: ratios[Math.floor(ratios.length * 0.02)] })
+    const contrast = await page.evaluate(
+      async ([base64, fg, scanline]) => {
+        const lin = new Float64Array(256)
+        for (let v = 0; v < 256; v++) {
+          const c = v / 255
+          lin[v] = c <= 0.040_45 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+        }
+        const weights = [0.2126, 0.7152, 0.0722]
+        let fgLum = 0
+        for (let i = 0; i < 3; i++) {
+          const c = (fg[i] * (1 - scanline)) / 255
+          fgLum += weights[i] * (c <= 0.040_45 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+        }
+        const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob())
+        const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d")
+        context.drawImage(bitmap, 0, 0)
+        const pixels = context.getImageData(0, 0, bitmap.width, bitmap.height).data
+        const ratios = []
+        for (let index = 0; index < pixels.length; index += 4) {
+          const bgLum = 0.2126 * lin[pixels[index]] + 0.7152 * lin[pixels[index + 1]] + 0.0722 * lin[pixels[index + 2]]
+          const light = Math.max(fgLum, bgLum)
+          const dark = Math.min(fgLum, bgLum)
+          ratios.push((light + 0.05) / (dark + 0.05))
+        }
+        ratios.sort((a, b) => a - b)
+        return ratios[Math.floor(ratios.length * 0.02)]
+      },
+      [png.toString("base64"), text.color, text.scanline],
+    )
+    results.push({ text: text.text, contrast })
   }
   await page.evaluate(() => {
     for (const style of document.querySelectorAll("style"))
@@ -76,15 +81,29 @@ async function phosphorContrast(page) {
   return results
 }
 
-async function retroTv(page) {
-  await demo(page, "retro-tv")
+async function finishTransitions(page) {
+  await page.evaluate(
+    () =>
+      new Promise((done) => {
+        requestAnimationFrame(() => {
+          for (const animation of document.getAnimations()) {
+            if (animation instanceof CSSTransition) animation.finish()
+          }
+          requestAnimationFrame(() => done())
+        })
+      }),
+  )
+}
+
+async function retroTv(page, origin) {
+  await demo(page, origin, "retro-tv")
   await page.waitForSelector('[data-slot="retro-tv-picture"]')
   await page.evaluate(() => document.fonts.ready)
   for (const scheme of ["light", "dark"]) {
     await page.evaluate((dark) => document.documentElement.classList.toggle("dark", dark), scheme === "dark")
     for (const phosphor of ["green", "amber", "white"]) {
       await page.getByRole("radio", { name: phosphor }).click()
-      await page.waitForTimeout(250)
+      await finishTransitions(page)
       const results = await phosphorContrast(page)
       const worst = results.toSorted((a, b) => a.contrast - b.contrast)[0]
       check(
@@ -103,6 +122,7 @@ async function retroTv(page) {
       count++
       return original(callback)
     }
+    // oxlint-disable-next-line eskais/no-fixed-wait -- observation window: confirms RetroTv schedules 0 rAFs while idle
     await new Promise((done) => setTimeout(done, 1500))
     window.requestAnimationFrame = original
     return count
@@ -121,12 +141,35 @@ async function retroTv(page) {
 
   const power = page.getByRole("button", { name: "Power" })
   await power.click()
-  await page.waitForTimeout(250)
-  const midway = await page.evaluate(
-    () => getComputedStyle(document.querySelector('[data-slot="retro-tv-beam"]')).opacity,
-  )
-  check("RetroTv draws the beam while it switches off", Number(midway) > 0.3, `beam opacity ${midway}`)
-  await page.waitForTimeout(1400)
+  const midway = await page
+    .waitForFunction(
+      () => {
+        const beam = document.querySelector('[data-slot="retro-tv-beam"]')
+        if (!beam) return false
+        const opacity = Number(getComputedStyle(beam).opacity)
+        return opacity > 0.3 ? opacity : false
+      },
+      undefined,
+      { timeout: 2000, polling: "raf" },
+    )
+    .then((handle) => handle.jsonValue())
+    .catch(() => 0)
+  check("RetroTv draws the beam while it switches off", Number(midway) > 0.3, `beam opacity ${String(midway)}`)
+  await page
+    .waitForFunction(
+      () => {
+        const picture = document.querySelector('[data-slot="retro-tv-picture"]')
+        const beam = document.querySelector('[data-slot="retro-tv-beam"]')
+        return (
+          picture?.inert === true &&
+          getComputedStyle(picture).opacity === "0" &&
+          Number(getComputedStyle(beam).opacity) === 0
+        )
+      },
+      undefined,
+      { timeout: 3000 },
+    )
+    .catch(() => {})
   const off = await page.evaluate(() => {
     const picture = document.querySelector('[data-slot="retro-tv-picture"]')
     return {
@@ -143,7 +186,13 @@ async function retroTv(page) {
   const stepped = await page.evaluate(() =>
     window.retroProbe.agent.act({ steps: [{ ref: "Sales monitor", action: "powerOn" }] }),
   )
-  await page.waitForTimeout(700)
+  await page
+    .waitForFunction(
+      () => getComputedStyle(document.querySelector('[data-slot="retro-tv-picture"]')).opacity === "1",
+      undefined,
+      { timeout: 3000 },
+    )
+    .catch(() => {})
   const on = await page.evaluate(
     () => getComputedStyle(document.querySelector('[data-slot="retro-tv-picture"]')).opacity,
   )
@@ -159,7 +208,7 @@ async function retroTv(page) {
   await page.emulateMedia({ reducedMotion: "no-preference" })
 
   await page.getByRole("button", { name: "Log out" }).click()
-  await page.waitForTimeout(300)
+  await page.locator('[data-slot="tv-power-off"]').waitFor({ timeout: 2000 })
   const overlay = await page.evaluate(() => {
     const element = document.querySelector('[data-slot="tv-power-off"]')
     return element ? { parent: element.parentElement === document.body, z: getComputedStyle(element).zIndex } : null
@@ -169,15 +218,18 @@ async function retroTv(page) {
     overlay?.parent === true && Number(overlay.z) > 60,
     JSON.stringify(overlay),
   )
-  await page.waitForTimeout(1500)
+  await page
+    .locator('[data-slot="tv-power-off"]')
+    .waitFor({ state: "detached", timeout: 3000 })
+    .catch(() => {})
   check(
     "useTvPowerOff resolves once the screen is black",
     (await page.locator('[data-slot="tv-power-off"]').count()) === 0,
   )
 }
 
-async function pillDialog(page) {
-  await demo(page, "pill-dialog")
+async function pillDialog(page, origin) {
+  await demo(page, origin, "pill-dialog")
   const trigger = page.getByRole("button", { name: "Run migration" })
   await trigger.click()
   const cancel = page.getByRole("button", { name: "Cancel" })
@@ -187,7 +239,7 @@ async function pillDialog(page) {
   const shell = confirm.locator('[data-slot="pill-dialog-shell"]')
   const restingTranslate = await shell.evaluate((element) => getComputedStyle(element).translate)
   await confirm.hover()
-  await page.waitForTimeout(300)
+  await finishTransitions(page)
   const hoverTranslate = await shell.evaluate((element) => getComputedStyle(element).translate)
   check("A pill lifts on hover", restingTranslate !== hoverTranslate, `${restingTranslate} → ${hoverTranslate}`)
 
@@ -210,10 +262,15 @@ async function pillDialog(page) {
   check("Escape closes the pill dialog", true)
 }
 
-await withShowcaseDemo(async (page) => {
-  await retroTv(page)
-  await pillDialog(page)
-})
+await withShowcaseE2E(
+  async ({ e2e, origin }) => {
+    await e2e.assertFlows([
+      { id: "retro-tv", autoReset: false, run: ({ page }) => retroTv(page, origin) },
+      { id: "pill-dialog", autoReset: false, run: ({ page }) => pillDialog(page, origin) },
+    ])
+  },
+  { lanes: 2, freezeFlowAnimations: false, route: "/?harness=1&demo=blank" },
+)
 
 if (failures.length > 0) {
   console.error(`retro-check: ${String(failures.length)} failed`)

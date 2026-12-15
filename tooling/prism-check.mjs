@@ -68,15 +68,34 @@ async function dragRing(page, steps) {
 const paintsAfter = async (page, action) => {
   await page.evaluate(() => (window.prismProbe.paints.length = 0))
   await action()
+  // oxlint-disable-next-line eskais/no-fixed-wait -- observation window: counts paint frames during a glide or jump
   await page.waitForTimeout(400)
   return page.evaluate(() => window.prismProbe.paints.length)
 }
+
+const paintsStop = (page) =>
+  page.evaluate(
+    () =>
+      new Promise((stopped) => {
+        let seen = window.prismProbe.paints.length
+        let quiet = 0
+        const tick = () => {
+          const now = window.prismProbe.paints.length
+          quiet = now === seen ? quiet + 1 : 0
+          seen = now
+          if (quiet >= 3) stopped()
+          else requestAnimationFrame(tick)
+        }
+        requestAnimationFrame(tick)
+      }),
+  )
 
 await withShowcaseDemo(
   async (page) => {
     await page.goto(new URL("/?demo=prism-picker", page.url()).href)
     await page.waitForSelector('[data-slot="slider-thumb"]')
-    await page.waitForTimeout(300)
+    await page.waitForFunction(() => Boolean(window.prismProbe))
+    await paintsStop(page)
     const client = await page.context().newCDPSession(page)
 
     for (const rate of [1, 4]) {
@@ -114,7 +133,8 @@ await withShowcaseDemo(
     )
     expect(stepped.ok && (await value(page)) === "470", "An agent's setWavelength should turn the dial to 470")
 
-    await page.waitForTimeout(400)
+    await paintsStop(page)
+    // oxlint-disable-next-line eskais/no-fixed-wait -- observation window: confirms PrismPicker paints 0 times over 2 s while idle
     const idle = await paintsAfter(page, () => page.waitForTimeout(2000))
     console.log(`Idle for 2 s: ${String(idle)} paints`)
     expect(idle === 0, "The prism picker paints while idle")

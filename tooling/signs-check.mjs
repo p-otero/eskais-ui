@@ -1,10 +1,10 @@
-import { withShowcaseDemo } from "./showcase-browser.mjs"
+import { withShowcaseE2E } from "./showcase-browser.mjs"
 
 function expect(condition, message) {
   if (!condition) throw new Error(message)
 }
 
-const demoUrl = (page, demo) => page.url().replace(/\/(\?.*)?$/, `/?demo=${demo}`)
+const demoUrl = (origin, demo) => `${origin}/?demo=${demo}`
 
 async function countFrames(page, milliseconds) {
   return page.evaluate(
@@ -28,6 +28,7 @@ async function countFrames(page, milliseconds) {
 async function ledPaintsDuring(page, action, settleMs = 1000) {
   await page.evaluate(() => (window.ledProbe.paints.length = 0))
   await action()
+  // oxlint-disable-next-line eskais/no-fixed-wait -- rate measurement window: counts LED paints per second
   await page.waitForTimeout(settleMs)
   return page.evaluate(() => window.ledProbe.paints.length)
 }
@@ -47,10 +48,10 @@ async function scrollUntilTheBoardIsHidden(page) {
   )
 }
 
-async function checkLedMatrix(page) {
-  await page.goto(demoUrl(page, "led-matrix"))
+async function checkLedMatrix(page, origin) {
+  await page.goto(demoUrl(origin, "led-matrix"))
   await page.waitForSelector('[data-slot="led-matrix-dots"]')
-  await page.waitForTimeout(400)
+  await page.waitForFunction(() => (window.ledProbe?.paints.length ?? 0) > 0)
   const sign = page.getByRole("marquee", { name: "Pharmacy sign" })
 
   const scrolling = await ledPaintsDuring(page, async () => {})
@@ -61,7 +62,12 @@ async function checkLedMatrix(page) {
   )
 
   await sign.getByRole("button", { name: "Pause" }).click()
-  await page.waitForTimeout(200)
+  await page.evaluate(
+    () =>
+      new Promise((done) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => done()))
+      }),
+  )
   const paused = await ledPaintsDuring(page, async () => {})
   console.log(`Paused for 1 s: ${String(paused)} paints`)
   expect(paused <= 1, "A paused sign paints")
@@ -87,16 +93,17 @@ async function checkLedMatrix(page) {
   expect(text?.startsWith("Pharmacy on duty"), `The live text should be the first message, not ${String(text)}`)
 }
 
-async function checkIdle(page, demo, settleMs) {
-  await page.goto(demoUrl(page, demo))
+async function checkIdle(page, origin, demo, settleMs) {
+  await page.goto(demoUrl(origin, demo))
+  // oxlint-disable-next-line eskais/no-fixed-wait -- waits for the sign's scripted intro animation to finish before measuring idle rAFs
   await page.waitForTimeout(settleMs)
   const frames = await countFrames(page, 2000)
   console.log(`${demo} idle for 2 s: ${String(frames)} frame callbacks`)
   expect(frames === 0, `${demo} asks for frames while idle`)
 }
 
-async function checkNeonSign(page) {
-  await checkIdle(page, "neon-sign", 2500)
+async function checkNeonSign(page, origin) {
+  await checkIdle(page, origin, "neon-sign", 2500)
   const studio = page.getByRole("status", { name: "Studio" })
   const result = await page.evaluate(() =>
     window.neonProbe.agent.act({ steps: [{ ref: "Studio", action: "turnOff" }] }),
@@ -107,21 +114,25 @@ async function checkNeonSign(page) {
   )
   await page.getByRole("switch", { name: "Studio live" }).click()
   expect((await studio.getAttribute("data-striking")) === "", "Turning the sign on should strike it")
-  await page.waitForTimeout(2200)
+  await page.waitForFunction(
+    () => document.querySelector('[role="status"][aria-label="Studio"]')?.getAttribute("data-striking") === null,
+    undefined,
+    { timeout: 5000 },
+  )
   expect((await studio.getAttribute("data-striking")) === null, "The strike should end")
 }
 
-async function checkChalkboard(page) {
-  await checkIdle(page, "chalkboard", 7000)
+async function checkChalkboard(page, origin) {
+  await checkIdle(page, origin, "chalkboard", 7000)
   await page.getByRole("button", { name: "Wipe and rewrite" }).click()
   const board = page.getByRole("region", { name: "Today's menu" })
   expect(await board.getByRole("heading", { name: "Tonight" }).isVisible(), "The new words should be on the board")
-  await page.waitForTimeout(2600)
+  await board.locator('[data-slot="chalkboard-erasing"]').waitFor({ state: "detached", timeout: 5000 })
   expect((await board.locator('[data-slot="chalkboard-erasing"]').count()) === 0, "The smudge should clear")
 }
 
-async function checkTeletext(page) {
-  await checkIdle(page, "teletext", 800)
+async function checkTeletext(page, origin) {
+  await checkIdle(page, origin, "teletext", 800)
   const region = page.locator('[data-slot="teletext-page"]')
   await region.focus()
   await page.keyboard.type("400")
@@ -129,19 +140,33 @@ async function checkTeletext(page) {
     (await page.locator('[data-slot="teletext-number"][data-searching]').count()) === 1,
     "The counter should search after three digits",
   )
-  await page.waitForTimeout(1200)
+  await page.waitForFunction(
+    () => document.querySelector('[data-slot="teletext-page"]')?.getAttribute("aria-label") === "Weather",
+    undefined,
+    { timeout: 4000 },
+  )
   expect((await region.getAttribute("aria-label")) === "Weather", "Typing 400 should tune to the weather")
   await page.getByRole("button", { name: "TV guide" }).click()
-  await page.waitForTimeout(1200)
+  await page.waitForFunction(
+    () => document.querySelector('[data-slot="teletext-page"]')?.getAttribute("aria-label") === "TV guide",
+    undefined,
+    { timeout: 4000 },
+  )
   expect((await region.getAttribute("aria-label")) === "TV guide", "The yellow key should go to the TV guide")
   const box = await page.locator('[data-slot="teletext"]').boundingBox()
   expect(Math.abs(box.width / box.height - 4 / 3) < 0.01, "The set should be 4:3")
 }
 
-async function checkTeletextOnTv(page) {
-  await page.goto(demoUrl(page, "teletext-tv"))
+async function checkTeletextOnTv(page, origin) {
+  await page.goto(demoUrl(origin, "teletext-tv"))
   await page.waitForSelector('[data-slot="teletext-page"]')
-  await page.waitForTimeout(600)
+  await page.waitForFunction(() => {
+    const picture = document.querySelector('[data-slot="retro-tv-picture"]')
+    const set = document.querySelector('[data-slot="teletext"]')
+    if (!picture || !set) return false
+    const screenWidth = Number.parseFloat(getComputedStyle(picture).getPropertyValue("--retro-tv-screen-width"))
+    return screenWidth > 0 && Math.abs(set.offsetWidth - screenWidth) <= 1
+  })
   const fit = await page.evaluate(() => {
     const picture = getComputedStyle(document.querySelector('[data-slot="retro-tv-picture"]'))
     const set = document.querySelector('[data-slot="teletext"]')
@@ -163,18 +188,27 @@ async function checkTeletextOnTv(page) {
   expect(fit.red === "rgb(255, 42, 31)", `Phosphor recoloured teletext red to ${fit.red}`)
   expect(fit.mosaic === "none", `Phosphor glow reached the mosaics: ${fit.mosaic}`)
   await page.getByRole("button", { name: "Power" }).click()
-  await page.waitForTimeout(1500)
+  await page.waitForFunction(
+    () => document.querySelector('[data-slot="retro-tv-picture"]')?.inert === true,
+    undefined,
+    { timeout: 4000 },
+  )
   expect(
     await page.locator('[data-slot="retro-tv-picture"]').evaluate((picture) => picture.inert),
     "Switched off, the teletext should be inert",
   )
 }
 
-await withShowcaseDemo(async (page) => {
-  await checkLedMatrix(page)
-  await checkNeonSign(page)
-  await checkChalkboard(page)
-  await checkTeletext(page)
-  await checkTeletextOnTv(page)
-  console.log("signs-check: ok")
-})
+await withShowcaseE2E(
+  async ({ e2e, origin }) => {
+    await e2e.assertFlows([
+      { id: "led-matrix", autoReset: false, run: ({ page }) => checkLedMatrix(page, origin) },
+      { id: "neon-sign", autoReset: false, run: ({ page }) => checkNeonSign(page, origin) },
+      { id: "chalkboard", autoReset: false, run: ({ page }) => checkChalkboard(page, origin) },
+      { id: "teletext", autoReset: false, run: ({ page }) => checkTeletext(page, origin) },
+      { id: "teletext-tv", autoReset: false, run: ({ page }) => checkTeletextOnTv(page, origin) },
+    ])
+    console.log("signs-check: ok")
+  },
+  { lanes: 4, freezeFlowAnimations: false, route: "/?harness=1&demo=blank" },
+)

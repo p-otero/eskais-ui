@@ -173,7 +173,16 @@ async function scenario(page, tools, via) {
   check(`${via}: navigate to the customers`, toCustomers.ok === true, errorOf(toCustomers))
 }
 
-async function isPending(tools) {
+async function nextFrame(page) {
+  await page.evaluate(
+    () =>
+      new Promise((done) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => done()))
+      }),
+  )
+}
+
+async function isPending(page, tools) {
   await tools.call("act", { steps: [{ ref: "Pages", action: "navigate", args: ["orders"] }] })
   const until = Date.now() + 10_000
   while (Date.now() < until) {
@@ -182,13 +191,13 @@ async function isPending(tools) {
       await tools.call("act", { steps: [{ ref: filters.ref, action: "filter", args: ["status", ["pending"]] }] })
       break
     }
-    await new Promise((resolve) => setTimeout(resolve, 40))
+    await nextFrame(page)
   }
   for (let tries = 0; tries < 100; tries += 1) {
     const found = await tools.call("query", { text: "SO-1158" })
     if (Array.isArray(found) && found.some((entry) => entry.items?.some((item) => item.label === "SO-1158")))
       return true
-    await new Promise((resolve) => setTimeout(resolve, 40))
+    await nextFrame(page)
   }
   return false
 }
@@ -218,7 +227,7 @@ async function runnerScenario(page, tools, width) {
   await approval.getByRole("button", { name: "Deny" }).click()
   await finished(page)
   check(`${via}: a denied approval fails the step`, (await lastStep(runner).getAttribute("data-status")) === "failed")
-  check(`${via}: and SO-1158 stays pending`, await isPending(tools))
+  check(`${via}: and SO-1158 stays pending`, await isPending(page, tools))
 
   await runner.getByRole("button", { name: /approve SO-1158/ }).click()
   await approval.waitFor({ timeout: 30_000 })
@@ -268,15 +277,15 @@ async function runnerScenario(page, tools, width) {
   const language = snapshot.find((entry) => entry.label === "Language")
   check(`${via}: reset signs in as an administrator again`, role?.value === "admin", JSON.stringify(role))
   check(`${via}: reset speaks English again`, language?.value === "en", JSON.stringify(language))
-  check(`${via}: reset puts SO-1158 back to pending`, await isPending(tools))
+  check(`${via}: reset puts SO-1158 back to pending`, await isPending(page, tools))
   check(`${via}: reset clears the log`, (await runner.locator("li[data-status]").count()) === 0)
 }
 
-async function toolsReady(tools) {
+async function toolsReady(page, tools) {
   const until = Date.now() + 20_000
   while (Date.now() < until) {
     if ((await tools.names()).includes("act")) return
-    await new Promise((resolve) => setTimeout(resolve, 40))
+    await nextFrame(page)
   }
   throw new Error("The demo never published its WebMCP tools.")
 }
@@ -306,7 +315,7 @@ try {
         try {
           await page.goto(site.origin + route)
           const tools = pageTools(page)
-          await toolsReady(tools)
+          await toolsReady(page, tools)
           await scenario(page, tools, "stand-in modelContext")
           check("the demo logs no errors", errors.length === 0, errors.join(" | "))
         } finally {
@@ -318,7 +327,7 @@ try {
         try {
           await page.goto(site.origin + route)
           const tools = pageTools(page)
-          await toolsReady(tools)
+          await toolsReady(page, tools)
           await runnerScenario(page, tools, width)
           check(`the runner at ${String(width)}px logs no errors`, errors.length === 0, errors.join(" | "))
         } finally {
@@ -332,7 +341,7 @@ try {
           if (native) {
             const tools = await protocolTools(page)
             await page.goto(site.origin + route)
-            await toolsReady(tools)
+            await toolsReady(page, tools)
             await scenario(page, tools, "WebMCP over CDP")
           }
         } finally {

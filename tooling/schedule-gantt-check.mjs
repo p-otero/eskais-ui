@@ -1,4 +1,4 @@
-import { withShowcaseDemo } from "./showcase-browser.mjs"
+import { withShowcaseE2E } from "./showcase-browser.mjs"
 
 const failures = []
 
@@ -25,6 +25,15 @@ function readFocusedBar() {
   }
 }
 
+function twoFrames(page) {
+  return page.evaluate(
+    () =>
+      new Promise((done) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => done()))
+      }),
+  )
+}
+
 async function press(page, keys, expected, label) {
   for (const key of keys) {
     // oxlint-disable-next-line no-await-in-loop -- one key at a time
@@ -40,7 +49,7 @@ async function press(page, keys, expected, label) {
       () => true,
       () => false,
     )
-  await page.waitForTimeout(100)
+  await twoFrames(page)
   const focus = await page.evaluate(readFocusedBar)
   check(
     `${label}: focus lands on ${expected}, in full view`,
@@ -50,8 +59,8 @@ async function press(page, keys, expected, label) {
   return focus
 }
 
-async function openCheck(page, direction, query = "") {
-  await page.goto(`${new URL(page.url()).origin}/?demo=schedule-gantt-check${query}`)
+async function openCheck(page, origin, direction, query = "") {
+  await page.goto(`${origin}/?demo=schedule-gantt-check${query}`)
   await page.evaluate((dir) => {
     document.documentElement.dir = dir
   }, direction)
@@ -59,8 +68,8 @@ async function openCheck(page, direction, query = "") {
   await page.evaluate(() => document.fonts.ready)
 }
 
-async function checkKeys(page, direction) {
-  await openCheck(page, direction)
+async function checkKeys(page, origin, direction) {
+  await openCheck(page, origin, direction)
   const [forward, backward] = direction === "rtl" ? ["ArrowLeft", "ArrowRight"] : ["ArrowRight", "ArrowLeft"]
   await page.locator("[data-task=job-0]").focus()
   await press(page, ["PageDown"], "Job 10", `${direction} Page Down`)
@@ -85,19 +94,26 @@ async function checkKeys(page, direction) {
   await page.locator("[data-slot=schedule-gantt] [data-slot=scroll-area-viewport]").evaluate((viewport) => {
     viewport.scrollTop = viewport.scrollHeight / 2
   })
-  await page.waitForTimeout(150)
+  await twoFrames(page)
   await press(page, ["ArrowDown"], "Job 17", `${direction} Down with the focused row scrolled far away`)
   await press(page, ["Alt+ArrowDown"], "Job 17", `${direction} Alt+Down keeps focus on the bar in its new row`)
   const row = await page.evaluate(() => document.activeElement.closest("[data-resource]").dataset.resource)
   check(`${direction} Alt+Down moved it a row`, row === "crew-18", row)
 }
 
-async function checkTooltip(page) {
-  await openCheck(page, "ltr")
+async function checkTooltip(page, origin) {
+  await openCheck(page, origin, "ltr")
   const bar = page.locator("[data-task=job-1]")
   const tip = page.getByRole("tooltip")
   const read = async (when, days) => {
-    await page.waitForTimeout(100)
+    await page
+      .waitForFunction(
+        (expected) => document.querySelector('[role="tooltip"]')?.innerText?.includes(expected) ?? false,
+        days,
+        { timeout: 2000 },
+      )
+      .catch(() => {})
+    await twoFrames(page)
     const text = (await tip.innerText()).replace("\n", " · ")
     const [bubble, box] = [await tip.boundingBox(), await bar.boundingBox()]
     const off = Math.round(bubble.x + bubble.width / 2 - box.x - box.width / 2)
@@ -116,8 +132,8 @@ async function checkTooltip(page) {
   await read("after the drop", "Dec 10 – 13")
 }
 
-async function checkDrag(page) {
-  await openCheck(page, "ltr")
+async function checkDrag(page, origin) {
+  await openCheck(page, origin, "ltr")
   const resourceOf = (task) =>
     page.locator(`[data-task=${task}]`).evaluate((bar) => bar.closest("[data-resource]").dataset.resource)
   const bar = await page.locator("[data-task=job-1]").boundingBox()
@@ -130,12 +146,15 @@ async function checkDrag(page) {
   await page.mouse.move(x + 88, target.y + target.height / 2, { steps: 4 })
   target = await page.locator("[data-index='3']").boundingBox()
   await page.mouse.move(x + 88, target.y + target.height / 2, { steps: 4 })
-  await page.waitForTimeout(50)
+  await twoFrames(page)
   target = await page.locator("[data-index='3']").boundingBox()
   check("a drag shows the bar in the row under the pointer", (await resourceOf("job-1")) === "crew-3")
   await page.mouse.move(x + 44, target.y + target.height / 2, { steps: 4 })
   await page.mouse.up()
-  await page.waitForTimeout(100)
+  await page
+    .waitForFunction(() => document.querySelectorAll("[data-dragging]").length === 0, undefined, { timeout: 2000 })
+    .catch(() => {})
+  await twoFrames(page)
   const label = await page.locator("[data-task=job-1]").getAttribute("aria-label")
   check("dropped, it keeps the row and the day", label === "Job 1, Crew 3, Dec 9 to Dec 12", label)
   check("and nothing is left dragging", (await page.locator("[data-dragging]").count()) === 0)
@@ -146,13 +165,16 @@ async function checkDrag(page) {
   await page.mouse.move(moved.x + 160, moved.y + 10, { steps: 6 })
   await page.keyboard.press("Escape")
   await page.mouse.up()
-  await page.waitForTimeout(100)
+  await page
+    .waitForFunction(() => document.querySelectorAll("[data-dragging]").length === 0, undefined, { timeout: 2000 })
+    .catch(() => {})
+  await twoFrames(page)
   const kept = await page.locator("[data-task=job-1]").getAttribute("aria-label")
   check("Escape gives a drag up", kept === label, kept)
 }
 
-async function checkLayout(page) {
-  await openCheck(page, "ltr")
+async function checkLayout(page, origin) {
+  await openCheck(page, origin, "ltr")
   await page.locator("[data-task=job-0]").hover()
   const layout = await page.evaluate(() => {
     // oxlint-disable-next-line unicorn/consistent-function-scoping -- `evaluate` sends this function's source to the page
@@ -192,12 +214,11 @@ function readToday() {
   }
 }
 
-async function checkToday(page) {
-  const desktop = page.viewportSize()
+async function checkToday(page, origin) {
   await page.setViewportSize({ width: 390, height: 844 })
   for (const direction of ["ltr", "rtl"]) {
     // oxlint-disable-next-line no-await-in-loop -- one direction at a time, in the same page
-    await openCheck(page, direction, `&today=2026-12-30&dir=${direction}`)
+    await openCheck(page, origin, direction, `&today=2026-12-30&dir=${direction}`)
     // oxlint-disable-next-line no-await-in-loop -- the same
     const { past, ahead } = await page.evaluate(readToday)
     check(
@@ -206,17 +227,21 @@ async function checkToday(page) {
       `${past.toFixed(0)}px before, ${ahead.toFixed(0)}px after`,
     )
   }
-  await page.setViewportSize(desktop)
 }
 
-await withShowcaseDemo(async (page) => {
-  await checkKeys(page, "ltr")
-  await checkKeys(page, "rtl")
-  await checkDrag(page)
-  await checkTooltip(page)
-  await checkLayout(page)
-  await checkToday(page)
-})
+await withShowcaseE2E(
+  async ({ e2e, origin }) => {
+    await e2e.assertFlows([
+      { id: "keys-ltr", autoReset: false, run: ({ page }) => checkKeys(page, origin, "ltr") },
+      { id: "keys-rtl", autoReset: false, run: ({ page }) => checkKeys(page, origin, "rtl") },
+      { id: "drag", autoReset: false, run: ({ page }) => checkDrag(page, origin) },
+      { id: "tooltip", autoReset: false, run: ({ page }) => checkTooltip(page, origin) },
+      { id: "layout", autoReset: false, run: ({ page }) => checkLayout(page, origin) },
+      { id: "today", autoReset: false, run: ({ page }) => checkToday(page, origin) },
+    ])
+  },
+  { lanes: 4, route: "/?harness=1&demo=schedule-gantt-check" },
+)
 
 if (failures.length > 0) {
   console.error(`\n${String(failures.length)} schedule gantt check(s) failed:\n${failures.join("\n")}`)

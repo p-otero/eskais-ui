@@ -2,7 +2,7 @@
 import { mkdirSync } from "node:fs"
 import { join, resolve } from "node:path"
 
-import { withShowcaseDemo } from "./showcase-browser.mjs"
+import { withShowcaseDemo, withShowcaseE2E } from "./showcase-browser.mjs"
 
 const failures = []
 const shotsArg = process.argv.find((arg) => arg.startsWith("--screenshots="))
@@ -55,10 +55,19 @@ function probe() {
   window.voiceProbe = { counts, contexts }
 }
 
-async function open(page, motion = "no-preference") {
+async function open(page, origin, motion = "no-preference") {
   await page.emulateMedia({ reducedMotion: motion })
-  await page.goto(`${new URL(page.url()).origin}/?demo=voice-input-check`)
+  await page.goto(`${origin}/?demo=voice-input-check`)
   await page.getByRole("group", { name: "Live button" }).waitFor()
+}
+
+function twoFrames(page) {
+  return page.evaluate(
+    () =>
+      new Promise((done) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => done()))
+      }),
+  )
 }
 
 const live = (page, variant) => page.getByRole("group", { name: `Live ${variant}` })
@@ -94,15 +103,18 @@ function sampleLevel(page, variant, ms) {
 
 async function framesOver(page, ms) {
   const before = await frames(page)
+  // oxlint-disable-next-line eskais/no-fixed-wait -- observation window: counts rAFs while listening or idle
   await page.waitForTimeout(ms)
   return (await frames(page)) - before
 }
 
-async function level(page) {
+async function level(page, origin) {
   await page.addInitScript(probe)
-  await open(page)
+  await open(page, origin)
   await listen(page, "button")
-  await page.waitForTimeout(300)
+  await page.waitForFunction(() =>
+    Boolean(document.querySelector('[aria-label="Live button"]')?.style.getPropertyValue("--voice-level")),
+  )
   const before = await commits(page)
   const values = (await sampleLevel(page, "button", 2500)).filter(Boolean).map(Number)
   const committed = (await commits(page)) - before
@@ -118,7 +130,7 @@ async function level(page) {
 
   await toggle(page, "button").press("Enter")
   check("Enter finishes listening", (await stateOf(page, "button")) === "processing")
-  await page.waitForTimeout(150)
+  await twoFrames(page)
   const after = await framesOver(page, 600)
   check("frames stop once listening finishes", after <= 1, `${String(after)} in 600 ms`)
   check(
@@ -132,11 +144,13 @@ async function level(page) {
   )
 }
 
-async function bar(page) {
+async function bar(page, origin) {
   await page.addInitScript(probe)
-  await open(page)
+  await open(page, origin)
   await listen(page, "bar")
-  await page.waitForTimeout(300)
+  await page.waitForFunction(() =>
+    Boolean(document.querySelector('[aria-label="Live bar"]')?.style.getPropertyValue("--voice-bar-23")),
+  )
   const before = await commits(page)
   const bars = await live(page, "bar").evaluate(
     (el) =>
@@ -162,7 +176,7 @@ async function bar(page) {
   await page.keyboard.press("Escape")
   check("Escape cancels", (await stateOf(page, "bar")) === "idle")
   check("focus stays on the toggle", await toggle(page, "bar").evaluate((el) => el === document.activeElement))
-  await page.waitForTimeout(150)
+  await twoFrames(page)
   check("frames stop after Escape", (await framesOver(page, 600)) <= 1)
   check("every AudioContext is closed after Escape", (await contextsClosed(page)).length === 0)
 
@@ -177,14 +191,14 @@ async function bar(page) {
   await listen(page, "button")
   await listen(page, "bar")
   await page.getByRole("button", { name: "Remove live inputs" }).click()
-  await page.waitForTimeout(150)
+  await twoFrames(page)
   check("unmounting while listening stops the frames", (await framesOver(page, 600)) <= 1)
   check("and closes every AudioContext", (await contextsClosed(page)).length === 0)
 }
 
-async function reducedMotion(page) {
+async function reducedMotion(page, origin) {
   await page.addInitScript(probe)
-  await open(page, "reduce")
+  await open(page, origin, "reduce")
   await listen(page, "button")
   const values = [...new Set((await sampleLevel(page, "button", 2500)).filter(Boolean))]
   check(
@@ -217,8 +231,8 @@ async function reducedMotion(page) {
   )
 }
 
-async function layout(page) {
-  await open(page)
+async function layout(page, origin) {
+  await open(page, origin)
   await page.evaluate(() => document.documentElement.setAttribute("dir", "rtl"))
   const [toggleBox, waveBox] = await Promise.all([
     toggle(page, "bar").boundingBox(),
@@ -237,8 +251,8 @@ async function layout(page) {
   await page.evaluate(() => document.documentElement.removeAttribute("data-density"))
 }
 
-async function screenshots(page) {
-  await open(page)
+async function screenshots(page, origin) {
+  await open(page, origin)
   for (const width of [390, 1440]) {
     for (const mode of ["light", "dark"]) {
       await page.setViewportSize({ width, height: 900 })
@@ -250,6 +264,7 @@ async function screenshots(page) {
       if ((await stateOf(page, "button")) !== "listening") await listen(page, "button")
       if ((await stateOf(page, "bar")) !== "listening") await listen(page, "bar")
       await page.mouse.move(0, 0)
+      // oxlint-disable-next-line eskais/no-fixed-wait -- lets waveform bars populate before capturing screenshots
       await page.waitForTimeout(700)
       const file = join(shots, `voice-input-${mode}-${String(width)}.png`)
       await page.screenshot({ path: file, fullPage: true })
@@ -258,21 +273,22 @@ async function screenshots(page) {
   }
 }
 
-await withShowcaseDemo(
-  async (page) => {
-    await level(page)
-    await bar(page)
-    await reducedMotion(page)
-    await layout(page)
-    if (shots) await screenshots(page)
+await withShowcaseE2E(
+  async ({ e2e, origin }) => {
+    await e2e.assertFlows([
+      { id: "level", autoReset: false, run: ({ page }) => level(page, origin) },
+      { id: "bar", autoReset: false, run: ({ page }) => bar(page, origin) },
+      { id: "reduced-motion", autoReset: false, run: ({ page }) => reducedMotion(page, origin) },
+      { id: "layout", autoReset: false, run: ({ page }) => layout(page, origin) },
+      ...(shots ? [{ id: "screenshots", autoReset: false, run: ({ page }) => screenshots(page, origin) }] : []),
+    ])
   },
-  {},
-  { args: fakeMicrophone },
+  { lanes: 4, freezeFlowAnimations: false, launchOptions: { args: fakeMicrophone }, route: "/?harness=1&demo=blank" },
 )
 
 await withShowcaseDemo(
   async (page) => {
-    await open(page)
+    await open(page, new URL(page.url()).origin)
     await toggle(page, "button").click()
     await page.waitForFunction(
       () => document.querySelector('[aria-label="Live button"]')?.getAttribute("data-state") === "denied",

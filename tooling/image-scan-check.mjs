@@ -4,7 +4,7 @@ import { join, resolve } from "node:path"
 
 import { mapRegionBox } from "../registry/lib/image-scan-geometry.ts"
 import { focusMark, focusMarkResult } from "./focus-mark.mjs"
-import { withShowcaseDemo } from "./showcase-browser.mjs"
+import { withShowcaseE2E } from "./showcase-browser.mjs"
 
 const failures = []
 const shotsArg = process.argv.find((arg) => arg.startsWith("--screenshots="))
@@ -24,12 +24,23 @@ const targetBoxes = {
 }
 const targetColours = { red: [255, 0, 0], blue: [0, 0, 255] }
 const fits = { natural: "contain", contain: "contain", cover: "cover" }
-const settle = (page, ms = 700) => page.waitForTimeout(ms)
+const settle = (page) =>
+  page.evaluate(
+    () =>
+      new Promise((done) => {
+        requestAnimationFrame(() => {
+          for (const animation of document.getAnimations()) {
+            if (animation.effect?.getTiming().iterations !== Infinity) animation.finish()
+          }
+          requestAnimationFrame(() => done())
+        })
+      }),
+  )
 
-async function open(page, { width, mode, reducedMotion = "no-preference", attributes = {} }) {
+async function open(page, origin, { width, mode, reducedMotion = "no-preference", attributes = {} }) {
   await page.setViewportSize({ width, height: 900 })
   await page.emulateMedia({ reducedMotion })
-  await page.goto(`${new URL(page.url()).origin}/?demo=image-scan-check`)
+  await page.goto(`${origin}/?demo=image-scan-check`)
   await page.evaluate(
     ({ dark, set }) => {
       document.documentElement.classList.toggle("dark", dark)
@@ -159,6 +170,7 @@ async function checkMotion(page, label) {
   const metric = async (name) =>
     (await cdp.send("Performance.getMetrics")).metrics.find((entry) => entry.name === name)?.value ?? 0
   const before = { layout: await metric("LayoutCount"), style: await metric("RecalcStyleCount") }
+  // oxlint-disable-next-line eskais/no-fixed-wait -- observation window: confirms 1.5 s of scanning triggers zero layouts
   await page.waitForTimeout(1500)
   const after = { layout: await metric("LayoutCount"), style: await metric("RecalcStyleCount") }
   await cdp.detach()
@@ -208,64 +220,84 @@ async function screenshotStates(page, label) {
   }
 }
 
-await withShowcaseDemo(async (page) => {
-  for (const width of widths) {
-    for (const mode of ["light", "dark"]) {
-      const label = `${String(width)} px ${mode}`
-      await open(page, { width, mode })
-      const { page: pageOverflow, roots } = await overflow(page)
-      check(`${label}: nothing overflows`, !pageOverflow && roots.length === 0, roots.join(", "))
-      await checkRegions(page, label)
-      await checkMotion(page, label)
-      await screenshotStates(page, label.replace(/ /g, "-"))
-      if (width === 1440) await checkFocus(page, label)
-    }
-  }
-
-  for (const width of [320, 1440]) {
-    await open(page, { width, mode: "light", reducedMotion: "reduce" })
-    const label = `${String(width)} px reduced motion`
-    const running = await runningAnimations(page)
-    check(`${label}: no animation runs`, running.length === 0, JSON.stringify(running))
-    const sweep = await page
-      .getByTestId("indeterminate")
-      .evaluate(
-        (element) => getComputedStyle(element.querySelector("[data-slot=image-scan-effect]").children[1]).display,
-      )
-    check(`${label}: the sweep is gone`, sweep === "none", sweep)
-    check(
-      `${label}: the progress bar still shows`,
-      await page.getByTestId("indeterminate").getByRole("progressbar").isVisible(),
-    )
-    if (shots)
-      await page
-        .getByTestId("indeterminate")
-        .screenshot({ path: join(shots, `image-scan-${String(width)}-reduced-motion.png`) })
-  }
-
-  for (const [name, attributes] of [
-    ["right to left", { dir: "rtl" }],
-    ["compact density", { "data-density": "compact" }],
-    ["glass", { "data-theme": "glass" }],
-  ]) {
-    await open(page, { width: 320, mode: "light", attributes })
-    const { page: pageOverflow, roots } = await overflow(page)
-    check(`320 px ${name}: nothing overflows`, !pageOverflow && roots.length === 0, roots.join(", "))
-    await checkRegions(page, `320 px ${name}`)
-  }
-
-  if (shots) {
-    await open(page, { width: 1440, mode: "light" })
-    const frame = page.getByTestId("indeterminate").locator("[data-slot=image-scan-frame]")
-    for (let index = 0; index < 6; index += 1) {
-      await frame.screenshot({
-        path: join(shots, `image-scan-sweep-frame-${String(index + 1)}.png`),
-        animations: "allow",
-      })
-      await page.waitForTimeout(300)
-    }
-  }
-})
+await withShowcaseE2E(
+  async ({ e2e, origin }) => {
+    await e2e.assertFlows([
+      ...widths.flatMap((width) =>
+        ["light", "dark"].map((mode) => ({
+          id: `${String(width)}-${mode}`,
+          autoReset: false,
+          async run({ page }) {
+            const label = `${String(width)} px ${mode}`
+            await open(page, origin, { width, mode })
+            const { page: pageOverflow, roots } = await overflow(page)
+            check(`${label}: nothing overflows`, !pageOverflow && roots.length === 0, roots.join(", "))
+            await checkRegions(page, label)
+            await checkMotion(page, label)
+            await screenshotStates(page, label.replace(/ /g, "-"))
+            if (width === 1440) await checkFocus(page, label)
+          },
+        })),
+      ),
+      {
+        id: "reduced-motion",
+        autoReset: false,
+        async run({ page }) {
+          for (const width of [320, 1440]) {
+            await open(page, origin, { width, mode: "light", reducedMotion: "reduce" })
+            const label = `${String(width)} px reduced motion`
+            const running = await runningAnimations(page)
+            check(`${label}: no animation runs`, running.length === 0, JSON.stringify(running))
+            const sweep = await page
+              .getByTestId("indeterminate")
+              .evaluate(
+                (element) =>
+                  getComputedStyle(element.querySelector("[data-slot=image-scan-effect]").children[1]).display,
+              )
+            check(`${label}: the sweep is gone`, sweep === "none", sweep)
+            check(
+              `${label}: the progress bar still shows`,
+              await page.getByTestId("indeterminate").getByRole("progressbar").isVisible(),
+            )
+            if (shots)
+              await page
+                .getByTestId("indeterminate")
+                .screenshot({ path: join(shots, `image-scan-${String(width)}-reduced-motion.png`) })
+          }
+        },
+      },
+      {
+        id: "attributes",
+        autoReset: false,
+        async run({ page }) {
+          for (const [name, attributes] of [
+            ["right to left", { dir: "rtl" }],
+            ["compact density", { "data-density": "compact" }],
+            ["glass", { "data-theme": "glass" }],
+          ]) {
+            await open(page, origin, { width: 320, mode: "light", attributes })
+            const { page: pageOverflow, roots } = await overflow(page)
+            check(`320 px ${name}: nothing overflows`, !pageOverflow && roots.length === 0, roots.join(", "))
+            await checkRegions(page, `320 px ${name}`)
+          }
+          if (shots) {
+            await open(page, origin, { width: 1440, mode: "light" })
+            const frame = page.getByTestId("indeterminate").locator("[data-slot=image-scan-frame]")
+            for (let index = 0; index < 6; index += 1) {
+              await frame.screenshot({
+                path: join(shots, `image-scan-sweep-frame-${String(index + 1)}.png`),
+                animations: "allow",
+              })
+              // oxlint-disable-next-line eskais/no-fixed-wait -- captures a 6-frame sweep filmstrip when --screenshots is passed
+              await page.waitForTimeout(300)
+            }
+          }
+        },
+      },
+    ])
+  },
+  { lanes: 4, freezeFlowAnimations: false, route: "/?harness=1&demo=image-scan-check" },
+)
 
 if (failures.length > 0) {
   console.error(`\n${failures.length} image scan check(s) failed`)
