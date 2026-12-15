@@ -17622,6 +17622,10 @@ type HarnessPageCall =
       appearance: BrowserAppearance
     }
   | {
+      kind: "freeze"
+      enabled: boolean
+    }
+  | {
       kind: "frame"
     }
 
@@ -17684,6 +17688,8 @@ type BrowserHarness = {
   settled: (options?: TestSettledOptions) => Promise<void>
   /** Switches appearance attributes (`data-theme`, `data-density`, `data-radius`, `data-elevation`, `dark`) on `<html>` without reloading. */
   setAppearance: (appearance: BrowserAppearance) => Promise<void>
+  /** Freezes or restores CSS transitions and animations for deterministic pixel captures without waiting. */
+  setAnimationsFrozen: (frozen: boolean) => Promise<void>
   /** Captures the viewport via CDP `Page.captureScreenshot` with `optimizeForSpeed` for PNGs. */
   capture: (options?: FastCaptureOptions) => Promise<Uint8Array>
   /** Reads the current remount epoch and active controller count from `<AppTestHarness>`. */
@@ -17732,6 +17738,133 @@ declare function provideModelContext(page: AgentPage): Promise<void>
  * in the page through its WebMCP tools, where the app's `registerTools` `allow` applies, or the global in `options`.
  */
 declare function pageAgent(page: AgentPage, options?: PageAgentOptions): AgentDriver
+
+declare const PngDiffKind: {
+  readonly identical: "identical"
+  readonly withinTolerance: "within-tolerance"
+  readonly pixelDiff: "pixel-diff"
+  readonly sizeMismatch: "size-mismatch"
+  readonly missingBaseline: "missing-baseline"
+  readonly updated: "updated"
+}
+type PngDiffKind = (typeof PngDiffKind)[keyof typeof PngDiffKind]
+
+type PngDiffOptions = {
+  /** Maximum per-channel (R/G/B/A) delta ignored as subpixel/anti-aliasing noise (0–255, default `2`). */
+  maxChannelDelta?: number | undefined
+  /** Maximum fraction of pixels allowed to exceed `maxChannelDelta` (0–1, default `0.001`). */
+  maxDiffRatio?: number | undefined
+}
+
+type PngDiffResult = {
+  match: boolean
+  kind: PngDiffKind
+  diffPixels: number
+  totalPixels: number
+  diffRatio: number
+  width: number
+  height: number
+}
+
+/** Constant-allocation exact equality check for two byte buffers. */
+declare function bytesEqual(a: Uint8Array, b: Uint8Array): boolean
+
+/**
+ * Compares two PNG images with a zero-decode byte-exact fast path and pure-TypeScript pixel diffing when bytes
+ * differ (supports RGB/RGBA/grayscale 8-bit non-interlaced PNGs, as Chrome's CDP screenshot produces).
+ */
+declare function comparePng(actual: Uint8Array, expected: Uint8Array, options?: PngDiffOptions): Promise<PngDiffResult>
+
+type VisualScreen = {
+  /** Stable identifier used in snapshot names (e.g. `"customers"`). */
+  id: string
+  /** Route path (and optional query) navigated via `harness.reset({ route })`. */
+  route: string
+  /** Optional setup run after navigation and settle (e.g. opening a dialog or menu via UI SDK). */
+  prepare?: ((page: HarnessPage, harness: BrowserHarness) => Promise<void>) | undefined
+}
+
+type VisualVariant = {
+  /** Stable identifier appended to the snapshot name (e.g. `"dark-compact-sm"`). */
+  id: string
+  appearance: BrowserAppearance
+}
+
+type AppearanceAxes = {
+  dark?: readonly boolean[] | undefined
+  themes?: readonly (string | null)[] | undefined
+  densities?: readonly (string | null)[] | undefined
+  radii?: readonly (string | null)[] | undefined
+  elevations?: readonly (string | null)[] | undefined
+}
+
+type VisualBaselineStore = {
+  read: (name: string) => Promise<Uint8Array | undefined>
+  write: (name: string, bytes: Uint8Array) => Promise<void>
+}
+
+type VisualTabHandle = {
+  page: HarnessPage
+  close: () => Promise<void>
+}
+
+type VisualCaptureResult = {
+  name: string
+  screen: string
+  variant: string
+  bytes: number
+  durationMs: number
+  diff: PngDiffResult | undefined
+}
+
+type VisualMatrixOptions = {
+  screens: readonly VisualScreen[]
+  variants: readonly VisualVariant[]
+  /**
+   * Opens one isolated browser tab (own `BrowserContext` so Chrome keeps delivering frames to every tab in parallel),
+   * already signed in and navigated to the app origin.
+   */
+  openTab: (lane: number) => Promise<VisualTabHandle>
+  /** Number of parallel browser tabs (default `Math.min(4, screens.length)`). */
+  lanes?: number | undefined
+  /** Optional baseline store for comparing or updating reference PNGs. */
+  baselines?: VisualBaselineStore | undefined
+  /** Overwrites baselines with the freshly captured screenshots. */
+  updateBaselines?: boolean | undefined
+  /** Pixel diff tolerances (`maxChannelDelta` default `2`, `maxDiffRatio` default `0.001`). */
+  diff?: PngDiffOptions | undefined
+  /** Capture options forwarded to `browserHarness.capture()`. */
+  capture?: FastCaptureOptions | undefined
+  /** Freezes CSS transitions and animations during captures for pixel determinism (default `true`). */
+  freezeAnimations?: boolean | undefined
+  /** Options forwarded to `browserHarness(page, options)`. */
+  harness?: BrowserHarnessOptions | undefined
+  /** Optional hook receiving each captured result and raw image bytes. */
+  onCapture?: ((entry: VisualCaptureResult, bytes: Uint8Array) => void | Promise<void>) | undefined
+}
+
+type VisualMatrixReport = {
+  ok: boolean
+  total: number
+  passed: number
+  failed: number
+  updated: number
+  durationMs: number
+  perStateMs: number
+  results: VisualCaptureResult[]
+  failures: VisualCaptureResult[]
+}
+
+/**
+ * Builds the Cartesian product of appearance axes into named `VisualVariant` entries for `runVisualMatrix`.
+ */
+declare function appearanceVariants(axes: AppearanceAxes): VisualVariant[]
+
+/**
+ * Runs a visual matrix (`screens × variants`) across `lanes` parallel isolated browser tabs using `browserHarness`.
+ * Each tab navigates once per screen and sweeps every appearance variant in place with fast CDP captures.
+ */
+declare function runVisualMatrix(options: VisualMatrixOptions): Promise<VisualMatrixReport>
 ```
 
 <!-- /reference -->

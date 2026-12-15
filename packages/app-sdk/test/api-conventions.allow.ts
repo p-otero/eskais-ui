@@ -88,6 +88,7 @@ export const misuseThrows: Readonly<Record<string, number>> = {
   "settings/settings.ts": 1,
   "testing/browser-harness.ts": 8,
   "testing/page-agent.ts": 5,
+  "testing/png-diff.ts": 3,
   "upload/chunked.ts": 2,
   "upload/upload.ts": 1,
 }

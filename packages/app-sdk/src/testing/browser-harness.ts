@@ -20,6 +20,7 @@ export type HarnessPageCall =
   | { kind: "settled"; global: string; options: TestSettledOptions }
   | { kind: "inspect"; global: string }
   | { kind: "appearance"; appearance: BrowserAppearance }
+  | { kind: "freeze"; enabled: boolean }
   | { kind: "frame" }
 
 /** The part of a Playwright `Page` `browserHarness` uses. */
@@ -74,6 +75,8 @@ export type BrowserHarness = {
   settled: (options?: TestSettledOptions) => Promise<void>
   /** Switches appearance attributes (`data-theme`, `data-density`, `data-radius`, `data-elevation`, `dark`) on `<html>` without reloading. */
   setAppearance: (appearance: BrowserAppearance) => Promise<void>
+  /** Freezes or restores CSS transitions and animations for deterministic pixel captures without waiting. */
+  setAnimationsFrozen: (frozen: boolean) => Promise<void>
   /** Captures the viewport via CDP `Page.captureScreenshot` with `optimizeForSpeed` for PNGs. */
   capture: (options?: FastCaptureOptions) => Promise<Uint8Array>
   /** Reads the current remount epoch and active controller count from `<AppTestHarness>`. */
@@ -108,6 +111,22 @@ async function runInPage(call: HarnessPageCall): Promise<unknown> {
       globalThis.addEventListener(call.event, onReady)
       onReady()
     })
+    return null
+  }
+  if (call.kind === "freeze") {
+    const id = "eskais-test-harness-freeze-animations"
+    const existing = document.getElementById(id)
+    if (call.enabled) {
+      if (existing === null) {
+        const style = document.createElement("style")
+        style.id = id
+        style.textContent =
+          "*, *::before, *::after { transition-duration: 0s !important; transition-delay: 0s !important; animation-duration: 0s !important; animation-delay: 0s !important; caret-color: transparent !important; }"
+        document.head.append(style)
+      }
+    } else {
+      existing?.remove()
+    }
     return null
   }
   if (call.kind === "frame") {
@@ -230,6 +249,9 @@ export function browserHarness(page: HarnessPage, options: BrowserHarnessOptions
     },
     async setAppearance(appearance) {
       await page.evaluate(runInPage, { kind: "appearance", appearance })
+    },
+    async setAnimationsFrozen(frozen) {
+      await page.evaluate(runInPage, { kind: "freeze", enabled: frozen })
     },
     async capture(captureOptions = {}) {
       if (captureOptions.waitFrame !== false) {

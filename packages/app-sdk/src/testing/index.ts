@@ -31,6 +31,19 @@ export {
   type HarnessPage,
   type HarnessPageCall,
 } from "./browser-harness.ts"
+export { bytesEqual, comparePng, PngDiffKind, type PngDiffOptions, type PngDiffResult } from "./png-diff.ts"
+export {
+  appearanceVariants,
+  runVisualMatrix,
+  type AppearanceAxes,
+  type VisualBaselineStore,
+  type VisualCaptureResult,
+  type VisualMatrixOptions,
+  type VisualMatrixReport,
+  type VisualScreen,
+  type VisualTabHandle,
+  type VisualVariant,
+} from "./visual-matrix.ts"
 export {
   pageAgent,
   provideModelContext,
