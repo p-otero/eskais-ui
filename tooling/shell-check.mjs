@@ -1046,20 +1046,34 @@ async function setPage(page, attributes) {
       else html.removeAttribute(name)
     }
   }, attributes)
-  await flushFrames(page)
+  await settleTransitions(page)
+}
+
+async function settleTransitions(page) {
+  await page.evaluate(
+    () =>
+      new Promise((done) => {
+        requestAnimationFrame(() => {
+          for (const animation of document.getAnimations()) {
+            if (animation instanceof CSSTransition) animation.finish()
+          }
+          requestAnimationFrame(() => done())
+        })
+      }),
+  )
 }
 
 async function railWidth(page) {
   await page.getByRole("main").click({ position: { x: 5, y: 5 } })
   await page.keyboard.press("ControlOrMeta+b")
   await page.locator('nav[aria-label="Main"][data-collapsed]').waitFor()
-  await flushFrames(page)
+  await settleTransitions(page)
   const width = await page
     .getByRole("navigation", { name: "Main" })
     .evaluate((nav) => Math.round(nav.getBoundingClientRect().width))
   await page.keyboard.press("ControlOrMeta+b")
   await page.locator('nav[aria-label="Main"]:not([data-collapsed])').waitFor()
-  await flushFrames(page)
+  await settleTransitions(page)
   return width
 }
 
@@ -1072,7 +1086,7 @@ async function checkRailFooter(page) {
   await page.getByRole("main").click({ position: { x: 5, y: 5 } })
   await page.keyboard.press("ControlOrMeta+b")
   await page.locator('nav[aria-label="Main"][data-collapsed]').waitFor()
-  await flushFrames(page)
+  await settleTransitions(page)
   const rail = await sidebar.evaluate((nav) => {
     const box = nav.getBoundingClientRect()
     const footer = nav.querySelector('[data-slot="sidebar-footer"]')
@@ -1089,7 +1103,7 @@ async function checkRailFooter(page) {
   await shot(page, "sidebar-rail-footer.png")
   await page.keyboard.press("ControlOrMeta+b")
   await page.locator('nav[aria-label="Main"]:not([data-collapsed])').waitFor()
-  await flushFrames(page)
+  await settleTransitions(page)
   const restored = (await plan.isVisible()) && (await account.isVisible())
   check(
     "Shell 1100px rail: a plain footer card hides, the account menu keeps its avatar inside the rail",
