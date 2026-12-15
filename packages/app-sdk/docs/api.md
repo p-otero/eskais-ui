@@ -8895,16 +8895,6 @@ The `resource-action-form` block draws it: `<ActionForm action target defaults /
 <!-- reference /react use-action-form -->
 
 ```ts
-type UseActionFormOptions<R> = {
-  /** An answer that isn't done keeps the form open with its message: a bulk result with failures by default. */
-  partial?: (answer: ActionAnswer<R>) => PartialAnswer | undefined
-  /** A field's label for `{field}` in a code's message. */
-  label?: FieldLabel
-  /** Values for a code's message the server doesn't send: a setting's maximum. */
-  values?: FieldTextOptions["values"]
-  onSuccess?: (result: R, message: string | undefined) => void
-}
-
 /** A partial answer, worded. */
 type ActionFormPartial = {
   message: string
@@ -8926,6 +8916,16 @@ type ActionFormSubmit<R> =
       outcome: typeof FormOutcome.failed
       error: AppError
     } & FormErrorTexts)
+
+type UseActionFormOptions<R> = {
+  /** An answer that isn't done keeps the form open with its message: a bulk result with failures by default. */
+  partial?: (answer: ActionAnswer<R>) => PartialAnswer | undefined
+  /** A field's label for `{field}` in a code's message. */
+  label?: FieldLabel
+  /** Values for a code's message the server doesn't send: a setting's maximum. */
+  values?: FieldTextOptions["values"]
+  onSuccess?: (result: R, message: string | undefined) => void
+}
 
 type ActionFormState<R> = {
   /** What `can`, the session and the capabilities say for the target. */
@@ -10567,19 +10567,19 @@ declare function defineBoard<T, Id, F, V extends string = string>(
 <!-- reference /react use-board -->
 
 ```ts
+type BoardMoveRun = {
+  /** Instead of the `DataLayer`'s: an agent's, from `useAgentSession`. */
+  session?: Session | undefined
+  /** What the column asks for (`move.into`), by field: checked by its schema, and its errors are the failure's `fields`. */
+  input?: Readonly<Record<string, unknown>> | undefined
+}
+
 type UseBoardOptions<T, F, Id> = {
   /** Its filters and search; a `defineView` with the board's `view` options, in the URL, by default. */
   view?: View<T, F, Id>
   /** Always applies, under the view's. */
   filter?: Partial<F>
   enabled?: boolean
-}
-
-type BoardMoveRun = {
-  /** Instead of the `DataLayer`'s: an agent's, from `useAgentSession`. */
-  session?: Session | undefined
-  /** What the column asks for (`move.into`), by field: checked by its schema, and its errors are the failure's `fields`. */
-  input?: Readonly<Record<string, unknown>> | undefined
 }
 
 type BoardState<T, F, Id> = {
@@ -10891,27 +10891,10 @@ declare function defineMetric<T, Id, F>(
 <!-- reference /react use-dashboard -->
 
 ```ts
-type UseDashboardOptions = {
-  /** The end of every period: the time it mounted by default. */
-  now?: Date | number
-  enabled?: boolean
-}
-
 type DashboardTileState = ResolvedTile & {
   value: MetricValue | undefined
   isLoading: boolean
   error: ServiceError | undefined
-}
-
-type DashboardState = {
-  /** Worded in the layer's language. */
-  dashboard: Dashboard
-  /** The tiles the session may read, each with its value. */
-  tiles: readonly DashboardTileState[]
-  isLoading: boolean
-  /** The end of the periods the values cover. */
-  now: number
-  refetch: () => void
 }
 
 /** The query a metric's value is cached under: below its resource's key, so a save to the resource reloads it. */
@@ -10924,6 +10907,23 @@ declare function metricQuery(
   queryFn: ({ signal }: { signal: AbortSignal }) => Promise<MetricValue>
   retry: boolean
   staleTime: number
+}
+
+type UseDashboardOptions = {
+  /** The end of every period: the time it mounted by default. */
+  now?: Date | number
+  enabled?: boolean
+}
+
+type DashboardState = {
+  /** Worded in the layer's language. */
+  dashboard: Dashboard
+  /** The tiles the session may read, each with its value. */
+  tiles: readonly DashboardTileState[]
+  isLoading: boolean
+  /** The end of the periods the values cover. */
+  now: number
+  refetch: () => void
 }
 
 /** Every tile of a dashboard the session may read, each metric loaded and cached on its own. */
@@ -18658,6 +18658,190 @@ declare function createAction<T, I, R>(
   source: Action<T, I, R>,
   options: ActionControllerOptions<T>,
 ): ActionController<R>
+```
+
+<!-- /reference -->
+
+## Unplaced reference
+
+<!-- reference /react action-form-controller -->
+
+```ts
+type ActionFormSnapshot<R> = {
+  /** What `can`, the session and the capabilities say for the target. */
+  allowed: Allowed
+  /** The input's fields, in the app's language: the schema's with the action's `fields` over them. */
+  fields: ResolvedField<Record<string, unknown>>[]
+  isPending: boolean
+  /** The last failure's field errors, worded by code, by form path. */
+  fieldErrors: Record<string, string>
+  /** The last failure's sentence for what isn't on a field. */
+  rootError: string | undefined
+  error: AppError | undefined
+  /** The last success's sentence: the action's `success`. */
+  message: string | undefined
+  partial: ActionFormPartial | undefined
+  result: R | undefined
+}
+
+type ActionFormControllerActions<R> = {
+  /** Never rejects: a refusal, a failure and a partial answer come back as what happened. */
+  submit: (values: unknown) => Promise<ActionFormSubmit<R>>
+  /** The last values again, with the partial answer's `retry.input` over them. */
+  retry: () => Promise<ActionFormSubmit<R>>
+  /** Forgets the errors, the sentence and the partial answer. */
+  reset: () => void
+}
+
+type ActionFormControllerOptions<T, R> = {
+  client: QueryClient
+  target?: ActionTarget<T> | undefined
+  session?: Session | undefined
+  errors?: Errors | undefined
+  locale?: Locale | undefined
+  labels?: DataLabels | undefined
+  approvals?: ApprovalSource | undefined
+  audit?: Audit | undefined
+  /** An answer that isn't done keeps the form open with its message: a bulk result with failures by default. */
+  partial?: ((answer: ActionAnswer<R>) => PartialAnswer | undefined) | undefined
+  /** A field's label for `{field}` in a code's message. */
+  label?: FieldLabel | undefined
+  /** Values for a code's message the server doesn't send: a setting's maximum. */
+  values?: FieldTextOptions["values"] | undefined
+  onSuccess?: ((result: R, message: string | undefined) => void) | undefined
+  autoStart?: boolean | undefined
+  scope?: ControllerScope | undefined
+}
+
+type ActionFormController<R> = Controller<ActionFormSnapshot<R>, ActionFormControllerActions<R>> &
+  ActionFormControllerActions<R> & {
+    readonly actionId: string
+  }
+
+/**
+ * Headless controller for an action form built on `defineController`: checks permissions and field validators,
+ * strips transient fields, maps server 422 errors by field code, handles partial answers with `retry()`, and tracks
+ * submissions in `settled()` and `reset()`, with no React dependency. `useActionForm` is a thin React binding over
+ * the same controller.
+ */
+declare function createActionForm<T, I, R>(
+  source: Action<T, I, R>,
+  options: ActionFormControllerOptions<T, R>,
+): ActionFormController<R>
+```
+
+<!-- /reference -->
+
+<!-- reference /react board-controller -->
+
+```ts
+type BoardSnapshot<T, F, Id> = {
+  /** Worded in the layer's language. */
+  board: Board<T, F, Id>
+  view: View<T, F, Id>
+  columns: readonly BoardColumn[]
+  /** Each column's cards, in order, the moves in flight already shown. */
+  lists: Readonly<Record<string, readonly T[]>>
+  rows: readonly T[]
+  /** More cards matched than the board's `limit`. */
+  truncated: boolean
+  isLoading: boolean
+  isFetching: boolean
+  error: ServiceError | undefined
+}
+
+type BoardControllerActions<T> = {
+  refetch: () => void
+  /** `board.checkMove` with the cards on the board, for the controller's session or an agent's. */
+  checkMove: (row: T, to: string, options?: BoardMoveRun) => Allowed
+  /** The step a move there takes, for your own markup: `asks` says it needs an input, and `action` is its form's. */
+  stepTo: (row: T, to: string, options?: Pick<BoardMoveRun, "session">) => WorkflowStep<T> | undefined
+  /**
+   * Moves the card at once and saves it; a failure puts it back and rejects with the `ServiceFailure`, a refusal
+   * rejects with the tagged `AppActionRefusedError` before anything changes.
+   */
+  move: (row: T, to: string, options?: BoardMoveRun) => Promise<unknown>
+}
+
+type BoardControllerOptions<T, F, Id> = {
+  client: QueryClient
+  /** Its filters and search; a `defineView` with the board's `view` options by default. */
+  view?: View<T, F, Id> | undefined
+  /** Always applies, under the view's. */
+  filter?: Partial<F> | undefined
+  enabled?: boolean | undefined
+  session?: Session | undefined
+  errors?: Errors | undefined
+  locale?: Locale | undefined
+  labels?: DataLabels | undefined
+  approvals?: ApprovalSource | undefined
+  audit?: Audit | undefined
+  autoStart?: boolean | undefined
+  scope?: ControllerScope | undefined
+}
+
+type BoardController<T, F, Id> = Controller<BoardSnapshot<T, F, Id>, BoardControllerActions<T>> &
+  BoardControllerActions<T> & {
+    readonly boardId: string
+  }
+
+/**
+ * Headless controller for a `Board` built on `defineController`: loads all matching cards (up to `limit`) under the
+ * view's filters and search, groups them by column, checks WIP limits and workflow transitions, and runs optimistic
+ * card moves with rollback, `settled()` and `reset()`, with no React dependency. `useBoard` is a thin React binding
+ * over the same controller.
+ */
+declare function createBoard<T, Id, F>(
+  source: Board<T, F, Id>,
+  options: BoardControllerOptions<T, F, Id>,
+): BoardController<T, F, Id>
+```
+
+<!-- /reference -->
+
+<!-- reference /react dashboard-controller -->
+
+```ts
+type DashboardSnapshot = {
+  /** Worded in the layer's language. */
+  dashboard: Dashboard
+  /** The tiles the session may read, each with its value. */
+  tiles: readonly DashboardTileState[]
+  isLoading: boolean
+  /** The end of the periods the values cover. */
+  now: number
+}
+
+type DashboardControllerActions = {
+  refetch: () => void
+  /** Changes the period end timestamp and reloads every tile for the new window. */
+  setNow: (next: Date | number) => void
+}
+
+type DashboardControllerOptions = {
+  client: QueryClient
+  /** The end of every period: the time it was created by default. */
+  now?: Date | number | undefined
+  enabled?: boolean | undefined
+  session?: Session | undefined
+  errors?: Errors | undefined
+  locale?: Locale | undefined
+  autoStart?: boolean | undefined
+  scope?: ControllerScope | undefined
+}
+
+type DashboardController = Controller<DashboardSnapshot, DashboardControllerActions> &
+  DashboardControllerActions & {
+    readonly dashboardId: string
+  }
+
+/**
+ * Headless controller for a `Dashboard` built on `defineController`: filters readable tiles for the active session,
+ * observes each metric under its resource's cache key, reports aggregate `settled()` across all tiles, and supports
+ * `setNow()`, `refetch()` and `reset()`, with no React dependency. `useDashboard` is a thin React binding over the
+ * same controller.
+ */
+declare function createDashboard(source: Dashboard, options: DashboardControllerOptions): DashboardController
 ```
 
 <!-- /reference -->
