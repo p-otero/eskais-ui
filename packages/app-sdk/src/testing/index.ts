@@ -30,6 +30,7 @@ export {
   type HarnessCdpSession,
   type HarnessPage,
   type HarnessPageCall,
+  type SettleAnimationsOptions,
 } from "./browser-harness.ts"
 export { bytesEqual, comparePng, PngDiffKind, type PngDiffOptions, type PngDiffResult } from "./png-diff.ts"
 export {
@@ -57,6 +58,7 @@ export {
   type PlaywrightContextLike,
   type PlaywrightCookie,
   type PlaywrightTabOpenerOptions,
+  type PlaywrightTabProfileOptions,
 } from "./e2e-helpers.ts"
 export {
   createBrowserSuite,

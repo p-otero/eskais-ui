@@ -288,6 +288,9 @@ async function withShowcaseE2E(run, options = {}) {
     viewport = { width: 1100, height: 900 },
     deviceScaleFactor = 2,
     contextOptions,
+    initScripts,
+    profiles,
+    requireHarness = true,
     launchOptions = {},
     setup,
     failOnConsoleError = true,
@@ -339,8 +342,10 @@ async function withShowcaseE2E(run, options = {}) {
       viewport,
       deviceScaleFactor,
       contextOptions,
+      initScripts,
+      profiles,
       timeoutMs: 10_000 * cpuRate,
-      async setup(page, lane) {
+      async setup(page, lane, profile) {
         await page.addInitScript((marker) => {
           addEventListener("unhandledrejection", ({ reason }) => {
             const described =
@@ -351,11 +356,12 @@ async function withShowcaseE2E(run, options = {}) {
           })
         }, rejectionMarker)
         await rendered(page)
-        if (setup) await setup(page, lane)
+        if (setup) await setup(page, lane, profile)
       },
     }),
     lanes,
     visualLanes,
+    requireHarness,
     freezeFlowAnimations,
     resetDefaults,
     failOnConsoleError,

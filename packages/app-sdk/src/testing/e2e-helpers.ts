@@ -43,6 +43,20 @@ export type PlaywrightBrowserLike<P extends SuitePage = SuitePage> = {
   newContext: (options?: Record<string, unknown>) => Promise<PlaywrightContextLike<P>>
 }
 
+/** Per-profile overrides merged on top of the base `playwrightTabOpener` options when a flow specifies `profile`. */
+export type PlaywrightTabProfileOptions<P extends SuitePage = SuitePage> = {
+  route?: string | undefined
+  cookies?: readonly PlaywrightCookie[] | undefined
+  locale?: string | undefined
+  viewport?: { width: number; height: number } | undefined
+  deviceScaleFactor?: number | undefined
+  contextOptions?: Record<string, unknown> | undefined
+  timeoutMs?: number | undefined
+  disableEventSource?: boolean | undefined
+  initScripts?: readonly (() => void)[] | undefined
+  setup?: ((page: P, lane: number, profile?: string) => Promise<void>) | undefined
+}
+
 export type PlaywrightTabOpenerOptions<P extends SuitePage = SuitePage> = {
   /** Base URL of the running app (e.g. `"http://localhost:3000"`). */
   origin: string
@@ -62,8 +76,12 @@ export type PlaywrightTabOpenerOptions<P extends SuitePage = SuitePage> = {
   timeoutMs?: number | undefined
   /** Replaces `window.EventSource` with a no-op stub so SSE streams never hold connections open. */
   disableEventSource?: boolean | undefined
+  /** Scripts injected via `context.addInitScript(...)` before the first navigation on every opened tab. */
+  initScripts?: readonly (() => void)[] | undefined
+  /** Named device/viewport profiles (e.g. `mobile`) selected by `flow.profile` in `createBrowserSuite` / `createE2E`. */
+  profiles?: Record<string, PlaywrightTabProfileOptions<P>> | undefined
   /** Optional hook run once per opened tab before returning it to the pool. */
-  setup?: ((page: P, lane: number) => Promise<void>) | undefined
+  setup?: ((page: P, lane: number, profile?: string) => Promise<void>) | undefined
 }
 
 /**
@@ -73,23 +91,41 @@ export type PlaywrightTabOpenerOptions<P extends SuitePage = SuitePage> = {
 export function playwrightTabOpener<P extends SuitePage = SuitePage>(
   browser: PlaywrightBrowserLike<P>,
   options: PlaywrightTabOpenerOptions<P>,
-): (lane: number) => Promise<BrowserSuiteTabHandle<P>> {
-  const route = options.route ?? "/"
-  const baseUrl = `${options.origin.replace(/\/+$/u, "")}${route.startsWith("/") ? route : `/${route}`}`
+): (lane: number, profile?: string) => Promise<BrowserSuiteTabHandle<P>> {
+  const originBase = options.origin.replace(/\/+$/u, "")
 
-  return async (lane: number): Promise<BrowserSuiteTabHandle<P>> => {
-    const contextOptions: Record<string, unknown> = {
-      viewport: options.viewport ?? { width: 1440, height: 900 },
-      ...(options.locale === undefined ? {} : { locale: options.locale }),
-      ...(options.deviceScaleFactor === undefined ? {} : { deviceScaleFactor: options.deviceScaleFactor }),
-      ...options.contextOptions,
+  return async (lane: number, profile?: string): Promise<BrowserSuiteTabHandle<P>> => {
+    const override = profile === undefined ? undefined : options.profiles?.[profile]
+    if (profile !== undefined && override === undefined) {
+      const known = Object.keys(options.profiles ?? {})
+      throw new Error(
+        `Unknown browser profile "${profile}".${known.length > 0 ? ` Available profiles: ${known.join(", ")}.` : ""}`,
+      )
     }
+
+    const route = override?.route ?? options.route ?? "/"
+    const baseUrl = `${originBase}${route.startsWith("/") ? route : `/${route}`}`
+    const locale = override?.locale ?? options.locale
+    const deviceScaleFactor = override?.deviceScaleFactor ?? options.deviceScaleFactor
+    const contextOptions: Record<string, unknown> = {
+      viewport: override?.viewport ?? options.viewport ?? { width: 1440, height: 900 },
+      ...(locale === undefined ? {} : { locale }),
+      ...(deviceScaleFactor === undefined ? {} : { deviceScaleFactor }),
+      ...options.contextOptions,
+      ...override?.contextOptions,
+    }
+    const cookies = [...(options.cookies ?? []), ...(override?.cookies ?? [])]
+    const disableEventSource = override?.disableEventSource ?? options.disableEventSource
+    const initScripts = [...(options.initScripts ?? []), ...(override?.initScripts ?? [])]
+    const timeoutMs = override?.timeoutMs ?? options.timeoutMs
+    const setup = override?.setup ?? options.setup
+
     const context = await browser.newContext(contextOptions)
     try {
-      if (options.cookies && options.cookies.length > 0 && context.addCookies) {
-        await context.addCookies(options.cookies)
+      if (cookies.length > 0 && context.addCookies) {
+        await context.addCookies(cookies)
       }
-      if (options.disableEventSource === true && context.addInitScript) {
+      if (disableEventSource === true && context.addInitScript) {
         await context.addInitScript(() => {
           Object.defineProperty(globalThis, "EventSource", {
             configurable: true,
@@ -105,10 +141,17 @@ export function playwrightTabOpener<P extends SuitePage = SuitePage>(
           })
         })
       }
+      if (context.addInitScript && initScripts.length > 0) {
+        const registerInit = context.addInitScript.bind(context)
+        await initScripts.reduce<Promise<unknown>>(
+          (chain, script) => chain.then(() => registerInit(script)),
+          Promise.resolve(),
+        )
+      }
       const page = await context.newPage()
-      if (options.timeoutMs !== undefined && page.setDefaultTimeout) page.setDefaultTimeout(options.timeoutMs)
+      if (timeoutMs !== undefined && page.setDefaultTimeout) page.setDefaultTimeout(timeoutMs)
       await page.goto(baseUrl)
-      if (options.setup) await options.setup(page, lane)
+      if (setup) await setup(page, lane, profile)
       return { page, close: () => context.close() }
     } catch (error) {
       await context.close().catch(() => undefined)
@@ -200,7 +243,7 @@ export type E2EVisualInput = {
 
 export type CreateE2EOptions<P extends SuitePage = SuitePage> = {
   /** Shared tab opener used by both browser flows (Tier 2) and visual matrices (Tier 3). */
-  openTab: (lane: number) => Promise<BrowserSuiteTabHandle<P>>
+  openTab: (lane: number, profile?: string) => Promise<BrowserSuiteTabHandle<P>>
   /** Default parallel reused tabs for Tier 2 browser flows. Default `1`. */
   lanes?: number | undefined
   /** Default parallel isolated tabs for Tier 3 visual matrices. Default `4`. */
@@ -209,6 +252,8 @@ export type CreateE2EOptions<P extends SuitePage = SuitePage> = {
   baselines?: VisualBaselineStore | undefined
   /** Default `updateBaselines` flag for Tier 3 visual matrices. */
   updateBaselines?: boolean | undefined
+  /** Require `<AppTestHarness>` on each Tier 2 tab (default `true`). Set `false` for static sites without a harness. */
+  requireHarness?: boolean | undefined
   /** Default options merged into every Tier 2 pre-flow `harness.reset()` (e.g. `{ remount: false }`). */
   resetDefaults?: TestResetOptions | undefined
   /** Freezes CSS animations/transitions during Tier 2 flows so `settled()` skips fade delays (default `true`). */
@@ -242,6 +287,7 @@ export function createE2E<P extends SuitePage = SuitePage>(options: CreateE2EOpt
     openTab: options.openTab,
     lanes: options.lanes,
     harness: options.harness,
+    requireHarness: options.requireHarness,
     resetDefaults: options.resetDefaults,
     freezeAnimations: options.freezeFlowAnimations !== false,
     failOnPageError: options.failOnPageError,

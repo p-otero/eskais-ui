@@ -63,7 +63,7 @@ export const checks = [
     id: "instruments",
     script: "tooling/instruments-check.mjs",
     suites: ["showcase", "compiler"],
-    minutes: 1.4,
+    minutes: 0.8,
     exclusive: true,
   },
   {
@@ -77,7 +77,7 @@ export const checks = [
     id: "model",
     script: "tooling/model-check.mjs",
     suites: ["showcase", "compiler"],
-    minutes: 4.5,
+    minutes: 2,
     demos: ["home"],
     exclusive: true,
   },

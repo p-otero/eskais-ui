@@ -17627,6 +17627,14 @@ type HarnessPageCall =
     }
   | {
       kind: "frame"
+      count: number
+    }
+  | {
+      kind: "settleAnimations"
+      finish: boolean
+      fonts: boolean
+      frames: number
+      runningState: string
     }
 
 /** The part of a Playwright `Page` `browserHarness` uses. */
@@ -17667,6 +17675,15 @@ type FastCaptureOptions = {
   waitFrame?: boolean | undefined
 }
 
+type SettleAnimationsOptions = {
+  /** Immediately finish running finite CSS transitions and WAAPI animations instead of waiting (default `false`). */
+  finish?: boolean | undefined
+  /** Wait for `document.fonts.ready` before painting the settled frames (default `true`). */
+  fonts?: boolean | undefined
+  /** Number of animation frames to wait after animations settle (default `2`). */
+  frames?: number | undefined
+}
+
 type BrowserHarnessStatus = {
   epoch: number
   activeControllers: number
@@ -17690,6 +17707,10 @@ type BrowserHarness = {
   setAppearance: (appearance: BrowserAppearance) => Promise<void>
   /** Freezes or restores CSS transitions and animations for deterministic pixel captures without waiting. */
   setAnimationsFrozen: (frozen: boolean) => Promise<void>
+  /** Waits for one or more browser animation frames (`requestAnimationFrame`), replacing fixed sleeps. */
+  nextFrame: (count?: number) => Promise<void>
+  /** Waits for (or finishes) running finite CSS/WAAPI animations, optional web fonts, and settled frames. */
+  settleAnimations: (options?: SettleAnimationsOptions) => Promise<void>
   /** Captures the viewport via CDP `Page.captureScreenshot` with `optimizeForSpeed` for PNGs. */
   capture: (options?: FastCaptureOptions) => Promise<Uint8Array>
   /** Reads the current remount epoch and active controller count from `<AppTestHarness>`. */
@@ -17731,6 +17752,25 @@ type PlaywrightBrowserLike<P extends SuitePage = SuitePage> = {
   newContext: (options?: Record<string, unknown>) => Promise<PlaywrightContextLike<P>>
 }
 
+/** Per-profile overrides merged on top of the base `playwrightTabOpener` options when a flow specifies `profile`. */
+type PlaywrightTabProfileOptions<P extends SuitePage = SuitePage> = {
+  route?: string | undefined
+  cookies?: readonly PlaywrightCookie[] | undefined
+  locale?: string | undefined
+  viewport?:
+    | {
+        width: number
+        height: number
+      }
+    | undefined
+  deviceScaleFactor?: number | undefined
+  contextOptions?: Record<string, unknown> | undefined
+  timeoutMs?: number | undefined
+  disableEventSource?: boolean | undefined
+  initScripts?: readonly (() => void)[] | undefined
+  setup?: ((page: P, lane: number, profile?: string) => Promise<void>) | undefined
+}
+
 type PlaywrightTabOpenerOptions<P extends SuitePage = SuitePage> = {
   /** Base URL of the running app (e.g. `"http://localhost:3000"`). */
   origin: string
@@ -17755,8 +17795,12 @@ type PlaywrightTabOpenerOptions<P extends SuitePage = SuitePage> = {
   timeoutMs?: number | undefined
   /** Replaces `window.EventSource` with a no-op stub so SSE streams never hold connections open. */
   disableEventSource?: boolean | undefined
+  /** Scripts injected via `context.addInitScript(...)` before the first navigation on every opened tab. */
+  initScripts?: readonly (() => void)[] | undefined
+  /** Named device/viewport profiles (e.g. `mobile`) selected by `flow.profile` in `createBrowserSuite` / `createE2E`. */
+  profiles?: Record<string, PlaywrightTabProfileOptions<P>> | undefined
   /** Optional hook run once per opened tab before returning it to the pool. */
-  setup?: ((page: P, lane: number) => Promise<void>) | undefined
+  setup?: ((page: P, lane: number, profile?: string) => Promise<void>) | undefined
 }
 
 /**
@@ -17766,7 +17810,7 @@ type PlaywrightTabOpenerOptions<P extends SuitePage = SuitePage> = {
 declare function playwrightTabOpener<P extends SuitePage = SuitePage>(
   browser: PlaywrightBrowserLike<P>,
   options: PlaywrightTabOpenerOptions<P>,
-): (lane: number) => Promise<BrowserSuiteTabHandle<P>>
+): (lane: number, profile?: string) => Promise<BrowserSuiteTabHandle<P>>
 
 /**
  * Node filesystem `VisualBaselineStore` backed by `<directory>/<name>.png`. Uses dynamic `node:fs/promises` and
@@ -17793,7 +17837,7 @@ type E2EVisualInput = {
 
 type CreateE2EOptions<P extends SuitePage = SuitePage> = {
   /** Shared tab opener used by both browser flows (Tier 2) and visual matrices (Tier 3). */
-  openTab: (lane: number) => Promise<BrowserSuiteTabHandle<P>>
+  openTab: (lane: number, profile?: string) => Promise<BrowserSuiteTabHandle<P>>
   /** Default parallel reused tabs for Tier 2 browser flows. Default `1`. */
   lanes?: number | undefined
   /** Default parallel isolated tabs for Tier 3 visual matrices. Default `4`. */
@@ -17802,6 +17846,8 @@ type CreateE2EOptions<P extends SuitePage = SuitePage> = {
   baselines?: VisualBaselineStore | undefined
   /** Default `updateBaselines` flag for Tier 3 visual matrices. */
   updateBaselines?: boolean | undefined
+  /** Require `<AppTestHarness>` on each Tier 2 tab (default `true`). Set `false` for static sites without a harness. */
+  requireHarness?: boolean | undefined
   /** Default options merged into every Tier 2 pre-flow `harness.reset()` (e.g. `{ remount: false }`). */
   resetDefaults?: TestResetOptions | undefined
   /** Freezes CSS animations/transitions during Tier 2 flows so `settled()` skips fade delays (default `true`). */
@@ -17905,16 +17951,20 @@ type BrowserFlowContext<P extends SuitePage = SuitePage> = {
   page: P
   harness: BrowserHarness
   lane: number
+  /** Named tab profile active for this flow, if any (e.g. `"mobile"`). */
+  profile?: string | undefined
 }
 
 type BrowserFlow<P extends SuitePage = SuitePage> = {
   /** Stable identifier reported in results and failures. */
   id: string
+  /** Optional named context/viewport profile passed to `openTab(lane, profile)` so desktop and mobile flows share one suite. */
+  profile?: string | undefined
   /** Optional route passed to atomic `harness.reset({ route })` before running the flow. */
   route?: string | undefined
   /** Extra reset options merged with `route` (e.g. `storage: false` or `appearance`). */
   reset?: TestResetOptions | undefined
-  /** Set `false` to skip the automatic pre-flow `harness.reset()`. Default `true`. */
+  /** Set `false` to skip the automatic pre-flow `harness.reset()`. Default `true` when `requireHarness` is `true`, `false` otherwise. */
   autoReset?: boolean | undefined
   run: (context: BrowserFlowContext<P>) => Promise<void>
 }
@@ -17940,12 +17990,14 @@ type BrowserSuiteReport = {
 }
 
 type BrowserSuiteOptions<P extends SuitePage = SuitePage> = {
-  /** Opens one isolated browser tab already navigated to the app origin (and authenticated if needed). */
-  openTab: (lane: number) => Promise<BrowserSuiteTabHandle<P>>
+  /** Opens one isolated browser tab already navigated to the app origin (and authenticated if needed). Receives the flow's optional `profile`. */
+  openTab: (lane: number, profile?: string) => Promise<BrowserSuiteTabHandle<P>>
   /** Number of parallel reused browser tabs for `runAll()`. Default `1`. */
   lanes?: number | undefined
   /** Options forwarded to `browserHarness(page, options)`. */
   harness?: BrowserHarnessOptions | undefined
+  /** Require `<AppTestHarness>` on each tab (default `true`). Set `false` for static sites or pages without `AppTestHarness`. */
+  requireHarness?: boolean | undefined
   /** Default options merged into every pre-flow `harness.reset()` (e.g. `{ remount: false }` for faster soft resets). */
   resetDefaults?: TestResetOptions | undefined
   /** Freezes CSS animations and transitions on each pooled tab so `settled()` never waits on fades (default `true`). */

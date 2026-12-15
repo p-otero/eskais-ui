@@ -114,16 +114,20 @@ export type BrowserFlowContext<P extends SuitePage = SuitePage> = {
   page: P
   harness: BrowserHarness
   lane: number
+  /** Named tab profile active for this flow, if any (e.g. `"mobile"`). */
+  profile?: string | undefined
 }
 
 export type BrowserFlow<P extends SuitePage = SuitePage> = {
   /** Stable identifier reported in results and failures. */
   id: string
+  /** Optional named context/viewport profile passed to `openTab(lane, profile)` so desktop and mobile flows share one suite. */
+  profile?: string | undefined
   /** Optional route passed to atomic `harness.reset({ route })` before running the flow. */
   route?: string | undefined
   /** Extra reset options merged with `route` (e.g. `storage: false` or `appearance`). */
   reset?: TestResetOptions | undefined
-  /** Set `false` to skip the automatic pre-flow `harness.reset()`. Default `true`. */
+  /** Set `false` to skip the automatic pre-flow `harness.reset()`. Default `true` when `requireHarness` is `true`, `false` otherwise. */
   autoReset?: boolean | undefined
   run: (context: BrowserFlowContext<P>) => Promise<void>
 }
@@ -149,12 +153,14 @@ export type BrowserSuiteReport = {
 }
 
 export type BrowserSuiteOptions<P extends SuitePage = SuitePage> = {
-  /** Opens one isolated browser tab already navigated to the app origin (and authenticated if needed). */
-  openTab: (lane: number) => Promise<BrowserSuiteTabHandle<P>>
+  /** Opens one isolated browser tab already navigated to the app origin (and authenticated if needed). Receives the flow's optional `profile`. */
+  openTab: (lane: number, profile?: string) => Promise<BrowserSuiteTabHandle<P>>
   /** Number of parallel reused browser tabs for `runAll()`. Default `1`. */
   lanes?: number | undefined
   /** Options forwarded to `browserHarness(page, options)`. */
   harness?: BrowserHarnessOptions | undefined
+  /** Require `<AppTestHarness>` on each tab (default `true`). Set `false` for static sites or pages without `AppTestHarness`. */
+  requireHarness?: boolean | undefined
   /** Default options merged into every pre-flow `harness.reset()` (e.g. `{ remount: false }` for faster soft resets). */
   resetDefaults?: TestResetOptions | undefined
   /** Freezes CSS animations and transitions on each pooled tab so `settled()` never waits on fades (default `true`). */
@@ -176,9 +182,42 @@ export type BrowserSuite<P extends SuitePage = SuitePage> = {
 
 type LaneSlot<P extends SuitePage> = {
   lane: number
+  profile: string | undefined
   tab: BrowserSuiteTabHandle<P>
   harness: BrowserHarness
   busy: boolean
+}
+
+const DEFAULT_PROFILE_KEY = ""
+
+function profileKeyOf(profile: string | undefined): string {
+  return profile === undefined ? DEFAULT_PROFILE_KEY : `profile:${profile}`
+}
+
+function allocateProfileLanes(
+  groups: readonly { key: string; profile: string | undefined; indices: number[] }[],
+  maxLanes: number,
+): Map<string, number> {
+  const counts = new Map<string, number>()
+  for (const group of groups) counts.set(group.key, 1)
+  let remaining = maxLanes - groups.length
+  while (remaining > 0) {
+    let bestKey: string | undefined
+    let bestRatio = 0
+    for (const group of groups) {
+      const assigned = counts.get(group.key) ?? 1
+      if (assigned >= group.indices.length) continue
+      const ratio = group.indices.length / assigned
+      if (ratio > bestRatio) {
+        bestRatio = ratio
+        bestKey = group.key
+      }
+    }
+    if (bestKey === undefined) break
+    counts.set(bestKey, (counts.get(bestKey) ?? 1) + 1)
+    remaining -= 1
+  }
+  return counts
 }
 
 function errorMessageOf(value: unknown): string {
@@ -197,32 +236,54 @@ function consoleErrorTextOf(message: SuiteConsoleMessage): string | undefined {
  */
 export function createBrowserSuite<P extends SuitePage = SuitePage>(options: BrowserSuiteOptions<P>): BrowserSuite<P> {
   const maxLanes = Math.max(1, options.lanes ?? 1)
+  const requireHarness = options.requireHarness !== false
   const failOnPageError = options.failOnPageError !== false
   const failOnConsoleError = options.failOnConsoleError === true
   const freezeAnimations = options.freezeAnimations !== false
   const resetDefaults = options.resetDefaults
-  const slots: LaneSlot<P>[] = []
+  const slotsByProfile = new Map<string, LaneSlot<P>[]>()
   let closed = false
 
-  async function openLane(lane: number): Promise<LaneSlot<P>> {
-    const tab = await options.openTab(lane)
+  function poolFor(profile: string | undefined): LaneSlot<P>[] {
+    const key = profileKeyOf(profile)
+    let pool = slotsByProfile.get(key)
+    if (pool === undefined) {
+      pool = []
+      slotsByProfile.set(key, pool)
+    }
+    return pool
+  }
+
+  async function openLane(lane: number, profile: string | undefined): Promise<LaneSlot<P>> {
+    const tab = await options.openTab(lane, profile)
     const harness = browserHarness(tab.page, options.harness)
-    await harness.ready()
+    if (requireHarness) await harness.ready()
     if (freezeAnimations) await harness.setAnimationsFrozen(true)
-    await harness.settled()
-    const slot: LaneSlot<P> = { lane, tab, harness, busy: false }
-    slots.push(slot)
+    if (requireHarness) await harness.settled()
+    const slot: LaneSlot<P> = { lane, profile, tab, harness, busy: false }
+    poolFor(profile).push(slot)
     return slot
   }
 
-  async function acquireSlot(): Promise<LaneSlot<P>> {
+  async function ensureProfileSlots(profile: string | undefined, count: number): Promise<LaneSlot<P>[]> {
+    const pool = poolFor(profile)
+    const missing = Math.max(0, count - pool.length)
+    if (missing > 0) {
+      const startIndex = pool.length
+      await Promise.all(Array.from({ length: missing }, (_, offset) => openLane(startIndex + offset, profile)))
+    }
+    return pool
+  }
+
+  async function acquireSlot(profile: string | undefined): Promise<LaneSlot<P>> {
     if (closed) throw new Error("BrowserSuite is already closed.")
-    const idle = slots.find((slot) => !slot.busy)
+    const pool = poolFor(profile)
+    const idle = pool.find((slot) => !slot.busy)
     if (idle) {
       idle.busy = true
       return idle
     }
-    const created = await openLane(slots.length)
+    const created = await openLane(pool.length, profile)
     created.busy = true
     return created
   }
@@ -244,7 +305,8 @@ export function createBrowserSuite<P extends SuitePage = SuitePage>(options: Bro
     const started = performance.now()
     let caught: unknown
     try {
-      if (flow.autoReset !== false) {
+      const shouldReset = requireHarness ? flow.autoReset !== false : flow.autoReset === true
+      if (shouldReset) {
         const resetOptions: TestResetOptions = {
           ...resetDefaults,
           ...flow.reset,
@@ -252,7 +314,7 @@ export function createBrowserSuite<P extends SuitePage = SuitePage>(options: Bro
         }
         await slot.harness.reset(resetOptions)
       }
-      await flow.run({ page, harness: slot.harness, lane: slot.lane })
+      await flow.run({ page, harness: slot.harness, lane: slot.lane, profile: slot.profile })
       if (failOnPageError && pageErrors.length > 0) {
         caught = new Error(`Uncaught pageerror in "${flow.id}": ${pageErrors.join("; ")}`)
       } else if (failOnConsoleError && consoleErrors.length > 0) {
@@ -276,7 +338,7 @@ export function createBrowserSuite<P extends SuitePage = SuitePage>(options: Bro
   }
 
   async function run(flow: BrowserFlow<P>): Promise<BrowserFlowResult> {
-    const slot = await acquireSlot()
+    const slot = await acquireSlot(flow.profile)
     try {
       return await executeOnSlot(slot, flow)
     } finally {
@@ -284,27 +346,28 @@ export function createBrowserSuite<P extends SuitePage = SuitePage>(options: Bro
     }
   }
 
-  async function runAll(flows: readonly BrowserFlow<P>[]): Promise<BrowserSuiteReport> {
-    if (closed) throw new Error("BrowserSuite is already closed.")
-    const started = performance.now()
-    const laneCount = Math.min(maxLanes, Math.max(1, flows.length))
-    const missing = Math.max(0, laneCount - slots.length)
-    if (missing > 0) {
-      const startIndex = slots.length
-      await Promise.all(Array.from({ length: missing }, (_, offset) => openLane(startIndex + offset)))
-    }
-    const results: (BrowserFlowResult | undefined)[] = Array.from({ length: flows.length })
+  async function runProfileGroup(
+    profile: string | undefined,
+    indices: readonly number[],
+    laneCount: number,
+    flows: readonly BrowserFlow<P>[],
+    results: (BrowserFlowResult | undefined)[],
+  ): Promise<void> {
+    const effectiveLanes = Math.min(laneCount, Math.max(1, indices.length))
+    const pool = await ensureProfileSlots(profile, effectiveLanes)
     let cursor = 0
     const drain = async (slot: LaneSlot<P>): Promise<void> => {
-      if (cursor >= flows.length) return
-      const index = cursor
+      if (cursor >= indices.length) return
+      const index = indices[cursor]
       cursor += 1
-      const flow = flows[index]
-      if (flow !== undefined) results[index] = await executeOnSlot(slot, flow)
+      if (index !== undefined) {
+        const flow = flows[index]
+        if (flow !== undefined) results[index] = await executeOnSlot(slot, flow)
+      }
       await drain(slot)
     }
     await Promise.all(
-      slots.slice(0, laneCount).map(async (slot) => {
+      pool.slice(0, effectiveLanes).map(async (slot) => {
         slot.busy = true
         try {
           await drain(slot)
@@ -313,6 +376,50 @@ export function createBrowserSuite<P extends SuitePage = SuitePage>(options: Bro
         }
       }),
     )
+  }
+
+  async function runAll(flows: readonly BrowserFlow<P>[]): Promise<BrowserSuiteReport> {
+    if (closed) throw new Error("BrowserSuite is already closed.")
+    const started = performance.now()
+    const results: (BrowserFlowResult | undefined)[] = Array.from({ length: flows.length })
+    const groupMap = new Map<string, { key: string; profile: string | undefined; indices: number[] }>()
+    for (let index = 0; index < flows.length; index += 1) {
+      const flow = flows[index]
+      if (flow === undefined) continue
+      const key = profileKeyOf(flow.profile)
+      let group = groupMap.get(key)
+      if (group === undefined) {
+        group = { key, profile: flow.profile, indices: [] }
+        groupMap.set(key, group)
+      }
+      group.indices.push(index)
+    }
+    const groups = [...groupMap.values()]
+    if (groups.length === 1) {
+      const only = groups[0]
+      if (only !== undefined) {
+        await runProfileGroup(only.profile, only.indices, maxLanes, flows, results)
+      }
+    } else if (groups.length <= maxLanes) {
+      const allocation = allocateProfileLanes(groups, maxLanes)
+      await Promise.all(
+        groups.map((group) =>
+          runProfileGroup(group.profile, group.indices, allocation.get(group.key) ?? 1, flows, results),
+        ),
+      )
+    } else {
+      let groupCursor = 0
+      const runNextGroup = async (): Promise<void> => {
+        if (groupCursor >= groups.length) return
+        const group = groups[groupCursor]
+        groupCursor += 1
+        if (group !== undefined) {
+          await runProfileGroup(group.profile, group.indices, 1, flows, results)
+        }
+        await runNextGroup()
+      }
+      await Promise.all(Array.from({ length: maxLanes }, () => runNextGroup()))
+    }
     const finished = results.filter((entry): entry is BrowserFlowResult => entry !== undefined)
     const failures = finished.filter((entry) => !entry.ok)
     const durationMs = performance.now() - started
@@ -331,7 +438,11 @@ export function createBrowserSuite<P extends SuitePage = SuitePage>(options: Bro
   async function close(): Promise<void> {
     if (closed) return
     closed = true
-    const toClose = slots.splice(0, slots.length)
+    const toClose: LaneSlot<P>[] = []
+    for (const pool of slotsByProfile.values()) {
+      toClose.push(...pool.splice(0, pool.length))
+    }
+    slotsByProfile.clear()
     await Promise.all(
       toClose.map(async (slot) => {
         await slot.harness.close().catch(() => undefined)

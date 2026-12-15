@@ -212,6 +212,9 @@ export async function runSuite(browser: Browser, origin: string) {
       cookies: [{ name: "session", value: "1", url: origin }],
       deviceScaleFactor: 2,
       disableEventSource: true,
+      profiles: {
+        mobile: { viewport: { width: 390, height: 844 }, contextOptions: { hasTouch: true, isMobile: true } },
+      },
     }),
     lanes: 4,
     visualLanes: 8,
@@ -226,6 +229,15 @@ export async function runSuite(browser: Browser, origin: string) {
       run: async ({ page, harness }) => {
         await page.getByRole("button", { name: /Next/i }).click()
         await harness.settled()
+      },
+    },
+    {
+      id: "customers-mobile-drawer",
+      profile: "mobile",
+      route: "/customers",
+      run: async ({ page, harness }) => {
+        await page.getByRole("button", { name: /Filters/i }).tap()
+        await harness.settleAnimations({ finish: true })
       },
     },
   ])

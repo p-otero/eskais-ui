@@ -137,11 +137,9 @@
       "files": [
         "tooling/app-sdk-shots.mjs",
         "tooling/diff-bench.mjs",
-        "tooling/instruments-check.mjs",
         "tooling/live-sky-check.mjs",
         "tooling/log-bench.mjs",
         "tooling/markdown-size/editor-perf.mjs",
-        "tooling/model-check.mjs",
         "tooling/model-scan-capture.mjs",
         "tooling/perf/appearance-bench.mjs",
         "tooling/perf/board-agent-bench.mjs",

@@ -1,5 +1,5 @@
 /* oxlint-disable no-await-in-loop -- each pointer move waits for the frame the one before painted */
-import { withShowcaseDemo } from "./showcase-browser.mjs"
+import { withShowcaseE2E } from "./showcase-browser.mjs"
 
 // Perf: a pointer move's work, from the move to the end of the frame that paints it, fits in one frame. It's the main
 // thread's CPU time, not the wall clock, which a loaded runner stretches with waits that aren't the page's; and since
@@ -22,34 +22,17 @@ function expect(condition, message) {
 
 const nextFrame = (page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 0))))
 
-async function open(page, demo) {
+async function open(page, harness, demo) {
   await page.emulateMedia({ reducedMotion: "no-preference" })
   await page.goto(new URL(`/?demo=${demo}`, page.url()).href)
   await page.waitForFunction(() => window.instrumentProbe !== undefined)
-  await page.waitForTimeout(400)
+  await harness.settleAnimations({ fonts: false })
 }
 
 const paints = (page) => page.evaluate(() => window.instrumentProbe.paints.length)
 const clearPaints = (page) => page.evaluate(() => (window.instrumentProbe.paints.length = 0))
 const act = (page, ref, action, args = []) =>
   page.evaluate((step) => window.instrumentProbe.agent.act({ steps: [step] }), { ref, action, args })
-
-// Spec: the last press leaves its own feedback running (a hover's colour transition restyles every frame until it ends),
-// which a slow runner can still be drawing after any fixed wait; idle starts once every finite animation has finished.
-const animationsSettled = (page) =>
-  page.evaluate(async () => {
-    for (;;) {
-      const running = document
-        .getAnimations()
-        .filter(
-          (animation) =>
-            animation.playState === "running" && Number.isFinite(animation.effect?.getComputedTiming().endTime),
-        )
-      if (running.length === 0) break
-      await Promise.allSettled(running.map((animation) => animation.finished))
-    }
-    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
-  })
 
 // Spec: a slow runner draws fewer frames in a fixed time, so painting every frame is counted against the page's own
 // next frames, however long they take.
@@ -71,16 +54,45 @@ const paintsOverFrames = (page, frames) =>
     frames,
   )
 
-async function styleWorkWhileIdle(page, client, idleStarts = async () => {}) {
-  await page.waitForTimeout(500)
-  await animationsSettled(page)
-  await idleStarts()
+async function paintsStop(page) {
+  await page.evaluate(
+    () =>
+      new Promise((done) => {
+        let seen = window.instrumentProbe.paints.length
+        let quiet = 0
+        const tick = () => {
+          const now = window.instrumentProbe.paints.length
+          quiet = now === seen ? quiet + 1 : 0
+          seen = now
+          if (quiet >= 3) done()
+          else requestAnimationFrame(tick)
+        }
+        requestAnimationFrame(tick)
+      }),
+  )
+}
+
+async function styleWorkWhileIdle(page, harness, client, idleStarts = async () => {}) {
+  await harness.settleAnimations({ fonts: false })
+  await paintsStop(page)
   const metric = async () => {
     const { metrics } = await client.send("Performance.getMetrics")
     const value = (name) => metrics.find((entry) => entry.name === name)?.value ?? 0
     return value("RecalcStyleCount") + value("LayoutCount")
   }
+  // Spec: rAF-driven glides (like useSafeDialTurn) write CSS custom properties outside document.getAnimations();
+  // wait until style/layout counts stay quiet for 3 consecutive frames before starting the 2 s idle window.
+  let previous = await metric()
+  let quiet = 0
+  for (let frame = 0; frame < 60 && quiet < 3; frame += 1) {
+    await harness.nextFrame()
+    const now = await metric()
+    quiet = now === previous ? quiet + 1 : 0
+    previous = now
+  }
+  await idleStarts()
   const before = await metric()
+  // oxlint-disable-next-line eskais/no-fixed-wait -- observation window: asserts 0 style recalcs and layouts over 2 s while idle
   await page.waitForTimeout(2000)
   return (await metric()) - before
 }
@@ -140,8 +152,8 @@ const line = (from, to, steps) =>
     from[1] + ((to[1] - from[1]) * step) / steps,
   ])
 
-async function sunArc(page, client) {
-  await open(page, "sun-arc")
+async function sunArc(page, harness, client) {
+  await open(page, harness, "sun-arc")
   const sun = page.getByRole("slider", { name: "Time" })
   const stage = await page.locator('[data-slot="sun-arc-stage"]').boundingBox()
   const thumb = await page.locator('[data-slot="sun-arc-stage"] [data-slot="slider-thumb"]').boundingBox()
@@ -175,6 +187,7 @@ async function sunArc(page, client) {
   expect(stepped.ok && (await sun.inputValue()) === "570", "An agent's setTime should move the sun to 9:30")
   await sunSettlesAt(page, sun, "570")
   await clearPaints(page)
+  // oxlint-disable-next-line eskais/no-fixed-wait -- observation window: asserts 0 paints over 2 s while idle
   await page.waitForTimeout(2000)
   expect((await paints(page)) === 0, "The sun arc paints while idle")
 
@@ -194,8 +207,8 @@ async function sunArc(page, client) {
   console.log("sun-arc: ok")
 }
 
-async function sunArcPhoto(page, client) {
-  await open(page, "sun-arc&mode=photo")
+async function sunArcPhoto(page, harness, client) {
+  await open(page, harness, "sun-arc&mode=photo")
   await page.locator('[data-slot="sun-arc-photo"][data-masked]').waitFor({ timeout: 15_000 * cpuRate })
   const sun = page.getByRole("slider", { name: "Time" })
   const stageOf = () => page.locator('[data-slot="sun-arc-stage"]')
@@ -234,9 +247,10 @@ async function sunArcPhoto(page, client) {
 
   await sun.focus()
   for (let press = 0; press < 6; press++) await page.keyboard.press("PageUp")
-  await page.waitForTimeout(400)
+  await page.locator('[data-slot="sun-arc-stage"]:not([data-gliding])').waitFor({ timeout: 15_000 * cpuRate })
+  await harness.settleAnimations({ fonts: false })
   await clearPaints(page)
-  const idle = await styleWorkWhileIdle(page, client)
+  const idle = await styleWorkWhileIdle(page, harness, client)
   console.log(
     `sun-arc photo: idle for 2 s, ${String(await paints(page))} paints, ${String(idle)} style recalcs and layouts`,
   )
@@ -255,20 +269,22 @@ async function sunArcPhoto(page, client) {
   await page.locator('[data-slot="sun-arc-clouds"]').waitFor({ timeout: 15_000 * cpuRate })
   const windows = await page.locator('[data-slot="sun-arc-photo"] [data-light="windows"]').count()
   console.log(`sun-arc photo: clouds kept, window glow ${windows > 0 ? "on" : "found no windows"}`)
-  await page.waitForTimeout(400)
+  await harness.settleAnimations({ fonts: false })
   await clearPaints(page)
-  const cloudsIdle = await styleWorkWhileIdle(page, client)
+  const cloudsIdle = await styleWorkWhileIdle(page, harness, client)
   expect((await paints(page)) === 0 && cloudsIdle === 0, "The photo with its clouds works while idle")
   console.log("sun-arc photo: ok")
 }
 
-async function mixer(page, client) {
-  await open(page, "mixer")
+async function mixer(page, harness, client) {
+  await open(page, harness, "mixer")
   const faders = ["Sales", "Support", "Product", "Brand"]
   const values = () => Promise.all(faders.map((name) => page.getByRole("slider", { name }).inputValue().then(Number)))
   const cap = await page.locator('[data-slot="mixer-fader"] [data-slot="slider-thumb"]').first().boundingBox()
   const from = [cap.x + cap.width / 2, cap.y + cap.height / 2]
-  const moves = await workPerMove(page, client, line(from, [from[0], from[1] - 80], 40), () => open(page, "mixer"))
+  const moves = await workPerMove(page, client, line(from, [from[0], from[1] - 80], 40), () =>
+    open(page, harness, "mixer"),
+  )
   console.log(`mixer drag: work per move ${summary(moves)}`)
   expect(percentile(moves, 95) <= moveWorkP95Ms, "A mixer drag takes over 16 ms of work to a frame")
   const after = await values()
@@ -280,14 +296,14 @@ async function mixer(page, client) {
   const set = await act(page, "Budget split", "setChannel", ["support", 40])
   expect(set.ok && (await values())[1] === 40, "An agent's setChannel should move Support to 40")
 
-  const idle = await styleWorkWhileIdle(page, client)
+  const idle = await styleWorkWhileIdle(page, harness, client)
   console.log(`mixer: idle for 2 s, ${String(idle)} style recalcs and layouts`)
   expect(idle === 0, "The mixer restyles while idle")
   console.log("mixer: ok")
 }
 
-async function safeDial(page, client) {
-  await open(page, "safe-dial")
+async function safeDial(page, harness, client) {
+  await open(page, harness, "safe-dial")
   const code = page.getByRole("textbox", { name: "Combination" })
   const dial = await page.locator('[data-slot="safe-dial-dial"]').boundingBox()
   const centre = [dial.x + dial.width / 2, dial.y + dial.height / 2]
@@ -300,7 +316,7 @@ async function safeDial(page, client) {
     page,
     client,
     Array.from({ length: 31 }, (_, step) => point(-90 + step * 3)),
-    () => open(page, "safe-dial"),
+    () => open(page, harness, "safe-dial"),
   )
   console.log(`safe-dial drag: work per move ${summary(moves)}`)
   expect(percentile(moves, 95) <= moveWorkP95Ms, "A safe-dial drag takes over 16 ms of work to a frame")
@@ -321,7 +337,7 @@ async function safeDial(page, client) {
   expect(!refused.ok && refused.error.message.includes("takes 4 numbers"), "A short code should fail with why")
 
   await page.getByRole("slider", { name: "Dial" }).blur()
-  const idle = await styleWorkWhileIdle(page, client)
+  const idle = await styleWorkWhileIdle(page, harness, client)
   console.log(`safe-dial: idle for 2 s, ${String(idle)} style recalcs and layouts`)
   expect(idle === 0, "The safe dial restyles while idle")
   console.log("safe-dial: ok")
@@ -353,7 +369,7 @@ const watchShifts = (root) => {
   }).observe({ type: "layout-shift", buffered: true })
 }
 
-async function turnDialTo(page, from, to) {
+async function turnDialTo(page, harness, from, to) {
   const dial = await dialBox(page)
   const at = (number) => {
     const angle = ((number * 3.6 - 90) * Math.PI) / 180
@@ -362,6 +378,8 @@ async function turnDialTo(page, from, to) {
       dial.y + dial.height / 2 + Math.sin(angle) * dial.height * 0.4,
     ]
   }
+  const code = page.getByRole("textbox", { name: "Combination" })
+  const beforeCode = await code.inputValue()
   await page.mouse.move(...at(0))
   await page.mouse.down()
   for (let step = 1; step <= 12; step++) {
@@ -369,12 +387,17 @@ async function turnDialTo(page, from, to) {
     await nextFrame(page)
   }
   await page.mouse.up()
-  await page.waitForTimeout(250)
+  await page.waitForFunction(
+    ([input, previous]) => input.value !== previous,
+    [await code.elementHandle(), beforeCode],
+    { timeout: 5000 * cpuRate },
+  )
+  await harness.nextFrame(2)
 }
 
-async function safeVaultLoading(page) {
+async function safeVaultLoading(page, harness) {
   const release = await holdWorker(page, "safe-vault")
-  await open(page, "safe-vault")
+  await open(page, harness, "safe-vault")
   await page.evaluate(watchShifts, '[data-slot="safe-vault-stage"]')
   const vault = page.locator('[data-slot="safe-vault"]')
   expect((await vault.getAttribute("data-vault")) === "pending", "Until its first frame the vault should be pending")
@@ -388,14 +411,14 @@ async function safeVaultLoading(page) {
   const dial = page.getByRole("slider", { name: "Dial" })
   await dial.focus()
   await page.keyboard.press("ArrowRight")
-  await turnDialTo(page, 1, 27)
+  await turnDialTo(page, harness, 1, 27)
   expect(
     (await page.getByRole("textbox", { name: "Combination" }).inputValue()) === "27",
     "The dial should turn and enter a number while the 3D safe loads",
   )
   await release()
   await page.locator('[data-vault="3d"]').waitFor({ timeout: 20_000 * cpuRate })
-  await page.waitForTimeout(500)
+  await harness.settleAnimations({ fonts: false })
   const after = await dialBox(page)
   const moved = Math.max(...["x", "y", "width", "height"].map((side) => Math.abs(after[side] - before[side])))
   const shifts = await page.evaluate(() => window.layoutShifts)
@@ -407,14 +430,14 @@ async function safeVaultLoading(page) {
     [46, 13],
     [13, 33],
   ])
-    await turnDialTo(page, from, to)
+    await turnDialTo(page, harness, from, to)
   expect((await vault.getAttribute("data-status")) === "unlocked", "Turning the dial to the combination should unlock")
   const swinging = await page.locator('[data-slot="safe-vault-contents"]').getAttribute("inert")
   expect(swinging !== null, "The door should swing open after the code is dialled")
   await page.locator('[data-slot="safe-vault"][data-open]').waitFor()
 
   const releaseAgain = await holdWorker(page, "safe-vault")
-  await open(page, "safe-vault")
+  await open(page, harness, "safe-vault")
   await page.getByRole("slider", { name: "Dial" }).focus()
   await page.keyboard.type("27461333")
   expect((await vault.getAttribute("data-status")) === "unlocked", "A code should unlock while the 3D safe loads")
@@ -425,7 +448,7 @@ async function safeVaultLoading(page) {
   await page.locator('[data-slot="safe-vault"][data-open]').waitFor()
   expect(opening === null, "A code entered while it loads should play the opening once the 3D safe shows")
 
-  await open(page, "safe-vault")
+  await open(page, harness, "safe-vault")
   await page.locator('[data-vault="3d"]').waitFor({ timeout: 20_000 * cpuRate })
   await page.getByRole("button", { name: "Open it" }).click()
   await page.locator('[data-slot="safe-vault"][data-open]').waitFor()
@@ -434,7 +457,6 @@ async function safeVaultLoading(page) {
 }
 
 async function withoutWebGL(page) {
-  await page.addInitScript(() => delete window.WebGLRenderingContext)
   await page.goto(new URL("/?demo=safe-vault", page.url()).href)
   await page.locator('[data-vault="drawn"]').waitFor()
   await page.goto(new URL("/?demo=vinyl-scrubber", page.url()).href)
@@ -442,8 +464,8 @@ async function withoutWebGL(page) {
   console.log("without WebGL: the drawings show")
 }
 
-async function safeVault(page, client) {
-  await open(page, "safe-vault")
+async function safeVault(page, harness, client) {
+  await open(page, harness, "safe-vault")
   const vault = page.locator('[data-slot="safe-vault"]')
   const code = page.getByRole("textbox", { name: "Combination" })
   const contents = page.locator('[data-slot="safe-vault-contents"]')
@@ -473,7 +495,7 @@ async function safeVault(page, client) {
     client,
     Array.from({ length: 31 }, (_, step) => point(-90 + step * 3)),
     async () => {
-      await open(page, "safe-vault")
+      await open(page, harness, "safe-vault")
       await page.locator('[data-vault="3d"]').waitFor({ timeout: 20_000 * cpuRate })
     },
   )
@@ -487,7 +509,7 @@ async function safeVault(page, client) {
   const denied = await act(page, "Vault", "enter", ["11-22-33-44"])
   expect(denied.ok, "An agent's wrong code should still enter")
   expect((await vault.getAttribute("data-status")) === "denied", "A wrong code should be denied")
-  await page.waitForTimeout(800)
+  await page.locator('[data-slot="safe-vault"][data-status="locked"]').waitFor({ timeout: 5000 * cpuRate })
   expect(
     (await code.inputValue()) === "" && (await vault.getAttribute("data-status")) === "locked",
     "A denied code should clear and lock again once the dial has shaken",
@@ -534,7 +556,7 @@ async function safeVault(page, client) {
   })
   // Spec: the plaque follows the door until the door's motion ends, a frame or two after the contents open on a slow
   // runner, so frames are counted from where idle starts, as the restyles are.
-  const idle = await styleWorkWhileIdle(page, client, () => page.evaluate(() => (window.vaultFrames = 0)))
+  const idle = await styleWorkWhileIdle(page, harness, client, () => page.evaluate(() => (window.vaultFrames = 0)))
   const frames = await page.evaluate(() => window.vaultFrames)
   console.log(`safe-vault: open and idle for 2 s, ${String(frames)} frames, ${String(idle)} style recalcs and layouts`)
   expect(frames === 0 && idle === 0, "The open vault works while idle")
@@ -551,20 +573,24 @@ async function safeVault(page, client) {
     closing.shown && !closing.reachable && !agentSeesCopy,
     `Locking should leave the contents on the plaque, out of reach of people and agents: ${JSON.stringify(closing)}`,
   )
-  await page.waitForTimeout(2400)
+  await page.getByText("esk_demo_").waitFor({ state: "detached", timeout: 10_000 * cpuRate })
   expect((await page.getByText("esk_demo_").count()) === 0, "The contents should leave the page once the door shuts")
 
   await page.emulateMedia({ reducedMotion: "reduce" })
   await act(page, "Vault", "enter", ["27-46-13-33"])
-  await page.waitForTimeout(150)
+  await page.waitForFunction(
+    () => !document.querySelector('[data-slot="safe-vault-contents"]')?.hasAttribute("inert"),
+    undefined,
+    { timeout: 1000 * cpuRate },
+  )
   expect((await contents.getAttribute("inert")) === null, "Under reduced motion the vault should open at once")
   await act(page, "Lock", "press")
   console.log("safe-vault: ok")
 }
 
-async function vinylLoading(page) {
+async function vinylLoading(page, harness) {
   const release = await holdWorker(page, "vinyl-scrubber")
-  await open(page, "vinyl-scrubber")
+  await open(page, harness, "vinyl-scrubber")
   await page.evaluate(watchShifts, '[data-slot="vinyl-turntable"]')
   expect(
     (await page.locator('[data-slot="vinyl-drawing"]').count()) === 0,
@@ -577,14 +603,14 @@ async function vinylLoading(page) {
   expect(Number(await position.inputValue()) > before, "The timeline should move while the 3D turntable loads")
   await release()
   await page.locator('[data-vinyl="3d"]').waitFor({ timeout: 20_000 * cpuRate })
-  await page.waitForTimeout(500)
+  await harness.settleAnimations({ fonts: false })
   expect((await page.evaluate(() => window.layoutShifts)) === 0, "The 3D turntable moves the layout when it comes")
   expect(await position.evaluate((input) => input === document.activeElement), "Focus should survive the 3D turntable")
   console.log("vinyl: loading ok")
 }
 
-async function vinyl(page) {
-  await open(page, "vinyl-scrubber")
+async function vinyl(page, harness) {
+  await open(page, harness, "vinyl-scrubber")
   // Spec: playback is measured on the 3D turntable; while it loads, the poster has no frames to count.
   await page.locator('[data-vinyl="3d"]').waitFor({ timeout: 20_000 * cpuRate })
   const position = page.getByRole("slider", { name: "Position" })
@@ -596,8 +622,9 @@ async function vinyl(page) {
   console.log(`vinyl: playback, ${String(playing.paints)} paints in ${String(playing.frames)} frames`)
   expect(playing.paints >= playing.frames, "The record should turn every frame while it plays")
   await play.click()
-  await page.waitForTimeout(300)
+  await paintsStop(page)
   await clearPaints(page)
+  // oxlint-disable-next-line eskais/no-fixed-wait -- observation window: asserts 0 paints over 2 s while paused
   await page.waitForTimeout(2000)
   expect((await paints(page)) === 0, "The vinyl scrubber paints while paused")
 
@@ -652,6 +679,7 @@ async function vinyl(page) {
   await page.emulateMedia({ reducedMotion: "reduce" })
   await clearPaints(page)
   await play.click()
+  // oxlint-disable-next-line eskais/no-fixed-wait -- rate measurement window: counts paints over 1 s of reduced-motion playback
   await page.waitForTimeout(1000)
   const reduced = await paints(page)
   await play.click()
@@ -660,17 +688,61 @@ async function vinyl(page) {
   console.log("vinyl-scrubber: ok")
 }
 
-await withShowcaseDemo(async (page) => {
+const withPerformanceClient = async (page, run) => {
   const client = await page.context().newCDPSession(page)
-  await client.send("Performance.enable")
-  await sunArc(page, client)
-  await sunArcPhoto(page, client)
-  await mixer(page, client)
-  await safeDial(page, client)
-  await safeVaultLoading(page)
-  await safeVault(page, client)
-  await vinylLoading(page)
-  await vinyl(page)
-  await withoutWebGL(page)
-  console.log("instruments-check: ok")
-})
+  try {
+    await client.send("Performance.enable")
+    await run(client)
+  } finally {
+    await client.detach().catch(() => undefined)
+  }
+}
+
+await withShowcaseE2E(
+  async ({ e2e }) => {
+    await e2e.assertFlows([
+      { id: "safe-vault-loading", autoReset: false, run: ({ page, harness }) => safeVaultLoading(page, harness) },
+      { id: "vinyl-loading", autoReset: false, run: ({ page, harness }) => vinylLoading(page, harness) },
+      { id: "vinyl", autoReset: false, run: ({ page, harness }) => vinyl(page, harness) },
+      { id: "without-webgl", profile: "noWebGL", autoReset: false, run: ({ page }) => withoutWebGL(page) },
+    ])
+    // Perf: run main-thread drag-budget checks with 2 lanes so each renderer thread keeps an uncontended core.
+    await e2e.assertFlows([
+      {
+        id: "sun-arc",
+        autoReset: false,
+        run: ({ page, harness }) => withPerformanceClient(page, (client) => sunArc(page, harness, client)),
+      },
+      {
+        id: "sun-arc-photo",
+        autoReset: false,
+        run: ({ page, harness }) => withPerformanceClient(page, (client) => sunArcPhoto(page, harness, client)),
+      },
+      {
+        id: "mixer",
+        autoReset: false,
+        run: ({ page, harness }) => withPerformanceClient(page, (client) => mixer(page, harness, client)),
+      },
+      {
+        id: "safe-dial",
+        autoReset: false,
+        run: ({ page, harness }) => withPerformanceClient(page, (client) => safeDial(page, harness, client)),
+      },
+      {
+        id: "safe-vault",
+        autoReset: false,
+        run: ({ page, harness }) => withPerformanceClient(page, (client) => safeVault(page, harness, client)),
+      },
+    ])
+    console.log("instruments-check: ok")
+  },
+  {
+    lanes: 2,
+    freezeFlowAnimations: false,
+    profiles: {
+      noWebGL: {
+        initScripts: [() => delete window.WebGLRenderingContext],
+      },
+    },
+  },
+)

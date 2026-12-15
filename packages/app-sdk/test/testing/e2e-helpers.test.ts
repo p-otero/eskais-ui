@@ -174,4 +174,47 @@ describe("e2e-helpers", () => {
 
     await e2e.close()
   })
+
+  test("playwrightTabOpener merges named profiles, injects initScripts, and rejects unknown profiles", async () => {
+    const page = mockPage()
+    const addInitScript = vi.fn(() => Promise.resolve())
+    const close = vi.fn(() => Promise.resolve())
+    const newContext = vi.fn(() => Promise.resolve({ addInitScript, newPage: () => Promise.resolve(page), close }))
+    const setup = vi.fn(() => Promise.resolve())
+    const baseInit = vi.fn()
+    const mobileInit = vi.fn()
+
+    const openTab = playwrightTabOpener(
+      { newContext },
+      {
+        origin: "http://localhost:4000",
+        route: "/home",
+        viewport: { width: 1440, height: 900 },
+        initScripts: [baseInit],
+        setup,
+        profiles: {
+          mobile: {
+            route: "/mobile",
+            viewport: { width: 390, height: 844 },
+            contextOptions: { hasTouch: true, isMobile: true },
+            initScripts: [mobileInit],
+          },
+        },
+      },
+    )
+
+    const tab = await openTab(0, "mobile")
+    expect(newContext).toHaveBeenCalledWith({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    })
+    expect(addInitScript).toHaveBeenNthCalledWith(1, baseInit)
+    expect(addInitScript).toHaveBeenNthCalledWith(2, mobileInit)
+    expect(page.goto).toHaveBeenCalledWith("http://localhost:4000/mobile")
+    expect(setup).toHaveBeenCalledWith(page, 0, "mobile")
+    await tab.close()
+
+    await expect(openTab(0, "tablet")).rejects.toThrow(/Unknown browser profile "tablet".*Available profiles: mobile/u)
+  })
 })
