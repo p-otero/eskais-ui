@@ -55,10 +55,10 @@ export const checks = [
   { id: "press", script: "tooling/press-check.mjs", suites: ["showcase"], minutes: 0.2 },
   { id: "popover", script: "tooling/popover-check.mjs", suites: ["showcase", "compiler"], minutes: 0.2 },
   { id: "color-picker", script: "tooling/color-picker-check.mjs", suites: ["showcase", "compiler"], minutes: 0.3 },
-  { id: "prism", script: "tooling/prism-check.mjs", suites: ["showcase", "compiler"], minutes: 0.2 },
+  { id: "prism", script: "tooling/prism-check.mjs", suites: ["showcase", "compiler"], minutes: 0.2, exclusive: true },
   { id: "retro", script: "tooling/retro-check.mjs", suites: ["showcase", "compiler"], minutes: 0.2 },
   { id: "signs", script: "tooling/signs-check.mjs", suites: ["showcase", "compiler"], minutes: 0.3, exclusive: true },
-  { id: "live-sky", script: "tooling/live-sky-check.mjs", suites: ["showcase"], minutes: 0.7 },
+  { id: "live-sky", script: "tooling/live-sky-check.mjs", suites: ["showcase"], minutes: 0.7, exclusive: true },
   {
     id: "instruments",
     script: "tooling/instruments-check.mjs",
