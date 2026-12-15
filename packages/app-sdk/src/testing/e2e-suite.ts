@@ -1,7 +1,7 @@
 import { createControllerScope, type Controller, type ControllerScope } from "../controller/controller.ts"
 import type { TestResetOptions } from "../controller/harness-types.ts"
 import { ActionStatus } from "../core/constants.ts"
-import { isFunction, isRecord, isString } from "../core/guards.ts"
+import { isFunction } from "../core/guards.ts"
 import { browserHarness, type BrowserHarness, type BrowserHarnessOptions, type HarnessPage } from "./browser-harness.ts"
 
 /** Minimal QueryClient-shaped interface accepted by `createControllerTestHost` without importing TanStack Query. */
@@ -93,10 +93,16 @@ export type SuiteConsoleMessage = {
   text: () => string
 }
 
+/** Structural overload matching Playwright `Page.on` / `Page.off` for `"pageerror"` and `"console"` events. */
+export type SuitePageListener = {
+  (event: "pageerror", listener: (error: Error) => void): unknown
+  (event: "console", listener: (message: SuiteConsoleMessage) => void): unknown
+}
+
 /** `HarnessPage` with optional Playwright-compatible event listeners for automatic pageerror/console capture. */
 export type SuitePage = HarnessPage & {
-  on?: ((event: string, listener: (arg: unknown) => void) => void) | undefined
-  off?: ((event: string, listener: (arg: unknown) => void) => void) | undefined
+  on?: SuitePageListener | undefined
+  off?: SuitePageListener | undefined
 }
 
 export type BrowserSuiteTabHandle<P extends SuitePage = SuitePage> = {
@@ -176,14 +182,8 @@ function errorMessageOf(value: unknown): string {
   return String(value)
 }
 
-function consoleErrorTextOf(value: unknown): string | undefined {
-  if (!isRecord(value)) return undefined
-  const typeFn = value.type
-  const textFn = value.text
-  if (!isFunction(typeFn) || !isFunction(textFn)) return undefined
-  if (typeFn.call(value) !== ActionStatus.error) return undefined
-  const text = textFn.call(value)
-  return isString(text) ? text : String(text)
+function consoleErrorTextOf(message: SuiteConsoleMessage): string | undefined {
+  return message.type() === ActionStatus.error ? message.text() : undefined
 }
 
 /**
@@ -223,10 +223,10 @@ export function createBrowserSuite<P extends SuitePage = SuitePage>(options: Bro
   async function executeOnSlot(slot: LaneSlot<P>, flow: BrowserFlow<P>): Promise<BrowserFlowResult> {
     const pageErrors: string[] = []
     const consoleErrors: string[] = []
-    const onPageError = (err: unknown) => {
+    const onPageError = (err: Error) => {
       pageErrors.push(errorMessageOf(err))
     }
-    const onConsole = (msg: unknown) => {
+    const onConsole = (msg: SuiteConsoleMessage) => {
       const text = consoleErrorTextOf(msg)
       if (text !== undefined) consoleErrors.push(text)
     }

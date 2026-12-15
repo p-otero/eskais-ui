@@ -18,7 +18,8 @@ afterEach(() => {
 })
 
 function fakeSuitePage() {
-  const listeners = new Map<string, Set<(arg: unknown) => void>>()
+  const pageErrorListeners = new Set<(arg: never) => void>()
+  const consoleListeners = new Set<(arg: never) => void>()
   const resets: (string | undefined)[] = []
   let epoch = 0
   Reflect.set(globalThis, TEST_HARNESS_KEY, {
@@ -31,20 +32,26 @@ function fakeSuitePage() {
     epoch: () => epoch,
     activeControllers: () => 1,
   })
+  function on(event: "pageerror", listener: (error: Error) => void): void
+  function on(event: "console", listener: (message: { type: () => string; text: () => string }) => void): void
+  function on(event: "pageerror" | "console", listener: (arg: never) => void): void {
+    if (event === "pageerror") pageErrorListeners.add(listener)
+    else consoleListeners.add(listener)
+  }
+  function off(event: "pageerror", listener: (error: Error) => void): void
+  function off(event: "console", listener: (message: { type: () => string; text: () => string }) => void): void
+  function off(event: "pageerror" | "console", listener: (arg: never) => void): void {
+    if (event === "pageerror") pageErrorListeners.delete(listener)
+    else consoleListeners.delete(listener)
+  }
   const page: SuitePage & {
-    emit: (event: string, arg: unknown) => void
+    emitPageError: (error: Error) => void
     resets: () => readonly (string | undefined)[]
   } = {
-    on: (event, listener) => {
-      const set = listeners.get(event) ?? new Set()
-      set.add(listener)
-      listeners.set(event, set)
-    },
-    off: (event, listener) => {
-      listeners.get(event)?.delete(listener)
-    },
-    emit: (event, arg) => {
-      for (const listener of listeners.get(event) ?? []) listener(arg)
+    on,
+    off,
+    emitPageError: (error) => {
+      for (const listener of pageErrorListeners) Reflect.apply(listener, undefined, [error])
     },
     resets: () => resets,
     evaluate: (fn: (call: HarnessPageCall) => Promise<unknown>, call: HarnessPageCall) => fn(call),
@@ -122,7 +129,7 @@ describe("createBrowserSuite", () => {
         id: "pageerror-flow",
         route: "/dashboard",
         run: ({ page }) => {
-          page.emit("pageerror", new Error("Unhandled rejection"))
+          page.emitPageError(new Error("Unhandled rejection"))
           return Promise.resolve()
         },
       },

@@ -17704,6 +17704,130 @@ type BrowserHarness = {
  */
 declare function browserHarness(page: HarnessPage, options?: BrowserHarnessOptions): BrowserHarness
 
+/** Cookie descriptor accepted by Playwright `BrowserContext.addCookies(...)`. */
+type PlaywrightCookie = {
+  name: string
+  value: string
+  url?: string
+  domain?: string
+  path?: string
+}
+
+/** Structural subset of Playwright's `BrowserContext`, typed without importing `playwright`. */
+type PlaywrightContextLike<P extends SuitePage = SuitePage> = {
+  addCookies?: ((cookies: readonly PlaywrightCookie[]) => Promise<unknown>) | undefined
+  addInitScript?: ((script: () => void) => Promise<unknown>) | undefined
+  newPage: () => Promise<
+    P & {
+      goto: (url: string) => Promise<unknown>
+      setDefaultTimeout?: ((ms: number) => void) | undefined
+    }
+  >
+  close: () => Promise<void>
+}
+
+/** Structural subset of Playwright's `Browser`, typed without importing `playwright`. */
+type PlaywrightBrowserLike<P extends SuitePage = SuitePage> = {
+  newContext: (options?: Record<string, unknown>) => Promise<PlaywrightContextLike<P>>
+}
+
+type PlaywrightTabOpenerOptions<P extends SuitePage = SuitePage> = {
+  /** Base URL of the running app (e.g. `"http://localhost:3000"`). */
+  origin: string
+  /** Initial route opened once when a tab boots (default `"/"`). */
+  route?: string | undefined
+  /** Cookies added to every fresh isolated context (e.g. session cookie). */
+  cookies?: readonly PlaywrightCookie[] | undefined
+  /** Browser locale (e.g. `"es-ES"`). */
+  locale?: string | undefined
+  /** Viewport size (default `{ width: 1440, height: 900 }`). */
+  viewport?:
+    | {
+        width: number
+        height: number
+      }
+    | undefined
+  /** Device pixel ratio (e.g. `2` for crisp @2x visual captures). */
+  deviceScaleFactor?: number | undefined
+  /** Extra options forwarded to `browser.newContext(...)`. */
+  contextOptions?: Record<string, unknown> | undefined
+  /** Default Playwright action timeout in ms on each opened page. */
+  timeoutMs?: number | undefined
+  /** Replaces `window.EventSource` with a no-op stub so SSE streams never hold connections open. */
+  disableEventSource?: boolean | undefined
+  /** Optional hook run once per opened tab before returning it to the pool. */
+  setup?: ((page: P, lane: number) => Promise<void>) | undefined
+}
+
+/**
+ * Builds an `openTab` callback compatible with both `createBrowserSuite` and `runVisualMatrix` from any Playwright
+ * `Browser`, removing repeated `newContext` / cookie / viewport / `goto` setup boilerplate.
+ */
+declare function playwrightTabOpener<P extends SuitePage = SuitePage>(
+  browser: PlaywrightBrowserLike<P>,
+  options: PlaywrightTabOpenerOptions<P>,
+): (lane: number) => Promise<BrowserSuiteTabHandle<P>>
+
+/**
+ * Node filesystem `VisualBaselineStore` backed by `<directory>/<name>.png`. Uses dynamic `node:fs/promises` and
+ * `node:path` imports so browser bundles never pull Node built-ins unless called.
+ */
+declare function fsBaselines(directory: string): VisualBaselineStore
+
+/** Formats a concise human-readable summary of a `BrowserSuiteReport` or `VisualMatrixReport`. */
+declare function formatReport(report: BrowserSuiteReport | VisualMatrixReport): string
+
+/** Throws a formatted `Error` listing every failed flow or visual diff when `report.ok` is `false`. */
+declare function assertReportOk(report: BrowserSuiteReport | VisualMatrixReport): void
+
+type E2EVisualInput = {
+  screens: readonly VisualScreen[]
+  variants: readonly VisualVariant[]
+  lanes?: number | undefined
+  baselines?: VisualBaselineStore | undefined
+  updateBaselines?: boolean | undefined
+  diff?: PngDiffOptions | undefined
+  capture?: FastCaptureOptions | undefined
+  freezeAnimations?: boolean | undefined
+}
+
+type CreateE2EOptions<P extends SuitePage = SuitePage> = {
+  /** Shared tab opener used by both browser flows (Tier 2) and visual matrices (Tier 3). */
+  openTab: (lane: number) => Promise<BrowserSuiteTabHandle<P>>
+  /** Default parallel reused tabs for Tier 2 browser flows. Default `1`. */
+  lanes?: number | undefined
+  /** Default parallel isolated tabs for Tier 3 visual matrices. Default `4`. */
+  visualLanes?: number | undefined
+  /** Default baseline store for Tier 3 visual matrices (e.g. `fsBaselines("e2e/__snapshots__")`). */
+  baselines?: VisualBaselineStore | undefined
+  /** Default `updateBaselines` flag for Tier 3 visual matrices. */
+  updateBaselines?: boolean | undefined
+  harness?: BrowserHarnessOptions | undefined
+  failOnPageError?: boolean | undefined
+  failOnConsoleError?: boolean | undefined
+}
+
+type E2ERunner<P extends SuitePage = SuitePage> = {
+  /** Runs one browser flow on a pooled reused tab and returns its result. */
+  runFlow: (flow: BrowserFlow<P>) => ReturnType<BrowserSuite<P>["run"]>
+  /** Runs all browser flows across pooled reused tabs and returns the report. */
+  runFlows: (flows: readonly BrowserFlow<P>[]) => Promise<BrowserSuiteReport>
+  /** Runs all browser flows and throws a formatted error if any fails. */
+  assertFlows: (flows: readonly BrowserFlow<P>[]) => Promise<BrowserSuiteReport>
+  /** Runs a `screens × variants` visual matrix and returns the report. */
+  runVisual: (input: E2EVisualInput) => Promise<VisualMatrixReport>
+  /** Runs a visual matrix and throws a formatted error if any snapshot differs. */
+  assertVisual: (input: E2EVisualInput) => Promise<VisualMatrixReport>
+  /** Closes all pooled Tier 2 tabs cleanly. */
+  close: () => Promise<void>
+}
+
+/**
+ * Unified declarative runner combining Tier 2 (`createBrowserSuite`) and Tier 3 (`runVisualMatrix`) over a single
+ * `openTab` setup, with built-in formatted assertions (`assertFlows`, `assertVisual`).
+ */
+declare function createE2E<P extends SuitePage = SuitePage>(options: CreateE2EOptions<P>): E2ERunner<P>
+
 /** Minimal QueryClient-shaped interface accepted by `createControllerTestHost` without importing TanStack Query. */
 type TestQueryClientLike = {
   clear?: (() => void) | undefined
@@ -17756,10 +17880,16 @@ type SuiteConsoleMessage = {
   text: () => string
 }
 
+/** Structural overload matching Playwright `Page.on` / `Page.off` for `"pageerror"` and `"console"` events. */
+type SuitePageListener = {
+  (event: "pageerror", listener: (error: Error) => void): unknown
+  (event: "console", listener: (message: SuiteConsoleMessage) => void): unknown
+}
+
 /** `HarnessPage` with optional Playwright-compatible event listeners for automatic pageerror/console capture. */
 type SuitePage = HarnessPage & {
-  on?: ((event: string, listener: (arg: unknown) => void) => void) | undefined
-  off?: ((event: string, listener: (arg: unknown) => void) => void) | undefined
+  on?: SuitePageListener | undefined
+  off?: SuitePageListener | undefined
 }
 
 type BrowserSuiteTabHandle<P extends SuitePage = SuitePage> = {
@@ -19508,6 +19638,115 @@ declare function createActionPreview(
   target: ActionTarget<unknown>,
   options: ActionPreviewControllerOptions,
 ): ActionPreviewController
+```
+
+<!-- /reference -->
+
+## Unplaced reference
+
+<!-- reference /react app-test -->
+
+```ts
+type AppTestOptions = {
+  /** Custom `QueryClient`; by default a fresh client with `queries.retry: false`. */
+  client?: QueryClient | undefined
+  session?: Session | undefined
+  locale?: Locale | undefined
+  errors?: Errors | undefined
+  labels?: DataLabels | undefined
+  approvals?: ApprovalSource | undefined
+  audit?: Audit | undefined
+  /** Extra cleanup run on `reset()` (e.g. reseeding an in-memory backend). */
+  onReset?: (() => void | Promise<void>) | undefined
+}
+
+type AppTest = {
+  readonly client: QueryClient
+  readonly scope: ControllerScope
+  readonly session: Session | undefined
+  /** Returns a scoped view sharing the same `client` and `scope` with overridden context (`session`, `locale`, …). */
+  with: (overrides: Omit<AppTestOptions, "client" | "onReset">) => AppTest
+  /** Registers any custom `defineController` in `scope` and returns it. */
+  use: <C extends Controller<unknown, Record<string, unknown>>>(controller: C) => C
+  list: <T, Id, F, S = undefined>(
+    resource: Resource<T, Id, F> & ResourceSummarized<S>,
+    options?: Managed<ResourceListControllerOptions<T, Id, F>>,
+  ) => ResourceListController<T, Id, F, S>
+  record: <T, Id, F>(
+    resource: Resource<T, Id, F>,
+    id: Id | undefined,
+    options?: Managed<ResourceControllerOptions>,
+  ) => ResourceController<T, Id>
+  action: <T, I, R>(action: Action<T, I, R>, options?: Managed<ActionControllerOptions<T>>) => ActionController<R>
+  actionForm: <T, I, R>(
+    action: Action<T, I, R>,
+    options?: Managed<ActionFormControllerOptions<T, R>>,
+  ) => ActionFormController<R>
+  actionDialog: <T, I, R>(
+    action: Action<T, I, R>,
+    options?: Managed<ActionDialogControllerOptions<T, R>>,
+  ) => ActionDialogController<R>
+  actionPreview: (
+    action: AnyAction,
+    target: ActionTarget<unknown>,
+    options?: Managed<ActionPreviewControllerOptions>,
+  ) => ActionPreviewController
+  bulkAction: <T, I>(
+    action: Action<T, I, BulkResult<T>>,
+    options?: Managed<BulkActionControllerOptions>,
+  ) => BulkActionController<T>
+  board: <T, Id, F>(
+    board: Board<T, F, Id>,
+    options?: Managed<BoardControllerOptions<T, F, Id>>,
+  ) => BoardController<T, F, Id>
+  dashboard: (dashboard: Dashboard, options?: Managed<DashboardControllerOptions>) => DashboardController
+  editConflict: <T, Id, F>(
+    resource: Resource<T, Id, F>,
+    id: Id | undefined,
+    options?: Managed<EditConflictControllerOptions<T>>,
+  ) => EditConflictController<T>
+  feed: <T, Id, F, S = undefined>(
+    resource: Resource<T, Id, F> & ResourceSummarized<S>,
+    options?: Managed<ResourceFeedControllerOptions<F>>,
+  ) => ResourceFeedController<T, S>
+  search: (search: Search, options?: Managed<SearchControllerOptions>) => SearchController
+  thread: <P, Id, F>(
+    thread: Thread<P, Id, F>,
+    id: Id,
+    options?: Managed<ThreadControllerOptions<P>>,
+  ) => ThreadController<P>
+  count: <T, Id, F>(
+    resource: Resource<T, Id, F>,
+    filter?: Partial<F>,
+    options?: Managed<ResourceCountControllerOptions<F>>,
+  ) => ResourceCountController
+  history: <T, Id, F>(
+    resource: Resource<T, Id, F>,
+    id: Id,
+    options?: Managed<ResourceHistoryControllerOptions<T>>,
+  ) => ResourceHistoryController<T>
+  options: <T, Id, F>(
+    resource: Resource<T, Id, F>,
+    options?: Managed<ResourceOptionsControllerOptions<T, F>>,
+  ) => ResourceOptionsController<T>
+  /** Waits until every registered controller in `scope` finishes loading/running. */
+  settled: () => Promise<void>
+  /** Cancels queries, resets all controllers, clears the cache, runs `onReset`, and waits to settle. */
+  reset: () => Promise<void>
+  /** Disposes every controller in `scope` and clears the cache. */
+  dispose: () => void
+  /** Throws if any controller remains registered or any `QueryCache` entry still has active observers. */
+  assertNoLeaks: () => void
+  [Symbol.dispose]: () => void
+}
+
+/**
+ * Declarative Tier 1 (pure Node) test environment for `@eskais/app-sdk`: creates a shared `QueryClient` and
+ * `ControllerScope`, pre-wires `session`, `locale`, `errors`, `labels`, `approvals` and `audit` into all 16
+ * headless controllers (`app.list`, `app.record`, `app.actionForm`, `app.board`, `app.dashboard`, …), supports
+ * multi-role/locale switching via `app.with({ session })`, and disposes cleanly with `app.dispose()` or `using`.
+ */
+declare function createAppTest(options?: AppTestOptions): AppTest
 ```
 
 <!-- /reference -->

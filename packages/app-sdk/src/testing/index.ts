@@ -45,6 +45,20 @@ export {
   type VisualVariant,
 } from "./visual-matrix.ts"
 export {
+  assertReportOk,
+  createE2E,
+  formatReport,
+  fsBaselines,
+  playwrightTabOpener,
+  type CreateE2EOptions,
+  type E2ERunner,
+  type E2EVisualInput,
+  type PlaywrightBrowserLike,
+  type PlaywrightContextLike,
+  type PlaywrightCookie,
+  type PlaywrightTabOpenerOptions,
+} from "./e2e-helpers.ts"
+export {
   createBrowserSuite,
   createControllerTestHost,
   type BrowserFlow,
@@ -58,6 +72,7 @@ export {
   type ControllerTestHostOptions,
   type SuiteConsoleMessage,
   type SuitePage,
+  type SuitePageListener,
   type TestQueryClientLike,
 } from "./e2e-suite.ts"
 export {

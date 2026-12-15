@@ -20,6 +20,7 @@ export {
   sourcePageKey,
   type ResourceTableQuery,
 } from "./keys.ts"
+export { createAppTest, type AppTest, type AppTestOptions } from "./app-test.ts"
 export {
   AppTestHarness,
   TEST_HARNESS_KEY,
