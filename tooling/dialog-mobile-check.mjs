@@ -274,6 +274,15 @@ function restoreViewportForAFrame(page) {
   })
 }
 
+function twoFrames(page) {
+  return page.evaluate(
+    () =>
+      new Promise((done) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => done()))
+      }),
+  )
+}
+
 async function underModel(page, device, model, measureUnder) {
   const { height } = device.viewport
   await page.evaluate(simulateViewport, {
@@ -281,7 +290,7 @@ async function underModel(page, device, model, measureUnder) {
     offsetTop: Math.round(height * model.offsetTop),
     innerHeight: model.innerHeight === undefined ? undefined : Math.round(height * model.innerHeight),
   })
-  await page.waitForTimeout(60)
+  await twoFrames(page)
   await settled(page)
   try {
     return await measureUnder()
@@ -373,7 +382,8 @@ async function checkKeyboard(page, device, item) {
         })
     }),
   )
-  await page.waitForTimeout(150)
+  await twoFrames(page)
+  await settled(page)
   await checkModels(page, device, item, ", field focused")
 }
 
@@ -387,7 +397,7 @@ async function checkPinchZoom(page, device, item, before) {
     offsetTop: Math.round(height / 4),
     scale: 2,
   })
-  await page.waitForTimeout(60)
+  await twoFrames(page)
   await settled(page)
   const after = await page.evaluate(measureInViewport)
   await restoreViewportForAFrame(page)
@@ -428,17 +438,20 @@ function waitsFor(locator, options) {
 // Workaround: the dialog has stopped moving: its enter transition, a drawer's snap, or a move after a viewport change. Polls the
 // rect rather than the animations, which a busy WebKit can start late.
 function settled(page) {
+  const waitMs = engine.startsWith("webkit") ? 100 : 0
+  const minFrames = engine.startsWith("webkit") ? 4 : 2
   return page
     .waitForFunction(
-      () => {
+      ([minMs, frames]) => {
         const dialog = [...document.querySelectorAll("[role=dialog], [role=alertdialog]")].findLast((d) =>
           d.checkVisibility(),
         )
         if (!dialog || document.querySelector("[data-starting-style]")) return false
         for (const animation of document.getAnimations()) {
           if (
-            animation instanceof CSSTransition &&
-            animation.effect?.target?.closest?.("[role=dialog], [role=alertdialog]")
+            animation.playState === "running" &&
+            animation.effect?.getTiming().iterations !== Infinity &&
+            dialog.parentElement?.contains(animation.effect?.target ?? null)
           )
             animation.finish()
         }
@@ -459,9 +472,9 @@ function settled(page) {
           return false
         }
         last.frames += 1
-        return last.frames >= 4 && now - last.since > 100
+        return last.frames >= frames && now - last.since >= minMs
       },
-      undefined,
+      [waitMs, minFrames],
       { timeout: 2500, polling: "raf" },
     )
     .catch(() => {})
@@ -476,7 +489,12 @@ async function open(page, device, item) {
   if (item.menuItem) {
     const next = item.menuItem(page)
     await next.waitFor()
-    await page.waitForTimeout(200)
+    await page
+      .waitForFunction(() => !document.querySelector("[data-slot=menu-popup][data-starting-style]"), undefined, {
+        timeout: 1500,
+      })
+      .catch(() => {})
+    await twoFrames(page)
     await press(page, device, next)
   }
   return scrolled
@@ -547,11 +565,42 @@ function outsidePoint({ rect }, { width, height }) {
 }
 
 async function close(cell, label, page, device, item, geometry) {
+  await settled(page)
   const point = outsidePoint(geometry, device.viewport)
   if (point) {
     await page.mouse.move(point[0], point[1])
+    await page.evaluate(() => {
+      const vp = document.querySelector("[data-slot=drawer-viewport]")
+      if (!vp) return
+      globalThis.drawerWheelDone = new Promise((done) => {
+        let scrolled = false
+        const finish = () => {
+          vp.removeEventListener("scroll", onScroll)
+          vp.removeEventListener("scrollend", finish)
+          done()
+        }
+        const onScroll = () => {
+          scrolled = true
+        }
+        vp.addEventListener("scroll", onScroll, { passive: true })
+        vp.addEventListener("scrollend", finish, { once: true })
+        let frames = 0
+        const checkIdle = () => {
+          frames += 1
+          if (frames >= 4 && !scrolled) finish()
+          else if (!scrolled) requestAnimationFrame(checkIdle)
+        }
+        requestAnimationFrame(checkIdle)
+      })
+    })
     await page.mouse.wheel(0, 600)
-    await page.waitForTimeout(200)
+    await page.evaluate(async () => {
+      await globalThis.drawerWheelDone
+      delete globalThis.drawerWheelDone
+      await new Promise((done) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => done()))
+      })
+    })
     const after = await page.evaluate(() => scrollY)
     check(
       cell,
@@ -637,7 +686,7 @@ async function run(origin, browser) {
     // oxlint-disable-next-line no-await-in-loop -- a worker takes the next device once its current one is done
     for (let device = queue.shift(); device; device = queue.shift()) await checkDevice(browser, origin, device)
   }
-  await Promise.all(Array.from({ length: engine.startsWith("webkit") ? 1 : 3 }, worker))
+  await Promise.all(Array.from({ length: engine.startsWith("webkit") ? 1 : 4 }, worker))
 }
 
 function printMatrix() {

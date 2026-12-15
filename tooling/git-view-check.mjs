@@ -1,6 +1,6 @@
 /* oxlint-disable no-await-in-loop -- each width, mode and cell is measured in turn on one page */
 import { focusMark, focusMarkResult } from "./focus-mark.mjs"
-import { withShowcaseDemo } from "./showcase-browser.mjs"
+import { withShowcaseE2E } from "./showcase-browser.mjs"
 
 const failures = []
 
@@ -17,10 +17,20 @@ const rect = (page, selector) =>
     return { left: box.left, width: box.width, height: box.height }
   }, selector)
 
-async function open(page) {
-  await page.goto(`${new URL(page.url()).origin}/?demo=git-view-check`)
+function twoFrames(page) {
+  return page.evaluate(
+    () =>
+      new Promise((done) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => done()))
+      }),
+  )
+}
+
+async function open(page, origin) {
+  await page.goto(`${origin}/?demo=git-view-check`)
   await page.waitForSelector("[data-testid=split] [role=row]")
-  await page.waitForTimeout(200)
+  await page.evaluate(() => document.fonts.ready)
+  await twoFrames(page)
 }
 
 async function treeBesideList(page) {
@@ -46,7 +56,11 @@ async function treeBesideList(page) {
     .catch(() => null)
   check("the tree toggle names itself in a tooltip", tooltip?.includes("Changed files") === true, String(tooltip))
   await toggle.click()
-  await page.waitForTimeout(100)
+  await page
+    .locator("[data-testid=collapsible] [role=tree]")
+    .waitFor({ state: "detached", timeout: 2000 })
+    .catch(() => {})
+  await twoFrames(page)
   const hidden = (await page.locator("[data-testid=collapsible] [role=tree]").count()) === 0
   const after = await rect(page, "[data-testid=collapsible] [data-slot=diff-view-viewport]")
   check(
@@ -102,11 +116,17 @@ async function autoHeight(page) {
     const { left, top } = viewport.getBoundingClientRect()
     return { left, top }
   })
-  await page.waitForTimeout(150)
+  await twoFrames(page)
   const bodyBefore = await page.evaluate(() => document.querySelector("[data-testid=dialog-body]").scrollTop)
   await page.mouse.move(box.left + 200, box.top + 60)
   await page.mouse.wheel(0, 240)
-  await page.waitForTimeout(300)
+  await page
+    .waitForFunction(
+      (minTop) => (document.querySelector("[data-testid=dialog-body]")?.scrollTop ?? 0) > minTop,
+      bodyBefore + 50,
+      { timeout: 2000 },
+    )
+    .catch(() => {})
   const bodyAfter = await page.evaluate(() => document.querySelector("[data-testid=dialog-body]").scrollTop)
   check(
     "auto: at the diff's end the wheel scrolls the body",
@@ -169,15 +189,22 @@ async function autoHuge(page) {
   await page.evaluate(() => {
     document.querySelector("[data-testid=huge-body]").scrollTop = 0
   })
-  await page.waitForTimeout(100)
-  await page
+  const firstCell = page
     .locator("[data-testid=huge-body] [role=gridcell]")
     .filter({ hasText: "export const value0 " })
     .first()
-    .click()
+  await firstCell.waitFor()
+  await firstCell.click()
   const before = await measure()
   await page.keyboard.press("j")
-  await page.waitForTimeout(200)
+  await page
+    .waitForFunction(
+      (minTop) => (document.querySelector("[data-testid=huge-body]")?.scrollTop ?? 0) > minTop,
+      before.bodyTop + 1000,
+      { timeout: 2000 },
+    )
+    .catch(() => {})
+  await twoFrames(page)
   const after = await measure()
   const focused = await page.evaluate(() => {
     const body = document.querySelector("[data-testid=huge-body]")
@@ -251,31 +278,53 @@ async function focusedCells(page, scheme) {
     ["an added", "// changed"],
   ]) {
     await cells.filter({ hasText: text }).first().focus()
-    await page.waitForTimeout(200)
+    await page.evaluate(
+      () =>
+        new Promise((done) => {
+          requestAnimationFrame(() => {
+            for (const animation of document.getAnimations()) {
+              if (animation instanceof CSSTransition) animation.finish()
+            }
+            requestAnimationFrame(() => done())
+          })
+        }),
+    )
     const { ok, detail } = focusMarkResult(await focusMark(page))
     check(`${scheme}: ${kind} line's focused cell has a 2px outline at 3:1 on every edge`, ok, detail)
   }
 }
 
-for (const width of [1440, 1920]) {
-  await withShowcaseDemo(
-    async (page) => {
-      await open(page)
-      if (width === 1440) {
-        await treeBesideList(page)
-        await autoHeight(page)
-        await autoHuge(page)
-        await autoInPage(page)
-      }
-      await splitAdded(page, width)
-      if (width === 1440) {
-        await focusedCells(page, "light")
-        await focusedCells(page, "dark")
-      }
-    },
-    { viewport: { width, height: 1000 }, deviceScaleFactor: width === 1440 ? 2 : 1 },
-  )
-}
+await withShowcaseE2E(
+  async ({ e2e, origin }) => {
+    await e2e.assertFlows([
+      {
+        id: "width-1440",
+        autoReset: false,
+        async run({ page }) {
+          await page.setViewportSize({ width: 1440, height: 1000 })
+          await open(page, origin)
+          await treeBesideList(page)
+          await autoHeight(page)
+          await autoHuge(page)
+          await autoInPage(page)
+          await splitAdded(page, 1440)
+          await focusedCells(page, "light")
+          await focusedCells(page, "dark")
+        },
+      },
+      {
+        id: "width-1920",
+        autoReset: false,
+        async run({ page }) {
+          await page.setViewportSize({ width: 1920, height: 1000 })
+          await open(page, origin)
+          await splitAdded(page, 1920)
+        },
+      },
+    ])
+  },
+  { lanes: 2, viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 2, route: "/?harness=1&demo=git-view-check" },
+)
 
 if (failures.length > 0) {
   console.error(`\n${String(failures.length)} git view check(s) failed`)

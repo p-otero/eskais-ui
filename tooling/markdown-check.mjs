@@ -1,4 +1,4 @@
-import { withShowcaseDemo } from "./showcase-browser.mjs"
+import { withShowcaseE2E } from "./showcase-browser.mjs"
 
 const failures = []
 
@@ -9,10 +9,15 @@ function check(label, ok, detail = "") {
 
 const editorName = "Release notes"
 
-async function emptyLineAtEnd(page) {
-  await page.reload()
+async function resetDemo(page, harness) {
+  await harness.reset({ route: "/?harness=1&demo=markdown" })
   const box = page.getByRole("textbox", { name: editorName }).first()
   await box.waitFor()
+  return box
+}
+
+async function emptyLineAtEnd(page, harness) {
+  const box = await resetDemo(page, harness)
   await box.click()
   await page.keyboard.press("Control+End")
   await page.keyboard.press("Enter")
@@ -58,10 +63,8 @@ const longNote = Array.from({ length: 3000 }, (_, index) =>
     : `Line ${String(index)} with **bold** text and a [link](https://example.com).`,
 ).join("\n")
 
-async function replaceNote(page, text) {
-  await page.reload()
-  const box = page.getByRole("textbox", { name: editorName }).first()
-  await box.waitFor()
+async function replaceNote(page, harness, text) {
+  const box = await resetDemo(page, harness)
   await box.click()
   await page.keyboard.press("Control+a")
   await box.evaluate((content, markdown) => {
@@ -129,8 +132,8 @@ const viewportOf = (box) =>
     }
   })
 
-async function scrolling(page) {
-  const box = await replaceNote(page, longNote)
+async function scrolling(page, harness) {
+  const box = await replaceNote(page, harness, longNote)
   const view = await viewportOf(box)
   check("long note: the editor's ScrollArea viewport scrolls", view.overflows && !view.innerScroller)
   check("long note: no platform scrollbar, ours shows", !view.nativeScrollbar && view.scrollbarShown)
@@ -180,7 +183,7 @@ async function scrolling(page) {
   const after = await viewport.evaluate((element) => element.scrollTop)
   check("a selection dragged past the bottom scrolls the view", after > before, `${String(before)} → ${String(after)}`)
 
-  await replaceNote(page, "Short")
+  await replaceNote(page, harness, "Short")
   await page.locator("body").click({ position: { x: 1, y: 1 } })
   await viewport.scrollIntoViewIfNeeded()
   const empty = await viewport.boundingBox()
@@ -191,75 +194,104 @@ async function scrolling(page) {
   )
 }
 
-await withShowcaseDemo(async (page) => {
-  await page.goto(page.url().replace(/\/(\?.*)?$/, "/?demo=markdown"))
-  await scrolling(page)
-  for (const [button, selector] of [
-    ["Quote", "blockquote p, blockquote"],
-    ["Bulleted list", "ul li"],
-    ["Numbered list", "ol li"],
-    ["Task list", "[data-slot=markdown-view-task] span"],
-  ]) {
-    await emptyLineAtEnd(page)
-    await pressFormat(page, button)
-    await page.keyboard.type("Hola")
-    check(
-      `toolbar ${button} on an empty line: typing lands after the marker`,
-      ...(await previewHas(page, selector, "Hola")),
-    )
-  }
+await withShowcaseE2E(
+  async ({ e2e }) => {
+    await e2e.assertFlows([
+      {
+        id: "scrolling",
+        autoReset: false,
+        async run({ page, harness }) {
+          await scrolling(page, harness)
+        },
+      },
+      {
+        id: "toolbar-formats",
+        autoReset: false,
+        async run({ page, harness }) {
+          for (const [button, selector] of [
+            ["Quote", "blockquote p, blockquote"],
+            ["Bulleted list", "ul li"],
+            ["Numbered list", "ol li"],
+            ["Task list", "[data-slot=markdown-view-task] span"],
+          ]) {
+            await emptyLineAtEnd(page, harness)
+            await pressFormat(page, button)
+            await page.keyboard.type("Hola")
+            check(
+              `toolbar ${button} on an empty line: typing lands after the marker`,
+              ...(await previewHas(page, selector, "Hola")),
+            )
+          }
 
-  await emptyLineAtEnd(page)
-  await page.getByRole("button", { name: "Text style" }).first().click()
-  await page.getByRole("menuitemradio", { name: "Heading 2" }).click()
-  await page.keyboard.type("Hola")
-  check("text style Heading 2 on an empty line: typing lands after the #", ...(await previewHas(page, "h2", "Hola")))
+          await emptyLineAtEnd(page, harness)
+          await page.getByRole("button", { name: "Text style" }).first().click()
+          await page.getByRole("menuitemradio", { name: "Heading 2" }).click()
+          await page.keyboard.type("Hola")
+          check(
+            "text style Heading 2 on an empty line: typing lands after the #",
+            ...(await previewHas(page, "h2", "Hola")),
+          )
 
-  for (const [query, selector, wait] of [
-    ["/head", "h1", true],
-    ["/quote", "blockquote p, blockquote", true],
-    ["/bullet", "ul li", true],
-    ["/bullet", "ul li", false],
-  ]) {
-    await emptyLineAtEnd(page)
-    await page.keyboard.type(query)
-    if (wait) await page.locator("[data-slot=trigger-menu-content] [role=option]").first().waitFor()
-    await page.keyboard.press("Enter")
-    await page.keyboard.type("Hola")
-    const label = `slash ${query} + Enter${wait ? "" : " at once"}: typing lands after the marker`
-    check(label, ...(await previewHas(page, selector, "Hola")))
-  }
+          await emptyLineAtEnd(page, harness)
+          await page.keyboard.press("Enter")
+          await page.keyboard.press("ArrowUp")
+          await pressFormat(page, "Quote")
+          await page.keyboard.type("Hola")
+          check(
+            "a line command mid-document, at the line start",
+            ...(await previewHas(page, "blockquote p, blockquote", "Hola")),
+          )
+        },
+      },
+      {
+        id: "slash-commands",
+        autoReset: false,
+        async run({ page, harness }) {
+          for (const [query, selector, wait] of [
+            ["/head", "h1", true],
+            ["/quote", "blockquote p, blockquote", true],
+            ["/bullet", "ul li", true],
+            ["/bullet", "ul li", false],
+          ]) {
+            await emptyLineAtEnd(page, harness)
+            await page.keyboard.type(query)
+            if (wait) await page.locator("[data-slot=trigger-menu-content] [role=option]").first().waitFor()
+            await page.keyboard.press("Enter")
+            await page.keyboard.type("Hola")
+            const label = `slash ${query} + Enter${wait ? "" : " at once"}: typing lands after the marker`
+            check(label, ...(await previewHas(page, selector, "Hola")))
+          }
+        },
+      },
+      {
+        id: "slash-empty-state",
+        autoReset: false,
+        async run({ page, harness }) {
+          await emptyLineAtEnd(page, harness)
+          const menu = page.locator("[data-slot=trigger-menu-content]")
+          await page.keyboard.type("/x?y)")
+          const empty = page.locator("[data-slot=trigger-menu-empty][data-empty]")
+          check(
+            "slash menu: open with its empty state on /x?y)",
+            (await becomes(menu, "visible")) && (await becomes(empty, "visible")),
+          )
+          check("slash menu: the empty state says so", (await empty.textContent()) === "No matches")
+          await page.keyboard.press("Escape")
+          check(
+            "slash menu: Escape closes it and keeps the text",
+            (await becomes(menu, "hidden")) && (await lastLineText(page)) === "/x?y)",
+          )
 
-  await emptyLineAtEnd(page)
-  await page.keyboard.press("Enter")
-  await page.keyboard.press("ArrowUp")
-  await pressFormat(page, "Quote")
-  await page.keyboard.type("Hola")
-  check(
-    "a line command mid-document, at the line start",
-    ...(await previewHas(page, "blockquote p, blockquote", "Hola")),
-  )
-
-  await emptyLineAtEnd(page)
-  const menu = page.locator("[data-slot=trigger-menu-content]")
-  await page.keyboard.type("/x?y)")
-  const empty = page.locator("[data-slot=trigger-menu-empty][data-empty]")
-  check(
-    "slash menu: open with its empty state on /x?y)",
-    (await becomes(menu, "visible")) && (await becomes(empty, "visible")),
-  )
-  check("slash menu: the empty state says so", (await empty.textContent()) === "No matches")
-  await page.keyboard.press("Escape")
-  check(
-    "slash menu: Escape closes it and keeps the text",
-    (await becomes(menu, "hidden")) && (await lastLineText(page)) === "/x?y)",
-  )
-
-  await page.keyboard.type(" /zz")
-  check("slash menu: a new / opens it again", await becomes(empty, "visible"))
-  await page.keyboard.type(" ")
-  check("slash menu: a space closes it", await becomes(menu, "hidden"))
-})
+          await page.keyboard.type(" /zz")
+          check("slash menu: a new / opens it again", await becomes(empty, "visible"))
+          await page.keyboard.type(" ")
+          check("slash menu: a space closes it", await becomes(menu, "hidden"))
+        },
+      },
+    ])
+  },
+  { lanes: 4, route: "/?harness=1&demo=markdown" },
+)
 
 if (failures.length > 0) {
   console.error(`\n${failures.length} markdown check(s) failed`)

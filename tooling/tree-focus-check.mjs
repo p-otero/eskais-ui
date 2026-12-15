@@ -1,4 +1,4 @@
-import { withShowcaseDemo } from "./showcase-browser.mjs"
+import { withShowcaseE2E } from "./showcase-browser.mjs"
 
 const failures = []
 
@@ -42,9 +42,18 @@ async function tabIntoTree(page, scope, presses = 12) {
   return inside || tabIntoTree(page, scope, presses - 1)
 }
 
+function twoFrames(page) {
+  return page.evaluate(
+    () =>
+      new Promise((done) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => done()))
+      }),
+  )
+}
+
 async function checkTree(page, mode, name, { scope, part, before }) {
   if (before) await page.getByTestId(before).focus()
-  await page.waitForTimeout(150)
+  await twoFrames(page)
   const resting = await outlined(page, scope, part)
   check(`${mode} ${name}: rows render`, resting.found && resting.rows > 2, `${String(resting.rows)} rows`)
   check(
@@ -53,7 +62,7 @@ async function checkTree(page, mode, name, { scope, part, before }) {
     resting.outlined.join(" | "),
   )
   check(`${mode} ${name}: Tab reaches a row`, await tabIntoTree(page, scope))
-  await page.waitForTimeout(150)
+  await twoFrames(page)
   const focused = await outlined(page, scope, part)
   check(
     `${mode} ${name}: exactly the focused row is outlined`,
@@ -62,8 +71,8 @@ async function checkTree(page, mode, name, { scope, part, before }) {
   )
 }
 
-async function checkMode(page, mode) {
-  await page.goto(`${new URL(page.url()).origin}/?demo=tree-focus-check`)
+async function checkMode(page, origin, mode) {
+  await page.goto(`${origin}/?demo=tree-focus-check`)
   await page.evaluate((dark) => {
     document.documentElement.classList.toggle("dark", dark)
     document.documentElement.classList.toggle("light", !dark)
@@ -73,7 +82,16 @@ async function checkMode(page, mode) {
   await page.keyboard.press("Enter")
   const dialog = page.getByRole("dialog", { name: "Changes" })
   await dialog.waitFor()
-  await page.waitForTimeout(300)
+  await page
+    .waitForFunction(
+      () =>
+        !document.querySelector('[role="dialog"][data-starting-style]') &&
+        document.activeElement?.getAttribute("role") === "dialog",
+      undefined,
+      { timeout: 2000 },
+    )
+    .catch(() => {})
+  await twoFrames(page)
   const popupFocused = await page.evaluate(
     () => document.activeElement?.getAttribute("role") === "dialog" && document.activeElement.matches(":focus-visible"),
   )
@@ -102,10 +120,18 @@ async function checkMode(page, mode) {
   })
 }
 
-await withShowcaseDemo(async (page) => {
-  await checkMode(page, "light")
-  await checkMode(page, "dark")
-})
+await withShowcaseE2E(
+  async ({ e2e, origin }) => {
+    await e2e.assertFlows(
+      ["light", "dark"].map((mode) => ({
+        id: mode,
+        autoReset: false,
+        run: ({ page }) => checkMode(page, origin, mode),
+      })),
+    )
+  },
+  { lanes: 2, route: "/?harness=1&demo=tree-focus-check" },
+)
 
 if (failures.length > 0) {
   console.error(`\n${String(failures.length)} tree focus checks failed:\n${failures.join("\n")}`)

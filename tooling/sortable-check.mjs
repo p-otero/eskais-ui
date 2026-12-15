@@ -7,6 +7,15 @@ function check(label, ok, detail = "") {
   if (!ok) failures.push(label)
 }
 
+function twoFrames(page) {
+  return page.evaluate(
+    () =>
+      new Promise((done) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => done()))
+      }),
+  )
+}
+
 async function load(page, reducedMotion = "no-preference") {
   await page.emulateMedia({ reducedMotion })
   await page.goto(`${new URL(page.url()).origin}/?demo=sortable-check`)
@@ -41,7 +50,7 @@ await withShowcaseDemo(async (page) => {
   check("core writes --drag-y on the grabbed item", dragY !== "", dragY)
   await page.mouse.move(to.x, to.y + 10, { steps: 12 })
   await page.mouse.up()
-  await page.waitForTimeout(50)
+  await twoFrames(page)
   check(
     "the drop commits the new order",
     (await fruitOrder(page)) === "Banana,Cherry,Apple,Damson",
@@ -71,7 +80,12 @@ await withShowcaseDemo(async (page) => {
   await page.mouse.move(start.x, start.y + 12, { steps: 4 })
   check("a preview drag adds a dragged copy", (await page.locator("[data-drag-preview]").count()) === 1)
   await page.mouse.move(start.x, edge.y + edge.height - 6, { steps: 10 })
-  await page.waitForTimeout(700)
+  await page
+    .waitForFunction((element) => element.scrollTop > 160, await scroller.elementHandle(), {
+      timeout: 3000,
+      polling: "raf",
+    })
+    .catch(() => {})
   const scrolled = await scroller.evaluate((el) => el.scrollTop)
   check("holding the copy near the bottom edge scrolls the list", scrolled > 40, `scrollTop ${scrolled}`)
   await page.mouse.up()
@@ -89,7 +103,7 @@ await withShowcaseDemo(async (page) => {
   await page.mouse.move(grip.x + 10, grip.y, { steps: 3 })
   await page.mouse.move(target.x, target.y, { steps: 15 })
   await page.mouse.up()
-  await page.waitForTimeout(50)
+  await twoFrames(page)
   check(
     "a pointer drag moves a card into another column",
     (await done.getByRole("listitem").allTextContents()).some((text) => text.includes("Export app icons")),

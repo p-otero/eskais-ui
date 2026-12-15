@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs"
 import { createRequire } from "node:module"
 import { join, resolve } from "node:path"
 
-import { withShowcaseDemo } from "./showcase-browser.mjs"
+import { withShowcaseE2E } from "./showcase-browser.mjs"
 
 const axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js")
 const shotsArg = process.argv.find((arg) => arg.startsWith("--screenshots="))
@@ -39,12 +39,25 @@ const frames = (page, count = 4) =>
     for (let frame = 0; frame < n; frame += 1) await new Promise(requestAnimationFrame)
   }, count)
 
-async function open(page, query = "") {
-  const origin = new URL(page.url()).origin
+async function open(page, origin, query = "") {
   await page.goto(`${origin}/?demo=agent-chat&fast${query}`)
   await page.locator("[data-slot=mobile-nav]").waitFor()
   await page.evaluate(() => document.fonts.ready)
   await frames(page)
+}
+
+async function settleLooks(page) {
+  await page.evaluate(
+    () =>
+      new Promise((done) => {
+        requestAnimationFrame(() => {
+          for (const animation of document.getAnimations()) {
+            if (animation instanceof CSSTransition) animation.finish()
+          }
+          requestAnimationFrame(() => done())
+        })
+      }),
+  )
 }
 
 async function shot(page, name) {
@@ -125,10 +138,10 @@ async function untilReady(page) {
   )
 }
 
-async function checkLayout(page, phone) {
+async function checkLayout(page, origin, phone) {
   const { name } = phone
   for (const view of ["chat", "threads", "memory", "stop"]) {
-    await open(page, `&view=${view}`)
+    await open(page, origin, `&view=${view}`)
     const at = await page.evaluate(geometry)
     check(`${name} ${view}: nothing overflows sideways`, at.sideways <= 0, `${String(at.sideways)}px`)
     const small = await page.evaluate(smallTargets)
@@ -138,7 +151,7 @@ async function checkLayout(page, phone) {
       check(`${name} threads: each row keeps its menu on the title's line`, wrapped.length === 0, wrapped.join(", "))
     }
   }
-  await open(page)
+  await open(page, origin)
   const at = await page.evaluate(geometry)
   check(
     `${name}: the composer sits on the MobileNav`,
@@ -152,9 +165,9 @@ async function checkLayout(page, phone) {
   check(`${name}: the message field is at least 16px`, size >= 16, String(size))
 }
 
-async function checkKeyboard(page, phone) {
+async function checkKeyboard(page, origin, phone) {
   const { height } = phone.viewport
-  await open(page)
+  await open(page, origin)
   await send(page, "Fix it")
   await untilReady(page)
   await page.getByRole("textbox", { name: "Message" }).tap()
@@ -202,9 +215,9 @@ async function checkKeyboard(page, phone) {
   await page.evaluate(() => globalThis.restoreSimulatedViewport())
 }
 
-async function checkEnter(page, phone) {
+async function checkEnter(page, origin, phone) {
   const { height } = phone.viewport
-  await open(page)
+  await open(page, origin)
   const field = page.getByRole("textbox", { name: "Message" })
   await field.tap()
   await page.evaluate(simulateViewport, { height: Math.round(height * 0.5) })
@@ -226,9 +239,8 @@ async function checkEnter(page, phone) {
   await untilReady(page)
 }
 
-async function checkStop(page) {
-  await open(page, "&slow")
-  const origin = new URL(page.url()).origin
+async function checkStop(page, origin) {
+  await open(page, origin, "&slow")
   await page.goto(`${origin}/?demo=agent-chat`)
   await page.locator("[data-slot=mobile-nav]").waitFor()
   await page.getByRole("textbox", { name: "Message" }).click()
@@ -244,8 +256,17 @@ async function checkStop(page) {
     "Escape doesn't stop",
     (await page.locator("[data-slot=conversation-composer]").getAttribute("data-status")) === "streaming",
   )
-  const marked = await page.locator("[data-slot=conversation-message][aria-busy=true] h2").first().elementHandle()
-  await page.waitForTimeout(400)
+  const busy = page.locator("[data-slot=conversation-message][aria-busy=true]")
+  const marked = await busy.locator("h2").first().elementHandle()
+  const initialLen = ((await busy.textContent()) ?? "").length
+  await page
+    .waitForFunction(
+      (minLen) =>
+        (document.querySelector("[data-slot=conversation-message][aria-busy=true]")?.textContent?.length ?? 0) > minLen,
+      initialLen + 20,
+      { timeout: 3000 },
+    )
+    .catch(() => {})
   const stillMarked = await page.evaluate((node) => node?.isConnected ?? false, marked)
   check("a streaming reply keeps the elements it already showed", stillMarked)
   await page.keyboard.press("Enter")
@@ -267,8 +288,7 @@ const referenceRenders = 3
 const maxShare = 0.12
 const maxGrowth = 3
 
-async function checkStreamingCost(page) {
-  const origin = new URL(page.url()).origin
+async function checkStreamingCost(page, origin) {
   const client = await page.context().newCDPSession(page)
   await client.send("Performance.enable")
   const threadTime = async () => {
@@ -349,8 +369,8 @@ async function untilApproveShows(page) {
   })
 }
 
-async function checkApproval(page) {
-  await open(page)
+async function checkApproval(page, origin) {
+  await open(page, origin)
   await page.evaluate(watchWhenApproveIsPressed)
   await send(page, "Please send the email")
   await untilApproveShows(page)
@@ -358,26 +378,38 @@ async function checkApproval(page) {
   await approve.tap()
   const { appeared, pressed } = await page.evaluate(() => globalThis.approveWatch)
   const after = pressed - appeared
-  await page.waitForTimeout(700)
+  await frames(page, 2)
   check(
     "a press as the request appears is ignored",
     after < 500 && (await approve.getAttribute("aria-busy")) === null && (await approve.count()) === 1,
     `pressed ${String(Math.round(after))} ms after it appeared`,
   )
   await page.getByRole("button", { name: "Change the request" }).tap()
-  await page.waitForTimeout(700)
+  await page
+    .waitForFunction(
+      () =>
+        [...document.querySelectorAll("button")]
+          .find((el) => el.textContent?.trim() === "Approve")
+          ?.getAttribute("aria-disabled") === "true",
+      undefined,
+      { timeout: 2000 },
+    )
+    .catch(() => {})
   check("a changed request turns Approve off", (await approve.getAttribute("aria-disabled")) === "true")
   await approve.tap({ force: true })
   check("and Approve does nothing", (await page.getByText("Approved: the email is on its way.").count()) === 0)
+  // oxlint-disable-next-line eskais/no-fixed-wait -- ToolApproval's 500 ms SETTLE_MS guard ignores Review again right after a revision change
+  await page.waitForTimeout(550)
   await page.getByRole("button", { name: "Review again" }).tap()
-  await page.waitForTimeout(700)
+  // oxlint-disable-next-line eskais/no-fixed-wait -- ToolApproval's 500 ms SETTLE_MS guard ignores Approve right after acknowledging
+  await page.waitForTimeout(550)
   await approve.tap()
   await page.getByText("Approved: the email is on its way.").waitFor()
   check("reviewed again, Approve sends", true)
 }
 
-async function checkConnection(page) {
-  await open(page)
+async function checkConnection(page, origin) {
+  await open(page, origin)
   await page.getByRole("button", { name: "Drop connection" }).tap()
   const separator = page.locator("[data-slot=conversation-separator][data-kind=connection]")
   check("offline shows in the thread", (await separator.getAttribute("data-state")) === "offline")
@@ -386,8 +418,8 @@ async function checkConnection(page) {
   check("one separator for the connection", (await separator.count()) === 1)
 }
 
-async function checkKillSwitch(page) {
-  await open(page, "&view=stop")
+async function checkKillSwitch(page, origin) {
+  await open(page, origin, "&view=stop")
   await page.context().setOffline(true)
   await page.getByRole("button", { name: "Stop everything" }).tap()
   const status = page.locator("[data-slot=kill-switch-status]")
@@ -402,11 +434,11 @@ async function checkKillSwitch(page) {
   check("back online, it goes again and the app says stopped", true)
 }
 
-async function checkLooks(page, phone) {
+async function checkLooks(page, origin, phone) {
   for (const theme of [undefined, "glass", "liquid"]) {
     for (const mode of ["light", "dark"]) {
       for (const view of ["chat", "memory", "stop"]) {
-        await open(page, `&view=${view}`)
+        await open(page, origin, `&view=${view}`)
         await page.evaluate(
           (look) => {
             const html = document.documentElement
@@ -418,11 +450,11 @@ async function checkLooks(page, phone) {
           },
           { theme, mode },
         )
-        await page.waitForTimeout(250)
+        await settleLooks(page)
         if (view === "chat") {
           await send(page, "Please send the email")
           await page.getByRole("button", { name: "Approve" }).waitFor()
-          await page.waitForTimeout(300)
+          await settleLooks(page)
         }
         await axeClean(page, `${phone.name} ${theme ?? "default"} ${mode} ${view}`)
         if (view === "chat" && phone.name === "390" && theme === undefined)
@@ -430,43 +462,77 @@ async function checkLooks(page, phone) {
       }
     }
   }
-  await open(page)
+  await open(page, origin)
   await page.evaluate(() => (document.documentElement.dir = "rtl"))
   await frames(page)
   check(`${phone.name} rtl: nothing overflows sideways`, (await page.evaluate(geometry)).sideways <= 0)
 }
 
-await withShowcaseDemo(async (page) => {
-  const browser = page.context().browser()
-  for (const phone of phones) {
-    const context = await browser.newContext({
-      viewport: phone.viewport,
-      deviceScaleFactor: 3,
-      hasTouch: true,
-      isMobile: true,
-    })
-    const touch = await context.newPage()
-    touch.setDefaultTimeout(15_000)
-    const errors = []
-    touch.on("pageerror", (error) => errors.push(error.message))
-    touch.on("console", (message) => message.type() === "error" && errors.push(message.text()))
-    await touch.goto(page.url())
-    await checkLayout(touch, phone)
-    await checkKeyboard(touch, phone)
-    await checkEnter(touch, phone)
-    if (phone.name === "390") {
-      await checkApproval(touch)
-      await checkConnection(touch)
-      await checkKillSwitch(touch)
-    }
-    await checkLooks(touch, phone)
-    check(`${phone.name}: no console errors`, errors.length === 0, errors.join("; "))
+async function withPhonePage(browser, phone, run) {
+  const context = await browser.newContext({
+    viewport: phone.viewport,
+    deviceScaleFactor: 3,
+    hasTouch: true,
+    isMobile: true,
+  })
+  const touch = await context.newPage()
+  touch.setDefaultTimeout(15_000)
+  const errors = []
+  touch.on("pageerror", (error) => errors.push(error.message))
+  touch.on("console", (message) => message.type() === "error" && errors.push(message.text()))
+  try {
+    await run(touch)
+  } finally {
     await context.close()
   }
-  await checkStop(page)
-  await page.emulateMedia({ reducedMotion: "reduce" })
-  await checkStreamingCost(page)
-})
+  return errors
+}
+
+await withShowcaseE2E(
+  async ({ e2e, origin, browser }) => {
+    const phoneErrors = await Promise.all([
+      ...phones.map(async (phone) => ({
+        phone,
+        errors: await withPhonePage(browser, phone, async (touch) => {
+          await checkLayout(touch, origin, phone)
+          await checkKeyboard(touch, origin, phone)
+          await checkEnter(touch, origin, phone)
+          if (phone.name === "390") {
+            await checkApproval(touch, origin)
+            await checkConnection(touch, origin)
+            await checkKillSwitch(touch, origin)
+          }
+        }),
+      })),
+      ...phones.map(async (phone) => ({
+        phone,
+        errors: await withPhonePage(browser, phone, (touch) => checkLooks(touch, origin, phone)),
+      })),
+      e2e.assertFlows([
+        {
+          id: "stop",
+          autoReset: false,
+          run: ({ page }) => checkStop(page, origin),
+        },
+      ]),
+    ])
+    for (const phone of phones) {
+      const errors = phoneErrors.filter((entry) => entry && entry.phone === phone).flatMap((entry) => entry.errors)
+      check(`${phone.name}: no console errors`, errors.length === 0, errors.join("; "))
+    }
+    await e2e.assertFlows([
+      {
+        id: "streaming-cost",
+        autoReset: false,
+        async run({ page }) {
+          await page.emulateMedia({ reducedMotion: "reduce" })
+          await checkStreamingCost(page, origin)
+        },
+      },
+    ])
+  },
+  { lanes: 1, freezeFlowAnimations: false, route: "/?harness=1&demo=agent-chat&fast" },
+)
 
 if (failures.length > 0) {
   console.error(`\n${String(failures.length)} agent chat check(s) failed`)

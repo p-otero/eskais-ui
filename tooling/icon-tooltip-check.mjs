@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs"
 import { createRequire } from "node:module"
 import { join } from "node:path"
 
-import { withShowcaseDemo } from "./showcase-browser.mjs"
+import { withShowcaseE2E } from "./showcase-browser.mjs"
 
 const axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js")
 const screenshots = process.argv.find((arg) => arg.startsWith("--screenshots="))?.slice("--screenshots=".length)
@@ -30,6 +30,20 @@ function openTooltip(page) {
   })
 }
 
+async function finishTransitions(page) {
+  await page.evaluate(
+    () =>
+      new Promise((done) => {
+        requestAnimationFrame(() => {
+          for (const animation of document.getAnimations()) {
+            if (animation instanceof CSSTransition) animation.finish()
+          }
+          requestAnimationFrame(() => done())
+        })
+      }),
+  )
+}
+
 async function waitForTooltip(page, timeout = 1500) {
   await page
     .waitForFunction(
@@ -40,8 +54,16 @@ async function waitForTooltip(page, timeout = 1500) {
       },
     )
     .catch(() => {})
-  await page.waitForTimeout(200)
+  await finishTransitions(page)
   return openTooltip(page)
+}
+
+async function waitForNoTooltip(page, timeout = 1500) {
+  await page
+    .waitForFunction(() => document.querySelectorAll("[data-slot=tooltip-content][data-open]").length === 0, null, {
+      timeout,
+    })
+    .catch(() => {})
 }
 
 async function axe(page) {
@@ -52,10 +74,10 @@ async function axe(page) {
   return result.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.html).join(", ")}`)
 }
 
-const fixture = (page) => `${new URL(page.url()).origin}/?demo=icon-tooltip-check`
+const fixture = (origin) => `${origin}/?demo=icon-tooltip-check`
 
-await withShowcaseDemo(async (page) => {
-  await page.goto(fixture(page))
+async function checkDesktop(page, origin) {
+  await page.goto(fixture(origin))
   const toolbar = page.getByTestId("toolbar")
   await toolbar.waitFor()
 
@@ -97,7 +119,7 @@ await withShowcaseDemo(async (page) => {
   check("an icon link keeps its name", name === 1)
 
   await page.mouse.move(1000, 800)
-  await page.waitForTimeout(800)
+  await waitForNoTooltip(page)
   await page.evaluate(() => document.body.focus())
   await page.keyboard.press("Tab")
   tip = await waitForTooltip(page)
@@ -115,7 +137,7 @@ await withShowcaseDemo(async (page) => {
     const area = { x: clip.x - 24, y: clip.y - 64, width: clip.width + 48, height: clip.height + 88 }
     await page.screenshot({ path: join(screenshots, "icon-tooltips-light.png"), clip: area })
     await page.evaluate(() => document.documentElement.classList.add("dark"))
-    await page.waitForTimeout(300)
+    await finishTransitions(page)
     await page.screenshot({ path: join(screenshots, "icon-tooltips-dark.png"), clip: area })
     await page.evaluate(() => document.documentElement.classList.remove("dark"))
     console.log(`screenshots in ${screenshots}`)
@@ -129,14 +151,15 @@ await withShowcaseDemo(async (page) => {
   await page.keyboard.press("Escape")
 
   await page.mouse.move(1000, 800)
-  await page.waitForTimeout(800)
+  await waitForNoTooltip(page)
   await page.getByRole("button", { name: "Close the banner" }).hover()
-  await page.waitForTimeout(1000)
+  // oxlint-disable-next-line eskais/no-fixed-wait -- negative assertion: hover stays past the tooltip open delay without opening one
+  await page.waitForTimeout(800)
   check("tooltip={false}: no tooltip", (await openTooltip(page)) === null)
 
   await page.getByRole("button", { name: "Open settings" }).click()
   await page.getByRole("dialog", { name: "Settings" }).waitFor()
-  await page.waitForTimeout(300)
+  await finishTransitions(page)
   await page.getByRole("button", { name: "Close settings" }).hover()
   tip = await waitForTooltip(page)
   check("inside a dialog the tooltip shows above it", tip?.text === "Close settings" && tip.onTop, JSON.stringify(tip))
@@ -148,7 +171,7 @@ await withShowcaseDemo(async (page) => {
   )
 
   await page.mouse.move(1000, 800)
-  await page.waitForTimeout(800)
+  await waitForNoTooltip(page)
   await toolbar.getByRole("button", { name: "More actions" }).hover()
   tip = await waitForTooltip(page)
   check("a menu trigger shows its tooltip", tip?.text === "More actions", JSON.stringify(tip))
@@ -156,12 +179,13 @@ await withShowcaseDemo(async (page) => {
   await page.getByRole("menu").waitFor()
   check("pressing it opens the menu and closes the tooltip", (await openTooltip(page)) === null)
   await page.keyboard.press("Escape")
+}
 
-  const browser = page.context().browser()
+async function checkTouch(browser, origin) {
   const touch = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 800 } })
   try {
     const phone = await touch.newPage()
-    await phone.goto(fixture(page))
+    await phone.goto(fixture(origin))
     await phone.getByTestId("toolbar").waitFor()
     await phone.evaluate(() => {
       window.tooltipsOpened = 0
@@ -171,7 +195,8 @@ await withShowcaseDemo(async (page) => {
     })
     const bold = phone.getByRole("button", { name: "Bold" })
     await bold.tap()
-    await phone.waitForTimeout(1000)
+    // oxlint-disable-next-line eskais/no-fixed-wait -- negative assertion: touch tap stays past the tooltip open delay without opening one
+    await phone.waitForTimeout(800)
     check(
       "touch: a tap presses the toggle and opens no tooltip",
       (await bold.getAttribute("aria-pressed")) === "true" && (await phone.evaluate(() => window.tooltipsOpened)) === 0,
@@ -180,14 +205,26 @@ await withShowcaseDemo(async (page) => {
     const touchInput = await touch.newCDPSession(phone)
     const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
     await touchInput.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] })
-    await phone.waitForTimeout(1200)
+    // oxlint-disable-next-line eskais/no-fixed-wait -- simulates holding a touch long-press for 1 s
+    await phone.waitForTimeout(1000)
     await touchInput.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
-    await phone.waitForTimeout(800)
+    // oxlint-disable-next-line eskais/no-fixed-wait -- negative assertion: waits past the tooltip open delay after touch release
+    await phone.waitForTimeout(700)
     check("touch: a long press opens no tooltip", (await phone.evaluate(() => window.tooltipsOpened)) === 0)
   } finally {
     await touch.close()
   }
-})
+}
+
+await withShowcaseE2E(
+  async ({ e2e, origin, browser }) => {
+    await Promise.all([
+      e2e.assertFlows([{ id: "desktop", autoReset: false, run: ({ page }) => checkDesktop(page, origin) }]),
+      checkTouch(browser, origin),
+    ])
+  },
+  { lanes: 1, route: "/?harness=1&demo=icon-tooltip-check" },
+)
 
 if (failures.length > 0) {
   console.error(`\n${failures.length} icon tooltip check(s) failed`)

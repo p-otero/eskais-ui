@@ -22,6 +22,8 @@ import { settle } from "./overlay-helpers"
 
 const withLiveRegions = { ignore: "script, style" }
 
+const announcerWait = { timeout: 3000 }
+
 function renderStack() {
   const toaster = createToaster()
   render(<ToastStack toaster={toaster} />)
@@ -34,7 +36,7 @@ test("a closed toast's text stays in the live region, which the helpers skip", a
   await act(async () => {
     toaster.success("Task archived", { description: "Index the docs" })
   })
-  await waitFor(() => expect(readAnnouncements().polite).toContain("Task archived"))
+  await waitFor(() => expect(readAnnouncements().polite).toContain("Task archived"), announcerWait)
 
   expect(screen.getAllByText(/Task archived/, withLiveRegions)).toHaveLength(2)
   expect(screen.getByText("Task archived", { ignore: ignoreAnnouncer })).toBeTruthy()
@@ -57,7 +59,7 @@ test("queryAlerts and queryStatuses leave out the live regions", async () => {
   await act(async () => {
     toaster.error("Deploy failed")
   })
-  await waitFor(() => expect(readAnnouncements().assertive).toContain("Deploy failed"))
+  await waitFor(() => expect(readAnnouncements().assertive).toContain("Deploy failed"), announcerWait)
   expect(screen.getAllByRole("alert").some(isAnnouncer)).toBe(true)
   expect(queryAlerts()).toEqual([])
   expect(queryStatuses()).toEqual([])
@@ -86,7 +88,7 @@ test("resetAnnouncer removes the live regions and UI SDK makes new ones", async 
   await act(async () => {
     toaster("First")
   })
-  await waitFor(() => expect(readAnnouncements().polite).toContain("First"))
+  await waitFor(() => expect(readAnnouncements().polite).toContain("First"), announcerWait)
   expect(document.querySelectorAll("[data-ui-sdk-announcer]").length).toBeGreaterThan(0)
 
   resetAnnouncer()
@@ -96,7 +98,7 @@ test("resetAnnouncer removes the live regions and UI SDK makes new ones", async 
   await act(async () => {
     toaster("Second")
   })
-  await waitFor(() => expect(readAnnouncements().polite).toContain("Second"))
+  await waitFor(() => expect(readAnnouncements().polite).toContain("Second"), announcerWait)
   expect(screen.queryByText(/First/, { ignore: "script, style" })?.closest("[data-slot=toast]")).toBeTruthy()
 })
 
@@ -114,7 +116,7 @@ test("a field error that appears later is copied to the polite live region, whic
   const { rerender } = render(<ServerCheckedField />)
   await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
   rerender(<ServerCheckedField error="Taken." />)
-  await waitFor(() => expect(readAnnouncements().polite).toBe("Taken."))
+  await waitFor(() => expect(readAnnouncements().polite).toBe("Taken."), announcerWait)
   expect(screen.getAllByText("Taken.", withLiveRegions)).toHaveLength(2)
   const shown = screen.getByText("Taken.", { ignore: ignoreAnnouncer })
   expect(shown.getAttribute("data-slot")).toBe("field-error")

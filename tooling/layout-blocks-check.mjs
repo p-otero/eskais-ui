@@ -343,8 +343,27 @@ async function settingsPage(page, check, shot, width, scheme) {
     await picker.click()
     await page.getByRole("option", { name: "Danger zone" }).click()
   }
-  await page.waitForTimeout(900)
   const heading = page.getByRole("heading", { name: "Danger zone" })
+  await page
+    .waitForFunction(
+      ([barBottom]) => {
+        const active = document.activeElement?.textContent?.trim()
+        const node = [...document.querySelectorAll("h1, h2, h3")].find((el) => el.textContent?.trim() === "Danger zone")
+        if (active !== "Danger zone" || !node) return false
+        const rect = node.getBoundingClientRect()
+        const y = Math.round(scrollY)
+        const state = globalThis.settingsScroll ?? { y: -1, frames: 0 }
+        if (state.y !== y) {
+          globalThis.settingsScroll = { y, frames: 0 }
+          return false
+        }
+        state.frames += 1
+        return rect.top >= barBottom && state.frames >= 2
+      },
+      [bar.bottom],
+      { timeout: 3000, polling: "raf" },
+    )
+    .catch(() => {})
   const landed = await box(heading)
   check(
     `${tag}: going to a section lands it below the sticky bars`,
@@ -364,7 +383,26 @@ async function settingsPage(page, check, shot, width, scheme) {
 
   await page.mouse.wheel(0, -1)
   await page.locator("#security").evaluate((element) => element.scrollIntoView({ block: "start", behavior: "instant" }))
-  await page.waitForTimeout(400)
+  await page
+    .waitForFunction(
+      (isWide) => {
+        if (isWide) {
+          return (
+            document
+              .querySelector('nav[aria-label="Settings sections"] [aria-current="location"]')
+              ?.textContent?.includes("Security") ?? false
+          )
+        }
+        return (
+          document
+            .querySelector('button[aria-label="Settings sections"], [role="combobox"][aria-label="Settings sections"]')
+            ?.textContent?.includes("Security") ?? false
+        )
+      },
+      wide,
+      { timeout: 2000, polling: "raf" },
+    )
+    .catch(() => {})
   const marked = wide ? await nav.locator('[aria-current="location"]').textContent() : await picker.textContent()
   check(`${tag}: scrolling marks the section being read`, marked?.includes("Security"), marked)
 
@@ -423,7 +461,18 @@ async function settingsPageFocus(page, check) {
   await page.keyboard.press("Shift")
   const before = await page.evaluate(() => scrollY)
   await page.getByRole("heading", { name: "Danger zone" }).waitFor()
-  await page.waitForTimeout(300)
+  await page.evaluate(
+    () =>
+      new Promise((done) => {
+        let frames = 0
+        const step = () => {
+          frames += 1
+          if (frames >= 4) done()
+          else requestAnimationFrame(step)
+        }
+        requestAnimationFrame(step)
+      }),
+  )
   check(`${tag}: after a key press it doesn't take focus`, (await focusedHeading()) === null)
   check(`${tag}: nor scroll`, (await page.evaluate(() => scrollY)) === before)
 
@@ -437,7 +486,30 @@ async function settingsPageFocus(page, check) {
   await page.mouse.move(linkBox.x + linkBox.width / 2, linkBox.y + linkBox.height / 2)
   await page.mouse.down()
   await page.mouse.up()
-  await page.waitForTimeout(900)
+  await page
+    .waitForFunction(
+      () => {
+        const active = document.activeElement
+        if (!active?.matches('[data-slot="settings-section-title"]') || active.textContent !== "Notifications") {
+          return false
+        }
+        const rect = active.getBoundingClientRect()
+        const current = document.querySelector(
+          'nav[aria-label="Settings sections"] a[aria-current="location"]',
+        )?.textContent
+        const y = Math.round(scrollY)
+        const state = globalThis.settingsFocusScroll ?? { y: -1, frames: 0 }
+        if (state.y !== y) {
+          globalThis.settingsFocusScroll = { y, frames: 0 }
+          return false
+        }
+        state.frames += 1
+        return rect.top >= 0 && rect.bottom <= innerHeight && current === "Notifications" && state.frames >= 2
+      },
+      undefined,
+      { timeout: 3000, polling: "raf" },
+    )
+    .catch(() => {})
   check(`${tag}: a mouse press on a section link focuses its heading`, (await focusedHeading()) === "Notifications")
   check(`${tag}: and scrolls it into view`, await inView("Notifications"))
   check(`${tag}: and marks the link`, (await link.getAttribute("aria-current")) === "location")
