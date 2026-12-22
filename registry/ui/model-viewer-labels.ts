@@ -9,6 +9,8 @@ type ModelViewerLabels = {
   reset: string
   play: string
   clip: string
+  /** Names the body picker, with `bodies`. */
+  bodies: string
   /** Read after the stage's name while it has focus. */
   keyboard: string
   unsupported: string
@@ -24,6 +26,7 @@ const modelViewerLabels: ModelViewerLabels = {
   reset: "Reset view",
   play: "Play animation",
   clip: "Animation",
+  bodies: "Body",
   keyboard: "Drag or use the arrow keys to turn, + and - to zoom, Home to reset.",
   unsupported: "3D isn't available in this browser.",
   error: "The 3D model could not be loaded.",
