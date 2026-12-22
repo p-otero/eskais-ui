@@ -1,5 +1,7 @@
 import es from "@eskais/app-sdk/locales/es.json"
-import { defineJob, defineLocale, JobState, memoryPreferences, type JobStatus } from "@eskais/app-sdk"
+import { defineJob, JobState, type JobStatus } from "@eskais/app-sdk/live"
+import { defineLocale } from "@eskais/app-sdk"
+import { memoryPreferences } from "@eskais/app-sdk/settings"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react"
@@ -12,6 +14,7 @@ import { NavJobs } from "@/components/ui/nav-jobs"
 import { parseActionRefusal } from "@/lib/action-refusal"
 import { queryToast } from "@/lib/test-utils"
 import { ToastStack } from "@/components/ui/toast"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 
@@ -109,9 +112,7 @@ describe("NavJobs", () => {
     )
     await act(() => server.exportOrders.start())
     await act(() => server.report.start())
-    const components = agent
-      .snapshot()
-      .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+    const components = agent.snapshot().filter(isOnPage)
     for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
     const jobs = components.find((entry) => entry.component === "nav-jobs")
     expect(jobs?.label).toBe("Tareas en segundo plano")

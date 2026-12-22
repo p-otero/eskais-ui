@@ -2,8 +2,8 @@
 
 import type { ReactNode } from "react"
 
-import { activeAttempt, backlogGroups } from "@/lib/agent-task-board-model"
-import { effectiveAgent, type TaskView } from "@/lib/agent-task-types"
+import { activeAttempt, backlogGroups, BoardMode } from "@/lib/agent-task-board-model"
+import { effectiveAgent, TaskStatus, type TaskView } from "@/lib/agent-task-types"
 import { AgentAvatar } from "@/components/ui/agent-avatar"
 import { agentBadgeLabels, agentSummary } from "@/components/ui/agent-badge"
 import type { AgentTaskBoardLabels } from "@/components/ui/agent-task-labels"
@@ -45,7 +45,9 @@ function BacklogRow({
   const agentName = agent && agentSummary(agent, attempt.configured, { ...agentBadgeLabels, ...parts.agentBadge })
 
   const proposalActions =
-    task.status === "proposed" && mode === "live" && (display.onApproveProposal || display.onRejectProposal) ? (
+    task.status === TaskStatus.proposed &&
+    mode === BoardMode.live &&
+    (display.onApproveProposal || display.onRejectProposal) ? (
       <ProposalActions
         taskId={task.id}
         mode={mode}

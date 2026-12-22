@@ -1,37 +1,35 @@
-import { assumeType } from "../core/assume.ts"
-import { ActionTargetKind, Operation, SelectionKind, SelectionMode, TargetKind } from "../core/constants.ts"
+import { TargetKind, Operation, SelectionKind, SelectionMode } from "../core/constants.ts"
 import { callWith, type RunOptions } from "../core/contracts.ts"
 import { isString } from "../core/guards.ts"
 import { localViews, type SavedView } from "./saved-views.ts"
 import { compact, same } from "./view-url.ts"
-import { viewParams } from "./view-params.ts"
+import { viewHistory } from "./view-history.ts"
+import { declaredFilter, filterKeysOf, viewParams } from "./view-params.ts"
+import { RefusalSubject, refuseUnknown } from "../core/refusal.ts"
 import {
-  firstRefusal,
-  RefusalSubject,
-  refuse,
+  allowedDecision,
+  combine,
+  type Decision,
+  deniedDecision,
+  isAllowed,
   refusedError,
-  refuseUnknown,
   unavailableError,
-  type Allowed,
-} from "../core/refusal.ts"
-import { packageText } from "../i18n/app-locale.ts"
+} from "../core/decision.ts"
+import { ownText } from "../i18n/current-locale.ts"
+import { refusalsEn, viewSharingEn } from "../i18n/catalog-en-parts.ts"
 import type { Session } from "../session/session.ts"
 import { defineViewSharing, type ViewAudienceEntry } from "./view-sharing.ts"
+import { checkPage } from "./view-page.ts"
 import type { Resource } from "../resource/resource.ts"
 import { joinPath } from "../navigation/router.ts"
 import type { View, ViewOptions, ViewSnapshot, ViewState, ViewUrlOptions } from "./view-types.ts"
 
+const english = { refusals: refusalsEn, viewSharing: viewSharingEn }
+
 export type * from "./view-types.ts"
 
-function checkPage(page: number, pageCount?: number): Allowed {
-  if (!Number.isInteger(page) || page < 1) return refuse(packageText("refusals.firstPage"))
-  if (pageCount !== undefined && page > pageCount)
-    return refuse(packageText("refusals.pageCount", { count: pageCount }))
-  return true
-}
-
-function demand(action: string, allowed: Allowed) {
-  if (allowed !== true) throw refusedError(action, allowed.reason)
+function demand(action: string, allowed: Decision) {
+  if (!isAllowed(allowed)) throw refusedError(action, allowed.reason)
 }
 
 export function defineView<T, Id, F>(
@@ -45,15 +43,8 @@ export function defineView<T, Id, F>(
   const store = options.store ?? localViews<F>()
   const sharing = options.sharing ?? defineViewSharing()
   const preferences = options.preferences
-  const defaultFilter = (): Partial<F> => {
-    const entries = resource
-      .filters()
-      .flatMap((definition) => (definition.default === undefined ? [] : [[definition.key, definition.default]]))
-    // Workaround: the declared defaults are values of `F`'s keys.
-    return assumeType<Partial<F>>(Object.fromEntries(entries))
-  }
   const initial: ViewState<F> = {
-    filter: defaultFilter(),
+    filter: declaredFilter(resource),
     search: "",
     sort: resource.defaultSort,
     page: 1,
@@ -70,6 +61,8 @@ export function defineView<T, Id, F>(
     snapshot = { ...snapshot, ...next }
     emit()
   }
+
+  const { settling, undoable } = viewHistory<F>(options.history ?? resource.options.history)
 
   function setState(patch: Partial<ViewState<F>>) {
     const current = snapshot.state
@@ -92,14 +85,16 @@ export function defineView<T, Id, F>(
     write({ state: next, selection })
   }
 
-  const filterKeys = () => new Set(resource.filters().map((definition) => definition.key))
+  const filterKeys = () => new Set(filterKeysOf(resource))
 
-  function checkFilter(key: string): Allowed {
-    return filterKeys().has(key) ? true : refuseUnknown(RefusalSubject.filter, key)
+  function checkFilter(key: string): Decision {
+    return filterKeys().has(key) ? allowedDecision() : refuseUnknown(RefusalSubject.filter, key)
   }
 
-  function checkScope(id: string | undefined): Allowed {
-    return id === undefined || scopes.some((scope) => scope.id === id) ? true : refuseUnknown(RefusalSubject.scope, id)
+  function checkScope(id: string | undefined): Decision {
+    return id === undefined || scopes.some((scope) => scope.id === id)
+      ? allowedDecision()
+      : refuseUnknown(RefusalSubject.scope, id)
   }
 
   function scopeFilter(): Partial<F> {
@@ -117,12 +112,12 @@ export function defineView<T, Id, F>(
     snapshot = { ...snapshot, state: fromParams(new URLSearchParams(options.search)) }
 
   function url(state: Partial<ViewState<F>> = {}, given: ViewUrlOptions = {}) {
-    const allowed = firstRefusal(
+    const allowed = combine(
       ...Object.keys(state.filter ?? {}).map(checkFilter),
       checkScope(state.scope),
       checkPage(state.page ?? 1),
     )
-    if (allowed !== true) throw unavailableError("url", allowed.reason)
+    if (!isAllowed(allowed)) throw unavailableError("url", allowed.reason)
     const target: ViewState<F> = { ...initial, ...state, filter: compact(state.filter ?? initial.filter) }
     const search = toParams(target, new URLSearchParams(given.search)).toString()
     const to = joinPath({ pathname: given.path ?? resource.paths.list(), search: search === "" ? "" : `?${search}` })
@@ -171,19 +166,19 @@ export function defineView<T, Id, F>(
       const search = snapshot.state.search
       return { kind: TargetKind.query, filter: filter(), ...(search === "" ? {} : { search }), except: current.except }
     },
-    actionTarget(rows) {
+    on(rows, total) {
       const current = snapshot.selection
-      if (current.kind === SelectionKind.query) {
-        const search = snapshot.state.search
-        return {
-          kind: ActionTargetKind.query,
-          filter: filter(),
-          ...(search === "" ? {} : { search }),
-          except: current.except,
-        }
+      if (current.kind === SelectionKind.ids) {
+        const wanted = new Set(current.ids)
+        return rows.filter((row) => wanted.has(resource.idKey(resource.idOf(row))))
       }
-      const wanted = new Set(current.ids)
-      return { kind: ActionTargetKind.rows, rows: rows.filter((row) => wanted.has(resource.idKey(resource.idOf(row)))) }
+      return {
+        kind: TargetKind.query,
+        filter: filter(),
+        ...(snapshot.state.search === "" ? {} : { search: snapshot.state.search }),
+        except: current.except,
+        count: total === undefined ? undefined : Math.max(0, total - current.except.length),
+      }
     },
   }
 
@@ -231,18 +226,18 @@ export function defineView<T, Id, F>(
     const found = snapshot.state.view === undefined ? undefined : findView(snapshot.state.view)
     return found === undefined ? otherwise : viewState(found.state)
   }
-  const lookup = (id: string): Allowed | SavedView<F> =>
-    snapshot.views.find((view) => view.id === id) ?? refuse(packageText("viewSharing.noView", { id }))
-  const isFound = (found: Allowed | SavedView<F>): found is SavedView<F> => found !== true && !("allowed" in found)
+  const lookup = (id: string): Decision | SavedView<F> =>
+    snapshot.views.find((view) => view.id === id) ?? deniedDecision(ownText(english, "viewSharing.noView", { id }))
+  const isFound = (found: Decision | SavedView<F>): found is SavedView<F> => !("kind" in found)
 
-  function checkShare(id: string, audience: readonly ViewAudienceEntry[], session: Session | undefined): Allowed {
+  function checkShare(id: string, audience: readonly ViewAudienceEntry[], session: Session | undefined): Decision {
     const found = lookup(id)
     if (!isFound(found)) return found
-    if (found.local === true && audience.length > 0) return refuse(packageText("viewSharing.localOnly"))
+    if (found.local === true && audience.length > 0) return deniedDecision(ownText(english, "viewSharing.localOnly"))
     return sharing.checkShare(found, audience, { session })
   }
 
-  function checkEdit(id: string, session: Session | undefined): Allowed {
+  function checkEdit(id: string, session: Session | undefined): Decision {
     const found = lookup(id)
     return isFound(found) ? sharing.checkEdit(found, { session }) : found
   }
@@ -253,7 +248,8 @@ export function defineView<T, Id, F>(
       const loaded = await callWith(run, Operation.query, (context) => store.list(resource.key, context))
       write({ views: loaded })
       const chosen = loaded.find((view) => view.isDefault === true)
-      if (chosen && snapshot.state.view === undefined && !differs(snapshot.state, initial)) views.apply(chosen.id)
+      if (chosen && snapshot.state.view === undefined && !differs(snapshot.state, initial))
+        settling(() => views.apply(chosen.id))
       return loaded
     },
     async save(label, { shared, isDefault, ...run } = {}) {
@@ -276,7 +272,7 @@ export function defineView<T, Id, F>(
       const found = findView(id)
       if (!found) return refuseUnknown(RefusalSubject.view, id)
       setState({ ...viewState(found.state), view: id })
-      return true
+      return allowedDecision()
     },
     current: () => snapshot.state.view,
     modified: () => differs(snapshot.state, appliedState(snapshot.state)),
@@ -285,8 +281,9 @@ export function defineView<T, Id, F>(
       return differs({ ...snapshot.state, scope: from.scope }, from)
     },
     checkSaved(id) {
-      if (snapshot.views.some((view) => view.id === id)) return true
-      if (presets.some((preset) => preset.id === id)) return refuse(packageText("refusals.presetView", { name: id }))
+      if (snapshot.views.some((view) => view.id === id)) return allowedDecision()
+      if (presets.some((preset) => preset.id === id))
+        return deniedDecision(ownText(english, "refusals.presetView", { name: id }))
       return refuseUnknown(RefusalSubject.view, id)
     },
     async update(id, run = {}) {
@@ -308,7 +305,8 @@ export function defineView<T, Id, F>(
       }
       const changed = snapshot.views.filter(
         (view) =>
-          (view.isDefault === true) !== (view.id === id) && sharing.checkEdit(view, { session: run.session }) === true,
+          (view.isDefault === true) !== (view.id === id) &&
+          isAllowed(sharing.checkEdit(view, { session: run.session })),
       )
       for (const view of changed) {
         // oxlint-disable-next-line no-await-in-loop -- a store may keep one file per resource, so writes go one by one
@@ -343,6 +341,7 @@ export function defineView<T, Id, F>(
     local: options.store === undefined,
     getSnapshot: () => snapshot,
     getState: () => snapshot.state,
+    initialState: () => initial,
     subscribe(listener) {
       listeners.add(listener)
       return () => {
@@ -352,7 +351,7 @@ export function defineView<T, Id, F>(
     setState,
     setFilter(key, value) {
       const allowed = checkFilter(key)
-      if (allowed === true) setState({ filter: { ...snapshot.state.filter, [key]: value } })
+      if (isAllowed(allowed)) setState({ filter: { ...snapshot.state.filter, [key]: value } })
       return allowed
     },
     clearFilters() {
@@ -362,13 +361,13 @@ export function defineView<T, Id, F>(
     setSort: (sort) => setState({ sort }),
     setPage(page) {
       const allowed = checkPage(page)
-      if (allowed === true) setState({ page })
+      if (isAllowed(allowed)) setState({ page })
       return allowed
     },
     setSize: (size) => setState({ size }),
     setScope(scope) {
       const allowed = checkScope(scope)
-      if (allowed === true) setState({ scope })
+      if (isAllowed(allowed)) setState({ scope })
       return allowed
     },
     setColumns(columns) {
@@ -390,28 +389,31 @@ export function defineView<T, Id, F>(
       if (preferences && snapshot.state.columns === undefined) {
         void Promise.resolve(preferences.get(`columns:${resource.key}`)).then((stored) => {
           if (Array.isArray(stored) && stored.every(isString) && snapshot.state.columns === undefined)
-            setState({ columns: stored })
+            settling(() => setState({ columns: stored }))
         })
       }
       if (options.url === false || !router) return () => {}
       const location = () => router.location()
       const readUrl = () => {
         const next = fromParams(new URLSearchParams(location().search))
-        if (!same(next, snapshot.state)) setState(next)
+        if (!same(next, snapshot.state)) settling(() => setState(next))
       }
       readUrl()
       let writing = false
+      let written = snapshot.state
       const unsubscribe = router.subscribe(() => {
         if (!writing) readUrl()
       })
       const writeUrl = () => {
+        const replace = !undoable(written, snapshot.state)
+        written = snapshot.state
         const current = location()
         const params = toParams(snapshot.state, new URLSearchParams(current.search))
         const search = params.toString()
         const next = search === "" ? "" : `?${search}`
         if (next === current.search) return
         writing = true
-        router.navigate(joinPath({ pathname: current.pathname, search: next }), { replace: true })
+        router.navigate(joinPath({ pathname: current.pathname, search: next }), { replace })
         writing = false
       }
       listeners.add(writeUrl)

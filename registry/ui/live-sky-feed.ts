@@ -6,7 +6,14 @@ import {
 } from "@/components/ui/live-sky-weather"
 
 /** Where the weather stands: none asked for yet, the first answer on its way, an answer (maybe being renewed), or a failure. */
-type WeatherStatus = "idle" | "loading" | "ready" | "refreshing" | "error"
+export const WeatherStatus = {
+  idle: "idle",
+  loading: "loading",
+  ready: "ready",
+  refreshing: "refreshing",
+  error: "error",
+} as const
+export type WeatherStatus = (typeof WeatherStatus)[keyof typeof WeatherStatus]
 
 type WeatherSnapshot = {
   status: WeatherStatus
@@ -93,7 +100,7 @@ function createWeatherFeed() {
       if (!next?.location) {
         controller?.abort()
         clearTimeout(timer)
-        if (snapshot.status !== "idle") set({ status: "idle", weather: null, key: null, error: null })
+        if (snapshot.status !== WeatherStatus.idle) set({ status: "idle", weather: null, key: null, error: null })
         return
       }
       if (moved) {
@@ -108,7 +115,7 @@ function createWeatherFeed() {
       else clearTimeout(timer)
     },
     dispose() {
-      const answerPending = snapshot.status === "loading" || snapshot.status === "refreshing"
+      const answerPending = snapshot.status === WeatherStatus.loading || snapshot.status === WeatherStatus.refreshing
       if (answerPending) fetchedAt = 0
       controller?.abort()
       clearTimeout(timer)
@@ -119,4 +126,4 @@ function createWeatherFeed() {
 type WeatherFeed = ReturnType<typeof createWeatherFeed>
 
 export { createWeatherFeed, keyOf }
-export type { FeedSettings, WeatherFeed, WeatherSnapshot, WeatherStatus }
+export type { FeedSettings, WeatherFeed, WeatherSnapshot }

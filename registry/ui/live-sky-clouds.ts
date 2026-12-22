@@ -1,5 +1,5 @@
 import { rayThrough, type SkyCamera, type Vec3 } from "@/components/ui/live-sky-camera"
-import type { SkyConditions } from "@/components/ui/live-sky-conditions"
+import { RainKind, type SkyConditions } from "@/components/ui/live-sky-conditions"
 import { smoothstep, type SkyLight } from "@/components/ui/live-sky-light"
 import { noiseTile, sampleTile } from "@/components/ui/live-sky-noise"
 import { mix, scale, type Rgb } from "@/components/ui/live-sky-palette"
@@ -32,7 +32,7 @@ function cloudDeckFor(conditions: SkyConditions, light: SkyLight): CloudDeck {
   const speed = Math.hypot(conditions.wind.east, conditions.wind.north)
   const east = speed > 0.1 ? aloft(conditions.wind.east) : minimumDriftMetresPerSecond
   const north = speed > 0.1 ? aloft(conditions.wind.north) : 0
-  const falling = conditions.rainKind !== "none" || conditions.snowRate > 0
+  const falling = conditions.rainKind !== RainKind.none || conditions.snowRate > 0
   return {
     base: falling ? 900 : 1600,
     tile: tileM,

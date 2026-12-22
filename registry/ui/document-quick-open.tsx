@@ -18,7 +18,8 @@ import {
 import { CommandDialog, CommandDialogContent } from "@/components/ui/command-dialog"
 import { frameProps, type DialogButtonsProps } from "@/components/ui/dialog-window"
 import { useDocumentWorkspace } from "@/components/ui/document-workspace-context"
-import type { PageSource } from "@/lib/page-source"
+import { type PageSource, SourcePosition } from "@/lib/page-source"
+import { OptionsStatus } from "@/lib/request-status"
 
 type DocumentQuickOpenItem = {
   value: string
@@ -124,9 +125,10 @@ function rangesOfEachQueryWord(text: string, query: string) {
   return merged
 }
 
-type MatchMode = "fuzzy" | "contains" | "startsWith"
+export const QuickOpenMatchMode = { fuzzy: "fuzzy", contains: "contains", startsWith: "startsWith" } as const
+export type QuickOpenMatchMode = (typeof QuickOpenMatchMode)[keyof typeof QuickOpenMatchMode]
 
-function matchModeOf(filter: SearchFilter | undefined): MatchMode | undefined {
+function matchModeOf(filter: SearchFilter | undefined): QuickOpenMatchMode | undefined {
   return filter === undefined ? "fuzzy" : typeof filter === "string" ? filter : undefined
 }
 
@@ -137,7 +139,7 @@ function Marked({ segments }: { segments: readonly { text: string; match: boolea
   )
 }
 
-function QuickOpenTitle({ text, query, mode }: { text: string; query: string; mode: MatchMode | undefined }) {
+function QuickOpenTitle({ text, query, mode }: { text: string; query: string; mode: QuickOpenMatchMode | undefined }) {
   const segments = useMemo(
     () => matchSegments(text, mode && query.trim() ? matchRanges(text, query, mode) : []),
     [text, query, mode],
@@ -201,12 +203,12 @@ const titleOf = (item: { label: string }) =>
 function searchByTitle(filter: SearchFilter | undefined): SearchFilter {
   if (filter === false) return false
   if (typeof filter === "function") return (item, query) => filter({ ...item, label: titleOf(item) }, query)
-  if (filter === "contains" || filter === "startsWith") {
+  if (filter === QuickOpenMatchMode.contains || filter === QuickOpenMatchMode.startsWith) {
     const mode = filter
     return (item, query) =>
       [titleOf(item), ...(item.keywords ?? [])].some((text) => {
         const [range] = matchRanges(text, query, mode)
-        return range !== undefined && (mode === "contains" || range.start === 0)
+        return range !== undefined && (mode === QuickOpenMatchMode.contains || range.start === 0)
       })
   }
   return (item, query) =>
@@ -244,13 +246,23 @@ function QuickOpenList({ items, labels, onOpen, status, onQueryChange, filter, o
       {reportsSearchState && (
         <CommandStatus className="sr-only">
           {(state) =>
-            state.status === "error" ? labels.error : state.loading ? labels.loading : labels.count(state.count)
+            state.status === OptionsStatus.error
+              ? labels.error
+              : state.loading
+                ? labels.loading
+                : labels.count(state.count)
           }
         </CommandStatus>
       )}
       <CommandEmpty>
         {(state) =>
-          status === "error" ? labels.error : state.loading ? labels.loading : state.empty ? empty(state.query) : null
+          status === OptionsStatus.error
+            ? labels.error
+            : state.loading
+              ? labels.loading
+              : state.empty
+                ? empty(state.query)
+                : null
         }
       </CommandEmpty>
       <CommandList className={snippetRows}>
@@ -291,7 +303,7 @@ function SourceList<T>({ source, getItem, pageSize = 20, debounce = 200, labels,
     async (query, { signal, page }) => {
       if (page === 0) cursors.current = new Map([[0, null]])
       const position =
-        source.capabilities.position === "cursor"
+        source.capabilities.position === SourcePosition.cursor
           ? { cursor: cursors.current.get(page) ?? null, direction: "forward" as const }
           : { page: page + 1 }
       const q = query.trim()

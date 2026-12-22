@@ -6,15 +6,17 @@ import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { memoryUrlState, useUrlState } from "@/lib/url-state"
 
+const PAGE = "page"
+
 export default function UrlStateDemo() {
   const [adapter] = useState(() => memoryUrlState("?q=login&page=2"))
   const [params, setParams] = useUrlState(adapter)
-  const page = Number(params.get("page") ?? "1")
+  const page = Number(params.get(PAGE) ?? "1")
   const write = (name: string, value: string | null, replace = true) => {
     const next = new URLSearchParams(params)
     if (value === null || value === "") next.delete(name)
     else next.set(name, value)
-    if (name !== "page") next.delete("page")
+    if (name !== PAGE) next.delete(PAGE)
     setParams(next, { replace })
   }
   return (

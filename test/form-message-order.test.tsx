@@ -10,6 +10,7 @@ import {
   ServiceErrorKind,
   ServiceFailure,
   type ErrorsOptions,
+  type TextOptions,
   type ServiceFieldError,
 } from "@eskais/app-sdk"
 import { DataLayer } from "@eskais/app-sdk/react"
@@ -26,6 +27,7 @@ import { issueFromSchema, resolveFormMessage } from "@/components/ui/form-messag
 import { Input } from "@/components/ui/input"
 import { ActionForm } from "@/components/ui/resource-action-form"
 import { ResourceForm } from "@/components/ui/resource-form"
+import { data, text } from "@/components/ui/fields"
 
 afterEach(() => {
   cleanup()
@@ -34,22 +36,20 @@ afterEach(() => {
 
 const order = z.object({
   id: z.number(),
-  customer: z.string().meta({ title: "Customer" }),
-  note: z.string().min(1).meta({ title: "Note" }),
+  customer: z.string(),
+  note: z.string().min(1),
 })
 type Order = z.infer<typeof order>
 
 type Refusal = ServiceFieldError[] | undefined
 
 /** Orders whose service answers each create with the next refusal, and saves once there is none. */
-function shop(schema: z.ZodType, refusals: Refusal[] = []) {
+function shop(rules: TextOptions, refusals: Refusal[] = []) {
   const service = memoryService(order, { rows: [] })
   const sent: unknown[] = []
-  const orders = defineResource<Order>()({
-    key: "worded-orders",
-    label: { one: "Order", other: "Orders" },
-    schema: order,
-    createSchema: schema,
+  const orders = defineResource("worded-orders", {
+    one: "Order",
+    other: "Orders",
     service: {
       ...service,
       create(input: Partial<Order>, context) {
@@ -62,7 +62,12 @@ function shop(schema: z.ZodType, refusals: Refusal[] = []) {
             )
       },
     },
-    fields: [{ key: "customer" }, { key: "note" }],
+    title: (row) => row.customer,
+    fields: {
+      id: data(z.number()),
+      customer: text({ label: "Customer", ...rules }),
+      note: text({ label: "Note", required: true }),
+    },
   })
   return { orders, sent, service }
 }
@@ -71,7 +76,7 @@ function show(
   orders: ReturnType<typeof shop>["orders"],
   options: { messages?: Record<string, unknown>; errors?: ErrorsOptions; defaults?: Partial<Order> } = {},
 ) {
-  const locale = defineLocale("en", { base: en, currency: "EUR", messages: options.messages ?? {} })
+  const locale = defineLocale("en", { base: en, messages: options.messages ?? {} })
   render(
     <DataLayer
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
@@ -86,12 +91,12 @@ function show(
 
 const user = () => userEvent.setup({ delay: null })
 const box = (name: RegExp) => screen.getByRole<HTMLInputElement>("textbox", { name })
-const save = () => user().click(screen.getByRole("button", { name: "Save" }))
+const save = (name = "Create order") => user().click(screen.getByRole("button", { name }))
 const errorOf = (name: RegExp) =>
   box(name).closest('[data-slot="field"]')?.querySelector('[data-slot="field-error"]')?.textContent
 
 /** Lets the request through so the API decides, and says why itself. */
-const askTheServer = z.object({ customer: z.string(), note: z.string().min(1) })
+const askTheServer: TextOptions = {}
 const choose: ServiceFieldError = { path: "customer", message: "Choose a customer before saving." }
 
 describe("the sentence an empty required field shows", () => {
@@ -117,8 +122,9 @@ describe("the sentence an empty required field shows", () => {
   })
 
   test("goes once the field changes, and the server's comes back for the value it refused", async () => {
-    const schema = z.object({ customer: z.string().min(3), note: z.string().min(1) })
-    const { orders, service } = shop(schema, [[{ path: "customer", message: "Nobody is called Atlas." }]])
+    const { orders, service } = shop({ required: true, minLength: 3 }, [
+      [{ path: "customer", message: "Nobody is called Atlas." }],
+    ])
     show(orders, { defaults: { customer: "Atlas", note: "Fragile" } })
     await save()
     await screen.findByText("Nobody is called Atlas.")
@@ -133,15 +139,15 @@ describe("the sentence an empty required field shows", () => {
     await waitFor(() => expect(service.rows()).toHaveLength(1))
   })
 
-  test("is the schema's own, where the app wrote one", async () => {
-    const { orders } = shop(z.object({ customer: z.string().min(1, "Choose a customer."), note: z.string() }))
+  test("is the field's own, where the app wrote one", async () => {
+    const { orders } = shop({ required: true, validate: (name) => name === "" && "Choose a customer." })
     show(orders)
     await save()
     expect(await screen.findByText("Choose a customer.")).toBeTruthy()
   })
 
   test("is the catalog's for that field, where the app wrote one", async () => {
-    const { orders } = shop(z.object({ customer: z.string().min(1), note: z.string() }))
+    const { orders } = shop({ required: true })
     show(orders, {
       messages: { resources: { "worded-orders": { errors: { customer: { required: "{field}: pick one." } } } } },
     })
@@ -150,7 +156,7 @@ describe("the sentence an empty required field shows", () => {
   })
 
   test("is the built-in one where nobody wrote any", async () => {
-    const { orders } = shop(z.object({ customer: z.string().min(1), note: z.string() }))
+    const { orders } = shop({ required: true })
     show(orders)
     await save()
     expect(await screen.findByText("This field is required.")).toBeTruthy()
@@ -197,11 +203,11 @@ function showNamed(messages?: typeof formMessagesEs, fieldMessages?: typeof form
 describe("in a Form", () => {
   test("the schema's sentence wins over the form's dictionary, and the field's messages over both", async () => {
     showNamed(formMessagesEs)
-    await save()
+    await save("Save")
     expect(await screen.findByText("Name the order.")).toBeTruthy()
     cleanup()
     showNamed(undefined, { required: "Pick a name." })
-    await save()
+    await save("Save")
     expect(await screen.findByText("Pick a name.")).toBeTruthy()
   })
 })
@@ -308,27 +314,27 @@ function showRefused(fieldErrors: Record<string, string>) {
 
 const refuseInThePage = async () => {
   await user().clear(box(/^Note/u))
-  await save()
+  await save("Save")
   await waitFor(() => expect(errorOf(/^Note/u)).toBe("This field is required."))
 }
 
 describe("what the server said of a field", () => {
   test("stays on a line when another is added, and never moves to another line", async () => {
     showRefused({ "lines.1.sku": "Choose a SKU." })
-    await save()
+    await save("Save")
     await waitFor(() => expect(errorOf(/^SKU 2/u)).toBe("Choose a SKU."))
     await user().click(screen.getByRole("button", { name: "Add" }))
     await refuseInThePage()
     expect(errorOf(/^SKU 2/u)).toBe("Choose a SKU.")
     expect(errorOf(/^SKU 3/u)).toBeUndefined()
     await user().click(screen.getByRole("button", { name: "Remove first" }))
-    await save()
+    await save("Save")
     expect(errorOf(/^SKU 2/u)).toBeUndefined()
   })
 
   test("is announced, described and focused like any other, also after the page refuses", async () => {
     showRefused({ name: "Name the order." })
-    await save()
+    await save("Save")
     const name = box(/^Name/u)
     await waitFor(() => expect(document.activeElement).toBe(name))
     await refuseInThePage()
@@ -340,7 +346,7 @@ describe("what the server said of a field", () => {
 
   test("is forgotten by a reset", async () => {
     showRefused({ name: "Name the order." })
-    await save()
+    await save("Save")
     await waitFor(() => expect(errorOf(/^Name/u)).toBe("Name the order."))
     fireEvent.reset(document.querySelector("form")!)
     await waitFor(() => expect(errorOf(/^Name/u)).toBeUndefined())
@@ -371,25 +377,26 @@ test("a secret the server refused keeps its sentence until it's typed again, and
   )
   const token = screen.getByLabelText(/^Token/u)
   await user().type(token, "sk-123")
-  await save()
+  await save("Save")
   await screen.findByText("This key was revoked.")
   await user().clear(box(/^Note/u))
-  await save()
+  await save("Save")
   await waitFor(() => expect(errorOf(/^Note/u)).toBe("This field is required."))
   expect(screen.getByText("This key was revoked.")).toBeTruthy()
   await user().type(token, "4")
-  await save()
+  await save("Save")
   expect(screen.queryByText("This key was revoked.")).toBeNull()
   expect(submits).toBe(1)
 })
 
 test("an action's form words a field with its resource's catalog", async () => {
   const { orders } = shop(askTheServer)
-  const assign = defineAction<Order, { customer: string }, undefined>({
+  const assign = defineAction(orders, {
     id: "orders.assign",
-    resource: orders,
     label: "Assign",
-    input: z.object({ customer: z.string().min(1) }),
+    input: {
+      customer: text({ required: true }),
+    },
     run: () => Promise.resolve(undefined),
   })
   render(

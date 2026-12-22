@@ -1,18 +1,23 @@
 import { defineAction, type Action } from "../action/action.ts"
-import type { ActionMessage } from "../action/action-options.ts"
+import type { OutcomeReply } from "../action/action-outcome.ts"
 import { tokenParam, type ParamCodec } from "../codec/params.ts"
 import { assumeType } from "../core/assume.ts"
-import { ActionScope, ActionTargetKind, FilterKind, Idempotency } from "../core/constants.ts"
+import { ActionScope, Idempotency, RelationKind } from "../core/constants.ts"
 import type { CallContext } from "../core/contracts.ts"
 import { isRecord, isString } from "../core/guards.ts"
-import { unavailableError } from "../core/refusal.ts"
+import { unavailableError } from "../core/decision.ts"
 import type { AssigneeLabels } from "../core/workflow-labels.ts"
-import { localeOr } from "../i18n/app-locale.ts"
-import { dataLabelsOf } from "../i18n/labels.ts"
+import { assigneeEn } from "../i18n/catalog-en-features.ts"
+import { localeOr, registerEnglish } from "../i18n/current-locale.ts"
+import { assigneeLabelsOf } from "../i18n/workflow-messages.ts"
 import { lookup, msg, type Locale, type Text } from "../i18n/locale.ts"
-import type { RegisteredOperation } from "../permissions/permissions.ts"
-import type { AnyResource, ColumnDef, FilterDef, Option, OptionDef } from "../resource/resource-types.ts"
+import { relatedIdOf } from "../resource/related.ts"
+import type { AnyResource, Option, OptionDef } from "../resource/resource-types.ts"
+import type { CanAnswer, CanContext } from "../permissions/permissions.ts"
 import type { Session } from "../session/session.ts"
+import { writesOf } from "../core/service-writes.ts"
+
+const english = { assignee: assigneeEn }
 
 /** A filter's values for the signed-in user and for nobody; `tokens` names them in the query. */
 export const AssigneeToken = { me: "me", none: "none" } as const
@@ -23,18 +28,18 @@ export type AssigneeOptions<T, Key extends keyof T & string, UserId> = {
   resource: () => AnyResource
   /** The row's field holding the user's id, or `null`. */
   key: Key
-  /** The signed-in user's id. Default `session.user.id`. */
-  me?: (session: Session | undefined) => UserId | undefined
+  /** The signed-in user's id. Default `user.id`. */
+  me?: (user: unknown) => UserId | undefined
   /** How a filter's or a form's text reads as a user's id. Default the text: then `UserId` is `string`. */
   parse?: (raw: string) => UserId
   /** What the query writes for each token. Default `me` and `none`. */
   tokens?: Partial<Readonly<Record<AssigneeToken, string>>>
-  /** Asked of the session for "Assign to me" instead of its id. */
-  requires?: RegisteredOperation
+  /** Who may "Assign to me", before it asks whether the row is already theirs: `({ has }) => has(Permission.x)`. */
+  can?: ((context: CanContext) => CanAnswer) | undefined
   /** Default the service's update of `key`, with the row's version. */
   write?: (row: T, user: UserId, context: CallContext) => Promise<unknown>
   /** Default `assignee.assigned`; `false` shows no toast. */
-  success?: ActionMessage<[result: unknown, count: number]>
+  success?: OutcomeReply<unknown, T, void, typeof ActionScope.row>
 }
 
 export type Assignee<T, F, Key extends keyof T & keyof F & string, UserId> = {
@@ -50,10 +55,6 @@ export type Assignee<T, F, Key extends keyof T & keyof F & string, UserId> = {
   filterOptions(users: readonly Option[], locale?: Locale): Option[]
   /** "Unassigned" as `""`, then the users: a form's options; `value` reads `""` back as `null`. */
   fieldOptions(users: readonly Option[], locale?: Locale): Option[]
-  /** A select filter on `key` with `filterOptions`, for a resource's `filters`. */
-  filter(users: readonly OptionDef[]): FilterDef<F>
-  /** A column on `key` that reads "Unassigned" when empty; `cell` shows the user's name. Its own `key` is ignored. */
-  column(column?: Partial<ColumnDef<T, Key>>): ColumnDef<T, Key>
   /** A form's or a select's value: `""`, `null` and the `none` token are `null`; anything else a user's id. */
   value(raw: unknown): UserId | null
   /** A filter's value as the backend reads it: `me` is the session's user, `none` is `null`, absent is `undefined`. */
@@ -66,15 +67,31 @@ export type Assignee<T, F, Key extends keyof T & keyof F & string, UserId> = {
   text(name: string | undefined | null, locale?: Locale): string
 }
 
-const wordsOf = (locale: Locale | undefined): AssigneeLabels => dataLabelsOf(localeOr(locale)).assignee
+const wordsOf = (locale: Locale | undefined): AssigneeLabels => assigneeLabelsOf(localeOr(locale))
 
-const sessionUserId = (session: Session | undefined): unknown => (isRecord(session?.user) ? session.user.id : undefined)
+const userId = (user: unknown): unknown => (isRecord(user) ? user.id : undefined)
 
 const isBlank = (value: unknown) => value === undefined || value === null || value === ""
 
 const same = (left: unknown, right: unknown) => !isBlank(left) && !isBlank(right) && String(left) === String(right)
 
-const unassigned: Text = (_t, locale) => wordsOf(locale).unassigned
+/** What a field to a user reads as when it's empty: `column: { empty: unassigned }`. */
+export const unassigned: Text = (_t, locale) => {
+  registerEnglish(english)
+  return wordsOf(locale).unassigned
+}
+
+/** Me and Unassigned, for the filter of a field to a user: `filter: { tokens: assigneeTokens }`. */
+export const assigneeTokens: readonly OptionDef[] = [
+  {
+    value: AssigneeToken.me,
+    label: (_t, locale) => {
+      registerEnglish(english)
+      return wordsOf(locale).me
+    },
+  },
+  { value: AssigneeToken.none, label: unassigned },
+]
 
 /**
  * A nullable reference to a user, declared once: the filter's Me and Unassigned with the query's tokens, the form's
@@ -89,22 +106,42 @@ export function defineAssignee<T, F = Record<string, unknown>>() {
 function assigneeOf<T, F, Key extends keyof T & keyof F & string, UserId>(
   options: AssigneeOptions<T, Key, UserId>,
 ): Assignee<T, F, Key, UserId> {
+  registerEnglish(english)
   const { resource, key } = options
   const tokens = { [AssigneeToken.me]: AssigneeToken.me, [AssigneeToken.none]: AssigneeToken.none, ...options.tokens }
   // Workaround: without `parse` an id is its text, and `UserId` defaults to `string`.
   const parse = options.parse ?? ((raw: string) => assumeType<UserId>(raw))
-  const meOf = (session: Session | undefined): UserId | undefined => {
-    if (options.me) return options.me(session)
-    const id = sessionUserId(session)
+  const meOfUser = (user: unknown): UserId | undefined => {
+    if (options.me) return options.me(user)
+    const id = userId(user)
     return id === undefined || id === null ? undefined : parse(String(id))
   }
-  const current = (row: T): unknown => (isRecord(row) ? row[key] : undefined)
+  const meOf = (session: Session | undefined): UserId | undefined => meOfUser(session?.user)
+  const relationToUser = () =>
+    Object.values(resource().relations).find(
+      (relation) => relation.kind === RelationKind.belongsTo && (relation.from ?? relation.key) === key,
+    )
+  const current = (row: T | undefined): unknown => {
+    if (!isRecord(row)) return undefined
+    const relation = relationToUser()
+    return relation?.kind === RelationKind.belongsTo
+      ? relatedIdOf({ from: key, key: relation.key, target: relation.target }, row)
+      : row[key]
+  }
+  const sentKey = () => {
+    const relation = relationToUser()
+    return relation?.kind === RelationKind.belongsTo ? relation.key : key
+  }
   const isMine = (row: T, session: Session | undefined) => same(current(row), meOf(session))
   const write =
     options.write ??
     ((row: T, user: UserId, context: CallContext): Promise<unknown> => {
       const target = resource()
-      return target.service.update(target.idOf(row), { [key]: user }, { ...context, version: target.versionOf(row) })
+      return writesOf(target.service).update(
+        target.idOf(row),
+        { [sentKey()]: user },
+        { ...context, version: target.versionOf(row) },
+      )
     })
 
   let made: Action<T, void, unknown> | undefined
@@ -113,25 +150,22 @@ function assigneeOf<T, F, Key extends keyof T & keyof F & string, UserId>(
     if (made) return made
     const owner = resource()
     const assignToMeId = `${owner.key}.assignToMe`
-    made = defineAction<T, void, unknown>({
+    made = defineAction<T, void, unknown, never, typeof ActionScope.row>(owner, {
       id: assignToMeId,
       label: (_t, locale) => lookup(locale, `resources.${owner.key}.actions.assignToMe`) ?? wordsOf(locale).assignToMe,
-      resource: owner,
       scope: ActionScope.row,
-      ...(options.requires === undefined ? {} : { requires: options.requires }),
-      can: (row, session) => {
-        if (meOf(session) === undefined) return { allowed: false, reason: (_t, locale) => wordsOf(locale).signedOut }
-        if (row !== undefined && isMine(row, session))
-          return { allowed: false, reason: (_t, locale) => wordsOf(locale).alreadyYours }
+      can: ({ has, user, row }) => {
+        const given = options.can?.({ has, user })
+        if (given !== undefined && given !== true) return given
+        const me = meOfUser(user)
+        if (me === undefined) return { allowed: false, reason: (_t, locale) => wordsOf(locale).signedOut }
+        if (same(current(row), me)) return { allowed: false, reason: (_t, locale) => wordsOf(locale).alreadyYours }
         return true
       },
-      run: async (target, _input, context) => {
+      run: async (row, _input, context) => {
         const me = meOf(context.session)
         if (me === undefined) throw unavailableError(assignToMeId, wordsOf(undefined).signedOut)
-        const rows =
-          target.kind === ActionTargetKind.row ? [target.row] : target.kind === ActionTargetKind.rows ? target.rows : []
-        const results = await Promise.all(rows.map((row) => write(row, me, context)))
-        return results.length === 1 ? results[0] : results
+        return write(row, me, context)
       },
       idempotency: Idempotency.idempotent,
       success: options.success ?? msg("assignee.assigned"),
@@ -151,9 +185,10 @@ function assigneeOf<T, F, Key extends keyof T & keyof F & string, UserId>(
   }
 
   function filterFor<Filter>(filter: Filter, session: Session | undefined): Filter {
-    if (!isRecord(filter) || !(key in filter)) return filter
-    const resolved = resolve(filter[key], session)
-    return { ...filter, [key]: resolved === undefined ? filter[key] : resolved }
+    const sent = sentKey()
+    if (!isRecord(filter) || !(sent in filter)) return filter
+    const resolved = resolve(filter[sent], session)
+    return { ...filter, [sent]: resolved === undefined ? filter[sent] : resolved }
   }
 
   return {
@@ -170,16 +205,6 @@ function assigneeOf<T, F, Key extends keyof T & keyof F & string, UserId>(
       ...users,
     ],
     fieldOptions: (users, locale) => [{ value: "", label: wordsOf(locale).unassigned }, ...users],
-    filter: (users) => ({
-      key,
-      as: FilterKind.select,
-      options: [
-        { value: AssigneeToken.me, label: (_t, locale) => wordsOf(locale).me },
-        { value: AssigneeToken.none, label: unassigned },
-        ...users,
-      ],
-    }),
-    column: (column = {}) => ({ empty: unassigned, ...column, key }),
     value,
     resolve,
     filterFor,

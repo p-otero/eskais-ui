@@ -5,8 +5,19 @@ import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, test, vi } from "vitest"
 import { z } from "zod"
 
-import { createSession, defineResource, listPage, memoryService, TotalKind } from "../../src/index.ts"
-import { createResourceList, DataLayer, resourcePageKey, useResourceList } from "../../src/react/index.ts"
+import {
+  createSession,
+  data as dataField,
+  defineApp,
+  defineResource,
+  memoryService,
+  textField,
+} from "../../src/index.ts"
+import { listPage } from "../../src/entry/blocks.ts"
+import { TotalKind } from "../../src/core/constants.ts"
+import { createResourceList } from "../../src/react/list-controller.ts"
+import { DataLayer, useResourceList } from "../../src/react/index.ts"
+import { resourcePageKey } from "../../src/react/keys.ts"
 import { sessionScope } from "../../src/session/scope.ts"
 import { backoffice, CustomerStatus } from "../fixtures.ts"
 
@@ -19,7 +30,7 @@ describe("useResourceList backed by createResourceList", () => {
   test("survives React StrictMode double-mount and leaves zero leaked observers on unmount", async () => {
     const { customers } = backoffice({ count: 12 })
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const session = createSession({ user: { id: 1, name: "Ana" } })
+    const user = { id: 1, name: "Ana" }
 
     function List() {
       const list = useResourceList(customers)
@@ -36,7 +47,7 @@ describe("useResourceList backed by createResourceList", () => {
 
     const view = render(
       <StrictMode>
-        <DataLayer client={client} session={session}>
+        <DataLayer client={client} app={defineApp()} user={user}>
           <List />
         </DataLayer>
       </StrictMode>,
@@ -73,7 +84,8 @@ describe("useResourceList backed by createResourceList", () => {
       },
     }
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const session = createSession({ user: { id: 1, name: "Ana" } })
+    const user = { id: 1, name: "Ana" }
+    const session = createSession({ user })
     const query = { filter: {}, sort: tracked.defaultSort, size: 25, position: { page: 1 } }
     const queryKey = [...resourcePageKey(tracked, query), sessionScope(session)]
     await client.prefetchQuery({
@@ -98,7 +110,7 @@ describe("useResourceList backed by createResourceList", () => {
     }
 
     const html = renderToString(
-      <DataLayer client={client} session={session}>
+      <DataLayer client={client} app={defineApp()} user={user}>
         <ServerList />
       </DataLayer>,
     )
@@ -131,7 +143,7 @@ describe("useResourceList backed by createResourceList", () => {
       },
     }
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const session = createSession({ user: { id: 1, name: "Ana" } })
+    const user = { id: 1, name: "Ana" }
 
     function FilteredList() {
       const [tick, setTick] = useState(0)
@@ -148,7 +160,7 @@ describe("useResourceList backed by createResourceList", () => {
     }
 
     render(
-      <DataLayer client={client} session={session}>
+      <DataLayer client={client} app={defineApp()} user={user}>
         <FilteredList />
       </DataLayer>,
     )
@@ -168,15 +180,20 @@ describe("useResourceList backed by createResourceList", () => {
     type Row = z.infer<typeof rowSchema>
     let reads = 0
     const base = memoryService<Row, number>(rowSchema, { rows: [{ id: 1, name: "One" }] })
-    const resource = defineResource<Row>()({
-      key: "polled-browser",
-      schema: rowSchema,
+    const resource = defineResource("polled-browser", {
+      one: "Row",
+      other: "Rows",
       service: {
         ...base,
         list: (query, context) => {
           reads += 1
           return base.list(query, context)
         },
+      },
+      title: (row) => row.name,
+      fields: {
+        id: dataField(z.number()),
+        name: textField(),
       },
       refresh: { interval: 5000 },
     })

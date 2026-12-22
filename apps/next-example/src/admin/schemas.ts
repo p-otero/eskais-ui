@@ -1,8 +1,25 @@
+import { defineValues } from "@eskais/app-sdk"
 import { z } from "zod"
 
-export const CustomerStatus = { active: "active", blocked: "blocked" } as const
-export const OrderStatus = { pending: "pending", paid: "paid", shipped: "shipped", cancelled: "cancelled" } as const
-export const PurchaseOrderStatus = { draft: "draft", submitted: "submitted", received: "received" } as const
+import { Tone } from "@/lib/tone"
+
+export const customerStatus = defineValues({
+  active: { label: "Active", tone: Tone.success },
+  blocked: { label: "Blocked", tone: Tone.destructive },
+})
+
+export const orderStatus = defineValues({
+  pending: { label: "Pending", tone: Tone.warning },
+  paid: { label: "Paid", tone: Tone.info },
+  shipped: { label: "Shipped", tone: Tone.success },
+  cancelled: { label: "Cancelled", tone: Tone.neutral },
+})
+
+export const purchaseOrderStatus = defineValues({
+  draft: { label: "Draft", tone: Tone.neutral },
+  submitted: { label: "Submitted", tone: Tone.info },
+  received: { label: "Received", tone: Tone.success },
+})
 
 export const country = z.object({
   id: z.number(),
@@ -17,7 +34,7 @@ export const customer = z.object({
   email: z.email(),
   countryId: z.number(),
   taxId: z.string().max(20).optional(),
-  status: z.enum(CustomerStatus),
+  status: z.enum(customerStatus.values),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 })
@@ -28,13 +45,15 @@ export const order = z.object({
   number: z.string(),
   customerId: z.number(),
   total: z.number().min(0),
-  status: z.enum(OrderStatus),
+  status: z.enum(orderStatus.values),
   placedAt: z.iso.datetime(),
   invoice: z.string().optional(),
   assigneeId: z.number().nullable(),
   cancelReason: z.string().optional(),
+  country: z.string().nullable(),
 })
 export type Order = z.infer<typeof order>
+export const storedOrder = order.omit({ country: true })
 
 export const product = z.object({
   id: z.number(),
@@ -49,17 +68,16 @@ export const productImageTypes = ["image/png", "image/jpeg", "image/webp"] as co
 export const productImageMaxSize = 2_000_000
 
 export const purchaseOrderLine = z.object({
-  productId: z.number(),
+  product: z.object({ id: z.number(), name: z.string() }),
   quantity: z.number().int().min(1),
   unitCost: z.number().min(0),
 })
-export type PurchaseOrderLine = z.infer<typeof purchaseOrderLine>
 
 export const purchaseOrder = z.object({
   id: z.number(),
   number: z.string(),
   supplier: z.string().min(1).max(80),
-  status: z.enum(PurchaseOrderStatus),
+  status: z.enum(purchaseOrderStatus.values),
   expectedDate: z.iso.date().nullable().optional(),
   lines: z.array(purchaseOrderLine),
   total: z.number(),
@@ -67,18 +85,14 @@ export const purchaseOrder = z.object({
 })
 export type PurchaseOrder = z.infer<typeof purchaseOrder>
 
-export const purchaseOrderInput = purchaseOrder.pick({ supplier: true, expectedDate: true, lines: true }).extend({
-  lines: z.array(purchaseOrderLine).min(1),
-})
-export type PurchaseOrderInput = z.infer<typeof purchaseOrderInput>
-
 export const orderLine = z.object({
   id: z.number(),
   orderId: z.number(),
   productId: z.number(),
   quantity: z.number().int().min(1).max(99),
+  price: z.number().nullable(),
 })
-export type OrderLine = z.infer<typeof orderLine>
+export const storedOrderLine = orderLine.omit({ price: true })
 
 export const seedProducts: Product[] = [
   { id: 1, name: "Silla Nórdica", price: 89, updatedAt: "2026-06-01T09:00:00.000Z" },
@@ -100,11 +114,11 @@ export const seedPurchaseOrders: PurchaseOrder[] = [
     id: 1,
     number: "PC-2001",
     supplier: "Maderas del Norte",
-    status: PurchaseOrderStatus.submitted,
+    status: purchaseOrderStatus.values.submitted,
     expectedDate: "2026-12-18",
     lines: [
-      { productId: 1, quantity: 12, unitCost: 41 },
-      { productId: 2, quantity: 2, unitCost: 210 },
+      { product: { id: 1, name: "Silla Nórdica" }, quantity: 12, unitCost: 41 },
+      { product: { id: 2, name: "Mesa de roble" }, quantity: 2, unitCost: 210 },
     ],
     total: 912,
     createdAt: "2026-11-28T09:00:00.000Z",

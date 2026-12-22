@@ -3,16 +3,15 @@ import { z } from "zod"
 
 import {
   defineLive,
-  defineResource,
   eventSourceHub,
-  isRecord,
   JobState,
   LiveEventType,
   LiveStatus,
-  memoryService,
   type LiveEvent,
   type LiveSink,
-} from "../../src/index.ts"
+} from "../../src/entry/live.ts"
+import { data as dataField, defineResource, memoryService, textField } from "../../src/index.ts"
+import { isRecord } from "../../src/entry/blocks.ts"
 import { fakeSources } from "./fake-event-source.ts"
 
 const row = z.object({ id: z.number(), name: z.string() })
@@ -104,7 +103,17 @@ describe("eventSourceHub", () => {
     const { sources, open } = fakeSources()
     const hub = eventSourceHub({ url: "/events", open })
     const service = memoryService(row, { rows: [] })
-    const resource = (key: string) => defineResource<Row>()({ key, schema: row, service })
+    const resource = (key: string) =>
+      defineResource(key, {
+        one: "Record",
+        other: "Records",
+        service,
+        title: (record) => record.name,
+        fields: {
+          id: dataField(z.number()),
+          name: textField(),
+        },
+      })
     const queues = defineLive(resource("queues"), hub.live({ events: { queue: created }, retry: retry(1000) }))
     const agents = defineLive(resource("agents"), hub.live({ events: { agent: created }, retry: retry(1500) }))
     const applied = { queues: vi.fn(), agents: vi.fn() }

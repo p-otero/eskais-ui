@@ -1,16 +1,27 @@
 import { createChange, definePrimitive, dispatch, type ChangeDetails, type ChangeOptions } from "@ui-sdk/core"
 
-import type { DocumentKind } from "@/components/ui/document-viewer-source"
+import { DocumentKind } from "@/components/ui/document-viewer-source"
 import { settled, unavailable } from "@/lib/action-refusal"
+import { ChangeReason } from "@/lib/change-reason"
 
-type DocumentViewerStatus = "loading" | "ready" | "error"
+export const DocumentViewerStatus = {
+  loading: "loading",
+  ready: "ready",
+  error: "error",
+} as const
+export type DocumentViewerStatus = (typeof DocumentViewerStatus)[keyof typeof DocumentViewerStatus]
 
 /** A scale (1 is 100%) or `fit-width`, which follows the viewer's width. */
 type DocumentZoom = number | "fit-width"
 
-type DocumentViewerChangeReason = "item-press" | "keyboard" | "input" | "scroll" | "imperative"
+type DocumentViewerChangeReason =
+  | typeof ChangeReason.itemPress
+  | typeof ChangeReason.keyboard
+  | typeof ChangeReason.input
+  | typeof ChangeReason.scroll
+  | typeof ChangeReason.imperative
 
-type DocumentViewerDownloadDetails = ChangeDetails<"item-press" | "imperative">
+type DocumentViewerDownloadDetails = ChangeDetails<typeof ChangeReason.itemPress | typeof ChangeReason.imperative>
 
 type DocumentViewerOptions = {
   status?: DocumentViewerStatus
@@ -55,8 +66,15 @@ type DocumentViewerState = {
   match: number
   /** Bumped on every request to show `page` or `match`, so a renderer scrolls there even to the same place. */
   jump: number
-  jumpTo: "page" | "match"
+  jumpTo: DocumentJump
 }
+
+/** What a jump shows: a page, or the current match. */
+export const DocumentJump = {
+  page: "page",
+  match: "match",
+} as const
+export type DocumentJump = (typeof DocumentJump)[keyof typeof DocumentJump]
 
 const ZOOM_MIN = 0.25
 const ZOOM_MAX = 5
@@ -151,9 +169,12 @@ const documentViewer = definePrimitive({
 
     const blocked = (action: string, call: Call) => {
       const { status, kind } = context.store.get()
-      if (status === "loading") return unavailable(action, "isn't available while the document loads", call)
-      if (status === "error") return unavailable(action, "isn't available: the document couldn't be opened", call)
-      if (kind === "unsupported") return unavailable(action, "isn't available: this file can't be shown", call)
+      if (status === DocumentViewerStatus.loading)
+        return unavailable(action, "isn't available while the document loads", call)
+      if (status === DocumentViewerStatus.error)
+        return unavailable(action, "isn't available: the document couldn't be opened", call)
+      if (kind === DocumentKind.unsupported)
+        return unavailable(action, "isn't available: this file can't be shown", call)
       return undefined
     }
     const pagedOnly = (action: string, call: Call) => {
@@ -166,7 +187,7 @@ const documentViewer = definePrimitive({
       }
       return undefined
     }
-    const jump = (to: "page" | "match") => {
+    const jump = (to: DocumentJump) => {
       const { jump: count } = context.store.get()
       context.store.set({ jump: count + 1, jumpTo: to })
     }
@@ -250,7 +271,8 @@ const documentViewer = definePrimitive({
           const name = kind === undefined ? "this file" : kindNames[kind]
           return unavailable("selectSheet", `isn't available for ${name}, which has no sheets`, call)
         }
-        if (kind === "csv") return unavailable("selectSheet", "isn't available: a CSV file has one sheet", call)
+        if (kind === DocumentKind.csv)
+          return unavailable("selectSheet", "isn't available: a CSV file has one sheet", call)
         const byName = typeof sheet === "string" ? sheets.indexOf(sheet) : -1
         const asNumber = typeof sheet === "string" && sheet.trim() !== "" ? Number(sheet) : sheet
         const index = byName !== -1 ? byName : asNumber
@@ -275,14 +297,14 @@ const documentViewer = definePrimitive({
       },
       nextMatch: (options?: ChangeOptions<DocumentViewerChangeReason>) => stepMatch(1, "nextMatch", options),
       previousMatch: (options?: ChangeOptions<DocumentViewerChangeReason>) => stepMatch(-1, "previousMatch", options),
-      download(options?: ChangeOptions<"item-press" | "imperative">) {
+      download(options?: ChangeOptions<typeof ChangeReason.itemPress | typeof ChangeReason.imperative>) {
         const call = callOf(options)
         if (context.options().downloadable === false) return unavailable("download", "isn't offered here", call)
-        if (context.store.get().status === "loading")
+        if (context.store.get().status === DocumentViewerStatus.loading)
           return unavailable("download", "isn't available while the document loads", call)
         const { save } = context.options()
         if (!save) return unavailable("download", "isn't available: the file couldn't be loaded", call)
-        const reason = call.reason === "item-press" ? "item-press" : "imperative"
+        const reason = call.reason === ChangeReason.itemPress ? "item-press" : "imperative"
         const done = settled(
           !dispatch(context, "onDownload", context.options().fileName ?? "", { reason, event: call.event }),
           "download",
@@ -339,6 +361,5 @@ export type {
   DocumentViewerDownloadDetails,
   DocumentViewerOptions,
   DocumentViewerState,
-  DocumentViewerStatus,
   DocumentZoom,
 }

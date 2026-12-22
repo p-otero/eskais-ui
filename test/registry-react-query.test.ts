@@ -54,3 +54,15 @@ test("every React Query pin is the repository's", () => {
   const pins = new Set(items.flatMap(listsQuery))
   expect([...pins]).toEqual([pin])
 })
+
+test("an item that installs App SDK beside React Query installs React Query's core at the same version", () => {
+  const core = `@tanstack/query-core@${rootPackage.dependencies["@tanstack/query-core"]}`
+  const missing = items.filter(
+    (item) =>
+      listsQuery(item).length > 0 &&
+      (item.dependencies ?? []).some((dependency) => dependency.startsWith("@eskais/app-sdk@")) &&
+      !(item.dependencies ?? []).includes(core),
+  )
+  expect(core).toBe(pin.replace("react-query", "query-core"))
+  expect(missing.map((item) => item.name)).toEqual([])
+})

@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button"
 import { descriptionValue, type DescriptionValueOptions } from "@/components/ui/description-list-primitive"
 import { cn, cssVars } from "@/lib/utils"
 
-type DescriptionListLayout = "stacked" | "inline" | "grid"
+export const DescriptionListLayout = { stacked: "stacked", inline: "inline", grid: "grid" } as const
+export type DescriptionListLayout = (typeof DescriptionListLayout)[keyof typeof DescriptionListLayout]
 
 type DescriptionListLabels = {
   /** Read by screen readers in place of an empty value, which shows a dash. */
@@ -98,7 +99,7 @@ function DescriptionList({
           "data-slot": "description-list",
           "data-layout": layout,
           className: cn(listVariants({ layout }), className),
-          style: layout === "grid" ? gridFittingUpToColumns(columns, style) : style,
+          style: layout === DescriptionListLayout.grid ? gridFittingUpToColumns(columns, style) : style,
           ...props,
         },
         render,
@@ -229,4 +230,4 @@ function CopyableValue({ text, onCopy, labels, children }: CopyableValueProps) {
 }
 
 export { DescriptionDetails, DescriptionItem, DescriptionList, descriptionListLabels, DescriptionTerm }
-export type { DescriptionDetailsProps, DescriptionListLabels, DescriptionListLayout, DescriptionListProps }
+export type { DescriptionDetailsProps, DescriptionListLabels, DescriptionListProps }

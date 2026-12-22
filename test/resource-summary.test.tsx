@@ -1,11 +1,13 @@
+import de from "@eskais/app-sdk/locales/de.json"
 import en from "@eskais/app-sdk/locales/en.json"
 import {
-  ColumnKind,
   defineLocale,
   defineResource,
+  defineValues,
   defineView,
   memoryRouter,
   memoryService,
+  MoneyUnits,
   type Resource,
 } from "@eskais/app-sdk"
 import { DataLayer } from "@eskais/app-sdk/react"
@@ -17,10 +19,13 @@ import { afterEach, describe, expect, test } from "vitest"
 import { z } from "zod"
 
 import { DataTable } from "@/components/ui/data-table"
+import { data, text, choice, money, number } from "@/components/ui/fields"
 import { ResourceList } from "@/components/ui/resource-list"
 import { ResourceTable } from "@/components/ui/resource-table"
 
 import { axeViolations } from "./axe"
+
+const PENDING = "pending"
 
 afterEach(cleanup)
 
@@ -50,21 +55,26 @@ const rows: Order[] = Array.from({ length: 30 }, (_, index) => ({
 }))
 
 function ordersOf(latency = 0) {
-  return defineResource<Order>()({
-    key: "orders",
-    schema: order,
-    title: (row) => row.code,
+  return defineResource("orders", {
+    one: "Order",
+    other: "Orders",
     service: memoryService<Order, number>(order, {
       rows,
       latency,
       summary: (matching) => ({
         count: matching.length,
-        pending: matching.filter((row) => row.status === "pending").length,
+        pending: matching.filter((row) => row.status === PENDING).length,
         amount: matching.reduce((sum, row) => sum + row.amount, 0),
       }),
     }),
-    columns: [{ key: "code" }, { key: "status" }, { key: "amount", as: ColumnKind.currency, currency: "EUR" }],
-    summary: { schema: summary, stats: ["pending"], totals: { amount: "amount" } },
+    title: (row) => row.code,
+    fields: {
+      id: data(z.number()),
+      code: text(),
+      status: choice(defineValues({ paid: "Paid", pending: "Pending" }), { required: true }),
+      amount: money({ required: true, units: MoneyUnits.major, currency: "EUR" }),
+    },
+    summary: { schema: summary, stats: { pending: number() }, totals: { amount: "amount" } },
   })
 }
 
@@ -92,6 +102,16 @@ describe("ResourceTable with a summary", () => {
     expect(within(totalsRow()).getByRole("rowheader", { name: "Total" })).toBeTruthy()
     expect(within(totalsRow()).getByText("€300.00")).toBeTruthy()
     expect(await axeViolations(container)).toEqual([])
+  })
+
+  test("names its totals row in the layer's language", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <DataLayer client={client} router={memoryRouter("/orders")} locale={defineLocale("de-DE", { base: de })}>
+        <ResourceTable resource={ordersOf()} pageSize={10} />
+      </DataLayer>,
+    )
+    expect(await screen.findByRole("rowheader", { name: "Summe" })).toBeTruthy()
   })
 
   test("follows the filter with its page, and keeps the last one while the next loads", async () => {

@@ -1,18 +1,19 @@
 "use client"
 
-import type { Resource } from "@eskais/app-sdk"
-import { useLabels, useLocalized, useResourceFeed } from "@eskais/app-sdk/react"
+import { dataLabelsOf, type Resource } from "@eskais/app-sdk"
+import { useLabels, useLocalized } from "@eskais/app-sdk/react"
+import { useResourceFeed } from "@eskais/app-sdk/live/react"
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 
-import type { Order } from "./schemas"
+import { orderStatus, type Order } from "./schemas"
 
 export function RecentOrders({ resource, customerId }: { resource: Resource<Order, number>; customerId: number }) {
   const orders = useLocalized(resource)
-  const labels = useLabels(orders)
+  const labels = useLabels(dataLabelsOf, orders)
   const feed = useResourceFeed(orders, { filter: { customerId }, size: 5 })
-  const statuses = orders.columns().find((column) => column.key === "status")?.options ?? []
+  const statuses = useLocalized(orderStatus)
   return (
     <Card>
       <CardHeader>
@@ -27,9 +28,7 @@ export function RecentOrders({ resource, customerId }: { resource: Resource<Orde
           {feed.rows.map((order) => (
             <li key={order.id} className="flex items-baseline justify-between gap-inline text-body-sm">
               <span className="font-mono">{order.number}</span>
-              <span className="text-muted-foreground">
-                {statuses.find((option) => option.value === order.status)?.label ?? order.status}
-              </span>
+              <span className="text-muted-foreground">{statuses.label(order.status)}</span>
             </li>
           ))}
         </ul>

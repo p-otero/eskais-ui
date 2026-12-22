@@ -6,13 +6,19 @@ import { z } from "zod"
 
 import en from "../../locales/en.json"
 import {
+  data,
+  groupField,
   defineLocale,
   defineResource,
+  linesField,
   memoryService,
+  numberField,
   restService,
-  springService,
+  textField,
+  type CreateInput,
   type ResourceService,
 } from "../../src/index.ts"
+import { springService } from "../../src/entry/spring.ts"
 import { DataLayer, useResourceMutations } from "../../src/react/index.ts"
 
 const line = z.object({
@@ -60,9 +66,29 @@ function ordersService(): ResourceService<
 const locale = defineLocale("en", { messages: en })
 
 describe("a resource's create and update bodies", () => {
-  test("come from its service, so create and update take an order with its lines", async () => {
+  test("come from its fields, so create and update take an order with its lines", async () => {
     const service = ordersService()
-    const orders = defineResource<PurchaseOrder>()({ key: "purchase-orders-nested", schema: purchaseOrder, service })
+    const orders = defineResource("purchase-orders-nested", {
+      one: "Purchase order",
+      other: "Purchase orders",
+      service,
+      title: (row) => row.supplier,
+      fields: {
+        id: data(z.number()),
+        supplier: textField({ required: true }),
+        lines: linesField(
+          {
+            id: data(z.number()),
+            productId: numberField({ required: true }),
+            product: groupField({ name: textField() }, { readOnly: true }),
+            quantity: numberField({ required: true }),
+            unitCost: numberField({ required: true }),
+          },
+          { required: true },
+        ),
+        total: numberField({ readOnly: true }),
+      },
+    })
     const client = new QueryClient()
     const wrapper = ({ children }: { children: ReactNode }) => (
       <DataLayer locale={locale} client={client}>
@@ -70,8 +96,8 @@ describe("a resource's create and update bodies", () => {
       </DataLayer>
     )
     const { result } = renderHook(() => useResourceMutations(orders), { wrapper })
-    expectTypeOf(result.current.create).parameter(0).toEqualTypeOf<PurchaseOrderInput>()
-    expectTypeOf(result.current.update).parameter(1).toEqualTypeOf<PurchaseOrderInput>()
+    expectTypeOf(result.current.create).parameter(0).branded.toEqualTypeOf<PurchaseOrderInput>()
+    expectTypeOf(result.current.update).parameter(1).branded.toEqualTypeOf<Partial<PurchaseOrderInput>>()
     let created: PurchaseOrder | undefined
     await act(async () => {
       created = await result.current.create({
@@ -85,15 +111,20 @@ describe("a resource's create and update bodies", () => {
 
   test("stay partial rows for a resource whose service doesn't say", () => {
     const customer = z.object({ id: z.number(), name: z.string() })
-    const customers = defineResource<z.infer<typeof customer>>()({
-      key: "customers-partial",
-      schema: customer,
+    const customers = defineResource("customers-partial", {
+      one: "Customer",
+      other: "Customers",
       service: memoryService(customer, { rows: [] }),
+      title: (row) => row.name,
+      fields: {
+        id: data(z.number()),
+        name: textField(),
+      },
     })
     const { result } = renderHook(() => useResourceMutations(customers), {
       wrapper: ({ children }) => <DataLayer locale={locale}>{children}</DataLayer>,
     })
-    expectTypeOf(result.current.create).parameter(0).toEqualTypeOf<Partial<z.infer<typeof customer>>>()
+    expectTypeOf(result.current.create).parameter(0).toEqualTypeOf<CreateInput<typeof customers>>()
     expect(result.current.create).toBeTypeOf("function")
   })
 

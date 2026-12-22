@@ -7,8 +7,9 @@ import {
 } from "node:stream/web"
 import { cleanup, configure } from "@testing-library/react"
 import { overlays } from "@ui-sdk/core/overlays"
-import { afterEach, beforeEach } from "vitest"
+import { afterEach, beforeAll, beforeEach } from "vitest"
 
+import { loadLazyModules } from "@/components/ui/use-lazy-module"
 import { ignoreAnnouncer, resetAnnouncer } from "@/lib/test-utils"
 
 declare global {
@@ -35,6 +36,29 @@ if (typeof globalThis.performance !== "undefined" && typeof globalThis.performan
     perfProto.getEntriesByType = () => []
   }
   globalThis.performance.getEntriesByType = () => []
+}
+
+const isPlain = (value: object) => ["Object", "Array"].includes(value.constructor?.name ?? "Object")
+
+/** `value` made of this realm's objects, arrays and dates. */
+function ofThisRealm(value: unknown, seen = new Map<object, unknown>()): unknown {
+  if (typeof value !== "object" || value === null) return value
+  if (seen.has(value)) return seen.get(value)
+  if (Object.prototype.toString.call(value) === "[object Date]") return new Date(Number(value))
+  if (!isPlain(value)) return value
+  const own: object = Array.isArray(value) ? [] : {}
+  seen.set(value, own)
+  for (const [key, entry] of Object.entries(value)) Reflect.set(own, key, ofThisRealm(entry, seen))
+  return own
+}
+
+// Workaround: `vmForks` hands the page Node's own `structuredClone`, whose copies are another realm's objects. A
+// library that asks for `prototype.constructor === Object`, as react-hook-form does before it copies, takes them for
+// class instances and edits them in place. In a browser they are the page's own.
+const cloneOfNode = globalThis.structuredClone
+if (Object.getPrototypeOf(cloneOfNode({})) !== Object.prototype) {
+  globalThis.structuredClone = <T>(value: T, options?: StructuredSerializeOptions) =>
+    ofThisRealm(cloneOfNode(value, options)) as T
 }
 
 function noop() {}
@@ -78,3 +102,7 @@ if (typeof document !== "undefined") {
     resetAnnouncer()
   })
 }
+
+// Spec: every part a block loads on its own is loaded before the tests, after their file has imported the blocks, so
+// it renders at once, as in a browser that has it already; an app's tests call `loadLazyModules` the same way.
+if (typeof document !== "undefined") beforeAll(loadLazyModules, 120_000)

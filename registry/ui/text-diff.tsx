@@ -8,6 +8,7 @@ import { toViewFiles } from "@/components/ui/diff-view-model"
 import { useTextDiff, type TextDiffInput } from "@/components/ui/use-text-diff"
 import { toFileDiff } from "@/lib/diff-lines"
 import { cn } from "@/lib/utils"
+import { DiffStatus } from "@/lib/diff-types"
 
 type TextDiffProps = Omit<DiffViewProps, "files" | "headers"> &
   TextDiffInput & {
@@ -55,7 +56,7 @@ function TextDiff({
     if (!diff) return []
     const name = language.includes(".") ? language : language ? `file.${language}` : ""
     const [view] = toViewFiles([toFileDiff(diff, oldText, newText, { oldPath: name })])
-    return diff.hunks.length > 0 || diff.status !== "ok" ? [{ ...view!, path: "" }] : []
+    return diff.hunks.length > 0 || diff.status !== DiffStatus.ok ? [{ ...view!, path: "" }] : []
   }, [diff, language, oldText, newText])
   if (!diff) {
     return (

@@ -7,6 +7,7 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { FileInput, FileInputFiles, FileInputTrigger, FileUpload, formatFileSize } from "@/components/ui/file-input"
 
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
@@ -93,9 +94,7 @@ test("an agent finds the file input by its label", async () => {
   const { container } = render(<Upload />)
   await user.upload(fileInputOf(container), [pdf("lease.pdf", 100)])
   await settle()
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const entry = components.find((component) => component.label === "Contracts Browse")
   expect(entry).toBeTruthy()

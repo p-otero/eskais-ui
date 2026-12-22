@@ -1,10 +1,13 @@
 "use client"
 
-import type { ReactNode } from "react"
+import type { ReactNode, RefObject } from "react"
 
 import { Button } from "@/components/ui/button"
 import type { FilterChipsLabels } from "@/components/ui/filter-chips"
+import { chipsPart, LazyFilterChips } from "@/components/ui/filter-chips-lazy"
 import type { FilterPanelLabels } from "@/components/ui/filter-panel"
+import { fieldsPart, LazyFilterFields } from "@/components/ui/filter-panel-lazy"
+import { FilterPanelTrigger } from "@/components/ui/filter-panel-trigger"
 import {
   Pagination,
   PaginationItem,
@@ -15,7 +18,8 @@ import {
 } from "@/components/ui/pagination"
 import { Select } from "@/components/ui/select"
 import { useMediaQuery } from "@/components/ui/use-media-query"
-import { formatCount, pageStatusLabels, type Navigation, type PageStatusLabels } from "@/lib/page-source"
+import { formatCount, pageStatusLabels, Navigation, type PageRange, type PageStatusLabels } from "@/lib/page-source"
+import { RequestStatus } from "@/lib/request-status"
 
 /** The built-in filter UI of a `ServerDataTable`. */
 const ServerDataTableFilterUi = {
@@ -131,7 +135,7 @@ function ServerTableNavigation({
     next: labels.nextPage,
     page: labels.page,
   }
-  if (navigation === "pages") {
+  if (navigation === Navigation.pages) {
     if (empty && pageCount <= 1) return null
     return (
       <Pagination
@@ -147,7 +151,7 @@ function ServerTableNavigation({
       />
     )
   }
-  if (navigation === "prev-next") {
+  if (navigation === Navigation.prevNext) {
     if (empty && pageCount <= 1) return null
     return (
       <Pagination
@@ -214,12 +218,88 @@ function ServerTablePageSize({ size, sizes, onSizeChange, label, locale }: Serve
   )
 }
 
+type StatusTextInput = {
+  status: RequestStatus
+  slow: boolean
+  range: PageRange | undefined
+  byPage: boolean
+  locale: string | undefined
+}
+
+/** What the footer's status says: nothing after an error, loading once it's slow, then the rows or the page shown. */
+function statusTextOf(labels: ResolvedLabels, { status, slow, range, byPage, locale }: StatusTextInput) {
+  if (status === RequestStatus.error) return ""
+  if (slow) return labels.loading
+  if (status === RequestStatus.pending) return ""
+  if (!range) return labels.noResults
+  return byPage ? labels.pageOf(range, locale) : labels.range(range, locale)
+}
+
+type ServerTableFiltersProps = {
+  ui: Exclude<ServerDataTableFilterUi, typeof ServerDataTableFilterUi.none>
+  search: ReactNode
+  labels: Pick<ServerDataTableLabels, "chips" | "panel">
+  locale: string | undefined
+  panelTrigger: RefObject<HTMLButtonElement | null>
+  panelOpen: boolean
+  onPanelOpenChange: (open: boolean) => void
+  activeCount: number
+}
+
+/** Starts loading what `ui` draws in its first render, beside the table's first page. */
+function preloadFilterUi(ui: ServerDataTableFilterUi) {
+  if (ui === ServerDataTableFilterUi.chips) chipsPart.load().catch(() => {})
+  else if (ui === ServerDataTableFilterUi.bar) fieldsPart.load().catch(() => {})
+}
+
+function ServerTableFilters({
+  ui,
+  search,
+  labels,
+  locale,
+  panelTrigger,
+  panelOpen,
+  onPanelOpenChange,
+  activeCount,
+}: ServerTableFiltersProps) {
+  switch (ui) {
+    case ServerDataTableFilterUi.search:
+      return search
+    case ServerDataTableFilterUi.chips:
+      return (
+        <>
+          {search}
+          <LazyFilterChips labels={labels.chips} locale={locale} className="w-auto" />
+        </>
+      )
+    case ServerDataTableFilterUi.bar:
+      return (
+        <LazyFilterFields
+          locale={locale}
+          labels={{ reset: labels.chips?.reset, ...(labels.panel?.field ?? labels.chips?.field) }}
+        />
+      )
+    case ServerDataTableFilterUi.panel:
+      return (
+        <>
+          {search}
+          <FilterPanelTrigger ref={panelTrigger} open={panelOpen} onOpenChange={onPanelOpenChange} count={activeCount}>
+            {labels.panel?.title}
+          </FilterPanelTrigger>
+        </>
+      )
+  }
+}
+
 export {
+  preloadFilterUi,
   tableLabelsOf,
   ServerDataTableFilterUi,
   ServerDataTableFooter,
+  ServerTableFilters,
   ServerTableNavigation,
   ServerTablePageSize,
   serverDataTableLabels,
+  statusTextOf,
 }
 export type { ResolvedLabels, ServerDataTableLabels, ServerTableNavigationProps, ServerTablePageSizeProps }

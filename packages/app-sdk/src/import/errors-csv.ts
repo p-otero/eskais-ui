@@ -1,6 +1,6 @@
 import { isObject, isRecord } from "../core/guards.ts"
 import { toCsv } from "../export/csv.ts"
-import { shownValues } from "../resource/amounts.ts"
+import { typedValues } from "../resource/amounts.ts"
 import type { ResolvedField } from "../resource/resource.ts"
 import { valueAt } from "../services/memory-query.ts"
 import type { ImportRow } from "./import.ts"
@@ -19,7 +19,7 @@ export function errorsCsv<T>(
 ): string {
   const shown = invalid.map((row) => ({
     ...row,
-    values: isRecord(row.values) ? shownValues(fields, row.values) : {},
+    values: isRecord(row.values) ? typedValues(fields, row.values, row.related) : {},
   }))
   const keys = [...new Set(shown.flatMap((row) => Object.keys(row.values)))]
   return toCsv(shown, [

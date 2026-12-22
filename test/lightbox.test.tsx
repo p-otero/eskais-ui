@@ -11,6 +11,7 @@ import { lightbox } from "@/components/ui/lightbox-primitive"
 
 import { axeViolations } from "./axe"
 import { settle } from "./overlay-helpers"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 
@@ -120,9 +121,7 @@ test("an agent can page through the images", async () => {
   await screen.findByRole("dialog")
   await settle()
 
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const viewer = components.find((entry) => entry.component === "lightbox")
   expect(viewer?.label).toBe("Image viewer")

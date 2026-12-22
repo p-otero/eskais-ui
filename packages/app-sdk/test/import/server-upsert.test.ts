@@ -1,14 +1,8 @@
 import { describe, expect, test } from "vitest"
 import { z } from "zod"
 
-import {
-  defineImport,
-  defineResource,
-  ImportMode,
-  ImportRowAction,
-  memoryService,
-  type ServerImport,
-} from "../../src/index.ts"
+import { defineImport, ImportMode, ImportRowAction, type ServerImport } from "../../src/entry/files.ts"
+import { data, defineResource, memoryService, numberField, textField } from "../../src/index.ts"
 
 const product = z.object({
   id: z.number(),
@@ -21,10 +15,21 @@ const product = z.object({
 })
 type Product = z.infer<typeof product>
 
-const products = defineResource<Product>()({
-  key: "products",
+const products = defineResource<Product>()("products", {
+  one: "Product",
+  other: "Products",
   schema: product,
   service: memoryService(product, { rows: [] }),
+  title: (row) => row.sku,
+  fields: {
+    id: data(z.number()),
+    sku: textField({ required: true }),
+    name: textField({ required: true }),
+    category: textField(),
+    unitPrice: numberField({ required: true, min: 0 }),
+    stockOnHand: numberField({ required: true, integer: true, min: 0 }),
+    reorderPoint: numberField({ required: true, integer: true, min: 0 }),
+  },
 })
 
 const signal = new AbortController().signal

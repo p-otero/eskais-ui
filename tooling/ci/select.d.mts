@@ -16,7 +16,7 @@ type Plan = {
   checks: { showcase: string[]; compiler: string[] }
   shards: Shard[]
   perf: "all" | PerfSelection
-  jobs: Record<"consumer" | "mockup" | "site" | "next" | "perf" | "screenshots", boolean>
+  jobs: Record<"consumer" | "mockup" | "site" | "next" | "adoption" | "perf" | "screenshots", boolean>
   why: Record<string, string[]>
 }
 

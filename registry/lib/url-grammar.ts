@@ -1,5 +1,5 @@
 import { assertFieldName } from "@/lib/filter-ast"
-import { PageStyle, sortPairEntries, type SortDirection, type SortSpec, type SortWords } from "@/lib/page-source"
+import { PageStyle, SortDirection, sortPairEntries, type SortSpec, type SortWords } from "@/lib/page-source"
 
 /**
  * `dotted`: `sort=name.asc,price.desc`. `signed`: `sort=-price,name`. `comma`: `sort=name,asc&sort=price,desc`.
@@ -92,7 +92,7 @@ function validField(field: string) {
 const readToken = {
   [UrlSortSyntax.dotted](token: string): SortSpec {
     const match = /^(.+)\.(asc|desc)$/.exec(token)
-    return { field: match?.[1] ?? token, direction: match?.[2] === "desc" ? "desc" : "asc" }
+    return { field: match?.[1] ?? token, direction: match?.[2] === SortDirection.desc ? "desc" : "asc" }
   },
   [UrlSortSyntax.signed]: (token: string): SortSpec => ({
     field: token.replace(/^[-+]/, ""),
@@ -100,14 +100,14 @@ const readToken = {
   }),
   [UrlSortSyntax.comma](token: string): SortSpec {
     const match = /^(.+),(asc|desc)$/i.exec(token)
-    return { field: match?.[1] ?? token, direction: match?.[2]?.toLowerCase() === "desc" ? "desc" : "asc" }
+    return { field: match?.[1] ?? token, direction: match?.[2]?.toLowerCase() === SortDirection.desc ? "desc" : "asc" }
   },
   [UrlSortSyntax.pair]: (token: string): SortSpec => ({ field: token, direction: "asc" }),
 } as const satisfies Record<UrlSortSyntax, (token: string) => SortSpec>
 
 const writeToken = {
   [UrlSortSyntax.dotted]: (spec: SortSpec) => `${spec.field}.${spec.direction}`,
-  [UrlSortSyntax.signed]: (spec: SortSpec) => (spec.direction === "desc" ? `-${spec.field}` : spec.field),
+  [UrlSortSyntax.signed]: (spec: SortSpec) => (spec.direction === SortDirection.desc ? `-${spec.field}` : spec.field),
   [UrlSortSyntax.comma]: (spec: SortSpec) => `${spec.field},${spec.direction}`,
   [UrlSortSyntax.pair]: (spec: SortSpec) => spec.field,
 } as const satisfies Record<UrlSortSyntax, (spec: SortSpec) => string>

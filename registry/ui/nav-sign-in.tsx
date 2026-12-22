@@ -1,15 +1,10 @@
 "use client"
 
-import {
-  ActionTargetKind,
-  safeNextPath,
-  signInErrors,
-  SignInField,
-  type Action,
-  type BackendSession,
-  type SignInErrors,
-} from "@eskais/app-sdk"
-import { useDataLayer, useErrorText } from "@eskais/app-sdk/react"
+import { defineApp, type Action, type AnyApp } from "@eskais/app-sdk"
+import { safeNextPath, type BackendSession, type SignInErrors } from "@eskais/app-sdk/auth"
+import { signInErrors, SignInField } from "@eskais/app-sdk/blocks"
+import { sessionLabelsOf } from "@eskais/app-sdk"
+import { useDataLayer, useErrorText, useLabels } from "@eskais/app-sdk/react"
 import { useId, useRef, useState, type ComponentProps, type SyntheticEvent, type ReactNode } from "react"
 
 import { AuthPage } from "@/components/ui/auth-page"
@@ -24,19 +19,17 @@ const noErrors: SignInErrors = { form: undefined, fields: {} }
 
 const textOf = (value: FormDataEntryValue | null) => (typeof value === "string" ? value : "")
 
-const noTarget = { kind: ActionTargetKind.none } as const
+let openApp: AnyApp | undefined
 
-function useUnguardedSessionAction<Input, Result>(action: Action<unknown, Input, Result>) {
-  const { errors, session } = useDataLayer()
+function useUnguardedSessionAction<Input, Result>(action: Action<undefined, Input, Result>) {
+  const { app } = useDataLayer()
   const [isPending, setPending] = useState(false)
-  const run = (input: Input) => {
+  const run = async (input: Input) => {
     setPending(true)
-    const running = action.execute(noTarget, input, { errors, session })
-    const settle = () => {
-      setPending(false)
-    }
-    void running.then(settle, settle)
-    return running
+    // Spec: signing in and out comes before any session, so it runs unchecked.
+    const result = await (app ?? (openApp ??= defineApp())).as(null).run(action, { input, check: false })
+    setPending(false)
+    return result
   }
   return { isPending, run }
 }
@@ -79,8 +72,9 @@ function NavSignIn<User>({
   className,
   ...page
 }: NavSignInProps<User>) {
-  const { labels, errors } = useDataLayer()
-  const text = labels.session
+  const { errors } = useDataLayer()
+  const labels = useLabels(sessionLabelsOf)
+  const text = labels
   const signIn = useUnguardedSessionAction(session.signIn)
   const errorText = useErrorText()
   const titleId = useId()
@@ -112,18 +106,18 @@ function NavSignIn<User>({
       return
     }
     setShown(noErrors)
-    try {
-      const user = await signIn.run({ email: address, ...(password ? { password: secret } : {}) })
-      ;(
-        onSignedIn ??
-        ((_user: User, to: string) => {
-          openPage(to)
-        })
-      )(user, safeNextPath(next))
-    } catch (failure) {
-      const error = errors.classify(failure)
+    const result = await signIn.run({ email: address, ...(password ? { password: secret } : {}) })
+    if (!result.ok) {
+      const error = errors.classify(result.error)
       show(signInErrors(error, text, errorText(error)))
+      return
     }
+    ;(
+      onSignedIn ??
+      ((_user: User, to: string) => {
+        openPage(to)
+      })
+    )(result.value, safeNextPath(next))
   }
 
   const emailError = shown.fields[SignInField.email]
@@ -201,7 +195,8 @@ function NavSignOut<User>({
   size,
   className,
 }: NavSignOutProps<User>) {
-  const { labels, errors } = useDataLayer()
+  const { errors } = useDataLayer()
+  const labels = useLabels(sessionLabelsOf)
   const signOut = useUnguardedSessionAction(session.signOut)
   const errorText = useErrorText()
   return (
@@ -210,19 +205,18 @@ function NavSignOut<User>({
       size={size}
       className={className}
       loading={signOut.isPending}
-      data-agent-confirm={labels.session.signOut}
+      data-agent-confirm={labels.signOut}
       render={(part) => <button {...part} data-slot="nav-sign-out" />}
       onClick={async () => {
-        try {
-          await signOut.run(undefined)
-        } catch (failure) {
-          toast.error(errorText(errors.classify(failure)))
+        const result = await signOut.run(undefined)
+        if (!result.ok) {
+          toast.error(errorText(errors.classify(result.error)))
           return
         }
         ;(onSignedOut ?? openPage)(session.signInPath)
       }}
     >
-      {children ?? labels.session.signOut}
+      {children ?? labels.signOut}
     </Button>
   )
 }

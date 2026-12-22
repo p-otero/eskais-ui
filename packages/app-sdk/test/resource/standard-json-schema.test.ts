@@ -5,16 +5,22 @@ import * as v from "valibot"
 import { describe, expect, test } from "vitest"
 
 import {
+  choiceField,
   ColumnKind,
+  data,
   defineResource,
+  defineValues,
   FilterKind,
+  flagField,
   FormStage,
-  isStandardSchema,
-  jsonSchemaOf,
   memoryService,
+  textField,
   type StandardSchema,
 } from "../../src/index.ts"
+import { isStandardSchema } from "../../src/entry/blocks.ts"
+import { jsonSchemaOf } from "../../src/resource/schema.ts"
 import { openApiDocument } from "../../src/openapi/index.ts"
+import { z } from "zod"
 
 const TicketStatus = { open: "open", closed: "closed" } as const
 type TicketStatus = (typeof TicketStatus)[keyof typeof TicketStatus]
@@ -61,12 +67,19 @@ const libraries: readonly (readonly [string, StandardSchema<unknown, Ticket>])[]
 ]
 
 describe.each(libraries)("a %s schema through Standard JSON Schema", (_name, schema) => {
-  const tickets = defineResource<Ticket>()({
-    key: "tickets",
+  const tickets = defineResource<Ticket>()("tickets", {
+    one: "Ticket",
+    other: "Tickets",
     schema,
     service: memoryService(schema, { rows: [] }),
     title: (row) => row.title,
-    filters: [{ key: "status" }, { key: "urgent" }],
+    fields: {
+      id: data(z.number()),
+      title: textField({ label: "Subject", required: true }),
+      status: choiceField(defineValues({ open: "Open", closed: "Closed" }), { required: true, filter: true }),
+      urgent: flagField({ filter: true }),
+      notes: textField(),
+    },
   })
 
   test("is a Standard Schema with a JSON Schema", () => {
@@ -85,7 +98,7 @@ describe.each(libraries)("a %s schema through Standard JSON Schema", (_name, sch
     expect(tickets.columns().map((column) => column.key)).toEqual(expect.arrayContaining(["title", "status", "urgent"]))
     expect(tickets.columns().find((column) => column.key === "urgent")?.kind).toBe(ColumnKind.boolean)
     expect(tickets.fieldLabel("title")).toBe("Subject")
-    const fields = tickets.fields(FormStage.create)
+    const fields = tickets.formFields(FormStage.create)
     expect(fields.map((field) => field.key)).toEqual(expect.arrayContaining(["title", "status", "urgent", "notes"]))
     expect(Object.fromEntries(fields.map((field) => [field.key, field.required]))).toMatchObject({
       title: true,

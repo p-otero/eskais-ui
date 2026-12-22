@@ -5,10 +5,11 @@ import { expect, test, vi } from "vitest"
 import { z } from "zod"
 
 import { FormField, FormServerError } from "@/components/ui/form"
-import { FormDialog, type FormDialogProps } from "@/components/ui/form-dialog"
+import { FormDialog, FormDialogStep, type FormDialogProps } from "@/components/ui/form-dialog"
 import { Input } from "@/components/ui/input"
 
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 
@@ -169,9 +170,7 @@ test("an agent opens it, fills it and confirms the review", async () => {
   render(<ProjectDialog onSubmit={onSubmit} labels={reviewLabels} reviewStep={reviewStep} />)
   const opened = await agent.act({ steps: [{ ref: "New project", action: "press" }] })
   expect(opened.ok, opened.error?.message).toBe(true)
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const result = await agent.act({
     steps: [
@@ -297,7 +296,7 @@ test("review step: editable hides Edit, a title follows the step", async () => {
       labels={reviewLabels}
       reviewStep={{
         ...reviewStep,
-        title: (step) => (step === "review" ? "Check the project" : "Create project"),
+        title: (step) => (step === FormDialogStep.review ? "Check the project" : "Create project"),
         editable: (state) => state.error === undefined,
       }}
     />,

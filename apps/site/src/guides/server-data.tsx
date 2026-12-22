@@ -10,12 +10,13 @@ import { retryCode, serialCode, urlGrammarCode } from "./server-data/snippets"
 import { formats, navigation, styles } from "./server-data/tables"
 import { shadcnRegistryAdd } from "../package-manager"
 import { WhichDataLayer } from "./which-data-layer"
+import { shadcn } from "../release"
 
 const LatencyDemo = lazy(() => import("../examples/server-data-table"))
 const BackendSwitcher = lazy(() => import("./server-data/backend-switcher"))
 
 const installAdapters = `${shadcnRegistryAdd("npm")}
-npx shadcn@latest add @eskais/server-data-table @eskais/page-source-spring @eskais/filter-rsql`
+npx ${shadcn} add @eskais/server-data-table @eskais/page-source-spring @eskais/filter-rsql`
 
 const quickStart = `import { ServerDataTable } from "@/components/ui/server-data-table"
 import { defineFilters, searchTerms, toFilterAst } from "@/lib/filter-schema"

@@ -2,8 +2,9 @@ import { createChange, definePrimitive, type ChangeDetails } from "@ui-sdk/core"
 
 import { settled } from "@/lib/action-refusal"
 import { isElementOf, stringOf } from "@/lib/narrow"
+import { ChangeReason } from "@/lib/change-reason"
 
-type NativeSelectChangeReason = "input-change" | "imperative"
+type NativeSelectChangeReason = typeof ChangeReason.inputChange | typeof ChangeReason.imperative
 
 type NativeSelectItem = { value: string; label: string }
 

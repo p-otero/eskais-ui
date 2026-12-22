@@ -1,7 +1,8 @@
 "use client"
 
 import { resolveText, type View, type ViewSnapshot } from "@eskais/app-sdk"
-import { useDataLayer } from "@eskais/app-sdk/react"
+import { viewLabelsOf } from "@eskais/app-sdk"
+import { useDataLayer, useLabels } from "@eskais/app-sdk/react"
 
 import { Badge } from "@/components/ui/badge"
 import { Select } from "@/components/ui/select"
@@ -19,7 +20,8 @@ type ResourceViewSelectProps<T, Id, F> = {
  * views load after mount, so the server and the first render show the presets and the one applied from the URL.
  */
 function ResourceViewSelect<T, Id, F>({ view, snapshot }: ResourceViewSelectProps<T, Id, F>) {
-  const { labels, locale } = useDataLayer()
+  const { locale } = useDataLayer()
+  const labels = useLabels(viewLabelsOf)
   const currentId = snapshot.state.view
   if (view.presets.length === 0 && snapshot.views.length === 0) return null
   const hasOwnDefault = snapshot.views.some((entry) => entry.isDefault === true)

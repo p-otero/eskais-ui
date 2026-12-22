@@ -1,13 +1,5 @@
-import {
-  count,
-  defineNav,
-  defineShortcuts,
-  localPreferences,
-  memoryRouter,
-  msg,
-  navItem,
-  settingsItem,
-} from "@eskais/app-sdk"
+import { count, defineNav, defineShortcuts, memoryRouter, msg, navItem, type Text } from "@eskais/app-sdk"
+import { localPreferences, settingsItem } from "@eskais/app-sdk/settings"
 import { LayoutDashboardIcon, SettingsIcon } from "lucide-react"
 
 import { countries } from "./countries"
@@ -16,7 +8,7 @@ import { Dashboard } from "./dashboard"
 import { checkout } from "./live"
 import { orders } from "./orders"
 import { products } from "./products"
-import { OrderStatus } from "./schemas"
+import { orderStatus } from "./schemas"
 import { CustomersList, OrdersList, ProductsList, SettingsScreen } from "./screens"
 import { preferences } from "./settings"
 import { dashboardPath } from "./url-state"
@@ -26,6 +18,8 @@ import { dashboardPath } from "./url-state"
  * the paths stay in memory, and the demo's address bar shows them.
  */
 export const router = memoryRouter("/dashboard")
+
+const ordersLabel: Text = (_t, locale) => orders.in(locale).label(2)
 
 export const nav = defineNav({
   router,
@@ -47,7 +41,7 @@ export const nav = defineNav({
         navItem(orders, {
           shortcut: "g o",
           mobile: true,
-          badge: count(orders, { status: [OrderStatus.pending] }),
+          badge: count(orders, { status: [orderStatus.values.pending] }),
           screens: { list: OrdersList },
         }),
         navItem(customers, { shortcut: "g c", mobile: true, screens: { list: CustomersList } }),
@@ -79,21 +73,21 @@ export const nav = defineNav({
       id: "orders.new",
       keys: "n",
       label: msg("demo.shortcuts.newOrder"),
-      group: msg("resources.orders.other"),
+      group: ordersLabel,
       run: ({ router: current }) => current?.navigate(orders.paths.create()),
     },
     {
       id: "orders.pending",
       keys: "g w",
       label: msg("demo.shortcuts.pending"),
-      group: msg("resources.orders.other"),
-      run: ({ router: current }) => current?.navigate(dashboardPath({ status: OrderStatus.pending })),
+      group: ordersLabel,
+      run: ({ router: current }) => current?.navigate(dashboardPath({ status: orderStatus.values.pending })),
     },
     {
       id: "orders.checkout",
       keys: "shift+n",
       label: msg("demo.shortcuts.checkout"),
-      group: msg("resources.orders.other"),
+      group: ordersLabel,
       run: () => void checkout(),
     },
   ]),

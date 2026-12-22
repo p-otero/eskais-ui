@@ -1,45 +1,31 @@
 "use client"
 
-import { RelationKind, valueAt, type AnyResource, type DataLabels, type ResolvedRelation } from "@eskais/app-sdk"
+import type { ResolvedRelation } from "@eskais/app-sdk"
+import { hiddenNamesOf, relatedIdOf, relatedTitleOf, RelationKind, valueAt } from "@eskais/app-sdk/blocks"
 import { useLocalized } from "@eskais/app-sdk/react"
-import type { ReactNode } from "react"
 
 import { Badge } from "@/components/ui/badge"
+import type { CellOptions } from "@/components/ui/field-format"
+import type { FieldCellProps } from "@/components/ui/field-parts"
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card"
 import { isPlainClick } from "@/components/ui/link-primitive"
 import { isRecord, stringOf } from "@/lib/narrow"
 
-type RelationLink = (path: string) => { href: string; follow: () => void }
-
-type RelationCellOptions = {
-  labels: DataLabels
-  /** Names the link for people and agents: "Customer: Acme". */
-  columnLabel: string
-  link?: RelationLink | undefined
-  /** Whether the session may read the related resource; without it the cell shows the id. */
-  readable: boolean
+type RelatedRecordProps = {
+  target: ReturnType<ResolvedRelation["target"]>
+  title: string
+  description?: string | undefined
+  id: unknown
+  link: CellOptions["link"]
 }
 
-function RelatedRecord({
-  target,
-  record,
-  id,
-  options,
-}: {
-  target: AnyResource
-  record: unknown
-  id: unknown
-  options: RelationCellOptions
-}) {
-  const title = target.title(record)
-  const description = target.description(record)
-  const to = id === undefined || id === null ? undefined : options.link?.(target.paths.detail(id))
+function RelatedRecord({ target, title, description, id, link }: RelatedRecordProps) {
+  const to = id === undefined || id === null ? undefined : link?.(target.paths.detail(id))
   if (!to) return title
   return (
     <HoverCard>
       <HoverCardTrigger
         href={to.href}
-        aria-label={`${options.columnLabel}: ${title}`}
         onClick={(event) => {
           if (!isPlainClick(event.nativeEvent)) return
           event.preventDefault()
@@ -57,41 +43,52 @@ function RelatedRecord({
   )
 }
 
-function RelatedName({ target }: { target: AnyResource }) {
+function RelatedName({ target }: { target: ReturnType<ResolvedRelation["target"]> }) {
   return <p className="text-caption text-muted-foreground">{useLocalized(target).label(1)}</p>
 }
 
+const ids = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : [])
+
 /**
  * A relation's cell: the related record's title, a link to its page with a preview on hover (`belongsTo`), or its
- * records' titles (`manyToMany`). Before they're read, or when the session can't read them, the ids.
+ * records' titles (`manyToMany`). Before they're read, or when the session can't read them, the ids. A session that
+ * may not see the field that names them reads "Hidden" for each, with the link if it may open the record.
  */
-function renderRelation(relation: ResolvedRelation, row: unknown, options: RelationCellOptions): ReactNode {
+function RelationCell({ text, row, column, options }: FieldCellProps) {
+  const { relation } = column
+  if (relation === undefined || column.relationPath !== undefined) return text
   const target = relation.target()
+  const readable = options.canRead?.(target) ?? true
   const shown = valueAt(row, relation.name)
-  const ids = valueAt(row, relation.key)
+  const id = relatedIdOf(relation, row)
+  const hidden = hiddenNamesOf(column, row, options.reader)
+  const link = column.link === false ? undefined : options.link
+  const empty = <span className="text-muted-foreground">{column.empty ?? options.labels.notSet}</span>
   if (relation.kind === RelationKind.manyToMany) {
-    const records: readonly unknown[] = options.readable && Array.isArray(shown) ? shown : []
-    const idList: readonly unknown[] = Array.isArray(ids) ? ids : []
-    const titles = records.length > 0 ? records.map((record) => target.title(record)) : idList.map(String)
-    if (titles.length === 0) return <span className="text-muted-foreground">{options.labels.notSet}</span>
+    const records = readable ? ids(shown).filter(isRecord) : []
+    const titles =
+      hidden ??
+      (records.length > 0
+        ? records.map((record) => relatedTitleOf(relation, record, options.reader))
+        : ids(id).map(String))
+    if (titles.length === 0) return empty
     return (
-      <span className="flex flex-wrap gap-inline" aria-label={`${options.columnLabel}: ${titles.join(", ")}`}>
-        {titles.map((title) => (
-          <Badge key={title} variant="secondary">
+      <span className="flex flex-wrap gap-inline" aria-label={`${column.label}: ${titles.join(", ")}`}>
+        {titles.map((title, index) => (
+          <Badge key={stringOf(ids(id)[index] ?? title)} variant="secondary">
             {title}
           </Badge>
         ))}
       </span>
     )
   }
-  if (options.readable && isRecord(shown) && Object.keys(shown).length > 0) {
-    const own: unknown = target.idOf(shown)
-    return <RelatedRecord target={target} record={shown} id={own ?? ids} options={options} />
+  const shared = { target, id, link: readable ? link : undefined }
+  if (hidden?.[0] !== undefined) return <RelatedRecord {...shared} title={hidden[0]} />
+  if (readable && isRecord(shown) && Object.keys(shown).length > 0) {
+    const title = relatedTitleOf(relation, shown, options.reader)
+    return <RelatedRecord {...shared} title={title} description={target.description(shown)} />
   }
-  if (ids === undefined || ids === null || ids === "")
-    return <span className="text-muted-foreground">{options.labels.notSet}</span>
-  return stringOf(ids)
+  return id === undefined || id === null || id === "" ? empty : stringOf(id)
 }
 
-export { renderRelation }
-export type { RelationCellOptions, RelationLink }
+export { RelationCell }

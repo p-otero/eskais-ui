@@ -10,6 +10,7 @@ import { modelViewer } from "@/components/ui/model-viewer-primitive"
 
 import { axeViolations } from "./axe"
 import { fakeScene } from "./fixtures/model/fake-scene"
+import { isOnPage } from "./agent-snapshot"
 
 vi.mock("@/components/ui/model-viewer-scene", () => import("./fixtures/model/fake-scene"))
 
@@ -281,8 +282,7 @@ test("an agent can turn, zoom, choose a view and a clip, pause and reset", async
   const onViewChange = vi.fn()
   const { unmount } = render(<Viewer onViewChange={onViewChange} />)
   await tick()
-  const entries = () =>
-    agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const entries = () => agent.snapshot().filter(isOnPage)
   for (const entry of entries()) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const viewer = entries().find((entry) => entry.component === "model-viewer")
   expect(viewer?.label).toBe("A stylised figure")

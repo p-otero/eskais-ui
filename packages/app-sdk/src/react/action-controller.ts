@@ -1,9 +1,12 @@
-import { notifyManager, type QueryClient } from "@tanstack/react-query"
+import { notifyManager, type QueryClient } from "@tanstack/query-core"
 
-import type { Action, ActionTarget } from "../action/action.ts"
-import { answeredRecords } from "../action/action-request.ts"
-import type { ApprovalSource } from "../approval/approval.ts"
-import { executeAction } from "../approval/governed.ts"
+import { checkAction, type Action, type ActionTarget } from "../action/action.ts"
+import type { ActionResult } from "../action/action-result.ts"
+import { isQueryKey, type Invalidated } from "../action/action-options.ts"
+import { failedRun } from "../action/failed-run.ts"
+import { answeredRecords } from "../action/answered.ts"
+import { actionAttempt } from "../action/action-call.ts"
+import { runGoverned } from "../action/governed.ts"
 import type { Audit } from "../audit/audit.ts"
 import {
   defineController,
@@ -11,23 +14,13 @@ import {
   type ControllerContext,
   type ControllerScope,
 } from "../controller/controller.ts"
-import { assumeType } from "../core/assume.ts"
-import {
-  ActionStatus,
-  ActionTargetKind,
-  Concurrency,
-  Feedback,
-  Idempotency,
-  Operation,
-  ValueType,
-} from "../core/constants.ts"
-import type { DataLabels } from "../core/data-labels.ts"
+import { ActionStatus, TargetKind, Operation, type FeedbackPlace } from "../core/constants.ts"
+import type { ActionLabels } from "../core/data-labels.ts"
 import { ServiceFailure } from "../core/errors.ts"
-import { AppActionRefusedError, unavailableError, type Allowed } from "../core/refusal.ts"
+import { ActionRefusedError, type Decision, isAllowed, tookTheCall } from "../core/decision.ts"
 import { defineErrors, type AppError, type Errors } from "../errors/define-errors.ts"
-import { idempotencyKey } from "../errors/idempotency.ts"
 import { appLocale } from "../i18n/app-locale.ts"
-import { dataLabelsOf } from "../i18n/labels.ts"
+import { actionLabelsOf } from "../i18n/labels.ts"
 import type { Locale } from "../i18n/locale.ts"
 import type { AnyResource } from "../resource/resource.ts"
 import { sessionScope, type SessionScope } from "../session/scope.ts"
@@ -35,9 +28,10 @@ import type { Session } from "../session/session.ts"
 import type { DataLayerValue } from "./data-layer.tsx"
 import { resourceDetailKey } from "./keys.ts"
 import { changeCachedRows, restoreCache, type CacheSnapshot } from "./optimistic.ts"
-import { invalidateResource, writeRow } from "./resource-cache.ts"
+import { invalidateAfter, refreshAfterAnswer, refresh, writeRow } from "./resource-cache.ts"
+import { onTarget, withTarget, type ActionOn, type WithOn } from "../action/action-on.ts"
 
-const noTarget = { kind: ActionTargetKind.none } as const
+const noTarget = { kind: TargetKind.none } as const
 
 function applyOptimistic<T, I>(
   client: QueryClient,
@@ -50,14 +44,9 @@ function applyOptimistic<T, I>(
   return changeCachedRows<T, unknown>(client, resource, ids, (row) => update(row, input))
 }
 
-/** Refreshes the action's resource, the resources showing it, and its `invalidates`. */
-export async function invalidateAfter(client: QueryClient, action: { refreshes(): readonly AnyResource[] }) {
-  await Promise.all(action.refreshes().map((entry) => invalidateResource(client, entry)))
-}
-
 function keepAnswered(
   client: QueryClient,
-  action: { refreshes(): readonly AnyResource[] },
+  action: { refreshes(): readonly Invalidated[] },
   resource: AnyResource,
   records: readonly unknown[],
   scope: SessionScope,
@@ -67,164 +56,185 @@ function keepAnswered(
   })
   const except = records.map((record) => resourceDetailKey(resource, resource.idKey(resource.idOf(record)), scope))
   for (const entry of action.refreshes())
-    void invalidateResource(client, entry, entry.key === resource.key ? { except } : {})
+    void refresh(client, entry, !isQueryKey(entry) && entry.key === resource.key ? { except } : {})
 }
 
-type Outcome<R> =
-  | { ok: true; result: R }
-  | { ok: false; error: AppError; failure: ServiceFailure | AppActionRefusedError }
+// Spec: a run aborted by a reset ends at once, however long its own work takes to notice.
+function untilAborted<R>(work: Promise<Outcome<R>>, signal: AbortSignal): Promise<Outcome<R>> {
+  const { promise, reject } = Promise.withResolvers<never>()
+  const stop = () => {
+    reject(signal.reason)
+  }
+  signal.addEventListener("abort", stop, { once: true })
+  return Promise.race([work, promise]).finally(() => {
+    signal.removeEventListener("abort", stop)
+  })
+}
 
-type Layer = Pick<DataLayerValue, "session" | "errors"> & Partial<Pick<DataLayerValue, "approvals" | "audit">>
+type Outcome<R> = { ok: true; result: R } | { ok: false; error: AppError; failure: Error }
 
-async function perform<T, I, R>(
-  client: QueryClient,
-  action: Action<T, I, R>,
+/** What a run outside `useAction` takes from the `DataLayer`, and the key of a retry. */
+export type ActionLayer = Layer & { idempotencyKey?: string | undefined; locale?: Locale | undefined }
+
+type Layer = Pick<DataLayerValue, "session" | "errors"> &
+  Partial<Pick<DataLayerValue, "audit" | "router">> & {
+    optimistic?: boolean | undefined
+    labels?: ActionLabels | undefined
+    signal?: AbortSignal | undefined
+    joined?: (() => void) | undefined
+  }
+
+async function perform<T, I, R, E extends string | number>(
+  client: QueryClient | undefined,
+  action: Action<T, I, R, E>,
   target: ActionTarget<T>,
   input: unknown,
   layer: Layer,
   key: string | undefined,
 ): Promise<Outcome<R>> {
   const resource = action.options.resource
-  let snapshot: CacheSnapshot | undefined
+  const optimistic = action.options.optimistic
+  const prepare =
+    optimistic && resource && client && layer.optimistic !== false
+      ? async (parsed: I) => {
+          const snapshot = await applyOptimistic(client, resource, action.rowsOf(target), optimistic, parsed)
+          return () => {
+            restoreCache(client, snapshot)
+          }
+        }
+      : undefined
   try {
-    const parsed = await action.parseInput(input)
-    const optimistic = action.options.optimistic
-    if (optimistic && resource)
-      snapshot = await applyOptimistic(client, resource, action.rowsOf(target), optimistic, parsed)
-    const result = await executeAction(action, target, parsed, {
+    const result = await runGoverned(action, target, input, {
       session: layer.session,
+      router: layer.router,
       errors: layer.errors,
       idempotencyKey: key,
-      approvals: layer.approvals,
       audit: layer.audit,
+      signal: layer.signal,
+      prepare,
+      notAllowed: layer.labels?.notAllowed,
+      wording: layer.labels?.refusal,
+      alreadyRunning: layer.labels?.refusals.alreadyRunning,
+      joined: layer.joined,
     })
+    layer.signal?.throwIfAborted()
     const records = answeredRecords(result)
+    if (client === undefined) return { ok: true, result }
     if (resource && records.length > 0) keepAnswered(client, action, resource, records, sessionScope(layer.session))
     else await invalidateAfter(client, action)
     return { ok: true, result }
   } catch (failure) {
-    restoreCache(client, snapshot)
-    const error = layer.errors.classify(failure)
-    const known = failure instanceof ServiceFailure || failure instanceof AppActionRefusedError
+    if (client !== undefined) await refreshAfterAnswer(client, action, failure)
+    const classified = action.failureOf(layer.errors.classify(failure))
+    const refused = failure instanceof ActionRefusedError
+    const error = refused ? { ...classified, message: failure.decision.reason } : classified
+    const known = failure instanceof ServiceFailure || failure instanceof ActionRefusedError || tookTheCall(failure)
     return { ok: false, error, failure: known ? failure : new ServiceFailure(error) }
   }
 }
 
-/**
- * Runs an action outside `useAction`: its `optimistic` change shown and put back on failure, through the
- * `DataLayer`'s error policy. Rejects with a `ServiceFailure` whose error has its reason, or with the action's refusal
- * (an `ApprovalRefusedError` while it waits for a person).
- */
-export async function runAction<T, I, R>(
-  client: QueryClient,
-  action: Action<T, I, R>,
+/** `runAction` that rejects with the failure, for App SDK's own parts. */
+export async function attemptAction<T, I, R, E extends string | number = never>(
+  client: QueryClient | undefined,
+  action: Action<T, I, R, E>,
   target: ActionTarget<T>,
   input: unknown,
-  layer: Layer & { idempotencyKey?: string | undefined },
+  layer: ActionLayer,
 ): Promise<R> {
   const outcome = await perform(client, action, target, input, layer, layer.idempotencyKey)
   if (outcome.ok) return outcome.result
   throw outcome.failure
 }
 
-function isPlain(value: unknown) {
-  if (typeof value !== ValueType.object || value === null || Array.isArray(value)) return true
-  const prototype: unknown = Object.getPrototypeOf(value)
-  return prototype === Object.prototype || prototype === null
-}
-
-function fingerprint(target: unknown, input: unknown) {
-  let plain = true
-  try {
-    const print = JSON.stringify([target, input], (_key, value: unknown) => {
-      plain &&= isPlain(value)
-      return value
-    })
-    return plain ? print : undefined
-  } catch {
-    return undefined
-  }
-}
-
-function callPrint<T, I, R>(action: Action<T, I, R>, target: ActionTarget<T>, input: unknown) {
-  const { resource } = action.options
-  const rows = action.rowsOf(target)
-  if (!resource || rows.length === 0) return fingerprint(target, input)
-  return fingerprint([target.kind, rows.map((row) => resource.idKey(resource.idOf(row)))], input)
-}
-
 export type ActionSubmitOptions = {
-  target?: ActionTarget<unknown>
+  /** Instead of the hook's: the row or rows this run acts on. */
+  on?: ActionOn<unknown>
   /** Instead of the `DataLayer`'s: an agent's, from `useAgentSession`. */
   session?: Session | undefined
   /** The submit's key; by default one per submit, kept when the same input runs again after a failure. */
   idempotencyKey?: string
+  /** `false` leaves the action's `optimistic` change out: the rows change once the server answers. */
+  optimistic?: boolean | undefined
+  /** Called when the run joins an identical one already going: its outcome is the first press's to tell. */
+  joined?: (() => void) | undefined
 }
 
 export type ActionSnapshot<R> = {
   status: ActionStatus
   isPending: boolean
-  allowed: Allowed
+  decision: Decision
   error: AppError | undefined
   errorText: string | undefined
-  /** The action's `feedback.error`, or the policy's for its reason. */
-  feedback: Feedback | undefined
+  /** Where its failure shows: its code's `place`, its reason's, or a toast. */
+  place: FeedbackPlace | undefined
   result: R | undefined
 }
 
-export type ActionControllerActions<R> = {
+export type ActionControllerActions<R, E extends string | number = never> = {
   /**
-   * Refuses first what `can` or the session refuses: it rejects with the tagged `AppActionRefusedError` and `error`
-   * holds the refusal for the UI. While a `block` action runs, the same call again gets its promise and another target,
-   * input or session is refused.
+   * Runs it through the one path (its input, checks, concurrency, audit) and never rejects: `{ ok: true,
+   * value }`, or `{ ok: false, reason, message }` with the failure in the snapshot's `error` and `errorText` too. While
+   * a `block` action runs, the same call again joins it and another target, input or session is refused.
    */
-  run: (input?: unknown, options?: ActionSubmitOptions) => Promise<R>
+  run: (input?: unknown, options?: ActionSubmitOptions) => Promise<ActionResult<R, E>>
   /** Forgets the last result, error and retry idempotency key. */
   reset: () => void
 }
 
-export type ActionControllerOptions<T> = {
-  client: QueryClient
+/** `run` that rejects with the failure, for App SDK's own parts: an agent's press fails with why. */
+export type ActionAttempt<R> = (input?: unknown, options?: ActionSubmitOptions) => Promise<R>
+
+/** What App SDK's own parts hold of an action: its public face and the attempt behind it. */
+export type Attempting<A, R> = A & { [actionAttempt]: ActionAttempt<R> }
+
+/** What `createAction` takes: what it acts on as `on`, a row, rows or `view.selection.on(rows)`. */
+export type ActionControllerOptions<T> = WithOn<ActionBindingOptions<T>, T>
+
+export type ActionBindingOptions<T> = {
+  /** The cache a run refreshes. Without one, nothing is cached to refresh. */
+  client: QueryClient | undefined
   target?: ActionTarget<T> | undefined
   session?: Session | undefined
   errors?: Errors | undefined
   locale?: Locale | undefined
-  labels?: DataLabels | undefined
-  approvals?: ApprovalSource | undefined
+  labels?: ActionLabels | undefined
   audit?: Audit | undefined
   autoStart?: boolean | undefined
   scope?: ControllerScope | undefined
 }
 
-export type ActionController<R> = Controller<ActionSnapshot<R>, ActionControllerActions<R>> &
-  ActionControllerActions<R> & {
+export type ActionController<R, E extends string | number = never> = Controller<
+  ActionSnapshot<R>,
+  ActionControllerActions<R, E>
+> &
+  ActionControllerActions<R, E> & {
     readonly actionId: string
   }
 
-export type ActionBindingInputs<T, I, R> = {
-  source: Action<T, I, R>
+export type ActionBindingInputs<T, I, R, E extends string | number = never> = {
+  source: Action<T, I, R, E>
   target: ActionTarget<T> | undefined
   session: Session | undefined
   errors: Errors
   locale: Locale
-  labels: DataLabels
-  approvals: ApprovalSource | undefined
+  labels: ActionLabels
   audit: Audit | undefined
 }
 
-export type ActionBinding<T, I, R> = {
-  controller: ActionController<R>
-  snapshotFor: (inputs: ActionBindingInputs<T, I, R>) => ActionSnapshot<R>
-  sync: (inputs: ActionBindingInputs<T, I, R>) => void
+export type ActionBinding<T, I, R, E extends string | number = never> = {
+  controller: Attempting<ActionController<R, E>, R>
+  snapshotFor: (inputs: ActionBindingInputs<T, I, R, E>) => ActionSnapshot<R>
+  sync: (inputs: ActionBindingInputs<T, I, R, E>) => void
+  /** Ends the last run as refused before it started: a press that couldn't ask its person first. */
+  refuse: (failure: ActionRefusedError) => void
 }
 
-type InFlight<R> = { promise: Promise<R>; session: Session | undefined; print: string | undefined }
 type RunState<R> = { status: ActionStatus; result: R | undefined; error: AppError | undefined }
 
 const idleRun: RunState<never> = { status: ActionStatus.idle, result: undefined, error: undefined }
 
-function sameAllowed(a: Allowed, b: Allowed): boolean {
-  if (a === true || b === true) return a === b
+function sameAllowed(a: Decision, b: Decision): boolean {
+  if (isAllowed(a) || isAllowed(b)) return a === b
   return a.reason === b.reason
 }
 
@@ -232,136 +242,129 @@ function sameActionSnapshot<R>(a: ActionSnapshot<R>, b: ActionSnapshot<R>): bool
   return (
     a.status === b.status &&
     a.isPending === b.isPending &&
-    sameAllowed(a.allowed, b.allowed) &&
+    sameAllowed(a.decision, b.decision) &&
     Object.is(a.error, b.error) &&
     a.errorText === b.errorText &&
-    a.feedback === b.feedback &&
+    a.place === b.place &&
     Object.is(a.result, b.result)
   )
 }
 
-export function createActionBinding<T, I, R>(
-  initialSource: Action<T, I, R>,
-  options: ActionControllerOptions<T>,
-): ActionBinding<T, I, R> {
+export function createActionBinding<T, I, R, E extends string | number = never>(
+  initialSource: Action<T, I, R, E>,
+  options: ActionBindingOptions<T>,
+): ActionBinding<T, I, R, E> {
   const { client } = options
   let source = initialSource
   let locale = options.locale ?? appLocale.get()
-  let labels = options.labels ?? dataLabelsOf(locale)
+  let labels = options.labels ?? actionLabelsOf(locale)
   let action = source.in(locale)
   let target: ActionTarget<T> = options.target ?? noTarget
   let layerSession = options.session
   let errors = options.errors ?? defineErrors()
-  let approvals = options.approvals
   let audit = options.audit
 
-  let inFlight: InFlight<R> | undefined
-  let lastFailed: { print: string; key: string } | undefined
   let ctrlCtx: ControllerContext | undefined
 
-  function keyFor(chosen: ActionTarget<unknown>, input: unknown, given: string | undefined) {
-    if (given !== undefined) return { key: given, print: undefined }
-    if (action.options.idempotency !== Idempotency.key) return { key: undefined, print: undefined }
-    const print = fingerprint(chosen, input)
-    const reused = print !== undefined && lastFailed?.print === print ? lastFailed.key : undefined
-    return { key: reused ?? idempotencyKey(), print }
-  }
-
   function buildSnapshot(
-    targetAction: Action<T, I, R>,
+    targetAction: Action<T, I, R, E>,
     fixedTarget: ActionTarget<T>,
     targetSession: Session | undefined,
     targetErrors: Errors,
     targetLocale: Locale,
-    targetLabels: DataLabels,
+    targetLabels: ActionLabels,
     runState: RunState<R>,
   ): ActionSnapshot<R> {
     const { error } = runState
+    const decision = checkAction(targetAction, fixedTarget, {
+      session: targetSession,
+      notAllowed: targetLabels.notAllowed,
+    })
     return {
       status: runState.status,
-      isPending: runState.status === ActionStatus.pending || targetAction.running(),
-      allowed: targetAction.check(fixedTarget, { session: targetSession, notAllowed: targetLabels.notAllowed }),
+      isPending: runState.status === ActionStatus.pending || targetAction.running({ session: targetSession }),
+      decision,
       error,
       errorText: error !== undefined ? targetErrors.text(error, targetLocale, targetLabels.errors) : undefined,
-      feedback:
-        error !== undefined
-          ? targetErrors.feedback(error, {
-              operation: Operation.mutation,
-              feedback: targetAction.options.feedback?.error,
-            })
-          : undefined,
+      place: error !== undefined ? targetErrors.place(error, { operation: Operation.mutation }) : undefined,
       result: runState.result,
     }
   }
 
   let runStateCell: { get: () => RunState<R>; set: (next: RunState<R>) => void } | undefined
+  let refuseRun: ((failure: ActionRefusedError) => void) | undefined
 
-  const base = defineController<ActionSnapshot<R>, ActionControllerActions<R>>(
+  const base = defineController<ActionSnapshot<R>, Attempting<ActionControllerActions<R, E>, R>>(
     (ctx) => {
       ctrlCtx = ctx
       const state = ctx.state<RunState<R>>(idleRun)
       runStateCell = state
 
+      // Spec: a reset (an app test's `reset()`) aborts the runs in flight, whose late answers change nothing.
+      const inFlight = new Set<AbortController>()
       ctx.onReset(() => {
-        inFlight = undefined
-        lastFailed = undefined
+        for (const abort of inFlight) abort.abort()
+        inFlight.clear()
       })
 
       const reset = (): void => {
-        inFlight = undefined
-        lastFailed = undefined
         state.set(idleRun)
       }
+      refuseRun = (failure) => {
+        const error = { ...action.failureOf(errors.classify(failure)), message: failure.decision.reason }
+        state.set({ status: ActionStatus.error, result: undefined, error })
+      }
 
-      const run = (input?: unknown, submitOptions: ActionSubmitOptions = {}): Promise<R> => {
-        // Workaround: a target passed to `run` is for this action's rows; submit options can't carry `T`.
-        const chosen = submitOptions.target ? assumeType<ActionTarget<T>>(submitOptions.target) : target
+      const attempt = (input?: unknown, submitOptions: ActionSubmitOptions = {}): Promise<R> => {
+        const chosen = onTarget(target, submitOptions.on)
+        const { optimistic, joined } = submitOptions
         const session = submitOptions.session ?? layerSession
-        const guarded = (action.options.concurrency ?? Concurrency.block) === Concurrency.block
-        const current = guarded ? inFlight : undefined
-        if (current) {
-          const same = current.print !== undefined && current.print === callPrint(action, chosen, input)
-          if (same && current.session === session) return current.promise
-          return Promise.reject(unavailableError(action.id, labels.refusals.alreadyRunning, labels.refusal))
-        }
-        const permitted = action.check(chosen, { session, notAllowed: labels.notAllowed })
-        if (permitted !== true) {
-          const refusal = unavailableError(action.id, permitted.reason, labels.refusal)
-          state.set({
-            status: ActionStatus.error,
-            result: undefined,
-            error: { ...errors.classify(refusal), message: permitted.reason },
-          })
-          return Promise.reject(refusal)
-        }
-        const { key, print } = keyFor(chosen, input, submitOptions.idempotencyKey)
         state.set({ status: ActionStatus.pending, result: undefined, error: undefined })
+        const abort = new AbortController()
+        inFlight.add(abort)
+        const { signal } = abort
+        const work = perform(
+          client,
+          action,
+          chosen,
+          input,
+          { session, errors, audit, optimistic, labels, signal, joined },
+          submitOptions.idempotencyKey,
+        )
         const running = ctx.track(
-          perform(client, action, chosen, input, { session, errors, approvals, audit }, key).then((outcome) => {
-            inFlight = undefined
+          untilAborted(work, signal).then((outcome) => {
+            inFlight.delete(abort)
             if (outcome.ok) {
-              lastFailed = undefined
               state.set({ status: ActionStatus.success, result: outcome.result, error: undefined })
               return outcome.result
             }
-            lastFailed = key !== undefined && print !== undefined ? { print, key } : undefined
             state.set({ status: ActionStatus.error, result: undefined, error: outcome.error })
             throw outcome.failure
           }),
         )
-        inFlight = { promise: running, session, print: callPrint(action, chosen, input) }
         return running
       }
 
+      const run = (input?: unknown, submitOptions?: ActionSubmitOptions): Promise<ActionResult<R, E>> =>
+        attempt(input, submitOptions).then(
+          (value) => ({ ok: true, value }),
+          (failure: unknown) => {
+            const error = state.get().error ?? action.failureOf(errors.classify(failure))
+            return failedRun<E>(failure, error, errors.text(error, locale, labels.errors), (failed) =>
+              errors.fieldTexts(failed, locale),
+            )
+          },
+        )
+
       return {
         read: () => buildSnapshot(action, target, layerSession, errors, locale, labels, state.get()),
-        actions: { run, reset },
+        actions: { run, [actionAttempt]: attempt, reset },
       }
     },
-    { autoStart: options.autoStart, equal: sameActionSnapshot, scope: options.scope },
+    { autoStart: options.autoStart, equal: sameActionSnapshot, scope: options.scope, name: "action" },
   )
 
-  function sync(inputs: ActionBindingInputs<T, I, R>): void {
+  function sync(inputs: ActionBindingInputs<T, I, R, E>): void {
     const nextTarget = inputs.target ?? noTarget
     const unchanged =
       inputs.source === source &&
@@ -370,7 +373,6 @@ export function createActionBinding<T, I, R>(
       inputs.errors === errors &&
       inputs.locale === locale &&
       inputs.labels === labels &&
-      inputs.approvals === approvals &&
       inputs.audit === audit
     if (unchanged) return
 
@@ -382,12 +384,11 @@ export function createActionBinding<T, I, R>(
     layerSession = inputs.session
     errors = inputs.errors
     labels = inputs.labels
-    approvals = inputs.approvals
     audit = inputs.audit
     ctrlCtx?.notify()
   }
 
-  function snapshotFor(inputs: ActionBindingInputs<T, I, R>): ActionSnapshot<R> {
+  function snapshotFor(inputs: ActionBindingInputs<T, I, R, E>): ActionSnapshot<R> {
     const nextTarget = inputs.target ?? noTarget
     const unchanged =
       inputs.source === source &&
@@ -396,7 +397,6 @@ export function createActionBinding<T, I, R>(
       inputs.errors === errors &&
       inputs.locale === locale &&
       inputs.labels === labels &&
-      inputs.approvals === approvals &&
       inputs.audit === audit
     if (unchanged) return base.getState()
     const localized = inputs.source === source && inputs.locale === locale ? action : inputs.source.in(inputs.locale)
@@ -411,26 +411,31 @@ export function createActionBinding<T, I, R>(
     )
   }
 
-  const controller: ActionController<R> = {
+  const controller: Attempting<ActionController<R, E>, R> = {
     ...base,
     run: base.actions.run,
+    [actionAttempt]: base.actions[actionAttempt],
     reset: base.actions.reset,
     get actionId() {
       return action.id
     },
   }
 
-  return { controller, snapshotFor, sync }
+  function refuse(failure: ActionRefusedError): void {
+    refuseRun?.(failure)
+  }
+
+  return { controller, snapshotFor, sync, refuse }
 }
 
 /**
  * Headless controller for an `Action` built on `defineController`: handles permission checks, `Concurrency.block`,
- * retry `Idempotency.key`, optimistic cache updates and rollback, approvals, audit logging, `settled()` and `reset()`,
+ * retry `Idempotency.key`, optimistic cache updates and rollback, audit logging, `settled()` and `reset()`,
  * with no React dependency. `useAction` is a thin React binding over the same controller.
  */
-export function createAction<T, I, R>(
-  source: Action<T, I, R>,
+export function createAction<T, I, R, E extends string | number = never>(
+  source: Action<T, I, R, E>,
   options: ActionControllerOptions<T>,
-): ActionController<R> {
-  return createActionBinding(source, options).controller
+): ActionController<R, E> {
+  return createActionBinding(source, withTarget(options)).controller
 }

@@ -3,6 +3,8 @@ import { describe, expect, test } from "vitest"
 
 import { eskaisLinter } from "./helpers/eskais-lint"
 
+const ERROR = "error"
+
 const rules = [
   "no-layout-transition",
   "viewport-units",
@@ -189,7 +191,7 @@ test("the repo runs every rule on the registry and the apps, and consumers get t
     rules: Record<string, unknown>
   }
   for (const rule of rules) {
-    const on = config.overrides.filter((override) => override.rules[`eskais/${rule}`] === "error")
+    const on = config.overrides.filter((override) => override.rules[`eskais/${rule}`] === ERROR)
     expect(on.flatMap((override) => override.files)).toEqual(expect.arrayContaining(["registry/**", "apps/**"]))
     expect(consumer.rules[`eskais/${rule}`]).toBe("warn")
   }

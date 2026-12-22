@@ -9,26 +9,26 @@ App Router support has two entries, with `next` 15 or 16 as an optional peer:
 - `@eskais/app-sdk/next/server` for server components, pages and route handlers;
 - `@eskais/app-sdk/next` for the client providers.
 
-The definitions (`defineResource`, `defineNav`, `definePermissions`) hold no React state, so one module loads on the server and in the browser.
+The definitions (`defineResource`, `defineNav`, `defineApp`) hold no React state, so one module loads on the server and in the browser.
 
 ## Where each piece goes
 
-Against a backend you don't write, one command writes every file below: `npx shadcn@latest add @eskais/app-next-backend` (pnpm `dlx`, `bunx --bun`). Then set `BACKEND_URL` and edit `admin/resources.ts`: the first list is that one edit. The rest of this page explains what it wrote, and how to write it by hand.
+Against a backend you don't write, one command writes every file below: `npx shadcn@4.23.0 add @eskais/app-next-backend` (pnpm `dlx`, `bunx --bun`). Then set `BACKEND_URL` and edit `admin/resources.ts`: the first list is that one edit. The rest of this page explains what it wrote, and how to write it by hand.
 
-| Piece                                    | Where                          | Runs on | Does                                                                                                        |
-| ---------------------------------------- | ------------------------------ | ------- | ----------------------------------------------------------------------------------------------------------- |
-| The resource and its service             | `admin/resources.ts`           | both    | the schema, columns and fields; `services(origin, headers)` builds the browser's and the server's service   |
-| The services as the person               | `admin/server-services.ts`     | server  | the same services against `BACKEND_URL`, with the request's cookie                                          |
-| The page                                 | `app/(app)/[...path]/page.tsx` | server  | `navPage(nav, { services, session, signIn })`: guards, fetches the screen's first query, hydrates it        |
-| The session                              | `admin/session.ts`             | server  | `nextPermissionSession` over `backendSession`'s `read`, and `nextSessionGuard` for the sign-in page         |
-| The providers: `DataLayer` and the shell | `admin/providers.tsx`          | browser | `DataLayer` (client, session, `useNextRouter`, locale, errors) and `NavShell`, rendered by the layout below |
-| Who may do what                          | `admin/permissions.ts`         | both    | `definePermissions`: everyone signed in reads and writes until you name roles; a new action joins `uses`    |
-| The words                                | `admin/messages/en.json`       | both    | the resources' and fields' names; `admin/messages.ts` builds the locale from them                           |
-| The app's definitions                    | `admin/app.ts`                 | both    | `defineApp`, what `npx app-sdk check` checks                                                                |
-| The layout                               | `app/(app)/layout.tsx`         | server  | reads the session and renders the providers around the page; signed out, the bare page, which redirects     |
-| The screen                               | `admin/screen.tsx`             | browser | `NavScreen`: the list, record and form blocks, hydrated from the server's first query                       |
-| Sign-in                                  | `app/sign-in/page.tsx`         | server  | `signInPage` and `NavSignIn`                                                                                |
-| The `/api` proxy                         | `app/api/[...path]/route.ts`   | server  | `backendProxy`: the browser calls its own origin, so the session cookie stays first-party                   |
+| Piece                                    | Where                          | Runs on | Does                                                                                                                                                                         |
+| ---------------------------------------- | ------------------------------ | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The resource and its service             | `admin/resources.ts`           | both    | its fields; `services(origin, headers)` builds the browser's and the server's service                                                                                        |
+| The services as the person               | `admin/server-services.ts`     | server  | the same services against `BACKEND_URL`, with the request's cookie                                                                                                           |
+| The page                                 | `app/(app)/[...path]/page.tsx` | server  | `navPage(nav, { services, session, signIn })`: guards, fetches the screen's first query, hydrates it                                                                         |
+| The session                              | `admin/session.ts`             | server  | `nextSession` over `backendSession`'s `read`, as `app.as(user)`, and `nextSessionGuard` for the sign-in page                                                                 |
+| The providers: `DataLayer` and the shell | `admin/providers.tsx`          | browser | `DataLayer` (client, app and user, `useNextRouter`, locale, errors) and `NavShell`, rendered by the layout below                                                             |
+| Who may do what                          | `admin/app.ts`                 | both    | `defineApp`'s `permissions` and each resource's or action's `can`: everyone signed in reads and writes until you add them                                                    |
+| The words                                | `admin/messages.ts`            | both    | the locale: its language and the package's words. The resources' and fields' names are the labels in `admin/resources.ts`; another language translates them with `translate` |
+| The app's definitions                    | `admin/app.ts`                 | both    | `defineApp`, what `npx app-sdk check` checks                                                                                                                                 |
+| The layout                               | `app/(app)/layout.tsx`         | server  | reads the session and renders the providers around the page; signed out, the bare page, which redirects                                                                      |
+| The screen                               | `admin/screen.tsx`             | browser | `NavScreen`: the list, record and form blocks, hydrated from the server's first query                                                                                        |
+| Sign-in                                  | `app/sign-in/page.tsx`         | server  | `signInPage` and `NavSignIn`                                                                                                                                                 |
+| The `/api` proxy                         | `app/api/[...path]/route.ts`   | server  | `backendProxy`: the browser calls its own origin, so the session cookie stays first-party                                                                                    |
 
 It has no tenants. When a person works in several workspaces whose data must stay apart, `references/starter-tenants.md` has the files to add and change.
 
@@ -36,19 +36,19 @@ A server component that fetches `${BACKEND_URL}/api/projects` with the cookie an
 
 The shape:
 
-| File                                                 | Runs on | Does                                                                    |
-| ---------------------------------------------------- | ------- | ----------------------------------------------------------------------- |
-| `src/admin/resources.ts`, `nav.ts`, `permissions.ts` | both    | the definitions, no router in the manifest                              |
-| `src/admin/backend.ts`                               | server  | the services that answer on the server (your database), by resource key |
-| `src/admin/session.ts`                               | server  | `nextPermissionSession`: reads the request's user once                  |
-| `src/app/sign-in/page.tsx`                           | server  | `signInPage` and `NavSignIn`, for a backend that owns the session       |
-| `src/app/api/<key>/[[...id]]/route.ts`               | server  | `resourceHandler`: what `restService` calls from the browser            |
-| `src/app/(admin)/[[...path]]/page.tsx`               | server  | `navPage`: every resource screen, prefetched and hydrated               |
-| `src/app/(admin)/layout.tsx`                         | server  | the session payload and settings, then the client providers             |
-| `src/admin/providers.tsx`                            | browser | `DataLayer` with `useNextRouter`, `NavShell`                            |
-| `src/admin/screen.tsx`                               | browser | `NavScreen`                                                             |
+| File                                         | Runs on | Does                                                                    |
+| -------------------------------------------- | ------- | ----------------------------------------------------------------------- |
+| `src/admin/resources.ts`, `nav.ts`, `app.ts` | both    | the definitions, no router in the manifest; who may in `defineApp`      |
+| `src/admin/backend.ts`                       | server  | the services that answer on the server (your database), by resource key |
+| `src/admin/session.ts`                       | server  | `nextSession`: reads the request's user once, as `app.as(user)`         |
+| `src/app/sign-in/page.tsx`                   | server  | `signInPage` and `NavSignIn`, for a backend that owns the session       |
+| `src/app/api/<key>/[[...id]]/route.ts`       | server  | `resourceHandler`: what `restService` calls from the browser            |
+| `src/app/(admin)/[[...path]]/page.tsx`       | server  | `navPage`: every resource screen, prefetched and hydrated               |
+| `src/app/(admin)/layout.tsx`                 | server  | the user (JSON) and settings, then the client providers                 |
+| `src/admin/providers.tsx`                    | browser | `DataLayer` with `useNextRouter`, `NavShell`                            |
+| `src/admin/screen.tsx`                       | browser | `NavScreen`                                                             |
 
-The definitions are the ones in `references/data-and-services.md` (`@/admin/resources`), `references/permissions-and-nav.md` (`@/admin/nav`, `@/admin/permissions`) and `references/i18n-and-formatting.md` (`@/admin/locale`).
+The definitions are the ones in `references/fields.md` (`@/admin/resources`), `references/permissions-and-nav.md` (`@/admin/nav`, `@/admin/app`) and `references/i18n-and-formatting.md` (`@/admin/locale`).
 
 This shape serves your data from route handlers of your own. When the data and the session live in a backend you don't write, keep it and follow "Recipe: an external backend with a cookie session" below.
 
@@ -56,15 +56,14 @@ This shape serves your data from route handlers of your own. When the data and t
 
 ```ts
 // admin/backend.ts
-import { memoryService } from "@eskais/app-sdk"
+import { memoryService, recordSchema } from "@eskais/app-sdk"
 
-import { country, customer, order, orderLine } from "./schemas"
+import { countries, customers, orders } from "./resources"
 
 export const backend = {
-  countries: memoryService(country, { seed: 1, count: 20 }),
-  customers: memoryService(customer, { seed: 2, count: 120, versioned: true }),
-  orders: memoryService(order, { seed: 3, count: 400, versioned: true }),
-  "order-lines": memoryService(orderLine, { seed: 4, count: 900 }),
+  countries: memoryService(recordSchema(countries.fields), { seed: 1, count: 20 }),
+  customers: memoryService(recordSchema(customers.fields), { seed: 2, count: 120, versioned: true }),
+  orders: memoryService(recordSchema(orders.fields), { seed: 3, count: 400, versioned: true }),
 }
 ```
 
@@ -74,12 +73,12 @@ Replace each `memoryService` with a `ResourceService` that calls your database o
 // admin/auth.ts
 import { z } from "zod"
 
-import { Role, type User } from "./permissions"
+import type { User } from "./app"
 
 const sessionUser = z.object({
   id: z.string(),
   name: z.string(),
-  role: z.enum(Role),
+  permissions: z.array(z.string()),
 })
 
 export async function userOfToken(token: string | undefined): Promise<User | undefined> {
@@ -96,19 +95,18 @@ export async function userOfToken(token: string | undefined): Promise<User | und
 
 ```ts
 // admin/session.ts
-import { nextPermissionSession } from "@eskais/app-sdk/next/server"
+import { nextSession } from "@eskais/app-sdk/next/server"
 
+import { app } from "./app"
 import { userOfToken } from "./auth"
-import { locale } from "./locale"
-import { permissions } from "./permissions"
 
-export const { getSession, payload } = nextPermissionSession(permissions, async ({ cookies }) => {
+export const getSession = nextSession(async ({ cookies }) => {
   const user = await userOfToken(cookies.get("session")?.value)
-  return user === undefined ? undefined : { user, claims: { role: user.role }, locale }
+  return user === undefined ? undefined : app.as(user)
 })
 ```
 
-`getSession()` runs once per request and serves pages and handlers. `payload()` is JSON a server component passes to the browser, where `usePermissionSession` rebuilds the same session so both answer alike. Without `definePermissions`, use `nextSession(async ({ cookies }) => createSession({ user, can }))`.
+`getSession()` runs once per request and serves pages and handlers: its session is `app.as(user)`, so the server decides with the same `can`s, over the `permissions` of the user it read. The user itself is plain JSON: the layout passes it to the browser, where `<DataLayer app={app} user={user}>` acts as the same `app.as(user)`, so both answer alike. Nothing else crosses: no session to rebuild. In a page or a server action, decide with `(await getSession())?.check(refund, { on: order })`. `admin/app.ts` loads in the browser too, so keep server-only services out of its `services`: give them to `navPage` and `resourceHandler` instead.
 
 ## Server: route handlers
 
@@ -134,7 +132,7 @@ One file per resource. It serves the routes the way `restService("/api/customers
 - `?ids=` answers with `getMany`;
 - a record carries its version as an `ETag`, for `ifMatchVersion()`; with `concurrency`, a stale `If-Match` gets a 412 carrying the record;
 - every error goes back as an RFC 9457 problem that `restService` reads into the same `ServiceError`, and an unexpected one never leaks its message;
-- with several languages, it answers each request in its own, refusals included: from the app's `defineLocales` (or `locales: appLocales`) and the request's cookie and `Accept-Language`, or `locale: requestLocale` (the app's `nextLocale`) when the profile decides it (`references/i18n-and-formatting.md`).
+- with several languages, it answers each request in its own, refusals included: from the app's `locales` (`{ app }`, or `locales: app.locales`) and the request's cookie and `Accept-Language`, or `locale: requestLocale` (the app's `nextLocale`) when the profile decides it (`references/i18n-and-formatting.md`).
 
 Validating the body's values stays the backend service's job.
 
@@ -162,7 +160,7 @@ export default page.Page
 export const generateMetadata = page.generateMetadata
 ```
 
-With the definitions in one `defineApp` (`references/permissions-and-nav.md`), pass the app instead of the nav: `navPage(app, { render, session: getSession, signIn: "/sign-in", locale })` takes the app's nav, `tenant` and `services`, and `resourceHandler(orders, { app, session: getSession })` takes its server service, tenant and languages.
+With the definitions in one `defineApp` (`references/permissions-and-nav.md`), pass the app too: `navPage(nav, { app, render, session: getSession, signIn: "/sign-in", locale })` takes the app's `tenant` and `services` unless the options name their own, and `resourceHandler(orders, { app, session: getSession })` takes its server service, tenant and languages.
 
 | Path                  | Screen                                 |
 | --------------------- | -------------------------------------- |
@@ -178,19 +176,19 @@ With `signIn`, a signed-out request for any path under the catch-all goes to `/s
 ```tsx
 // app/(admin)/layout.tsx
 import { readSettings } from "@eskais/app-sdk/next/server"
-import { SettingsHydration } from "@eskais/app-sdk/react"
+import { SettingsHydration } from "@eskais/app-sdk/settings/react"
 import type { ReactNode } from "react"
 
 import { preferences } from "@/admin/preferences"
 import { AdminProviders } from "@/admin/providers"
-import { payload } from "@/admin/session"
+import { getSession } from "@/admin/session"
 
 export default async function AdminLayout({ children }: { children: ReactNode }) {
-  const session = await payload()
+  const session = await getSession()
   if (session?.user == null) return children
   return (
     <SettingsHydration values={await readSettings(preferences)}>
-      <AdminProviders payload={session}>{children}</AdminProviders>
+      <AdminProviders user={session.user}>{children}</AdminProviders>
     </SettingsHydration>
   )
 }
@@ -204,21 +202,19 @@ Guards live in pages, not in the layout: a layout doesn't render again on a clie
 // admin/providers.tsx
 "use client"
 
-import { localPreferences, type SessionPayload } from "@eskais/app-sdk"
 import { useNextRouter } from "@eskais/app-sdk/next"
-import { DataLayer, usePermissionSession, useRoutedNav } from "@eskais/app-sdk/react"
-import { useState, type ReactNode } from "react"
+import { DataLayer, useRoutedNav } from "@eskais/app-sdk/react"
+import type { ReactNode } from "react"
 
 import { NavBreadcrumb } from "@/components/ui/nav-breadcrumb"
 import { NavIdleTimeout } from "@/components/ui/nav-idle-timeout"
 import { NavShell } from "@/components/ui/nav-shell"
-import { createDataClient } from "@/components/ui/server-data"
 import { ToastStack } from "@/components/ui/toast"
 
+import { app, type User } from "./app"
 import { errors } from "./errors"
 import { locale } from "./locale"
 import { nav } from "./nav"
-import { permissions, type Claims, type User } from "./permissions"
 import { signOut } from "./sign-out"
 
 function AdminShell({ children }: { children: ReactNode }) {
@@ -234,20 +230,10 @@ function AdminShell({ children }: { children: ReactNode }) {
   )
 }
 
-export function AdminProviders({ payload, children }: { payload: SessionPayload<User, Claims>; children: ReactNode }) {
+export function AdminProviders({ user, children }: { user: User; children: ReactNode }) {
   const router = useNextRouter()
-  const [client] = useState(() => createDataClient())
-  const [preferences] = useState(() => localPreferences("backoffice"))
-  const session = usePermissionSession(permissions, payload, locale)
   return (
-    <DataLayer
-      client={client}
-      session={session}
-      router={router}
-      locale={locale}
-      preferences={preferences}
-      errors={errors}
-    >
+    <DataLayer app={app} user={user} router={router} locale={locale} preferences="backoffice" errors={errors}>
       <AdminShell>{children}</AdminShell>
       <ToastStack />
     </DataLayer>
@@ -274,7 +260,8 @@ A screen that isn't the block's default is a component the manifest names: `navI
 // admin/list-screens.tsx
 "use client"
 
-import { FileFormat, ResourceFormMode } from "@eskais/app-sdk"
+import { FileFormat } from "@eskais/app-sdk/files"
+import { ResourceFormMode } from "@eskais/app-sdk"
 
 import { ResourcePage } from "@/components/ui/resource-page"
 
@@ -349,13 +336,13 @@ export function DashboardScreen({ period }: { period: string }) {
 
 The whole app against a backend you don't write (Spring, Rails, Express, someone else's API) that keeps the session behind an httpOnly cookie: `POST /api/session { email }` signs in, `GET /api/session` answers `{ user }` or 401, `DELETE /api/session` signs out. The person signs in, opens `/projects`, a project's page and its edit form. This is all the code it takes; it replaces a hand-written cookie-forwarding fetch, session read, sign-in form, guard, error parser and URL-state code.
 
-`npx shadcn@latest add @eskais/app-next-backend` writes steps 1 to 6 as files (with `backendProxy` for step 1, so the address is read at run time); this section explains what it wrote, and step 7 is the edit that's left. It keeps the shape above with three changes: `admin/backend-session.ts` takes the place of `admin/session.ts` (the layout imports `payload` from it), the resources' services call the backend through the app's origin instead of route handlers of yours, and the server calls the backend as the person.
+`npx shadcn@4.23.0 add @eskais/app-next-backend` writes steps 1 to 6 as files (with `backendProxy` for step 1, so the address is read at run time); this section explains what it wrote, and step 7 is the edit that's left. It keeps the shape above with three changes: `admin/backend-session.ts` takes the place of `admin/session.ts` (the layout imports `getSession` from it), the resources' services call the backend through the app's origin instead of route handlers of yours, and the server calls the backend as the person.
 
 **1. Proxy `/api/*` on the app's origin**, so the browser calls its own origin and the cookie stays first-party:
 
 ```ts
 // next.config.ts
-import { backendRewrites } from "@eskais/app-sdk"
+import { backendRewrites } from "@eskais/app-sdk/auth"
 import type { NextConfig } from "next"
 
 const config: NextConfig = {
@@ -382,16 +369,15 @@ export const serverBackend = createBackend({
 
 ```ts
 // admin/backend-session.ts
-import { nextPermissionSession, nextSessionGuard } from "@eskais/app-sdk/next/server"
+import { nextSession, nextSessionGuard } from "@eskais/app-sdk/next/server"
 
 import { account } from "./account"
-import { locale } from "./locale"
-import { permissions } from "./permissions"
+import { app } from "./app"
 import { serverBackend } from "./server-backend"
 
-export const { getSession, payload } = nextPermissionSession(permissions, async () => {
+export const getSession = nextSession(async () => {
   const user = await account.read({ backend: serverBackend })
-  return user === null ? undefined : { user, claims: { role: user.role }, locale }
+  return user === null ? undefined : app.as(user)
 })
 
 export const { requireSession, signInPage } = nextSessionGuard(getSession, {
@@ -400,7 +386,7 @@ export const { requireSession, signInPage } = nextSessionGuard(getSession, {
 })
 ```
 
-Without `definePermissions`: `nextSession(async () => { const user = await account.read({ backend: serverBackend }); return user === null ? undefined : createSession({ user }) })`. `app-next-backend` writes the version with permissions: `admin/permissions.ts` lets everyone signed in read and write until you name your roles.
+The layout passes `session.user` to the providers, as above. `app-next-backend` writes `admin/app.ts` with no `permissions`, so everyone signed in reads and writes until you give a resource or an action a `can` (`references/permissions-and-nav.md`).
 
 **3. The resource, with the backend's contract declared once.** The contract says how it pages and sorts, what its errors look like and how it checks versions; each is an option, never code of yours (see "A real backend" in `references/data-and-services.md`). One function builds the service for both sides: the browser calls `/api/projects` on its own origin, the server calls the backend with the person's cookie.
 
@@ -408,73 +394,52 @@ Without `definePermissions`: `nextSession(async () => { const user = await accou
 // admin/projects.ts
 import {
   bodyVersion,
-  ColumnKind,
-  defineQueryCodec,
+  data,
   defineResource,
+  defineValues,
   ErrorFormat,
-  FilterKind,
-  MobileSlot,
-  QueryPreset,
   restService,
   SortDirection,
-  SortSyntax,
 } from "@eskais/app-sdk"
+import { defineQueryCodec, QueryPreset, SortSyntax } from "@eskais/app-sdk/auth"
 import { FolderIcon } from "lucide-react"
-import { z } from "zod"
+import { z } from "zod/mini"
 
+import { choice, datetime, number, text } from "@/components/ui/fields"
 import { Tone } from "@/lib/tone"
 
-export const ProjectStatus = {
-  active: "active",
-  paused: "paused",
-  done: "done",
-} as const
-
-export const project = z.object({
-  id: z.number(),
-  name: z.string().min(1).max(120),
-  status: z.enum(ProjectStatus),
-  version: z.number(),
-  updatedAt: z.iso.datetime(),
+export const projectStatus = defineValues({
+  active: { label: "Active", tone: Tone.info },
+  paused: "Paused",
+  done: { label: "Done", tone: Tone.success },
 })
-export type Project = z.infer<typeof project>
-type ProjectFilter = { status?: string }
 
-export const projectsUrl = defineQueryCodec<ProjectFilter>({
-  sort: { syntax: SortSyntax.signed },
-})
+export const projectsUrl = defineQueryCodec({ sort: { syntax: SortSyntax.signed } })
 
 type Headers = () => Promise<Record<string, string>>
 
 export function projectService(origin = "", headers?: Headers) {
-  return restService<Project, number, ProjectFilter>(`${origin}/api/projects`, {
+  return restService(`${origin}/api/projects`, {
     errorFormat: ErrorFormat.rest,
     version: bodyVersion(),
-    query: defineQueryCodec<ProjectFilter>({ preset: QueryPreset.rest }),
+    query: defineQueryCodec({ preset: QueryPreset.rest }),
     ...(headers === undefined ? {} : { headers }),
   })
 }
 
-export const projects = defineResource<Project>()({
-  key: "projects",
+export const projects = defineResource("projects", {
+  one: "Project",
+  other: "Projects",
   icon: FolderIcon,
-  schema: project,
   service: projectService(),
   title: (row) => row.name,
-  columns: [
-    { key: "name", sortable: true, mobile: MobileSlot.title },
-    {
-      key: "status",
-      as: ColumnKind.status,
-      tones: {
-        [ProjectStatus.active]: Tone.info,
-        [ProjectStatus.done]: Tone.success,
-      },
-    },
-    { key: "updatedAt", as: ColumnKind.relativeTime, sortable: true },
-  ],
-  fields: [{ key: "name" }, { key: "status" }],
-  filters: [{ key: "status", as: FilterKind.select }],
+  fields: {
+    id: number(),
+    name: text({ label: "Name", required: true, maxLength: 120, sortable: true }),
+    status: choice(projectStatus, { label: "Status", filter: true }),
+    updatedAt: datetime({ label: "Updated", relative: true, readOnly: true, sortable: true }),
+    version: data(z.number()),
+  },
   defaultSort: [{ field: "name", direction: SortDirection.asc }],
 })
 ```

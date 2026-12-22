@@ -11,6 +11,7 @@ import {
   type DocumentQuickOpenProps,
 } from "@/components/ui/document-workspace"
 import type { PageRequest, PageSource } from "@/lib/page-source"
+import { isComponent } from "./agent-snapshot"
 
 type Note = { slug: string; title: string; body: string }
 
@@ -212,7 +213,7 @@ test("agents open quick open, search the server through setQuery, highlight a re
   expect(press.ok, press.error?.message).toBe(true)
   const dialog = await screen.findByRole("dialog", { name: "Quick open" })
   await waitFor(() => expect(optionNames(dialog).length).toBeGreaterThan(0))
-  const command = agent.snapshot().find((entry) => entry.component === "command" && !entry.offPage)
+  const command = agent.snapshot().find((entry) => isComponent("command")(entry) && !entry.offPage)
   expect(command?.label).toBe("Quick open")
   const searched = await agent.act({ steps: [{ ref: command!.ref, action: "setQuery", args: ["numbers"] }] })
   expect(searched.ok, searched.error?.message).toBe(true)

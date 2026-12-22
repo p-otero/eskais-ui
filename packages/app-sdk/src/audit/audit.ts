@@ -1,11 +1,12 @@
-import { isApprovalRefusal, RefusalCause } from "../approval/approval-refusal.ts"
+import { dataPathsOf } from "../field/field-said.ts"
+import { PendingError, UnreadableAnswerError } from "../core/decision.ts"
 import type { CallContext, Page } from "../core/contracts.ts"
-import { ServiceErrorKind } from "../core/constants.ts"
+import { DecisionKind, RefusalKind, ServiceErrorKind } from "../core/constants.ts"
 import { ServiceFailure } from "../core/errors.ts"
-import { AppActionRefusedError } from "../core/refusal.ts"
+import { ActionRefusedError } from "../core/decision.ts"
 import { isRecord, isString } from "../core/guards.ts"
 import { idempotencyKey } from "../errors/idempotency.ts"
-import { historyPaths } from "../history/history.ts"
+import { secretPaths } from "../history/history.ts"
 import type { AnyResource } from "../resource/resource.ts"
 import { actorsOf, type Actor, type ActorKind } from "../session/actor.ts"
 import { inTenant, tenantOf } from "../session/scope.ts"
@@ -16,8 +17,9 @@ export const AuditOutcome = {
   done: "done",
   refused: "refused",
   failed: "failed",
-  awaitingApproval: "awaiting-approval",
-  approved: "approved",
+  // Spec: a 202: the backend took it, and a person decides it later.
+  pending: "pending",
+  // Spec: a person said no to an agent's step.
   rejected: "rejected",
 } as const
 export type AuditOutcome = (typeof AuditOutcome)[keyof typeof AuditOutcome]
@@ -42,10 +44,10 @@ export type AuditEntry = {
   /** The input or body, with secret fields replaced by `auditRedacted`. */
   readonly input?: unknown
   readonly outcome: AuditOutcome
+  /** A run that skipped the checks: `run(action, { check: false })`, for a script or a seed. */
+  readonly unchecked?: boolean | undefined
   /** The refusal's reason or the error's message. */
   readonly detail?: string | undefined
-  /** The approval it asked for or ran under. */
-  readonly approval?: string | undefined
 }
 
 /** What `record` takes: the entry without its id and time, and either the session or its actors and tenant. */
@@ -89,7 +91,7 @@ export type AuditOptions = {
   id?: string | undefined
   /** Default `memoryAuditSink()`. */
   sink?: AuditSink | undefined
-  /** Their password and transient fields, and those the schema marks as passwords, are never recorded. */
+  /** Their password and transient fields, those the schema marks as passwords and their `data` are never recorded. */
   resources?: readonly AnyResource[] | undefined
   /** More paths never recorded, in any input: `["card.number", "token"]`. */
   redact?: readonly string[] | undefined
@@ -118,18 +120,19 @@ export type Audit = {
 }
 
 /**
- * How a refusal or failure goes into the log: the refusal's reason, the approval it waits for, or a service error's
+ * How a refusal or failure goes into the log: the refusal's reason, the backend's pending answer, or a service error's
  * message. Any other exception records no detail, since its message can name tables or paths.
  */
-export function auditOutcomeOf(error: unknown): { outcome: AuditOutcome; approval?: string; detail?: string } {
-  if (isApprovalRefusal(error))
-    return {
-      outcome: error.because === RefusalCause.approvalPending ? AuditOutcome.awaitingApproval : AuditOutcome.rejected,
-      approval: error.approval.id,
-      ...(error.reason === undefined ? {} : { detail: error.reason }),
-    }
-  if (error instanceof AppActionRefusedError)
-    return { outcome: AuditOutcome.refused, ...(error.reason === undefined ? {} : { detail: error.reason }) }
+export function auditOutcomeOf(error: unknown): { outcome: AuditOutcome; detail?: string } {
+  if (error instanceof PendingError)
+    return { outcome: AuditOutcome.pending, ...(error.message === "" ? {} : { detail: error.message }) }
+  // Spec: the backend did it; the detail says which fields of its answer `returns` couldn't read.
+  if (error instanceof UnreadableAnswerError) return { outcome: AuditOutcome.done, detail: error.message }
+  if (error instanceof ActionRefusedError && error.decision.kind === DecisionKind.denied) {
+    const { code, reason } = error.decision
+    const outcome = code === RefusalKind.declined ? AuditOutcome.rejected : AuditOutcome.refused
+    return { outcome, ...(reason === "" ? {} : { detail: reason }) }
+  }
   if (error instanceof ServiceFailure)
     return {
       outcome: error.error.kind === ServiceErrorKind.forbidden ? AuditOutcome.refused : AuditOutcome.failed,
@@ -198,7 +201,7 @@ const background = { signal: new AbortController().signal }
 /**
  * An append-only log of who did what and when: a person or an agent (with whom it acted for), in which tenant, the
  * resource operation or action, its input with secret fields replaced, and how it ended. The `DataLayer`'s actions and
- * writes and `defineApprovals` record into it once given it.
+ * writes record into it once given it.
  */
 export function defineAudit(options: AuditOptions = {}): Audit {
   const sink = options.sink ?? memoryAuditSink()
@@ -208,7 +211,9 @@ export function defineAudit(options: AuditOptions = {}): Audit {
   for (const resource of options.resources ?? [])
     secrets.set(
       resource.key,
-      [...historyPaths(resource).hidden].map((path) => path.split(".")),
+      [...secretPaths(resource), ...dataPathsOf(resource.fields ?? {}, resource.idField)].map((path) =>
+        path.split("."),
+      ),
     )
 
   const redact = (input: unknown, resource?: string) => {

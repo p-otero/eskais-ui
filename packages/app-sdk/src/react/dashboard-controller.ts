@@ -6,7 +6,7 @@ import {
   type QueryClient,
   type QueryKey,
   type QueryObserverResult,
-} from "@tanstack/react-query"
+} from "@tanstack/query-core"
 
 import {
   defineController,
@@ -21,7 +21,7 @@ import { appLocale } from "../i18n/app-locale.ts"
 import type { Locale } from "../i18n/locale.ts"
 import type { Dashboard, ResolvedTile } from "../metric/dashboard.ts"
 import type { AnyMetric, MetricValue } from "../metric/metric.ts"
-import { sessionScope, type SessionScope } from "../session/scope.ts"
+import { scopedKey } from "../session/scope.ts"
 import type { Session } from "../session/session.ts"
 
 export type DashboardTileState = ResolvedTile & {
@@ -93,11 +93,14 @@ function toTimestamp(value: Date | number | undefined, fallback: number): number
   return value instanceof Date ? value.getTime() : value
 }
 
-/** The query a metric's value is cached under: below its resource's key, so a save to the resource reloads it. */
+/**
+ * The query a metric's value is cached under: below its resource's key, so a save to the resource reloads it, and
+ * the same key as `queryOptionsOf(metric, { me })`, so a tile and the app's own `useQuery` make one request. A new
+ * `now` reads it again.
+ */
 export function metricQuery(metric: AnyMetric, now: number, layer: MetricLayer) {
-  const scope: SessionScope = sessionScope(layer.session)
   return {
-    queryKey: [...metric.resource.queryKey, "metric", metric.id, now, scope],
+    queryKey: scopedKey(metric.key, layer.session),
     queryFn: ({ signal }: { signal: AbortSignal }): Promise<MetricValue> =>
       layer.errors.run((context) => metric.load({ signal: context.signal, session: context.session, now }), {
         operation: Operation.query,
@@ -151,6 +154,15 @@ function sameDashboardSnapshot(a: DashboardSnapshot, b: DashboardSnapshot): bool
       return other !== undefined && sameTile(tile, other)
     })
   )
+}
+
+function fetchingMetrics(tiles: readonly ResolvedTile[], entries: ReadonlyMap<string, TileObserverEntry>): string {
+  return tiles
+    .flatMap((tile) => {
+      const entry = entries.get(tile.metric.id)
+      return entry?.observer.getCurrentResult().isFetching === true ? [entry.observer.getCurrentQuery().queryHash] : []
+    })
+    .join(", ")
 }
 
 export function createDashboardBinding(
@@ -265,13 +277,16 @@ export function createDashboardBinding(
       const batched = notifyManager.batchCalls(ctx.notify)
       batchedNotify = batched
 
-      ctx.isBusy(() => {
-        for (const tile of activeTiles) {
-          const entry = entries.get(tile.metric.id)
-          if (entry !== undefined && entry.observer.getCurrentResult().isFetching) return true
-        }
-        return false
-      })
+      ctx.isBusy(
+        () => {
+          for (const tile of activeTiles) {
+            const entry = entries.get(tile.metric.id)
+            if (entry !== undefined && entry.observer.getCurrentResult().isFetching) return true
+          }
+          return false
+        },
+        () => fetchingMetrics(activeTiles, entries),
+      )
 
       ctx.effect(() => {
         for (const entry of entries.values()) {
@@ -307,6 +322,7 @@ export function createDashboardBinding(
         if (timestamp === now) return
         now = timestamp
         reconcileTiles()
+        refetch()
         ctx.notify()
       }
 
@@ -316,7 +332,7 @@ export function createDashboardBinding(
         actions: { refetch, setNow },
       }
     },
-    { autoStart: options.autoStart, equal: sameDashboardSnapshot, scope: options.scope },
+    { autoStart: options.autoStart, equal: sameDashboardSnapshot, scope: options.scope, name: "dashboard" },
   )
 
   function sync(inputs: DashboardBindingInputs): void {
@@ -333,11 +349,13 @@ export function createDashboardBinding(
     source = inputs.source
     locale = inputs.locale
     if (relocalize) dashboard = source.in(locale)
+    const moved = inputs.now !== now
     now = inputs.now
     enabled = inputs.enabled
     session = inputs.session
     errors = inputs.errors
     reconcileTiles()
+    if (moved && enabled) for (const entry of entries.values()) void entry.observer.refetch()
     ctrlCtx?.notify()
   }
 

@@ -2,16 +2,18 @@ import { GitDiff } from "@/components/ui/git-diff"
 import { TextDiff } from "@/components/ui/text-diff"
 import { diffText } from "@/lib/diff-lines"
 import { formatHunks } from "@/lib/diff-patch"
+import { DiffLayout } from "@/components/ui/diff-view-model"
 
 declare global {
   var diffBench: { start: number; mounted?: number; ready?: boolean } | undefined
 }
 
 const params = new URLSearchParams(location.search)
-const kind = params.get("kind") === "patch" ? "patch" : "text"
+const BenchKind = { patch: "patch", text: "text" } as const
+const kind = params.get("kind") === BenchKind.patch ? BenchKind.patch : BenchKind.text
 const lines = Number(params.get("lines") ?? 20_000)
 const fileCount = Number(params.get("files") ?? 500)
-const layout = params.get("layout") === "split" ? "split" : "unified"
+const layout = params.get("layout") === DiffLayout.split ? DiffLayout.split : DiffLayout.unified
 const findable = params.get("findable") !== "false"
 const tree = params.get("tree") !== "false"
 
@@ -57,7 +59,7 @@ function buildPatch() {
   return `${parts.join("\n")}\n`
 }
 
-const patch = kind === "patch" ? buildPatch() : ""
+const patch = kind === BenchKind.patch ? buildPatch() : ""
 
 globalThis.diffBench = { start: performance.now() }
 
@@ -86,7 +88,7 @@ function markMounted(node: HTMLElement | null) {
 function DiffBench() {
   return (
     <main ref={markMounted} className="flex h-dvh flex-col p-inset-surface">
-      {kind === "text" ? (
+      {kind === BenchKind.text ? (
         <TextDiff
           aria-label="Benchmark diff"
           oldText={oldText}

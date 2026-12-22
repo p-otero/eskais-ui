@@ -1,66 +1,75 @@
 import { z } from "zod"
 
 import {
+  data,
   defineAction,
   defineApp,
   defineLocale,
-  defineLocales,
   defineNav,
-  definePermissions,
   defineResource,
-  defineTenant,
   memoryService,
   msg,
   navItem,
+  numberField,
   ResourceAction,
-  TenantLocation,
-  type TenantRecord,
+  textField,
 } from "../../../../src/index.ts"
+import { defineTenant, TenantLocation, type TenantRecord } from "../../../../src/entry/settings.ts"
 import en from "./messages/en.json"
 import fr from "./messages/fr.json"
 
 const order = z.object({ id: z.number(), number: z.string(), total: z.number() })
-type Order = z.infer<typeof order>
 const invoice = z.object({ id: z.number(), amount: z.number() })
-type Invoice = z.infer<typeof invoice>
+const orders = defineResource("orders", {
+  one: "Order",
+  other: "Orders",
+  service: memoryService(order, { rows: [] }),
+  title: (row) => row.number,
+  fields: {
+    id: data(z.number()),
+    number: textField(),
+    total: numberField({ required: true }),
+  },
+})
 
-const orders = defineResource<Order>()({ key: "orders", schema: order, service: memoryService(order, { rows: [] }) })
-
-const invoices = defineResource<Invoice>()({
-  key: "invoices",
-  schema: invoice,
+const invoices = defineResource("invoices", {
+  one: "Invoice",
+  other: "Invoices",
   service: memoryService(invoice, { rows: [] }),
-  can: (action) => action === ResourceAction.list,
+  title: (row) => String(row.id),
+  fields: {
+    id: data(z.number()),
+    amount: numberField(),
+  },
+  can: { get: false, create: false, update: false, remove: false, export: false, import: false },
 })
 
-const customers = defineResource<{ id: number }>()({
-  key: "customers",
+const customers = defineResource<{ id: number }>()("customers", {
+  one: "Customer",
+  other: "Customers",
   service: memoryService(z.object({ id: z.number() }), { rows: [] }),
+  title: (row) => String(row.id),
+  fields: {
+    id: data(z.number()),
+  },
 })
 
-const remove = defineAction<Order>({ id: "orders.delete", resource: orders, run: async () => {} })
+const remove = defineAction(orders, { id: "orders.delete", run: async () => {} })
 const exportAll = defineAction({ id: "export", run: async () => {} })
-const archive = defineAction<Order>({ id: "orders.archive", label: "Archive", resource: orders, run: async () => {} })
+const archive = defineAction(orders, { id: "orders.archive", label: "Archive", run: async () => {} })
+
+export const nav = defineNav({
+  items: [
+    navItem(orders),
+    navItem(customers),
+    { id: "reports", label: msg("nav.reports"), to: "/reports", can: ResourceAction.list },
+  ],
+})
 
 export const app = defineApp({
   resources: [orders, invoices],
   actions: [remove, exportAll, archive],
-  nav: defineNav({
-    items: [
-      navItem(orders),
-      navItem(customers),
-      { id: "reports", label: msg("nav.reports"), to: "/reports", can: ResourceAction.list },
-    ],
-  }),
-  permissions: definePermissions({
-    operations: { read: "read" },
-    uses: { list: "read" },
-    rules: { resources: { ghosts: { read: true } } },
-  }),
   tenant: defineTenant({ location: { kind: TenantLocation.session }, list: () => Promise.resolve<TenantRecord[]>([]) }),
   shared: [invoices],
-  i18n: defineLocales({
-    locales: [defineLocale("en", { messages: en }), defineLocale("fr", { messages: fr })],
-    default: "en",
-  }),
+  locales: [defineLocale("en", { messages: en }), defineLocale("fr", { messages: fr })],
 })

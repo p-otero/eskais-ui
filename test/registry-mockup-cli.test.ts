@@ -6,6 +6,7 @@ import { basename, join } from "node:path"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
 import packageJson from "../package.json"
+import { repoProject } from "../packages/mockup/test/repo-project"
 import registry from "../registry.json"
 
 const repo = join(import.meta.dirname, "..")
@@ -70,10 +71,13 @@ describe("eskais-mockup-cli", () => {
   })
 })
 
-describe("the installed copy", () => {
+// Perf: each test starts the copied CLI in Bun, a process of its own, which takes seconds on a loaded machine.
+describe("the installed copy", { timeout: 120_000 }, () => {
   const consumer = mkdtempSync(join(tmpdir(), "eskais-mockup-cli-"))
   const cli = join(consumer, ".agents", "tools", "eskais-mockup", "cli.ts")
-  const mockup = join(repo, ".mockups", "zz-test-installed")
+  const project = repoProject(".mockup-installed-")
+  const name = "zz-test-installed"
+  const mockup = join(project, ".mockups", name)
 
   beforeAll(() => {
     for (const file of built.files) {
@@ -90,11 +94,11 @@ describe("the installed copy", () => {
 
   afterAll(() => {
     rmSync(consumer, { recursive: true, force: true })
-    rmSync(mockup, { recursive: true, force: true })
+    rmSync(project, { recursive: true, force: true })
   })
 
   function run(args: string[]) {
-    const result = spawnSync("bun", [cli, ...args], { cwd: repo, encoding: "utf8" })
+    const result = spawnSync("bun", [cli, ...args], { cwd: project, encoding: "utf8" })
     return { code: result.status ?? -1, stdout: result.stdout ?? "", stderr: result.stderr ?? "" }
   }
 
@@ -104,11 +108,11 @@ describe("the installed copy", () => {
     expect(result.code).toBe(0)
   })
 
-  it("reads the project and builds a page from its own template", { timeout: 120_000 }, () => {
+  it("reads the project and builds a page from its own template", () => {
     const inspect = run(["inspect", "Button"])
     expect(inspect.stdout).toContain("import { Button")
     expect(inspect.code).toBe(0)
-    const build = run(["build", "zz-test-installed"])
+    const build = run(["build", name])
     expect(build.stderr).toBe("")
     expect(build.code).toBe(0)
     expect(existsSync(join(mockup, "out.html"))).toBe(true)

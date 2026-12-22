@@ -1,12 +1,17 @@
 import { Children, createContext, use, type ComponentProps, type CSSProperties, type ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
+import { Orientation } from "@/lib/orientation"
 
 const StepNumber = createContext(0)
 
+/** How the steps lay out: side by side on a wide container (`auto`), or always one way. */
+export const StepsOrientation = { auto: "auto", ...Orientation } as const
+export type StepsOrientation = (typeof StepsOrientation)[keyof typeof StepsOrientation]
+
 type StepsProps = ComponentProps<"ol"> & {
   /** `auto` lays the steps side by side on a wide container (48rem and up) and stacks them below. */
-  orientation?: "auto" | "vertical" | "horizontal"
+  orientation?: StepsOrientation
 }
 
 /** Numbered steps as an ordered list, so screen readers count them too; the markers repeat the numbers visually. */
@@ -19,8 +24,8 @@ function Steps({ orientation = "auto", className, style, children, ...props }: S
         data-orientation={orientation}
         className={cn(
           "grid list-none gap-group",
-          orientation === "horizontal" && "grid-cols-(--steps-columns) gap-items",
-          orientation === "auto" && "@3xl:grid-cols-(--steps-columns) @3xl:gap-items",
+          orientation === StepsOrientation.horizontal && "grid-cols-(--steps-columns) gap-items",
+          orientation === StepsOrientation.auto && "@3xl:grid-cols-(--steps-columns) @3xl:gap-items",
           className,
         )}
         style={{ ...style, "--steps-columns": `repeat(${count}, minmax(0, 1fr))` } as CSSProperties}

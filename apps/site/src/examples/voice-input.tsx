@@ -2,7 +2,7 @@ import { useCallback, useState } from "react"
 
 import { Toggle } from "@/components/ui/toggle"
 import { VoiceInput, type VoiceInputState } from "@/components/ui/voice-input"
-import { requestMicrophone, stopStream } from "@/lib/microphone"
+import { MicrophoneState, requestMicrophone, stopStream } from "@/lib/microphone"
 
 function speechLikeStream() {
   const context = new AudioContext()
@@ -43,7 +43,7 @@ function useVoiceDemo(useMicrophone: boolean, running: Set<Source>) {
     let next: Source
     if (useMicrophone) {
       const result = await requestMicrophone()
-      if (result.state !== "listening") {
+      if (result.state !== MicrophoneState.listening) {
         setState(result.state)
         return
       }

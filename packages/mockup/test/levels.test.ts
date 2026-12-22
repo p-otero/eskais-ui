@@ -1,11 +1,12 @@
 import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { dirname, join, resolve } from "node:path"
+import { dirname, join } from "node:path"
 import { afterAll, beforeAll, describe, expect, test } from "vitest"
 
 import { pageProblems } from "../src/checks"
+import { shadcnVersion } from "../src/version"
+import { repo, repoProject } from "./repo-project"
 
-const repo = resolve(import.meta.dirname, "../../..")
 const cli = join(repo, "packages", "mockup", "src", "cli.ts")
 
 type ItemFile = { path: string; content: string; type?: string }
@@ -331,8 +332,8 @@ describe("five levels", () => {
 
       const written = manifest("levels")
       expect(written.install).toEqual([
-        { item: "gauge", command: "npx shadcn@latest add @local/gauge" },
-        { item: "gauge-face", command: "npx shadcn@latest add @local/gauge-face" },
+        { item: "gauge", command: `npx shadcn@${shadcnVersion} add @local/gauge` },
+        { item: "gauge-face", command: `npx shadcn@${shadcnVersion} add @local/gauge-face` },
       ])
       expect(written.proposed).toEqual([
         { name: "LabelTokenInput", file: "parts/label-token-input.tsx", props: ["label: string"] },
@@ -427,10 +428,15 @@ describe("missing pieces", () => {
 
 describe("registry configuration", () => {
   test("a project without registries lists shadcn/ui's items", { timeout: 60_000 }, () => {
-    const result = spawnSync("bun", [cli, "inspect", "--registry"], { cwd: repo, encoding: "utf8", env })
-    expect(result.status).toBe(0)
-    expect(result.stdout).toMatch(/^@shadcn [0-9a-f]{12} {2}1 of 1 component items not installed/)
-    expect(result.stdout).toContain("spotlight")
+    const plain = repoProject(".mockup-levels-plain-")
+    try {
+      const result = spawnSync("bun", [cli, "inspect", "--registry"], { cwd: plain, encoding: "utf8", env })
+      expect(result.status).toBe(0)
+      expect(result.stdout).toMatch(/^@shadcn [0-9a-f]{12} {2}1 of 1 component items not installed/)
+      expect(result.stdout).toContain("spotlight")
+    } finally {
+      rmSync(plain, { recursive: true, force: true })
+    }
   })
 
   test("a namespace that isn't configured is exit code 2", { timeout: 60_000 }, () => {

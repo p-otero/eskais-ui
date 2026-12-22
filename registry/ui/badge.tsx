@@ -1,5 +1,5 @@
 import { renderElement, type PartProps } from "@ui-sdk/react/primitive"
-import { cva } from "class-variance-authority"
+import { cva, type VariantProps } from "class-variance-authority"
 
 import type { Tone } from "@/lib/tone"
 import { cn } from "@/lib/utils"
@@ -32,7 +32,7 @@ type BadgeProps = PartProps<"span"> & {
   /** What the badge means; takes precedence over `variant`. */
   tone?: Tone
   /** The look of a badge without a tone. */
-  variant?: "default" | "secondary" | "outline"
+  variant?: NonNullable<VariantProps<typeof badgeVariants>["variant"]>
 }
 
 function Badge({ className, variant, tone, render, ...props }: BadgeProps) {

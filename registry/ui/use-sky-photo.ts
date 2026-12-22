@@ -2,15 +2,22 @@ import { useEffect, useRef, useState } from "react"
 
 import { analyzeSkyPhoto, type SkyPhotoAnalysis } from "@/lib/sky-photo"
 
+/** Where a photo stands: being read, read, or unreadable. */
+export const SkyPhotoStatus = { reading: "reading", ready: "ready", failed: "failed" } as const
+export type SkyPhotoStatus = (typeof SkyPhotoStatus)[keyof typeof SkyPhotoStatus]
+
 type SkyPhotoState =
-  | { status: "reading" }
-  | { status: "ready"; analysis: SkyPhotoAnalysis }
-  | { status: "failed"; error: string }
+  | { status: typeof SkyPhotoStatus.reading }
+  | { status: typeof SkyPhotoStatus.ready; analysis: SkyPhotoAnalysis }
+  | { status: typeof SkyPhotoStatus.failed; error: string }
 
 /** What to read from the photo besides its sky. */
 type SkyPhotoFeatures = { skyMask?: string | undefined; clouds?: boolean | undefined; windows?: boolean | undefined }
 
-type Settled = { key: string } & ({ status: "ready"; analysis: SkyPhotoAnalysis } | { status: "failed"; error: string })
+type Settled = { key: string } & (
+  | { status: typeof SkyPhotoStatus.ready; analysis: SkyPhotoAnalysis }
+  | { status: typeof SkyPhotoStatus.failed; error: string }
+)
 
 /**
  * Reads a photo and finds its sky (and its clouds or windows, when asked), again whenever any of them changes; frees the
@@ -47,7 +54,7 @@ function useSkyPhoto(
 
   if (!src) return undefined
   if (settled?.key !== key) return { status: "reading" }
-  return settled.status === "ready"
+  return settled.status === SkyPhotoStatus.ready
     ? { status: "ready", analysis: settled.analysis }
     : { status: "failed", error: settled.error }
 }

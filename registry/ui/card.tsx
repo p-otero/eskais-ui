@@ -15,7 +15,8 @@ function part(slot: string, base: string) {
   }
 }
 
-type CardSurface = "card" | "none" | "dashed"
+export const CardSurface = { card: "card", none: "none", dashed: "dashed" } as const
+export type CardSurface = (typeof CardSurface)[keyof typeof CardSurface]
 
 const cardVariants = cva("flex flex-col gap-group text-card-foreground", {
   variants: {
@@ -118,4 +119,4 @@ const CardContent = part("card-content", "px-inset-surface")
 const CardFooter = part("card-footer", "flex items-center gap-items px-inset-surface")
 
 export { Card, CardAction, CardContent, CardDescription, CardEyebrow, CardFooter, CardHeader, CardTitle, cardVariants }
-export type { CardProps, CardSurface, CardTitleProps, HeadingLevel as CardHeadingLevel }
+export type { CardProps, CardTitleProps, HeadingLevel as CardHeadingLevel }

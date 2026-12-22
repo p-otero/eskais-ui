@@ -9,6 +9,9 @@ import { BeforeYouStart, ChosenPhoto } from "./photo-scan-notes"
 import { canRetry, toModelScanProps } from "./scan-props"
 import { usePhotoScan } from "./use-photo-scan"
 import { usePhotos, type PhotoKind } from "./use-photos"
+import type { CharacterScanState } from "@eskais/character/react"
+
+const IDLE = "idle" satisfies CharacterScanState["status"]
 
 const styles: readonly (ModelScanStyle & { value: StyleId })[] = [
   { value: "soft-toon", label: "Soft" },
@@ -37,7 +40,7 @@ export function PhotoScan() {
   const stage = useRef<HTMLFieldSetElement>(null)
 
   const { face, body } = photos
-  const idle = state.status === "idle"
+  const idle = state.status === IDLE
   const pick = (kind: PhotoKind) => (file: File) => {
     stage.current?.focus({ preventScroll: true })
     void choose(kind, file)

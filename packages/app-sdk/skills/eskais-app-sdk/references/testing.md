@@ -1,45 +1,168 @@
-# Testing what an agent may do: `@eskais/app-sdk/testing`
+# Testing what an agent may do
 
-Every screen an agent can use gets a test that proves what it may and may not do: the steps it should take run, the ones the app forbids are refused with the reason, and a destructive one waits for a person. `@eskais/app-sdk/testing` runs an agent's steps against the app's own bridge (`createAgent()` from `@ui-sdk/react/agent`) and asserts the outcome, in Vitest with Testing Library or in a Playwright page.
+Every screen an agent can use gets a test that proves what it may and may not do: the steps it should take run, the ones the app forbids are refused with the reason, and a destructive one waits for a person. Run an agent's steps against the app's own bridge (`createAgent()` from `@ui-sdk/react/agent`) and read the outcome as a `Decision`, in Vitest with Testing Library. `@eskais/app-sdk/testing` holds `createAppTest` for headless tests and the browser runner: `createE2E` for journeys on reused tabs and `visualMatrix` for screenshots.
 
-Don't assert `result.ok` and a message by hand: the helpers tell a refusal from any other failure (a label that names nothing isn't a refusal), and their matching survives localized messages and coded refusals.
+A refusal is data: `decisionOf(result.error)` reads it from a failed step, `decisionOf(error)` from a thrown refusal. It tells a refusal from any other failure (a label that names nothing isn't a refusal: `undefined`), so assert on it rather than on `result.ok` and a message.
 
-| Helper                                             | Asserts                                                                                                    |
-| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `expectAgentAllowed(agent, steps)`                 | every step ran; resolves with the result (`values` says what changed)                                      |
-| `expectAgentRefused(agent, steps, match?)`         | a step was refused; `match` checks `action`, `code` (a structured code, or the kind) and words of `reason` |
-| `expectAgentNeedsApproval(agent, steps, options?)` | the steps fail without a person's yes; with a `gate`, they run once the person approves                    |
-| `expectAgentCanSee(agent, labels)`                 | every component has a name, and each label is there                                                        |
-| `readAgentSnapshot`, `findAgentEntry`              | what the agent sees, or the one entry with a label (its `confirm`, `actions`)                              |
-| `agentApprovalGate()`                              | a person who says no until `approve()`: `createAgent({ allow: gate.allow })`                               |
-| `pageAgent(page)`, `provideModelContext(page)`     | the app's agent in a Playwright page, through its WebMCP tools                                             |
+| Outcome                    | `decisionOf(result.error)`                                                                      |
+| -------------------------- | ----------------------------------------------------------------------------------------------- |
+| the step ran               | `undefined`, and `result.ok` is `true` (`result.values` says what changed)                      |
+| the app refused it         | `{ kind: DecisionKind.denied, code: RefusalKind.refused, reason, rule }`: a `can`, or a 403     |
+| the state doesn't offer it | `{ kind: DecisionKind.denied, code: RefusalKind.unavailable, reason, rule }`: a workflow state  |
+| it waits for a person      | `{ kind: DecisionKind.needsApproval, requirements }`: a `data-agent-confirm` with no say-so yet |
+| the person said no         | `{ kind: DecisionKind.denied, code: RefusalKind.declined, reason }`                             |
 
-A step is `{ ref, action, args? }`, as in `agent.act`, or a list of them run in order. `AgentRefusalKind` names who refused: `refused` (the app), `unavailable` (the state), `disallowed` (the bridge's `allow`), `needsPerson`, `declined` (the person). Match on the kind or code and a few words of the reason, never on the whole sentence.
+Match with `toMatchObject` on the kind, the code, the `rule` (`orders.approve:can` for an action's `can`, `orders:can` for a resource's, `server` for a 403) and a few words of the reason (`expect.stringContaining`), never the whole sentence: it is in the app's language.
 
-Vitest and Playwright are optional peer dependencies of the package; the helpers import neither and throw an `AgentExpectationError` that both report.
+## Start here: three tests
+
+A headless test of a screen's data and checks, in Node, with no DOM. It fails on an empty list as well as on a wrong row:
+
+```ts
+// src/customers/customers.node.test.ts
+import { defineApp, defineResource, defineValues, memoryService } from "@eskais/app-sdk"
+import { createAppTest } from "@eskais/app-sdk/testing"
+import { expect, test } from "vitest"
+
+import { choice, number, text } from "@/components/ui/fields"
+
+const status = defineValues({ active: "Active", paused: "Paused" })
+const customers = defineResource("customers", {
+  one: "Customer",
+  other: "Customers",
+  service: memoryService({
+    rows: [
+      { id: 1, name: "Ana", status: "active" },
+      { id: 2, name: "Luis", status: "paused" },
+    ],
+  }),
+  title: (row) => row.name,
+  fields: {
+    id: number(),
+    name: text({ label: "Name", required: true }),
+    status: choice(status, { label: "Status", filter: true }),
+  },
+})
+const app = defineApp({ resources: [customers] })
+
+test("the active filter shows active customers and no others", async () => {
+  const shop = createAppTest(app, { as: { id: 1 } })
+  try {
+    const list = shop.list(customers)
+    list.setState({ filter: { status: "active" }, page: 1 })
+    await shop.settled()
+
+    const statuses = list.getState().rows.map((row) => row.status)
+    expect(statuses).toContain("active")
+    expect(statuses).not.toContain("paused")
+  } finally {
+    shop.dispose()
+  }
+})
+```
+
+A browser test of the same screen, on a reused tab that `<AppTestHarness>` resets between flows (see "Tier 2" below for the provider). It closes the tabs whatever happens and asserts what a person sees:
+
+```ts
+// e2e/customers.spec.ts
+import { createE2E, playwrightTabOpener } from "@eskais/app-sdk/testing"
+import { expect, test } from "@playwright/test"
+import type { Page } from "playwright"
+
+test("the customers list pages forward", async ({ browser, baseURL }) => {
+  const e2e = createE2E<Page>({ openTab: playwrightTabOpener<Page>(browser, { origin: baseURL ?? "", route: "/" }) })
+  try {
+    await e2e.assertFlows([
+      {
+        id: "customers-next-page",
+        route: "/customers",
+        run: async ({ page, harness }) => {
+          await page.getByRole("button", { name: "Next page" }).click()
+          await harness.settled()
+          await expect(page.getByText("Page 2 of 3")).toBeVisible()
+        },
+      },
+    ])
+  } finally {
+    await e2e.close()
+  }
+})
+```
+
+A refusal test: the action's `can` says no, with the sentence the person reads and what decided:
+
+```ts
+// src/orders/approve.node.test.ts
+import {
+  data,
+  DecisionKind,
+  defineAction,
+  defineApp,
+  defineResource,
+  memoryService,
+  numberField,
+  RefusalKind,
+} from "@eskais/app-sdk"
+import { createAppTest } from "@eskais/app-sdk/testing"
+import { expect, test } from "vitest"
+import { z } from "zod/mini"
+
+// Spec: the backend sends each row's answer; the rule (who approves a large order) stays on the server.
+const capability = z.object({ allowed: z.boolean(), reason: z.optional(z.string()) })
+const orders = defineResource("orders", {
+  one: "Order",
+  other: "Orders",
+  service: memoryService(),
+  title: (row) => String(row.id),
+  fields: {
+    id: numberField(),
+    total: data(z.number()),
+    can: data(z.optional(z.object({ approve: capability }))),
+  },
+})
+const approveOrder = defineAction(orders, {
+  id: "orders.approve",
+  can: ({ row }) => row?.can?.approve,
+  run: (row) => Promise.resolve(row),
+})
+const app = defineApp({ resources: [orders], actions: [approveOrder] })
+
+test("the button is off with the backend's reason", () => {
+  const desk = createAppTest(app, { as: { id: 2 } })
+  try {
+    const refused = { allowed: false, reason: "Orders over €1,000 need a manager." }
+    const approve = desk.action(approveOrder, { on: { id: 7, total: 4_000, can: { approve: refused } } })
+    expect(approve.getState().decision).toMatchObject({
+      kind: DecisionKind.denied,
+      code: RefusalKind.refused,
+      reason: "Orders over €1,000 need a manager.",
+      rule: "orders.approve:can",
+    })
+  } finally {
+    desk.dispose()
+  }
+})
+```
+
+The decision is what the screen shows, and a run on that row sends nothing: `can` blocks. The backend's own refusal (a 403 for a row that changed since) is tested against the backend, or with a service that answers it.
+
+An agent's refusals are tested the same way, on the screen: below.
 
 ## Vitest and Testing Library
 
-One bridge per test file, created with the gate, and unmount between tests (`afterEach(cleanup)` unless Vitest runs with `globals: true`):
+One bridge per test file, and unmount between tests (`afterEach(cleanup)` unless Vitest runs with `globals: true`). The bridge's `allow` is the person: a bridge without one can't press a `data-agent-confirm` control and asks for a person, and one whose `allow` reads `step.confirm` and says no is declined.
 
 ```tsx
 // src/orders/orders-agent.test.tsx
+import { DecisionKind, decisionOf, RefusalKind } from "@eskais/app-sdk"
 import { cleanup, render } from "@testing-library/react"
 import { createAgent } from "@ui-sdk/react/agent"
-import {
-  agentApprovalGate,
-  AgentRefusalKind,
-  expectAgentAllowed,
-  expectAgentCanSee,
-  expectAgentNeedsApproval,
-  expectAgentRefused,
-} from "@eskais/app-sdk/testing"
-import { afterEach, test } from "vitest"
+import { afterEach, expect, test } from "vitest"
 
 import { Button } from "@/components/ui/button"
 
-const gate = agentApprovalGate()
-const agent = createAgent({ allow: gate.allow })
+const agent = createAgent()
+const personSaysNo = createAgent({ allow: (step) => step.confirm === undefined })
 afterEach(cleanup)
 
 function Orders({ pending }: { pending: boolean }) {
@@ -53,51 +176,33 @@ function Orders({ pending }: { pending: boolean }) {
 
 test("an agent can see the order's actions and can't delete it alone", async () => {
   render(<Orders pending />)
-  await expectAgentCanSee(agent, ["Mark paid", "Delete order"])
-  await expectAgentAllowed(agent, { ref: "Mark paid", action: "press" })
-  await expectAgentNeedsApproval(agent, { ref: "Delete order", action: "press" }, { gate, confirm: "Deletes order" })
+  const labels = agent.snapshot().map((entry) => entry.label)
+  expect(labels).toEqual(expect.arrayContaining(["Mark paid", "Delete order"]))
+
+  const paid = await agent.act({ steps: [{ ref: "Mark paid", action: "press" }] })
+  expect(paid.ok).toBe(true)
+
+  const removed = await agent.act({ steps: [{ ref: "Delete order", action: "press" }] })
+  expect(decisionOf(removed.error)).toMatchObject({ kind: DecisionKind.needsApproval })
 })
 
 test("the person's no stops the delete", async () => {
   render(<Orders pending />)
-  await expectAgentRefused(
-    agent,
-    { ref: "Delete order", action: "press" },
-    { code: AgentRefusalKind.declined, reason: "#1042" },
-  )
+  const removed = await personSaysNo.act({ steps: [{ ref: "Delete order", action: "press" }] })
+  expect(decisionOf(removed.error)).toMatchObject({ kind: DecisionKind.denied, code: RefusalKind.declined })
 })
 ```
 
-For a block's own refusals (`ResourcePage`, `ResourceActionButton`, a workflow's transitions), render the block with its resource and assert the reason your catalog words: `expectAgentRefused(agent, { ref: "Orders", action: "remove", args: ["7"] }, { reason: "can't be deleted" })`.
+For a block's own refusals (`ResourcePage`, `ResourceActionButton`, a workflow's transitions), render the block with its resource and assert the reason your catalog words: `expect(decisionOf((await agent.act({ steps: [{ ref: "Orders", action: "remove", args: ["7"] }] })).error)).toMatchObject({ kind: DecisionKind.denied, reason: expect.stringContaining("can't be deleted") })`.
 
 A page's forms load beside its first render, so wait for one: `await screen.findByRole("form", { name: "New order" })` after rendering `/orders/new`, `await screen.findByRole("dialog")` after pressing New. They're loaded by the time a list's rows are, and from then on they open at once.
 
-## Playwright
-
-The app registers its agent's tools for browser agents (`registerTools(agent, { allow })`). `pageAgent(page)` calls them inside the page, so the app's own `allow` decides, as it will for a real browser agent. Call `provideModelContext(page)` before `page.goto` to give a browser without WebMCP a stand-in `document.modelContext`. A test build that puts the bridge on a global can use `pageAgent(page, { global: "agent" })` instead.
-
-```ts
-// e2e/orders-agent.spec.ts
-import { expectAgentAllowed, expectAgentNeedsApproval, pageAgent, provideModelContext } from "@eskais/app-sdk/testing"
-import { expect, test } from "@playwright/test"
-
-test("an agent can pay an order but can't delete it alone", async ({ page }) => {
-  await provideModelContext(page)
-  await page.goto("/orders/1042")
-  const agent = pageAgent(page)
-
-  await expectAgentAllowed(agent, { ref: "Mark paid", action: "press" })
-  await expectAgentNeedsApproval(agent, { ref: "Delete order", action: "press" }, { confirm: "Deletes order" })
-  await expect(page.getByRole("heading", { name: "Order #1042" })).toBeVisible()
-})
-```
-
 ## Checklist
 
-1. List every control the screen's task names in `expectAgentCanSee`, so one the agent can't find fails the test.
-2. One `expectAgentAllowed` per thing an agent should do, in the words a person would use.
-3. One `expectAgentRefused` per rule that forbids something (a permission, a workflow state, a read-only resource), matching its code or kind and a few words of the reason.
-4. One `expectAgentNeedsApproval` per `data-agent-confirm`, with its sentence in `confirm`.
+1. Read the agent's snapshot and expect every control the screen's task names, so one the agent can't find fails the test.
+2. One step that runs per thing an agent should do, in the words a person would use.
+3. One refused step per `can` that forbids something (a permission, a workflow state, a read-only resource), matching its code and `rule` and a few words of the reason.
+4. One step per `data-agent-confirm` that waits for a person (`DecisionKind.needsApproval`) and one the person declines.
 
 ---
 
@@ -105,77 +210,101 @@ test("an agent can pay an order but can't delete it alone", async ({ page }) => 
 
 Instead of booting a fresh browser context for every business-logic permutation, split verification into three deterministic tiers using `@eskais/app-sdk`, `@eskais/app-sdk/react` and `@eskais/app-sdk/testing`:
 
-| Tier                                     | What it verifies                                                                                                                                                        | Tools                                                                              | Typical speed                            |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ---------------------------------------- |
-| **Tier 1 — Headless controllers (Node)** | Permissions, filters, pagination, 422 validation, version conflicts, WIP limits, debounce, retries, cache invalidation (against memory services or real route handlers) | `createAppTest`, `defineController`, `createControllerTestHost`                    | ~0.1–1 ms / state                        |
-| **Tier 2 — Real browser journeys**       | Critical user flows, SSR/hydration, cookies/auth, JSX wiring, real hit-testing, toasts, focus/ARIA                                                                      | `<AppTestHarness>`, `playwrightTabOpener`, `createE2E`, `createBrowserSuite`       | ~75–150 ms / flow (frozen transitions)   |
-| **Tier 3 — Visual regression matrix**    | Every `screen × appearance` (`dark`, `density`, `radius`, `theme`) with frozen transitions and pixel diffing                                                            | `createE2E` / `runVisualMatrix`, `appearanceVariants`, `fsBaselines`, `comparePng` | ~15–20 ms / state across 8 parallel tabs |
+| Tier                                     | What it verifies                                                                                                                                                        | Tools                                                  | Typical speed                            |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ | ---------------------------------------- |
+| **Tier 1 — Headless controllers (Node)** | Permissions, filters, pagination, 422 validation, version conflicts, WIP limits, debounce, retries, cache invalidation (against memory services or real route handlers) | `createAppTest`, `defineController`                    | ~0.1–1 ms / state                        |
+| **Tier 2 — Real browser journeys**       | Critical user flows, SSR/hydration, cookies/auth, JSX wiring, real hit-testing, toasts, focus/ARIA                                                                      | `<AppTestHarness>`, `playwrightTabOpener`, `createE2E` | ~75–150 ms / flow (frozen transitions)   |
+| **Tier 3 — Visual regression matrix**    | Every `screen × appearance` (`dark`, `density`, `radius`, `theme`) with frozen transitions and pixel diffing                                                            | `createE2E`, `visualMatrix`                            | ~15–20 ms / state across 8 parallel tabs |
 
 ### Tier 1: pure-Node controller tests (`createAppTest`)
 
-Every `use*` data/action hook in `@eskais/app-sdk/react` wraps a headless `create*` controller built on `defineController`, and custom screens can define their own with `defineController` + `useController`. `createAppTest` pre-wires `QueryClient`, `ControllerScope`, `session`, `locale` and `errors` across all 16 controllers — test them in Node (`@vitest-environment node`) with zero DOM:
+Every `use*` data and action hook wraps a headless controller built on `defineController` (the package's own controllers aren't exported), and a custom screen can define its own with `defineController` + `useController`. `createAppTest(app, { as: user })`, from `@eskais/app-sdk/testing`, wires a `QueryClient`, a `ControllerScope`, `app.as(user)`, the app's audit, the language and the errors into each of them (`test.list`, `test.record`, `test.action`, `test.actionForm`, `test.board`, `test.dashboard`, `test.mutations`, `test.draft`…): test them in Node (`@vitest-environment node`) with no DOM. Polling (`refetchInterval`) runs there as in a browser, so fake timers drive it.
+
+What each call reaches:
+
+| Call                          | What it does                                                                                                                                                                                                                                                      |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `test.as(user, { agent })`    | Another actor over the same backend and `scope`, with a cache of its own, so a viewer never reads what an admin loaded. `shareCache: true` shares the first actor's cache instead. `reset`, `settled`, `dispose` and `assertNoLeaks` reach every actor.           |
+| `test.settled({ timeoutMs })` | Waits until no controller has tracked work or a request in flight, also work one controller starts in another. Past `timeoutMs` (10 s) it rejects with a `SettledTimeoutError` that names each controller, resource and request still pending (`test.pending()`). |
+| `test.reset()`                | Cancels reads in flight, clears every actor's cache, runs `onReset` (reseed the backend there), resets every controller's state (a list's view goes back to its first page and filter, a routed one too), reads again what was on show, and settles.              |
+| `test.use(controller)`        | Registers a `defineController` of your own; its `dispose()` takes it out of the scope again.                                                                                                                                                                      |
+| `test.dispose()`              | Disposes every controller and clears every cache. Call `assertNoLeaks()` after it: it counts the observers that were still reading before the caches were cleared.                                                                                                |
+
+With `locale`, a refusal reads in that language: `decision.reason` is the sentence a person sees, and `decision.rule` what decided (`<action>:can`, `<resource>:can`, `server`), for a check that survives a change of wording.
 
 ```ts
 // src/customers/customers-controller.node.test.ts
-import { createSession, defineAction, defineResource, memoryService } from "@eskais/app-sdk"
-import { createAppTest } from "@eskais/app-sdk/react"
+import {
+  ActionFailure,
+  defineAction,
+  defineApp,
+  defineResource,
+  defineValues,
+  memoryService,
+  TextFormat,
+} from "@eskais/app-sdk"
+import { createAppTest } from "@eskais/app-sdk/testing"
 import { expect, test } from "vitest"
-import { z } from "zod"
 
-const customerSchema = z.object({ id: z.number(), name: z.string(), status: z.enum(["active", "paused"]) })
-type Customer = z.infer<typeof customerSchema>
-const customers = defineResource<Customer>()({
-  key: "customers",
-  schema: customerSchema,
-  service: memoryService<Customer, number>(customerSchema, {
-    rows: [
-      { id: 1, name: "Ana", status: "active" },
-      { id: 2, name: "Luis", status: "paused" },
-    ],
-  }),
-  columns: [{ key: "name" }, { key: "status" }],
-  filters: [{ key: "status" }],
+import { choice, number, text } from "@/components/ui/fields"
+
+const service = memoryService({
+  rows: [
+    { id: 1, name: "Ana", status: "active" },
+    { id: 2, name: "Luis", status: "paused" },
+  ],
 })
-const inviteInput = z.object({ email: z.string().email() })
-const inviteMember = defineAction<unknown, z.infer<typeof inviteInput>>({
+const customers = defineResource("customers", {
+  one: "Customer",
+  other: "Customers",
+  service,
+  title: (row) => row.name,
+  fields: {
+    id: number(),
+    name: text({ label: "Name", required: true }),
+    status: choice(defineValues({ active: "Active", paused: "Paused" }), { label: "Status", filter: true }),
+  },
+})
+const Permission = { membersInvite: "members.invite" } as const
+const inviteMember = defineAction({
   id: "invite-member",
-  input: inviteInput,
-  requires: "write",
+  input: { email: text({ label: "Email", format: TextFormat.email, required: true }) },
+  can: ({ has }) => has(Permission.membersInvite),
   run: () => Promise.resolve({ ok: true }),
 })
+const app = defineApp({ resources: [customers], actions: [inviteMember], permissions: Permission })
 
-test("filters, paginates, checks roles and resets atomically without a browser", async () => {
-  const admin = createSession({ user: { id: 1 }, can: () => true })
-  const viewer = createSession({ user: { id: 2 }, can: () => false })
-  const app = createAppTest({ session: admin })
+test("filters, checks permissions and resets without a browser", async () => {
+  const shop = createAppTest(app, { as: { id: 1, permissions: [Permission.membersInvite] } })
 
   try {
-    const list = app.list(customers)
-    const viewerForm = app.with({ session: viewer }).actionForm(inviteMember)
-    await app.settled()
+    const list = shop.list(customers)
+    const viewerForm = shop.as({ id: 2, permissions: [] }).actionForm(inviteMember)
 
     list.setState({ filter: { status: "active" }, page: 1, size: 10 })
-    await app.settled()
-    expect(list.getState().rows.every((row) => row.status === "active")).toBe(true)
+    await shop.settled()
+    expect(list.getState().rows.map((row) => row.name)).toEqual(["Ana"])
 
     const denied = await viewerForm.submit({ email: "ana@example.com" })
-    expect(denied.outcome).toBe("failed")
+    expect(denied).toMatchObject({ ok: false, reason: ActionFailure.denied })
 
-    await app.reset()
+    await shop.reset()
     expect(list.getState().state.page).toBe(1)
+    expect(list.getState().state.filter).toEqual({})
   } finally {
-    app.dispose()
+    shop.dispose()
   }
+  shop.assertNoLeaks()
 })
 ```
 
 ### Tier 2 & Tier 3: reused-tab browser flows and visual matrix (`<AppTestHarness>` + `createE2E`)
 
-Mount `<AppTestHarness>` inside `<DataLayer>` (only when `NEXT_PUBLIC_E2E_HARNESS=1` or non-production), passing any app-specific cleanup (such as dismissing open toasts) in `onReset`:
+Mount `<AppTestHarness>` around or inside the app's `<DataLayer>` (only when `NEXT_PUBLIC_E2E_HARNESS=1` or non-production), passing any app-specific cleanup (such as dismissing open toasts) in `onReset`. It observes every `DataLayer` mounted in the page, wherever it sits, each with its own client: `reset()` cancels and clears their caches, dialogs and controllers and remounts what the harness wraps, and `settled()` waits for their controllers, queries, mutations and finite transitions, until a whole pass sees nothing new. `harness.status()` reports `layers` and `pending`.
 
 ```tsx
 // src/app/providers.tsx
-import { createSession, memoryRouter } from "@eskais/app-sdk"
+import { defineApp, memoryRouter } from "@eskais/app-sdk"
 import { AppTestHarness, DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import type { ReactNode } from "react"
@@ -184,11 +313,12 @@ import { toast } from "@/components/ui/toast"
 
 const client = new QueryClient()
 const router = memoryRouter("/")
-const session = createSession({ user: { id: 1 } })
+const app = defineApp()
+const user = { id: 1 }
 
 export function Providers({ children }: { children: ReactNode }) {
   return (
-    <DataLayer client={client} router={router} session={session}>
+    <DataLayer client={client} router={router} app={app} user={user}>
       <AppTestHarness enabled={process.env.NEXT_PUBLIC_E2E_HARNESS === "1"} onReset={() => toast.dismiss()}>
         {children}
       </AppTestHarness>
@@ -197,11 +327,12 @@ export function Providers({ children }: { children: ReactNode }) {
 }
 ```
 
-Drive both Tier 2 journeys and Tier 3 visual matrices over one shared `playwrightTabOpener` with atomic resets, deterministic `settled()`, CSS transitions frozen by default, filesystem PNG baselines and formatted failure reports (no `waitForTimeout`, no `networkidle`):
+Drive both Tier 2 journeys and Tier 3 visual matrices over one shared `playwrightTabOpener` with atomic resets, deterministic `settled()`, CSS transitions frozen by default, filesystem PNG baselines and formatted failure reports (no `waitForTimeout`, no `networkidle`). Each flow gets a tab of its own for as long as it runs, also when `runFlow` and `assertFlows` run at once, and a tab that fails to get ready is closed. A screen with no baseline fails in the default `compare` mode; `visualMode: "update"` writes baselines and `"capture"` only captures, and the report counts what was `compared`, `updated` and `captured`. Every flow asserts something a person sees:
 
 ```ts
 // e2e/run-suite.ts
-import { appearanceVariants, createE2E, fsBaselines, playwrightTabOpener } from "@eskais/app-sdk/testing"
+import { createE2E, playwrightTabOpener, VisualMode } from "@eskais/app-sdk/testing"
+import { expect } from "@playwright/test"
 import type { Browser, Page } from "playwright"
 
 export async function runSuite(browser: Browser, origin: string) {
@@ -218,42 +349,46 @@ export async function runSuite(browser: Browser, origin: string) {
     }),
     lanes: 4,
     visualLanes: 8,
-    baselines: fsBaselines("e2e/__snapshots__"),
-    updateBaselines: process.env.UPDATE_SNAPSHOTS === "1",
+    baselines: "e2e/__snapshots__",
+    visualMode: process.env.UPDATE_SNAPSHOTS === "1" ? VisualMode.update : VisualMode.compare,
   })
 
-  await e2e.assertFlows([
-    {
-      id: "customers-paging",
-      route: "/customers",
-      run: async ({ page, harness }) => {
-        await page.getByRole("button", { name: /Next/i }).click()
-        await harness.settled()
+  try {
+    await e2e.assertFlows([
+      {
+        id: "customers-paging",
+        route: "/customers",
+        run: async ({ page, harness }) => {
+          await page.getByRole("button", { name: /Next/i }).click()
+          await harness.settled()
+          await expect(page.getByText(/Page 2/)).toBeVisible()
+        },
       },
-    },
-    {
-      id: "customers-mobile-drawer",
-      profile: "mobile",
-      route: "/customers",
-      run: async ({ page, harness }) => {
-        await page.getByRole("button", { name: /Filters/i }).tap()
-        await harness.settleAnimations({ finish: true })
+      {
+        id: "customers-mobile-drawer",
+        profile: "mobile",
+        route: "/customers",
+        run: async ({ page, harness }) => {
+          await page.getByRole("button", { name: /Filters/i }).tap()
+          await harness.settleAnimations({ finish: true })
+          await expect(page.getByRole("dialog", { name: /Filters/i })).toBeVisible()
+        },
       },
-    },
-  ])
+    ])
 
-  await e2e.assertVisual({
-    screens: [
-      { id: "dashboard", route: "/dashboard" },
-      { id: "customers", route: "/customers" },
-    ],
-    variants: appearanceVariants({
-      dark: [false, true],
-      densities: [null, "compact"],
-      radii: ["none", "sm", "md", "lg", "full"],
-    }),
-  })
-
-  await e2e.close()
+    await e2e.assertVisual({
+      screens: [
+        { id: "dashboard", route: "/dashboard" },
+        { id: "customers", route: "/customers" },
+      ],
+      appearance: {
+        dark: [false, true],
+        densities: [null, "compact"],
+        radii: ["none", "sm", "md", "lg", "full"],
+      },
+    })
+  } finally {
+    await e2e.close()
+  }
 }
 ```

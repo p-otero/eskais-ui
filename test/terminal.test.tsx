@@ -6,6 +6,7 @@ import { afterEach, beforeAll, expect, test, vi } from "vitest"
 import { createTerminalController, Terminal, type TerminalController } from "@/components/ui/terminal"
 import { terminal, terminalInput } from "@/components/ui/terminal-primitive"
 import { createTerminalTransport, type TerminalOutput } from "@/lib/terminal-transport"
+import { isOnPage } from "./agent-snapshot"
 
 let approve = false
 const agent = createAgent({ allow: (step) => !step.confirm || approve })
@@ -188,9 +189,7 @@ test("an agent reads the screen, and its keystrokes wait for a person", async ()
   controller.write("VITE ready in 312 ms\r\n  Local: http://localhost:5173/")
   await loaded(controller)
 
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const labels = components.map((entry) => entry.label)
   expect(labels).toContain("Dev server")

@@ -1,21 +1,16 @@
 "use client"
 
-import {
-  fileSizeText,
-  JobState,
-  RefusalSubject,
-  refuseUnknown,
-  UploadLabel,
-  type AnyResource,
-  type Upload,
-  type UploadedFile,
-  type UploadItem,
-  type UploadTracker,
-} from "@eskais/app-sdk"
-import { useDataLayer, useLabels, useUpload } from "@eskais/app-sdk/react"
+import { DecisionKind, type AnyResource } from "@eskais/app-sdk"
+import { fileSizeText, RefusalSubject, refuseUnknown } from "@eskais/app-sdk/blocks"
+import { dataLabelsOf, uploadLabelsOf } from "@eskais/app-sdk"
+import { UploadLabel } from "@eskais/app-sdk/files"
+import { JobState } from "@eskais/app-sdk/live"
+import { type Upload, type UploadedFile, type UploadItem, type UploadTracker } from "@eskais/app-sdk/files"
+import { useDataLayer, useLabels } from "@eskais/app-sdk/react"
+import { useUpload } from "@eskais/app-sdk/files/react"
 import { createParts } from "@ui-sdk/react/primitive"
 import { RotateCcwIcon, UploadIcon, XIcon } from "lucide-react"
-import { useRef } from "react"
+import { useRef, useState } from "react"
 
 import { AttachmentThumb } from "@/components/ui/attachment-thumb"
 import { Button } from "@/components/ui/button"
@@ -45,9 +40,13 @@ function acceptedNames(accept: readonly string[], images: string) {
 
 type ResourceUploadProps<Ref> = {
   upload: Upload<Ref>
-  /** The stored reference, or the references when it holds more than one. */
-  value: unknown
-  onValueChange: (value: Ref | Ref[] | undefined) => void
+  /** The stored reference, or the references when it holds more than one; without it the field holds its own. */
+  value?: unknown
+  /** The reference it starts with when the field holds its own value. */
+  defaultValue?: Ref | readonly Ref[]
+  onValueChange?: (value: Ref | Ref[] | undefined) => void
+  /** Sends each stored reference with a `<form>` under this name. */
+  name?: string
   /** Names the group of files, for people and agents: the field's label. */
   label: string
   disabled?: boolean
@@ -100,10 +99,30 @@ function storedOf<Ref>(value: unknown, multiple: boolean): Ref[] {
  * `multiple`), never the bytes; with the upload's `resource`, the record the server answered with, also written into
  * that resource's cache. Agents use "<label> uploads": `cancel`, `retry` and `remove` by a file's id or name.
  */
-function ResourceUpload<Ref>({
+function ResourceUpload<Ref>(props: ResourceUploadProps<Ref>) {
+  const [own, setOwn] = useState<unknown>(props.defaultValue)
+  const value = props.value === undefined ? own : props.value
+  return (
+    <ResourceUploadField
+      {...props}
+      value={value}
+      onValueChange={(next) => {
+        setOwn(next)
+        props.onValueChange?.(next)
+      }}
+    />
+  )
+}
+
+function formValueOf(ref: unknown) {
+  return typeof ref === "string" || typeof ref === "number" ? String(ref) : JSON.stringify(ref)
+}
+
+function ResourceUploadField<Ref>({
   upload,
   value,
   onValueChange,
+  name: formName,
   label,
   disabled = false,
   multiple: multipleProp,
@@ -115,11 +134,14 @@ function ResourceUpload<Ref>({
   onPendingChange,
   tracker,
   className,
-}: ResourceUploadProps<Ref>) {
+}: Omit<ResourceUploadProps<Ref>, "defaultValue" | "onValueChange"> & {
+  onValueChange: (value: Ref | Ref[] | undefined) => void
+}) {
   const multiple = multipleProp ?? upload.multiple
   const { localeCode, session, locale } = useDataLayer()
-  const labels = useLabels(resource ?? upload.options.resource?.())
-  const text = labels.upload
+  const owner = resource ?? upload.options.resource?.()
+  const labels = useLabels(dataLabelsOf, owner)
+  const text = useLabels(uploadLabelsOf, owner)
   const own = (word: UploadLabel, name = "") => upload.labelOf(word, { name, locale })
   const words: ResourceUploadLabels = {
     drop: ownLabels?.drop ?? own(UploadLabel.drop) ?? labels.dropFile,
@@ -173,20 +195,20 @@ function ResourceUpload<Ref>({
       const item = find(key)
       if (!item) return noFile(key)
       const answer = state.cancel(item.id)
-      return answer === true ? true : answer.reason
+      return answer.kind === DecisionKind.allowed ? true : answer.reason
     },
     retry(key) {
       const item = find(key)
       if (!item) return noFile(key)
       const answer = state.retry(item.id)
-      return answer === true ? true : answer.reason
+      return answer.kind === DecisionKind.allowed ? true : answer.reason
     },
     remove(key) {
       if (disabled) return labels.refusals.fieldReadOnly
       const item = find(key)
       if (item) {
         const answer = state.remove(item.id)
-        return answer === true ? true : answer.reason
+        return answer.kind === DecisionKind.allowed ? true : answer.reason
       }
       const kept = files.find((entry) => entry.id === key || entry.file.name === key)
       if (!kept) return noFile(key)
@@ -207,6 +229,9 @@ function ResourceUpload<Ref>({
       aria-label={text.tool(label)}
       className={cn("flex w-full min-w-0 flex-col gap-items", className)}
     >
+      {formName === undefined
+        ? null
+        : stored.map((ref) => <input key={formValueOf(ref)} type="hidden" name={formName} value={formValueOf(ref)} />)}
       {files.length > 0 ? (
         <ul data-slot="resource-upload-files" className="flex flex-wrap gap-items">
           {files.map((entry) => (

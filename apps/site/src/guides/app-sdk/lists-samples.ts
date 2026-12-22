@@ -6,51 +6,56 @@ function SupplierSelect({ value, onChange }: { value: string; onChange: (value: 
   return <NativeSelect options={options} value={value} onValueChange={(next) => onChange(next ?? "")} />
 }
 
-<ResourceCombobox resource={suppliers} all value={supplierId} onValueChange={setSupplierId} />`
+<ResourceCombobox resource={suppliers} all name="supplierId" defaultValue={null} />`
 
-export const scopedResourceCode = `export const tasks = defineResource<Task>()({
-  key: "tasks",
-  schema: task,
+export const scopedResourceCode = `export const tasks = defineResource("tasks", {
+  one: "Task",
+  other: "Tasks",
+  title: (row) => row.title,
   // GET and POST /api/projects/7/tasks, GET, PATCH and DELETE /api/tasks/12
-  service: restService<Task, number, TaskFilter, TaskInput>("/api/projects/{projectId}/tasks", {
+  service: restService("/api/projects/{projectId}/tasks", {
     paths: { get: "/api/tasks", update: "/api/tasks", remove: "/api/tasks" },
   }),
   scope: { parent: () => projects, key: "projectId" },
-  columns: [{ key: "title", link: true }, { key: "status", as: ColumnKind.status }],
+  fields: {
+    id: number(),
+    projectId: data<number>(),
+    title: text({ label: "Title", required: true }),
+    status: choice(taskStatus, { label: "Status" }),
+  },
 })
 
 tasks.at(7).paths.list() // "/projects/7/tasks", served by NavScreen and navPage
 tasks.paths.record(task) // "/projects/7/tasks/12", under the task's own project`
 
-export const listFiltersCode = `filters: [
-  { key: "status", allLabel: msg("tasks.allStatuses") },
-  {
-    key: "assigneeId",
-    resource: () => members,
-    tokens: [
-      { value: "me", label: msg("tasks.me") },
-      { value: "none", label: msg("tasks.unassigned") },
-    ],
-    allLabel: msg("tasks.anyone"),
-  },
-  { key: "lowStock", as: FilterKind.checkbox },
-]`
+export const listFiltersCode = `fields: {
+  status: choice(taskStatus, { label: "Status", filter: { allLabel: "Any status" } }),
+  dueOn: date({ label: "Due", filter: true }), // from one day to another
+  priority: choice(priorities, { label: "Priority", filter: Filter.multiple }), // several at once
+  assignee: relation(() => members, {
+    label: "Assignee",
+    show: "name",
+    input: "assigneeId",
+    nullable: true,
+    column: { empty: unassigned },
+    filter: { tokens: assigneeTokens }, // Me and Unassigned, before the members
+  }),
+},
+filters: { overdue: flag({ label: "Overdue only" }) }, // a checkbox with no column`
 
-export const listSummaryCode = `export const orders = defineResource<Order>()({
-  key: "orders",
-  schema: order,
-  service: restService<Order, string>("/api/orders"), // { items, total, summary: { count, held, amount } }
-  columns: [{ key: "number" }, { key: "total", as: ColumnKind.currency }],
+export const listSummaryCode = `export const orders = defineResource("orders", {
+  service: restService("/api/orders"), // { items, total, summary: { count, held, amount } }
+  fields: { id: text(), number: text({ label: "Number" }), total: money({ label: "Total" }) },
   summary: {
     schema: z.object({ count: z.number(), held: z.number(), amount: z.number() }),
-    line: msg("orders.summary"), // "{held} of {count} orders on hold"
+    line: "{held} of {count} orders on hold",
     totals: { total: "amount" }, // the last row of the table
   },
 })
 
 useResourceList(orders).summary?.held // number | undefined`
 
-export const noPageTableCode = `<ResourceTable resource={members} actions={[changeRole]} onRowOpen={false} inlineActions />
+export const noPageTableCode = `<ResourceTable resource={members} rowActions={[changeRole]} onRowOpen={false} inlineActions />
 
 // a "new since" count that isn't the table's total
 const fresh = useResourceCount(tickets, {}, {

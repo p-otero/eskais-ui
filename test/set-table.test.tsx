@@ -15,6 +15,8 @@ import {
 } from "@/components/ui/set-table"
 
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
+import { ChangeSource } from "@/lib/change-reason"
 
 let approve = false
 const agent = createAgent({ allow: (step) => !step.confirm || approve })
@@ -544,9 +546,7 @@ test("hydrates without a mismatch, and formats in the page's locale after", asyn
 test("an agent sets, completes, repeats, adds, removes after a person confirms, and undoes", async () => {
   render(<Demo />)
   await settle()
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const table = components.find((entry) => entry.component === "set-table")
   expect(table?.label).toBe("Bench press")
@@ -581,7 +581,7 @@ const fails = async (ref: string, action: string, args: unknown[], message: stri
 
 test("an agent's refused or unavailable action fails with why", async () => {
   approve = true
-  render(<Demo refuse={(details) => details.source === "agent"} />)
+  render(<Demo refuse={(details) => details.source === ChangeSource.agent} />)
   await settle()
   await fails("Bench press", "setValue", ["Set 2", "Weight", 70], "setValue was refused by the app.")
   await fails("Bench press", "complete", ["Set 2"], "complete was refused by the app.")

@@ -8,6 +8,7 @@ import { Input, InputGroup } from "@/components/ui/input"
 import { searchFieldOf, type FilterSchema, type FilterValues } from "@/lib/filter-schema"
 import type { PageController } from "@/lib/page-controller"
 import { cn } from "@/lib/utils"
+import { ChangeSource } from "@/lib/change-reason"
 
 type FilterSearchProps<S extends FilterSchema> = {
   /** Defaults to the schema's first text field's label. */
@@ -45,7 +46,9 @@ function FilterSearch<S extends FilterSchema>({ label, placeholder, className, .
         placeholder={placeholder ?? searchPlaceholder}
         value={state.searchText}
         onValueChange={(value, details) => {
-          controller.setSearch(value, { immediate: (details as { source?: string } | undefined)?.source === "agent" })
+          controller.setSearch(value, {
+            immediate: (details as { source?: string } | undefined)?.source === ChangeSource.agent,
+          })
         }}
         onKeyDown={onKeyDown}
         className="[&::-webkit-search-cancel-button]:hidden"

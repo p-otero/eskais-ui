@@ -1,7 +1,7 @@
 "use client"
 
-import type { Resource } from "@eskais/app-sdk"
-import { useDataLayer, useResourceLayer, type EditConflictState } from "@eskais/app-sdk/react"
+import { conflictText, editConflictLabelsOf, type Resource } from "@eskais/app-sdk"
+import { type EditConflictState, useLabels, useResourceLayer } from "@eskais/app-sdk/react"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -24,8 +24,8 @@ type ConflictAlertProps = {
  * anyway, when offered, sends the edit again over it.
  */
 function ConflictAlert({ title, description, onReload, onSaveAnyway, pending = false, className }: ConflictAlertProps) {
-  const { labels } = useDataLayer()
-  const text = labels.editConflict
+  const editConflictLabels = useLabels(editConflictLabelsOf)
+  const text = editConflictLabels
   return (
     <Alert tone="warning" live data-slot="conflict-alert" className={className}>
       <AlertTitle>{title}</AlertTitle>
@@ -59,7 +59,10 @@ type ResourceConflictAlertProps<T, Id, F> = {
   conflict: EditConflictState<T>
   /** Offers Save anyway; the resource's `concurrency.saveAnyway` by default. */
   saveAnyway?: boolean
-  /** The catalog's `resources.<key>.editConflict.changed`, else `editConflict.changed` with the resource's name. */
+  /**
+   * The resource's `messages.conflict` or the backend's sentence by default, then the catalog's
+   * `resources.<key>.editConflict.changed`, else `editConflict.changed` with the resource's name.
+   */
   title?: string
   /** The catalog's `resources.<key>.editConflict.changedDescription`, else `editConflict.changedDescription`. */
   description?: string
@@ -79,6 +82,7 @@ function ResourceConflictAlert<T, Id, F>({
   className,
 }: ResourceConflictAlertProps<T, Id, F>) {
   const { labels, resource, errors, locale } = useResourceLayer(resourceProp)
+  const editConflictLabels = useLabels(editConflictLabelsOf, resourceProp)
   if (!conflict.conflict) return null
   const offered = saveAnyway ?? resource.options.concurrency?.saveAnyway === true
   const overwrite = () =>
@@ -87,8 +91,16 @@ function ResourceConflictAlert<T, Id, F>({
     })
   return (
     <ConflictAlert
-      title={title ?? labels.editConflict.changed(resource.label(1))}
-      description={description ?? labels.editConflict.changedDescription}
+      title={
+        title ??
+        conflictText(
+          resource,
+          conflict.conflict,
+          { errors, locale, labels },
+          editConflictLabels.changed(resource.label(1)),
+        )
+      }
+      description={description ?? editConflictLabels.changedDescription}
       onReload={conflict.reload}
       {...(offered ? { onSaveAnyway: overwrite } : {})}
       pending={conflict.isPending}

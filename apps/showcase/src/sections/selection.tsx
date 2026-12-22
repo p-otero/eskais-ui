@@ -29,6 +29,7 @@ import {
 import { Textarea } from "@/components/ui/textarea"
 
 import { Section } from "../section"
+import { BoardView } from "@/lib/agent-task-board-model"
 
 type Option = { value: string; label: string }
 
@@ -49,7 +50,7 @@ const profiles: Option[] = [
 function SelectionSection() {
   const [model, setModel] = useState<string | null>(null)
   const [profile, setProfile] = useState<string | null>(null)
-  const [layout, setLayout] = useState<"board" | "table">("board")
+  const [layout, setLayout] = useState<typeof BoardView.board | typeof BoardView.table>(BoardView.board)
   const [archived, setArchived] = useState(false)
 
   const summary = [

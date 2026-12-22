@@ -1,0 +1,40 @@
+{
+  "compilerOptions": {
+    "target": "ES2024",
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "types": ["node"],
+    "paths": {
+      "@/components/ui/*": ["./components/ui/*", "../../../../../registry/ui/*"],
+      "@/lib/*": ["../../../../../registry/lib/*"],
+      "@eskais/app-sdk": ["../../../src/index.ts"],
+      "@eskais/app-sdk/react": ["../../../src/react/index.ts"],
+      "@eskais/app-sdk/testing": ["../../../src/testing/index.ts"],
+      "@eskais/app-sdk/files": ["../../../src/entry/files.ts"],
+      "@eskais/app-sdk/files/react": ["../../../src/react/entry/files.ts"],
+      "@eskais/app-sdk/live": ["../../../src/entry/live.ts"],
+      "@eskais/app-sdk/live/react": ["../../../src/react/entry/live.ts"],
+      "@eskais/app-sdk/history": ["../../../src/entry/history.ts"],
+      "@eskais/app-sdk/history/react": ["../../../src/react/entry/history.ts"],
+      "@eskais/app-sdk/features": ["../../../src/entry/features.ts"],
+      "@eskais/app-sdk/features/react": ["../../../src/react/entry/features.ts"],
+      "@eskais/app-sdk/settings": ["../../../src/entry/settings.ts"],
+      "@eskais/app-sdk/i18n": ["../../../src/entry/i18n.ts"],
+      "@eskais/app-sdk/spring": ["../../../src/entry/spring.ts"],
+      "@eskais/app-sdk/settings/react": ["../../../src/react/entry/settings.ts"],
+      "@eskais/app-sdk/auth": ["../../../src/entry/auth.ts"],
+      "@eskais/app-sdk/auth/react": ["../../../src/react/entry/auth.ts"],
+      "@eskais/app-sdk/blocks": ["../../../src/entry/blocks.ts"],
+      "@eskais/app-sdk/blocks/react": ["../../../src/react/entry/blocks.ts"]
+    }
+  },
+  "include": ["components", "src"]
+}

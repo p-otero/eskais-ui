@@ -34,9 +34,15 @@
     ".agents/**",
     "**/.next/**",
     "**/next-env.d.ts",
-    "registry/rules/eskais-theme-utilities.js"
+    "registry/rules/eskais-theme-utilities.js",
+    "packages/app-sdk/test/fixtures/migrate-0.12/**",
+    "packages/app-sdk/test/fixtures/.migrate-*/**",
+    "tooling/app-sdk-adoption/apps/**",
+    "tooling/app-sdk-adoption/.work/**"
   ],
   "rules": {
+    "p-otero/no-loose-semantic-literals": "off",
+    "p-otero/no-global-error": "off",
     "react/rules-of-hooks": "error",
     "react/exhaustive-deps": "error",
     "react/purity": "error",
@@ -85,7 +91,7 @@
     "vitest/expect-expect": [
       "error",
       {
-        "assertFunctionNames": ["expect", "checkServer", "checkPattern", "checkDirection"]
+        "assertFunctionNames": ["expect", "expectTypeOf", "checkServer", "checkPattern", "checkDirection"]
       }
     ],
     "no-underscore-dangle": [
@@ -131,6 +137,14 @@
       "files": ["tooling/**"],
       "rules": {
         "eskais/no-fixed-wait": "error"
+      }
+    },
+    {
+      "files": ["packages/app-sdk/src/testing/specify.ts"],
+      "rules": {
+        "vitest/valid-title": "off",
+        "vitest/expect-expect": "off",
+        "vitest/no-conditional-expect": "off"
       }
     },
     {
@@ -318,10 +332,117 @@
         "apps/site/src/content/**",
         "registry/**/*-labels.ts",
         "packages/app-sdk/src/**/*-labels.ts",
+        "packages/app-sdk/src/cli/blocks-012.ts",
+        "packages/app-sdk/src/cli/blocks-012-migrated.ts",
+        "packages/app-sdk/src/index.ts",
+        "packages/app-sdk/src/react/index.ts",
+        "packages/app-sdk/src/entry/*.ts",
+        "packages/app-sdk/src/react/entry/*.ts",
+        "packages/app-sdk/test/**",
         "packages/mockup/**"
       ],
       "rules": {
         "max-lines": "off"
+      }
+    },
+    {
+      "files": ["registry/lib/**", "registry/ui/**", "registry/blocks/**"],
+      "rules": {
+        "p-otero/no-loose-semantic-literals": [
+          "error",
+          {
+            "roots": ["registry"]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["registry/rules/**"],
+      "rules": {
+        "p-otero/no-loose-semantic-literals": [
+          "error",
+          {
+            "roots": ["registry/rules"]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/mockup/**"],
+      "rules": {
+        "p-otero/no-loose-semantic-literals": [
+          "error",
+          {
+            "roots": ["packages/mockup"]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["tooling/**"],
+      "rules": {
+        "p-otero/no-loose-semantic-literals": [
+          "error",
+          {
+            "roots": ["tooling"],
+            "skipDirectories": [
+              ".git",
+              "node_modules",
+              "dist",
+              "build",
+              ".next",
+              "out",
+              "coverage",
+              "fixtures",
+              "e2e",
+              "apps"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["apps/site/**"],
+      "rules": {
+        "p-otero/no-loose-semantic-literals": [
+          "error",
+          {
+            "roots": ["apps/site", "registry", "packages/app-sdk"]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["apps/showcase/**"],
+      "rules": {
+        "p-otero/no-loose-semantic-literals": [
+          "error",
+          {
+            "roots": ["apps/showcase", "registry", "packages/app-sdk"]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["apps/next-example/**"],
+      "rules": {
+        "p-otero/no-loose-semantic-literals": [
+          "error",
+          {
+            "roots": ["apps/next-example", "registry", "packages/app-sdk"]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["test/**"],
+      "rules": {
+        "p-otero/no-loose-semantic-literals": [
+          "error",
+          {
+            "roots": ["test", "registry", "packages/app-sdk", "packages/mockup"]
+          }
+        ]
       }
     },
     {
@@ -351,7 +472,7 @@
             "boundaries": [
               {
                 "id": "app-sdk-core",
-                "from": "^packages/app-sdk/src/(?!react/|next/)",
+                "from": "^packages/app-sdk/src/(?!react/|next/|testing/)",
                 "to": "^(react|react-dom|react/.*|next|next/.*|@tanstack/.*|@ui-sdk/.*|@/.*|@eskais/app-sdk/react|@eskais/app-sdk/next(/.*)?)$|^registry/|^packages/app-sdk/src/(react|next)/",
                 "message": "The App SDK core is framework-free: no React, Next.js, TanStack, UI SDK, registry code or its bindings."
               },
@@ -362,6 +483,12 @@
                 "message": "The App SDK's React bindings stay below the registry and apart from Next.js: no registry code, UI SDK or Next."
               },
               {
+                "id": "app-sdk-testing",
+                "from": "^packages/app-sdk/src/testing/",
+                "to": "^(next|next/.*|@ui-sdk/.*|@/.*|@tanstack/react-router|@eskais/app-sdk/next(/.*)?)$|^registry/|^packages/app-sdk/src/next/",
+                "message": "The App SDK's testing entry runs the React bindings' controllers headless, below the registry and apart from Next.js."
+              },
+              {
                 "id": "app-sdk-next",
                 "from": "^packages/app-sdk/src/next/",
                 "to": "^(@ui-sdk/.*|@/.*|@tanstack/react-router)$|^registry/",
@@ -370,9 +497,9 @@
               {
                 "id": "eskais-ui-below-app-sdk",
                 "from": "^registry/",
-                "fromNot": "^registry/ui/(use-)?((resource|nav)-[^/]+|field-options\\.ts|app-command[^/]*)$|^registry/blocks/app-next-backend/",
+                "fromNot": "^registry/ui/(use-)?((resource|nav)-[^/]+|field-options\\.ts|field-(?!surface)[^/]+|fields\\.ts|app-command[^/]*)$|^registry/blocks/app-next-backend/",
                 "to": "^@eskais/app-sdk(/.*)?$|^packages/app-sdk/",
-                "message": "Eskais UI never imports App SDK; only the resource-* and nav-* blocks, their use-field-options, the app command palette and the app-next-backend wiring build on it."
+                "message": "Eskais UI never imports App SDK; only the resource-* and nav-* blocks, the fields they draw (fields, field-*, use-field-*), the app command palette and the app-next-backend wiring build on it."
               }
             ]
           }

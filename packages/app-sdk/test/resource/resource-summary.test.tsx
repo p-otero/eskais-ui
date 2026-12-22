@@ -6,26 +6,35 @@ import { z } from "zod"
 
 import en from "../../locales/en.json"
 import {
-  belongsTo,
+  choiceField,
   ColumnKind,
   createSession,
+  data,
+  defineApp,
   defineLocale,
   defineResource,
-  listPage,
+  defineValues,
   memoryService,
+  moneyField,
+  MoneyUnits,
   msg,
+  numberField,
+  relationField,
   restService,
+  serviceError,
   ServiceErrorKind,
   ServiceFailure,
-  serviceError,
-  springService,
+  textField,
   type ResourceService,
 } from "../../src/index.ts"
+import { springService } from "../../src/entry/spring.ts"
+import { listPage } from "../../src/entry/blocks.ts"
 import { resourceHandler } from "../../src/next/server/handler.ts"
 import { prefetchScreen } from "../../src/next/server/prefetch.ts"
 import { resourceScreen } from "../../src/next/screen.ts"
 import { openApiDocument } from "../../src/openapi/index.ts"
-import { DataLayer, useResource, useResourceFeed, useResourceList } from "../../src/react/index.ts"
+import { DataLayer, useResource, useResourceList } from "../../src/react/index.ts"
+import { useResourceFeed } from "../../src/react/entry/live.ts"
 import { resolveRef } from "../openapi/document-reader.ts"
 import { signal } from "../fixtures.ts"
 
@@ -61,14 +70,21 @@ const summed = (matching: readonly Order[]): Summary => ({
 const all = { filter: {}, sort: [], size: 5, position: { page: 1 } } as const
 
 const ordersOf = (service: ResourceService<Order, number>) =>
-  defineResource<Order>()({
-    key: "orders",
-    schema: order,
+  defineResource("orders", {
+    one: "Order",
+    other: "Orders",
     service,
+    title: (row) => row.code,
+    fields: {
+      id: data(z.number()),
+      code: textField(),
+      status: choiceField(defineValues({ paid: "Paid", pending: "Pending" }), { required: true }),
+      amount: numberField({ required: true }),
+    },
     summary: {
       schema: summary,
       line: msg("orders.open"),
-      stats: ["byStatus.pending", { key: "amount", as: ColumnKind.currency, currency: "EUR" }],
+      stats: { "byStatus.pending": numberField(), amount: moneyField({ currency: "EUR", units: MoneyUnits.major }) },
       totals: { amount: "amount" },
     },
   })
@@ -86,9 +102,10 @@ async function summaryIn(body: unknown) {
 }
 
 function wrapperOf(client = new QueryClient()) {
-  const session = createSession({ user: { name: "Ana" } })
+  const app = defineApp()
+  const user = { name: "Ana" }
   return ({ children }: { children: ReactNode }) => (
-    <DataLayer client={client} session={session}>
+    <DataLayer client={client} app={app} user={user}>
       {children}
     </DataLayer>
   )
@@ -129,10 +146,17 @@ describe("a list's summary", () => {
   })
 
   test("a resource that doesn't declare one drops it", async () => {
-    const plain = defineResource<Order>()({
-      key: "plain-orders",
-      schema: order,
+    const plain = defineResource("plain-orders", {
+      one: "Order",
+      other: "Orders",
       service: restService<Order, number>("/api/orders", { fetch: answering({ items: rows, secret: 1 }) }),
+      title: (row) => row.code,
+      fields: {
+        id: data(z.number()),
+        code: textField(),
+        status: choiceField(defineValues({ paid: "Paid", pending: "Pending" }), { required: true }),
+        amount: numberField({ required: true }),
+      },
     })
     expect(await listPage(plain, all, { signal: signal() })).toEqual({ items: rows })
     expect(plain.summary()).toBeUndefined()
@@ -156,16 +180,35 @@ describe("useResourceList and useResourceFeed", () => {
   })
 
   test("a resource without one types it as undefined, and its fields are checked", () => {
-    const plain = defineResource<Order>()({ key: "untyped-orders", service: memoryService<Order, number>(order) })
+    const plain = defineResource<Order>()("untyped-orders", {
+      one: "Order",
+      other: "Orders",
+      service: memoryService<Order, number>(order),
+      title: (row) => row.code,
+      fields: {
+        id: data(z.number()),
+        code: textField(),
+        status: choiceField(defineValues({ paid: "Paid", pending: "Pending" }), { required: true }),
+        amount: numberField({ required: true }),
+      },
+    })
     expectTypeOf<
       ReturnType<typeof useResourceList<Order, number, Record<string, unknown>>>["summary"]
     >().toEqualTypeOf<undefined>()
     const wrong = () =>
-      defineResource<Order>()({
-        key: "wrong-orders",
+      defineResource<Order>()("wrong-orders", {
+        one: "Order",
+        other: "Orders",
         service: memoryService<Order, number>(order),
+        title: (row) => row.code,
+        fields: {
+          id: data(z.number()),
+          code: textField(),
+          status: choiceField(defineValues({ paid: "Paid", pending: "Pending" }), { required: true }),
+          amount: numberField({ required: true }),
+        },
         // @ts-expect-error -- `byStatus.lost` isn't one of the summary's fields
-        summary: { schema: summary, stats: ["byStatus.lost"] },
+        summary: { schema: summary, stats: { "byStatus.lost": numberField() } },
       })
     expect(wrong).toBeTypeOf("function")
     expect(plain.options.summary).toBeUndefined()
@@ -192,10 +235,17 @@ describe("its words", () => {
 })
 
 test("amounts in minor units read as people see them in the sentence, for agents too", () => {
-  const bills = defineResource<Order>()({
-    key: "bills",
+  const bills = defineResource<Order>()("bills", {
+    one: "Bill",
+    other: "Bills",
     service: memoryService<Order, number>(order),
-    columns: [{ key: "amount", minorUnits: true, currency: "EUR" }],
+    title: (row) => row.code,
+    fields: {
+      id: data(z.number()),
+      code: textField({ column: false }),
+      status: choiceField(defineValues({ paid: "Paid", pending: "Pending" }), { required: true, column: false }),
+      amount: moneyField({ required: true, units: MoneyUnits.minor, currency: "EUR" }),
+    },
     summary: { schema: summary, line: "{amount, number} in all", totals: { amount: "amount" } },
   })
   expect(bills.summary()?.line({ amount: 123450 })).toBe("1,234.5 in all")
@@ -206,9 +256,17 @@ test("amounts in minor units read as people see them in the sentence, for agents
 })
 
 test("a line written in place takes the summary's fields too", () => {
-  const invoices = defineResource<Order>()({
-    key: "invoices",
+  const invoices = defineResource<Order>()("invoices", {
+    one: "Invoice",
+    other: "Invoices",
     service: memoryService<Order, number>(order),
+    title: (row) => row.code,
+    fields: {
+      id: data(z.number()),
+      code: textField(),
+      status: choiceField(defineValues({ paid: "Paid", pending: "Pending" }), { required: true }),
+      amount: numberField({ required: true }),
+    },
     summary: { schema: summary, line: "{amount, number} in all" },
   })
   expect(invoices.summary()?.line({ amount: 1200 })).toBe("1,200 in all")
@@ -247,7 +305,9 @@ describe("on the server", () => {
     })
     const answer = JSON.stringify(document.paths["/api/orders"])
     expect(answer).toContain('"summary":{"$ref":"#/components/schemas/orders_summary"}')
-    expect(answer).toContain('"required":["items","summary"]')
+    // Spec: the rows under any key `read` takes, and a summary under its name or beside them.
+    for (const key of ["items", "data", "content", "summary"]) expect(answer).toContain(`"required":["${key}"]`)
+    expect(answer).toContain('"required":["summary"]},{"$ref":"#/components/schemas/orders_summary"}')
   })
 })
 
@@ -256,19 +316,29 @@ describe("useResource's refresh", () => {
   const invoice = z.object({ id: z.number(), code: z.string(), customerId: z.number() })
 
   function invoices() {
-    const customers = defineResource<z.infer<typeof customer>>()({
-      key: "refresh-customers",
-      schema: customer,
+    const customers = defineResource("refresh-customers", {
+      one: "Customer",
+      other: "Customers",
       service: memoryService<z.infer<typeof customer>, number>(customer, { rows: [{ id: 1, name: "Ada" }] }),
+      title: (row) => row.name,
+      fields: {
+        id: data(z.number()),
+        name: textField(),
+      },
     })
     const service = memoryService<z.infer<typeof invoice>, number>(invoice, {
       rows: [{ id: 7, code: "F-7", customerId: 1 }],
     })
-    const resource = defineResource<z.infer<typeof invoice>>()({
-      key: "refresh-invoices",
-      schema: invoice,
+    const resource = defineResource("refresh-invoices", {
+      one: "Invoice",
+      other: "Invoices",
       service,
-      relations: { customer: belongsTo(() => customers, { key: "customerId" }) },
+      title: (row) => row.code,
+      fields: {
+        id: data(z.number()),
+        code: textField(),
+        customerId: relationField(() => customers, { required: true, show: "name", load: true }),
+      },
     })
     return { resource, service }
   }
@@ -282,7 +352,7 @@ describe("useResource's refresh", () => {
       }),
       { wrapper: wrapperOf() },
     )
-    await waitFor(() => expect(result.current.shown.row?.customer?.name).toBe("Ada"))
+    await waitFor(() => expect(result.current.shown.row).toMatchObject({ customer: { name: "Ada" } }))
     await service.update(7, { code: "F-8" }, { signal: signal() })
     await waitFor(() => expect(result.current.plain.row?.code).toBe("F-8"))
     await waitFor(() => expect(result.current.shown.row?.code).toBe("F-8"))

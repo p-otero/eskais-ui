@@ -4,7 +4,7 @@ import type { ComponentProps } from "react"
 import { PaperclipIcon } from "lucide-react"
 
 import { activeAttempt, needsDecision, taskCost } from "@/lib/agent-task-board-model"
-import type { TaskView } from "@/lib/agent-task-types"
+import { Liveness, type TaskView } from "@/lib/agent-task-types"
 import { cn } from "@/lib/utils"
 import { AcceptanceBar, countAcceptance } from "@/components/ui/acceptance-list"
 import { colorIndex } from "@/components/ui/agent-avatar"
@@ -66,8 +66,8 @@ function TaskCardChips({
   const text = labels.card
   const parts = labels.components
   const attempt = activeAttempt(task)
-  const liveness = attempt?.liveness !== "finished" ? attempt?.liveness : undefined
-  const livenessShown = liveness === "waiting_input" || liveness === "suspect_dead"
+  const liveness = attempt?.liveness !== Liveness.finished ? attempt?.liveness : undefined
+  const livenessShown = liveness === Liveness.waitingInput || liveness === Liveness.suspectDead
   const livenessName = liveness && (parts.liveness?.[liveness] ?? livenessLabels[liveness])
   const livenessEvidence = livenessShown ? attempt?.livenessEvidence : undefined
   const livenessClassName = liveness
@@ -76,7 +76,7 @@ function TaskCardChips({
   const livenessMark = liveness && (
     <>
       <span aria-hidden="true" className="relative inline-flex size-1.5 shrink-0">
-        <StatusPing pulse={liveness === "running"} restartKey={liveness} />
+        <StatusPing pulse={liveness === Liveness.running} restartKey={liveness} />
         <span className="relative size-full rounded-full bg-current" />
       </span>
       <span className={livenessShown ? "truncate" : "sr-only"}>{livenessName}</span>

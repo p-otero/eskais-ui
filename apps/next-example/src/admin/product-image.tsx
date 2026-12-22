@@ -1,7 +1,9 @@
 "use client"
 
-import { problemDetailError, type Upload } from "@eskais/app-sdk"
-import { useDataLayer, useErrorText, writeRow } from "@eskais/app-sdk/react"
+import { problemDetailError } from "@eskais/app-sdk"
+import { type Upload } from "@eskais/app-sdk/files"
+import { useDataLayer, useErrorText } from "@eskais/app-sdk/react"
+import { writeRow } from "@eskais/app-sdk/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { useTranslations } from "next-intl"
 

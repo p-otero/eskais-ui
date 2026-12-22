@@ -7,6 +7,8 @@ import { CommitHistory } from "@/components/ui/commit-history"
 import type { CommitBranch } from "@/lib/commit-branches"
 import type { Commit } from "@/lib/commit-graph"
 
+const USAGE_BRANCH = "usage"
+
 const NOW = Date.parse("2026-11-18T12:00:00Z")
 const ago = (minutes: number) => NOW - minutes * 60_000
 const c = (id: string, parents: string[], message: string, minutes: number): Commit => ({
@@ -170,7 +172,7 @@ describe("agents", () => {
       behind: number
       state: string
     }[]
-    expect(list.find((branch) => branch.name === "usage")).toMatchObject({
+    expect(list.find((branch) => branch.name === USAGE_BRANCH)).toMatchObject({
       head: "u2",
       ahead: 2,
       behind: 1,

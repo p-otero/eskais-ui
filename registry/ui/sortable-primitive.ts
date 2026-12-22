@@ -15,9 +15,13 @@ import {
 import { settled } from "@/lib/action-refusal"
 import { sortableLabels, type SortableLabels } from "@/components/ui/sortable-labels"
 import { isStringArray } from "@/lib/narrow"
+import { ChangeReason } from "@/lib/change-reason"
+import { Orientation } from "@/lib/orientation"
+
+const SortableOrientation = { ...Orientation, grid: "grid" } as const
 
 type SortableReason = ReorderReason
-type SortableSelectReason = "item-press" | "imperative"
+type SortableSelectReason = typeof ChangeReason.itemPress | typeof ChangeReason.imperative
 type SortableAutoScroll = false | { edge?: number; speed?: number }
 
 type SortableOptions = {
@@ -69,7 +73,7 @@ const stringOf = (el: HTMLElement | undefined) => el?.textContent.replaceAll(/\s
 function shown(options: SortableOptions) {
   return {
     handle: options.handle ?? false,
-    orientation: options.orientation ?? "vertical",
+    orientation: options.orientation ?? Orientation.vertical,
     agentMoves: options.agentMoves ?? true,
     preview: options.preview ?? false,
     disabledKeys: options.disabledKeys ?? ([] as readonly string[]),
@@ -122,12 +126,14 @@ const sortable = definePrimitive({
     const roving = createRovingFocus(context, {
       slot: "entry",
       key: "focused",
-      orientation: () => (context.store.get().orientation === "horizontal" ? "horizontal" : "vertical"),
+      orientation: () =>
+        context.store.get().orientation === Orientation.horizontal ? Orientation.horizontal : Orientation.vertical,
     })
     const handles = createRovingFocus(context, {
       slot: "handle",
       key: "focused",
-      orientation: () => (context.store.get().orientation === "horizontal" ? "horizontal" : "vertical"),
+      orientation: () =>
+        context.store.get().orientation === Orientation.horizontal ? Orientation.horizontal : Orientation.vertical,
     })
     const autoScroll = context.options().autoScroll
     const reorder = createReorder(context, {
@@ -208,7 +214,8 @@ const sortable = definePrimitive({
       state: (state, { api }) => ({ order: api.drag.order(state), moving: state.moving !== null }),
       attrs: (state) => ({
         "aria-roledescription": state.labels.list,
-        "aria-orientation": state.handle || state.orientation === "grid" ? undefined : state.orientation,
+        "aria-orientation":
+          state.handle || state.orientation === SortableOrientation.grid ? undefined : state.orientation,
         "aria-multiselectable": state.handle ? undefined : "true",
         "data-orientation": state.orientation,
         "data-preview": state.preview ? "" : undefined,

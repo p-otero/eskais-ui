@@ -1,9 +1,18 @@
-import { NavMatch, ResourceAction } from "../core/constants.ts"
+import { NavMatch, type ResourceAction } from "../core/constants.ts"
 import { isFunction } from "../core/guards.ts"
-import { toAllowed, type Allowed } from "../core/refusal.ts"
-import { refusalIn } from "../i18n/locale.ts"
+import { allowedDecision, type Decision } from "../core/decision.ts"
+import {
+  canContextOf,
+  canDecision,
+  withheldDecision,
+  type CanAnswer,
+  type CanContext,
+} from "../permissions/permissions.ts"
 import type { Session } from "../session/session.ts"
 import type { NavItem } from "./nav.ts"
+
+/** Who sees a nav item: a resource's verb asks the resource's `can`; a function answers as an action's does. */
+export type NavCan = ResourceAction | ((context: CanContext) => CanAnswer)
 
 export function flatten(items: readonly NavItem[]): NavItem[] {
   return items.flatMap((item) => [item, ...flatten(item.children ?? [])])
@@ -28,11 +37,14 @@ export function matches(item: NavItem, pathname: string) {
 
 export const unique = (ids: readonly string[]) => [...new Set(ids)]
 
-export function checkWith(item: NavItem, asking: Session | undefined, notAllowed = ""): Allowed {
+export function checkWith(item: NavItem, asking: Session | undefined, notAllowed = ""): Decision {
   const can = item.can
-  if (can === undefined) return true
-  if (isFunction(can)) return toAllowed(refusalIn(can(asking)), notAllowed)
-  if (item.resource && can === ResourceAction.list)
-    return item.resource.check(ResourceAction.list, undefined, { session: asking, notAllowed })
-  return toAllowed(asking?.can(can), notAllowed)
+  if (can === undefined) return allowedDecision()
+  const withheld = withheldDecision(asking)
+  if (withheld !== undefined) return withheld
+  if (isFunction(can)) {
+    const answer = can(canContextOf(asking))
+    return canDecision(answer, { notAllowed, rule: `${item.id}:can`, hidden: notAllowed })
+  }
+  return item.resource ? item.resource.check(can, undefined, { session: asking, notAllowed }) : allowedDecision()
 }

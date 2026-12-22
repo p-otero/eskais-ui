@@ -1,15 +1,11 @@
 import { definePrimitive } from "@ui-sdk/core"
 
 import { unavailable, type ActionCall } from "@/lib/action-refusal"
+import { ChatStatus } from "@/lib/composer"
 
 /** Where the reply is: `submitted` and `streaming` while it's on its way, `stopping` while the app stops it. */
-const PromptComposerStatus = {
-  ready: "ready",
-  submitted: "submitted",
-  streaming: "streaming",
-  stopping: "stopping",
-} as const
-type PromptComposerStatus = (typeof PromptComposerStatus)[keyof typeof PromptComposerStatus]
+const PromptComposerStatus = ChatStatus
+type PromptComposerStatus = ChatStatus
 
 /** What the composer's parts do for its actions: the token input, the file input and sending. */
 type PromptComposerBridge = {
@@ -43,7 +39,7 @@ function text(value: unknown, action: string, what: string) {
   return value
 }
 
-const busy = (status: PromptComposerStatus) => status !== PromptComposerStatus.ready
+const busy = (status: PromptComposerStatus) => status !== ChatStatus.ready
 
 const callOf = (call: PromptComposerCall | undefined): ActionCall =>
   call?.event ? { reason: "item-press", event: call.event } : { reason: "imperative" }
@@ -64,11 +60,11 @@ const promptComposer = definePrimitive({
     canAttach: "boolean",
   },
   state: (options: PromptComposerOptions) => ({
-    status: options.status ?? PromptComposerStatus.ready,
+    status: options.status ?? ChatStatus.ready,
     disabled: options.disabled ?? false,
   }),
   sync: (options) => ({
-    status: options.status ?? PromptComposerStatus.ready,
+    status: options.status ?? ChatStatus.ready,
     disabled: options.disabled ?? false,
   }),
   api: (context) => {
@@ -138,7 +134,7 @@ const promptComposer = definePrimitive({
       stop(call?: PromptComposerCall) {
         const resolved = callOf(call)
         const { status } = context.store.get()
-        if (status === PromptComposerStatus.stopping) return true
+        if (status === ChatStatus.stopping) return true
         if (!busy(status)) return unavailable("stop", "isn't available: no reply is on its way", resolved)
         if (!context.options().canStop)
           return unavailable("stop", "isn't available: this composer can't stop a reply", resolved)

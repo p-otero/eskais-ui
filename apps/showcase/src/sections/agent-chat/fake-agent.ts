@@ -1,20 +1,29 @@
-import type { ConversationActivityKind, ConversationActivityState } from "@/components/ui/conversation-activity"
+import { type ConversationActivityKind, ConversationActivityState } from "@/components/ui/conversation-activity"
 import type { ConversationComposerStatus } from "@/components/ui/conversation-composer"
-import type { ConversationMessageStatus } from "@/components/ui/conversation"
+import type { ConversationMessageStatus, ConversationRole } from "@/components/ui/conversation"
 import type { ConversationConnectionState } from "@/components/ui/conversation-separator"
 import type { ToolApprovalRequest, ToolApprovalState } from "@/components/ui/tool-approval"
 
+export const ChatItemKind = {
+  message: "message",
+  activity: "activity",
+  date: "date",
+  connection: "connection",
+  approval: "approval",
+} as const
+export type ChatItemKind = (typeof ChatItemKind)[keyof typeof ChatItemKind]
+
 type ChatItem =
   | {
-      kind: "message"
+      kind: typeof ChatItemKind.message
       id: string
-      from: "user" | "assistant"
+      from: typeof ConversationRole.user | typeof ConversationRole.assistant
       text: string
       status: ConversationMessageStatus
       at: number
     }
   | {
-      kind: "activity"
+      kind: typeof ChatItemKind.activity
       id: string
       activity: ConversationActivityKind
       state: ConversationActivityState
@@ -23,9 +32,9 @@ type ChatItem =
       startedAt: number
       details?: string
     }
-  | { kind: "date"; id: string; text: string }
-  | { kind: "connection"; id: string; state: ConversationConnectionState }
-  | { kind: "approval"; id: string; request: ToolApprovalRequest; state: ToolApprovalState }
+  | { kind: typeof ChatItemKind.date; id: string; text: string }
+  | { kind: typeof ChatItemKind.connection; id: string; state: ConversationConnectionState }
+  | { kind: typeof ChatItemKind.approval; id: string; request: ToolApprovalRequest; state: ToolApprovalState }
 
 type ChatState = { items: readonly ChatItem[]; status: ConversationComposerStatus; draft: string }
 
@@ -127,7 +136,7 @@ function createFakeAgent({ step = 24, tick = 30 }: { step?: number; tick?: numbe
       const done = streaming.shown >= reply.length
       const text = reply.slice(0, streaming.shown)
       update(messageId, (item) =>
-        item.kind === "message" ? { ...item, text, status: done ? "complete" : "streaming" } : item,
+        item.kind === ChatItemKind.message ? { ...item, text, status: done ? "complete" : "streaming" } : item,
       )
       if (done) {
         streaming = null
@@ -148,7 +157,7 @@ function createFakeAgent({ step = 24, tick = 30 }: { step?: number; tick?: numbe
       startedAt: Date.now(),
     })
     later(500, () => {
-      update(thinking, (item) => (item.kind === "activity" ? { ...item, state: "done" } : item))
+      update(thinking, (item) => (item.kind === ChatItemKind.activity ? { ...item, state: "done" } : item))
       const tool = id()
       add({
         kind: "activity",
@@ -161,7 +170,9 @@ function createFakeAgent({ step = 24, tick = 30 }: { step?: number; tick?: numbe
         details: '{ "query": "retry upload", "results": 3 }',
       })
       later(600, () => {
-        update(tool, (item) => (item.kind === "activity" ? { ...item, state: "done", detail: "3 results" } : item))
+        update(tool, (item) =>
+          item.kind === ChatItemKind.activity ? { ...item, state: "done", detail: "3 results" } : item,
+        )
         if (asksApproval) {
           add({ kind: "approval", id: id(), request: approvalRequest, state: "pending" })
           set({ status: "ready" })
@@ -195,28 +206,32 @@ function createFakeAgent({ step = 24, tick = 30 }: { step?: number; tick?: numbe
       set({
         status: "ready",
         items: state.items.map((item) => {
-          if (item.kind === "activity" && item.state === "running") return { ...item, state: "cancelled" as const }
-          if (item.kind === "message" && item.id === running?.id) return { ...item, status: "interrupted" as const }
+          if (item.kind === ChatItemKind.activity && item.state === ConversationActivityState.running)
+            return { ...item, state: "cancelled" as const }
+          if (item.kind === ChatItemKind.message && item.id === running?.id)
+            return { ...item, status: "interrupted" as const }
           return item
         }),
       })
     },
     retry(messageId: string) {
-      update(messageId, (item) => (item.kind === "message" ? { ...item, text: "", status: "streaming" } : item))
+      update(messageId, (item) =>
+        item.kind === ChatItemKind.message ? { ...item, text: "", status: "streaming" } : item,
+      )
       stream(messageId)
       return new Promise<void>((resolve) => later(200, resolve))
     },
-    decide(approvalId: string, decision: "approved" | "rejected") {
+    decide(approvalId: string, decision: typeof ToolApprovalState.approved | typeof ToolApprovalState.rejected) {
       return new Promise<void>((resolve) =>
         later(400, () => {
-          update(approvalId, (item) => (item.kind === "approval" ? { ...item, state: decision } : item))
+          update(approvalId, (item) => (item.kind === ChatItemKind.approval ? { ...item, state: decision } : item))
           resolve()
         }),
       )
     },
     changeApproval(approvalId: string) {
       update(approvalId, (item) =>
-        item.kind === "approval"
+        item.kind === ChatItemKind.approval
           ? {
               ...item,
               request: {
@@ -230,8 +245,9 @@ function createFakeAgent({ step = 24, tick = 30 }: { step?: number; tick?: numbe
       )
     },
     connection(next: ConversationConnectionState) {
-      const existing = state.items.find((item) => item.kind === "connection")
-      if (existing) update(existing.id, (item) => (item.kind === "connection" ? { ...item, state: next } : item))
+      const existing = state.items.find((item) => item.kind === ChatItemKind.connection)
+      if (existing)
+        update(existing.id, (item) => (item.kind === ChatItemKind.connection ? { ...item, state: next } : item))
       else add({ kind: "connection", id: id(), state: next })
     },
     dispose: clear,

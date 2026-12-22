@@ -37,10 +37,6 @@ const defaultPaginationLabels: PaginationLabels = {
 
 const stepClassName = `${buttonVariants({ variant: "ghost", size: "icon" })} data-disabled:cursor-not-allowed data-disabled:opacity-50 data-disabled:hover:bg-transparent rtl:[&_svg]:-scale-x-100`
 
-function Chevron({ direction }: { direction: "previous" | "next" }) {
-  return direction === "previous" ? <ChevronLeftIcon /> : <ChevronRightIcon />
-}
-
 type PaginationProps = ComponentProps<typeof PaginationPrimitive> & { labels?: Partial<PaginationLabels> }
 
 function Pagination({ className, labels, children, "aria-label": ariaLabel, ...props }: PaginationProps) {
@@ -108,7 +104,7 @@ function PaginationPrevious({
   return (
     <ControlTooltip label={props["aria-label"]} tooltip={tooltip} iconOnly={children === undefined}>
       <PaginationPreviousPrimitive className={cnState(stepClassName, className)} {...props}>
-        {children ?? <Chevron direction="previous" />}
+        {children ?? <ChevronLeftIcon />}
       </PaginationPreviousPrimitive>
     </ControlTooltip>
   )
@@ -123,7 +119,7 @@ function PaginationNext({
   return (
     <ControlTooltip label={props["aria-label"]} tooltip={tooltip} iconOnly={children === undefined}>
       <PaginationNextPrimitive className={cnState(stepClassName, className)} {...props}>
-        {children ?? <Chevron direction="next" />}
+        {children ?? <ChevronRightIcon />}
       </PaginationNextPrimitive>
     </ControlTooltip>
   )

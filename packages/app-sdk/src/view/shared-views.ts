@@ -1,9 +1,12 @@
 import { ServiceErrorKind } from "../core/constants.ts"
 import { ServiceFailure, serviceError } from "../core/errors.ts"
-import { packageText } from "../i18n/app-locale.ts"
+import { ownText } from "../i18n/current-locale.ts"
+import { handlerEn } from "../i18n/catalog-en-parts.ts"
 import { HttpMethod } from "../services/http-method.ts"
 import { restBase, restClient, type RestClientOptions } from "../services/rest-json.ts"
 import { isSavedView, type SavedView, type ViewStore } from "./saved-views.ts"
+
+const english = { handler: handlerEn }
 
 export type RestViewsOptions = RestClientOptions
 
@@ -13,7 +16,8 @@ function viewsOf(raw: unknown): SavedView<never>[] {
 
 function one<F>(raw: unknown): SavedView<F> {
   const [view] = viewsOf([raw])
-  if (view === undefined) throw new ServiceFailure(serviceError(ServiceErrorKind.server, packageText("handler.failed")))
+  if (view === undefined)
+    throw new ServiceFailure(serviceError(ServiceErrorKind.server, ownText(english, "handler.failed")))
   return view
 }
 

@@ -1,7 +1,9 @@
 "use client"
 
-import { ConsentIssue, type Consent } from "@eskais/app-sdk"
-import { RichText, useDataLayer } from "@eskais/app-sdk/react"
+import { ConsentIssue } from "@eskais/app-sdk/features"
+import { type Consent } from "@eskais/app-sdk/features"
+import { consentLabelsOf } from "@eskais/app-sdk"
+import { RichText, useDataLayer, useLabels } from "@eskais/app-sdk/react"
 import type { ComponentProps, ReactNode } from "react"
 
 import { Checkbox, CheckboxIndicator } from "@/components/ui/checkbox"
@@ -51,10 +53,10 @@ function ConsentField({
   showVersion = false,
   className,
 }: ConsentFieldProps) {
-  const { labels, locale } = useDataLayer()
+  const { locale } = useDataLayer()
+  const labels = useLabels(consentLabelsOf)
   const title = consent.title(locale)
-  const messages = (issue: FormIssue) =>
-    issue.code === ConsentIssue.required ? labels.consent.required(title) : undefined
+  const messages = (issue: FormIssue) => (issue.code === ConsentIssue.required ? labels.required(title) : undefined)
   return (
     <FormField
       name={name}
@@ -62,13 +64,13 @@ function ConsentField({
       required={consent.required}
       messages={messages}
       className={className}
-      label={<RichText text={labels.consent.accept(title)} tags={{ link: <Link href={consent.href} newTab /> }} />}
+      label={<RichText text={labels.accept(title)} tags={{ link: <Link href={consent.href} newTab /> }} />}
       description={
         showVersion ? (
           <>
             {description}
             {description === undefined ? null : " "}
-            {labels.consent.version(consent.version)}
+            {labels.version(consent.version)}
           </>
         ) : (
           description

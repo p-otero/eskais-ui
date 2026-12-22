@@ -8,6 +8,7 @@ import {
   documentViewer,
   type DocumentViewerOptions,
   type DocumentViewerState,
+  DocumentViewerStatus,
   type DocumentZoom,
 } from "@/components/ui/document-viewer-primitive"
 import {
@@ -18,12 +19,12 @@ import {
   type DocumentViewerApi,
   type DocumentViewerPdfOptions,
 } from "@/components/ui/document-viewer-renderer"
-import type {
-  DocumentFetch,
-  DocumentFormat,
+import {
   DocumentKind,
-  DocumentSource,
-  LoadedDocument,
+  type DocumentFetch,
+  type DocumentFormat,
+  type DocumentSource,
+  type LoadedDocument,
 } from "@/components/ui/document-viewer-source"
 import { DocumentFailed, DocumentSkeleton, DocumentUnsupported } from "@/components/ui/document-viewer-states"
 import { DocumentViewerToolbar } from "@/components/ui/document-viewer-toolbar"
@@ -111,10 +112,10 @@ type BodyProps = {
 }
 
 function DocumentBody({ api, state, loaded, labels, pdf, download, onRetry }: BodyProps) {
-  if (loaded.status === "loading") return <DocumentSkeleton labels={labels} />
-  if (loaded.status === "error") return <DocumentFailed labels={labels} onRetry={onRetry} />
+  if (loaded.status === DocumentViewerStatus.loading) return <DocumentSkeleton labels={labels} />
+  if (loaded.status === DocumentViewerStatus.error) return <DocumentFailed labels={labels} onRetry={onRetry} />
   const { document } = loaded
-  if (document.kind === "unsupported")
+  if (document.kind === DocumentKind.unsupported)
     return (
       <DocumentUnsupported
         labels={labels}
@@ -196,7 +197,7 @@ function DocumentViewerFrame({
 }: DocumentViewerProps & { reloads: number; onReload: () => void }) {
   const labels = useMemo(() => ({ ...documentViewerLabels, ...labelsProp }), [labelsProp])
   const loaded = useDocumentSource(source, reloads, { name: nameProp, type, format, fetch, onLoad, onError })
-  const document = loaded.status === "ready" ? loaded.document : undefined
+  const document = loaded.status === DocumentViewerStatus.ready ? loaded.document : undefined
   const handle = usePrimitive(documentViewer, {
     status: loaded.status,
     kind: document?.kind,
@@ -235,7 +236,7 @@ function DocumentViewerFrame({
       ...({ "data-slot": "document-viewer" } as Record<`data-${string}`, string>),
       ref: setRoot,
       "aria-label": label ?? (name || labels.viewer),
-      "aria-busy": loaded.status === "loading" ? true : undefined,
+      "aria-busy": loaded.status === DocumentViewerStatus.loading ? true : undefined,
       className: cn(
         "relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-surface border bg-background text-foreground [&:fullscreen]:rounded-none [&:fullscreen]:border-0",
         className,

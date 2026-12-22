@@ -11,6 +11,7 @@ import {
   MasterDetailListPane,
   MasterDetailRail,
   masterDetailLabels,
+  rowIdOf,
   useMasterDetail,
   type MasterDetailLabels,
   type MasterDetailState,
@@ -40,6 +41,11 @@ import {
 import { useShortcut } from "@/components/ui/use-shortcut"
 import type { UrlParamAdapter } from "@/lib/url-param"
 import { cn } from "@/lib/utils"
+import { ChangeReason } from "@/lib/change-reason"
+import { HeightMode } from "@/lib/height-mode"
+
+export const MasterDetailIdleDetail = { hidden: "hidden", visible: "visible" } as const
+export type MasterDetailIdleDetail = (typeof MasterDetailIdleDetail)[keyof typeof MasterDetailIdleDetail]
 
 type MasterDetailProps = Omit<PartProps<"div">, "children" | "aria-label" | "style"> & {
   /** Names the block: agents open and close items through it by this name. */
@@ -59,13 +65,13 @@ type MasterDetailProps = Omit<PartProps<"div">, "children" | "aria-label" | "sty
    * keeps `emptyDetail` under the list, like a live monitor, with a button that collapses it to its bar. With
    * `collapsible`, the idle detail also gets that button beside the list, where it collapses to the rail.
    */
-  idleDetail?: "hidden" | "visible"
+  idleDetail?: MasterDetailIdleDetail
   /**
    * `fill` (default) fills the parent's height, for a bounded box like an app shell's main column. `auto` sizes it to
    * its content between `--master-detail-min-height` (16rem) and `--master-detail-max-height` (40rem), the panes
    * scrolling inside, for a block in a scrolling page.
    */
-  height?: "fill" | "auto"
+  height?: HeightMode
   /** Above the list, like a title and a count. */
   header?: ReactNode
   /** Under the header, like a search field or filters. */
@@ -121,7 +127,7 @@ const heightClassNames = {
   auto: "h-auto min-h-(--master-detail-min-height) max-h-(--master-detail-max-height)",
 }
 
-function rootAttributes(label: string, narrow: boolean, height: "fill" | "auto", style: CSSProperties | undefined) {
+function rootAttributes(label: string, narrow: boolean, height: HeightMode, style: CSSProperties | undefined) {
   return {
     "aria-label": label,
     "data-slot": "master-detail",
@@ -136,12 +142,6 @@ function rootAttributes(label: string, narrow: boolean, height: "fill" | "auto",
       ...style,
     } as CSSProperties,
   }
-}
-
-function rowIdOf(target: EventTarget) {
-  if (!(target instanceof Element) || target.closest("[data-slot=list-item-actions]")) return undefined
-  const row = target.closest<HTMLElement>("[data-item-id], [data-row-id]")
-  return row?.dataset.itemId ?? row?.dataset.rowId
 }
 
 /**
@@ -197,7 +197,7 @@ function MasterDetail({
     defaultCollapsed,
   )
   const collapsed = collapsible && storedCollapsed && !narrow
-  const idleVisible = idleDetail === "visible"
+  const idleVisible = idleDetail === MasterDetailIdleDetail.visible
   const setCollapsed = (next: boolean) => {
     if (next === storedCollapsed) return
     storeCollapsed(next)
@@ -215,7 +215,7 @@ function MasterDetail({
   })
 
   const open = (id: string, reason: MasterDetailSelectReason = "item-press") => {
-    if (reason === "item-press") {
+    if (reason === ChangeReason.itemPress) {
       if (collapsed) setCollapsed(false)
       if (id === selected) {
         focus.heading()
@@ -223,7 +223,7 @@ function MasterDetail({
       }
     }
     if (!handle.api.open(id, { reason })) return
-    if (reason === "item-press" && (!followFocus || narrow)) focus.request("detail")
+    if (reason === ChangeReason.itemPress && (!followFocus || narrow)) focus.request("detail")
   }
   const close = (reason: MasterDetailSelectReason) => {
     if (handle.api.close({ reason })) focus.request("row")
@@ -373,7 +373,7 @@ function MasterDetail({
       className={stackColumn}
       autoSaveId={storageKey === undefined ? undefined : `${storageKey}:layout`}
       onLayoutChange={(_layout, details) => {
-        if (details.reason !== "imperative" && collapsible) setCollapsed(resize.isCollapsed(detailPanel))
+        if (details.reason !== ChangeReason.imperative && collapsible) setCollapsed(resize.isCollapsed(detailPanel))
       }}
     >
       <ResizablePanel
@@ -434,7 +434,7 @@ function MasterDetail({
       ref: setRoot,
       className: cn(
         "@container/master-detail flex w-full min-w-0 overflow-hidden bg-background",
-        height === "auto" ? heightClassNames.auto : cn(heightClassNames.fill, "min-h-0"),
+        height === HeightMode.auto ? heightClassNames.auto : cn(heightClassNames.fill, "min-h-0"),
         className,
       ),
       children: (

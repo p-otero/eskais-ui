@@ -2,7 +2,22 @@ import type { ChangeDetails } from "@ui-sdk/core"
 
 import type { SetTableColumn, SetTableSet } from "@/components/ui/set-table-model"
 
-type SetTableChangeReason = "edit" | "done" | "add" | "remove" | "undo" | "repeat"
+export const SetTableChangeReason = {
+  edit: "edit",
+  done: "done",
+  add: "add",
+  remove: "remove",
+  undo: "undo",
+  repeat: "repeat",
+} as const
+export type SetTableChangeReason = (typeof SetTableChangeReason)[keyof typeof SetTableChangeReason]
+
+export const SetTableFocusSlot = {
+  offer: "offer",
+  done: "done",
+  cell: "cell",
+} as const
+export type SetTableFocusSlot = (typeof SetTableFocusSlot)[keyof typeof SetTableFocusSlot]
 
 /** `id` is the set that was edited, done, added, removed, brought back or repeated. */
 type SetTableChangeDetails = ChangeDetails<SetTableChangeReason> & { id: string }
@@ -60,4 +75,4 @@ type SetTableOptions = {
   text?: SetTableText
 }
 
-export type { SetTableChangeDetails, SetTableChangeReason, SetTableOptions, SetTableRowName, SetTableText }
+export type { SetTableChangeDetails, SetTableOptions, SetTableRowName, SetTableText }

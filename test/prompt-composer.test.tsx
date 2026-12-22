@@ -6,6 +6,7 @@ import { afterAll, beforeAll, expect, test, vi } from "vitest"
 
 import { PromptComposer, type PromptCommand, type PromptMention } from "@/components/ui/prompt-composer"
 import { promptComposer, type PromptComposerBridge } from "@/components/ui/prompt-composer-primitive"
+import { SnapshotTail } from "@/lib/page-step-agent"
 
 const agent = createAgent()
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
@@ -71,7 +72,7 @@ test("an agent writes, mentions, runs a command and sends; refusals say why", as
     />,
   )
   await settle()
-  const entries = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const entries = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== SnapshotTail.more)
   for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const composer = entries.find((entry) => entry.component === "prompt-composer")
   expect(composer?.actions).toEqual(

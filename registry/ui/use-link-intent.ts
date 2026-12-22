@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useRef, type PointerEvent } from "react"
+import { PointerType } from "@/lib/change-reason"
 
 const hoverDwellMs = 65
 
@@ -24,13 +25,13 @@ function useLinkIntent(href: string | undefined, onIntent: ((href: string) => vo
   }
   return {
     onPointerEnter: (event: PointerEvent<HTMLElement>) => {
-      if (event.pointerType === "mouse") timer.current = setTimeout(fire, hoverDwellMs)
+      if (event.pointerType === PointerType.mouse) timer.current = setTimeout(fire, hoverDwellMs)
     },
     onPointerLeave: () => {
       clearTimeout(timer.current)
     },
     onPointerDown: (event: PointerEvent<HTMLElement>) => {
-      if (event.pointerType !== "touch") fire()
+      if (event.pointerType !== PointerType.touch) fire()
     },
     onFocus: () => {
       fire()

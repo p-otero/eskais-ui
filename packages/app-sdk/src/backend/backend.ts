@@ -1,7 +1,8 @@
 import { assumeType } from "../core/assume.ts"
-import { problemDetailError, ServiceFailure, toServiceError } from "../core/errors.ts"
+import { ServiceFailure, toServiceError } from "../core/errors.ts"
 import { isRecord, isString } from "../core/guards.ts"
 import type { Errors } from "../errors/define-errors.ts"
+import { errorParserOf, readHttpFailure, type ErrorFormat, type ErrorParser } from "../errors/formats.ts"
 import { HttpMethod } from "../services/rest-service.ts"
 
 export type BackendQuery = Readonly<Record<string, unknown>> | URLSearchParams
@@ -47,6 +48,8 @@ export type BackendClientOptions = {
   cache?: RequestCache
   /** Classifies a failure, so its `codes` give the error its reason before it rejects. */
   errors?: Errors
+  /** How the backend writes a failure: `auto` by default, a preset or the `ErrorParser` its services take. */
+  errorFormat?: ErrorFormat | ErrorParser
 }
 
 function appendValue(params: URLSearchParams, name: string, value: unknown) {
@@ -90,13 +93,15 @@ async function jsonOf(response: Response): Promise<unknown> {
 
 /**
  * A fetch for the app's backend: joins `baseUrl` and the path, sends JSON, reads JSON, and rejects a failed status
- * with a `ServiceFailure` read from its body (RFC 9457, `{ message, code, errors }`, Spring's `errors`).
+ * with a `ServiceFailure` read from its body by `errorFormat` (by default RFC 9457, `{ message, code, errors }`, the same
+ * under `error`, Spring's `errors`).
  */
 export function createBackendClient(options: BackendClientOptions = {}): Backend {
   const send = options.fetch ?? ((input, init) => fetch(input, init))
   const baseUrl = options.baseUrl ?? ""
   const url = (path: string, query?: BackendQuery) => joinUrl(baseUrl, path, query)
   const credentials = options.credentials ?? "same-origin"
+  const parse = errorParserOf(options.errorFormat)
   const fail = (error: ServiceFailure) => (options.errors ? new ServiceFailure(options.errors.classify(error)) : error)
 
   async function response(path: string, given: BackendRequest = {}): Promise<Response> {
@@ -120,7 +125,7 @@ export function createBackendClient(options: BackendClientOptions = {}): Backend
     } catch (error) {
       throw fail(new ServiceFailure(toServiceError(error)))
     }
-    if (!answer.ok) throw fail(await problemDetailError(answer))
+    if (!answer.ok) throw fail(new ServiceFailure(parse(await readHttpFailure(answer))))
     return answer
   }
 

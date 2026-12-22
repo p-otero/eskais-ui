@@ -16,6 +16,9 @@ import { ToastStack, createToaster } from "@/components/ui/toast"
 import { readAnnouncements, resetAnnouncer } from "@/lib/test-utils"
 
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
+
+const FORBIDDEN = "forbidden"
 
 const SECRET = "https://app.example/join/9f2c-one-time-token-7b1e"
 const SECRET_TOKEN = "9f2c-one-time-token-7b1e"
@@ -373,9 +376,7 @@ test("the pending list loads, empties and fails through DataState", () => {
 
 test("every control is named, and agents see the panel's actions and its invitations as items", () => {
   render(<Panel />)
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const panel = components.find((entry) => entry.label === "Invitations")
   expect(panel?.items).toEqual([
@@ -450,7 +451,7 @@ test("text.createError can pick a message per failure", async () => {
       onRevoke={() => undefined}
       text={{
         ...text,
-        createError: (error) => (error instanceof Error && error.message === "forbidden" ? "Not allowed." : "Failed."),
+        createError: (error) => (error instanceof Error && error.message === FORBIDDEN ? "Not allowed." : "Failed."),
       }}
     />,
   )

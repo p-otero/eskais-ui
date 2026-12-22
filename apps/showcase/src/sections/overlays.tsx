@@ -1,4 +1,5 @@
 import { CopyIcon } from "lucide-react"
+import type { ComponentProps } from "react"
 import { Button } from "@/components/ui/button"
 import {
   Drawer,
@@ -37,13 +38,17 @@ import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from "@/comp
 
 import { Section } from "../section"
 
-function TaskDrawer({ side, label }: { side: "right" | "bottom"; label: string }) {
+type DrawerSide = NonNullable<ComponentProps<typeof Drawer>["side"]>
+const RIGHT = "right" satisfies DrawerSide
+const BOTTOM = "bottom" satisfies DrawerSide
+
+function TaskDrawer({ side, label }: { side: typeof RIGHT | typeof BOTTOM; label: string }) {
   return (
     <Drawer side={side}>
       <DrawerTrigger>{label}</DrawerTrigger>
       <DrawerBackdrop />
       <DrawerContent>
-        {side === "bottom" && <DrawerHandle />}
+        {side === BOTTOM && <DrawerHandle />}
         <DrawerHeader>
           <DrawerTitle>Index the docs</DrawerTitle>
           <DrawerDescription>Queued by the planner, attempt 2 of 3.</DrawerDescription>
@@ -57,11 +62,13 @@ function TaskDrawer({ side, label }: { side: "right" | "bottom"; label: string }
   )
 }
 
+const TaskAction = { retry: "retry", archive: "archive" } as const
+
 function TaskActions() {
   return (
     <DropdownMenu
       onAction={(value) =>
-        toast.success(`Task ${value === "retry" ? "retried" : "archived"}`, {
+        toast.success(`Task ${value === TaskAction.retry ? "retried" : "archived"}`, {
           description: "Index the docs",
           action: { label: "Undo", onAction: () => {} },
         })

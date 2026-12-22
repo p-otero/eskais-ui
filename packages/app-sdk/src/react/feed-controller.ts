@@ -5,7 +5,7 @@ import {
   type InfiniteQueryObserverResult,
   type QueryClient,
   type QueryKey,
-} from "@tanstack/react-query"
+} from "@tanstack/query-core"
 
 import {
   defineController,
@@ -201,7 +201,10 @@ export function createResourceFeedBinding<T, Id, F, S = undefined>(
         ctx.notify()
       })
 
-      ctx.isBusy(() => observer.getCurrentResult().isFetching)
+      ctx.isBusy(
+        () => observer.getCurrentResult().isFetching,
+        () => observer.getCurrentQuery().queryHash,
+      )
 
       ctx.effect(() => {
         const stop = observer.subscribe(batched)
@@ -238,7 +241,13 @@ export function createResourceFeedBinding<T, Id, F, S = undefined>(
         actions: { loadMore, refetch },
       }
     },
-    { autoStart: options.autoStart, equal: sameSnapshot, scope: options.scope },
+    {
+      autoStart: options.autoStart,
+      equal: sameSnapshot,
+      scope: options.scope,
+      name: "feed",
+      resource: initialResource.key,
+    },
   )
 
   function sync(inputs: ResourceFeedBindingInputs<T, Id, F, S>): void {

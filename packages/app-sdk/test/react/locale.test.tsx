@@ -5,7 +5,10 @@ import { renderToString } from "react-dom/server"
 import type { ReactNode } from "react"
 import { afterEach, describe, expect, test, vi } from "vitest"
 
-import { appLocale, defineLocale, defineLocales, msg } from "../../src/index.ts"
+import { dataLabelsOf } from "../../src/i18n/labels.ts"
+import { appLocale } from "../../src/i18n/app-locale.ts"
+import { defineApp, defineLocale, msg } from "../../src/index.ts"
+import { defineLocales } from "../../src/i18n/define-locales.ts"
 import {
   DataLayer,
   LocaleProvider,
@@ -16,6 +19,7 @@ import {
   useLocales,
   useText,
 } from "../../src/react/index.ts"
+import { denied } from "../decisions.ts"
 
 afterEach(() => {
   cleanup()
@@ -43,7 +47,7 @@ function Calendar() {
 }
 
 function Labels() {
-  return <span>{useLabels().save}</span>
+  return <span>{useLabels(dataLabelsOf).save}</span>
 }
 
 function Switch() {
@@ -70,7 +74,8 @@ function Picker() {
 }
 
 function Code() {
-  const { locale, localeCode, labels } = useDataLayer()
+  const { locale, localeCode } = useDataLayer()
+  const labels = useLabels(dataLabelsOf)
   return (
     <span>
       {locale.code} {localeCode} {labels.save}
@@ -139,7 +144,7 @@ describe("LocaleProvider", () => {
       </LocaleProvider>,
     )
     await user.click(screen.getByRole("button", { name: "fr" }))
-    expect(refused).toEqual({ allowed: false, reason: "This app has no fr translation." })
+    expect(refused).toEqual(denied("This app has no fr translation."))
   })
 
   test("text worded in the handler that switched the language speaks the new one", async () => {
@@ -174,7 +179,7 @@ describe("LocaleProvider", () => {
       </LocaleProvider>,
     )
     await saysSpanishAfterSwitching(
-      <DataLayer locale="en" locales={locales}>
+      <DataLayer locale="en" app={defineApp({ locales: [en, es], localeChoice: { detect: false } })}>
         <SwitchAndSay />
       </DataLayer>,
     )

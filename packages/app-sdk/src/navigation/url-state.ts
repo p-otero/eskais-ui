@@ -1,5 +1,6 @@
+import { assumeType } from "../core/assume.ts"
 import { JsonType } from "../core/constants.ts"
-import { isBoolean, isNumber, isString } from "../core/guards.ts"
+import { isBoolean, isNumber, isRecord, isString } from "../core/guards.ts"
 import {
   issuePath,
   zodIntrospect,
@@ -10,6 +11,7 @@ import {
 } from "../resource/schema.ts"
 import { parseJson, same } from "../view/view-url.ts"
 import type { ParamCodec, ParamCodecs } from "../codec/params.ts"
+import { isUrlParams, UrlParamOrder, writeKept, type UrlParams, type UrlParamValues } from "./url-params.ts"
 
 export type SearchInput = string | URLSearchParams | Readonly<Record<string, string | readonly string[] | undefined>>
 
@@ -23,6 +25,15 @@ export type UrlStateOptions<Values = Record<string, unknown>> = {
    * validates what `decode` gives and sets the defaults; `omitDefault: false` keeps a default in the URL.
    */
   params?: ParamCodecs<Values>
+  /** Where `write` puts the params it changes. Default `UrlParamOrder.declared`. */
+  order?: UrlParamOrder
+}
+
+export type UrlParamsStateOptions = {
+  /** Prefixes every param: `orders.status`. */
+  key?: string
+  /** Where `write` puts the params it changes. Default `UrlParamOrder.kept`. */
+  order?: UrlParamOrder
 }
 
 export type UrlState<Values> = {
@@ -74,10 +85,30 @@ function settle<Values>(result: StandardResult<Values> | Promise<StandardResult<
   return result
 }
 
-/** Every field of the schema must be optional or have a default. */
+/**
+ * Search params as typed values. Given a schema, every field must be optional or have a default. Given a record of
+ * params (`{ view: enumParam(VIEWS, "tasks"), project: textParam() }`), no schema is needed, and `write` keeps each
+ * param where the URL had it.
+ */
+export function defineUrlState<const Params extends UrlParams>(
+  params: Params,
+  options?: UrlParamsStateOptions,
+): UrlState<UrlParamValues<Params>>
 export function defineUrlState<Values extends object>(
   schema: StandardSchema<unknown, Values>,
-  options: UrlStateOptions<NoInfer<Values>> = {},
+  options?: UrlStateOptions<NoInfer<Values>>,
+): UrlState<Values>
+export function defineUrlState<Values extends object>(
+  given: StandardSchema<unknown, Values> | UrlParams,
+  options: UrlStateOptions<NoInfer<Values>> | UrlParamsStateOptions = {},
+): UrlState<Values> | UrlState<UrlParamValues<UrlParams>> {
+  if (isUrlParams(given)) return paramsState(given, options)
+  return schemaState(given, options)
+}
+
+function schemaState<Values extends object>(
+  schema: StandardSchema<unknown, Values>,
+  options: UrlStateOptions<Values>,
 ): UrlState<Values> {
   const typed = schema
   const prefix = options.key === undefined ? "" : `${options.key}.`
@@ -126,21 +157,74 @@ export function defineUrlState<Values extends object>(
   }
 
   function write(values: Values, search = ""): string {
-    const params = paramsOf(search)
     const empty: unknown = defaults()
-    for (const property of properties) params.delete(nameOf(property.key))
+    const changes = new Map<string, readonly string[]>()
     for (const property of properties) {
       const codec = codecs[property.key]
       const value: unknown = Reflect.get(Object(values), property.key)
       const fallback: unknown = Reflect.get(Object(empty), property.key)
-      if (value === undefined || value === null) continue
-      if (codec?.omitDefault !== false && same(value, fallback)) continue
-      for (const entry of codec?.encode ? written(codec.encode(value)) : encode(value))
-        params.append(nameOf(property.key), entry)
+      const left = value === undefined || value === null || (codec?.omitDefault !== false && same(value, fallback))
+      changes.set(nameOf(property.key), left ? [] : codec?.encode ? written(codec.encode(value)) : encode(value))
     }
-    const text = params.toString()
-    return text === "" ? "" : `?${text}`
+    return searchText(paramsOf(search), changes, options.order ?? UrlParamOrder.declared)
   }
 
   return { schema: typed, options, parse, write, defaults }
+}
+
+function searchText(
+  params: URLSearchParams,
+  changes: ReadonlyMap<string, readonly string[]>,
+  order: UrlParamOrder,
+): string {
+  let next = params
+  if (order === UrlParamOrder.kept) next = writeKept(params, changes)
+  else {
+    for (const name of changes.keys()) next.delete(name)
+    for (const [name, values] of changes) for (const entry of values) next.append(name, entry)
+  }
+  const text = next.toString()
+  return text === "" ? "" : `?${text}`
+}
+
+function paramsState<Params extends UrlParams>(
+  params: Params,
+  options: UrlParamsStateOptions,
+): UrlState<UrlParamValues<Params>> {
+  type Values = UrlParamValues<Params>
+  const prefix = options.key === undefined ? "" : `${options.key}.`
+  const entries = Object.entries(params)
+  const nameOf = (key: string) => `${prefix}${params[key]?.name ?? key}`
+  // Workaround: each key takes its param's value type, which `Object.fromEntries` can't carry to the record.
+  const record = (pick: (key: string) => unknown) =>
+    assumeType<Values>(Object.fromEntries(entries.map(([key]) => [key, pick(key)])))
+  const defaults = () => record((key) => params[key]?.default)
+  const checked = (input: unknown) =>
+    record((key) => {
+      const value: unknown = isRecord(input) ? input[key] : undefined
+      const own = params[key]
+      return own !== undefined && own.accepts(value) ? value : own?.default
+    })
+  const schema: StandardSchema<unknown, Values> = {
+    "~standard": { version: 1, vendor: "app-sdk", validate: (input) => ({ value: checked(input) }) },
+  }
+  function parse(search: SearchInput): Values {
+    const found = paramsOf(search)
+    return record((key) => {
+      const own = params[key]
+      const values = found.getAll(nameOf(key))
+      return (values.length === 0 ? undefined : own?.decode(values)) ?? own?.default
+    })
+  }
+  function write(values: Values, search = ""): string {
+    const valid = checked(values)
+    const changes = new Map<string, readonly string[]>()
+    for (const [key, own] of entries) {
+      const value: unknown = Reflect.get(valid, key)
+      const left = own.omitDefault !== false && same(value, own.default)
+      changes.set(nameOf(key), left ? [] : written(own.encode(value)))
+    }
+    return searchText(paramsOf(search), changes, options.order ?? UrlParamOrder.kept)
+  }
+  return { schema, options, parse, write, defaults }
 }

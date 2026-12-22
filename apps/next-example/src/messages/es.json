@@ -1,39 +1,7 @@
 {
   "eskais": {
     "resources": {
-      "countries": {
-        "one": "País",
-        "other": "Países",
-        "fields": {
-          "code": "Código",
-          "name": "Nombre"
-        }
-      },
       "customers": {
-        "one": "Cliente",
-        "other": "Clientes",
-        "fields": {
-          "name": "Nombre",
-          "email": "Email",
-          "countryId": "País",
-          "country": {
-            "name": "País"
-          },
-          "status": "Estado",
-          "createdAt": "Alta",
-          "updatedAt": "Modificado",
-          "taxId": "NIF"
-        },
-        "values": {
-          "status": {
-            "active": "Activo",
-            "blocked": "Bloqueado"
-          }
-        },
-        "actions": {
-          "block": "Bloquear",
-          "issueInvoice": "Emitir factura"
-        },
         "submit": {
           "create": "Crear cliente"
         },
@@ -42,17 +10,6 @@
         }
       },
       "products": {
-        "one": "Producto",
-        "other": "Productos",
-        "fields": {
-          "name": "Producto",
-          "price": "Precio",
-          "updatedAt": "Actualizado",
-          "imageUrl": "Imagen"
-        },
-        "actions": {
-          "simulateEdit": "Simular una edición simultánea"
-        },
         "submit": {
           "edit": "Guardar producto"
         },
@@ -61,84 +18,15 @@
         }
       },
       "order-lines": {
-        "one": "Línea",
-        "other": "Líneas",
-        "gender": "f",
-        "fields": {
-          "productId": "Producto",
-          "product": {
-            "price": "Precio"
-          },
-          "quantity": "Cantidad"
-        }
+        "gender": "f"
       },
       "orders": {
-        "one": "Pedido",
-        "other": "Pedidos",
-        "fields": {
-          "number": "Número",
-          "customerId": "Cliente",
-          "customer": {
-            "country": {
-              "name": "País"
-            }
-          },
-          "total": "Total",
-          "status": "Estado",
-          "placedAt": "Fecha",
-          "assigneeId": "Responsable",
-          "invoice": "Factura (PDF)",
-          "lines": "Líneas",
-          "amount": "Importe a devolver",
-          "reason": "Motivo",
-          "cancelReason": "Motivo de la cancelación"
-        },
-        "values": {
-          "status": {
-            "pending": "Pendiente",
-            "paid": "Pagado",
-            "shipped": "Enviado",
-            "cancelled": "Cancelado"
-          }
-        },
-        "actions": {
-          "approve": "Aprobar",
-          "ship": "Marcar como enviado",
-          "cancel": "Cancelar pedido",
-          "export": "Exportar",
-          "refund": "Devolver"
-        },
         "errors": {
           "amount": {
             "exceeds_refundable": "{field} no puede pasar de {max, number} €."
           },
           "reason": {
             "min_length": "Escribe un motivo de al menos {min} caracteres."
-          }
-        }
-      },
-      "purchase-orders": {
-        "one": "Pedido de compra",
-        "other": "Pedidos de compra",
-        "fields": {
-          "number": "Número",
-          "supplier": "Proveedor",
-          "status": "Estado",
-          "expectedDate": "Previsto",
-          "total": "Total",
-          "createdAt": "Creado",
-          "lines": {
-            "label": "Líneas",
-            "productId": "Producto",
-            "quantity": "Cantidad",
-            "unitCost": "Coste unitario"
-          }
-        },
-        "values": {
-          "status": {
-            "draft": "Borrador",
-            "submitted": "Enviado",
-            "received": "Recibido"
           }
         }
       }
@@ -163,7 +51,6 @@
       "shipped": "{count, plural, one {Pedido enviado} other {# pedidos enviados}}",
       "exportJob": "Exportar pedidos",
       "exportStarted": "Exportación iniciada. Síguela en Tareas en segundo plano.",
-      "remind": "Enviar recordatorio de factura",
       "onlyPendingReminder": "Solo los pedidos pendientes tienen una factura que recordar.",
       "refunded": "Devueltos {amount, number} €. Quedan {left, number} € por devolver.",
       "refundUnpaid": "Solo se pueden devolver pedidos pagados."
@@ -178,7 +65,7 @@
     "permissions": {
       "readOnly": "Tu rol solo puede consultar.",
       "adminOnly": "Solo administración.",
-      "overLimit": "Los pedidos de más de {limit} los aprueba administración."
+      "overLimit": "Los pedidos de más de {limit} esperan a que administración los apruebe."
     },
     "products": {
       "simulateEditDescription": "Cambia el producto en el servidor sin que esta pestaña lo sepa, como haría un compañero.",
@@ -202,32 +89,6 @@
     },
     "consents": {
       "terms": "las condiciones del servicio"
-    },
-    "settings": {
-      "preferences": {
-        "title": "Preferencias",
-        "fields": {
-          "density": "Densidad",
-          "pageSize": "Filas por página",
-          "notificationEmail": "Correo de avisos"
-        },
-        "descriptions": {
-          "notificationEmail": "Adónde van los avisos de pedidos nuevos. Déjalo vacío para no recibirlos."
-        },
-        "values": {
-          "density": {
-            "default": "Cómoda",
-            "compact": "Compacta"
-          }
-        }
-      },
-      "store": {
-        "title": "Horario de la tienda",
-        "fields": {
-          "opening": "Abre a las",
-          "closing": "Cierra a las"
-        }
-      }
     },
     "shortcuts": {
       "orders": "Pedidos",
@@ -311,10 +172,7 @@
       "all": "Todos",
       "summary": "{count, plural, one {# pedido} other {# pedidos}} · {total}",
       "export": "Exportar CSV",
-      "exporting": "Exportando…",
-      "number": "Número",
-      "total": "Total",
-      "placedAt": "Fecha"
+      "exporting": "Exportando…"
     },
     "simulator": {
       "title": "Simulador de margen",

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "orientation",
+  "title": "Orientation",
+  "description": "Orientation: horizontal and vertical, as one constant for scrollbars, lists, toolbars and every other part that runs one way.",
+  "files": [
+    {
+      "path": "registry/lib/orientation.ts",
+      "content": "/** Which way a list, a scrollbar or a group runs. */\nexport const Orientation = {\n  horizontal: \"horizontal\",\n  vertical: \"vertical\",\n} as const\nexport type Orientation = (typeof Orientation)[keyof typeof Orientation]\n\n/** A layout axis: `x` runs along a line of text, `y` down the page. */\nexport const Axis = {\n  x: \"x\",\n  y: \"y\",\n} as const\nexport type Axis = (typeof Axis)[keyof typeof Axis]\n",
+      "type": "registry:lib"
+    }
+  ],
+  "type": "registry:lib"
+}

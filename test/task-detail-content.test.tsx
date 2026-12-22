@@ -12,13 +12,17 @@ import {
 import { axeViolations } from "./axe"
 import { GENERATED_AT, sampleTasks } from "./fixtures/agent-tasks"
 import { settle } from "./overlay-helpers"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 const indexDocs = sampleTasks.find((candidate) => candidate.id === "T-014") ?? sampleTasks[0]!
 const task = { ...indexDocs, goal: "Make every docs page findable." }
 const time = { now: GENERATED_AT, locale: "en-US", timeZone: "UTC" }
 
-function headings(container: HTMLElement, slot: "main" | "side") {
+const Column = { main: "main", side: "side" } as const
+type Column = (typeof Column)[keyof typeof Column]
+
+function headings(container: HTMLElement, slot: Column) {
   const column = container.querySelector(`[data-slot="task-detail-${slot}"]`) as HTMLElement
   return within(column)
     .queryAllByRole("heading", { level: 3 })
@@ -79,9 +83,7 @@ test("has no axe violations with sections hidden", async () => {
 test("an agent reads every remaining control by name", async () => {
   renderContent({ hide: ["status", "cost", "attemptsSummary", "acceptance"] })
   await settle()
-  const entries = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const entries = agent.snapshot().filter(isOnPage)
   expect(entries.length).toBeGreaterThan(0)
   for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
 })

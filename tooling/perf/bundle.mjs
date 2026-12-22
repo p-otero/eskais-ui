@@ -32,10 +32,28 @@ async function bundle(name, files, external) {
           find: /^@eskais\/app-sdk\/locales\/(.*)$/,
           replacement: `${resolve(root, "packages", "app-sdk", "locales")}/$1`,
         },
-        ...["react", "next", "next/server", "openapi", "testing"].map((subpath) => ({
+        {
+          find: /^@eskais\/app-sdk\/appearance$/,
+          replacement: resolve(root, "packages", "app-sdk", "src", "appearance", "light.ts"),
+        },
+        ...["react", "next", "next/server", "openapi", "query", "testing"].map((subpath) => ({
           find: new RegExp(`^@eskais/app-sdk/${subpath}$`),
           replacement: resolve(root, "packages", "app-sdk", "src", ...subpath.split("/"), "index.ts"),
         })),
+        ...["i18n", "spring"].map((feature) => ({
+          find: new RegExp(`^@eskais/app-sdk/${feature}$`),
+          replacement: resolve(root, "packages", "app-sdk", "src", "entry", `${feature}.ts`),
+        })),
+        ...["files", "live", "history", "features", "settings", "auth", "blocks"].flatMap((feature) => [
+          {
+            find: new RegExp(`^@eskais/app-sdk/${feature}$`),
+            replacement: resolve(root, "packages", "app-sdk", "src", "entry", `${feature}.ts`),
+          },
+          {
+            find: new RegExp(`^@eskais/app-sdk/${feature}/react$`),
+            replacement: resolve(root, "packages", "app-sdk", "src", "react", "entry", `${feature}.ts`),
+          },
+        ]),
       ],
     },
     build: {
@@ -60,26 +78,23 @@ async function bundle(name, files, external) {
       }
     }
   }
-  let initialBytes = 0
-  let lazyBytes = 0
-  for (const chunk of chunks) {
-    if (initial.has(chunk.fileName)) initialBytes += gzip(chunk)
-    else lazyBytes += gzip(chunk)
-  }
-  return { initialBytes, lazyBytes }
+  const initialBytes = chunks
+    .filter((chunk) => initial.has(chunk.fileName))
+    .reduce((sum, chunk) => sum + gzip(chunk), 0)
+  return { initialBytes, lazyBytes: gzipTogether(chunks.filter((chunk) => !initial.has(chunk.fileName))) }
 }
 
 const base = (file) => file.replace(/^.*\//, "").replace(/\.tsx?$/, "")
 
-async function entryFiles(files) {
+async function entryFiles(item, files) {
   const byName = new Map(files.map((file) => [base(file), file]))
   const edges = new Map()
   const lazyRoots = new Set()
   for (const file of files) {
     const source = await readFile(resolve(root, file), "utf8")
-    const imports = [...source.matchAll(/^import (?!type )[^;]*?from "@\/components\/ui\/([\w-]+)"/gms)].map(
-      (match) => match[1],
-    )
+    const imports = [
+      ...source.matchAll(/^import (?!type )(?:(?!\nimport )[^;])*?from "@\/components\/ui\/([\w-]+)"/gms),
+    ].map((match) => match[1])
     edges.set(file, imports.map((name) => byName.get(name)).filter(Boolean))
     for (const [, name] of source.matchAll(/import\("@\/components\/ui\/([\w-]+)"\)/g)) {
       if (byName.has(name)) lazyRoots.add(byName.get(name))
@@ -91,11 +106,24 @@ async function entryFiles(files) {
     return seen
   }
   const lazy = reach(lazyRoots)
-  const eager = reach(files.filter((file) => !lazy.has(file)))
+  // Perf: a project imports the item's own module, so it's in the first load even when a sibling loads it on demand.
+  const eager = reach(files.filter((file) => !lazy.has(file) || base(file) === item))
   return files.filter((file) => !lazy.has(file) || eager.has(file))
 }
 
 const gzip = (chunk) => gzipSync(chunk.code, { level: 9 }).length
+// Perf: the first load is what a browser downloads, chunk by chunk. The lazy part is gzipped as one file, so how many
+// chunks the bundler cuts it into doesn't move the number, only what it holds does.
+const gzipTogether = (chunks) =>
+  chunks.length === 0
+    ? 0
+    : gzipSync(
+        chunks
+          .map((chunk) => chunk.code)
+          .toSorted()
+          .join("\n"),
+        { level: 9 },
+      ).length
 const kb = (bytes) => Math.round(bytes / 102.4) / 10
 
 /** `uiSdkShare: false` skips the second build per item, for CI, which checks only the total. */
@@ -109,7 +137,7 @@ async function measureBundles({ items: names, uiSdkShare = true } = {}) {
   const rows = []
   for (const item of items) {
     try {
-      const entries = await entryFiles(item.files)
+      const entries = await entryFiles(item.name, item.files)
       const full = await bundle(item.name, entries, false)
       if (!uiSdkShare) {
         rows.push({ item: item.name, gzipKB: kb(full.initialBytes), lazyKB: kb(full.lazyBytes) })

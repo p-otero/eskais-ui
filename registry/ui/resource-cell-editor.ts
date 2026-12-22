@@ -1,51 +1,52 @@
 "use client"
 
+import { ActionRefusedError } from "@eskais/app-sdk"
 import {
   currencyDigits,
   failedError,
-  FieldKind,
+  fieldValueOf,
   formSchemaOf,
-  FormStage,
-  isEditConflict,
-  JsonType,
-  refusalReason,
   RefusalSubject,
-  RelationKind,
-  refusedError,
   refuseUnknown,
-  ResourceAction,
+  isCurrencyUnknown,
   shownAmount,
   shownField,
   storedAmount,
-  unavailableError,
+  toMinorUnits,
+  trimmedText,
   validate,
   valueAt,
+} from "@eskais/app-sdk/blocks"
+import { JsonType } from "@eskais/app-sdk"
+import {
+  DecisionKind,
+  FieldKind,
+  FormStage,
+  conflictText,
+  isEditConflict,
+  RefusalKind,
+  ResourceAction,
   type AppError,
   type DataLabels,
+  type Decision,
   type Locale,
   type ResolvedColumn,
   type ResolvedField,
   type Resource,
   type Session,
 } from "@eskais/app-sdk"
-import { useResourceLayer, useResourceMutations } from "@eskais/app-sdk/react"
-import { useMemo } from "react"
+import type { useResourceLayer, useResourceMutations } from "@eskais/app-sdk/react"
 
+import { cellFields, isChosen } from "@/components/ui/resource-cell-fields"
 import type { ResourceViewCells } from "@/components/ui/resource-view-agent"
+import { permitted } from "@/components/ui/resource-kit"
 import { issueFromSchema, resolveFormMessage, type FormIssue } from "@/components/ui/form-messages"
 import { isOneOf, isRecord, stringOf } from "@/lib/narrow"
-import { readNumberText } from "@/lib/number-text"
+import { NumberTextStatus, readNumberText } from "@/lib/number-text"
 
-const choiceKinds = [FieldKind.select, FieldKind.radio, FieldKind.date, FieldKind.resource] as const
-
-const editableKinds = [
-  FieldKind.text,
-  FieldKind.textarea,
-  FieldKind.email,
-  FieldKind.number,
-  FieldKind.currency,
-  ...choiceKinds,
-] as const
+function decisionReason(decision: Decision): string | undefined {
+  return decision.kind === DecisionKind.allowed ? undefined : decision.reason
+}
 
 const numericKinds = [FieldKind.number, FieldKind.currency] as const
 
@@ -118,31 +119,23 @@ function textOf(value: unknown) {
 
 const numericTypes = [JsonType.number, JsonType.integer] as const
 
-// Spec: a relation's record (`customer`) is edited through its id's field (`customerId`); `customer.name` isn't.
-function fieldOf<T>(fields: readonly ResolvedField<T>[], column: ResolvedColumn<T>) {
-  const { relation, relationPath } = column
-  const key = relation?.kind === RelationKind.belongsTo && relationPath === undefined ? relation.key : column.key
-  return fields.find(
-    (field) => field.key === key && isOneOf(editableKinds, field.kind) && !field.multiple && field.render === undefined,
-  )
-}
-
 function typedNumber(text: string, locale: string, writing: NumberWriting) {
   if (text === "") return null
   const plain = writing === NumberWriting.plain ? Number(text) : Number.NaN
   if (Number.isFinite(plain)) return plain
   const reading = readNumberText(text, locale)
-  return reading.status === "number" ? reading.value : text
+  return reading.status === NumberTextStatus.number ? reading.value : text
 }
 
 // Spec: the most fraction digits every `Intl.NumberFormat` takes, so the text is the whole number and never rounded.
 const everyDigit = { useGrouping: false, maximumFractionDigits: 20 } as const
 
-function typedValue<T>(field: ResolvedField<T>, text: string, locale: string, writing: NumberWriting): unknown {
+type Typing = { locale: string; writing: NumberWriting }
+
+function typedValue<T>(field: ResolvedField<T>, row: T, text: string, { locale, writing }: Typing): unknown {
   const trimmed = text.trim()
   if (isOneOf(numericKinds, field.kind)) return typedNumber(trimmed, locale, writing)
-  if (field.kind === FieldKind.email) return trimmed
-  if (!isOneOf(choiceKinds, field.kind)) return text
+  if (!isChosen(field)) return field.trim === true ? trimmedText(text, fieldValueOf(field, row)) : text
   if (trimmed === "") return null
   if (field.kind === FieldKind.resource) return field.resource?.().parseId(trimmed) ?? trimmed
   const options = typeof field.options === "function" ? [] : (field.options ?? [])
@@ -159,103 +152,115 @@ const typedAmount = <T>(field: ResolvedField<T>) => (isOneOf(numericKinds, field
 const storedValue = <T>(field: ResolvedField<T>, row: T, value: unknown) =>
   storedAmount(typedAmount(field), value, row, row)
 
-/**
- * Edits a table's cells in place, for its `editable` columns. People and agents go through the same checks: `update`
- * on the record, the field's `readOnly`, its own limits and the resource's schema.
- */
-function useResourceCellEdit<T, Id, F>(resourceProp: Resource<T, Id, F>, columns: readonly ResolvedColumn<T>[]) {
-  const { session, labels, errors, locale, localeCode, resource } = useResourceLayer(resourceProp)
-  const mutations = useResourceMutations(resource)
-  return useMemo((): CellEditor<T> | undefined => {
-    const editable = columns.filter((column) => column.editable === true)
-    if (editable.length === 0) return undefined
-    const all = resource.fields(FormStage.edit)
-    const fields = new Map(
-      editable.flatMap((column): [string, ResolvedField<T>][] => {
-        const field = fieldOf(all, column)
-        return field === undefined ? [] : [[column.key, field]]
-      }),
+type CellEditorContext<T, Id, F> = Pick<
+  ReturnType<typeof useResourceLayer<Resource<T, Id, F>>>,
+  "session" | "labels" | "errors" | "locale" | "localeCode"
+> & {
+  resource: Resource<T, Id, F>
+  mutations: ReturnType<typeof useResourceMutations<T, Id, F>>
+}
+
+/** The editor of a table's `editable` columns, for `useResourceCellEdit`. */
+function createCellEditor<T, Id, F>(
+  columns: readonly ResolvedColumn<T>[],
+  { session, labels, errors, locale, localeCode, resource, mutations }: CellEditorContext<T, Id, F>,
+): CellEditor<T> {
+  const all = resource.formFields(FormStage.edit)
+  const fields = cellFields(resource, columns)
+  const message = (field: ResolvedField<T>, issue: Omit<FormIssue, "field" | "label">) =>
+    resolveFormMessage({ ...issue, field: field.key, label: field.label }, labels.issues)
+  const noCurrency = (field: ResolvedField<T>) => {
+    const path = field.currencyField ?? "currency"
+    return message(field, { code: "currency", params: { field: resource.fieldLabel(path) ?? path } })
+  }
+  const issue = (field: ResolvedField<T>, row: T, text: string, writing: NumberWriting = NumberWriting.local) => {
+    const value = typedValue(field, row, text, { locale: localeCode, writing })
+    const { min, max, currency } = shownField(field, row, row)
+    if (value === null || value === "")
+      return field.required ? message(field, { code: "required", params: {} }) : undefined
+    if (typeof value !== "number")
+      return isOneOf(numericKinds, field.kind) ? message(field, { code: "invalid", params: {} }) : undefined
+    if (min !== undefined && value < min) return message(field, { code: "min", params: { min } })
+    if (max !== undefined && value > max) return message(field, { code: "max", params: { max } })
+    if ((field.minorUnits === true || currency !== undefined) && !Number.isInteger(toMinorUnits(value, currency)))
+      return message(field, { code: "decimals", params: { max: currencyDigits(currency) } })
+    return undefined
+  }
+  const valueOf = (row: T, key: string) => {
+    const field = fields.get(key)
+    return field === undefined ? valueAt(row, key) : fieldValueOf(field, row)
+  }
+  const check = (row: T, key: string, as = session): CellCheck<T> => {
+    const field = fields.get(key)
+    if (!field || permitted([field], as).length === 0)
+      return { reason: refuseUnknown(RefusalSubject.editableColumn, key, locale).reason, shown: false }
+    const refused = decisionReason(
+      resource.check(ResourceAction.update, row, { session: as, notAllowed: labels.notAllowed }),
     )
-    const message = (field: ResolvedField<T>, issue: Omit<FormIssue, "field" | "label">) =>
-      resolveFormMessage({ ...issue, field: field.key, label: field.label }, labels.issues)
-    const issue = (field: ResolvedField<T>, row: T, text: string, writing: NumberWriting = NumberWriting.local) => {
-      const value = typedValue(field, text, localeCode, writing)
-      const { min, max, currency } = shownField(field, row, row)
-      if (value === null || value === "")
-        return field.required ? message(field, { code: "required", params: {} }) : undefined
-      if (typeof value !== "number")
-        return isOneOf(numericKinds, field.kind) ? message(field, { code: "invalid", params: {} }) : undefined
-      if (min !== undefined && value < min) return message(field, { code: "min", params: { min } })
-      if (max !== undefined && value > max) return message(field, { code: "max", params: { max } })
-      if (field.minorUnits === true && !Number.isInteger(storedValue(field, row, value)))
-        return message(field, { code: "decimals", params: { max: currencyDigits(currency) } })
-      return undefined
+    if (refused !== undefined) return { reason: refused, shown: true }
+    if (field.readOnly(row, { row, values: row, session: as }))
+      return { reason: labels.refusals.fieldReadOnly, shown: false }
+    if (field.ruled === true && field.hidden(row, { row, values: row, session: as }))
+      return { reason: labels.refusals.fieldHidden, shown: false }
+    if (field.minorUnits === true && isCurrencyUnknown(field, row, row))
+      return { reason: noCurrency(field), shown: true }
+    return { field }
+  }
+  const refusalText = (field: ResolvedField<T>, failure: AppError) => {
+    const labelOf = (path: string) => (path === field.key ? field.label : all.find(({ key }) => key === path)?.label)
+    const said = errors.fieldTexts(failure, locale, labelOf, { resource: resource.key })
+    return said[field.key] ?? Object.values(said)[0] ?? errors.text(failure, locale, labels.errors)
+  }
+  const save = async (row: T, key: string, value: unknown, as = session) => {
+    const checked = check(row, key, as)
+    if (!checked.field) throw new CellEditError(CellFailure.unavailable, checked.reason)
+    const own = checked.field.key
+    const values = { ...(isRecord(row) ? row : {}), [own]: value }
+    const schema = formSchemaOf(resource, FormStage.edit, [own], { record: row, session: as })
+    const result = schema ? await validate(schema, values) : { value: values }
+    if (result.issues !== undefined) {
+      const [first] = result.issues
+      const text = first ? resolveFormMessage(issueFromSchema(first, values), labels.issues) : ""
+      throw new CellEditError(CellFailure.invalid, text)
     }
-    const valueOf = (row: T, key: string) => valueAt(row, fields.get(key)?.key ?? key)
-    const check = (row: T, key: string, as = session): CellCheck<T> => {
+    const output = isRecord(result.value) ? result.value : values
+    // Spec: spaces added at the ends of a text are no change, so there's nothing to save.
+    if (checked.field.trim === true && output[own] === valueOf(row, key)) return row
+    try {
+      return await mutations.update(resource.idOf(row), resource.inputOf({ [own]: output[own] }), {
+        optimistic: true,
+        version: resource.versionOf(row),
+        base: row,
+        session: as,
+      })
+    } catch (error) {
+      if (isEditConflict<T>(error))
+        throw new CellEditError(CellFailure.conflict, conflictText(resource, error, { errors, locale, labels }), error)
+      throw new CellEditError(CellFailure.failed, refusalText(checked.field, errors.classify(error)), error)
+    }
+  }
+  return {
+    keys: new Set(fields.keys()),
+    fieldOf: (key) => fields.get(key),
+    awaitsRecord(row, key, id) {
+      const relation = fields.get(key)?.relation
+      return relation !== undefined && valueOf(row, key) === id && valueAt(row, relation.name) === undefined
+    },
+    chooses: isChosen,
+    check,
+    value: valueOf,
+    text(row, key) {
+      const value = valueOf(row, key)
       const field = fields.get(key)
-      if (!field) return { reason: refuseUnknown(RefusalSubject.editableColumn, key, locale).reason, shown: false }
-      const refused = refusalReason(
-        resource.check(ResourceAction.update, row, { session: as, notAllowed: labels.notAllowed }),
-      )
-      if (refused !== undefined) return { reason: refused, shown: true }
-      if (field.readOnly(row, { row, values: row, session: as }))
-        return { reason: labels.refusals.fieldReadOnly, shown: false }
-      return { field }
-    }
-    const refusalText = (field: ResolvedField<T>, failure: AppError) => {
-      const labelOf = (path: string) => (path === field.key ? field.label : all.find(({ key }) => key === path)?.label)
-      const said = errors.fieldTexts(failure, locale, labelOf, { resource: resource.key })
-      return said[field.key] ?? Object.values(said)[0] ?? errors.text(failure, locale, labels.errors)
-    }
-    const save = async (row: T, key: string, value: unknown, as = session) => {
-      const checked = check(row, key, as)
-      if (!checked.field) throw new CellEditError(CellFailure.unavailable, checked.reason)
-      const own = checked.field.key
-      const values = { ...(isRecord(row) ? row : {}), [own]: value }
-      const schema = formSchemaOf(resource, FormStage.edit, [own], { record: row })
-      const result = schema ? await validate(schema, values) : { value: values }
-      if (result.issues !== undefined) {
-        const [first] = result.issues
-        const text = first ? resolveFormMessage(issueFromSchema(first, values), labels.issues) : ""
-        throw new CellEditError(CellFailure.invalid, text)
-      }
-      const output = isRecord(result.value) ? result.value : values
-      try {
-        return await mutations.update(resource.idOf(row), resource.inputOf({ [own]: output[own] }), {
-          optimistic: true,
-          version: resource.versionOf(row),
-          base: row,
-          session: as,
-        })
-      } catch (error) {
-        const kind = isEditConflict(error) ? CellFailure.conflict : CellFailure.failed
-        throw new CellEditError(kind, refusalText(checked.field, errors.classify(error)), error)
-      }
-    }
-    return {
-      keys: new Set(fields.keys()),
-      fieldOf: (key) => fields.get(key),
-      awaitsRecord(row, key, id) {
-        const relation = fields.get(key)?.relation
-        return relation !== undefined && valueOf(row, key) === id && valueAt(row, relation.name) === undefined
-      },
-      chooses: (field) => isOneOf(choiceKinds, field.kind),
-      check,
-      value: valueOf,
-      text(row, key) {
-        const value = valueOf(row, key)
-        const field = fields.get(key)
-        if (!field || !isOneOf(numericKinds, field.kind)) return textOf(value)
-        const shown = shownAmount(field, value, row, row)
-        return typeof shown === "number" ? new Intl.NumberFormat(localeCode, everyDigit).format(shown) : textOf(shown)
-      },
-      issue,
-      save,
-      parse: (field, row, text, writing = NumberWriting.local) =>
-        storedValue(field, row, typedValue(field, text, localeCode, writing)),
-    }
-  }, [resource, columns, session, labels, errors, locale, localeCode, mutations])
+      if (!field || !isOneOf(numericKinds, field.kind)) return textOf(value)
+      const shown = shownAmount(field, value, row, row)
+      return typeof shown === "number" ? new Intl.NumberFormat(localeCode, everyDigit).format(shown) : textOf(shown)
+    },
+    issue,
+    save,
+    parse: (field, row, text, writing = NumberWriting.local) =>
+      storedValue(field, row, typedValue(field, row, text, { locale: localeCode, writing })),
+  }
 }
 
 type CellAgent = {
@@ -267,15 +272,23 @@ type CellAgent = {
   shown: (row: unknown) => unknown
 }
 
-function agentError(error: unknown, { refusal, refusals }: CellAgent["labels"]) {
+function agentError(error: unknown, { refusal }: CellAgent["labels"]) {
   if (!(error instanceof CellEditError)) return error
   switch (error.kind) {
     case CellFailure.unavailable:
-      return unavailableError("editCell", error.message, refusal)
+      return new ActionRefusedError(
+        "editCell",
+        { kind: DecisionKind.denied, code: RefusalKind.unavailable, reason: error.message },
+        refusal,
+      )
     case CellFailure.invalid:
       return new Error(`editCell isn't valid: ${error.message}`)
     case CellFailure.conflict:
-      return refusedError("editCell", refusals.recordChanged, refusal)
+      return new ActionRefusedError(
+        "editCell",
+        { kind: DecisionKind.denied, code: RefusalKind.refused, reason: error.message },
+        refusal,
+      )
     case CellFailure.failed:
       return failedError("editCell", error.message, error.cause)
   }
@@ -298,7 +311,12 @@ function cellsForAgents<T>(
     async edit(id, key, given) {
       const row = rowOf(id)
       const field = row === undefined ? undefined : editor.check(row, key, session).field
-      if (row === undefined || !field) throw unavailableError("editCell", noRow(id), labels.refusal)
+      if (row === undefined || !field)
+        throw new ActionRefusedError(
+          "editCell",
+          { kind: DecisionKind.denied, code: RefusalKind.unavailable, reason: noRow(id) },
+          labels.refusal,
+        )
       const issue = editor.issue(field, row, textOf(given), NumberWriting.plain)
       if (issue !== undefined) throw new Error(`editCell isn't valid: ${issue}`)
       try {
@@ -314,5 +332,5 @@ function cellsForAgents<T>(
   }
 }
 
-export { CellEditError, CellFailure, cellsForAgents, useResourceCellEdit }
+export { CellEditError, CellFailure, cellsForAgents, createCellEditor }
 export type { CellCheck, CellEditor }

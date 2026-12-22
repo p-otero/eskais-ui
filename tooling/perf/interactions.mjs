@@ -78,11 +78,15 @@ const transitionsSettled = async (page) => {
   }, !ended)
 }
 
-async function pressTimed(page, keys, { settle = false } = {}) {
+async function pressTimed(page, keys, { settle = false, label = "" } = {}) {
   for (const key of keys) {
     await page.keyboard.press(key)
     await page.waitForFunction(() => globalThis.__perf.pending() === 0, undefined, { polling: 16 })
-    if (settle) await transitionsSettled(page)
+    if (!settle) continue
+    await transitionsSettled(page)
+    if (await page.evaluate(() => globalThis.__perf.settled())) {
+      throw new Error(`${label}: the page still committed renders 3 s after ${key}, so its count would be cut short`)
+    }
   }
 }
 
@@ -322,12 +326,15 @@ async function pressCosts(browser, origin, definition, presses) {
   }
 }
 
+// Perf: after a scenario's last press, the page must stay still for this long: no commit at all.
+const idleWindowMs = 1000
+
 /**
  * From one traced run of the first `presses` keys at 1×: the most renders any press caused, and forced layouts per
  * press. With `costRuns`, also a press's CPU time to its paint as a share of the reference render: the median of that
  * many untraced runs' p95, each in a fresh page.
  */
-async function measureCounts(browser, origin, definition, { presses = 20, costRuns = 0 } = {}) {
+async function measureCounts(browser, origin, definition, { presses = 20, costRuns = 0, label = definition.id } = {}) {
   const { page, context, errors } = await openPage(browser, { cpu: 1 })
   let counts
   try {
@@ -336,14 +343,17 @@ async function measureCounts(browser, origin, definition, { presses = 20, costRu
     await watchTransitions(page)
     await page.evaluate(() => globalThis.__perf.reset())
     await browser.startTracing(page, { categories: traceCategories })
-    await pressTimed(page, definition.keys.slice(0, presses), { settle: true })
+    await pressTimed(page, definition.keys.slice(0, presses), { settle: true, label })
     const summary = summarizeTrace(JSON.parse((await browser.stopTracing()).toString("utf8")))
     const taken = await page.evaluate(() => globalThis.__perf.take())
+    const idleCommits = await page.evaluate((ms) => globalThis.__perf.commitsDuring(ms), idleWindowMs)
     const keydowns = taken.inputs.filter((input) => input.type === "keydown" && input.paint !== undefined)
     const count = Math.max(1, keydowns.length)
     counts = {
       presses: keydowns.length,
       rendersMax: Math.max(0, ...keydowns.map((input) => input.renders)),
+      rendersSettledMax: Math.max(0, ...keydowns.map((input) => input.rendersSettled ?? 0)),
+      idleCommits,
       paintP95: round(
         percentile(
           keydowns.map((input) => input.paint),

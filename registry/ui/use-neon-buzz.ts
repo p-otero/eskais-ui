@@ -28,7 +28,7 @@ function useNeonBuzz(sign: RefObject<HTMLElement | null>, active: boolean) {
     }
     const schedule = () => {
       clearTimeout(timer)
-      if (!onScreen || document.visibilityState === "hidden") return
+      if (!onScreen || document.hidden) return
       timer = setTimeout(buzz, quietestMs + Math.random() * (loudestMs - quietestMs))
     }
 

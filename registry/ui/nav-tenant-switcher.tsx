@@ -1,7 +1,10 @@
 "use client"
 
-import { refusalReason, type Tenant, type TenantRecord } from "@eskais/app-sdk"
-import { useLabels, useTenant } from "@eskais/app-sdk/react"
+import { DecisionKind, type Decision } from "@eskais/app-sdk"
+import { type Tenant, type TenantRecord } from "@eskais/app-sdk/settings"
+import { actionLabelsOf, tenantLabelsOf } from "@eskais/app-sdk"
+import { useLabels } from "@eskais/app-sdk/react"
+import { useTenant } from "@eskais/app-sdk/settings/react"
 import { createParts } from "@ui-sdk/react/primitive"
 import { ChevronsUpDownIcon, PlusIcon } from "lucide-react"
 import { use, useMemo, type ReactNode } from "react"
@@ -23,6 +26,10 @@ import {
 import { navTenantSwitcher, type NavTenantSwitcherHandle } from "@/components/ui/nav-tenant-switcher-primitive"
 import { SidebarRailContext } from "@/components/ui/sidebar-rail"
 import { cn } from "@/lib/utils"
+
+function decisionReason(decision: Decision): string | undefined {
+  return decision.kind === DecisionKind.allowed ? undefined : decision.reason
+}
 
 const { Root: SwitcherRoot } = createParts(navTenantSwitcher, { root: "div" })
 
@@ -60,9 +67,9 @@ function initialsOf(name: string) {
     .toLocaleUpperCase()
 }
 
-function TenantMark({ tenant, size }: { tenant: TenantRecord | undefined; size: "sm" | "default" }) {
+function TenantMark({ tenant }: { tenant: TenantRecord | undefined }) {
   return (
-    <Avatar size={size} aria-hidden="true" className="rounded-md">
+    <Avatar size="sm" aria-hidden="true" className="rounded-md">
       {tenant?.logo === undefined ? null : <AvatarImage src={tenant.logo} alt="" />}
       <AvatarFallback className="rounded-md">{tenant ? initialsOf(tenant.name) : ""}</AvatarFallback>
     </Avatar>
@@ -84,14 +91,14 @@ function NavTenantSwitcher<T extends TenantRecord, Values>({
   className,
 }: NavTenantSwitcherProps<T, Values>) {
   const state = useTenant(tenant)
-  const labels = useLabels()
-  const words = labels.tenant
+  const labels = useLabels(actionLabelsOf)
+  const words = useLabels(tenantLabelsOf)
   const rail = use(SidebarRailContext)
   const { tenants, active, activeId, checkSwitch, switchTo, checkCreate, create } = state
   const inSidebar = placement === TenantSwitcherPlacement.sidebar
   const name = label ?? words.label
   const triggerName = active ? words.current(active.name) : name
-  const canCreate = checkCreate() === true
+  const canCreate = checkCreate().kind === DecisionKind.allowed
   const items = useMemo(
     () =>
       (tenants ?? []).map((entry) => ({
@@ -107,11 +114,11 @@ function NavTenantSwitcher<T extends TenantRecord, Values>({
     refusal: labels.refusal,
     tenants: () => items,
     refuse: (target) =>
-      typeof target === "string" ? refusalReason(checkSwitch(target)) : words.unknown(String(target)),
+      typeof target === "string" ? decisionReason(checkSwitch(target)) : words.unknown(String(target)),
     switch(target) {
       if (typeof target === "string") void switchTo(target)
     },
-    refuseCreate: () => refusalReason(checkCreate()),
+    refuseCreate: () => decisionReason(checkCreate()),
     create(title) {
       void create({ name: title })
     },
@@ -133,7 +140,7 @@ function NavTenantSwitcher<T extends TenantRecord, Values>({
             tooltip={rail ? { content: triggerName, side: "end" } : false}
             className="h-control-lg w-full justify-start gap-items px-inline text-start font-normal group-data-collapsed/sidebar:justify-center group-data-collapsed/sidebar:px-0"
           >
-            <TenantMark tenant={active} size="sm" />
+            <TenantMark tenant={active} />
             <span className="flex min-w-0 flex-1 flex-col group-data-collapsed/sidebar:hidden">
               <span data-slot="nav-tenant-switcher-name" className="truncate text-body font-medium">
                 {active?.name ?? name}
@@ -150,7 +157,7 @@ function NavTenantSwitcher<T extends TenantRecord, Values>({
             aria-label={triggerName}
             className="max-w-56 gap-items ps-inline narrow:pe-inline"
           >
-            <TenantMark tenant={active} size="sm" />
+            <TenantMark tenant={active} />
             <span data-slot="nav-tenant-switcher-name" className="min-w-0 truncate narrow:hidden">
               {active?.name ?? name}
             </span>
@@ -172,7 +179,7 @@ function NavTenantSwitcher<T extends TenantRecord, Values>({
               <DropdownMenuRadioGroup
                 value={activeId ?? null}
                 onValueChange={(value, details) => {
-                  if (checkSwitch(value) !== true) {
+                  if (checkSwitch(value).kind !== DecisionKind.allowed) {
                     details.cancel()
                     return
                   }
@@ -182,7 +189,7 @@ function NavTenantSwitcher<T extends TenantRecord, Values>({
                 {tenants.map((entry) => (
                   <DropdownMenuRadioItem key={entry.id} value={entry.id} label={entry.name} closeOnSelect>
                     <DropdownMenuItemIndicator />
-                    <TenantMark tenant={entry} size="sm" />
+                    <TenantMark tenant={entry} />
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="truncate">{entry.name}</span>
                       {entry.role === undefined ? null : (

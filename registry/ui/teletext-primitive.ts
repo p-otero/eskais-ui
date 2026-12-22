@@ -10,9 +10,13 @@ import {
 } from "@/components/ui/teletext-page"
 import { settled, unavailable } from "@/lib/action-refusal"
 import { isOneOf } from "@/lib/narrow"
+import { ChangeReason } from "@/lib/change-reason"
 
 /** Why the page changed: three digits typed (`digit-key`), a coloured key (`fastext-press`), an agent or your code. */
-type TeletextPageChangeReason = "digit-key" | "fastext-press" | "imperative"
+type TeletextPageChangeReason =
+  | typeof ChangeReason.digitKey
+  | typeof ChangeReason.fastextPress
+  | typeof ChangeReason.imperative
 
 type TeletextOptions = {
   /** The service's pages by number, 100 to 899. */

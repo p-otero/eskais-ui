@@ -5,6 +5,7 @@ import { expect, test, vi } from "vitest"
 
 import { Collapsible, CollapsibleIcon, CollapsiblePanel, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 
@@ -87,9 +88,7 @@ test("the collapsible trigger toggles its panel with a click and with Enter", as
 
 test("an agent can find the tabs and the collapsible and drive both", async () => {
   render(<Board />)
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }

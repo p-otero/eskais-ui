@@ -1,16 +1,12 @@
 import { describe, expect, test } from "vitest"
 import { z } from "zod"
 
-import {
-  defineSettings,
-  ErrorReason,
-  httpServiceError,
-  restErrors,
-  ServiceFailure,
-  type PreferencesStore,
-} from "../../src/index.ts"
+import { defineSettings, type PreferencesStore } from "../../src/entry/settings.ts"
+import { ErrorReason, httpServiceError, restErrors, ServiceFailure, timeField } from "../../src/index.ts"
+import { allowed, denied } from "../decisions.ts"
 
 const schema = z.object({ openingTime: z.string(), closingTime: z.string() })
+const fields = { openingTime: timeField(), closingTime: timeField() }
 const defaults = { openingTime: "09:00", closingTime: "18:00" }
 
 type Stored = { openingTime: string; closingTime: string; version: number }
@@ -44,23 +40,35 @@ function settingsServer(initial: Stored) {
 describe("versioned settings", () => {
   test("a write sends the version it read and takes the one the store answers", async () => {
     const server = settingsServer({ ...defaults, version: 3 })
-    const hours = defineSettings({ id: "hours", schema, defaults, storage: server.storage, version: "version" })
+    const hours = defineSettings({
+      id: "hours",
+      fields,
+      defaults,
+      storage: server.storage,
+      version: "version",
+    })
     await hours.load()
     expect(hours.getSnapshot().version).toBe(3)
-    expect(await hours.set({ openingTime: "08:00" })).toBe(true)
+    expect(await hours.set({ openingTime: "08:00" })).toEqual(allowed)
     expect(server.sent[0]).toEqual({ openingTime: "08:00", closingTime: "18:00", version: 3 })
     expect(hours.getSnapshot()).toMatchObject({ version: 4, conflict: undefined })
-    expect(await hours.set({ closingTime: "20:00" })).toBe(true)
+    expect(await hours.set({ closingTime: "20:00" })).toEqual(allowed)
     expect(server.sent[1]).toMatchObject({ version: 4 })
   })
 
   test("a write over newer settings keeps a conflict that Reload drops and Save anyway sends again", async () => {
     const server = settingsServer({ ...defaults, version: 1 })
-    const hours = defineSettings({ id: "hours", schema, defaults, storage: server.storage, version: "version" })
+    const hours = defineSettings({
+      id: "hours",
+      fields,
+      defaults,
+      storage: server.storage,
+      version: "version",
+    })
     await hours.load()
     server.changeElsewhere({ closingTime: "17:00" })
     const refused = await hours.set({ openingTime: "07:30" })
-    expect(refused).toMatchObject({ allowed: false })
+    expect(refused).toEqual(denied())
     const snapshot = hours.getSnapshot()
     expect(snapshot.values).toEqual(defaults)
     expect(snapshot.error?.reason).toBe(ErrorReason.editConflict)
@@ -69,10 +77,10 @@ describe("versioned settings", () => {
       current: { openingTime: "09:00", closingTime: "17:00" },
     })
     expect(snapshot.version).toBe(2)
-    expect(await hours.saveAnyway()).toBe(true)
+    expect(await hours.saveAnyway()).toEqual(allowed)
     expect(server.sent.at(-1)).toEqual({ openingTime: "07:30", closingTime: "18:00", version: 2 })
     expect(hours.getSnapshot()).toMatchObject({ conflict: undefined, version: 3 })
-    expect(await hours.saveAnyway()).toEqual({ allowed: false, reason: "There's no conflict to settle." })
+    expect(await hours.saveAnyway()).toEqual(denied("There's no conflict to settle."))
 
     server.changeElsewhere({ openingTime: "10:00" })
     await hours.set({ closingTime: "19:00" })
@@ -95,11 +103,17 @@ describe("versioned settings", () => {
         return Promise.resolve({ ...defaults, version: 7 })
       },
     }
-    const hours = defineSettings({ id: "hours", schema, defaults, storage, version: "version" })
+    const hours = defineSettings({
+      id: "hours",
+      fields,
+      defaults,
+      storage,
+      version: "version",
+    })
     await hours.load()
     await hours.set({ openingTime: "11:00" })
     expect(hours.getSnapshot().conflict?.current).toBeUndefined()
-    expect(await hours.saveAnyway()).toBe(true)
+    expect(await hours.saveAnyway()).toEqual(allowed)
     expect(sent[1]).toMatchObject({ openingTime: "11:00", version: 6 })
   })
 
@@ -108,7 +122,13 @@ describe("versioned settings", () => {
       get: () => undefined,
       set: () => Promise.reject(new ServiceFailure(httpServiceError(412, {}))),
     }
-    const hours = defineSettings({ id: "hours", schema, defaults, storage, crossTab: false })
+    const hours = defineSettings({
+      id: "hours",
+      fields,
+      defaults,
+      storage,
+      crossTab: false,
+    })
     await hours.set({ openingTime: "06:00" })
     expect(hours.getSnapshot().conflict).toBeUndefined()
   })

@@ -7,9 +7,20 @@ import { neonSign, type NeonSignOptions } from "@/components/ui/neon-sign-primit
 import { useNeonBuzz } from "@/components/ui/use-neon-buzz"
 import { cn, cssVars } from "@/lib/utils"
 
-type NeonColor = "pink" | "red" | "orange" | "green" | "blue" | "cyan" | "violet" | "white"
+export const NeonColor = {
+  pink: "pink",
+  red: "red",
+  orange: "orange",
+  green: "green",
+  blue: "blue",
+  cyan: "cyan",
+  violet: "violet",
+  white: "white",
+} as const
+export type NeonColor = (typeof NeonColor)[keyof typeof NeonColor]
 
-type NeonWall = "brick" | "dark"
+export const NeonWall = { brick: "brick", dark: "dark" } as const
+export type NeonWall = (typeof NeonWall)[keyof typeof NeonWall]
 
 type NeonSignLabels = {
   /** Follows the text in the status while the tubes are off: "On air, off". */
@@ -147,4 +158,4 @@ function NeonSign({
 }
 
 export { NeonSign, neonSignLabels }
-export type { NeonColor, NeonSignLabels, NeonSignProps, NeonSignState, NeonWall }
+export type { NeonSignLabels, NeonSignProps, NeonSignState }

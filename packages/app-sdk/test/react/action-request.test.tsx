@@ -5,17 +5,21 @@ import { expect, test, vi } from "vitest"
 import { z } from "zod"
 
 import {
-  ActionTargetKind,
-  createSession,
+  choiceField,
+  data,
   defineAction,
-  defineBoard,
+  defineApp,
   defineErrors,
   defineResource,
+  defineValues,
   memoryRouter,
   memoryService,
+  textField,
   type MemoryRequest,
 } from "../../src/index.ts"
-import { DataLayer, useAction, useBoard, useResource, useResourceList } from "../../src/react/index.ts"
+import { defineBoard } from "../../src/entry/features.ts"
+import { DataLayer, useAction, useResource, useResourceList } from "../../src/react/index.ts"
+import { useBoard } from "../../src/react/entry/features.ts"
 
 const order = z.object({ id: z.number(), status: z.enum(["open", "approved", "lost"]), reason: z.string().optional() })
 type Order = z.infer<typeof order>
@@ -31,12 +35,28 @@ function setup(approve: MemoryRequest<Order> = () => ({ status: "approved" })) {
       "{id}/move": (body) => ({ status: body.status, reason: body.reason }),
     },
   })
-  const orders = defineResource<Order>()({ key: "orders", schema: order, service })
+  const orders = defineResource<Order>()("orders", {
+    one: "Order",
+    other: "Orders",
+    schema: order,
+    service,
+    title: (row) => row.reason ?? String(row.id),
+    fields: {
+      id: data(z.number()),
+      status: choiceField(defineValues({ open: "Open", approved: "Approved", lost: "Lost" }), { required: true }),
+      reason: textField(),
+    },
+  })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const session = createSession({ user: { id: "ana" }, can: () => true })
   const errors = defineErrors({ retry: { attempts: 0 } })
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <DataLayer client={client} session={session} router={memoryRouter("/orders")} errors={errors}>
+    <DataLayer
+      client={client}
+      app={defineApp({})}
+      user={{ id: "ana" }}
+      router={memoryRouter("/orders")}
+      errors={errors}
+    >
       {children}
     </DataLayer>
   )
@@ -45,13 +65,13 @@ function setup(approve: MemoryRequest<Order> = () => ({ status: "approved" })) {
 
 test("the record a request answers with goes to the cache, with no read of its own; the lists read again", async () => {
   const { service, orders, wrapper } = setup()
-  const approve = defineAction({ id: "orders.approve", resource: orders, request: { path: "{id}/approve" } })
+  const approve = defineAction(orders, { id: "orders.approve", request: { path: "{id}/approve" } })
   const { result } = renderHook(
     () => {
       const record = useResource(orders, 1)
       const list = useResourceList(orders)
-      const target = { kind: ActionTargetKind.row, row: { id: 1, status: "open" } as Order } as const
-      return { record, list, action: useAction(approve, target) }
+      const target: Order = { id: 1, status: "open" }
+      return { record, list, action: useAction(approve, { on: target }) }
     },
     { wrapper },
   )
@@ -72,15 +92,14 @@ test("the record a request answers with goes to the cache, with no read of its o
 
 test("a request that answers something else has the record read again", async () => {
   const { service, orders, wrapper } = setup()
-  const approve = defineAction({
+  const approve = defineAction(orders, {
     id: "orders.approve",
-    resource: orders,
     request: { path: "{id}/approve", returns: z.object({ status: z.string() }) },
   })
   const { result } = renderHook(
     () => {
-      const target = { kind: ActionTargetKind.row, row: { id: 1, status: "open" } as Order } as const
-      return { record: useResource(orders, 1), action: useAction(approve, target) }
+      const target: Order = { id: 1, status: "open" }
+      return { record: useResource(orders, 1), action: useAction(approve, { on: target }) }
     },
     { wrapper },
   )
@@ -98,7 +117,7 @@ test("a board's move takes what the column asks, and a missing answer fails on i
     groupBy: "status",
     move: {
       request: { path: "{id}/move" },
-      into: { lost: { input: z.object({ reason: z.string().min(3) }) } },
+      into: { lost: { input: { reason: textField({ required: true, minLength: 3 }) } } },
     },
   })
   const { result } = renderHook(() => useBoard(board), { wrapper })

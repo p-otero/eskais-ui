@@ -43,9 +43,10 @@ export function filterableKeys(
 ): ReadonlySet<string> {
   const keys = new Set<string>([...Object.keys(fixed), ...extra])
   for (const filter of resource.filters()) keys.add(filter.key)
+  for (const key of Object.keys(resource.filterFields)) keys.add(key)
   for (const column of resource.columns()) keys.add(column.key)
   for (const stage of [FormStage.create, FormStage.edit])
-    for (const field of resource.fields(stage)) keys.add(field.key)
+    for (const field of resource.formFields(stage)) keys.add(field.key)
   for (const relation of Object.values(resource.relations))
     if (relation.kind === RelationKind.belongsTo || relation.kind === RelationKind.manyToMany) keys.add(relation.key)
   if (resource.scope) keys.add(resource.scope.key)

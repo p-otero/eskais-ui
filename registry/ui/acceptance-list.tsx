@@ -8,8 +8,7 @@ import { CheckIcon, CircleDashedIcon, XIcon, type LucideIcon } from "lucide-reac
 import { Collapsible, CollapsibleIcon, CollapsiblePanel, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger, type PopoverProps } from "@/components/ui/popover"
 import { cn } from "@/lib/utils"
-
-type AcceptanceResult = "pass" | "fail" | "unverified"
+import { AcceptanceResult } from "@/lib/agent-task-types"
 
 interface AcceptanceCriterion {
   id?: string
@@ -70,11 +69,14 @@ function AcceptanceIcon({ result }: { result: AcceptanceResult }) {
   return <ResultIcon strokeWidth={2.5} className={cn("h-lh w-4 shrink-0", resultColor[result])} />
 }
 
+export const AcceptanceEvidence = { inline: "inline", disclosure: "disclosure" } as const
+export type AcceptanceEvidence = (typeof AcceptanceEvidence)[keyof typeof AcceptanceEvidence]
+
 type AcceptanceListProps = Omit<PartProps<"ul">, "children"> & {
   criteria: readonly AcceptanceCriterion[]
   labels?: Partial<AcceptanceLabels>
   /** `"disclosure"` keeps each criterion to one row and reveals its evidence on demand. */
-  evidence?: "inline" | "disclosure"
+  evidence?: AcceptanceEvidence
 }
 
 function AcceptanceList({
@@ -102,7 +104,7 @@ function AcceptanceList({
           className="flex gap-inline"
         >
           <AcceptanceIcon result={criterion.result} />
-          {criterion.evidence && evidenceMode === "disclosure" ? (
+          {criterion.evidence && evidenceMode === AcceptanceEvidence.disclosure ? (
             <Collapsible className="min-w-0 flex-1">
               <CollapsibleTrigger className="min-h-0 w-full justify-between rounded-sm px-0 text-start font-normal hover:bg-transparent hover:text-foreground hover:underline">
                 <span className="min-w-0">
@@ -238,5 +240,5 @@ export type {
   AcceptanceCriterion,
   AcceptanceLabels,
   AcceptanceListProps,
-  AcceptanceResult,
 }
+export { AcceptanceResult }

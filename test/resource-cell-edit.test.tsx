@@ -7,6 +7,7 @@ import { createAgent } from "@ui-sdk/react/agent"
 import type { ReactNode } from "react"
 import { afterEach, describe, expect, test, vi } from "vitest"
 
+import { NavDialogs } from "@/components/ui/nav-dialogs"
 import { ResourceTable } from "@/components/ui/resource-table"
 import { ToastStack } from "@/components/ui/toast"
 
@@ -26,9 +27,10 @@ const columns: ColumnDef<Customer>[] = [
 function Layer({ children, router, session }: { children: ReactNode; router: RouterAdapter; session: Session }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer client={client} router={router} session={session} locale={spanish}>
+    <DataLayer client={client} router={router} user={session?.user} locale={spanish}>
       {children}
       <ToastStack labels={{ close: "Cerrar" }} />
+      <NavDialogs />
     </DataLayer>
   )
 }
@@ -42,7 +44,7 @@ async function setup(options: { readOnly?: boolean } = {}) {
   const first = rows.items.toSorted((a, b) => a.name.localeCompare(b.name))[0]!
   render(
     <Layer router={office.router} session={office.session}>
-      <ResourceTable resource={office.customers} columns={columns} actions={false} />
+      <ResourceTable resource={office.customers} columns={columns} rowActions={false} />
     </Layer>,
   )
   const table = await screen.findByRole("table", { name: "Clientes" })

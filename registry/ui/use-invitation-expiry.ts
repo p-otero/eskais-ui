@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useEffectEvent, useSyncExternalStore } from "react"
 
-type ExpiryPhase = "later" | "soon" | "expired"
+export const ExpiryPhase = { later: "later", soon: "soon", expired: "expired" } as const
+export type ExpiryPhase = (typeof ExpiryPhase)[keyof typeof ExpiryPhase]
 
 const SOON_MS = 120_000
 const LONGEST_TIMEOUT_MS = 2 ** 31 - 1
@@ -48,10 +49,10 @@ function useInvitationExpiry(expiresAt: number, onExpire: () => void) {
   const expire = useEffectEvent(onExpire)
 
   useEffect(() => {
-    if (phase === "expired") expire()
+    if (phase === ExpiryPhase.expired) expire()
   }, [phase])
 
-  return { soon: phase === "soon", expired: phase === "expired" }
+  return { soon: phase === ExpiryPhase.soon, expired: phase === ExpiryPhase.expired }
 }
 
 export { useInvitationExpiry }

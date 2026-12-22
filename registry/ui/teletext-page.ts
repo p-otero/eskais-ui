@@ -1,8 +1,24 @@
 /** The eight colours a teletext set could show. */
-type TeletextColor = "black" | "red" | "green" | "yellow" | "blue" | "magenta" | "cyan" | "white"
+export const TeletextColor = {
+  black: "black",
+  red: "red",
+  green: "green",
+  yellow: "yellow",
+  blue: "blue",
+  magenta: "magenta",
+  cyan: "cyan",
+  white: "white",
+} as const
+export type TeletextColor = (typeof TeletextColor)[keyof typeof TeletextColor]
 
 /** The four coloured keys on the remote. */
-type FastextColor = "red" | "green" | "yellow" | "blue"
+export const FastextColor = {
+  red: "red",
+  green: "green",
+  yellow: "yellow",
+  blue: "blue",
+} as const
+export type FastextColor = (typeof FastextColor)[keyof typeof FastextColor]
 
 /**
  * A run of cells in one colour: `text`, or `mosaic` block graphics, one number per cell whose six bits are its 2×3
@@ -45,6 +61,7 @@ type TeletextPage = {
 }
 
 const pageColumns = 40
+const EMPTY_CELL = "."
 const pageRows = 23
 const firstPage = 100
 const lastPage = 899
@@ -104,7 +121,7 @@ function teletextMosaic(art: readonly string[]): number[][] {
       let bits = 0
       for (let bit = 0; bit < 6; bit++) {
         const char = art[top + Math.floor(bit / 2)]?.[left + (bit % 2)] ?? " "
-        if (char !== " " && char !== ".") bits |= 1 << bit
+        if (char !== " " && char !== EMPTY_CELL) bits |= 1 << bit
       }
       cells.push(bits)
     }
@@ -126,4 +143,4 @@ export {
   subpageCount,
   teletextMosaic,
 }
-export type { FastextColor, FastextLink, NormalRow, TeletextColor, TeletextPage, TeletextRow, TeletextSpan }
+export type { FastextLink, NormalRow, TeletextPage, TeletextRow, TeletextSpan }

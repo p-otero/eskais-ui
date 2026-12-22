@@ -3,25 +3,26 @@ import { act, renderHook, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { describe, expect, test } from "vitest"
 import esCatalog from "../../locales/es.json"
-import { z } from "zod"
 
 import {
-  ActionTargetKind,
-  createSession,
+  ActionFailure,
   defineAction,
+  defineApp,
   defineBulkAction,
   defineErrors,
   defineLocale,
   FieldKind,
-  FormOutcome,
-  matches,
+  flagField,
   memoryRouter,
   msg,
   restErrors,
   ServiceFailure,
+  textField,
+  TextFormat,
 } from "../../src/index.ts"
 import { DataLayer, useActionForm, useEditConflict, useResource } from "../../src/react/index.ts"
 import { backoffice, signal, type Customer } from "../fixtures.ts"
+import { denied } from "../decisions.ts"
 
 const es = defineLocale("es", {
   base: esCatalog,
@@ -37,11 +38,17 @@ const es = defineLocale("es", {
 
 function layer() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const session = createSession({ user: { id: "ana" } })
   const errors = defineErrors({ retry: { attempts: 0 } })
   function wrapper({ children }: { children: ReactNode }) {
     return (
-      <DataLayer client={client} session={session} router={memoryRouter("/members")} errors={errors} locale={es}>
+      <DataLayer
+        client={client}
+        app={defineApp({})}
+        user={{ id: "ana" }}
+        router={memoryRouter("/members")}
+        errors={errors}
+        locale={es}
+      >
         {children}
       </DataLayer>
     )
@@ -49,14 +56,14 @@ function layer() {
   return { client, wrapper }
 }
 
-const inviteInput = z.object({ email: z.string(), password: z.string() })
-type Invite = z.infer<typeof inviteInput>
+const inviteFields = { email: textField({ required: true }), password: textField({ required: true }) }
+type Invite = { email: string; password: string }
 
 function inviteAction(answer: (input: Invite) => Promise<{ email: string }>) {
-  return defineAction<unknown, Invite, { email: string }>({
+  return defineAction({
     id: "members.invite",
-    input: inviteInput,
-    run: (_target, input) => answer(input),
+    input: inviteFields,
+    run: (input) => answer(input),
     success: (result) => msg("members.invited", { email: result.email }),
   })
 }
@@ -77,13 +84,14 @@ describe("useActionForm", () => {
       ),
     )
     const { wrapper } = layer()
-    const { result } = renderHook(() => useActionForm(invite, undefined, { label: () => "Contraseña" }), { wrapper })
+    const { result } = renderHook(() => useActionForm(invite, { label: () => "Contraseña" }), { wrapper })
     let outcome: Awaited<ReturnType<typeof result.current.submit>> | undefined
     await act(async () => {
       outcome = await result.current.submit({ email: "ana@x.es", password: "1234" })
     })
     expect(outcome).toMatchObject({
-      outcome: FormOutcome.failed,
+      ok: false,
+      reason: ActionFailure.invalid,
       fields: { password: "Contraseña: al menos 8 caracteres." },
     })
     expect(result.current.fieldErrors).toEqual({ password: "Contraseña: al menos 8 caracteres." })
@@ -93,14 +101,15 @@ describe("useActionForm", () => {
 
   test("a field's own check fails the submit without running, and a transient field is never sent", async () => {
     const sent: unknown[] = []
-    const invite = defineAction<unknown, Invite, { email: string }>({
+    const invite = defineAction({
       id: "members.invite",
-      input: inviteInput,
-      fields: {
-        password: { as: FieldKind.password },
-        repeat: { transient: true, validate: matches("password", "Repítela igual.") },
+      input: {
+        email: textField({ required: true }),
+        password: textField({ format: TextFormat.password, required: true }),
+        repeat: textField({ label: "Repeat", transient: true }),
       },
-      run: (_target, input) => {
+      check: ({ password, repeat }) => ({ repeat: password === repeat ? undefined : "Repítela igual." }),
+      run: (input) => {
         sent.push(input)
         return Promise.resolve({ email: input.email })
       },
@@ -116,13 +125,13 @@ describe("useActionForm", () => {
     await act(async () => {
       outcome = await result.current.submit({ email: "ana@x.es", password: "secreto123", repeat: "otro" })
     })
-    expect(outcome).toMatchObject({ outcome: FormOutcome.failed, fields: { repeat: "Repítela igual." } })
+    expect(outcome).toMatchObject({ ok: false, reason: ActionFailure.invalid, fields: { repeat: "Repítela igual." } })
     expect(result.current.fieldErrors).toEqual({ repeat: "Repítela igual." })
     expect(sent).toEqual([])
     await act(async () => {
       outcome = await result.current.submit({ email: "ana@x.es", password: "secreto123", repeat: "secreto123" })
     })
-    expect(outcome).toMatchObject({ outcome: FormOutcome.done })
+    expect(outcome).toMatchObject({ ok: true, value: { email: "ana@x.es" } })
     expect(sent).toEqual([{ email: "ana@x.es", password: "secreto123" }])
   })
 
@@ -141,10 +150,10 @@ describe("useActionForm", () => {
 
   test("a partial answer keeps it open, and retry sends the values again with the retry input", async () => {
     const calls: Invite[] = []
-    const bookings = defineAction<unknown, Invite & { skipConflicts?: boolean | undefined }, { email: string }>({
+    const bookings = defineAction({
       id: "bookings.create",
-      input: inviteInput.extend({ skipConflicts: z.boolean().optional() }),
-      run: (_target, input) => {
+      input: { ...inviteFields, skipConflicts: flagField() },
+      run: (input) => {
         calls.push(input)
         if (input.skipConflicts === true) return Promise.resolve({ email: input.email })
         return Promise.reject(
@@ -156,7 +165,7 @@ describe("useActionForm", () => {
     const { wrapper } = layer()
     const { result } = renderHook(
       () =>
-        useActionForm(bookings, undefined, {
+        useActionForm(bookings, {
           partial: (answer) =>
             answer.error?.code === "series_conflict"
               ? {
@@ -184,13 +193,14 @@ describe("useActionForm", () => {
     const { customers, customerService } = backoffice()
     const rows = customerService.rows().slice(0, 2)
     const locked = rows[1]?.id
-    const archive = defineBulkAction<Customer>({
+    const archive = defineBulkAction(customers, {
       id: "customers.archive",
-      resource: customers,
       each: (row) => (row.id === locked ? Promise.reject(new Error("locked")) : Promise.resolve()),
     })
     const { wrapper } = layer()
-    const { result } = renderHook(() => useActionForm(archive, { kind: ActionTargetKind.rows, rows }), { wrapper })
+    const { result } = renderHook(() => useActionForm(archive, { on: rows }), {
+      wrapper,
+    })
     await act(async () => {
       await result.current.submit(undefined)
     })
@@ -199,9 +209,9 @@ describe("useActionForm", () => {
 
   test("a refused action comes back failed with the reason, without running", async () => {
     let ran = false
-    const closed = defineAction<unknown, Invite>({
+    const closed = defineAction({
       id: "members.inviteClosed",
-      input: inviteInput,
+      input: inviteFields,
       can: () => ({ allowed: false, reason: "Las invitaciones están cerradas." }),
       run: () => {
         ran = true
@@ -210,7 +220,7 @@ describe("useActionForm", () => {
     })
     const { wrapper } = layer()
     const { result } = renderHook(() => useActionForm(closed), { wrapper })
-    expect(result.current.allowed).toEqual({ allowed: false, reason: "Las invitaciones están cerradas." })
+    expect(result.current.decision).toEqual(denied("Las invitaciones están cerradas."))
     await act(async () => {
       await result.current.submit({ email: "a@x.es", password: "x" })
     })

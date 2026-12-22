@@ -4,26 +4,29 @@ import { describe, expect, test, vi } from "vitest"
 
 import es from "../../locales/es.json"
 import {
-  createSession,
+  data,
+  defineApp,
   defineLocale,
-  defineUpload,
-  JobState,
+  serviceError,
   ServiceErrorKind,
   ServiceFailure,
-  serviceError,
-  UploadTransportKind,
-  type UploadSendContext,
+  textField,
 } from "../../src/index.ts"
+import { defineUpload, UploadTransportKind, type UploadSendContext } from "../../src/entry/files.ts"
+import { JobState } from "../../src/entry/live.ts"
 import { defineResource, memoryService } from "../../src/index.ts"
-import { DataLayer, useResource, useUpload } from "../../src/react/index.ts"
+import { DataLayer, useResource } from "../../src/react/index.ts"
+import { useUpload } from "../../src/react/entry/files.ts"
 import { QueryClient } from "@tanstack/react-query"
 import { z } from "zod"
 
 const locale = defineLocale("es", { messages: es })
 
+const ana = { id: "ana" }
+
 function wrapper({ children }: { children: ReactNode }) {
   return (
-    <DataLayer locale={locale} session={createSession({ user: {}, token: () => Promise.resolve("abc") })}>
+    <DataLayer locale={locale} app={defineApp()} user={ana}>
       {children}
     </DataLayer>
   )
@@ -31,10 +34,10 @@ function wrapper({ children }: { children: ReactNode }) {
 
 describe("useUpload", () => {
   test("sends with the DataLayer's session, words failures in its language, and cancels on unmount", async () => {
-    const tokens: (string | undefined)[] = []
+    const users: unknown[] = []
     const pending: AbortSignal[] = []
     const send = vi.fn(async (file: File, context: UploadSendContext) => {
-      tokens.push(await context.session?.token?.())
+      users.push(context.session?.user)
       if (file.name === "bad.pdf") throw new ServiceFailure(serviceError(ServiceErrorKind.forbidden, "nope"))
       if (file.name === "slow.pdf") {
         pending.push(context.signal)
@@ -67,7 +70,7 @@ describe("useUpload", () => {
       status: JobState.failed,
       message: "No tienes permiso para hacer esto.",
     })
-    expect(tokens).toEqual(["abc", "abc"])
+    expect(users).toEqual([ana, ana])
     expect(done).toHaveBeenCalledWith(expect.objectContaining({ name: "a.pdf", ref: "stored/a.pdf" }))
     act(() => {
       result.current.remove(result.current.items[1]!.id)
@@ -80,7 +83,17 @@ describe("useUpload", () => {
   test("an upload that answers with a record writes it into its resource's cache, for the target it was given", async () => {
     const product = z.object({ id: z.number(), name: z.string(), imageUrl: z.string().nullable() })
     const service = memoryService(product, { rows: [{ id: 7, name: "Wing nut", imageUrl: null }] })
-    const products = defineResource<z.infer<typeof product>>()({ key: "upload-products", schema: product, service })
+    const products = defineResource("upload-products", {
+      one: "Product",
+      other: "Products",
+      service,
+      title: (row) => row.name,
+      fields: {
+        id: data(z.number()),
+        name: textField(),
+        imageUrl: textField({ nullable: true }),
+      },
+    })
     const targets: unknown[] = []
     const image = defineUpload({
       resource: () => products,

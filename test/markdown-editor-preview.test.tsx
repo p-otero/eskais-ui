@@ -1,5 +1,5 @@
 import { EditorSelection } from "@codemirror/state"
-import { EditorView } from "@codemirror/view"
+import type { EditorView } from "@codemirror/view"
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { beforeAll, expect, test, vi } from "vitest"
@@ -8,20 +8,25 @@ import { MarkdownEditor, markdownEditorLabelsEs } from "@/components/ui/markdown
 import { setHeading } from "@/components/ui/markdown-editor-lines"
 import { MarkdownView } from "@/components/ui/markdown-view"
 
+import { editorView, parsed, settle } from "./helpers/codemirror"
+
 beforeAll(() => {
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList
   Range.prototype.getBoundingClientRect = () => new DOMRect()
 })
 
-const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
-const editorView = () => EditorView.findFromDOM(document.querySelector(".cm-editor") as HTMLElement)!
 const lineText = (view: EditorView, number: number) =>
   view.contentDOM.querySelectorAll(".cm-line")[number - 1]?.textContent
-const caret = (view: EditorView, pos: number) => act(() => view.dispatch({ selection: EditorSelection.cursor(pos) }))
-const type = (view: EditorView, at: number, text: string) =>
+const caret = (view: EditorView, pos: number) => {
+  act(() => view.dispatch({ selection: EditorSelection.cursor(pos) }))
+  parsed(view)
+}
+const type = (view: EditorView, at: number, text: string) => {
   act(() =>
     view.dispatch({ changes: { from: at, insert: text }, selection: { anchor: at + 1 }, userEvent: "input.type" }),
   )
+  parsed(view)
+}
 
 test("inline marks show only while the selection touches their span; headings never show their #", async () => {
   render(
@@ -158,6 +163,7 @@ test("Tab and Shift+Tab nest list items, Backspace removes a marker, and the hea
 
   caret(view, view.state.doc.line(4).from)
   act(() => void setHeading(view, 2))
+  parsed(view)
   expect(view.state.sliceDoc()).toBe("- one\ntwo\n\n## title\n")
   expect(lineText(view, 4)).toBe("title")
   act(() => void setHeading(view, 0))

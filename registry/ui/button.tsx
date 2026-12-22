@@ -1,9 +1,11 @@
 "use client"
 
 import { Button as ButtonPrimitive, type ButtonState } from "@ui-sdk/react/button"
+import { createParts } from "@ui-sdk/react/primitive"
 import { cva, type VariantProps } from "class-variance-authority"
-import { Children, isValidElement, useRef, type ComponentProps, type ReactNode } from "react"
+import { Children, isValidElement, useId, useRef, type ComponentProps, type ReactNode } from "react"
 
+import { buttonReason } from "@/components/ui/button-reason-primitive"
 import { buttonVariants } from "@/components/ui/button-variants"
 import { ShortcutHint, useAriaKeyshortcuts, useShortcut } from "@/components/ui/shortcuts"
 import { Spinner } from "@/components/ui/spinner"
@@ -31,9 +33,9 @@ type ButtonBaseProps = Omit<ComponentProps<typeof ButtonPrimitive>, "aria-label"
   /** Checked on every key press: `false` leaves the key to the page, like Cmd/Ctrl+Z to a focused text field. */
   shortcutWhen?: () => boolean
   /**
-   * An icon button shows its `aria-label`, and its shortcut, in a tooltip on hover and keyboard focus. `false` turns
-   * it off when a visible label sits beside the button; a string or `{ content, side, align }` replaces or places it,
-   * on any button.
+   * An icon button shows its `aria-label` and shortcut in a tooltip on hover and focus; `false` turns it off beside a
+   * visible label and on a disabled one, and a string or `{ content, side, align }` replaces or places it. On a disabled
+   * button a string or its `title` says why it's off: it stays focusable and shows it on hover, focus and a touch press.
    */
   tooltip?: ControlTooltipOption
 }
@@ -90,6 +92,17 @@ function withHint(children: ReactNode, hint: ReactNode) {
   return [...Children.toArray(children), hint]
 }
 
+const { Root: ReasonRoot, Description: ReasonDescription } = createParts(buttonReason, {
+  root: "button",
+  description: "span",
+})
+
+const offState: ButtonState = { disabled: true, pending: false, error: null }
+
+function withoutPress<Props extends { onClick?: unknown; type?: unknown }>({ onClick: _press, ...rest }: Props) {
+  return rest
+}
+
 function Button({
   className,
   variant,
@@ -102,13 +115,18 @@ function Button({
   shortcutDescription,
   shortcutHint = true,
   shortcutWhen,
-  tooltip,
+  tooltip: tooltipProp,
+  title,
   ref,
   children,
   ...props
 }: ButtonProps) {
   const iconOnly = size === "icon"
-  const tooltipShown = tooltip !== false && (iconOnly || tooltip !== undefined)
+  const why =
+    disabled !== true || tooltipProp === false ? undefined : typeof tooltipProp === "string" ? tooltipProp : title
+  const reason = why === "" ? undefined : why
+  const tooltip = reason !== undefined && typeof tooltipProp === "string" ? undefined : tooltipProp
+  const tooltipShown = reason !== undefined || (tooltip !== false && (iconOnly || tooltip !== undefined))
   const element = useRef<HTMLElement | null>(null)
   const description =
     shortcutDescription ?? props["aria-label"] ?? (typeof children === "string" ? children : undefined)
@@ -123,43 +141,83 @@ function Button({
       <ShortcutHint key="shortcut-hint" keys={shortcut} className="ms-auto" />
     ) : null
   const content = (inner: ReactNode) => (hint ? withHint(inner, hint) : inner)
-  const button = (
-    <ButtonPrimitive
-      ref={(node: HTMLElement | null) => {
-        element.current = node
-        // Workaround: UI SDK types the ref for a <button>, though `render` can make the button any element.
-        if (typeof ref === "function") return ref(assumeType<HTMLButtonElement | null>(node))
-        if (ref) (ref as { current: unknown }).current = node
-        return undefined
-      }}
-      aria-keyshortcuts={ariaKeyshortcuts}
-      data-variant={variant ?? "default"}
-      data-size={size ?? "default"}
-      {...(loading ? { "data-pending": "", "aria-busy": true } : {})}
-      disabled={disabled || loading}
-      focusableWhenDisabled={focusableWhenDisabled || loading}
-      className={cnState(buttonVariants({ variant, size, wrap: wrap && !iconOnly }), className)}
-      {...props}
-    >
-      {(state: ButtonState) =>
-        withSpinner(
-          content(typeof children === "function" ? children(state) : children),
+  const id = useId()
+  const setRef = (node: HTMLElement | null) => {
+    element.current = node
+    // Workaround: UI SDK types the ref for a <button>, though `render` can make the button any element.
+    if (typeof ref === "function") return ref(assumeType<HTMLButtonElement | null>(node))
+    if (ref) (ref as { current: unknown }).current = node
+    return undefined
+  }
+  const busy = loading ? { "data-pending": "", "aria-busy": true } : {}
+  // Workaround: React Compiler 1.0 reads the `<button>` tag in the render prop below as a local named `button`, and
+  // fails to compile the component when one is declared here ("[hoisting] EnterSSA").
+  const control =
+    reason !== undefined ? (
+      <ReasonRoot
+        ref={setRef}
+        render={(part) => <button {...part} data-slot="button" />}
+        aria-keyshortcuts={ariaKeyshortcuts}
+        data-variant={variant ?? "default"}
+        data-size={size ?? "default"}
+        className={cn(
+          buttonVariants({ variant, size, wrap: wrap && !iconOnly }),
+          typeof className === "function" ? className(offState) : className,
+        )}
+        {...(props["aria-label"] === undefined ? { "aria-labelledby": `${id}-label` } : {})}
+        {...busy}
+        {...withoutPress(props)}
+        aria-describedby={[props["aria-describedby"], `${id}-reason`].filter(Boolean).join(" ")}
+      >
+        {withSpinner(
+          <span id={`${id}-label`} className="contents">
+            {content(typeof children === "function" ? children(offState) : children)}
+          </span>,
           iconOnly,
           variant,
-          loading === true || state.pending,
-        )
-      }
-    </ButtonPrimitive>
-  )
-  if (!tooltipShown) return button
+          loading === true,
+        )}
+        <ReasonDescription
+          id={`${id}-reason`}
+          render={(part) => <span {...part} data-slot="button-reason" />}
+          className="sr-only"
+        >
+          {reason}
+        </ReasonDescription>
+      </ReasonRoot>
+    ) : (
+      <ButtonPrimitive
+        ref={setRef}
+        aria-keyshortcuts={ariaKeyshortcuts}
+        title={title}
+        data-variant={variant ?? "default"}
+        data-size={size ?? "default"}
+        {...busy}
+        disabled={disabled || loading}
+        focusableWhenDisabled={focusableWhenDisabled || loading}
+        className={cnState(buttonVariants({ variant, size, wrap: wrap && !iconOnly }), className)}
+        {...props}
+      >
+        {(state: ButtonState) =>
+          withSpinner(
+            content(typeof children === "function" ? children(state) : children),
+            iconOnly,
+            variant,
+            loading === true || state.pending,
+          )
+        }
+      </ButtonPrimitive>
+    )
+  if (!tooltipShown) return control
   return (
     <ControlTooltip
       label={props["aria-label"]}
       tooltip={tooltip}
+      reason={reason}
       iconOnly={iconOnly}
       shortcut={shortcutHint ? shortcut : undefined}
     >
-      {button}
+      {control}
     </ControlTooltip>
   )
 }

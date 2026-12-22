@@ -1,25 +1,18 @@
-import {
-  ActionScope,
-  ActionTargetKind,
-  dataLabelsEs,
-  defineAction,
-  defineBulkAction,
-  defineErrors,
-  httpServiceError,
-  ServiceFailure,
-  type ActionTarget,
-} from "@eskais/app-sdk"
-import { DataLayer, resourceDetailKey } from "@eskais/app-sdk/react"
+import { dataLabelsEs } from "@eskais/app-sdk/testing"
+import { defineAction, defineBulkAction, defineErrors, httpServiceError, ServiceFailure } from "@eskais/app-sdk"
+import { DataLayer } from "@eskais/app-sdk/react"
+import { resourceDetailKey } from "@eskais/app-sdk/blocks/react"
 import { QueryClient } from "@tanstack/react-query"
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { createAgent } from "@ui-sdk/react/agent"
 import type { ReactNode } from "react"
 import { afterEach, describe, expect, test } from "vitest"
 
+import { NavDialogs } from "@/components/ui/nav-dialogs"
 import { ResourceActionButton } from "@/components/ui/resource-actions"
 import { ToastStack } from "@/components/ui/toast"
 
-import { backoffice, CustomerStatus, type Customer } from "./fixtures/backoffice"
+import { backoffice, CustomerStatus, Permission, type Customer } from "./fixtures/backoffice"
 import { settle } from "./overlay-helpers"
 import { spanish } from "../packages/app-sdk/test/fixtures/locales"
 
@@ -33,10 +26,12 @@ function Layer({ children, client }: { children: ReactNode; client: QueryClient 
     <DataLayer
       client={client}
       router={office.router}
+      user={{ name: "Ana", permissions: [Permission.customersWrite] }}
       locale={spanish}
       errors={defineErrors({ retry: { attempts: 0 } })}
     >
       {children}
+      <NavDialogs />
       <ToastStack labels={{ close: "Cerrar" }} />
     </DataLayer>
   )
@@ -57,6 +52,13 @@ function gate() {
   return { done, open: (fail: boolean) => handlers.open?.(fail) }
 }
 
+// Spec: the notice is one deferred render after the run; a paused thread there outlasts `findByText`'s clock.
+const settled = (change: () => void) =>
+  act(async () => {
+    change()
+    await Promise.resolve()
+  })
+
 describe("ResourceActionButton on its own", () => {
   test("runs an action with no target, shows it's pending and says when it's done", async () => {
     const pending = gate()
@@ -74,7 +76,7 @@ describe("ResourceActionButton on its own", () => {
     const button = screen.getByRole("button", { name: "Descargar informe" })
     fireEvent.click(button)
     await waitFor(() => expect(button.getAttribute("aria-busy")).toBe("true"))
-    pending.open(false)
+    await settled(() => pending.open(false))
     expect(await screen.findByText("Informe listo")).toBeTruthy()
   })
 
@@ -83,7 +85,7 @@ describe("ResourceActionButton on its own", () => {
     const blocked = office.customerService.rows().find((row) => row.status === CustomerStatus.blocked)!
     render(
       <Layer client={newClient()}>
-        <ResourceActionButton action={office.blockCustomer} target={{ kind: ActionTargetKind.row, row: blocked }} />
+        <ResourceActionButton action={office.blockCustomer} on={blocked} />
       </Layer>,
     )
     await settle()
@@ -98,11 +100,9 @@ describe("ResourceActionButton on its own", () => {
   test("runs a bulk action over the rows it's given", async () => {
     const office = backoffice()
     const done: number[] = []
-    const remind = defineBulkAction<Customer>({
+    const remind = defineBulkAction(office.customers, {
       id: "customers.remind",
       label: "Recordar",
-      resource: office.customers,
-      scope: [ActionScope.bulk],
       each: (row) => {
         done.push(row.id)
         return Promise.resolve()
@@ -110,13 +110,12 @@ describe("ResourceActionButton on its own", () => {
       success: (result) => `${String(result.succeeded.length)} recordatorios`,
     })
     const rows = office.customerService.rows().slice(0, 3)
-    const target: ActionTarget<unknown> = { kind: ActionTargetKind.rows, rows }
     render(
       <Layer client={newClient()}>
-        <ResourceActionButton action={remind} target={target} />
+        <ResourceActionButton action={remind} on={rows} />
       </Layer>,
     )
-    fireEvent.click(screen.getByRole("button", { name: "Recordar" }))
+    await settled(() => fireEvent.click(screen.getByRole("button", { name: "Recordar" })))
     expect(await screen.findByText("3 recordatorios")).toBeTruthy()
     expect(done.toSorted()).toEqual(rows.map((row) => row.id).toSorted())
   })
@@ -127,22 +126,21 @@ describe("ResourceActionButton on its own", () => {
     const row = office.customerService.rows().find((entry) => entry.status === CustomerStatus.active)!
     client.setQueryData(resourceDetailKey(office.customers, String(row.id)), row)
     const failing = gate()
-    const block = defineAction<Customer>({
+    const block = defineAction(office.customers, {
       id: "customers.quickBlock",
       label: "Bloquear ya",
-      resource: office.customers,
       run: () => failing.done,
       optimistic: (entry) => ({ ...entry, status: CustomerStatus.blocked }),
     })
     render(
       <Layer client={client}>
-        <ResourceActionButton action={block} target={{ kind: ActionTargetKind.row, row }} />
+        <ResourceActionButton action={block} on={row} />
       </Layer>,
     )
     fireEvent.click(screen.getByRole("button", { name: "Bloquear ya" }))
     const cached = () => client.getQueryData<Customer>(resourceDetailKey(office.customers, String(row.id)))?.status
     await waitFor(() => expect(cached()).toBe(CustomerStatus.blocked))
-    failing.open(true)
+    await settled(() => failing.open(true))
     expect(await screen.findByText(new RegExp(dataLabelsEs.reverted, "u"))).toBeTruthy()
     expect(cached()).toBe(CustomerStatus.active)
   })

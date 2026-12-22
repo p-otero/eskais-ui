@@ -7,11 +7,19 @@ import { Spinner } from "@/components/ui/spinner"
 import { useAnnounceChange } from "@/components/ui/use-announce-change"
 import { cn } from "@/lib/utils"
 
-type ConversationConnectionState = "reconnecting" | "reconnected" | "offline"
+export const ConversationConnectionState = {
+  reconnecting: "reconnecting",
+  reconnected: "reconnected",
+  offline: "offline",
+} as const
+export type ConversationConnectionState = (typeof ConversationConnectionState)[keyof typeof ConversationConnectionState]
+
+export const ConversationSeparatorKind = { date: "date", connection: "connection" } as const
+export type ConversationSeparatorKind = (typeof ConversationSeparatorKind)[keyof typeof ConversationSeparatorKind]
 
 type ConversationSeparatorProps =
   | {
-      kind: "date"
+      kind: typeof ConversationSeparatorKind.date
       state?: undefined
       /** The day, like "Yesterday" or a formatted date. */
       children: ReactNode
@@ -19,7 +27,7 @@ type ConversationSeparatorProps =
       className?: string
     }
   | {
-      kind: "connection"
+      kind: typeof ConversationSeparatorKind.connection
       state: ConversationConnectionState
       /** What happened, like "Reconnecting…": read once each time `state` changes. */
       children: ReactNode
@@ -42,8 +50,8 @@ const line = <span aria-hidden="true" className="h-px min-w-group flex-1 bg-bord
  */
 function ConversationSeparator({ kind, state, children, action, className }: ConversationSeparatorProps) {
   const text = useRef<HTMLSpanElement>(null)
-  useAnnounceChange(kind === "connection" ? state : "", () => text.current?.textContent, {
-    onMount: kind === "connection" && state !== "reconnected",
+  useAnnounceChange(kind === ConversationSeparatorKind.connection ? state : "", () => text.current?.textContent, {
+    onMount: kind === ConversationSeparatorKind.connection && state !== ConversationConnectionState.reconnected,
   })
   const look = state === undefined ? undefined : connectionLook[state]
   return (
@@ -51,7 +59,7 @@ function ConversationSeparator({ kind, state, children, action, className }: Con
       data-slot="conversation-separator"
       data-kind={kind}
       data-state={state}
-      aria-live={kind === "connection" ? "off" : undefined}
+      aria-live={kind === ConversationSeparatorKind.connection ? "off" : undefined}
       className={cn("flex shrink-0 items-center gap-items text-caption text-muted-foreground", className)}
     >
       {line}
@@ -71,4 +79,4 @@ function ConversationSeparator({ kind, state, children, action, className }: Con
 }
 
 export { ConversationSeparator }
-export type { ConversationConnectionState, ConversationSeparatorProps }
+export type { ConversationSeparatorProps }

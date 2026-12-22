@@ -3,37 +3,43 @@ import { z } from "zod"
 
 import es from "../../locales/es.json"
 import {
-  AppActionRefusedError,
-  belongsTo,
-  ChangeSide,
+  ActionRefusedError,
+  choiceField,
+  TextFormat,
+  ScreenKind,
+  ResourceTab,
   createSession,
+  data,
+  defineApp,
   defineLocale,
-  definePermissions,
   defineResource,
   defineValues,
-  diffSnapshots,
-  FieldKind,
-  historyEntries,
-  historyWords,
-  ValueType,
-  isRecord,
+  groupField,
+  Hidden,
+  linesField,
   memoryService,
-  readHistory,
-  restHistory,
+  numberField,
+  relationField,
   ResourceAction,
-  ResourceScreen,
-  ResourceTab,
+  textField,
+  type ResourceCan,
+} from "../../src/index.ts"
+import { ChangeSide, isRecord } from "../../src/entry/blocks.ts"
+import {
+  diffSnapshots,
+  historyWords,
+  restHistory,
   RevisionKind,
   type HistorySource,
   type Revision,
-} from "../../src/index.ts"
+} from "../../src/entry/history.ts"
+import { historyEntries, readHistory } from "../../src/history/history.ts"
+import { ValueType } from "../../src/core/constants.ts"
+import { allowed, denied } from "../decisions.ts"
 
-const OrderStatus = { draft: "draft", paid: "paid" } as const
-const status = defineValues(OrderStatus, { labels: { draft: "Borrador", paid: "Pagado" } })
+const status = defineValues({ draft: "Borrador", paid: "Pagado" })
 
 const customer = z.object({ id: z.number(), name: z.string() })
-type Customer = z.infer<typeof customer>
-
 const line = z.object({ id: z.number(), product: z.string().meta({ title: "Producto" }), qty: z.number() })
 const order = z.object({
   id: z.number(),
@@ -48,28 +54,44 @@ const order = z.object({
 })
 type Order = z.infer<typeof order>
 
-const customers = defineResource<Customer>()({
-  key: "historyCustomers",
-  schema: customer,
+const customers = defineResource("historyCustomers", {
+  one: "Customer",
+  other: "Customers",
   service: memoryService(customer, { rows: [{ id: 1, name: "Acme" }] }),
   title: (row) => row.name,
+  fields: {
+    id: data(z.number()),
+    name: textField(),
+  },
 })
 
-function ordersWith(history?: HistorySource<Order, number>) {
-  return defineResource<Order>()({
-    key: "historyOrders",
+function ordersWith(history?: HistorySource<Order, number>, can?: ResourceCan<Order>) {
+  return defineResource<Order>()("historyOrders", {
+    one: "Order",
+    other: "Orders",
     schema: order,
     service: memoryService(order, { rows: [] }),
     title: (row) => row.number,
-    columns: [{ key: "status", values: status }],
-    fields: [
-      { key: "number" },
-      { key: "status", values: status },
-      { key: "customerId" },
-      { key: "secret", as: FieldKind.password },
-    ],
-    relations: { customer: belongsTo<Customer>(() => customers, { key: "customerId" }) },
+    fields: {
+      id: data(z.number()),
+      number: textField({ label: "Número", column: false }),
+      status: choiceField(status, { label: "Estado", required: true }),
+      customerId: relationField(() => customers, {
+        label: "Cliente",
+        required: true,
+        show: "name",
+        load: true,
+        column: false,
+      }),
+      secret: textField({ label: "Clave", format: TextFormat.password, column: false }),
+      address: groupField({ city: textField({ label: "Ciudad" }) }, { required: true, column: false }),
+      lines: linesField(
+        { id: data(z.number()), product: textField({ label: "Producto" }), qty: numberField({ required: true }) },
+        { label: "Líneas", required: true, column: false },
+      ),
+    },
     audit: { updatedAt: "updatedAt", ...(history ? { history } : {}) },
+    ...(can === undefined ? {} : { can }),
   })
 }
 
@@ -89,8 +111,6 @@ const base: Order = {
 }
 
 const signal = () => new AbortController().signal
-
-const roles = (claims: { role: string }) => claims.role
 
 describe("diffSnapshots", () => {
   test("compares nested records key by key and rows by id; a row added or removed is one change", () => {
@@ -179,23 +199,64 @@ describe("historyEntries", () => {
     expect(logged[0]?.changes[0]).not.toHaveProperty("before")
   })
 
+  test("hides a value only the record's page shows, also a relation's id", () => {
+    const people = defineResource("people", {
+      one: "Person",
+      other: "People",
+      service: memoryService(z.object({ id: z.number() }), { rows: [] }),
+      title: (row) => row.name,
+      fields: { id: data(z.number()), name: textField() },
+    })
+    const refusal = { readOnly: true, column: false, can: (): Hidden => Hidden } as const
+    const staff = defineResource("staff", {
+      one: "Member",
+      other: "Staff",
+      service: memoryService(z.object({ id: z.number() }), { rows: [] }),
+      title: (row) => row.name,
+      fields: {
+        id: data(z.number()),
+        name: textField(),
+        salary: numberField(refusal),
+        boss: relationField(() => people, { ...refusal, show: "name", input: "boss_id" }),
+      },
+    })
+    const changes = ["name", "salary", "boss_id"].map((path) => ({ path, before: 1, after: 2 }))
+    const [entry] = historyEntries(staff, [{ at: 0, changes }], {
+      complete: true,
+      session: defineApp({ resources: [staff] }).as({ id: 1, permissions: [] }),
+    })
+    expect(entry?.changes.map(({ path, hidden }) => [path, hidden])).toEqual([
+      ["name", false],
+      ["salary", true],
+      ["boss_id", true],
+    ])
+  })
+
   test("with a session, hides the values of the fields and columns it may not see", () => {
-    const Op = { read: "read", audit: "audit", money: "money" } as const
-    const permissions = definePermissions({
-      operations: Op,
-      uses: { [ResourceAction.list]: Op.read, [ResourceAction.history]: Op.read },
-      roles: (claims: { role: string }) => claims.role,
-      rules: { roles: { clerk: { read: true }, manager: { read: true, money: true } } },
-    })
-    const guarded = defineResource<Order>()({
-      key: "guardedOrders",
-      schema: order,
+    const money = "orders.money"
+    const guarded = defineResource("guardedOrders", {
+      one: "Order",
+      other: "Orders",
       service: memoryService(order, { rows: [] }),
-      columns: [{ key: "status", values: status, requires: Op.money }],
-      fields: [{ key: "number" }, { key: "address", requires: Op.money }],
+      title: (row) => row.number,
+      fields: {
+        id: data(z.number()),
+        status: choiceField(status, { label: "Estado", readOnly: true, can: ({ has }) => has(money) || Hidden }),
+        number: textField({ label: "Número", column: false }),
+        address: groupField(
+          { city: textField({ label: "Ciudad" }) },
+          { required: true, column: false, can: ({ has }) => has(money) || Hidden },
+        ),
+        customerId: data(z.number().meta({ title: "Cliente" })),
+        secret: data(z.string().meta({ title: "Clave" })),
+        lines: data(z.array(line).meta({ title: "Líneas" })),
+        updatedAt: data(z.string()),
+        version: data(z.number()),
+      },
     })
-    const clerk = permissions.session({ user: null, claims: { role: "clerk" } })
-    const manager = permissions.session({ user: null, claims: { role: "manager" } })
+    const app = defineApp({ resources: [guarded] })
+    const clerk = app.as({ id: 1, permissions: [] })
+    const manager = app.as({ id: 2, permissions: [money] })
     const moved: Revision<Order>[] = [
       { id: 2, at: 2, snapshot: { ...base, number: "P-8", status: "paid", address: { city: "Vigo" } } },
       { id: 1, at: 1, snapshot: base },
@@ -236,7 +297,7 @@ describe("historyWords", () => {
       "Se añadió Líneas #3",
     )
     expect(words.change({ path: "lines.qty", rows: ["2"], before: 1, after: 3, hidden: false })).toBe(
-      "qty (Líneas #2): 1 → 3",
+      "Qty (Líneas #2): 1 → 3",
     )
     expect(words.value({ path: "status", after: "paid", hidden: false }, ChangeSide.after)).toBe("Pagado")
     expect(words.kind(RevisionKind.created)).toBe("Alta")
@@ -274,7 +335,7 @@ describe("restHistory", () => {
       ),
     )
     const source = restHistory<Order, number>({ url: (id) => `/api/orders/${String(id)}/revisions?full=1`, fetch })
-    const session = createSession({ user: null, token: () => Promise.resolve("t0k") })
+    const session = { ...createSession({ user: null }), token: () => Promise.resolve("t0k") }
     const page = await source.list(7, { size: 20, position: { page: 2 } }, { signal: signal(), session })
     expect(String(fetch.mock.calls[0]?.[0])).toBe("/api/orders/7/revisions?full=1&size=20&page=2")
     expect(new Headers(fetch.mock.calls[0]?.[1]?.headers).get("authorization")).toBe("Bearer t0k")
@@ -333,18 +394,13 @@ describe("restHistory", () => {
 describe("readHistory", () => {
   const list = vi.fn(() => Promise.resolve({ items: [{ at: 0, changes: [] }] }))
 
-  test("reads after the session's check, and refuses with the reason without reading", async () => {
-    const Op = { read: "read", audit: "audit" } as const
-    const permissions = definePermissions({
-      operations: Op,
-      uses: { [ResourceAction.list]: Op.read, [ResourceAction.history]: Op.audit },
-      roles: (claims: { role: string }) => claims.role,
-      rules: { roles: { admin: { read: true, audit: true }, clerk: { read: true } } },
-    })
-    const orders = ordersWith({ list })
-    const admin = permissions.session({ user: null, claims: { role: "admin" } })
-    const clerk = permissions.session({ user: null, claims: { role: "clerk" } })
-    expect(orders.check(ResourceAction.history, undefined, { session: admin })).toBe(true)
+  test("reads after the resource's can for history, and refuses with the reason without reading", async () => {
+    const orders = ordersWith({ list }, { history: ({ has }) => has("orders.history") })
+    const app = defineApp({ resources: [orders] })
+    const admin = app.as({ id: 1, permissions: ["orders.history"] })
+    const clerk = app.as({ id: 2, permissions: [] })
+    expect(orders.check(ResourceAction.get, undefined, { session: clerk })).toEqual(allowed)
+    expect(orders.check(ResourceAction.history, undefined, { session: admin })).toEqual(allowed)
     await expect(readHistory(orders, 7, { size: 10, position: { page: 1 } }, { session: admin })).resolves.toEqual({
       items: [{ at: 0, changes: [] }],
     })
@@ -360,42 +416,17 @@ describe("readHistory", () => {
       { size: 10, position: { page: 1 } },
       { session: clerk, notAllowed: "No puedes" },
     )
-    await expect(refused).rejects.toBeInstanceOf(AppActionRefusedError)
+    await expect(refused).rejects.toBeInstanceOf(ActionRefusedError)
     await expect(refused).rejects.toThrow("history was refused: No puedes. [refused:history]")
     expect(list).not.toHaveBeenCalled()
   })
 
   test("a resource without audit.history refuses, also on its own check, in the resource's language", async () => {
     const orders = ordersWith()
-    expect(orders.check(ResourceAction.history)).toEqual({ allowed: false, reason: "this resource keeps no history" })
+    expect(orders.check(ResourceAction.history)).toEqual(denied("this resource keeps no history"))
     await expect(readHistory(orders, 7, { size: 10, position: { page: 1 } })).rejects.toThrow("keeps no history")
-    expect(orders.in(defineLocale("es", { messages: es })).check(ResourceAction.history)).toEqual({
-      allowed: false,
-      reason: "este recurso no guarda historial",
-    })
-  })
-
-  test("definePermissions refuses history until `uses` maps it, whatever reading allows", () => {
-    const Op = { read: "read" } as const
-    const rules = { roles: { clerk: { read: true } } }
-    const claims = { role: "clerk" }
-    const unmapped = definePermissions({ operations: Op, uses: { [ResourceAction.list]: Op.read }, roles, rules })
-    const mapped = definePermissions({
-      operations: Op,
-      uses: { [ResourceAction.list]: Op.read, [ResourceAction.history]: Op.read },
-      roles,
-      rules,
-    })
-    const orders = ordersWith({ list })
-    const refused = orders.check(ResourceAction.history, undefined, {
-      session: unmapped.session({ user: null, claims }),
-    })
-    expect(refused).toMatchObject({ allowed: false })
-    expect(orders.check(ResourceAction.get, undefined, { session: unmapped.session({ user: null, claims }) })).toBe(
-      true,
-    )
-    expect(orders.check(ResourceAction.history, undefined, { session: mapped.session({ user: null, claims }) })).toBe(
-      true,
+    expect(orders.in(defineLocale("es", { messages: es })).check(ResourceAction.history)).toEqual(
+      denied("este recurso no guarda historial"),
     )
   })
 })
@@ -403,7 +434,7 @@ describe("readHistory", () => {
 describe("the history path", () => {
   test("is the record page's History tab for a resource with audit.history, and nothing without", () => {
     expect(ordersWith({ list: vi.fn() }).match("/historyOrders/7/history")).toEqual({
-      screen: ResourceScreen.detail,
+      screen: ScreenKind.detail,
       id: "7",
       tab: ResourceTab.history,
     })

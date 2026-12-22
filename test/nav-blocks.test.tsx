@@ -20,12 +20,15 @@ import { spanish } from "../packages/app-sdk/test/fixtures/locales"
 
 const agent = createAgent()
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
 function Layer({ children, router, session }: { children: ReactNode; router?: RouterAdapter; session?: Session }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer client={client} router={router} session={session} locale={spanish}>
+    <DataLayer client={client} router={router} user={session?.user} locale={spanish}>
       {children}
     </DataLayer>
   )
@@ -60,14 +63,24 @@ describe("NavShell", () => {
       router: office.router,
       items: [navItem(office.customers, { shortLabel: () => "Clien", mobile: true })],
     })
-    render(
+    const shell = (
       <Layer router={office.router} session={office.session}>
         <NavShell nav={nav} />
-      </Layer>,
+      </Layer>
     )
+    const wide = render(shell)
     const sidebar = screen.getAllByRole("navigation", { name: "Main" })[0]!
     expect(within(sidebar).getByRole("link", { name: "Clientes" }).textContent).toBe("Clientes")
-    const bar = await screen.findByRole("navigation", { name: "Bottom bar" })
+    wide.unmount()
+
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }))
+    render(shell)
+    const bar = screen.getByRole("navigation", { name: "Bottom bar" })
     const link = within(bar).getByRole("link", { name: "Clientes" })
     expect(link.querySelector("[data-slot='mobile-nav-label']")?.textContent).toBe("Clien")
   })

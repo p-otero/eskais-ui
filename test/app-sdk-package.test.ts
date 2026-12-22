@@ -1,8 +1,9 @@
 import { execFileSync } from "node:child_process"
-import { readdirSync, readFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { beforeAll, describe, expect, it } from "vitest"
+import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
 import { appSdkVersion, pinsOf } from "../tooling/app-sdk-release.mjs"
 
@@ -62,6 +63,8 @@ describe("the @eskais/app-sdk package", () => {
       "dist/next/server/index.d.ts",
       "dist/openapi/index.js",
       "dist/openapi/index.d.ts",
+      "dist/query/index.js",
+      "dist/query/index.d.ts",
       "dist/testing/index.js",
       "dist/testing/index.d.ts",
       "dist/cli/cli.js",
@@ -99,7 +102,25 @@ describe("the @eskais/app-sdk package", () => {
       "./next",
       "./next/server",
       "./openapi",
+      "./query",
       "./testing",
+      "./appearance",
+      "./files",
+      "./files/react",
+      "./live",
+      "./live/react",
+      "./history",
+      "./history/react",
+      "./features",
+      "./features/react",
+      "./settings",
+      "./i18n",
+      "./spring",
+      "./settings/react",
+      "./auth",
+      "./auth/react",
+      "./blocks",
+      "./blocks/react",
       "./locales/en.json",
       "./locales/es.json",
       "./locales/fr.json",
@@ -162,4 +183,138 @@ describe("the @eskais/app-sdk package", () => {
       'node tooling/app-sdk-package-check.mjs npm --tarball="packed/eskais-app-sdk-$VERSION.tgz"',
     )
   })
+})
+
+const tsc = join(repo, "node_modules", "typescript", "bin", "tsc")
+let project = ""
+
+const inferred = {
+  "app.ts": `import { data, defineAction, defineApp, defineResource, memoryService, numberField } from "@eskais/app-sdk"
+import { z } from "zod"
+
+const order = z.object({ id: z.number(), total: z.number() })
+export const orders = defineResource("orders", {
+  one: "Order",
+  other: "Orders",
+  service: memoryService(order),
+  title: (row) => String(row.id),
+  fields: { id: data(z.number()), total: numberField({ required: true }) },
+  actions: () => [markPaid],
+})
+const Permission = { ordersPay: "orders.pay" } as const
+export const markPaid = defineAction(orders, {
+  id: "orders.markPaid",
+  can: ({ has }) => has(Permission.ordersPay),
+  run: () => Promise.resolve({ paidAt: "2026-12-18" }),
+})
+export const app = defineApp({ resources: [orders], actions: [markPaid], permissions: Permission })
+`,
+  "screen.ts": `import { useAction, useResourceList } from "@eskais/app-sdk/react"
+import { markPaid, orders } from "./app.js"
+
+export function useOrders() {
+  return { list: useResourceList(orders), pay: useAction(markPaid), actions: orders.actions() }
+}
+`,
+}
+
+const annotated = {
+  "app.ts": `import { data, defineAction, defineResource, memoryService, numberField, type Action, type Resource, type ResourceListed } from "@eskais/app-sdk"
+import { z } from "zod"
+
+type Order = { id: number; total: number }
+const order: z.ZodType<Order> = z.object({ id: z.number(), total: z.number() })
+export const orders: Resource<Order, number> & ResourceListed<() => (typeof markPaid)[]> = defineResource<Order>()("orders", {
+  one: "Order",
+  other: "Orders",
+  service: memoryService(order),
+  title: (row) => String(row.id),
+  fields: { id: data(z.number()), total: numberField({ required: true }) },
+  actions: () => [markPaid],
+})
+export const markPaid: Action<Order, void, { paidAt: string }> = defineAction(orders, {
+  id: "orders.markPaid",
+  run: () => Promise.resolve({ paidAt: "2026-12-18" }),
+})
+`,
+  "screen.ts": `import { markPaid, orders } from "./app.js"
+
+export const listed: (typeof markPaid)[] = orders.actions()
+`,
+}
+
+const resolutions = [
+  { module: "ESNext", resolution: "Bundler" },
+  { module: "NodeNext", resolution: "NodeNext" },
+] as const
+
+function emit(files: Readonly<Record<string, string>>, resolution: (typeof resolutions)[number], flags: string[] = []) {
+  const src = join(project, `src-${resolution.resolution}-${String(flags.length)}`)
+  const out = `${src}-out`
+  mkdirSync(src, { recursive: true })
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(src, name), text)
+  let errors = ""
+  try {
+    execFileSync(
+      process.execPath,
+      [
+        tsc,
+        "--declaration",
+        "--emitDeclarationOnly",
+        "--outDir",
+        out,
+        "--module",
+        resolution.module,
+        "--moduleResolution",
+        resolution.resolution,
+        "--target",
+        "ES2022",
+        "--strict",
+        "--skipLibCheck",
+        ...flags,
+        ...Object.keys(files).map((name) => join(src, name)),
+      ],
+      { cwd: project, encoding: "utf8", stdio: "pipe" },
+    )
+  } catch (error) {
+    errors = error instanceof Error && "stdout" in error ? String(error.stdout) : String(error)
+  }
+  const declarations = readdirSync(out).map((name) => readFileSync(join(out, name), "utf8"))
+  const imported = [
+    ...new Set(declarations.flatMap((text) => [...text.matchAll(/import\("([^"]+)"\)/gu)].map((m) => m[1]))),
+  ]
+  return { errors, imported }
+}
+
+beforeAll(() => {
+  project = mkdtempSync(join(tmpdir(), "app-sdk-declarations-"))
+  for (const scope of ["@eskais", "@tanstack", "@types"])
+    mkdirSync(join(project, "node_modules", scope), { recursive: true })
+  symlinkSync(packageDir, join(project, "node_modules", "@eskais", "app-sdk"), "junction")
+  for (const name of ["zod", "react", "@tanstack/react-query", "@tanstack/query-core", "@types/react"])
+    symlinkSync(join(repo, "node_modules", name), join(project, "node_modules", name), "junction")
+}, 180_000)
+
+afterAll(() => {
+  if (project !== "") rmSync(project, { recursive: true, force: true })
+})
+
+describe("an app's declarations from @eskais/app-sdk's types", () => {
+  it.each(resolutions)(
+    "name only the package's entries under $resolution resolution, never a file of its dist",
+    (resolution) => {
+      const { errors, imported } = emit(inferred, resolution)
+      expect(errors).toBe("")
+      expect(imported.filter((specifier) => !/^@eskais\/app-sdk(?:\/react)?$/u.test(specifier ?? ""))).toEqual([])
+    },
+    60_000,
+  )
+
+  it.each(resolutions)(
+    "build under isolatedDeclarations with Resource, ResourceListed and Action as annotations ($resolution)",
+    (resolution) => {
+      expect(emit(annotated, resolution, ["--isolatedDeclarations"]).errors).toBe("")
+    },
+    60_000,
+  )
 })

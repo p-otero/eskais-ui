@@ -10,7 +10,7 @@ import {
   taskCost,
 } from "@/lib/agent-task-board-model"
 import { agentTaskBoardLabels, agentTaskBoardLabelsEs, mergeLabels } from "@/lib/agent-task-board-labels"
-import type { TaskView } from "@/lib/agent-task-types"
+import { TaskStatus, type TaskView } from "@/lib/agent-task-types"
 
 import { generateTasks, sampleTasks } from "./fixtures/agent-tasks"
 
@@ -78,10 +78,10 @@ describe("groupByStatus", () => {
       task({ id: "D1", dependsOn: [{ id: "T-009", status: "done" }] }),
       task({ id: "D2", dependsOn: [{ id: "T-014", status: "working" }] }),
       task({ id: "D3", ready: false, dependsOn: [{ id: "T-009", status: "done" }] }),
-    ]).find((column) => column.status === "todo")
+    ]).find((column) => column.status === TaskStatus.todo)
     expect(ids(todo!.groups!.ready)).toEqual(["T-012", "D1"])
     expect(ids(todo!.groups!.waiting)).toEqual(["T-013", "D2", "D3"])
-    expect(groupByStatus(sampleTasks).find((column) => column.status === "done")!.groups).toBeUndefined()
+    expect(groupByStatus(sampleTasks).find((column) => column.status === TaskStatus.done)!.groups).toBeUndefined()
   })
 
   test("the columns config sets order, hidden and collapsed", () => {

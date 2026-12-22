@@ -1,0 +1,152 @@
+/* Perf: the browser places each mark on its control with CSS anchors, so a scroll moves a hundred of them without a script
+   reading any layout. */
+[data-slot="control-mark"] {
+  position: fixed;
+  position-anchor: var(--mark);
+  position-visibility: anchor-visible;
+  inset: anchor(top) auto auto anchor(left);
+  width: anchor-size(width);
+  height: anchor-size(height);
+  border-radius: max(var(--mark-radius), 0.375rem);
+  pointer-events: none;
+  outline: 2px solid var(--info);
+  outline-offset: 2px;
+  transition:
+    inset 260ms var(--ease-standard, ease),
+    width 260ms var(--ease-standard, ease),
+    height 260ms var(--ease-standard, ease),
+    outline-color var(--duration-panel, 180ms),
+    opacity var(--duration-panel, 180ms);
+}
+
+@starting-style {
+  [data-slot="control-mark"] {
+    opacity: 0;
+  }
+}
+
+[data-slot="control-mark"][data-look="heard"] {
+  outline-color: var(--destructive);
+}
+[data-slot="control-mark"][data-look="danger"] {
+  outline-color: var(--destructive);
+  outline-style: dashed;
+}
+[data-slot="control-mark"][data-look="stopped"] {
+  outline-color: var(--warning);
+}
+[data-slot="control-mark"][data-look="proposed"] {
+  outline-style: dashed;
+}
+[data-slot="control-mark"][data-look="done"] {
+  outline-color: var(--success);
+}
+
+[data-assistant-mark] {
+  outline: 2px solid var(--info);
+  outline-offset: 2px;
+  transition: outline-color var(--duration-panel, 180ms);
+}
+[data-assistant-mark="heard"],
+[data-assistant-mark="danger"] {
+  outline-color: var(--destructive);
+}
+[data-assistant-mark="danger"] {
+  outline-style: dashed;
+}
+[data-assistant-mark="stopped"] {
+  outline-color: var(--warning);
+}
+[data-assistant-mark="proposed"] {
+  outline-style: dashed;
+}
+[data-assistant-mark="done"] {
+  outline-color: var(--success);
+}
+[data-assistant-mark]:focus-within {
+  outline-offset: -1px;
+}
+
+/* The mark lies on the field's own focused edge, so the two are one thin line. */
+[data-slot="control-mark"][data-field-focus] {
+  outline-offset: -1px;
+}
+
+/* A dialog's backdrop dims what is under it, so the panel above it is opaque. */
+[data-slot="page-assistant-panel"] {
+  --floating-opacity: 100%;
+  position: fixed;
+  z-index: 1;
+  inset-block-start: var(--floating-offset);
+  inset-inline-end: var(--floating-offset);
+  width: 22rem;
+  max-height: calc(100dvh - 2 * var(--floating-offset));
+}
+
+/* The page's toasts come up under the panel, on the same side. */
+/* Perf: an attribute of the panel's own, since Chrome would restyle every element with a data-slot on any change. */
+:root:has([data-slot="toast"]) [data-assistant-panel] {
+  max-height: calc(100dvh - 12rem);
+}
+
+/* The app marks what moves aside while a panel is open. */
+:root:has([data-slot="page-assistant-panel"]) [data-assistant-room] {
+  padding-inline-end: calc(22rem + 2 * var(--floating-offset));
+}
+
+/* A phone's dialogs, toasts and keyboard come from below. */
+@media (width <= 47.5rem) {
+  [data-slot="page-assistant-panel"] {
+    inset-block-start: calc(var(--gap-items) + env(safe-area-inset-top));
+    inset-inline: var(--gap-items);
+    width: auto;
+    max-height: 60dvh;
+  }
+  :root:has([data-slot="page-assistant-panel"]) [data-assistant-room] {
+    padding-inline-end: 0;
+    padding-block-start: 4.5rem;
+  }
+}
+
+[data-slot="page-guide-card"] {
+  --floating-opacity: 100%;
+  position: fixed;
+  z-index: 1;
+  width: 18.5rem;
+  inset-block-end: var(--floating-offset);
+  inset-inline-end: var(--floating-offset);
+}
+[data-slot="page-guide-card"][data-anchored] {
+  inset: auto;
+  margin: 0.875rem;
+  position-anchor: var(--mark);
+  position-area: inline-end span-block-end;
+  position-try-fallbacks:
+    flip-inline,
+    flip-block,
+    flip-block flip-inline,
+    block-start span-inline-end,
+    block-start span-inline-start,
+    block-end span-inline-end;
+}
+
+/* A field opens its list below itself; a button has that side free, and its neighbours beside it. */
+[data-slot="page-guide-card"][data-anchored][data-step="press"] {
+  position-area: block-end span-inline-end;
+  position-try-fallbacks:
+    flip-inline,
+    flip-block,
+    flip-block flip-inline,
+    inline-end span-block-end,
+    inline-start span-block-end;
+}
+@media (width <= 47.5rem) {
+  [data-slot="page-guide-card"] {
+    inset-block: calc(var(--gap-items) + env(safe-area-inset-top)) auto;
+    inset-inline: var(--gap-items);
+    width: auto;
+  }
+  [data-slot="page-guide-card"][data-end] {
+    inset-block: auto calc(var(--gap-items) + env(safe-area-inset-bottom));
+  }
+}

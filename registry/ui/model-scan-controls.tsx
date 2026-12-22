@@ -1,5 +1,6 @@
 "use client"
 
+import { ModelScanStage } from "@/components/ui/model-scan-primitive"
 import type { ChangeDetails } from "@ui-sdk/core"
 import { Toolbar, ToolbarButton, ToolbarSeparator } from "@ui-sdk/react/toolbar"
 import type { ReactNode } from "react"
@@ -7,9 +8,9 @@ import { CircleAlertIcon, DownloadIcon, PlayIcon, RotateCcwIcon, SparklesIcon, X
 
 import { Button, buttonVariants } from "@/components/ui/button"
 import type { ModelScanLabels } from "@/components/ui/model-scan-labels"
-import type { ModelScanStage } from "@/components/ui/model-scan-primitive"
+
 import type { ModelViewerLabels } from "@/components/ui/model-viewer-labels"
-import type { ModelViewerView } from "@/components/ui/model-viewer-math"
+import { ModelViewerStatus, type ModelViewerView } from "@/components/ui/model-viewer-math"
 import type { ModelViewerControlsState, ModelViewerHandle } from "@/components/ui/model-viewer-primitive"
 import { ModelViewerOptionPicker, type ModelViewerBodyProps } from "@/components/ui/model-viewer-option-picker"
 import { Progress, ProgressLabel, ProgressValue } from "@/components/ui/progress"
@@ -22,7 +23,8 @@ import { cn } from "@/lib/utils"
 type ModelScanStyle = { value: string; label: string }
 
 /** `overlay`: floating bars over the stage, as a camera app keeps its controls on the picture. `below`: under it. */
-type ModelScanControlsPlacement = "overlay" | "below"
+export const ModelScanControlsPlacement = { overlay: "overlay", below: "below" } as const
+export type ModelScanControlsPlacement = (typeof ModelScanControlsPlacement)[keyof typeof ModelScanControlsPlacement]
 
 type Press = (event: Event) => void
 
@@ -92,7 +94,7 @@ function LookPickers({
   placement,
 }: ModelScanControlsProps) {
   const className =
-    placement === "overlay"
+    placement === ModelScanControlsPlacement.overlay
       ? "pointer-events-auto max-w-full border-floating-border bg-floating shadow-floating backdrop-floating glass-rim-none"
       : "max-w-full"
   return (
@@ -124,10 +126,10 @@ function WorkingBar({
   actions,
   className,
 }: Pick<ModelScanControlsProps, "progress" | "statusText" | "labels" | "cancel" | "actions"> & {
-  stage: Exclude<ModelScanStage, "photo" | "error">
+  stage: Exclude<ModelScanStage, typeof ModelScanStage.photo | typeof ModelScanStage.error>
   className: string
 }) {
-  const value = stage === "ready" ? 1 : progress
+  const value = stage === ModelScanStage.ready ? 1 : progress
   const step = Math.max(0, steps.indexOf(stage)) + 1
   const label = statusText ?? labels.stage[stage]
   return (
@@ -181,7 +183,7 @@ function ModelToolbar({
   ModelScanControlsProps,
   "labels" | "viewerLabels" | "handle" | "viewer" | "download" | "startOver" | "actions"
 > & { className: string }) {
-  const loaded = viewer?.status === "ready"
+  const loaded = viewer?.status === ModelViewerStatus.ready
   return (
     <Toolbar aria-label={labels.toolbar} data-model-scan-bar="" className={className}>
       <SegmentedControl<ModelViewerView>
@@ -261,7 +263,7 @@ function ErrorCard({
     <div
       data-slot="model-scan-error"
       className={
-        placement === "overlay"
+        placement === ModelScanControlsPlacement.overlay
           ? "pointer-events-auto flex w-full max-w-xs flex-col gap-items surface-floating px-inset-item py-inset-item"
           : "flex flex-col gap-items rounded-surface border border-destructive-border bg-destructive-soft px-inset-item py-inset-item text-destructive-soft-foreground"
       }
@@ -269,7 +271,10 @@ function ErrorCard({
       <p className="flex items-start gap-inline text-body-sm">
         <CircleAlertIcon
           aria-hidden
-          className={cn("mt-px size-4 shrink-0", placement === "overlay" && "text-destructive")}
+          className={cn(
+            "mt-px size-4 shrink-0",
+            placement === ModelScanControlsPlacement.overlay && "text-destructive",
+          )}
         />
         <span className="min-w-0">{error ?? labels.error}</span>
       </p>
@@ -312,9 +317,9 @@ function ErrorCard({
  */
 function ModelScanControls(props: ModelScanControlsProps) {
   const { stage, ready, placement, start, labels, actions } = props
-  const overlay = placement === "overlay"
+  const overlay = placement === ModelScanControlsPlacement.overlay
   const bar = overlay ? floatingBar : inlineBar
-  if (stage === "error") {
+  if (stage === ModelScanStage.error) {
     if (!overlay) return <ErrorCard {...props} />
     return (
       <div className="flex size-full items-end justify-center rounded-surface bg-overlay/40 p-items">
@@ -324,7 +329,7 @@ function ModelScanControls(props: ModelScanControlsProps) {
   }
   let top: ReactNode = null
   let bottom: ReactNode = null
-  if (stage === "photo") {
+  if (stage === ModelScanStage.photo) {
     top = <LookPickers {...props} />
     bottom =
       start || actions ? (
@@ -346,7 +351,7 @@ function ModelScanControls(props: ModelScanControlsProps) {
           {actions}
         </div>
       ) : null
-  } else if (stage !== "ready" || !ready) {
+  } else if (stage !== ModelScanStage.ready || !ready) {
     bottom = <WorkingBar {...props} stage={stage} className={bar} />
   } else {
     top = <LookPickers {...props} />
@@ -370,4 +375,4 @@ function ModelScanControls(props: ModelScanControlsProps) {
 }
 
 export { ModelScanControls }
-export type { ModelScanControlsPlacement, ModelScanControlsProps, ModelScanStyle }
+export type { ModelScanControlsProps, ModelScanStyle }

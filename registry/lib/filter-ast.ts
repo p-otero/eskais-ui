@@ -1,23 +1,31 @@
 import { isRecord, stringOf } from "@/lib/narrow"
 
-type FilterOp =
-  | "eq"
-  | "neq"
-  | "lt"
-  | "lte"
-  | "gt"
-  | "gte"
-  | "in"
-  | "nin"
-  | "contains"
-  | "startsWith"
-  | "endsWith"
-  | "isNull"
+export const FilterOp = {
+  eq: "eq",
+  neq: "neq",
+  lt: "lt",
+  lte: "lte",
+  gt: "gt",
+  gte: "gte",
+  in: "in",
+  nin: "nin",
+  contains: "contains",
+  startsWith: "startsWith",
+  endsWith: "endsWith",
+  isNull: "isNull",
+} as const
+export type FilterOp = (typeof FilterOp)[keyof typeof FilterOp]
 
 /** A `Temporal` value or anything else whose `toString()` is ISO 8601; no Temporal dependency needed. */
 type TemporalLike = { toString(): string; readonly epochMilliseconds?: number }
 
 type FilterScalar = string | number | boolean | null | Date | TemporalLike
+
+/** What a leaf's value is when serializers must treat it apart: `date` formats it with their `dates` option. */
+export const FilterLeafType = {
+  date: "date",
+} as const
+export type FilterLeafType = (typeof FilterLeafType)[keyof typeof FilterLeafType]
 
 type FilterLeaf = {
   field: string
@@ -25,13 +33,20 @@ type FilterLeaf = {
   /** A list for `in` and `nin`; `true` (is null) or `false` (is not null) for `isNull`. */
   value: FilterScalar | readonly FilterScalar[]
   /** Marks a date, so serializers format it with their `dates` option. */
-  type?: "date"
+  type?: FilterLeafType
 }
 
 type FilterNode = { and: readonly FilterNode[] } | { or: readonly FilterNode[] } | { not: FilterNode } | FilterLeaf
 
 /** `"iso"` keeps strings and writes `Date` as `toISOString()`; `"iso-date"` keeps the date part only. */
-type DateFormat = "iso" | "iso-date" | "epoch-ms" | ((value: Date | TemporalLike | string) => string)
+export const DateFormat = {
+  iso: "iso",
+  isoDate: "iso-date",
+  epochMs: "epoch-ms",
+} as const
+export type DateFormat =
+  | (typeof DateFormat)[keyof typeof DateFormat]
+  | ((value: Date | TemporalLike | string) => string)
 
 const filterOps: readonly FilterOp[] = [
   "eq",
@@ -85,7 +100,7 @@ function negate(node: FilterNode): FilterNode {
   if ("and" in node) return { or: node.and.map(negate) }
   if ("or" in node) return { and: node.or.map(negate) }
   if ("not" in node) return node.not
-  if (node.op === "isNull") return { ...node, value: node.value !== true }
+  if (node.op === FilterOp.isNull) return { ...node, value: node.value !== true }
   const op = negated[node.op]
   return op ? { ...node, op } : { not: node }
 }
@@ -104,14 +119,14 @@ function epochOf(value: Date | TemporalLike | string): number {
 /** Writes a date for the wire. A `Date` is written in UTC; strings and Temporal values keep their own form. */
 function formatDate(value: Date | TemporalLike | string, format: DateFormat = "iso"): string {
   if (typeof format === "function") return format(value)
-  if (format === "epoch-ms") {
+  if (format === DateFormat.epochMs) {
     const ms = epochOf(value)
     if (!Number.isFinite(ms)) throw new FilterSerializeError(`"${String(value)}" isn't a date.`)
     return String(ms)
   }
   if (value instanceof Date && Number.isNaN(value.getTime())) throw new FilterSerializeError("Invalid Date.")
   const iso = value instanceof Date ? value.toISOString() : value.toString()
-  return format === "iso-date" ? iso.slice(0, 10) : iso
+  return format === DateFormat.isoDate ? iso.slice(0, 10) : iso
 }
 
 /** A scalar as text for formats that write everything as strings; dates go through `formatDate`. */
@@ -163,14 +178,14 @@ function text(value: unknown) {
 
 function matchesLeaf(leaf: FilterLeaf, item: unknown): boolean {
   const actual = readPath(item, leaf.field)
-  const isDate = leaf.type === "date"
+  const isDate = leaf.type === FilterLeafType.date
   switch (leaf.op) {
     case "isNull":
       return (actual === null || actual === undefined) === (leaf.value === true)
     case "in":
     case "nin": {
       const found = valuesOf(leaf).some((value) => Object.is(actual, value) || String(actual) === String(value))
-      return leaf.op === "in" ? found : !found
+      return leaf.op === FilterOp.in ? found : !found
     }
     case "contains":
       return text(actual).includes(text(leaf.value))
@@ -180,13 +195,13 @@ function matchesLeaf(leaf: FilterLeaf, item: unknown): boolean {
       return text(actual).endsWith(text(leaf.value))
     default: {
       const [left, right] = comparable(actual, leaf.value, isDate)
-      if (leaf.op === "eq") return left === right || (left !== undefined && stringOf(left) === String(right))
-      if (leaf.op === "neq") return !(left === right || String(left) === String(right))
+      if (leaf.op === FilterOp.eq) return left === right || (left !== undefined && stringOf(left) === String(right))
+      if (leaf.op === FilterOp.neq) return !(left === right || String(left) === String(right))
       const order = compare(left, right)
       if (Number.isNaN(order)) return false
-      if (leaf.op === "lt") return order < 0
-      if (leaf.op === "lte") return order <= 0
-      if (leaf.op === "gt") return order > 0
+      if (leaf.op === FilterOp.lt) return order < 0
+      if (leaf.op === FilterOp.lte) return order <= 0
+      if (leaf.op === FilterOp.gt) return order > 0
       return order >= 0
     }
   }
@@ -221,9 +236,9 @@ function hasGroups(node: FilterNode | null | undefined): boolean {
 function assertLeaf(leaf: FilterLeaf) {
   if (!filterOps.includes(leaf.op)) throw new FilterSerializeError(`Unknown operator "${leaf.op}".`)
   const list = Array.isArray(leaf.value)
-  if ((leaf.op === "in" || leaf.op === "nin") !== list)
+  if ((leaf.op === FilterOp.in || leaf.op === FilterOp.nin) !== list)
     throw new FilterSerializeError(`"${leaf.op}" on "${leaf.field}" ${list ? "can't take" : "needs"} a list.`)
-  if (leaf.op === "isNull" && typeof leaf.value !== "boolean")
+  if (leaf.op === FilterOp.isNull && typeof leaf.value !== "boolean")
     throw new FilterSerializeError(`"isNull" on "${leaf.field}" takes true or false.`)
 }
 
@@ -243,4 +258,4 @@ export {
   scalarText,
   valuesOf,
 }
-export type { DateFormat, FilterLeaf, FilterNode, FilterOp, FilterScalar, TemporalLike }
+export type { FilterLeaf, FilterNode, FilterScalar, TemporalLike }

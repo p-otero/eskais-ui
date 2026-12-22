@@ -3,16 +3,18 @@ import { parseArgs } from "node:util"
 
 import { ProblemSeverity } from "../app/check-app.ts"
 import { checkI18n, referenceCode, type Problem } from "./i18n-check.ts"
-import { findCatalogDirs, readCatalogSet, scanKeys, shippedCatalogs } from "./i18n-files.ts"
+import { findCatalogDirs, readCatalogSet, shippedCatalogs } from "./i18n-files.ts"
+import { scanKeys } from "./i18n-keys.ts"
 import { counted } from "./words.ts"
 
 export const i18nUsage = `app-sdk i18n check [--messages <dir>]… [--src <dir>]… [--default <code>] [--max-action-words <n>] [--strict] [--json]
 
 Checks the app's catalogs (one <code>.json per language in each --messages folder; by default every messages/,
 locales/ or i18n/ folder under the project) and the msg("…") and t("…") keys under --src (default the project):
-missing and orphan keys between languages, keys no catalog has, ICU syntax, placeholders that differ, words the
+missing and orphan keys between languages, keys no catalog has (a next-intl t with its namespace), ICU syntax, placeholders that differ, words the
 package already ships (std.*, stdField.*), short texts worded in several places and, with --max-action-words,
-long action labels. Exits 1 on an error, or on a warning with --strict.`
+long action labels. Exits 1 on an error, or on a warning with --strict, and 0 in an app with no catalog, whose
+words are in its definitions: app-sdk check reads those.`
 
 const parsePositive = (value: string | undefined) => {
   if (value === undefined) return undefined
@@ -53,11 +55,12 @@ export function checkProject(args: CheckArgs, cwd: string): I18nReport | undefin
   if (dirs.length === 0) return undefined
   const problems: Problem[] = []
   const sets = dirs.map((dir) => readCatalogSet(dir, cwd, problems))
-  const uses = scanKeys(args.src ?? ["."], cwd)
+  const { uses, parts } = scanKeys(args.src ?? ["."], cwd)
   problems.push(
     ...checkI18n({
       sets,
       uses,
+      parts,
       shipped: shippedCatalogs(),
       options: {
         ...(args.reference === undefined ? {} : { reference: args.reference }),
@@ -104,8 +107,10 @@ export function i18nCheck(args: readonly string[], cwd: string, log: (line: stri
     cwd,
   )
   if (report === undefined) {
-    log("No catalog found: keep one <code>.json per language in messages/ (or pass --messages <dir>).")
-    return 1
+    log(
+      "No catalog found, so there's nothing to check: the app keeps no <code>.json in messages/, locales/ or i18n/ (or pass --messages <dir>).",
+    )
+    return 0
   }
   if (values.json) {
     log(JSON.stringify(report, null, 2))

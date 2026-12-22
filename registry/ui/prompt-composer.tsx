@@ -39,6 +39,7 @@ import { PromptComposerStatus, promptComposer } from "@/components/ui/prompt-com
 import { Select, type SelectOptions } from "@/components/ui/select"
 import { TokenInput, TokenInputEditor, createTokenInputController } from "@/components/ui/token-input"
 import { cn } from "@/lib/utils"
+import { ChatStatus, ComposerAction, SubmitShortcut } from "@/lib/composer"
 
 type PromptComposerProps = {
   /**
@@ -69,16 +70,16 @@ type PromptComposerProps = {
   defaultValue?: TokenInputValue
   onValueChange?: (value: TokenInputValue) => void
   /** Shown under the composer, and announced, when `onSend` or `onStop` rejects. */
-  error?: (error: unknown, action: "send" | "stop") => ReactNode
+  error?: (error: unknown, action: ComposerAction) => ReactNode
   placeholder?: string
   disabled?: boolean
   /** `"enter"` sends on Enter (Shift+Enter starts a line); `"mod+enter"` only on Cmd/Ctrl+Enter. */
-  submitShortcut?: "enter" | "mod+enter"
+  submitShortcut?: Exclude<SubmitShortcut, typeof SubmitShortcut.auto>
   labels?: Partial<PromptComposerLabels>
   className?: string
 }
 
-type ComposerFailure = { error: unknown; action: "send" | "stop" }
+type ComposerFailure = { error: unknown; action: ComposerAction }
 
 const surfaceClassName =
   "flex w-full min-w-0 flex-col items-stretch justify-start gap-inline rounded-surface border border-solid border-input bg-field/(--glass-opacity) p-inline text-start text-body text-foreground shadow-control transition-colors duration-micro ease-standard has-[[data-slot=token-input-editor]:focus-visible]:ring-1 has-[[data-slot=token-input-editor]:focus-visible]:ring-ring data-drag-accept:border-primary data-drag-reject:border-destructive-border data-disabled:opacity-50"
@@ -93,7 +94,7 @@ const editorFrameClassName =
  */
 function PromptComposer({
   onSend,
-  status = PromptComposerStatus.ready,
+  status = ChatStatus.ready,
   onStop,
   mentions,
   commands,
@@ -128,7 +129,7 @@ function PromptComposer({
   const model = modelProp === undefined ? ownModel : modelProp
   const limits = typeof attachmentOptions === "object" ? attachmentOptions : {}
   const takesFiles = attachmentOptions !== undefined && attachmentOptions !== false
-  const busy = status !== PromptComposerStatus.ready
+  const busy = status !== ChatStatus.ready
   const stops = busy && onStop !== undefined
   const hasText = text.trim() !== "" || attached.length > 0
   const shown = failure && errorText ? errorText(failure.error, failure.action) : null
@@ -151,15 +152,15 @@ function PromptComposer({
       model,
     }
     const outcome = await settle(() => onSend(message)).then(
-      (result) => (result === false ? "kept" : "sent"),
+      (result) => result !== false,
       (reason: unknown) => ({ error: reason }),
     )
     setPending(false)
     if (typeof outcome === "object") {
-      setFailure({ error: outcome.error, action: "send" })
+      setFailure({ error: outcome.error, action: ComposerAction.send })
       return
     }
-    if (outcome === "kept") return
+    if (!outcome) return
     if (tokens.getText() === sent) tokens.clear()
     if (takesFiles) files.clear()
   }
@@ -174,7 +175,7 @@ function PromptComposer({
       },
       (reason: unknown) => {
         setStopPending(false)
-        setFailure({ error: reason, action: "stop" })
+        setFailure({ error: reason, action: ComposerAction.stop })
       },
     )
   }
@@ -297,9 +298,9 @@ function PromptComposer({
         type="submit"
         size="icon"
         aria-label={stops ? labels.stop : labels.send}
-        data-action={stops ? "stop" : "send"}
+        data-action={stops ? ComposerAction.stop : ComposerAction.send}
         data-agent-hidden=""
-        loading={pending || stopPending || status === PromptComposerStatus.stopping || (busy && !stops)}
+        loading={pending || stopPending || status === ChatStatus.stopping || (busy && !stops)}
         disabled={disabled || (!stops && !hasText)}
         focusableWhenDisabled
         className="size-control-sm rounded-full"

@@ -2,11 +2,11 @@ import { describe, expect, test, vi } from "vitest"
 
 import {
   createShortcutRegistry,
-  navItem,
   normalizeShortcut,
   shortcutConflicts,
   warnShortcutConflict,
-} from "../../src/index.ts"
+} from "../../src/navigation/shortcuts.ts"
+import { navItem } from "../../src/index.ts"
 import { backoffice } from "../fixtures.ts"
 
 describe("shortcuts", () => {
@@ -56,7 +56,7 @@ describe("shortcuts", () => {
     warn.mockRestore()
     const { customers } = backoffice()
     expect(navItem(customers).shortcut).toBeUndefined()
-    const withKeys = { ...customers, shortcuts: { list: "g c" } }
+    const withKeys = { ...customers, shortcuts: { list: "g c" } } as const
     expect(navItem(withKeys).shortcut).toBe("g c")
     expect(navItem(withKeys, { shortcut: "g x" }).shortcut).toBe("g x")
   })

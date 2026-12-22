@@ -3,7 +3,7 @@
 import type { ReactNode } from "react"
 
 import { attemptCount, needsDecision, taskCost } from "@/lib/agent-task-board-model"
-import type { TaskLink, TaskView, ThreadRef } from "@/lib/agent-task-types"
+import { type TaskLink, TaskStatus, type TaskView, type ThreadRef } from "@/lib/agent-task-types"
 import { AcceptanceList } from "@/components/ui/acceptance-list"
 import { agentTaskBoardLabels } from "@/components/ui/agent-task-labels"
 import { AttachmentStrip } from "@/components/ui/attachments"
@@ -23,11 +23,15 @@ const taskDetailMainSections = ["goal", "decision", "acceptance", "attachments",
 /** The sections of the side column, in their default order. */
 const taskDetailSideSections = ["details", "dependencies", "attemptsSummary", "usage", "links", "location"] as const
 
+/** The side section a header's own rows replace. */
+const DETAILS_SECTION = "details" satisfies TaskDetailSideSection
+
 type TaskDetailMainSection = (typeof taskDetailMainSections)[number]
 type TaskDetailSideSection = (typeof taskDetailSideSections)[number]
 type TaskDetailSection = TaskDetailMainSection | TaskDetailSideSection
 /** Rows of the details list that a header may already show. */
-type TaskDetailRow = "status" | "cost"
+export const TaskDetailRow = { status: "status", cost: "cost" } as const
+export type TaskDetailRow = (typeof TaskDetailRow)[keyof typeof TaskDetailRow]
 
 const noRows: readonly TaskDetailRow[] = []
 
@@ -66,7 +70,7 @@ function TaskDetailDecision({
   return (
     <Block title={labels.panel.decision} level={headingLevel}>
       {task.decisionNeeded && <p className="text-sm">{task.decisionNeeded}</p>}
-      {task.status === "proposed" && (
+      {task.status === TaskStatus.proposed && (
         <ProposalActions
           taskId={task.id}
           mode={mode}
@@ -349,6 +353,7 @@ function TaskDetailLocation({
 }
 
 export {
+  DETAILS_SECTION,
   TaskDetailAcceptance,
   TaskDetailActivity,
   TaskDetailAttachments,
@@ -363,4 +368,4 @@ export {
   taskDetailMainSections,
   taskDetailSideSections,
 }
-export type { TaskDetailMainSection, TaskDetailRow, TaskDetailSection, TaskDetailSectionProps, TaskDetailSideSection }
+export type { TaskDetailMainSection, TaskDetailSection, TaskDetailSectionProps, TaskDetailSideSection }

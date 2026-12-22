@@ -1,5 +1,6 @@
 import { ConflictChoice } from "../concurrency/concurrency.ts"
 import type { ErrorReason, JobState } from "./constants.ts"
+import type { actionEn } from "../i18n/catalog-en-parts.ts"
 import {
   boardLabelsEn,
   boardLabelsEs,
@@ -128,13 +129,21 @@ export type RowRange = {
 /** `one` and `other` are the resource's label in the singular and the plural. */
 export type DataLabels = {
   create: (one: string) => string
+  /** A form's submit button for a new record: "Create product". */
+  createRecord: (one: string) => string
+  /** A form's submit button for a record that exists. */
+  saveChanges: string
   edit: string
   editRecord: (title: string) => string
+  /** A record's state with how long it has been in it: "Paid for 3 days". */
+  inStateFor: (state: string, duration: string) => string
   remove: string
   restore: string
   save: string
   cancel: string
   undo: string
+  /** An action's success notice when it says nothing of its own. */
+  done: string
   open: string
   back: string
   retry: string
@@ -154,11 +163,19 @@ export type DataLabels = {
   /** The live status of a list with no rows, beside `empty`: "0 results". */
   noResults: string
   errorTitle: (other: string) => string
+  /** A record that couldn't be read, with a retry. */
+  errorTitleOne: (one: string) => string
   notFound: (one: string) => string
   forbidden: (one: string) => string
   notAllowed: string
   /** Why an action whose `visible` is false for a record refuses an agent's call on it. */
   actionNotOffered: string
+  /** Why every check waits while the app's `me()` hasn't answered: who acts isn't known yet. */
+  whoUnknown: string
+  /** Why every check waits once the app's `me()` failed: who acts couldn't be read. */
+  whoFailed: string
+  /** Why a check waits when its `can` threw. */
+  checkFailed: string
   forbiddenPage: string
   /** The heading of a path no screen has. */
   notFoundPage: string
@@ -196,47 +213,15 @@ export type DataLabels = {
   loadMore: string
   showDeleted: string
   columns: string
-  views: (other: string) => string
-  allRows: string
-  /** The view picker's first option: the list as it starts, with no saved view applied. */
-  standardView: string
-  saveView: string
-  viewName: string
-  removeView: (label: string) => string
-  removeViews: (other: string) => string
-  confirmRemoveView: (label: string) => string
-  viewOptions: (label: string) => string
-  viewModified: string
-  saveViewChanges: string
-  renameView: string
-  defaultView: string
-  setDefaultView: string
-  unsetDefaultView: string
-  onlyThisBrowser: string
   selected: (count: number, locale?: string) => string
   selectAllMatching: (count: number, other: string, locale?: string) => string
   allMatchingSelected: (count: number, other: string, locale?: string) => string
   clearSelection: string
   exportCsv: string
   importCsv: string
-  importTitle: (other: string) => string
-  /** The group agents import rows through. */
-  importTool: (other: string) => string
-  importNoRows: string
-  columnField: (column: string) => string
-  skipColumn: string
   next: string
   close: string
-  importReady: (valid: number, invalid: number, locale?: string) => string
-  /** After a server's dry run: "2 to create, 1 to update". */
-  importPlanned: (created: number, updated: number, locale?: string) => string
-  importRows: (count: number, locale?: string) => string
-  downloadErrors: string
-  importing: (done: number, total: number, locale?: string) => string
   stop: string
-  importSummary: (counts: ImportCounts, locale?: string) => string
-  line: string
-  errorColumn: string
   exportTooLarge: (count: number, limit: number, locale?: string) => string
   /** `count` is how many records it deletes: 1 for one record. */
   confirmRemove: (target: string, count?: number) => string
@@ -245,6 +230,7 @@ export type DataLabels = {
   confirmRemoveButton?: string
   removeAgentConfirm: (target: string) => string
   removed: (count: number, other: string, locale?: string) => string
+  removedOne: (title: string) => string
   created: (title: string) => string
   saved: (title: string) => string
   restored: (count: number, locale?: string) => string
@@ -258,8 +244,6 @@ export type DataLabels = {
   noDraft: string
   restoreDraft: string
   discardDraft: string
-  flow: FlowLabels
-  consent: ConsentLabels
   favorites: string
   recents: string
   pin: (label: string) => string
@@ -273,6 +257,12 @@ export type DataLabels = {
   yes: string
   no: string
   notSet: string
+  /** Beside an amount being typed whose currency isn't known yet. */
+  currencyUnknown: string
+  /** An amount whose currency the record doesn't say: "12.34, unknown currency". */
+  unknownCurrency: (amount: string) => string
+  /** The same for one stored in minor units, whose decimals aren't known either. */
+  unknownMinorUnits: (amount: string) => string
   dropFile: string
   browseFiles: string
   /** Under an import's drop zone, the columns it can fill: "Columns: Name, Email". */
@@ -292,77 +282,6 @@ export type DataLabels = {
   /** "3 done, 2 failed". */
   bulkResult: (succeeded: number, failed: number, locale?: string) => string
   retryFailed: (count: number, locale?: string) => string
-  session: {
-    idleTitle: string
-    /** `time` is what's left: "0:42". */
-    idleCountdown: (time: string) => string
-    staySignedIn: string
-    signOut: string
-    signIn: string
-    email: string
-    password: string
-    emailRequired: string
-    passwordRequired: string
-    unknownAccount: string
-    wrongCredentials: string
-  }
-  /** What `resourceHandler` answers a request it refuses or fails, in the request's language. */
-  handler: {
-    /** A path deeper than one id. */
-    noPath: string
-    noRecord: string
-    signedOut: string
-    notAllowed: string
-    notJson: string
-    idChanged: string
-    /** An update that moves a route param or the scope's key. */
-    keyChanged: (key: string) => string
-    notAFilter: (key: string) => string
-    changed: string
-    updateNeedsId: string
-    createOnCollection: string
-    removeById: string
-    /** An unexpected error, whose own message stays on the server. */
-    failed: string
-  }
-  /** Each settings' own texts go under `settings.<key>`: `title`, `fields`, `values`. */
-  /** The language switcher's name, and why a language can't be chosen. */
-  language: {
-    label: string
-    unsupported: (code: string) => string
-    onServer: string
-  }
-  /** The tenant switcher's name, and why a tenant can't be switched to or created. */
-  tenant: {
-    label: string
-    current: (name: string) => string
-    create: string
-    loading: string
-    unknown: (name: string) => string
-    cantSwitch: (name: string) => string
-    cantCreate: string
-    noCreate: string
-    none: string
-    failed: string
-  }
-  /** A saved view's sharing: who sees it, and why it can't be shared or changed. */
-  viewSharing: {
-    share: string
-    shareView: (label: string) => string
-    audience: string
-    onlyYou: string
-    everyone: string
-    role: (name: string) => string
-    team: (name: string) => string
-    shared: string
-    sharedWith: (names: string) => string
-    notOwner: (label: string) => string
-    cantShare: string
-    cantShareWith: (name: string) => string
-    signedOut: string
-    noView: (id: string) => string
-    localOnly: string
-  }
   /** Why a resource refuses a use it doesn't offer, as an agent or a disabled control reads it. */
   refusals: {
     readOnly: string
@@ -383,48 +302,164 @@ export type DataLabels = {
     emptyText: string
     stillLoading: string
     alreadyRunning: string
+    /** An action that asks first, pressed where no `NavDialogs` can ask. */
+    confirmHost: string
     fieldReadOnly: string
+    /** Said of a field its rule leaves out, to an agent that gave it. */
+    fieldHidden: string
     recordChanged: string
     noRecordPage: string
     nothingToRetry: string
   }
-  settingsScreen: {
-    title: string
-    saved: string
-    reset: string
-    /** A versioned save over a newer version. */
-    changed: string
-  }
-  notificationsScreen: NotificationsScreenLabels
-  appearanceScreen: AppearanceScreenLabels
   /** The import button when it takes more than CSV. */
   importFile: string
-  importUnreadable: string
-  sheet: string
   exportXlsx: string
   /** The export menu's button, when it offers more than one format. */
   exportFile: string
   exportJson: string
   /** A large export that went to a background job. */
   exportStarted: string
-  palette: PaletteLabels
-  upload: UploadLabels
-  lines: LinesLabels
-  board: BoardLabels
-  dashboard: DashboardLabels
   /** Read by screen readers on a table's editable cell: how to start editing. */
   editCell: string
-  schedule: ScheduleLabels
-  history: HistoryLabels
-  thread: ThreadLabels
-  series: SeriesLabels
-  workflow: WorkflowLabels
-  assignee: AssigneeLabels
-  governance: GovernanceLabels
-  work: WorkLabels
-  editConflict: EditConflictLabels
+  /** The first cell of a table's totals row. */
+  totals: string
   /** When an optimistic change failed and was put back. */
   reverted: string
+}
+
+/** A list's saved views. */
+export type ViewLabels = {
+  views: (other: string) => string
+  allRows: string
+  /** The view picker's first option: the list as it starts, with no saved view applied. */
+  standardView: string
+  saveView: string
+  viewName: string
+  removeView: (label: string) => string
+  removeViews: (other: string) => string
+  confirmRemoveView: (label: string) => string
+  viewOptions: (label: string) => string
+  viewModified: string
+  saveViewChanges: string
+  renameView: string
+  defaultView: string
+  setDefaultView: string
+  unsetDefaultView: string
+  onlyThisBrowser: string
+}
+
+/** Importing records from a file. */
+export type ImportLabels = {
+  importTitle: (other: string) => string
+  /** The group agents import rows through. */
+  importTool: (other: string) => string
+  importNoRows: string
+  columnField: (column: string) => string
+  skipColumn: string
+  importReady: (valid: number, invalid: number, locale?: string) => string
+  /** After a server's dry run: "2 to create, 1 to update". */
+  importPlanned: (created: number, updated: number, locale?: string) => string
+  importRows: (count: number, locale?: string) => string
+  downloadErrors: string
+  importing: (done: number, total: number, locale?: string) => string
+  importSummary: (counts: ImportCounts, locale?: string) => string
+  /** The values a rule leaves out of their rows: "2 values left out". */
+  importLeftOut: (count: number, locale?: string) => string
+  /** The same for one field, with its rows: "3, 5". */
+  importLeftOutOf: (field: string, count: number, lines: string, locale?: string) => string
+  line: string
+  errorColumn: string
+  importUnreadable: string
+  sheet: string
+}
+
+/** What running an action, asking first and telling how it went say: a part of `DataLabels`, from `actionLabelsOf`. */
+export type ActionLabels = Pick<DataLabels, Exclude<keyof typeof actionEn, "refusals">> & {
+  refusals: Pick<DataLabels["refusals"], keyof typeof actionEn.refusals>
+}
+
+export type SessionLabels = {
+  idleTitle: string
+  /** `time` is what's left: "0:42". */
+  idleCountdown: (time: string) => string
+  staySignedIn: string
+  signOut: string
+  signIn: string
+  email: string
+  password: string
+  emailRequired: string
+  passwordRequired: string
+  unknownAccount: string
+  wrongCredentials: string
+}
+
+/** What `resourceHandler` answers a request it refuses or fails, in the request's language. */
+export type HandlerLabels = {
+  /** A path deeper than one id. */
+  noPath: string
+  noRecord: string
+  signedOut: string
+  notAllowed: string
+  notJson: string
+  idChanged: string
+  /** An update that moves a route param or the scope's key. */
+  keyChanged: (key: string) => string
+  notAFilter: (key: string) => string
+  changed: string
+  updateNeedsId: string
+  createOnCollection: string
+  removeById: string
+  /** An unexpected error, whose own message stays on the server. */
+  failed: string
+}
+
+/** The language switcher's name, and why a language can't be chosen. */
+export type LanguageLabels = {
+  label: string
+  unsupported: (code: string) => string
+  onServer: string
+}
+
+/** The tenant switcher's name, and why a tenant can't be switched to or created. */
+export type TenantLabels = {
+  label: string
+  current: (name: string) => string
+  create: string
+  loading: string
+  unknown: (name: string) => string
+  cantSwitch: (name: string) => string
+  cantCreate: string
+  noCreate: string
+  none: string
+  failed: string
+}
+
+/** A saved view's sharing: who sees it, and why it can't be shared or changed. */
+export type ViewSharingLabels = {
+  share: string
+  shareView: (label: string) => string
+  audience: string
+  onlyYou: string
+  everyone: string
+  role: (name: string) => string
+  team: (name: string) => string
+  shared: string
+  sharedWith: (names: string) => string
+  notOwner: (label: string) => string
+  cantShare: string
+  cantShareWith: (name: string) => string
+  signedOut: string
+  noView: (id: string) => string
+  localOnly: string
+}
+
+/** Each settings' own texts go under `settings.<key>` in the catalog: `title`, `fields`, `values`. */
+export type SettingsScreenLabels = {
+  title: string
+  saved: string
+  reset: string
+  /** A versioned save over a newer version. */
+  changed: string
 }
 
 export type EditConflictLabels = {
@@ -460,15 +495,19 @@ const count = (value: number, locale?: string) => new Intl.NumberFormat(locale).
 const day = (date: Date, locale?: string) =>
   new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(date)
 
-export const dataLabelsEn: DataLabels = {
+export const dataLabelsEn: DataLabels & ViewLabels & ImportLabels = {
   create: (one) => `New ${one.toLocaleLowerCase()}`,
+  createRecord: (one) => `Create ${one.toLocaleLowerCase()}`,
+  saveChanges: "Save changes",
   edit: "Edit",
   editRecord: (title) => `Edit ${title}`,
+  inStateFor: (state, duration) => `${state} for ${duration}`,
   remove: "Delete",
   restore: "Restore",
   save: "Save",
   cancel: "Cancel",
   undo: "Undo",
+  done: "Done",
   open: "Open",
   back: "Back",
   retry: "Try again",
@@ -484,10 +523,14 @@ export const dataLabelsEn: DataLabels = {
   empty: (other) => `No ${other.toLocaleLowerCase()}`,
   noResults: "0 results",
   errorTitle: (other) => `Couldn't load ${other.toLocaleLowerCase()}`,
+  errorTitleOne: (one) => `Couldn't load this ${one.toLocaleLowerCase()}`,
   notFound: (one) => `This ${one.toLocaleLowerCase()} doesn't exist.`,
   forbidden: (one) => `You can't see this ${one.toLocaleLowerCase()}.`,
   notAllowed: "You don't have permission",
   actionNotOffered: "This action doesn't apply to this record",
+  whoUnknown: "Still checking who's signed in",
+  whoFailed: "Couldn't check who's signed in",
+  checkFailed: "This couldn't be checked",
   forbiddenPage: "You don't have access to this page.",
   notFoundPage: "Page not found",
   refusal: {
@@ -562,6 +605,9 @@ export const dataLabelsEn: DataLabels = {
   stop: "Stop",
   importSummary: ({ created, updated, failed, cancelled }, locale) =>
     `${cancelled ? "Stopped. " : ""}${count(created, locale)} created, ${count(updated, locale)} updated, ${count(failed, locale)} failed.`,
+  importLeftOut: (value, locale) => `${count(value, locale)} ${value === 1 ? "value" : "values"} left out`,
+  importLeftOutOf: (field, value, lines, locale) =>
+    `${field}: ${count(value, locale)} ${value === 1 ? "value" : "values"} left out, since the rest of the row hides the field. Rows: ${lines}`,
   line: "Row",
   errorColumn: "Error",
   exportTooLarge: (value, limit, locale) =>
@@ -570,6 +616,7 @@ export const dataLabelsEn: DataLabels = {
   confirmRemoveDescription: "This can't be undone.",
   removeAgentConfirm: (target) => `Deletes ${target}`,
   removed: (value, other, locale) => `${count(value, locale)} ${other.toLocaleLowerCase()} deleted`,
+  removedOne: (title) => `${title} deleted`,
   created: (title) => `${title} created`,
   saved: (title) => `${title} saved`,
   restored: (value, locale) => `${count(value, locale)} restored`,
@@ -582,8 +629,6 @@ export const dataLabelsEn: DataLabels = {
   noDraft: "There's no draft to restore.",
   restoreDraft: "Restore",
   discardDraft: "Discard",
-  flow: flowLabelsEn,
-  consent: consentLabelsEn,
   favorites: "Favorites",
   recents: "Recent",
   pin: (label) => `Pin ${label}`,
@@ -597,6 +642,9 @@ export const dataLabelsEn: DataLabels = {
   yes: "Yes",
   no: "No",
   notSet: "Not set",
+  currencyUnknown: "unknown currency",
+  unknownCurrency: (amount) => `${amount}, unknown currency`,
+  unknownMinorUnits: (amount) => `${amount} in minor units, unknown currency`,
   dropFile: "Drop a file here",
   browseFiles: "Browse files",
   fileColumns: (names) => `Columns: ${names}`,
@@ -666,44 +714,6 @@ export const dataLabelsEn: DataLabels = {
   },
   bulkResult: (succeeded, failed, locale) => `${count(succeeded, locale)} done, ${count(failed, locale)} failed`,
   retryFailed: (value, locale) => `Retry failed (${count(value, locale)})`,
-  work: {
-    pollTimedOut: "It's taking longer than expected. Check again in a moment.",
-    liveReconnecting: "Live updates are paused. Reconnecting…",
-    jobs: "Background jobs",
-    jobsRunning: (value, locale) => `Background jobs, ${count(value, locale)} running`,
-    noJobs: "No background jobs",
-    jobStates: { queued: "Queued", running: "Running", done: "Done", failed: "Failed", cancelled: "Cancelled" },
-    jobProgress: (done, total, locale) => `${count(done, locale)} of ${count(total, locale)}`,
-    cancelJob: (label) => `Cancel ${label}`,
-    dismissJob: (label) => `Dismiss ${label}`,
-    download: (label) => `Download ${label}`,
-    jobDone: (label) => `${label} finished`,
-    jobFailed: (label) => `${label} failed`,
-    cantCancel: "This job can't be cancelled",
-    availableIn: (seconds, locale) =>
-      `Available again in ${count(seconds, locale)} ${seconds === 1 ? "second" : "seconds"}`,
-  },
-  editConflict: {
-    title: (title) => `${title} changed while you were editing`,
-    description: "Someone saved a newer version. Choose what to keep in each field that differs.",
-    field: "Field",
-    yours: "Yours",
-    theirs: "Theirs",
-    original: "Original",
-    keepMine: "Keep mine",
-    takeTheirs: "Take theirs",
-    merge: "Save merged",
-    choice: (field) => `Keep for ${field}`,
-    changed: (one) => `This ${one.toLocaleLowerCase()} was changed by someone else.`,
-    changedDescription: "Reload to see the latest version. Your changes here will be lost.",
-    reload: "Reload",
-    saveAnyway: "Save anyway",
-    noRecord: "There's no record to save.",
-    noConflict: "There's no conflict to settle.",
-    saving: "It's saving.",
-    noField: (field) => `No field named "${field}" differs.`,
-    noSide: (side) => `The side is "${ConflictChoice.mine}" or "${ConflictChoice.theirs}", not "${side}".`,
-  },
   reverted: "The change was undone.",
   importFile: "Import file",
   importUnreadable: "This file can't be read. Choose a CSV or Excel (.xlsx) file.",
@@ -712,83 +722,8 @@ export const dataLabelsEn: DataLabels = {
   exportFile: "Export",
   exportJson: "Export JSON",
   exportStarted: "Export started",
-  palette: paletteLabelsEn,
-  upload: {
-    tool: (label) => `${label} uploads`,
-    waiting: "Waiting",
-    uploading: (name) => `Uploading ${name}`,
-    done: (name) => `${name} uploaded`,
-    cancelled: "Cancelled",
-    cancel: (name) => `Cancel uploading ${name}`,
-    retry: (name) => `Retry ${name}`,
-    remove: (name) => `Remove ${name}`,
-    busy: "Wait for the files to finish uploading.",
-    issues: {
-      type: (name) => `${name} isn't a type of file this takes.`,
-      size: (name, max) => `${name} is larger than ${max}.`,
-      count: (name, max, locale) =>
-        `${name} wasn't added: up to ${count(max, locale)} ${max === 1 ? "file" : "files"}.`,
-      invalid: (name) => `${name} can't be added.`,
-    },
-  },
-  lines: linesLabelsEn,
-  board: boardLabelsEn,
-  dashboard: dashboardLabelsEn,
   editCell: "Press Enter or F2 to edit",
-  schedule: scheduleLabelsEn,
-  history: historyLabelsEn,
-  thread: threadLabelsEn,
-  series: seriesLabelsEn,
-  workflow: workflowLabelsEn,
-  assignee: assigneeLabelsEn,
-  governance: governanceLabelsEn,
-  session: {
-    idleTitle: "Are you still there?",
-    idleCountdown: (time) => `You'll be signed out in ${time}.`,
-    staySignedIn: "Stay signed in",
-    signOut: "Sign out",
-    signIn: "Sign in",
-    email: "Email",
-    password: "Password",
-    emailRequired: "Enter your email.",
-    passwordRequired: "Enter your password.",
-    unknownAccount: "No account with this email.",
-    wrongCredentials: "The email or password isn't right.",
-  },
-  language: {
-    label: "Language",
-    unsupported: (code) => `This app has no ${code} translation.`,
-    onServer: "On the server, each request decides its language; switch it in the browser.",
-  },
-  tenant: {
-    label: "Workspace",
-    current: (name) => `Workspace: ${name}`,
-    create: "New workspace",
-    loading: "Loading workspaces…",
-    unknown: (name) => `no workspace is named ${name}`,
-    cantSwitch: (name) => `you can't switch to ${name}`,
-    cantCreate: "you can't create a workspace",
-    noCreate: "this app doesn't create workspaces",
-    none: "No workspace is active.",
-    failed: "The workspaces couldn't load.",
-  },
-  viewSharing: {
-    share: "Share",
-    shareView: (label) => `Share view ${label}`,
-    audience: "Who sees it",
-    onlyYou: "Only you",
-    everyone: "Everyone in this workspace",
-    role: (name) => `Everyone with the role ${name}`,
-    team: (name) => `Team ${name}`,
-    shared: "Shared",
-    sharedWith: (names) => `Shared with ${names}`,
-    notOwner: (label) => `only whoever saved ${label} can change it`,
-    cantShare: "you can't share views",
-    cantShareWith: (name) => `you can't share with ${name}`,
-    signedOut: "sign in to keep views on the server",
-    noView: (id) => `there is no saved view named ${id}`,
-    localOnly: "this view is kept only in this browser",
-  },
+  totals: "Total",
   refusals: {
     readOnly: "this resource is read-only",
     noSoftDelete: "this resource has no soft delete",
@@ -805,34 +740,13 @@ export const dataLabelsEn: DataLabels = {
     emptyText: "the text is empty",
     stillLoading: "it's still loading; ask again in a moment",
     alreadyRunning: "it's already running",
+    confirmHost: "it asks before it runs, and this page can't ask",
     fieldReadOnly: "the field is read-only",
+    fieldHidden: "the field isn't asked for with these values",
     recordChanged: "the record changed since it was read",
     noRecordPage: "these records have no page of their own",
     nothingToRetry: "there's nothing to retry",
   },
-  handler: {
-    noPath: "No such path.",
-    noRecord: "No such record.",
-    signedOut: "Not signed in.",
-    notAllowed: "Not allowed.",
-    notJson: "The request body isn't JSON.",
-    idChanged: "The id can't change.",
-    keyChanged: (key) => `"${key}" can't change.`,
-    notAFilter: (key) => `"${key}" isn't a filter of this resource.`,
-    changed: "The record changed since it was read.",
-    updateNeedsId: "Updates need an id.",
-    createOnCollection: "Create posts to the collection.",
-    removeById: "This route removes by id only.",
-    failed: "Something went wrong.",
-  },
-  settingsScreen: {
-    title: "Settings",
-    saved: "Settings saved",
-    changed: "These settings were changed by someone else.",
-    reset: "Restore defaults",
-  },
-  notificationsScreen: notificationsLabelsEn,
-  appearanceScreen: appearanceLabelsEn,
 }
 
 const several = (value: unknown, one: string, other: string) => (value === 1 ? one : other)
@@ -869,20 +783,26 @@ function issueTextEs({ code, params }: IssueText): string | undefined {
       return "Este valor no es válido."
     case "mismatch":
       return "Los dos valores no coinciden."
+    case "currency":
+      return `No se conoce su moneda: falta ${String(params.field)}.`
     default:
       return undefined
   }
 }
 
-export const dataLabelsEs: DataLabels = {
+export const dataLabelsEs: DataLabels & ViewLabels & ImportLabels = {
   create: (one) => `Nuevo ${one.toLocaleLowerCase()}`,
+  createRecord: (one) => `Crear ${one.toLocaleLowerCase()}`,
+  saveChanges: "Guardar cambios",
   edit: "Editar",
   editRecord: (title) => `Editar ${title}`,
+  inStateFor: (state, duration) => `${state} desde hace ${duration}`,
   remove: "Eliminar",
   restore: "Restaurar",
   save: "Guardar",
   cancel: "Cancelar",
   undo: "Deshacer",
+  done: "Hecho",
   open: "Abrir",
   back: "Volver",
   retry: "Reintentar",
@@ -898,10 +818,14 @@ export const dataLabelsEs: DataLabels = {
   empty: (other) => `No hay ${other.toLocaleLowerCase()}`,
   noResults: "0 resultados",
   errorTitle: (other) => `No se han podido cargar los ${other.toLocaleLowerCase()}`,
+  errorTitleOne: (one) => `No se ha podido cargar este ${one.toLocaleLowerCase()}`,
   notFound: (one) => `Este ${one.toLocaleLowerCase()} no existe.`,
   forbidden: (one) => `No tienes permiso para ver este ${one.toLocaleLowerCase()}.`,
   notAllowed: "No tienes permiso",
   actionNotOffered: "Esta acción no se aplica a este registro",
+  whoUnknown: "Aún se está comprobando quién ha iniciado sesión",
+  whoFailed: "No se pudo comprobar quién ha iniciado sesión",
+  checkFailed: "No se pudo comprobar",
   forbiddenPage: "No tienes acceso a esta página.",
   notFoundPage: "Página no encontrada",
   refusal: {
@@ -976,6 +900,9 @@ export const dataLabelsEs: DataLabels = {
   stop: "Detener",
   importSummary: ({ created, updated, failed, cancelled }, locale) =>
     `${cancelled ? "Detenida. " : ""}${count(created, locale)} creadas, ${count(updated, locale)} actualizadas, ${count(failed, locale)} con error.`,
+  importLeftOut: (value, locale) => `${count(value, locale)} ${value === 1 ? "valor omitido" : "valores omitidos"}`,
+  importLeftOutOf: (field, value, lines, locale) =>
+    `${field}: ${count(value, locale)} ${value === 1 ? "valor omitido" : "valores omitidos"}, porque el resto de la fila oculta el campo. Filas: ${lines}`,
   line: "Fila",
   errorColumn: "Error",
   exportTooLarge: (value, limit, locale) =>
@@ -984,6 +911,7 @@ export const dataLabelsEs: DataLabels = {
   confirmRemoveDescription: "No se puede deshacer.",
   removeAgentConfirm: (target) => `Elimina ${target}`,
   removed: (value, other, locale) => `${count(value, locale)} ${other.toLocaleLowerCase()} eliminados`,
+  removedOne: (title) => `${title} eliminado`,
   created: (title) => `${title} creado`,
   saved: (title) => `${title} guardado`,
   restored: (value, locale) => `${count(value, locale)} restaurados`,
@@ -996,8 +924,6 @@ export const dataLabelsEs: DataLabels = {
   noDraft: "No hay ningún borrador que restaurar.",
   restoreDraft: "Recuperar",
   discardDraft: "Descartar",
-  flow: flowLabelsEs,
-  consent: consentLabelsEs,
   favorites: "Favoritos",
   recents: "Recientes",
   pin: (label) => `Fijar ${label}`,
@@ -1011,6 +937,9 @@ export const dataLabelsEs: DataLabels = {
   yes: "Sí",
   no: "No",
   notSet: "Sin valor",
+  currencyUnknown: "moneda desconocida",
+  unknownCurrency: (amount) => `${amount}, moneda desconocida`,
+  unknownMinorUnits: (amount) => `${amount} en unidades mínimas, moneda desconocida`,
   dropFile: "Suelta un archivo aquí",
   browseFiles: "Elegir archivos",
   fileColumns: (names) => `Columnas: ${names}`,
@@ -1081,50 +1010,6 @@ export const dataLabelsEs: DataLabels = {
   bulkResult: (succeeded, failed, locale) =>
     `${count(succeeded, locale)} correctos, ${count(failed, locale)} con error`,
   retryFailed: (value, locale) => `Reintentar los fallidos (${count(value, locale)})`,
-  work: {
-    pollTimedOut: "Está tardando más de lo previsto. Vuelve a comprobarlo en un momento.",
-    liveReconnecting: "Las actualizaciones en directo están en pausa. Reconectando…",
-    jobs: "Tareas en segundo plano",
-    jobsRunning: (value, locale) => `Tareas en segundo plano, ${count(value, locale)} en curso`,
-    noJobs: "No hay tareas en segundo plano",
-    jobStates: {
-      queued: "En cola",
-      running: "En curso",
-      done: "Terminada",
-      failed: "Fallida",
-      cancelled: "Cancelada",
-    },
-    jobProgress: (done, total, locale) => `${count(done, locale)} de ${count(total, locale)}`,
-    cancelJob: (label) => `Cancelar ${label}`,
-    dismissJob: (label) => `Descartar ${label}`,
-    download: (label) => `Descargar ${label}`,
-    jobDone: (label) => `${label} ha terminado`,
-    jobFailed: (label) => `${label} ha fallado`,
-    cantCancel: "Esta tarea no se puede cancelar",
-    availableIn: (seconds, locale) =>
-      `Disponible de nuevo en ${count(seconds, locale)} ${seconds === 1 ? "segundo" : "segundos"}`,
-  },
-  editConflict: {
-    title: (title) => `${title} ha cambiado mientras editabas`,
-    description: "Alguien ha guardado una versión más reciente. Elige qué conservar en cada campo que difiere.",
-    field: "Campo",
-    yours: "Tuyo",
-    theirs: "Suyo",
-    original: "Original",
-    keepMine: "Mantener lo mío",
-    takeTheirs: "Usar lo suyo",
-    merge: "Guardar combinado",
-    choice: (field) => `Conservar en ${field}`,
-    changed: (one) => `Otra persona ha cambiado este ${one.toLocaleLowerCase()}.`,
-    changedDescription: "Recarga para ver la última versión. Perderás los cambios que has hecho aquí.",
-    reload: "Recargar",
-    saveAnyway: "Guardar igualmente",
-    noRecord: "No hay ningún registro que guardar.",
-    noConflict: "No hay ningún conflicto que resolver.",
-    saving: "Se está guardando.",
-    noField: (field) => `Ningún campo llamado "${field}" difiere.`,
-    noSide: (side) => `El lado es "${ConflictChoice.mine}" o "${ConflictChoice.theirs}", no "${side}".`,
-  },
   reverted: "El cambio se ha deshecho.",
   importFile: "Importar archivo",
   importUnreadable: "No se puede leer este archivo. Elige un CSV o un Excel (.xlsx).",
@@ -1133,83 +1018,8 @@ export const dataLabelsEs: DataLabels = {
   exportFile: "Exportar",
   exportJson: "Exportar JSON",
   exportStarted: "Exportación iniciada",
-  palette: paletteLabelsEs,
-  upload: {
-    tool: (label) => `Subidas de ${label}`,
-    waiting: "En espera",
-    uploading: (name) => `Subiendo ${name}`,
-    done: (name) => `${name} subido`,
-    cancelled: "Cancelada",
-    cancel: (name) => `Cancelar la subida de ${name}`,
-    retry: (name) => `Reintentar ${name}`,
-    remove: (name) => `Quitar ${name}`,
-    busy: "Espera a que terminen de subirse los archivos.",
-    issues: {
-      type: (name) => `${name} no es un tipo de archivo admitido.`,
-      size: (name, max) => `${name} ocupa más de ${max}.`,
-      count: (name, max, locale) =>
-        `${name} no se ha añadido: como máximo ${count(max, locale)} ${max === 1 ? "archivo" : "archivos"}.`,
-      invalid: (name) => `${name} no se puede añadir.`,
-    },
-  },
-  lines: linesLabelsEs,
-  board: boardLabelsEs,
-  dashboard: dashboardLabelsEs,
   editCell: "Pulsa Intro o F2 para editar",
-  schedule: scheduleLabelsEs,
-  history: historyLabelsEs,
-  thread: threadLabelsEs,
-  series: seriesLabelsEs,
-  workflow: workflowLabelsEs,
-  assignee: assigneeLabelsEs,
-  governance: governanceLabelsEs,
-  session: {
-    idleTitle: "¿Sigues ahí?",
-    idleCountdown: (time) => `Se cerrará tu sesión en ${time}.`,
-    staySignedIn: "Seguir conectado",
-    signOut: "Cerrar sesión",
-    signIn: "Iniciar sesión",
-    email: "Correo electrónico",
-    password: "Contraseña",
-    emailRequired: "Escribe tu correo electrónico.",
-    passwordRequired: "Escribe tu contraseña.",
-    unknownAccount: "No hay ninguna cuenta con este correo.",
-    wrongCredentials: "El correo o la contraseña no son correctos.",
-  },
-  language: {
-    label: "Idioma",
-    unsupported: (code) => `Esta aplicación no tiene traducción para ${code}.`,
-    onServer: "En el servidor, cada petición decide su idioma; cámbialo en el navegador.",
-  },
-  tenant: {
-    label: "Espacio de trabajo",
-    current: (name) => `Espacio de trabajo: ${name}`,
-    create: "Nuevo espacio de trabajo",
-    loading: "Cargando espacios de trabajo…",
-    unknown: (name) => `ningún espacio de trabajo se llama ${name}`,
-    cantSwitch: (name) => `no puedes cambiar a ${name}`,
-    cantCreate: "no puedes crear un espacio de trabajo",
-    noCreate: "esta aplicación no crea espacios de trabajo",
-    none: "No hay ningún espacio de trabajo activo.",
-    failed: "No se pudieron cargar los espacios de trabajo.",
-  },
-  viewSharing: {
-    share: "Compartir",
-    shareView: (label) => `Compartir la vista ${label}`,
-    audience: "Quién la ve",
-    onlyYou: "Solo tú",
-    everyone: "Todo el espacio de trabajo",
-    role: (name) => `Quienes tienen el rol ${name}`,
-    team: (name) => `Equipo ${name}`,
-    shared: "Compartida",
-    sharedWith: (names) => `Compartida con ${names}`,
-    notOwner: (label) => `solo quien guardó ${label} puede cambiarla`,
-    cantShare: "no puedes compartir vistas",
-    cantShareWith: (name) => `no puedes compartir con ${name}`,
-    signedOut: "inicia sesión para guardar vistas en el servidor",
-    noView: (id) => `no hay ninguna vista guardada llamada ${id}`,
-    localOnly: "esta vista solo se guarda en este navegador",
-  },
+  totals: "Total",
   refusals: {
     readOnly: "este recurso es de solo lectura",
     noSoftDelete: "este recurso no guarda lo eliminado para restaurarlo",
@@ -1226,32 +1036,364 @@ export const dataLabelsEs: DataLabels = {
     emptyText: "el texto está vacío",
     stillLoading: "todavía se está cargando; vuelve a preguntar en un momento",
     alreadyRunning: "ya se está ejecutando",
+    confirmHost: "pregunta antes de ejecutarse, y esta página no puede preguntar",
     fieldReadOnly: "el campo es de solo lectura",
+    fieldHidden: "el campo no se pide con estos valores",
     recordChanged: "el registro ha cambiado desde que se leyó",
     noRecordPage: "estos registros no tienen página propia",
     nothingToRetry: "no hay nada que reintentar",
   },
-  handler: {
-    noPath: "Esa ruta no existe.",
-    noRecord: "Ese registro no existe.",
-    signedOut: "No has iniciado sesión.",
-    notAllowed: "No está permitido.",
-    notJson: "El cuerpo de la petición no es JSON.",
-    idChanged: "El id no puede cambiar.",
-    keyChanged: (key) => `"${key}" no puede cambiar.`,
-    notAFilter: (key) => `"${key}" no es un filtro de este recurso.`,
-    changed: "El registro ha cambiado desde que se leyó.",
-    updateNeedsId: "Para actualizar hace falta un id.",
-    createOnCollection: "Para crear, envía un POST a la colección.",
-    removeById: "Esta ruta solo elimina por id.",
-    failed: "Algo ha salido mal.",
+}
+
+/** Every feature's labels by its key in the catalog: `board.name` is `FeatureLabels["board"]["name"]`. */
+export type FeatureLabels = {
+  flow: FlowLabels
+  consent: ConsentLabels
+  palette: PaletteLabels
+  upload: UploadLabels
+  lines: LinesLabels
+  board: BoardLabels
+  dashboard: DashboardLabels
+  schedule: ScheduleLabels
+  history: HistoryLabels
+  thread: ThreadLabels
+  series: SeriesLabels
+  workflow: WorkflowLabels
+  assignee: AssigneeLabels
+  governance: GovernanceLabels
+  work: WorkLabels
+  editConflict: EditConflictLabels
+  session: SessionLabels
+  language: LanguageLabels
+  tenant: TenantLabels
+  viewSharing: ViewSharingLabels
+  handler: HandlerLabels
+  settingsScreen: SettingsScreenLabels
+  notificationsScreen: NotificationsScreenLabels
+  appearanceScreen: AppearanceScreenLabels
+}
+
+export const workLabelsEn: WorkLabels = {
+  pollTimedOut: "It's taking longer than expected. Check again in a moment.",
+  liveReconnecting: "Live updates are paused. Reconnecting…",
+  jobs: "Background jobs",
+  jobsRunning: (value, locale) => `Background jobs, ${count(value, locale)} running`,
+  noJobs: "No background jobs",
+  jobStates: { queued: "Queued", running: "Running", done: "Done", failed: "Failed", cancelled: "Cancelled" },
+  jobProgress: (done, total, locale) => `${count(done, locale)} of ${count(total, locale)}`,
+  cancelJob: (label) => `Cancel ${label}`,
+  dismissJob: (label) => `Dismiss ${label}`,
+  download: (label) => `Download ${label}`,
+  jobDone: (label) => `${label} finished`,
+  jobFailed: (label) => `${label} failed`,
+  cantCancel: "This job can't be cancelled",
+  availableIn: (seconds, locale) =>
+    `Available again in ${count(seconds, locale)} ${seconds === 1 ? "second" : "seconds"}`,
+}
+
+export const editConflictLabelsEn: EditConflictLabels = {
+  title: (title) => `${title} changed while you were editing`,
+  description: "Someone saved a newer version. Choose what to keep in each field that differs.",
+  field: "Field",
+  yours: "Yours",
+  theirs: "Theirs",
+  original: "Original",
+  keepMine: "Keep mine",
+  takeTheirs: "Take theirs",
+  merge: "Save merged",
+  choice: (field) => `Keep for ${field}`,
+  changed: (one) => `This ${one.toLocaleLowerCase()} was changed by someone else.`,
+  changedDescription: "Reload to see the latest version. Your changes here will be lost.",
+  reload: "Reload",
+  saveAnyway: "Save anyway",
+  noRecord: "There's no record to save.",
+  noConflict: "There's no conflict to settle.",
+  saving: "It's saving.",
+  noField: (field) => `No field named "${field}" differs.`,
+  noSide: (side) => `The side is "${ConflictChoice.mine}" or "${ConflictChoice.theirs}", not "${side}".`,
+}
+
+export const uploadLabelsEn: UploadLabels = {
+  tool: (label) => `${label} uploads`,
+  waiting: "Waiting",
+  uploading: (name) => `Uploading ${name}`,
+  done: (name) => `${name} uploaded`,
+  cancelled: "Cancelled",
+  cancel: (name) => `Cancel uploading ${name}`,
+  retry: (name) => `Retry ${name}`,
+  remove: (name) => `Remove ${name}`,
+  busy: "Wait for the files to finish uploading.",
+  issues: {
+    type: (name) => `${name} isn't a type of file this takes.`,
+    size: (name, max) => `${name} is larger than ${max}.`,
+    count: (name, max, locale) => `${name} wasn't added: up to ${count(max, locale)} ${max === 1 ? "file" : "files"}.`,
+    invalid: (name) => `${name} can't be added.`,
   },
-  settingsScreen: {
-    title: "Ajustes",
-    saved: "Ajustes guardados",
-    changed: "Otra persona ha cambiado estos ajustes.",
-    reset: "Restaurar los valores predeterminados",
+}
+
+export const sessionLabelsEn: SessionLabels = {
+  idleTitle: "Are you still there?",
+  idleCountdown: (time) => `You'll be signed out in ${time}.`,
+  staySignedIn: "Stay signed in",
+  signOut: "Sign out",
+  signIn: "Sign in",
+  email: "Email",
+  password: "Password",
+  emailRequired: "Enter your email.",
+  passwordRequired: "Enter your password.",
+  unknownAccount: "No account with this email.",
+  wrongCredentials: "The email or password isn't right.",
+}
+
+export const languageLabelsEn: LanguageLabels = {
+  label: "Language",
+  unsupported: (code) => `This app has no ${code} translation.`,
+  onServer: "On the server, each request decides its language; switch it in the browser.",
+}
+
+export const tenantLabelsEn: TenantLabels = {
+  label: "Workspace",
+  current: (name) => `Workspace: ${name}`,
+  create: "New workspace",
+  loading: "Loading workspaces…",
+  unknown: (name) => `no workspace is named ${name}`,
+  cantSwitch: (name) => `you can't switch to ${name}`,
+  cantCreate: "you can't create a workspace",
+  noCreate: "this app doesn't create workspaces",
+  none: "No workspace is active.",
+  failed: "The workspaces couldn't load.",
+}
+
+export const viewSharingLabelsEn: ViewSharingLabels = {
+  share: "Share",
+  shareView: (label) => `Share view ${label}`,
+  audience: "Who sees it",
+  onlyYou: "Only you",
+  everyone: "Everyone in this workspace",
+  role: (name) => `Everyone with the role ${name}`,
+  team: (name) => `Team ${name}`,
+  shared: "Shared",
+  sharedWith: (names) => `Shared with ${names}`,
+  notOwner: (label) => `only whoever saved ${label} can change it`,
+  cantShare: "you can't share views",
+  cantShareWith: (name) => `you can't share with ${name}`,
+  signedOut: "sign in to keep views on the server",
+  noView: (id) => `there is no saved view named ${id}`,
+  localOnly: "this view is kept only in this browser",
+}
+
+export const handlerLabelsEn: HandlerLabels = {
+  noPath: "No such path.",
+  noRecord: "No such record.",
+  signedOut: "Not signed in.",
+  notAllowed: "Not allowed.",
+  notJson: "The request body isn't JSON.",
+  idChanged: "The id can't change.",
+  keyChanged: (key) => `"${key}" can't change.`,
+  notAFilter: (key) => `"${key}" isn't a filter of this resource.`,
+  changed: "The record changed since it was read.",
+  updateNeedsId: "Updates need an id.",
+  createOnCollection: "Create posts to the collection.",
+  removeById: "This route removes by id only.",
+  failed: "Something went wrong.",
+}
+
+export const settingsScreenLabelsEn: SettingsScreenLabels = {
+  title: "Settings",
+  saved: "Settings saved",
+  changed: "These settings were changed by someone else.",
+  reset: "Restore defaults",
+}
+
+export const featureLabelsEn: FeatureLabels = {
+  flow: flowLabelsEn,
+  consent: consentLabelsEn,
+  palette: paletteLabelsEn,
+  upload: uploadLabelsEn,
+  lines: linesLabelsEn,
+  board: boardLabelsEn,
+  dashboard: dashboardLabelsEn,
+  schedule: scheduleLabelsEn,
+  history: historyLabelsEn,
+  thread: threadLabelsEn,
+  series: seriesLabelsEn,
+  workflow: workflowLabelsEn,
+  assignee: assigneeLabelsEn,
+  governance: governanceLabelsEn,
+  work: workLabelsEn,
+  editConflict: editConflictLabelsEn,
+  session: sessionLabelsEn,
+  language: languageLabelsEn,
+  tenant: tenantLabelsEn,
+  viewSharing: viewSharingLabelsEn,
+  handler: handlerLabelsEn,
+  settingsScreen: settingsScreenLabelsEn,
+  notificationsScreen: notificationsLabelsEn,
+  appearanceScreen: appearanceLabelsEn,
+}
+
+export const workLabelsEs: WorkLabels = {
+  pollTimedOut: "Está tardando más de lo previsto. Vuelve a comprobarlo en un momento.",
+  liveReconnecting: "Las actualizaciones en directo están en pausa. Reconectando…",
+  jobs: "Tareas en segundo plano",
+  jobsRunning: (value, locale) => `Tareas en segundo plano, ${count(value, locale)} en curso`,
+  noJobs: "No hay tareas en segundo plano",
+  jobStates: {
+    queued: "En cola",
+    running: "En curso",
+    done: "Terminada",
+    failed: "Fallida",
+    cancelled: "Cancelada",
   },
+  jobProgress: (done, total, locale) => `${count(done, locale)} de ${count(total, locale)}`,
+  cancelJob: (label) => `Cancelar ${label}`,
+  dismissJob: (label) => `Descartar ${label}`,
+  download: (label) => `Descargar ${label}`,
+  jobDone: (label) => `${label} ha terminado`,
+  jobFailed: (label) => `${label} ha fallado`,
+  cantCancel: "Esta tarea no se puede cancelar",
+  availableIn: (seconds, locale) =>
+    `Disponible de nuevo en ${count(seconds, locale)} ${seconds === 1 ? "segundo" : "segundos"}`,
+}
+
+export const editConflictLabelsEs: EditConflictLabels = {
+  title: (title) => `${title} ha cambiado mientras editabas`,
+  description: "Alguien ha guardado una versión más reciente. Elige qué conservar en cada campo que difiere.",
+  field: "Campo",
+  yours: "Tuyo",
+  theirs: "Suyo",
+  original: "Original",
+  keepMine: "Mantener lo mío",
+  takeTheirs: "Usar lo suyo",
+  merge: "Guardar combinado",
+  choice: (field) => `Conservar en ${field}`,
+  changed: (one) => `Otra persona ha cambiado este ${one.toLocaleLowerCase()}.`,
+  changedDescription: "Recarga para ver la última versión. Perderás los cambios que has hecho aquí.",
+  reload: "Recargar",
+  saveAnyway: "Guardar igualmente",
+  noRecord: "No hay ningún registro que guardar.",
+  noConflict: "No hay ningún conflicto que resolver.",
+  saving: "Se está guardando.",
+  noField: (field) => `Ningún campo llamado "${field}" difiere.`,
+  noSide: (side) => `El lado es "${ConflictChoice.mine}" o "${ConflictChoice.theirs}", no "${side}".`,
+}
+
+export const uploadLabelsEs: UploadLabels = {
+  tool: (label) => `Subidas de ${label}`,
+  waiting: "En espera",
+  uploading: (name) => `Subiendo ${name}`,
+  done: (name) => `${name} subido`,
+  cancelled: "Cancelada",
+  cancel: (name) => `Cancelar la subida de ${name}`,
+  retry: (name) => `Reintentar ${name}`,
+  remove: (name) => `Quitar ${name}`,
+  busy: "Espera a que terminen de subirse los archivos.",
+  issues: {
+    type: (name) => `${name} no es un tipo de archivo admitido.`,
+    size: (name, max) => `${name} ocupa más de ${max}.`,
+    count: (name, max, locale) =>
+      `${name} no se ha añadido: como máximo ${count(max, locale)} ${max === 1 ? "archivo" : "archivos"}.`,
+    invalid: (name) => `${name} no se puede añadir.`,
+  },
+}
+
+export const sessionLabelsEs: SessionLabels = {
+  idleTitle: "¿Sigues ahí?",
+  idleCountdown: (time) => `Se cerrará tu sesión en ${time}.`,
+  staySignedIn: "Seguir conectado",
+  signOut: "Cerrar sesión",
+  signIn: "Iniciar sesión",
+  email: "Correo electrónico",
+  password: "Contraseña",
+  emailRequired: "Escribe tu correo electrónico.",
+  passwordRequired: "Escribe tu contraseña.",
+  unknownAccount: "No hay ninguna cuenta con este correo.",
+  wrongCredentials: "El correo o la contraseña no son correctos.",
+}
+
+export const languageLabelsEs: LanguageLabels = {
+  label: "Idioma",
+  unsupported: (code) => `Esta aplicación no tiene traducción para ${code}.`,
+  onServer: "En el servidor, cada petición decide su idioma; cámbialo en el navegador.",
+}
+
+export const tenantLabelsEs: TenantLabels = {
+  label: "Espacio de trabajo",
+  current: (name) => `Espacio de trabajo: ${name}`,
+  create: "Nuevo espacio de trabajo",
+  loading: "Cargando espacios de trabajo…",
+  unknown: (name) => `ningún espacio de trabajo se llama ${name}`,
+  cantSwitch: (name) => `no puedes cambiar a ${name}`,
+  cantCreate: "no puedes crear un espacio de trabajo",
+  noCreate: "esta aplicación no crea espacios de trabajo",
+  none: "No hay ningún espacio de trabajo activo.",
+  failed: "No se pudieron cargar los espacios de trabajo.",
+}
+
+export const viewSharingLabelsEs: ViewSharingLabels = {
+  share: "Compartir",
+  shareView: (label) => `Compartir la vista ${label}`,
+  audience: "Quién la ve",
+  onlyYou: "Solo tú",
+  everyone: "Todo el espacio de trabajo",
+  role: (name) => `Quienes tienen el rol ${name}`,
+  team: (name) => `Equipo ${name}`,
+  shared: "Compartida",
+  sharedWith: (names) => `Compartida con ${names}`,
+  notOwner: (label) => `solo quien guardó ${label} puede cambiarla`,
+  cantShare: "no puedes compartir vistas",
+  cantShareWith: (name) => `no puedes compartir con ${name}`,
+  signedOut: "inicia sesión para guardar vistas en el servidor",
+  noView: (id) => `no hay ninguna vista guardada llamada ${id}`,
+  localOnly: "esta vista solo se guarda en este navegador",
+}
+
+export const handlerLabelsEs: HandlerLabels = {
+  noPath: "Esa ruta no existe.",
+  noRecord: "Ese registro no existe.",
+  signedOut: "No has iniciado sesión.",
+  notAllowed: "No está permitido.",
+  notJson: "El cuerpo de la petición no es JSON.",
+  idChanged: "El id no puede cambiar.",
+  keyChanged: (key) => `"${key}" no puede cambiar.`,
+  notAFilter: (key) => `"${key}" no es un filtro de este recurso.`,
+  changed: "El registro ha cambiado desde que se leyó.",
+  updateNeedsId: "Para actualizar hace falta un id.",
+  createOnCollection: "Para crear, envía un POST a la colección.",
+  removeById: "Esta ruta solo elimina por id.",
+  failed: "Algo ha salido mal.",
+}
+
+export const settingsScreenLabelsEs: SettingsScreenLabels = {
+  title: "Ajustes",
+  saved: "Ajustes guardados",
+  changed: "Otra persona ha cambiado estos ajustes.",
+  reset: "Restaurar los valores predeterminados",
+}
+
+export const featureLabelsEs: FeatureLabels = {
+  flow: flowLabelsEs,
+  consent: consentLabelsEs,
+  palette: paletteLabelsEs,
+  upload: uploadLabelsEs,
+  lines: linesLabelsEs,
+  board: boardLabelsEs,
+  dashboard: dashboardLabelsEs,
+  schedule: scheduleLabelsEs,
+  history: historyLabelsEs,
+  thread: threadLabelsEs,
+  series: seriesLabelsEs,
+  workflow: workflowLabelsEs,
+  assignee: assigneeLabelsEs,
+  governance: governanceLabelsEs,
+  work: workLabelsEs,
+  editConflict: editConflictLabelsEs,
+  session: sessionLabelsEs,
+  language: languageLabelsEs,
+  tenant: tenantLabelsEs,
+  viewSharing: viewSharingLabelsEs,
+  handler: handlerLabelsEs,
+  settingsScreen: settingsScreenLabelsEs,
   notificationsScreen: notificationsLabelsEs,
   appearanceScreen: appearanceLabelsEs,
 }

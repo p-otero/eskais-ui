@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/breadcrumb"
 
 import { axeViolations, settle } from "./overlay-helpers"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 
@@ -65,9 +66,7 @@ test("has no axe violations", async () => {
 test("adds no unnamed component to the agent snapshot", async () => {
   render(<Trail />)
   await settle()
-  for (const entry of agent
-    .snapshot()
-    .filter((item) => !item.offPage && item.component !== "more" && item.component !== "closed")) {
+  for (const entry of agent.snapshot().filter(isOnPage)) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }
 })

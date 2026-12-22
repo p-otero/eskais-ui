@@ -1,11 +1,11 @@
 import { useRef, useState } from "react"
 
 import { ActivityLog, undoToast } from "@/components/ui/activity-log"
-import { createActivityLog } from "@/components/ui/activity-log-store"
+import { ActivityActor, createActivityLog } from "@/components/ui/activity-log-store"
 import { AgentTaskBoard } from "@/components/ui/agent-task-board"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
-import { Conversation, ConversationMessage } from "@/components/ui/conversation"
+import { Conversation, ConversationMessage, ConversationRole } from "@/components/ui/conversation"
 import { ConversationComposer } from "@/components/ui/conversation-composer"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { useNow } from "@/components/ui/relative-time"
@@ -19,7 +19,13 @@ import { PromptComposerSection } from "./prompt-composer"
 
 const log = createActivityLog(agent, { within: () => document.getElementById("agent-workspace-board") })
 
-type Message = { id: string; from: "user" | "agent" | "system"; text: string; at: number; streaming?: boolean }
+type Message = {
+  id: string
+  from: typeof ConversationRole.user | typeof ActivityActor.agent | typeof ConversationRole.system
+  text: string
+  at: number
+  streaming?: boolean
+}
 
 const start = Date.now() - 40 * 60_000
 const earlier = [
@@ -137,9 +143,9 @@ function AgentWorkspace() {
               key={message.id}
               messageId={message.id}
               from={message.from}
-              author={message.from === "agent" ? "Atlas" : undefined}
+              author={message.from === ActivityActor.agent ? "Atlas" : undefined}
               avatar={
-                message.from === "agent" ? (
+                message.from === ActivityActor.agent ? (
                   <Avatar size="sm">
                     <AvatarFallback>AT</AvatarFallback>
                   </Avatar>

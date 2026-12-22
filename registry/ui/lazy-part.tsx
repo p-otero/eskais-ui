@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react"
 
 import { Button, type ButtonLookProps } from "@/components/ui/button"
-import { useLazyModule, type LazyModule } from "@/components/ui/use-lazy-module"
+import { preloadOn, useLazyModule, type LazyModule } from "@/components/ui/use-lazy-module"
 
 type LazyPartOpen = { open: boolean; onOpenChange: (open: boolean) => void }
 
@@ -36,6 +36,7 @@ function LazyPart<Module>({
   const loaded = useLazyModule(module, { inHtml: trigger === undefined && openProp !== false })
   const [ownOpen, setOwnOpen] = useState(false)
   const open = openProp ?? ownOpen
+  if (open) module.load().catch(() => {})
   const setOpen = (next: boolean) => {
     setOwnOpen(next)
     onOpenChange?.(next)
@@ -47,6 +48,7 @@ function LazyPart<Module>({
       variant={triggerVariant}
       aria-haspopup="dialog"
       aria-expanded={open}
+      {...preloadOn(module)}
       onClick={() => {
         setOpen(true)
       }}

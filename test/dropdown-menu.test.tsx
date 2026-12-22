@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 
 import { axeViolations, settle } from "./overlay-helpers"
+import { isOnPage } from "./agent-snapshot"
 
 let approve = false
 const agent = createAgent({ allow: (step) => !step.confirm || approve })
@@ -121,9 +122,7 @@ test("an agent can run an item, and needs a person to delete", async () => {
   const onAction = vi.fn()
   render(<TaskActions onAction={onAction} />)
   await settle()
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }

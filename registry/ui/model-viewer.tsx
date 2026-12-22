@@ -8,11 +8,12 @@ import { Button } from "@/components/ui/button"
 import { modelViewerLabels, type ModelViewerLabels } from "@/components/ui/model-viewer-labels"
 import {
   clampNumber,
-  modelViewerViews,
   type ModelViewerBounds,
-  type ModelViewerFraming,
   type ModelViewerExpressions,
+  type ModelViewerFraming,
+  ModelViewerStatus,
   type ModelViewerView,
+  modelViewerViews,
   type ModelViewerWeights,
 } from "@/components/ui/model-viewer-math"
 import {
@@ -68,6 +69,9 @@ function ModelViewerSceneSlot(props: ModelViewerSceneProps) {
   return loaded ? <loaded.ModelViewerScene {...props} /> : null
 }
 
+export const ModelViewerBackground = { surface: "surface", transparent: "transparent" } as const
+export type ModelViewerBackground = (typeof ModelViewerBackground)[keyof typeof ModelViewerBackground]
+
 type ModelViewerProps = Omit<PartProps<"div">, "children" | "onLoad" | "onError"> &
   ModelViewerBodyProps &
   Pick<
@@ -116,7 +120,7 @@ type ModelViewerProps = Omit<PartProps<"div">, "children" | "onLoad" | "onError"
     expressions?: ModelViewerExpressions
     material?: ModelViewerMaterial
     /** `surface` draws the stage's own background; `transparent` shows what's behind it. */
-    background?: "surface" | "transparent"
+    background?: ModelViewerBackground
     /** Turns the model slowly while nobody drags it: true for 20° a second, or degrees a second. Never under reduced motion. */
     autoRotate?: boolean | number
     /**
@@ -241,7 +245,7 @@ function ModelViewer({
         describedBy={describedBy([controls !== false && hintId, summary !== undefined && summaryId])}
         className={cnState(
           "relative isolate aspect-(--model-viewer-ratio) w-full touch-pan-y overflow-hidden rounded-surface border outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background data-interactive:cursor-grab data-interactive:active:cursor-grabbing",
-          background === "transparent"
+          background === ModelViewerBackground.transparent
             ? "bg-transparent"
             : floor
               ? // oxlint-disable-next-line shadcn/no-arbitrary-values -- a studio light: the card colour pooled over the muted stage, behind the floor
@@ -287,7 +291,9 @@ function ModelViewer({
           {(state) => (
             <>
               <CircleAlertIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-              <span className="min-w-0">{state.status === "error" ? (error ?? labels.error) : labels.unsupported}</span>
+              <span className="min-w-0">
+                {state.status === ModelViewerStatus.error ? (error ?? labels.error) : labels.unsupported}
+              </span>
             </>
           )}
         </ModelViewerMessage>
@@ -346,7 +352,7 @@ function ModelViewerControlBar({
   state: ModelViewerControlsState
   labels: ModelViewerLabels
 }) {
-  const ready = state.status === "ready"
+  const ready = state.status === ModelViewerStatus.ready
   const { api } = handle
   return (
     <>

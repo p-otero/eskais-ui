@@ -58,10 +58,10 @@ function resumeOnGesture(context: AudioContext) {
   const events = ["pointerdown", "keydown", "touchend"] as const
   const doc = document
   const resume = () => {
-    if (context.state === "suspended") context.resume().catch(() => {})
+    if (context.state === AudioContextState.suspended) context.resume().catch(() => {})
   }
   const settle = () => {
-    if (context.state !== "suspended") stopGestureResume?.()
+    if (context.state !== AudioContextState.suspended) stopGestureResume?.()
   }
   for (const type of events) doc.addEventListener(type, resume, { capture: true })
   context.addEventListener("statechange", settle)
@@ -72,12 +72,20 @@ function resumeOnGesture(context: AudioContext) {
   }
 }
 
+/** `AudioContext.state`, by name. */
+export const AudioContextState = {
+  suspended: "suspended",
+  running: "running",
+  closed: "closed",
+} as const
+export type AudioContextState = (typeof AudioContextState)[keyof typeof AudioContextState]
+
 function acquireAudioContext() {
   const Context = audioContextClass()
   if (!Context) return undefined
-  if (!shared || shared.state === "closed") shared = new Context()
+  if (!shared || shared.state === AudioContextState.closed) shared = new Context()
   holders += 1
-  if (shared.state === "suspended") {
+  if (shared.state === AudioContextState.suspended) {
     shared.resume().catch(() => {})
     resumeOnGesture(shared)
   }
@@ -186,7 +194,7 @@ function createAudioMeter(stream: MediaStream, options: AudioMeterOptions = {}):
   }
 
   const attach = () => {
-    if (stopped || analyser || document.visibilityState === "hidden") return
+    if (stopped || analyser || document.hidden) return
     context = acquireAudioContext()
     releasePrime()
     if (!context) return
@@ -220,7 +228,7 @@ function createAudioMeter(stream: MediaStream, options: AudioMeterOptions = {}):
   }
 
   const onVisibility = () => {
-    if (document.visibilityState === "hidden") detach()
+    if (document.hidden) detach()
     else attach()
   }
 

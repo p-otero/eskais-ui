@@ -9,32 +9,34 @@ import {
 import type { SkyLocation, SkyWeather } from "@/components/ui/live-sky-weather"
 
 /** What WMO weather codes mean, one key per description a person reads. */
-type WeatherCondition =
-  | "clear"
-  | "mainlyClear"
-  | "partlyCloudy"
-  | "overcast"
-  | "fog"
-  | "rimeFog"
-  | "lightDrizzle"
-  | "drizzle"
-  | "denseDrizzle"
-  | "freezingDrizzle"
-  | "lightRain"
-  | "rain"
-  | "heavyRain"
-  | "freezingRain"
-  | "lightSnow"
-  | "snow"
-  | "heavySnow"
-  | "snowGrains"
-  | "lightShowers"
-  | "showers"
-  | "violentShowers"
-  | "snowShowers"
-  | "thunderstorm"
-  | "thunderstormHail"
-  | "unknown"
+export const WeatherCondition = {
+  clear: "clear",
+  mainlyClear: "mainlyClear",
+  partlyCloudy: "partlyCloudy",
+  overcast: "overcast",
+  fog: "fog",
+  rimeFog: "rimeFog",
+  lightDrizzle: "lightDrizzle",
+  drizzle: "drizzle",
+  denseDrizzle: "denseDrizzle",
+  freezingDrizzle: "freezingDrizzle",
+  lightRain: "lightRain",
+  rain: "rain",
+  heavyRain: "heavyRain",
+  freezingRain: "freezingRain",
+  lightSnow: "lightSnow",
+  snow: "snow",
+  heavySnow: "heavySnow",
+  snowGrains: "snowGrains",
+  lightShowers: "lightShowers",
+  showers: "showers",
+  violentShowers: "violentShowers",
+  snowShowers: "snowShowers",
+  thunderstorm: "thunderstorm",
+  thunderstormHail: "thunderstormHail",
+  unknown: "unknown",
+} as const
+export type WeatherCondition = (typeof WeatherCondition)[keyof typeof WeatherCondition]
 
 const conditionsByCode: Record<number, WeatherCondition> = {
   0: "clear",
@@ -70,10 +72,12 @@ const conditionsByCode: Record<number, WeatherCondition> = {
 const conditionOf = (weatherCode: number): WeatherCondition => conditionsByCode[weatherCode] ?? "unknown"
 
 /** How rain looks: drizzle hangs as fine mist, rain falls in streaks, a downpour in sheets. */
-type RainKind = "none" | "drizzle" | "rain" | "downpour"
+export const RainKind = { none: "none", drizzle: "drizzle", rain: "rain", downpour: "downpour" } as const
+export type RainKind = (typeof RainKind)[keyof typeof RainKind]
 
 /** Where the sun is for the summary: up in a clear sky, behind clouds, setting or rising, or down. */
-type SunState = "up" | "behindClouds" | "low" | "down"
+export const SunState = { up: "up", behindClouds: "behindClouds", low: "low", down: "down" } as const
+export type SunState = (typeof SunState)[keyof typeof SunState]
 
 const drizzleCodes = new Set([51, 53, 55, 56, 57])
 const downpourCodes = new Set([65, 67, 82, 96, 99])
@@ -159,9 +163,9 @@ function skyConditions(weather: SkyWeather, location: SkyLocation, at: Date): Sk
     ? weather.rain + weather.showers
     : Math.max(weather.precipitation, weather.rain + weather.showers)
   const kind = rainKindOf(weather, liquid)
-  const rainRate = kind === "drizzle" ? Math.max(liquid, defaultDrizzleMmPerHour) : liquid
+  const rainRate = kind === RainKind.drizzle ? Math.max(liquid, defaultDrizzleMmPerHour) : liquid
   const snowRate = snowing ? Math.max(weather.snowfall, 0.2) : 0
-  const falling = kind !== "none" || snowRate > 0
+  const falling = kind !== RainKind.none || snowRate > 0
   const cover = clamp01(Math.max(weather.cloudCover / 100, falling ? 0.85 : 0))
   const towardRadians = (weather.windDirection + 180) * radiansPerDegree
   const windSpeed = weather.windSpeed * kmPerHourToMetresPerSecond
@@ -195,7 +199,7 @@ function steppedRain(conditions: SkyConditions): SkyConditions {
   if (conditions.rainRate <= 0) return conditions
   const step = Math.round(Math.log10(conditions.rainRate) * rainStepsPerDecade) / rainStepsPerDecade
   const rainRate = 10 ** step
-  const falling = conditions.rainKind !== "none" || conditions.snowRate > 0
+  const falling = conditions.rainKind !== RainKind.none || conditions.snowRate > 0
   return {
     ...conditions,
     rainRate,
@@ -205,4 +209,4 @@ function steppedRain(conditions: SkyConditions): SkyConditions {
 }
 
 export { conditionOf, skyConditions, steppedRain }
-export type { RainKind, SkyConditions, SunState, WeatherCondition }
+export type { SkyConditions }

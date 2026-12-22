@@ -30,6 +30,9 @@ async function run(dir: string, args: readonly string[]) {
 
 const readJson = (path: string): unknown => JSON.parse(readFileSync(path, "utf8"))
 
+// Perf: the provider is a shell command, a process per language, which takes seconds to start on a loaded machine.
+const providerTimeout = { timeout: 60_000 }
+
 const en = {
   orders: {
     title: "Orders",
@@ -39,7 +42,7 @@ const en = {
   },
 }
 
-describe("app-sdk i18n translate", () => {
+describe("app-sdk i18n translate", providerTimeout, () => {
   test("fills the missing keys, keeps the catalog's shape and lists each translation for review", async () => {
     const dir = project(en, { fr: { orders: { title: "Commandes" } } })
     const { code, output } = await run(dir, ["translate", "--to", "fr,de", "--provider", provider("translate")])
@@ -119,7 +122,7 @@ describe("app-sdk i18n translate", () => {
   })
 })
 
-describe("app-sdk i18n audit", () => {
+describe("app-sdk i18n audit", providerTimeout, () => {
   test("prints suggestions, marks the ones that break placeholders and never writes", async () => {
     const fr = {
       orders: { title: "Liste complète des commandes", count: en.orders.count, greeting: "Bonjour <b>{name}</b>" },

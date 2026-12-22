@@ -4,22 +4,23 @@ import type { ReactNode } from "react"
 import { describe, expect, test } from "vitest"
 
 import {
-  resolveText,
-  ActionTargetKind,
-  AppActionRefusedError,
-  createSession,
+  ActionFailure,
+  DecisionKind,
   defineAction,
+  defineApp,
   defineNav,
   ErrorReason,
   memoryRouter,
   navItem,
+  resolveText,
+  serviceError,
   ServiceErrorKind,
   ServiceFailure,
-  serviceError,
-  TargetKind,
-  TotalKind,
+  type ActionResult,
   type RouterAdapter,
 } from "../../src/index.ts"
+import { TargetKind } from "../../src/index.ts"
+import { TotalKind } from "../../src/core/constants.ts"
 import {
   DataLayer,
   useAction,
@@ -32,13 +33,14 @@ import {
 } from "../../src/react/index.ts"
 import { backoffice, CustomerStatus, type Customer } from "../fixtures.ts"
 import { spanish } from "../fixtures/locales.ts"
+import { allowed } from "../decisions.ts"
 
 function layer(router: RouterAdapter = memoryRouter("/customers")) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const session = createSession({ user: { name: "Ana" } })
+  const user = { name: "Ana" }
   function wrapper({ children }: { children: ReactNode }) {
     return (
-      <DataLayer locale={spanish} client={client} session={session} router={router}>
+      <DataLayer locale={spanish} client={client} app={defineApp()} user={user} router={router}>
         {children}
       </DataLayer>
     )
@@ -46,9 +48,9 @@ function layer(router: RouterAdapter = memoryRouter("/customers")) {
   return { client, wrapper, router }
 }
 
-const on = (row: Customer) => ({ target: { kind: ActionTargetKind.row, row } })
+const on = (row: Customer) => ({ on: row })
 
-describe("@eskais/app-sdk/react", () => {
+describe("../../src/react/index.ts", () => {
   test("useResourceList pages a resource and follows its own state", async () => {
     const { customers } = backoffice()
     const { wrapper } = layer()
@@ -109,32 +111,35 @@ describe("@eskais/app-sdk/react", () => {
     const { customers, customerService } = backoffice()
     const { wrapper } = layer()
     let fail = false
-    const block = defineAction<Customer>({
+    const block = defineAction(customers, {
       id: "customers.block",
       label: "Bloquear",
-      resource: customers,
-      can: (row) => (row?.status === CustomerStatus.blocked ? { allowed: false, reason: "Ya está bloqueado." } : true),
+      can: ({ row }) =>
+        row?.status === CustomerStatus.blocked ? { allowed: false, reason: "Ya está bloqueado." } : true,
       optimistic: (row) => ({ ...row, status: CustomerStatus.blocked }),
-      run: async (target) => {
+      run: async (row) => {
         await Promise.resolve()
         if (fail) throw new ServiceFailure(serviceError(ServiceErrorKind.server, "Caído"))
-        const rows = target.kind === ActionTargetKind.row ? [target.row] : []
-        const signal = new AbortController().signal
-        await Promise.all(
-          rows.map((row) => customerService.update(row.id, { status: CustomerStatus.blocked }, { signal })),
+        await customerService.update(
+          row.id,
+          { status: CustomerStatus.blocked },
+          { signal: new AbortController().signal },
         )
       },
     })
     const target = customerService.rows().find((row) => row.status === CustomerStatus.active)!
     const { result } = renderHook(
-      () => ({
-        list: useResourceList(customers, { filter: { id: target.id } }),
-        action: useAction(block, { kind: ActionTargetKind.row, row: target }),
-      }),
+      () => {
+        const { view } = useView(customers)
+        return { view, list: useResourceList(customers, { view }), action: useAction(block, { on: target }) }
+      },
       { wrapper },
     )
+    act(() => {
+      result.current.view.setSearch(target.email)
+    })
     await waitFor(() => expect(result.current.list.rows).toHaveLength(1))
-    expect(result.current.action.allowed).toBe(true)
+    expect(result.current.action.decision).toEqual(allowed)
     fail = true
     await act(async () => {
       await result.current.action.run().catch(() => undefined)
@@ -149,20 +154,19 @@ describe("@eskais/app-sdk/react", () => {
   test("useAction's run rejects a refusal with the tagged error and keeps it as the state's error", async () => {
     const { customers, customerService } = backoffice()
     const { wrapper } = layer()
-    const block = defineAction<Customer>({
+    const block = defineAction(customers, {
       id: "customers.block",
-      resource: customers,
       can: () => ({ allowed: false, reason: "Ya está bloqueado." }),
       run: () => Promise.resolve(),
     })
     const target = customerService.rows()[0]!
-    const { result } = renderHook(() => useAction(block, { kind: ActionTargetKind.row, row: target }), { wrapper })
-    let thrown: unknown
+    const { result } = renderHook(() => useAction(block, { on: target }), { wrapper })
+    let done: unknown = "pending"
     await act(async () => {
-      thrown = await result.current.run().catch((error: unknown) => error)
+      done = await result.current.run()
     })
-    expect(thrown).toBeInstanceOf(AppActionRefusedError)
-    expect(thrown).toMatchObject({ action: "customers.block", kind: "unavailable" })
+    expect(done).toMatchObject({ ok: false, reason: ActionFailure.denied, message: "Ya está bloqueado." })
+    expect(result.current.decision.kind).toBe(DecisionKind.denied)
     expect(result.current.error).toMatchObject({ reason: ErrorReason.forbidden, message: "Ya está bloqueado." })
   })
 
@@ -170,32 +174,34 @@ describe("@eskais/app-sdk/react", () => {
     const { customers, customerService } = backoffice()
     const { wrapper } = layer()
     const finish: (() => void)[] = []
-    const block = defineAction<Customer, undefined, number>({
+    const block = defineAction(customers, {
       id: "customers.block",
-      resource: customers,
-      run: (target) =>
-        new Promise((resolve) => {
-          finish.push(() => resolve(target.kind === ActionTargetKind.row ? target.row.id : 0))
+      run: (row) =>
+        new Promise<number>((resolve) => {
+          finish.push(() => resolve(row.id))
         }),
     })
     const [first, second] = customerService.rows()
     const { result } = renderHook(() => useAction(block), { wrapper })
     await act(async () => {
       const running = result.current.run(undefined, on(first!))
-      expect(result.current.run(undefined, on({ ...first!, name: "Redrawn" }))).toBe(running)
-      await expect(result.current.run(undefined, on(second!))).rejects.toBeInstanceOf(AppActionRefusedError)
+      const joined = result.current.run(undefined, on({ ...first!, name: "Redrawn" }))
+      expect(await result.current.run(undefined, on(second!))).toMatchObject({ ok: false })
+      expect(result.current.error?.message).toBe("ya se está ejecutando")
       await waitFor(() => expect(finish).toHaveLength(1))
       finish[0]!()
-      expect(await running).toBe(first!.id)
+      expect(await running).toEqual({ ok: true, value: first!.id })
+      expect(await joined).toEqual({ ok: true, value: first!.id })
     })
-    let next: Promise<number> | undefined
+    expect(finish).toHaveLength(1)
+    let next: Promise<ActionResult<number>> | undefined
     act(() => {
       next = result.current.run(undefined, on(second!))
     })
     await waitFor(() => expect(finish).toHaveLength(2))
     await act(async () => {
       finish[1]!()
-      expect(await next).toBe(second!.id)
+      expect(await next).toEqual({ ok: true, value: second!.id })
     })
   })
 

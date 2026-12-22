@@ -3,14 +3,13 @@ import {
   defineView,
   defineViewSharing,
   localViews,
-  memoryPreferences,
   restViews,
-  ViewAudience,
-  ViewUse,
   type RouterAdapter,
   type SavedView,
   type Session,
 } from "@eskais/app-sdk"
+import { memoryPreferences } from "@eskais/app-sdk/settings"
+import { ViewAudience } from "@eskais/app-sdk"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react"
@@ -37,7 +36,7 @@ afterEach(cleanup)
 function Layer({ children, router, session }: { children: ReactNode; router: RouterAdapter; session?: Session }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer client={client} router={router} session={session} locale={spanish}>
+    <DataLayer client={client} router={router} user={session?.user} tenant={session?.tenant} locale={spanish}>
       {children}
     </DataLayer>
   )
@@ -178,23 +177,24 @@ describe("saved views", () => {
   })
 })
 
-type Member = { id: string; roles: string[]; teams: string[] }
+type Member = { id: string; roles: string[]; teams: string[]; permissions: string[] }
+
+const Permission = { viewsShare: "views.share" } as const
 
 const member = (id: string, roles: string[], share = true) =>
   createSession<Member>({
-    user: { id, roles, teams: [] },
+    user: { id, roles, teams: [], permissions: share ? [Permission.viewsShare] : [] },
     tenant: "acme",
-    can: (use) => use !== ViewUse.share || share,
   })
 
 function sharedSetup(session: Session, views: readonly SavedView<unknown>[] = []) {
   const office = backoffice({ count: 3 })
-  const sharing = defineViewSharing()
+  const sharing = defineViewSharing({ canShare: (_view, asking) => asking?.has(Permission.viewsShare) ?? false })
   const backend = viewsBackend(sharing, session, views)
   const view = defineView(office.customers, { store: restViews("/api/views", { fetch: backend.fetch }), sharing })
   render(
     <Layer router={office.router} session={session}>
-      <ResourceTable resource={office.customers} view={view} />
+      <ResourceTable resource={office.customers} view={view} savedViews />
     </Layer>,
   )
   return { view, backend }

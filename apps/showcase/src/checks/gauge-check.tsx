@@ -1,8 +1,9 @@
 import { Meter, MeterLabel, MeterRing } from "@/components/ui/meter"
 import { Stat, StatDelta, StatGroup, StatLabel, StatValue } from "@/components/ui/stat"
 import type { Tone } from "@/lib/tone"
+import type { Size } from "@/lib/size"
 
-const rings: { size: "sm" | "md" | "lg"; value: number; tone?: Tone; label: string }[] = [
+const rings: { size: Size; value: number; tone?: Tone; label: string }[] = [
   { size: "sm", value: 25, label: "Quota" },
   { size: "md", value: 68, tone: "success", label: "Storage" },
   { size: "lg", value: 92, tone: "warning", label: "Build minutes" },

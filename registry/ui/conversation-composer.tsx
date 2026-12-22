@@ -10,6 +10,7 @@ import { useConversation } from "@/components/ui/conversation"
 import { Textarea, createInputController, type InputController } from "@/components/ui/textarea"
 import { useComposerDraft } from "@/components/ui/use-composer-draft"
 import { cn } from "@/lib/utils"
+import { ChatStatus, ComposerAction, SubmitShortcut } from "@/lib/composer"
 
 type ConversationComposerLabels = {
   /** Names the text field. */
@@ -30,12 +31,16 @@ const conversationComposerLabels: ConversationComposerLabels = {
 }
 
 /** `submitted` and `streaming`: a reply is on its way; `stopping`: the app is stopping it. */
-type ConversationComposerStatus = "ready" | "submitted" | "streaming" | "stopping"
+export type ConversationComposerStatus = ChatStatus
 
 type ConversationComposerText = {
   /** Shown under the field, and announced, when `onSend` or `onStop` rejects. */
-  error?: (error: unknown, action: "send" | "stop") => ReactNode
+  error?: (error: unknown, action: ComposerAction) => ReactNode
 }
+
+export const ConversationComposerPlacement = { inline: "inline", bottom: "bottom" } as const
+export type ConversationComposerPlacement =
+  (typeof ConversationComposerPlacement)[keyof typeof ConversationComposerPlacement]
 
 type ConversationComposerProps = {
   /**
@@ -59,7 +64,7 @@ type ConversationComposerProps = {
    * Enter sends from a hardware keyboard and starts a line on a touch keyboard. Cmd/Ctrl+Enter always sends, and
    * Enter never sends while an input method composes.
    */
-  submitShortcut?: "auto" | "enter" | "mod+enter"
+  submitShortcut?: SubmitShortcut
   /** Reads and writes the field from outside, like a suggestion chip that fills it. */
   controller?: InputController
   /** More controls beside Send, like an attach button. */
@@ -68,11 +73,11 @@ type ConversationComposerProps = {
    * `"bottom"` pins it to the bottom of a narrow screen, as `MobileActionBar` does: above the software keyboard, the
    * home indicator and a `MobileNav`, keeping its own space.
    */
-  placement?: "inline" | "bottom"
+  placement?: ConversationComposerPlacement
   className?: string
 }
 
-type ComposerError = { error: unknown; action: "send" | "stop" }
+type ComposerError = { error: unknown; action: ComposerAction }
 
 const TOUCH_KEYBOARD_SHARE = 0.75
 
@@ -119,7 +124,7 @@ function ConversationComposer({
   const errorId = useId()
   const conversation = useConversation()
   const hasText = value === undefined ? ownHasText : value.trim() !== ""
-  const busy = status !== undefined && status !== "ready"
+  const busy = status !== undefined && status !== ChatStatus.ready
   const stops = busy && onStop !== undefined
   const shown = failure && text?.error ? text.error(failure.error, failure.action) : null
 
@@ -142,23 +147,23 @@ function ConversationComposer({
     setPending(true)
     setFailure(null)
     const outcome = await settle(() => onSend(message)).then(
-      (result) => (result === false ? "kept" : "sent"),
+      (result) => result !== false,
       (error: unknown) => ({ error }),
     )
     setPending(false)
     if (typeof outcome === "object") {
-      setFailure({ error: outcome.error, action: "send" })
+      setFailure({ error: outcome.error, action: ComposerAction.send })
       return
     }
     const element = field.current
-    if (outcome === "kept" || !element?.isConnected) return
+    if (!outcome || !element?.isConnected) return
     const now = element.value
     if (now === sent) input.clear()
     else if (now.startsWith(sent)) input.setValue(now.slice(sent.length).trimStart())
   }
 
   const stop = () => {
-    if (!onStop || stopPending || status === "stopping") return
+    if (!onStop || stopPending || status === ChatStatus.stopping) return
     setStopPending(true)
     setFailure(null)
     settle(onStop).then(
@@ -167,7 +172,7 @@ function ConversationComposer({
       },
       (error: unknown) => {
         setStopPending(false)
-        setFailure({ error, action: "stop" })
+        setFailure({ error, action: ComposerAction.stop })
       },
     )
   }
@@ -184,8 +189,8 @@ function ConversationComposer({
       void send()
       return
     }
-    if (submitShortcut === "mod+enter" || event.shiftKey || event.altKey) return
-    if (submitShortcut === "auto" && onTouchKeyboard(window)) return
+    if (submitShortcut === SubmitShortcut.modEnter || event.shiftKey || event.altKey) return
+    if (submitShortcut === SubmitShortcut.auto && onTouchKeyboard(window)) return
     event.preventDefault()
     void send()
   }
@@ -197,7 +202,8 @@ function ConversationComposer({
       onSubmit={submit}
       className={cn(
         "flex flex-col gap-inline",
-        placement === "inline" && "border-t border-border bg-background/(--glass-opacity) px-inset-surface py-group",
+        placement === ConversationComposerPlacement.inline &&
+          "border-t border-border bg-background/(--glass-opacity) px-inset-surface py-group",
         className,
       )}
     >
@@ -224,8 +230,8 @@ function ConversationComposer({
           type="submit"
           size="icon"
           aria-label={stops ? labels.stop : labels.send}
-          data-action={stops ? "stop" : "send"}
-          loading={pending || stopPending || status === "stopping" || (busy && !stops)}
+          data-action={stops ? ComposerAction.stop : ComposerAction.send}
+          loading={pending || stopPending || status === ChatStatus.stopping || (busy && !stops)}
           disabled={disabled || (!stops && !hasText)}
           focusableWhenDisabled={status !== undefined}
           className="rounded-full"
@@ -247,7 +253,7 @@ function ConversationComposer({
     </form>
   )
 
-  if (placement === "inline") return form
+  if (placement === ConversationComposerPlacement.inline) return form
   return (
     <MobileActionBar label={labels.composer} always>
       {form}
@@ -256,9 +262,4 @@ function ConversationComposer({
 }
 
 export { ConversationComposer, conversationComposerLabels }
-export type {
-  ConversationComposerLabels,
-  ConversationComposerProps,
-  ConversationComposerStatus,
-  ConversationComposerText,
-}
+export type { ConversationComposerLabels, ConversationComposerProps, ConversationComposerText }

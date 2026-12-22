@@ -6,10 +6,12 @@ vi.mock("next/headers", () => ({
   headers: () => Promise.resolve(new Headers({ "accept-language": "en" })),
 }))
 
-const { claimTenants, defineLocale, defineLocales, defineTenant, tenantMessages, TenantLocation } =
-  await import("../../src/index.ts")
+const { defineLocale } = await import("../../src/index.ts")
+const { claimTenants, defineTenant, TenantLocation } = await import("../../src/entry/settings.ts")
+const { tenantMessages } = await import("../../src/i18n/tenant-messages.ts")
+const { defineLocales } = await import("../../src/i18n/define-locales.ts")
 const { nextTenantLocale } = await import("../../src/next/server/index.ts")
-const { useTenantLocale } = await import("../../src/react/index.ts")
+const { useTenantLocale } = await import("../../src/react/entry/settings.ts")
 const en = (await import("../../locales/en.json")).default
 
 const english = defineLocale("en", { base: en })

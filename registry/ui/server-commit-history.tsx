@@ -6,7 +6,8 @@ import { CommitHistory, type CommitHistoryProps } from "@/components/ui/commit-h
 import { DataState } from "@/components/ui/data-state"
 import { useServerInfinite } from "@/components/ui/use-server-data"
 import type { Commit } from "@/lib/commit-graph"
-import type { PageSource, SortSpec } from "@/lib/page-source"
+import { type PageSource, type SortSpec, TotalKind } from "@/lib/page-source"
+import { RequestStatus } from "@/lib/request-status"
 
 type ServerCommitHistoryLabels = NonNullable<CommitHistoryProps["labels"]> & {
   errorTitle: ReactNode
@@ -46,11 +47,11 @@ function ServerCommitHistory<F>({
   ...props
 }: ServerCommitHistoryProps<F>) {
   const pages = useServerInfinite(source, { filter, sort, size: pageSize })
-  const total = pages.total.kind === "none" ? undefined : pages.total.value
+  const total = pages.total.kind === TotalKind.none ? undefined : pages.total.value
   return (
     <DataState
       status={pages.status}
-      data={pages.status === "success" ? pages.items : undefined}
+      data={pages.status === RequestStatus.success ? pages.items : undefined}
       error={pages.error}
       onRetry={pages.retry}
       fetching={pages.isFetching && !pages.isLoadingMore}

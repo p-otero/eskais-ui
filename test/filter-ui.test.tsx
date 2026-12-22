@@ -17,6 +17,7 @@ import type { FilterField as FilterFieldDefinition } from "@/lib/filter-schema"
 
 import { axeViolations } from "./axe"
 import { serverTaskFilters as schema, taskSource, type ServerTaskFilter } from "./fixtures/server-tasks"
+import type { ServerDataTableFilterUi } from "@/components/ui/server-data-table-parts"
 
 const agent = createAgent()
 const source = taskSource({ key: ["test", "filter-ui"] })
@@ -405,7 +406,7 @@ describe("ServerDataTable filter UIs", () => {
   const labels = { errorTitle: "Couldn't load", retry: "Retry", emptyTitle: "Nothing" }
   const columns = [{ id: "id", header: "Task", cell: (task: { id: string }) => task.id }]
 
-  function renderTable(filterUi: "chips" | "panel" | "bar", more: Partial<ServerDataTableLabels> = {}) {
+  function renderTable(filterUi: ServerDataTableFilterUi, more: Partial<ServerDataTableLabels> = {}) {
     const client = createDataClient({ retryDelay: 0 })
     return render(
       <DataProvider client={client}>

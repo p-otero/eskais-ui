@@ -1,13 +1,33 @@
 /** `hms` shows hours past sixty minutes (`1:02:30`); `ms` keeps counting minutes (`62:30`). */
-type DurationUnits = "hms" | "ms"
+export const DurationUnits = {
+  hms: "hms",
+  ms: "ms",
+} as const
+export type DurationUnits = (typeof DurationUnits)[keyof typeof DurationUnits]
 
 /** What a number without separators means: digits filling the clock from the right, whole minutes or whole seconds. */
-type DurationBareNumber = "digits" | "minutes" | "seconds"
+export const DurationBareNumber = {
+  digits: "digits",
+  minutes: "minutes",
+  seconds: "seconds",
+} as const
+export type DurationBareNumber = (typeof DurationBareNumber)[keyof typeof DurationBareNumber]
 
 type DurationTextOptions = { units?: DurationUnits; bareNumber?: DurationBareNumber }
 
 /** `bare`: the text had no separators, so `seconds` is an interpretation of it. */
-type ParsedDuration = { kind: "empty" } | { kind: "invalid" } | { kind: "duration"; seconds: number; bare: boolean }
+/** What a typed duration read as: nothing, not a duration, or a duration. */
+export const ParsedDurationKind = {
+  empty: "empty",
+  invalid: "invalid",
+  duration: "duration",
+} as const
+export type ParsedDurationKind = (typeof ParsedDurationKind)[keyof typeof ParsedDurationKind]
+
+type ParsedDuration =
+  | { kind: typeof ParsedDurationKind.empty }
+  | { kind: typeof ParsedDurationKind.invalid }
+  | { kind: typeof ParsedDurationKind.duration; seconds: number; bare: boolean }
 
 const MAX_BARE_DIGITS = 9
 const decimalZeros = [0x0660, 0x06f0]
@@ -27,20 +47,20 @@ function formatDuration(seconds: number, units: DurationUnits = "hms") {
   const whole = Math.max(0, Math.round(seconds))
   const minutes = Math.floor(whole / 60)
   const rest = twoDigits(whole % 60)
-  if (units === "ms" || minutes < 60) return `${String(minutes)}:${rest}`
+  if (units === DurationUnits.ms || minutes < 60) return `${String(minutes)}:${rest}`
   return `${String(Math.floor(minutes / 60))}:${twoDigits(minutes % 60)}:${rest}`
 }
 
 function fromDigits(digits: string, units: DurationUnits) {
   const seconds = Number(digits.slice(-2))
   const above = digits.slice(0, -2)
-  if (units === "ms") return Number(above) * 60 + seconds
+  if (units === DurationUnits.ms) return Number(above) * 60 + seconds
   return Number(above.slice(0, -2)) * 3600 + Number(above.slice(-2)) * 60 + seconds
 }
 
 function fromBareNumber(digits: string, units: DurationUnits, meaning: DurationBareNumber) {
-  if (meaning === "digits") return fromDigits(digits, units)
-  return Number(digits) * (meaning === "minutes" ? 60 : 1)
+  if (meaning === DurationBareNumber.digits) return fromDigits(digits, units)
+  return Number(digits) * (meaning === DurationBareNumber.minutes ? 60 : 1)
 }
 
 /**
@@ -52,17 +72,21 @@ function parseDuration(
   { units = "hms", bareNumber = "digits" }: DurationTextOptions = {},
 ): ParsedDuration {
   const typed = asciiDigits(text).trim()
-  if (typed === "") return { kind: "empty" }
+  if (typed === "") return { kind: ParsedDurationKind.empty }
   if (/^\d+$/.test(typed)) {
-    if (typed.length > MAX_BARE_DIGITS) return { kind: "invalid" }
-    return { kind: "duration", seconds: fromBareNumber(typed, units, bareNumber), bare: true }
+    if (typed.length > MAX_BARE_DIGITS) return { kind: ParsedDurationKind.invalid }
+    return { kind: ParsedDurationKind.duration, seconds: fromBareNumber(typed, units, bareNumber), bare: true }
   }
   const parts = typed.split(/\s*[:.]\s*|\s+/)
   const [first = "", ...rest] = parts
   const fits = /^\d{1,6}$/.test(first) && rest.every((part) => /^\d{1,2}$/.test(part) && Number(part) < 60)
-  if (!fits || parts.length > (units === "ms" ? 2 : 3)) return { kind: "invalid" }
-  return { kind: "duration", seconds: parts.reduce((total, part) => total * 60 + Number(part), 0), bare: false }
+  if (!fits || parts.length > (units === DurationUnits.ms ? 2 : 3)) return { kind: ParsedDurationKind.invalid }
+  return {
+    kind: ParsedDurationKind.duration,
+    seconds: parts.reduce((total, part) => total * 60 + Number(part), 0),
+    bare: false,
+  }
 }
 
 export { formatDuration, parseDuration }
-export type { DurationBareNumber, DurationTextOptions, DurationUnits, ParsedDuration }
+export type { DurationTextOptions, ParsedDuration }

@@ -1,40 +1,41 @@
-import { describe, expect, test, vi } from "vitest"
 import { z } from "zod"
 
+import { checkAction } from "../../src/entry/blocks.ts"
+import { runGoverned } from "../../src/action/governed.ts"
+import { describe, expect, test, vi } from "vitest"
+
 import {
-  ActionTargetKind,
-  AppActionRefusedError,
-  createIdleTimeout,
   createSession,
+  data,
   defineAction,
-  defineCapability,
-  defineConsent,
   defineErrors,
   defineNav,
-  defineQueryCodec,
   defineResource,
-  defineSettings,
   defineShortcuts,
-  defineUpload,
   defineUrlState,
   defineValues,
-  defineWorkflow,
-  isIdleTimeout,
-  memoryPreferences,
+  flagField,
   memoryRouter,
   memoryService,
   navItem,
-  settingsItem,
-  UploadTransportKind,
+  ResourceAction,
+  TargetKind,
+  ActionRefusedError,
 } from "../../src/index.ts"
-import { backoffice, CustomerStatus, type Customer } from "../fixtures.ts"
+import { createIdleTimeout, isIdleTimeout } from "../../src/session/idle-timeout.ts"
+import { defineConsent, defineWorkflow } from "../../src/entry/features.ts"
+import { defineQueryCodec } from "../../src/entry/auth.ts"
+import { defineSettings, memoryPreferences, settingsItem } from "../../src/entry/settings.ts"
+import { defineUpload, UploadTransportKind } from "../../src/entry/files.ts"
+import { backoffice } from "../fixtures.ts"
+import { allowed, denied } from "../decisions.ts"
 
 const file = (name: string, size: number, type = "text/plain") => new File(["x".repeat(size)], name, { type })
 
 describe("definitions mirror their options and name themselves by id", () => {
   test("a workflow, an errors policy, a URL state and a query codec keep what they were given", () => {
     const { customers } = backoffice()
-    const status = defineValues(CustomerStatus)
+    const status = defineValues({ active: "Active", blocked: "Blocked" })
     const workflowOptions = { resource: customers, field: "status" as const, states: status }
     expect(defineWorkflow(workflowOptions).options).toBe(workflowOptions)
     const errorsOptions = { retry: { attempts: 0 } }
@@ -52,8 +53,14 @@ describe("definitions mirror their options and name themselves by id", () => {
   })
 
   test("settings name their page after their id", () => {
-    const schema = z.object({ dense: z.boolean() })
-    const settings = defineSettings({ id: "look", schema, defaults: { dense: false }, storage: memoryPreferences() })
+    const settings = defineSettings({
+      id: "look",
+      fields: {
+        dense: flagField(),
+      },
+      defaults: { dense: false },
+      storage: memoryPreferences(),
+    })
     expect(settings.id).toBe("look")
     expect(settingsItem(settings, { to: "/settings" }).id).toBe("settings.look")
   })
@@ -79,32 +86,31 @@ describe("uploads partition and say why a file is too large", () => {
 })
 
 describe("acts run their checks", () => {
-  test("execute with a session runs check and rejects a refusal with the tagged error, without running", async () => {
+  test("a run checks, without a session as anonymous, rejects a refusal with the tagged error without running, and check: false skips it", async () => {
     const { customers, customerService } = backoffice()
     const [row] = customerService.rows()
     const run = vi.fn(() => Promise.resolve("done"))
-    const block = defineAction<Customer, void, string>({
+    const block = defineAction(customers, {
       id: "customers.block",
       label: "Block",
-      resource: customers,
-      can: (_row, session) => (session?.user === "ana" ? true : { allowed: false, reason: "Only Ana blocks." }),
+      can: ({ has }) => has("customers.block") || { allowed: false, reason: "Only Ana blocks." },
       run,
     })
-    const target = { kind: ActionTargetKind.row, row: row! } as const
-    const refused = await block
-      .execute(target, undefined, { session: createSession({ user: "bo" }) })
-      .catch((error: unknown) => error)
-    expect(refused).toBeInstanceOf(AppActionRefusedError)
-    expect(String(refused)).toContain("[unavailable:customers.block]")
+    const target = { kind: TargetKind.row, row: row! } as const
+    const bo = createSession({ user: "bo" })
+    const ana = createSession({ user: "ana", permissions: ["customers.block"] })
+    const refused = await runGoverned(block, target, undefined, { session: bo }).catch((error: unknown) => error)
+    expect(refused).toBeInstanceOf(ActionRefusedError)
+    expect(String(refused)).toContain("[refused:customers.block]")
     expect(String(refused)).toContain("Only Ana blocks.")
     expect(run).not.toHaveBeenCalled()
-    expect(await block.execute(target, undefined, { session: createSession({ user: "ana" }) })).toBe("done")
-    expect(await block.execute(target, undefined)).toBe("done")
-    const denyAll = createSession({ user: "ana", can: () => false })
-    expect(block.check(target, { session: denyAll })).not.toBe(true)
-    const own = defineAction<Customer, void, string>({ id: "customers.note", requires: false, run })
-    expect(own.check(target, { session: denyAll })).toBe(true)
-    expect(await own.execute(target, undefined, { session: denyAll })).toBe("done")
+    expect(await runGoverned(block, target, undefined, { session: ana })).toBe("done")
+    await expect(runGoverned(block, target, undefined)).rejects.toThrow("Only Ana blocks.")
+    expect(await runGoverned(block, target, undefined, { check: false })).toBe("done")
+    expect(checkAction(block, target, { session: bo })).not.toEqual(allowed)
+    const own = defineAction(customers, { id: "customers.note", run })
+    expect(checkAction(own, target, { session: bo })).toEqual(allowed)
+    expect(await runGoverned(own, target, undefined, { session: bo })).toBe("done")
   })
 
   test("setCollapsed returns Allowed and refuses a group that doesn't exist or doesn't fold", () => {
@@ -115,59 +121,76 @@ describe("acts run their checks", () => {
         { group: "reference", collapsible: true, items: [navItem(countries)] },
       ],
     })
-    expect(nav.setCollapsed("reference", true)).toBe(true)
+    expect(nav.setCollapsed("reference", true)).toEqual(allowed)
     expect(nav.isCollapsed("reference")).toBe(true)
-    expect(nav.setCollapsed("main", true)).toEqual({ allowed: false, reason: 'the group "main" doesn\'t fold' })
-    expect(nav.setCollapsed("nope", true)).toEqual({ allowed: false, reason: 'no group named "nope"' })
+    expect(nav.setCollapsed("main", true)).toEqual(denied('the group "main" doesn\'t fold'))
+    expect(nav.setCollapsed("nope", true)).toEqual(denied('no group named "nope"'))
   })
 })
 
-describe("predicates get the session", () => {
-  test("a nav item's can and a shortcut's can get the session, and may answer a message", () => {
-    const admin = createSession({ user: "admin" })
-    const can = (session: unknown) =>
-      session === admin ? true : { allowed: false as const, reason: () => "Admins only." }
-    const nav = defineNav({ items: [{ id: "audit", label: "Audit", to: "/audit", can }] })
-    expect(nav.checkNavigate("audit")).toEqual({ allowed: false, reason: "Admins only." })
-    expect(nav.checkNavigate("audit", { session: admin })).toBe(true)
+const adminsOnly = () => "Admins only."
+
+describe("predicates get the person", () => {
+  test("a nav item's can gets the permissions, a shortcut's the session, and both may answer a message", () => {
+    const admin = createSession({ user: "admin", permissions: ["audit.read"] })
+    const nav = defineNav({
+      items: [
+        {
+          id: "audit",
+          label: "Audit",
+          to: "/audit",
+          can: ({ has }) => has("audit.read") || { allowed: false, reason: adminsOnly },
+        },
+      ],
+    })
+    expect(nav.checkNavigate("audit")).toEqual(denied("Admins only."))
+    expect(nav.checkNavigate("audit", { session: admin })).toEqual(allowed)
     expect(nav.visibleItems().map((item) => item.id)).toEqual([])
     expect(nav.visibleItems({ session: admin }).map((item) => item.id)).toEqual(["audit"])
     const ran = vi.fn()
+    const can = (session: unknown) => (session === admin ? true : { allowed: false as const, reason: adminsOnly })
     const shortcuts = defineShortcuts([{ id: "audit", keys: "g a", label: "Audit", can, run: ran }])
-    expect(shortcuts.check("audit")).toEqual({ allowed: false, reason: "Admins only." })
-    expect(shortcuts.run("audit", { session: admin })).toBe(true)
+    expect(shortcuts.check("audit")).toEqual(denied("Admins only."))
+    expect(shortcuts.run("audit", { session: admin })).toEqual(allowed)
     expect(ran).toHaveBeenCalledWith(expect.objectContaining({ session: admin }))
   })
 
-  test("a resource's can gets the session check was given", () => {
+  test("a resource's can is asked per verb, with the row and the session's person and permissions", () => {
     const seen: unknown[] = []
-    const session = createSession({ user: "ana" })
-    const notes = defineResource<{ id: number }>()({
-      key: "notes",
-      schema: z.object({ id: z.number() }),
+    const session = createSession({ user: "ana", permissions: ["notes.list"] })
+    const notes = defineResource("notes", {
+      one: "Note",
+      other: "Notes",
       service: memoryService(z.object({ id: z.number() })),
-      can: (_action, _row, asking) => {
-        seen.push(asking)
-        return true
+      title: (row) => String(row.id),
+      fields: {
+        id: data(z.number()),
+      },
+      can: {
+        list: ({ row, has, user }) => {
+          seen.push({ verb: ResourceAction.list, row, held: has("notes.list"), user })
+          return true
+        },
+        get: () => {
+          seen.push({ verb: ResourceAction.get })
+          return true
+        },
       },
     })
     notes.check("list", undefined, { session })
-    expect(seen).toEqual([session])
+    expect(seen).toEqual([{ verb: "list", row: undefined, held: true, user: "ana" }])
   })
 
-  test("a capability's requires gets the session and may refuse with its own reason", () => {
+  test("an action's can gets the session's person and may refuse with its own reason", () => {
     const owner = createSession({ user: "owner" })
-    const transfer = defineCapability<void>({
+    const transfer = defineAction({
       id: "store.transfer",
-      can: (_subject, session) => session === owner || { allowed: false, reason: () => "Only the owner." },
-      reason: "Not now.",
+      can: ({ user }) => user === "owner" || { allowed: false, reason: () => "Only the owner." },
+      run: () => Promise.resolve(),
     })
-    expect(transfer.check(undefined, { session: owner })).toBe(true)
-    expect(transfer.check(undefined)).toEqual({ allowed: false, reason: "Only the owner." })
-    expect(transfer.state(undefined)).toEqual({
-      allowed: { allowed: false, reason: "Only the owner." },
-      reason: "Only the owner.",
-    })
+    const none = { kind: TargetKind.none } as const
+    expect(checkAction(transfer, none, { session: owner })).toEqual(allowed)
+    expect(checkAction(transfer, none)).toEqual(denied("Only the owner."))
   })
 })
 
@@ -186,7 +209,7 @@ describe("the nav attaches a router and a session", () => {
     expect(nav.current()?.id).toBe("customers")
     router.navigate("/countries")
     expect(nav.getSnapshot().recents).toEqual(["countries", "customers"])
-    expect(nav.navigate("customers")).toBe(true)
+    expect(nav.navigate("customers")).toEqual(allowed)
     expect(router.location().pathname).toBe("/customers")
     detach()
     expect(nav.router).not.toBe(router)

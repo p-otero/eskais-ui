@@ -6,13 +6,21 @@ import { agent, approval, onApprovalAsked } from "../agent"
 import { approveOrder, markOrderPaid } from "./orders"
 import { roles } from "./permissions"
 
+const AgentTool = { snapshot: "snapshot", query: "query", act: "act" } as const
+
 /** One call the scripted agent makes to the page's tools, as a WebMCP client would send it. */
 type ToolCall =
-  | { tool: "snapshot"; input: Record<string, never> }
-  | { tool: "query"; input: { text?: string; within?: string; kind?: string } }
-  | { tool: "act"; input: { steps: AgentStep[] } }
+  | { tool: typeof AgentTool.snapshot; input: Record<string, never> }
+  | { tool: typeof AgentTool.query; input: { text?: string; within?: string; kind?: string } }
+  | { tool: typeof AgentTool.act; input: { steps: AgentStep[] } }
 
-type StepStatus = "running" | "waiting" | "done" | "failed"
+export const StepStatus = {
+  running: "running",
+  waiting: "waiting",
+  done: "done",
+  failed: "failed",
+} as const
+export type StepStatus = (typeof StepStatus)[keyof typeof StepStatus]
 
 type RunnerStep = {
   title: string
@@ -26,7 +34,12 @@ type RunnerStep = {
 
 type Report = (index: number, step: RunnerStep) => void
 
-type ScenarioId = "approve" | "refusal" | "language"
+export const ScenarioId = {
+  approve: "approve",
+  refusal: "refusal",
+  language: "language",
+} as const
+export type ScenarioId = (typeof ScenarioId)[keyof typeof ScenarioId]
 
 type Scenario = { id: ScenarioId; label: string; summary: string }
 
@@ -97,7 +110,7 @@ function scenarioRun({ report, signal, paceMs }: Context) {
     const status = failed(response) ? "failed" : "done"
     report(at, { ...running, status, response: withValuesCounted(response) })
     await pause(paceMs, signal)
-    return { response, ok: status === "done" }
+    return { response, ok: status === StepStatus.done }
   }
   return {
     signal,
@@ -110,11 +123,21 @@ function scenarioRun({ report, signal, paceMs }: Context) {
   }
 }
 
+const Seen = {
+  nav: "nav",
+  select: "select",
+  segmentedControl: "segmented-control",
+  list: "list",
+  serverFilters: "server-filters",
+  resourceAction: "resource-action",
+} as const
+
 const byKind = (entries: AgentComponent[], component: string, test: (entry: AgentComponent) => boolean = () => true) =>
   entries.find((entry) => entry.component === component && !entry.offPage && test(entry))
 
 const isRoleSelect = (entry: AgentComponent) => roles.some((role) => role === entry.value)
-const isLanguage = (entry: AgentComponent) => entry.value === "en" || entry.value === "es"
+const languages = ["en", "es"]
+const isLanguage = (entry: AgentComponent) => languages.some((code) => code === entry.value)
 
 function refOf(entry: AgentComponent | undefined, what: string) {
   if (!entry) throw new Error(`The agent found no ${what} on the page.`)
@@ -141,22 +164,22 @@ function idOf(response: AgentComponent[] | { error: string }, number: string) {
 
 type Run = ReturnType<typeof scenarioRun>
 
-const isFilters = (entry: AgentComponent) => entry.component === "server-filters"
+const isFilters = (entry: AgentComponent) => entry.component === Seen.serverFilters
 const isAction = (id: string) => (entry: AgentComponent) =>
-  entry.component === "resource-action" && !entry.offPage && entry.label === id
+  entry.component === Seen.resourceAction && !entry.offPage && entry.label === id
 
 const usedToNavigate = (entry: AgentComponent) =>
-  entry.component === "nav" ||
+  entry.component === Seen.nav ||
   isFilters(entry) ||
-  (entry.component === "select" && isRoleSelect(entry)) ||
-  (entry.component === "segmented-control" && isLanguage(entry))
+  (entry.component === Seen.select && isRoleSelect(entry)) ||
+  (entry.component === Seen.segmentedControl && isLanguage(entry))
 
 async function openOrders(run: Run) {
   const entries = await run.read("Read the page", (all) => all.filter(usedToNavigate))
   const filters = entries.find(isFilters)
   if (filters) return { entries, filters: filters.ref }
   const opened = await run.act("Open the orders", [
-    { ref: refOf(byKind(entries, "nav"), "navigation"), action: "navigate", args: ["orders"] },
+    { ref: refOf(byKind(entries, Seen.nav), "navigation"), action: "navigate", args: ["orders"] },
   ])
   if (!opened.ok) throw new Error("The orders didn't open.")
   await settledOn(isFilters, run.signal)
@@ -170,7 +193,7 @@ async function runOnOrder(run: Run, action: string, number: string, title: strin
   if (id === undefined) throw new Error(`${number} isn't in the list the agent sees.`)
   if (!agent.snapshot().some(isAction(action))) {
     const list = Array.isArray(found.response)
-      ? found.response.find((entry) => entry.component === "list" && offers(entry, number))
+      ? found.response.find((entry) => entry.component === Seen.list && offers(entry, number))
       : undefined
     const opened = await run.act(`Open ${number}`, [
       { ref: refOf(list, "list of orders"), action: "select", args: [id] },
@@ -193,7 +216,7 @@ async function approve(run: Run) {
 
 async function refusal(run: Run) {
   const { entries } = await openOrders(run)
-  const role = refOf(byKind(entries, "select", isRoleSelect), "role select")
+  const role = refOf(byKind(entries, Seen.select, isRoleSelect), "role select")
   const switched = await run.act("Switch to the viewer role", [{ ref: role, action: "setValue", args: ["viewer"] }])
   if (!switched.ok) return
   await runOnOrder(run, markOrderPaid.id, "SO-1157", "Mark SO-1157 as paid")
@@ -234,4 +257,4 @@ async function runScenario({ scenario, report, signal, paceMs = 600 }: RunOption
 }
 
 export { runScenario, scenarios }
-export type { RunnerStep, Scenario, ScenarioId, StepStatus, ToolCall }
+export type { RunnerStep, Scenario, ToolCall }

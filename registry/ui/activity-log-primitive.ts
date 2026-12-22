@@ -25,6 +25,9 @@ function parseSeekPosition(target: unknown, count: number) {
   return position
 }
 
+export const ActivityEntryState = { applied: "applied", current: "current", undone: "undone" } as const
+export type ActivityEntryState = (typeof ActivityEntryState)[keyof typeof ActivityEntryState]
+
 const activityLog = definePrimitive({
   name: "activity-log",
   options: { log: "value" },
@@ -84,7 +87,7 @@ const activityLog = definePrimitive({
       }),
       attrs: (state) => ({ "aria-busy": state.busy ? "true" : undefined, "data-busy": state.busy ? "" : undefined }),
     }),
-    entry: slot<{ value: string }, { state: "applied" | "current" | "undone" }>({
+    entry: slot<{ value: string }, { state: ActivityEntryState }>({
       role: "button",
       focus: "native",
       props: { value: "string" },

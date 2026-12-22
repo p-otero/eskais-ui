@@ -19,7 +19,7 @@ import {
   type ListData,
 } from "@ui-sdk/react/combobox"
 import { renderElement, type PartProps } from "@ui-sdk/react/primitive"
-import type { ComponentProps } from "react"
+import { memo, type ComponentProps, type ReactNode } from "react"
 import { CheckIcon, ChevronDownIcon, XIcon } from "lucide-react"
 
 import { fieldSurfaceClassName, floatingLabelControls, useFloatingPlaceholder } from "@/components/ui/field"
@@ -130,9 +130,16 @@ function ComboboxEmpty({ className, ...props }: ComponentProps<typeof ComboboxEm
   )
 }
 
-function ComboboxItem<T = string>({ className, ...props }: ComponentProps<typeof ComboboxItemPrimitive<T>>) {
+type ComboboxItemProps<T> = ComponentProps<typeof ComboboxItemPrimitive<T>>
+
+// Perf: a list renders its options again with each letter typed; an option whose props stayed the same, as most of
+// them do when the query narrows or widens, doesn't render.
+const ComboboxItem: <T = string>(props: ComboboxItemProps<T>) => ReactNode = memo(function ComboboxItem<T = string>({
+  className,
+  ...props
+}: ComboboxItemProps<T>) {
   return <ComboboxItemPrimitive<T> className={cnState(listItemClassName, className)} {...props} />
-}
+})
 
 /** The "Create …" option: it shows while the query matches no label, and `onCreate` saves it. */
 function ComboboxCreate({ className, ...props }: ComponentProps<typeof ComboboxCreatePrimitive>) {

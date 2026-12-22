@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 
-import type { AttemptStatus, ContextMode, TaskStatus, ThreadRef } from "@/lib/agent-task-types"
+import { ContextMode, type AttemptStatus, type TaskStatus, type ThreadRef } from "@/lib/agent-task-types"
 import { cn } from "@/lib/utils"
 import { StatusPill, type StatusPillProps, type StatusTone } from "@/components/ui/status-pill"
 import { TaskStatusIcon, taskStatusAccentTones, type TaskStatusIconProps } from "@/components/ui/task-status-icon"
@@ -131,7 +131,7 @@ function ContextModePill({
   ...props
 }: ContextModePillProps) {
   const labels = { ...contextModeLabels, ...labelOverrides }
-  const source = (mode === "reuse" || mode === "fork") && sourceThread
+  const source = (mode === ContextMode.reuse || mode === ContextMode.fork) && sourceThread
   const pill = (
     <StatusPill data-mode={mode} tone={contextModeTones[mode]} className={source ? undefined : className} {...props}>
       {labels[mode]}

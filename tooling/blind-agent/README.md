@@ -20,7 +20,7 @@ Then:
 1. Add `tailwindcss()` to `vite.config.ts`'s plugins.
 2. Add a `@` alias to `./src` in `vite.config.ts` and in `tsconfig.json`'s `compilerOptions.paths`. shadcn reads the root `tsconfig.json`, not `tsconfig.app.json`.
 3. Write `src/index.css` as `@layer ui-sdk;` followed by the fixture's content.
-4. Run `npx shadcn@latest init -y`, or write `components.json` by hand with the aliases `@/components`, `@/components/ui`, `@/lib/utils`, `@/lib` and `@/hooks`.
+4. Run `npx shadcn@4.23.0 init -y`, or write `components.json` by hand with the aliases `@/components`, `@/components/ui`, `@/lib/utils`, `@/lib` and `@/hooks`.
 5. Add the registry to `components.json`. Point it at the release under test, `"registries": { "@eskais": "https://raw.githubusercontent.com/p-otero/eskais-ui/refs/tags/<tag>/public/r/{name}.json" }`, or at a branch: serve its `public/r` with `npx serve public/r -l 4173` and use `"http://localhost:4173/{name}.json"`.
 
 For a Next.js variant, start from `npx create-next-app@latest blind-admin --ts --tailwind --app --src-dir` and keep steps 3 to 5.
@@ -28,7 +28,7 @@ For a Next.js variant, start from `npx create-next-app@latest blind-admin --ts -
 ## 2. Only the skills
 
 ```bash
-npx shadcn@latest add @eskais/eskais-ui-skill @eskais/eskais-app-sdk-skill
+npx shadcn@4.23.0 add @eskais/eskais-ui-skill @eskais/eskais-app-sdk-skill
 mkdir -p .claude/skills
 ln -s ../../.agents/skills/eskais-ui .claude/skills/eskais-ui
 ln -s ../../.agents/skills/eskais-app-sdk .claude/skills/eskais-app-sdk
@@ -78,7 +78,7 @@ Run it from this repository. It reads the item list from this repository's `regi
   - `useEffect` with `fetch`;
   - `useState` for a loading flag;
   - a toast called by hand;
-  - a role compared by hand outside `definePermissions`.
+  - a role compared by hand outside the `roles` and `rules` of `defineApp`.
 
 Each pattern comes with its file and line.
 

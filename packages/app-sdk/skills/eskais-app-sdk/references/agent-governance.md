@@ -1,111 +1,123 @@
-# Agents acting for a person: grants, previews, approvals and the audit log
+# Agents acting for a person: grants, pending calls and the audit log
 
-An agent that drives the app works for a signed-in person. Four pieces keep it in bounds, and they compose: the agent's session is the person's narrowed (`session.actAs`), an action can say what it would change (`preview`), some calls wait for a person (`defineApprovals`), and every call is recorded (`defineAudit`).
+An agent that drives the app works for a signed-in person. Four pieces keep it in bounds, and they compose: the agent acts as its person, narrowed (`app.as(user, { agent })`), a step that confirms waits for its person, the backend can hold a call for someone else's yes (a 202, `pending`), and every call is recorded (`defineAudit`).
 
 ## The whole setup in one file
 
 ```ts
 // admin/governance.ts
 import {
-  ActionTargetKind,
   AgentAccess,
-  createSession,
   defineAction,
-  defineApprovals,
-  defineAudit,
+  defineApp,
   defineResource,
-  isRecord,
-  memoryApprovalStore,
-  memoryAuditSink,
+  defineValues,
   memoryService,
-  type Session,
+  MoneyUnits,
 } from "@eskais/app-sdk"
-import { z } from "zod"
+import { defineAudit, memoryAuditSink } from "@eskais/app-sdk/history"
 
-const OrderState = { open: "open", refunded: "refunded" } as const
-const order = z.object({ id: z.number(), number: z.string(), total: z.number(), state: z.enum(OrderState) })
-type Order = z.infer<typeof order>
+import { choice, money, number, text } from "@/components/ui/fields"
 
-const service = memoryService(order, { rows: [{ id: 1, number: "A-1", total: 120, state: OrderState.open }] })
-export const orders = defineResource<Order>()({ key: "orders", schema: order, service, title: (row) => row.number })
+export const Permission = { ordersRefund: "orders.refund" } as const
 
-export const refund = defineAction<Order, { reason: string }, Order>({
-  id: "orders.refund",
-  label: "Refund",
-  resource: orders,
-  input: z.object({ reason: z.string() }),
-  confirm: { title: "Refund this order?" },
-  preview: (target, input) => {
-    const rows = target.kind === ActionTargetKind.row ? [target.row] : []
-    return Promise.resolve({
-      summary: `${String(rows.length)} refund: ${input.reason}`,
-      records: rows.map((row) => ({
-        id: String(row.id),
-        changes: [{ path: "state", before: row.state, after: OrderState.refunded }],
-      })),
-    })
-  },
-  run: (target, _input, context) => {
-    if (target.kind !== ActionTargetKind.row) throw new TypeError("Refund one order at a time.")
-    return service.update(target.row.id, { state: OrderState.refunded }, context)
+const orderState = defineValues({ open: "Open", refunded: "Refunded" })
+
+export const orders = defineResource("orders", {
+  one: "Order",
+  other: "Orders",
+  service: memoryService({
+    rows: [{ id: 1, number: "A-1", total: 120, state: orderState.values.open }],
+  }),
+  title: (row) => row.number,
+  fields: {
+    id: number(),
+    number: text({ label: "Order" }),
+    total: money({ label: "Total" }),
+    state: choice(orderState, { label: "State" }),
   },
 })
 
-const isManager = (session: Session | undefined) => isRecord(session?.user) && session.user.role === "manager"
+export const refund = defineAction(orders, {
+  id: "orders.refund",
+  label: "Refund",
+  input: { reason: text({ label: "Reason", required: true }) },
+  confirm: { title: "Refund this order?" },
+  can: ({ has }) => has(Permission.ordersRefund),
+  run: (row, _input, context) => orders.service.update(row.id, { state: orderState.values.refunded }, context),
+})
+
+type User = { id: string; name: string; permissions: readonly string[] }
 
 export const audit = defineAudit({ sink: memoryAuditSink(), resources: [orders], redact: ["card.number"] })
 
-export const approvals = defineApprovals({
-  store: memoryApprovalStore(),
+export const app = defineApp({
+  resources: [orders],
+  actions: [refund],
+  permissions: Permission,
   audit,
-  rules: [
-    {
-      actions: [refund],
-      when: ({ agent, rows }) => agent || rows.some((row) => isRecord(row) && Number(row.total) > 500),
-      approvers: (session) => isManager(session) || { allowed: false, reason: "a manager approves refunds" },
-      reason: "Refunds by an agent or over 500 need a manager",
-    },
-  ],
+  money: { currency: "EUR", units: MoneyUnits.major },
 })
 
-const person = createSession({ user: { id: "ana", name: "Ana Ruiz", role: "clerk" }, can: () => true })
-export const readOnly = person.actAs?.({ id: "assistant", name: "Assistant" }, { permissions: AgentAccess.readOnly })
-export const refunds = person.actAs?.({ id: "assistant", name: "Assistant" }, { permissions: [refund.id] })
+const ana: User = { id: "ana", name: "Ana Ruiz", permissions: [Permission.ordersRefund] }
+export const readOnly = app.as(ana, { agent: { id: "assistant", name: "Assistant", grant: AgentAccess.readOnly } })
+export const refunds = app.as(ana, { agent: { id: "assistant", name: "Assistant", grant: [refund.id] } })
 ```
 
-## Narrow the agent: `session.actAs`
+## Narrow the agent: `app.as(user, { agent })`
 
-- The agent's `can` asks the person's first, then the grant: it never gets more than the person. `AgentAccess.readOnly` allows `list`, `get`, `history` and `export`; a list allows those uses; `{ readOnly: true, allow: [...] }` combines them. No `permissions` keeps the person's.
+- The agent's checks ask the person's first, then the grant: it never gets more than the person. `AgentAccess.readOnly` allows `list`, `get`, `history` and `export`; a list allows those uses; `{ readOnly: true, allow: [...] }` combines them. No `grant` keeps the person's. What only a person may do is held by the grant, or by the backend, which sees the agent on the call.
 - Refusals say the grant is why, in the app's language: "Assistant acts for you read-only", "Assistant wasn't granted orders.remove for you".
-- `session.actors` is the chain, agent first. `actAs` on an agent's session narrows again.
-- In React, give the `DataLayer` `agent={{ id: "assistant", name: "Assistant", permissions: AgentAccess.readOnly }}`. Every agent tool of the registry runs as that agent: a table's, form's, board's and record's, an action's `run` and the palette's. Its refusals, approvals and audit entries name it. `useAgentSession()` gives the same session to your own agent tools. An agent that presses a visible button acts as the person: what needs their say-so carries `data-agent-confirm`.
-- On the server, build the agent's session in the handler's `session` option from its token: `permissions.session({ user, claims }).actAs(agent, { permissions })`.
+- `session.actors` is the chain, agent first. `actAs(agent, { permissions })` on any session narrows it the same way, and on an agent's session narrows again.
+- In React, give the `DataLayer` `agent={{ id: "assistant", name: "Assistant", permissions: AgentAccess.readOnly }}`. Every agent tool of the registry runs as that agent: a table's, form's, board's and record's, an action's `run` and the palette's. Its refusals and audit entries name it. `useAgentSession()` gives the same session to your own agent tools. An agent that presses a visible button acts as the person: what needs their say-so carries `data-agent-confirm`.
+- On the server, act as the agent in the handler's `session` option, from its token: `app.as(user, { agent: { id, name, grant } })`.
 
-## Say what it would change: `preview`
+## The app's logic as tools: `appTools`
 
-- `preview` returns `{ summary, records }`; each record's `changes` are `{ path, before, after }`, worded with the resource's labels. It must not write anything.
-- `ResourceActionButton` shows it in the confirm step. An agent calls the action group's `preview({ target: { id }, input })` and reads `preview` from its snapshot. `useActionPreview(action, target, input)` reads it under your own markup; `actionHandler` answers `{ preview: true }`.
-- `action.preview` checks the session like a run. An action without `preview` refuses with "it has no preview".
+UI SDK's tools act on what's on the screen. `appTools` gives the browser's agent the app's operations, under the checks a person meets, with no screen: what exists, what it may do to order 7 and why not.
 
-## Wait for a person: `defineApprovals`
+```ts
+// app/agent-tools.ts
+import { appTools, defineApp } from "@eskais/app-sdk"
+import { createAgent, registerTools } from "@ui-sdk/react/agent"
 
-- Give it to the `DataLayer` (`approvals={approvals}`). A covered call stores a pending approval with its preview and fails with an `ApprovalRefusedError`: "orders.refund isn't available: it's waiting for a person's approval.", `because: RefusalCause.approvalPending`. A backend that holds a write for approval answers 202 with that refusal as JSON, and `restService` throws the same error. Don't retry it: tell the person it waits.
-- A person approves in `ResourceApprovals` (registry item `resource-approvals`) or with `useApprovalDecision().approve(approval)`. Approving runs the call once, even if two people approve at once; the requester's next identical call gets that result. A rejection comes back as a refusal with the person's note. Pending approvals expire (`expiresIn`, a day by default). A run that fails after it was approved shows its reason in the list.
-- Approving checks again before it runs: the call is the one the person read, its records haven't changed since, and whoever asked may still do it under their session as it is now, with the agent's grant as it is now. One that fails doesn't run and expires. When your store outlives the page, give `requesterSession: (approval) => …` so that session can be asked; without it the call is refused.
-- Nobody approves a call of their own unless the rule says `selfApproval: true`.
-- Only a person decides; `approvers` decides which. Approve carries `data-agent-confirm`, so an agent presses it only with its person's say-so.
-- `memoryApprovalStore()` is the default store, for one page or a demo. Implement `ApprovalStore` to keep them elsewhere: `transition(id, from, next)` must be a compare-and-set, so a call runs once.
-- When the backend keeps the approvals, `restApprovals("/api/approvals")` talks to the routes the OpenAPI contract describes (`app-sdk openapi`): it lists them, and the backend decides and runs. The `DataLayer` needs no `approvals` then, and `<ResourceApprovals source={…} />` reads it.
+type User = { id: string }
+
+const app = defineApp<User>()
+const agent = createAgent()
+const allow = (step: { confirm?: string }) => (step.confirm === undefined ? true : window.confirm(step.confirm))
+
+export function registerAgent(user: User) {
+  registerTools(agent, { allow })
+  return appTools(app.as(user, { agent: { id: "assistant", name: "Assistant" } }), { allow }).register()
+}
+```
+
+| Tool           | Takes                          | Answers                                                                               |
+| -------------- | ------------------------------ | ------------------------------------------------------------------------------------- |
+| `app_describe` | `resource`, `on` (ids), `text` | the operations (`orders.refund`, `orders.update`) and, with `on`, each one's decision |
+| `app_run`      | `{ id, on, input }`            | `{ ok: true, result }`, or `{ ok: false, decision }` with the reason or what's needed |
+
+One `allow` decides both sets of tools. A step whose action asks (`agent: AgentPolicy.ask`, or a `confirm` with no `agent`) asks it with `confirm` set; without `allow` the step answers `needs-approval`. An action with `agent: AgentPolicy.never` is in neither tool, and a run as an agent is refused; the dialogs it opens for a person (its form, its confirmation, a bulk run's, the one a reply's `run` opens) carry `data-agent-hidden`, so an agent neither reads nor fills them. `me.describe({ on, text })` is the same list, for your own code.
+
+## Wait for a person
+
+Two kinds of waiting, and neither is decided by rules in the app:
+
+- **The agent's own person.** A step whose action asks (`agent: AgentPolicy.ask`, or a `confirm` with no `agent`) carries `data-agent-confirm`, and the agent asks its person through the bridge's `allow` before it runs. Without a yes the step answers `needs-approval` and nothing runs; `run` resolves `{ ok: false, reason: ActionFailure.pending }`.
+- **Someone else, decided by the backend.** The backend keeps who approves what: it takes the call and answers `202 Accepted` with `{ reason }` ("A manager approves refunds over 500 €"). The REST services turn that into a `pending` result whose `message` is the reason, the blocks' toast shows it, and an agent's step reports it. A `run` of your own throws `new PendingError(reason)` for a 202 it sees. Don't retry a pending call: tell the person it waits.
+
+The backend lists, decides and runs what it holds, with its own screen or one of yours over its endpoints; when it ran, the next read shows the change.
 
 ## Record everything: `defineAudit`
 
-- An entry has who (`actors`, the agent then the person), the tenant, the resource and operation, the ids, the input with password fields and `redact` paths as `"[redacted]"`, the outcome (`AuditOutcome`) and its reason, and the approval's id.
-- The `DataLayer`'s `audit` records its writes and actions on its own; `audited(audit, entry, run)` records anything else.
+- An entry has who (`actors`, the agent then the person), the tenant, the resource and operation, the ids, the input with password fields and `redact` paths as `"[redacted]"`, the outcome (`AuditOutcome`: `done`, `refused`, `failed`, `pending` for a 202, `rejected` when a person said no to an agent's step) and its reason.
+- The app's `audit` (`defineApp({ audit })`, which the `DataLayer` takes unless given its own) records its writes and actions on its own; `audited(audit, entry, run)` records anything else.
 - A sink needs `append`; with `list` the log can be read back. `restAuditSink("/api/audit")` posts to your backend. Keep the real log on the server: entries from the browser are a convenience, not evidence.
 - `ResourceAuditLog` (registry item `resource-audit-log`) shows the log with outcome and people-or-agents filters and a search; `useAuditLog(audit, filters)` reads it under your own markup.
 
 ## Test it
 
-- `session.actAs(agent, { permissions })` with `createSession` is enough to unit-test a grant: assert the refusal's reason.
-- For approvals, run the call as the agent, expect `isApprovalRefusal(error)`, decide as a person, and assert the call ran once.
-- In the UI, `createAgent({ allow })` refuses Approve until `allow` returns true; Reject needs no say-so.
+- `app.as(user, { agent: { id, name, grant } }).check(…)` is enough to unit-test a grant: assert the decision's reason.
+- For a call the backend holds, answer 202 with `{ reason }` from the test's service (or throw `new PendingError(reason)` from a `run`), and expect the result's `reason` to be `ActionFailure.pending` with that `message`.
+- In the UI, `createAgent({ allow })` refuses a step that confirms until `allow` returns true.

@@ -14,15 +14,15 @@ Agent-native React components on [Vercel UI SDK](https://ui-sdk.dev), shipped as
 
 - **Built on UI SDK.** Behaviour, focus, keyboard and ARIA come from `@ui-sdk/react`; Eskais UI adds styles, semantic tokens, themes and composed components (a task board, data tables, an editor, app layouts). Every operable control is a UI SDK part, so nothing is invisible to an agent.
 - **Agents operate it, people approve.** `createAgent` reads the page by accessible names and acts on it. Destructive actions carry `data-agent-confirm` and wait for a person; tests cover the refused and approved paths.
-- **Accessibility checked in CI.** axe and pixel contrast in Chrome, in the default and compact themes, light and dark, and every colour palette; 44px touch targets and no zoom-on-focus on phones.
-- **Installs clean.** CI adds every item to a fresh npm app and a fresh pnpm app, and every pinned dependency is at least 7 days old, for package managers that hold back young releases. Registry code imports nothing from Node or Bun, so it runs with npm, pnpm or Bun.
+- **Accessibility checked in CI.** axe and pixel contrast in Chrome, in the default and compact themes, light and dark, and every colour palette; 44px touch targets and no zoom-on-focus on phones. Every push to `main`, the nightly run and each release run all of it; a pull request runs the checks its change reaches.
+- **Installs clean.** CI adds every item to a fresh npm app and a fresh pnpm app, and every pinned dependency is at least 7 days old, for package managers that hold back young releases, except UI SDK while it is in beta and Eskais UI's own packages on release day (the [installation guide](https://ui.eskais.com/docs/installation/#ui-sdk-beta) says what to exclude). Registry code imports nothing from Node or Bun, so it runs with npm, pnpm or Bun; CI installs with npm and pnpm, and I check Bun by hand.
 - **React Compiler-clean and fast by default.** The showcase builds with `babel-plugin-react-compiler` and runs the browser checks on it; long lists and tables virtualize past 200 rows and stay reachable by keyboard, agents and find in page.
 - **One design system.** Spacing, type, elevation, tone and motion are role tokens; density, radius, glass, liquid glass, flat elevation and colour palettes are runtime attributes, not reinstalls, and can differ per region of a page.
 - **More than components.** [App SDK](#app-sdk) turns declared resources into screens, and [`@eskais/mockup`](#mockups) sketches a screen from your own components before you build it.
 
 ## Quick start
 
-Requires React 19, Tailwind CSS v4 and a `components.json` (from `shadcn init`). Add the registry there, pinned to a release:
+Requires React 19, Tailwind CSS v4, Node 22.12 or newer and a `components.json` (from `shadcn init`). Before the first `add`, have the package manager save exact versions (`save-exact=true` in `.npmrc`; pnpm: `saveExact: true` in `pnpm-workspace.yaml`; Bun: `exact = true` under `[install]` in `bunfig.toml`), so the UI SDK beta stays pinned. Add the registry to `components.json`, pinned to a release:
 
 ```json
 {
@@ -37,12 +37,12 @@ Requires React 19, Tailwind CSS v4 and a `components.json` (from `shadcn init`).
 Put `@layer ui-sdk;` first in your global CSS, above `@import "tailwindcss"`, then add the theme, a font and components:
 
 ```bash
-npx shadcn@latest add @eskais/theme @eskais/font-geist @eskais/agent-task-board
-pnpm dlx shadcn@latest add @eskais/theme @eskais/font-geist @eskais/agent-task-board
-bunx --bun shadcn@latest add @eskais/theme @eskais/font-geist @eskais/agent-task-board
+npx shadcn@4.23.0 add @eskais/theme @eskais/font-geist @eskais/agent-task-board
+pnpm dlx shadcn@4.23.0 add @eskais/theme @eskais/font-geist @eskais/agent-task-board
+bunx --bun shadcn@4.23.0 add @eskais/theme @eskais/font-geist @eskais/agent-task-board
 ```
 
-With npm, set `@ui-sdk/react` and `@ui-sdk/core` in `package.json` back to the exact version after an `add`: npm writes a caret range, pnpm and Bun keep the pin. The [installation guide](https://ui.eskais.com/docs/installation/) covers aliases, `utils`, fonts, the appearance setup and the lint rules (`@eskais/lint-rules`); [Theming](https://ui.eskais.com/docs/theming/) covers tokens, palettes, compact, glass and liquid; [Agents](https://ui.eskais.com/docs/agents/) covers the agent bridge. The [home page](https://ui.eskais.com/) has a prompt that sets all of it up through your coding agent.
+If you added items before saving exact versions, set `@ui-sdk/react` and `@ui-sdk/core` in `package.json` back to the exact version: npm writes a caret range over the pin. The [installation guide](https://ui.eskais.com/docs/installation/) covers aliases, `utils`, fonts, the appearance setup and the lint rules (`@eskais/lint-rules`); [Theming](https://ui.eskais.com/docs/theming/) covers tokens, palettes, compact, glass and liquid; [Agents](https://ui.eskais.com/docs/agents/) covers the agent bridge. The [home page](https://ui.eskais.com/) has a prompt that sets all of it up through your coding agent.
 
 ## Status
 
@@ -61,30 +61,39 @@ The [full catalog](https://ui.eskais.com/docs/components/) has 200+ components a
 
 ## App SDK
 
-Describe a resource once and get its table, form and detail page, wired to your API. [`@eskais/app-sdk`](packages/app-sdk) takes your resources (schema, service, relations, permissions, actions) and navigation, and the `resource-*` and `nav-*` blocks render the lists, forms, records, sidebar, command palette, breadcrumbs, notifications and appearance settings.
+Describe a resource once and get its table, form and detail page, wired to your API. [`@eskais/app-sdk`](packages/app-sdk) takes your resources (fields, service, relations, permissions, actions) and navigation, and the `resource-*` and `nav-*` blocks render the lists, forms, records, sidebar, command palette, breadcrumbs, notifications and appearance settings.
 
-```ts
-import { belongsTo, defineNav, defineResource, navItem, restService } from "@eskais/app-sdk"
+```tsx
+import { data, defineNav, defineResource, navItem, restService } from "@eskais/app-sdk"
+import { z } from "zod"
 
-export const orders = defineResource<Order>()({
-  key: "orders",
-  label: { one: "Order", other: "Orders" },
-  schema: order, // a Zod schema: columns, fields and filters left out come from it
+import { money, relation, text } from "@/components/ui/fields"
+
+export const orders = defineResource("orders", {
+  one: "Order",
+  other: "Orders",
   service: restService("/api/orders"),
-  title: (o) => o.number,
-  relations: { customer: belongsTo(() => customers, { key: "customerId" }) },
-  columns: [{ key: "number" }, { key: "customer" }, { key: "customer.email" }, { key: "total" }],
+  title: (order) => order.number,
+  // Each field says once its type, its words, its column, its filter and its control.
+  fields: {
+    id: data(z.number()),
+    number: text({ label: "Number", readOnly: true }),
+    customer: relation(() => customers, { label: "Customer", show: "name", required: true }),
+    total: money({ label: "Total", required: true }),
+  },
 })
 
 export const nav = defineNav({ items: [navItem(customers), navItem(orders)] })
 ```
 
-Relations (`belongsTo`, `hasMany`, `manyToMany`, `embeds`) give typed column paths. It runs in any React app, with TanStack Router, the browser's history, a hash or a router of your own, over any backend: `npx app-sdk openapi` writes the OpenAPI contract it implements. With the Next.js adapter (App Router, 15 or 16), `navPage(nav, …)` from `@eskais/app-sdk/next/server` serves every resource from one catch-all route, rendered on the server.
+`relation`, `related`, `lines` and `group` give the records it names and holds. It runs in any React app, with TanStack Router, the browser's history, a hash or a router of your own, over any backend: `npx app-sdk openapi` writes the OpenAPI contract it implements. With the Next.js adapter (App Router, 15 or 16), `navPage(nav, …)` from `@eskais/app-sdk/next/server` serves every resource from one catch-all route, rendered on the server.
 
 ```bash
-npm install @eskais/app-sdk @tanstack/react-query zod   # pnpm add, bun add
-npx shadcn@latest add @eskais/resource-page @eskais/nav-shell @eskais/nav-screen   # pnpm dlx, bunx --bun
+npx shadcn@4.23.0 add @eskais/resource-page @eskais/nav-shell @eskais/nav-screen   # pnpm dlx, bunx --bun
+npm install zod   # pnpm add, bun add
 ```
+
+The items install `@eskais/app-sdk` and `@tanstack/react-query` at the exact versions they were built with; zod, for your schemas, is yours to choose.
 
 Your backend's shape stays yours: page or offset paging, any sort parameters, your own error bodies and messages, your own transport and session, and one server-sent events stream shared by every live resource and job. The [App SDK guide](https://ui.eskais.com/docs/app-sdk/) covers screens, backends (REST, Spring Boot), sessions, actions, views, import and Next.js. The showcase has a whole back office built with it (`?demo=backoffice`).
 
@@ -100,7 +109,7 @@ npx eskais-mockup validate team
 
 `<version>` is an Eskais UI release, like the tag in the registry URL without its `v`.
 
-`inspect` lists your components and their props, or the registry items you haven't installed; `validate` builds `.mockups/<name>/screen.tsx` into `out.html` and checks it; `gallery` collects the screenshots of every state and theme into one page; `classes` lists every class in your sources that Tailwind doesn't generate. Install the package before `npx eskais-mockup`: the unscoped name on npm is another package. See the [mockups guide](https://ui.eskais.com/docs/mockups/).
+`inspect` lists your components and their props, or the registry items you haven't installed; `validate` builds `.mockups/<name>/screen.tsx` into `out.html` and checks it; `gallery` collects the screenshots of every state and theme into one page; `classes` lists every class in your sources that Tailwind doesn't generate. Install the package before `npx eskais-mockup`: the unscoped `eskais-mockup` on npm is a placeholder of ours that only prints how to install `@eskais/mockup`. See the [mockups guide](https://ui.eskais.com/docs/mockups/).
 
 ## Built with agents
 

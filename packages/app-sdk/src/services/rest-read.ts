@@ -1,9 +1,10 @@
 import { assumeType } from "../core/assume.ts"
+import { PendingError } from "../core/decision.ts"
 import { ServiceErrorKind } from "../core/constants.ts"
 import type { Page } from "../core/contracts.ts"
 import { ServiceFailure, serviceError } from "../core/errors.ts"
 import { isBoolean, isNumber, isRecord, isString } from "../core/guards.ts"
-import { valueAt } from "./memory-query.ts"
+import { rowKeys, rowsOf, totalOf, totalPaths } from "./page-shapes.ts"
 
 /** The answer's `summary`, or else what it says beside the `known` members of a page. */
 export function summaryOf(raw: Readonly<Record<string, unknown>>, known: readonly string[]): { summary?: unknown } {
@@ -12,38 +13,34 @@ export function summaryOf(raw: Readonly<Record<string, unknown>>, known: readonl
   return Object.keys(rest).length === 0 ? {} : { summary: rest }
 }
 
+const holdsOnlyTotal = (meta: unknown) => isRecord(meta) && Object.keys(meta).join() === "total"
+
 const pageMembers = [
-  "items",
-  "data",
-  "content",
-  "total",
-  "totalElements",
+  ...rowKeys,
+  ...totalPaths.flatMap(([key, deeper]) => (deeper === undefined ? [key] : [])),
   "hasMore",
   "nextCursor",
   "prevCursor",
   "summary",
 ]
 
-// Workaround: a REST body is JSON the server promises to be rows of `T`; nothing here can check it.
-const promisedRows = <T>(items: unknown[]) => assumeType<T[]>(items)
+/** The rows of a REST body, as the service's `T`. */
+export function promisedRows<T>(items: unknown[]): T[] {
+  // Workaround: a REST body is JSON the server promises to be rows of `T`; nothing here can check it.
+  return assumeType<T[]>(items)
+}
 
 export function defaultRead<T>(raw: unknown): Page<T> {
   if (Array.isArray(raw)) return { items: promisedRows<T>(raw) }
   if (!isRecord(raw)) return { items: [] }
-  const items = Array.isArray(raw.items)
-    ? raw.items
-    : Array.isArray(raw.data)
-      ? raw.data
-      : Array.isArray(raw.content)
-        ? raw.content
-        : []
+  const total = totalOf(raw)
   return {
-    items: promisedRows<T>(items),
-    ...(isNumber(raw.total) ? { total: raw.total } : isNumber(raw.totalElements) ? { total: raw.totalElements } : {}),
+    items: promisedRows<T>(rowsOf(raw)),
+    ...(total === undefined ? {} : { total }),
     ...(isBoolean(raw.hasMore) ? { hasMore: raw.hasMore } : {}),
     ...(isString(raw.nextCursor) || raw.nextCursor === null ? { nextCursor: raw.nextCursor } : {}),
     ...(isString(raw.prevCursor) || raw.prevCursor === null ? { prevCursor: raw.prevCursor } : {}),
-    ...summaryOf(raw, pageMembers),
+    ...summaryOf(raw, holdsOnlyTotal(raw.meta) ? [...pageMembers, "meta"] : pageMembers),
   }
 }
 
@@ -56,26 +53,23 @@ export function countOf(raw: unknown): number {
   if (isNumber(raw)) return raw
   if (isString(raw) && raw.trim() !== "" && Number.isFinite(Number(raw))) return Number(raw)
   if (isRecord(raw)) {
-    const found = [raw.count, raw.total, raw.totalElements].find(isNumber)
+    const found = isNumber(raw.count) ? raw.count : totalOf(raw)
     if (found !== undefined) return found
   }
   throw new ServiceFailure(serviceError(ServiceErrorKind.server, "The count endpoint didn't answer with a number."))
 }
 
-export function etagKey(row: unknown) {
-  const id = valueAt(row, "id")
+export function etagKey(id: unknown) {
   return isString(id) || isNumber(id) ? String(id) : undefined
 }
 
-/** Throws the refusal of a write the backend holds for a person's approval: a 202 with the refusal's JSON. */
+/** A write the backend holds for a person to decide later: a 202, with `reason` (or `message`) as its sentence. */
 export async function throwIfAwaiting(response: Response): Promise<void> {
   if (response.status !== 202) return
   const body: unknown = await response
     .clone()
     .json()
     .catch(() => undefined)
-  // Perf: only an app whose backend asks for approvals loads their code.
-  const { approvalRefusalOf } = await import("../approval/approval-refusal.ts")
-  const refusal = approvalRefusalOf(body)
-  if (refusal) throw refusal
+  const reason = isRecord(body) ? [body.reason, body.message, body.detail].find(isString) : undefined
+  throw new PendingError(reason ?? "")
 }

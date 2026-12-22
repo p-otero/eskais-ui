@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/use-server-data"
 import { useServerQuery } from "@/components/ui/use-server-query"
 import type { PageRequest, PageResult, PageSource } from "@/lib/page-source"
+import { RequestStatus } from "@/lib/request-status"
 
 type Row = { id: string; name: string }
 type Filter = Record<string, never>
@@ -68,7 +69,7 @@ function renderTracked<R extends Seen>(hook: () => R, wrapper: (props: { childre
 }
 
 function neverFailed(seen: Seen[]) {
-  expect(seen.some((state) => state.status === "error" || state.error !== null)).toBe(false)
+  expect(seen.some((state) => state.status === RequestStatus.error || state.error !== null)).toBe(false)
 }
 
 describe("patch while the first read is in flight", () => {

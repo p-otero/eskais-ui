@@ -1,6 +1,12 @@
 import type { Tone } from "@/lib/tone"
 
-type GitFileStatus = "added" | "modified" | "deleted" | "renamed"
+export const GitFileStatus = {
+  added: "added",
+  modified: "modified",
+  deleted: "deleted",
+  renamed: "renamed",
+} as const
+export type GitFileStatus = (typeof GitFileStatus)[keyof typeof GitFileStatus]
 
 /** A file in the tree; `status` marks it changed, and a rename says where it came `from`. */
 type GitTreeFile = { path: string; status?: GitFileStatus; from?: string }
@@ -44,4 +50,4 @@ function indexGitFiles(files: readonly (string | GitTreeFile)[]): GitTreeIndex {
 }
 
 export { gitStatusTones, indexGitFiles, parentsOf }
-export type { GitFileStatus, GitTreeFile, GitTreeIndex }
+export type { GitTreeFile, GitTreeIndex }

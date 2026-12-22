@@ -1,3 +1,4 @@
+import { NumberOp } from "../field/field-constants.ts"
 import { CursorDirection, SortDirection } from "../core/constants.ts"
 import { isPagePosition, type Page, type Query, type SortSpec } from "../core/contracts.ts"
 import { isBoolean, isNumber, isRecord, isString } from "../core/guards.ts"
@@ -12,7 +13,7 @@ export function valueAt(row: unknown, path: string): unknown {
   return current
 }
 
-const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" })
+let collator: Intl.Collator | undefined
 
 function comparable(value: unknown): string | number | undefined {
   if (isNumber(value)) return value
@@ -28,6 +29,7 @@ function compare(left: unknown, right: unknown) {
   if (a === undefined) return b === undefined ? 0 : 1
   if (b === undefined) return -1
   if (isNumber(a) && isNumber(b)) return a - b
+  collator ??= new Intl.Collator(undefined, { numeric: true, sensitivity: "base" })
   return collator.compare(String(a), String(b))
 }
 
@@ -71,7 +73,7 @@ export function matchesValue(actual: unknown, expected: unknown): boolean {
   }
   if (isRecord(expected) && isString(expected.op)) {
     if (!isNumber(actual)) return false
-    if (expected.op === "between")
+    if (expected.op === NumberOp.between)
       return isNumber(expected.min) && isNumber(expected.max) ? actual >= expected.min && actual <= expected.max : true
     return isNumber(expected.value) ? compareNumber(expected.op, actual, expected.value) : true
   }
@@ -80,15 +82,15 @@ export function matchesValue(actual: unknown, expected: unknown): boolean {
 
 function compareNumber(op: string, actual: number, value: number) {
   switch (op) {
-    case "neq":
+    case NumberOp.neq:
       return actual !== value
-    case "lt":
+    case NumberOp.lt:
       return actual < value
-    case "lte":
+    case NumberOp.lte:
       return actual <= value
-    case "gt":
+    case NumberOp.gt:
       return actual > value
-    case "gte":
+    case NumberOp.gte:
       return actual >= value
     default:
       return actual === value

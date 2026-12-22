@@ -1,18 +1,20 @@
 import {
   ErrorReason,
   JsonFormat,
-  JsonType,
   PagePositionKind,
   ServiceErrorKind,
   TargetKind,
   TotalKind,
 } from "../core/constants.ts"
-import type { CallContext, Page, Query, ResourceService, Target, Version } from "../core/contracts.ts"
+import type { CallContext, Page, Query, Target, Version, WritableService } from "../core/contracts.ts"
 import { ServiceFailure, serviceError } from "../core/errors.ts"
 import { isNumber, isRecord } from "../core/guards.ts"
+import { fixedNow, generateObject, type RowGenerators } from "./memory-rows.ts"
 import { applyQuery, matchesFilter, matchesSearch, valueAt } from "./memory-query.ts"
+import { withCopies, withSentIds } from "./memory-relations.ts"
+import type { Relations } from "../resource/relations.ts"
 import { assumeType } from "../core/assume.ts"
-import { createRng, type Rng } from "./rng.ts"
+import { createRng } from "./rng.ts"
 import {
   isStandardSchema,
   isValidationFailure,
@@ -24,15 +26,20 @@ import {
   type StandardSchema,
 } from "../resource/schema.ts"
 
+type Shaped =
+  | StandardSchema<unknown, Record<string, unknown>>
+  | { schema: StandardSchema<unknown, Record<string, unknown>> }
+
 type IdOf<T> = T extends { id: infer Id } ? Id : string
 
-export type MemoryServiceOptions<T> = {
+/** `Given` is a row as `rows` writes it, which the functions get: its status is one of theirs, not any text. */
+export type MemoryServiceOptions<T, Given = T> = {
   /** Default 1. */
   seed?: number
   /** Default 50. */
   count?: number
   rows?: readonly T[]
-  generate?: Partial<Record<string, (rng: Rng, index: number) => unknown>>
+  generate?: RowGenerators
   /** In ms, or a range to pick from. */
   latency?: number | readonly [min: number, max: number]
   /** From 0 to 1: the share of calls that fail with a retryable server error. */
@@ -44,19 +51,19 @@ export type MemoryServiceOptions<T> = {
   versioned?: boolean
   softDelete?: boolean
   /** Runs on every read; what it adds is never stored. */
-  expand?: (row: T) => T
+  expand?: (row: Given) => T
   introspect?: Introspect
   /** A fixed date by default. */
   now?: Date
-  /** The field with each record's id, `"id"` by default: `"code"` for records keyed by a code. */
+  /** The field with each record's id when it isn't `"id"`, for a service no resource holds: a resource says its own. */
   idField?: string
   /**
    * What a page says over every row that matches its filter and search, for a resource with a `summary`:
    * `(rows) => ({ amount: sumOf(rows) })`.
    */
-  summary?: (rows: readonly T[], query: Query<Record<string, unknown>>) => unknown
+  summary?: (rows: readonly Given[], query: Query<Record<string, unknown>>) => unknown
   /** The endpoints the actions' `request`s call, by their path: `{ "{id}/approve": () => ({ status: "approved" }) }`. */
-  requests?: Readonly<Record<string, MemoryRequest<T>>>
+  requests?: Readonly<Record<string, MemoryRequest<Given>>>
 }
 
 /**
@@ -66,106 +73,9 @@ export type MemoryServiceOptions<T> = {
  */
 export type MemoryRequest<T> = (body: Readonly<Record<string, unknown>>, row: T | undefined) => unknown
 
-export type MemoryService<T, Id> = ResourceService<T, Id> & {
+export type MemoryService<T, Id> = WritableService<T, Id> & {
   rows(): T[]
   reset(): void
-}
-
-const firstNames = [
-  "Ana",
-  "Luis",
-  "Marta",
-  "Jorge",
-  "Lucía",
-  "Pablo",
-  "Elena",
-  "Diego",
-  "Sara",
-  "Hugo",
-  "Irene",
-  "Raúl",
-]
-const lastNames = ["García", "Martín", "López", "Sánchez", "Pérez", "Gómez", "Ruiz", "Díaz", "Moreno", "Álvarez"]
-const companyWords = ["Acme", "Nova", "Atlas", "Cobalto", "Delta", "Faro", "Lince", "Olivo", "Prisma", "Vela", "Zenit"]
-const companySuffixes = ["S.L.", "S.A.", "Group", "Labs", "& Co."]
-const words = ["alpha", "bravo", "cedar", "dune", "ember", "fjord", "grove", "harbor", "iris", "jade", "kelp", "lumen"]
-
-const fixedNow = new Date("2026-06-01T09:00:00.000Z")
-
-function ascii(text: string) {
-  return text
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/gu, "")
-    .replace(/[^a-z0-9]/giu, "")
-    .toLowerCase()
-}
-
-function generateString(property: SchemaProperty, rng: Rng, index: number, now: Date): string {
-  const key = property.key.toLowerCase()
-  if (property.enum) return rng.pick(property.enum)
-  if (property.format === JsonFormat.email)
-    return `${ascii(rng.pick(firstNames))}.${ascii(rng.pick(lastNames))}${String(index + 1)}@example.com`
-  if (property.format === JsonFormat.dateTime) {
-    const back = rng.int(0, 730 * 24 * 60) * 60_000
-    return new Date(now.getTime() - back).toISOString()
-  }
-  if (property.format === JsonFormat.date)
-    return new Date(now.getTime() - rng.int(0, 730) * 86_400_000).toISOString().slice(0, 10)
-  if (property.format === JsonFormat.time)
-    return `${String(rng.int(8, 19)).padStart(2, "0")}:${String(rng.int(0, 3) * 15).padStart(2, "0")}`
-  if (property.format === JsonFormat.uuid) return `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`
-  if (property.format === JsonFormat.uri || property.format === JsonFormat.url)
-    return `https://example.com/${String(index + 1)}`
-  if (property.minLength !== undefined && property.minLength === property.maxLength)
-    return Array.from({ length: property.minLength }, () => String.fromCodePoint(65 + rng.int(0, 25))).join("")
-  if (/(?:number|^code|ref)$/u.test(key)) return `${key.slice(0, 2).toUpperCase()}-${String(10_000 + index + 1)}`
-  let text: string
-  if (key === "name" || key.endsWith("name"))
-    text = rng.bool(0.5)
-      ? `${rng.pick(firstNames)} ${rng.pick(lastNames)}`
-      : `${rng.pick(companyWords)} ${rng.pick(companyWords)} ${rng.pick(companySuffixes)}`
-  else if (/^(?:title|label)$/u.test(key)) text = `${rng.pick(companyWords)} ${rng.pick(words)}`
-  else text = Array.from({ length: rng.int(2, 6) }, () => rng.pick(words)).join(" ")
-  const max = property.maxLength ?? 200
-  const fitted = text.slice(0, max)
-  return fitted.length >= (property.minLength ?? 0) ? fitted : fitted.padEnd(property.minLength ?? 0, "x")
-}
-
-function generateNumber(property: SchemaProperty, rng: Rng): number {
-  const key = property.key.toLowerCase()
-  const min = property.minimum ?? 0
-  const money = ["total", "price", "amount", "balance", "cost"].some((word) => key.includes(word))
-  const max = property.maximum ?? (money ? 5000 : 1000)
-  if (property.type === JsonType.integer || !money) return rng.int(Math.ceil(min), Math.floor(max))
-  return Math.round((min + rng.next() * (max - min)) * 100) / 100
-}
-
-function generateValue(property: SchemaProperty, rng: Rng, index: number, now: Date): unknown {
-  const { type, items, properties } = property
-  if (type === JsonType.string) return generateString(property, rng, index, now)
-  if (type === JsonType.number || type === JsonType.integer) return generateNumber(property, rng)
-  if (type === JsonType.boolean) return rng.bool()
-  if (type === JsonType.array)
-    return items ? Array.from({ length: rng.int(0, 3) }, (_, at) => generateValue(items, rng, index + at, now)) : []
-  if (type === JsonType.object) return properties ? generateObject(properties, rng, index, now, {}) : {}
-  return property.enum ? rng.pick(property.enum) : undefined
-}
-
-function generateObject(
-  properties: readonly SchemaProperty[],
-  rng: Rng,
-  index: number,
-  now: Date,
-  generators: MemoryServiceOptions<unknown>["generate"],
-): Record<string, unknown> {
-  const row: Record<string, unknown> = {}
-  for (const property of properties) {
-    const own = generators?.[property.key]
-    if (own) row[property.key] = own(rng, index)
-    else if (property.key === "id") row.id = property.type === JsonType.string ? String(index + 1) : index + 1
-    else if (property.required) row[property.key] = generateValue(property, rng, index, now)
-  }
-  return row
 }
 
 function wait(ms: number, signal: AbortSignal) {
@@ -214,32 +124,97 @@ function schemaOf<T>(resource: { schema: StandardSchema<unknown, T> } | Standard
 
 const deletedKey = "deleted"
 
+type Plain<V> = V extends readonly (infer Entry)[]
+  ? Plain<Entry>[]
+  : V extends object
+    ? { -readonly [K in keyof V]: Plain<V[K]> }
+    : V
+
+type Widened<V> = V extends string
+  ? string
+  : V extends number
+    ? number
+    : V extends boolean
+      ? boolean
+      : V extends readonly (infer Entry)[]
+        ? Widened<Entry>[]
+        : V extends object
+          ? { -readonly [K in keyof V]: Widened<V[K]> }
+          : V
+
+type GivenOf<R> = [R] extends [never] ? Record<string, unknown> : Plain<R>
+
+type RowOf<R> = [R] extends [never] ? Record<string, unknown> : Widened<R>
+
+/** A service in memory written in a resource, whose rows `defineResource` checks against its fields. */
+export type RowsInMemory<R> = MemoryService<RowOf<R>, IdOf<RowOf<R>>> & {
+  /** By type only. */
+  readonly "~rows"?: Plain<R>
+}
+
+/**
+ * A backend in memory, for a demo or a test: `service: memoryService({ rows })` holds the records the resource's fields
+ * say. A schema first is for one that no resource holds yet.
+ */
+export function memoryService<const R extends object = never>(
+  options?: Omit<MemoryServiceOptions<RowOf<NoInfer<R>>, GivenOf<NoInfer<R>>>, "rows"> & { rows?: readonly R[] },
+): RowsInMemory<R>
+export function memoryService<T, Id = IdOf<T>>(options?: MemoryServiceOptions<NoInfer<T>>): MemoryService<T, Id>
 export function memoryService<T, Id = IdOf<T>>(
   resource: StandardSchema<unknown, T> | { schema: StandardSchema<unknown, T> },
-  options: MemoryServiceOptions<T> = {},
+  options?: MemoryServiceOptions<NoInfer<T>>,
+): MemoryService<T, Id>
+export function memoryService(
+  first?: Shaped | MemoryServiceOptions<Record<string, unknown>>,
+  second?: MemoryServiceOptions<Record<string, unknown>>,
+): unknown {
+  if (first === undefined) return inMemory(undefined, {})
+  return isStandardSchema(first) || "schema" in first
+    ? inMemory(schemaOf(first), second ?? {})
+    : inMemory(undefined, first)
+}
+
+function inMemory<T, Id>(
+  given: StandardSchema<unknown, T> | undefined,
+  options: MemoryServiceOptions<T>,
 ): MemoryService<T, Id> {
-  const schema = schemaOf(resource)
+  let schema = given
+  let idField: string | undefined = options.idField ?? "id"
+  let readId = (row: T): unknown => valueAt(row, options.idField ?? "id")
+  // Workaround: `Id` is the type of the rows' `id`, which TypeScript can't read back from a generic `T`.
+  const idOf = (row: T): Id => assumeType<Id>(readId(row))
+  let relations: Relations = {}
+  const matches = (row: T, filter: unknown) => matchesFilter(withSentIds(relations, row), filter)
   const now = options.now ?? fixedNow
-  const properties = (options.introspect ?? zodIntrospect)(schema) ?? []
+  const shape = () => {
+    if (schema === undefined)
+      throw new TypeError("memoryService makes and checks its rows by a resource's fields: write it in a resource.")
+    return schema
+  }
+  let known: readonly SchemaProperty[] | undefined
+  const properties = () => {
+    known ??= schema === undefined ? [] : ((options.introspect ?? zodIntrospect)(schema) ?? [])
+    return known
+  }
   const make = (): T[] => {
     if (options.rows) return options.rows.map((row) => structuredClone(row))
+    shape()
     const rng = createRng(options.seed ?? 1)
     const generators = options.generate
-    const rows: T[] = []
+    const made: T[] = []
     for (let index = 0; index < (options.count ?? 50); index++) {
       // Workaround: a row generated from the schema's own JSON Schema is a T by construction; validating it would be async.
-      rows.push(assumeType<T>(generateObject(properties, rng, index, now, generators)))
+      made.push(assumeType<T>(generateObject(properties(), rng, index, now, generators)))
     }
-    return rows
+    return made
   }
-  let rows = make()
+  let stored: T[] | undefined
+  // Spec: the rows are made on the first call, once a resource has said what they are.
+  const rows = () => (stored ??= make())
   let deleted = new Set<string>()
   // Spec: an id is taken before the row is validated, so creates that overlap never share one.
   let issued = 0
   const jitter = createRng((options.seed ?? 1) + 1)
-  const idField = options.idField ?? "id"
-  // Workaround: `Id` is the type of the rows' `id`, which TypeScript can't read back from a generic `T`.
-  const idOf = (row: T): Id => assumeType<Id>(valueAt(row, idField))
   const expand = (row: T) => (options.expand ? options.expand(structuredClone(row)) : structuredClone(row))
 
   async function call(context: CallContext) {
@@ -252,15 +227,15 @@ export function memoryService<T, Id = IdOf<T>>(
       )
   }
 
-  const live = () => rows.filter((row) => !deleted.has(idKey(idOf(row))))
-  const find = (id: Id) => rows.find((row) => idKey(idOf(row)) === idKey(id))
+  const live = () => rows().filter((row) => !deleted.has(idKey(idOf(row))))
+  const find = (id: Id) => rows().find((row) => idKey(idOf(row)) === idKey(id))
   const notFound = (id: Id) =>
     new ServiceFailure(serviceError(ServiceErrorKind.notFound, `There is no record ${idKey(id)}.`, { status: 404 }))
 
   const versionKeys = (row: T) => {
-    if (properties.length > 0) return properties.map((property) => property.key)
-    const stored = find(idOf(row)) ?? row
-    return isRecord(stored) ? Object.keys(stored) : []
+    if (properties().length > 0) return properties().map((property) => property.key)
+    const held = find(idOf(row)) ?? row
+    return isRecord(held) ? Object.keys(held) : []
   }
   const versionOf = (row: T): Version | undefined =>
     options.versioned === true
@@ -278,7 +253,7 @@ export function memoryService<T, Id = IdOf<T>>(
     )
 
   async function checked(value: unknown): Promise<T> {
-    const result = await validate(schema, value)
+    const result = await validate(shape(), value)
     if (!isValidationFailure(result)) return result.value
     const fields = result.issues.map((issue) => ({ path: issuePath(issue), message: issue.message }))
     throw new ServiceFailure(
@@ -291,7 +266,7 @@ export function memoryService<T, Id = IdOf<T>>(
 
   function stamp(row: Record<string, unknown>, created: boolean) {
     const at = new Date().toISOString()
-    for (const property of properties) {
+    for (const property of properties()) {
       if (property.format !== JsonFormat.dateTime) continue
       if (property.key === "updatedAt" || (created && property.key === "createdAt")) row[property.key] = at
     }
@@ -300,27 +275,27 @@ export function memoryService<T, Id = IdOf<T>>(
   function targetRows(target: Target<Id, unknown>) {
     if (target.kind === TargetKind.ids) {
       const wanted = new Set(target.ids.map(idKey))
-      return rows.filter((row) => wanted.has(idKey(idOf(row))))
+      return rows().filter((row) => wanted.has(idKey(idOf(row))))
     }
     const except = new Set(target.except.map(idKey))
     return live().filter(
-      (row) => matchesFilter(row, target.filter) && matchesSearch(row, target.search) && !except.has(idKey(idOf(row))),
+      (row) => matches(row, target.filter) && matchesSearch(row, target.search) && !except.has(idKey(idOf(row))),
     )
   }
 
-  async function change(id: Id, patch: unknown, context: Parameters<ResourceService<T, Id>["update"]>[2]): Promise<T> {
+  async function change(id: Id, patch: unknown, context: Parameters<WritableService<T, Id>["update"]>[2]): Promise<T> {
     await call(context)
     const current = find(id)
     if (current === undefined || deleted.has(idKey(id))) throw notFound(id)
     if (stale(current, context.version)) throw changed(current)
     const draft: Record<string, unknown> = {
       ...(isRecord(current) ? current : {}),
-      ...(isRecord(patch) ? patch : {}),
+      ...(isRecord(patch) ? await withCopies(relations, patch, { context, current, whole: given !== undefined }) : {}),
     }
-    draft[idField] = idOf(current)
+    if (idField !== undefined) draft[idField] = idOf(current)
     stamp(draft, false)
     const row = await checked(draft)
-    rows = rows.map((entry) => (idKey(idOf(entry)) === idKey(id) ? row : entry))
+    stored = rows().map((entry) => (idKey(idOf(entry)) === idKey(id) ? row : entry))
     return expand(row)
   }
 
@@ -332,28 +307,38 @@ export function memoryService<T, Id = IdOf<T>>(
       ...(options.versioned === true ? { versioned: true } : {}),
       ...(options.softDelete === true ? { restore: true } : {}),
     },
+    serves(record) {
+      relations = record.relations
+      if (schema === undefined) {
+        schema = record.schema
+        known = undefined
+      }
+      if (options.idField !== undefined) return
+      idField = record.idField
+      readId = record.idOf
+    },
     rows: () => live().map((row) => structuredClone(row)),
     reset() {
-      rows = make()
+      stored = undefined
       deleted = new Set()
       issued = 0
     },
     async list(query: Query<Record<string, unknown>>, context) {
       await call(context)
       const showDeleted = isRecord(query.filter) && query.filter[deletedKey] === true
-      const pool = showDeleted ? rows.filter((row) => deleted.has(idKey(idOf(row)))) : live()
+      const pool = showDeleted ? rows().filter((row) => deleted.has(idKey(idOf(row)))) : live()
       const { [deletedKey]: _deleted, ...filter } = query.filter
-      const shown = pool.map(expand)
-      const page: Page<T> = applyQuery(shown, { ...query, filter })
+      const shown = pool.map(expand).filter((row) => matches(row, filter))
+      const page: Page<T> = applyQuery(shown, { ...query, filter: {} })
       if (!options.summary) return page
-      const matching = shown.filter((row) => matchesFilter(row, filter) && matchesSearch(row, query.search))
+      const matching = shown.filter((row) => matchesSearch(row, query.search))
       return { ...page, summary: options.summary(matching, { ...query, filter }) }
     },
     async count(filter, context) {
       await call(context)
       return live()
         .map(expand)
-        .filter((row) => matchesFilter(row, filter) && matchesSearch(row, context.search)).length
+        .filter((row) => matches(row, filter) && matchesSearch(row, context.search)).length
     },
     async get(id, context) {
       await call(context)
@@ -370,18 +355,21 @@ export function memoryService<T, Id = IdOf<T>>(
     },
     async create(input, context) {
       await call(context)
-      const numeric = rows.every((row) => isNumber(idOf(row)))
+      const numeric = rows().every((row) => isNumber(idOf(row)))
       const next =
         Math.max(
           issued,
-          rows.reduce((max, row) => Math.max(max, Number(idOf(row)) || 0), 0),
+          rows().reduce((max, row) => Math.max(max, Number(idOf(row)) || 0), 0),
         ) + 1
       issued = next
-      const draft: Record<string, unknown> = { ...(isRecord(input) ? input : {}) }
-      if (draft[idField] === undefined) draft[idField] = numeric ? next : String(next)
+      const draft = await withCopies(relations, isRecord(input) ? input : {}, {
+        context,
+        whole: given !== undefined,
+      })
+      if (idField !== undefined && draft[idField] === undefined) draft[idField] = numeric ? next : String(next)
       stamp(draft, true)
       const row = await checked(draft)
-      rows = [...rows, row]
+      stored = [...rows(), row]
       return expand(row)
     },
     update: change,
@@ -413,15 +401,15 @@ export function memoryService<T, Id = IdOf<T>>(
       if (only !== undefined && removed !== undefined && stale(removed, context.version)) throw changed(removed)
       const gone = new Set(targetRows(target).map((row) => idKey(idOf(row))))
       if (options.softDelete === true) for (const id of gone) deleted.add(id)
-      else rows = rows.filter((row) => !gone.has(idKey(idOf(row))))
+      else stored = rows().filter((row) => !gone.has(idKey(idOf(row))))
     },
     async restore(target, context) {
       await call(context)
       const back =
         target.kind === TargetKind.ids
           ? target.ids.map(idKey)
-          : rows
-              .filter((row) => deleted.has(idKey(idOf(row))) && matchesFilter(row, target.filter))
+          : rows()
+              .filter((row) => deleted.has(idKey(idOf(row))) && matches(row, target.filter))
               .map((row) => idKey(idOf(row)))
       for (const id of back) deleted.delete(id)
     },

@@ -6,7 +6,7 @@ import {
   type QueryClient,
   type QueryKey,
   type QueryObserverResult,
-} from "@tanstack/react-query"
+} from "@tanstack/query-core"
 
 import {
   defineController,
@@ -242,7 +242,10 @@ export function createResourceOptionsBinding<T, Id, F>(
       ctrlCtx = ctx
       const batched = notifyManager.batchCalls(ctx.notify)
 
-      ctx.isBusy(() => observer.getCurrentResult().isFetching)
+      ctx.isBusy(
+        () => observer.getCurrentResult().isFetching,
+        () => observer.getCurrentQuery().queryHash,
+      )
 
       ctx.effect(() => {
         const stop = observer.subscribe(batched)
@@ -268,7 +271,13 @@ export function createResourceOptionsBinding<T, Id, F>(
         actions: { refetch },
       }
     },
-    { autoStart: options.autoStart, equal: sameSnapshot, scope: options.scope },
+    {
+      autoStart: options.autoStart,
+      equal: sameSnapshot,
+      scope: options.scope,
+      name: "options",
+      resource: initialResource.key,
+    },
   )
 
   function sync(inputs: ResourceOptionsBindingInputs<T, Id, F>): void {

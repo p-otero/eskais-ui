@@ -5,17 +5,17 @@ import type { Browser } from "playwright"
 import { afterEach, describe, expect, test, vi } from "vitest"
 
 import { TEST_HARNESS_KEY } from "../../src/controller/harness-types.ts"
+import type { HarnessPageCall } from "../../src/testing/browser-harness.ts"
 import {
-  appearanceVariants,
   assertReportOk,
   createE2E,
   formatReport,
   fsBaselines,
   playwrightTabOpener,
-  PngDiffKind,
-  type HarnessPageCall,
-  type SuitePage,
-} from "../../src/testing/index.ts"
+} from "../../src/testing/e2e-helpers.ts"
+import type { SuitePage } from "../../src/testing/e2e-suite.ts"
+import { PngDiffKind } from "../../src/testing/png-diff.ts"
+import { appearanceVariants, VisualMode, VisualOutcome } from "../../src/testing/visual-matrix.ts"
 
 // Spec: structural assignability check — a real Playwright Browser must work with zero casts.
 const acceptRealBrowser = (browser: Browser) =>
@@ -41,6 +41,8 @@ function mockPage() {
     settled: () => Promise.resolve(),
     epoch: () => 1,
     activeControllers: () => 1,
+    layers: () => 1,
+    pending: () => [],
   })
   const page: SuitePage & { goto: (url: string) => Promise<void> } = {
     goto: vi.fn(() => Promise.resolve()),
@@ -102,7 +104,9 @@ describe("e2e-helpers", () => {
       total: 4,
       passed: 4,
       failed: 0,
+      compared: 4,
       updated: 0,
+      captured: 0,
       durationMs: 120,
       perStateMs: 30,
       results: [],
@@ -123,6 +127,7 @@ describe("e2e-helpers", () => {
           variant: "dark",
           bytes: 100,
           durationMs: 15,
+          outcome: VisualOutcome.compared,
           diff: {
             kind: PngDiffKind.pixelDiff,
             match: false,
@@ -143,7 +148,7 @@ describe("e2e-helpers", () => {
       lanes: 1,
       visualLanes: 1,
       openTab: () => Promise.resolve({ page: mockPage(), close: () => Promise.resolve() }),
-      updateBaselines: true,
+      visualMode: VisualMode.update,
     })
 
     const flowReport = await e2e.assertFlows([

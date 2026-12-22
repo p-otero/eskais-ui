@@ -3,7 +3,11 @@ import { announce, definePrimitive } from "@ui-sdk/core"
 import { unavailable } from "@/lib/action-refusal"
 
 /** How a person checks the code against the one on the other screen. */
-type PairingCodeCompare = "confirm" | "enter"
+export const PairingCodeCompare = {
+  confirm: "confirm",
+  enter: "enter",
+} as const
+export type PairingCodeCompare = (typeof PairingCodeCompare)[keyof typeof PairingCodeCompare]
 
 type PairingCodeOptions = {
   /** The code as `copy` writes it, with separators. Kept out of the state, so agents read it only through `code`. */
@@ -56,7 +60,7 @@ const pairingCode = definePrimitive({
 
     const api = {
       /** Writes the code, with separators, to the clipboard. Resolves to `"copied"`. */
-      copy(event?: Event): Promise<"copied" | false> | false {
+      copy(event?: Event) {
         const call = { event }
         if (hiddenFromThisCall(event)) return unavailable("copy", `isn't available: ${hiddenFromAgents}`, call)
         const { copyText } = context.options()
@@ -81,7 +85,7 @@ const pairingCode = definePrimitive({
       /** Says whether the code matches the one on the other screen, in `confirm` mode: `true` or `false`. */
       confirm(matches: unknown, event?: Event) {
         const call = { event }
-        if (context.options().compare !== "confirm") {
+        if (context.options().compare !== PairingCodeCompare.confirm) {
           return unavailable("confirm", "isn't available: this code isn't compared by confirmation", call)
         }
         if (hiddenFromThisCall(event)) return unavailable("confirm", `isn't available: ${hiddenFromAgents}`, call)
@@ -113,4 +117,4 @@ const pairingCode = definePrimitive({
 })
 
 export { pairingCode }
-export type { PairingCodeCompare, PairingCodeOptions, PairingCodeState }
+export type { PairingCodeOptions, PairingCodeState }

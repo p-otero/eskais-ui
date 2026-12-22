@@ -1,6 +1,10 @@
 import { assumeType, stringOf } from "@/lib/narrow"
 
-type SortDirection = "asc" | "desc"
+export const SortDirection = {
+  asc: "asc",
+  desc: "desc",
+} as const
+export type SortDirection = (typeof SortDirection)[keyof typeof SortDirection]
 
 type SortSpec = { field: string; direction: SortDirection }
 
@@ -27,9 +31,24 @@ type PageResult<T> = {
 
 type SourceContext = { signal: AbortSignal }
 
+/** How a source moves through its rows: by page number or by cursor. */
+export const SourcePosition = {
+  page: "page",
+  cursor: "cursor",
+} as const
+export type SourcePosition = (typeof SourcePosition)[keyof typeof SourcePosition]
+
+/** What a source can say about the size of its result: an exact count, an estimate or nothing. */
+export const TotalKind = {
+  exact: "exact",
+  estimate: "estimate",
+  none: "none",
+} as const
+export type TotalKind = (typeof TotalKind)[keyof typeof TotalKind]
+
 type SourceCapabilities = {
-  position: "page" | "cursor"
-  total?: "exact" | "estimate" | "none"
+  position: SourcePosition
+  total?: TotalKind
   maxPageSize?: number
 }
 
@@ -43,11 +62,22 @@ type PageSource<T, F = unknown> = {
   fetchTotal?(filter: F, context: SourceContext): Promise<number>
 }
 
-type Navigation = "pages" | "prev-next" | "load-more" | "infinite"
-type NavigationMode = Navigation | "auto"
+export const Navigation = {
+  pages: "pages",
+  prevNext: "prev-next",
+  loadMore: "load-more",
+  infinite: "infinite",
+} as const
+export type Navigation = (typeof Navigation)[keyof typeof Navigation]
+/** A navigation, or `auto` to pick one from what the source can do. */
+export const NavigationMode = { ...Navigation, auto: "auto" } as const
+export type NavigationMode = (typeof NavigationMode)[keyof typeof NavigationMode]
 
 /** What the source said about the size of the result: exact, estimated or unknown. */
-type TotalInfo = { kind: "exact"; value: number } | { kind: "estimate"; value: number } | { kind: "none" }
+type TotalInfo =
+  | { kind: typeof TotalKind.exact; value: number }
+  | { kind: typeof TotalKind.estimate; value: number }
+  | { kind: typeof TotalKind.none }
 
 function isPagePosition(position: PagePosition): position is { page: number } {
   return "page" in position
@@ -67,13 +97,13 @@ function totalOf(result: PageResult<unknown> | undefined, counted?: number): Tot
  */
 function resolveNavigation(
   capabilities: SourceCapabilities,
-  mode: NavigationMode = "auto",
+  mode: NavigationMode = NavigationMode.auto,
   total: TotalInfo = { kind: "none" },
 ): Navigation {
-  if (mode !== "auto") return mode
-  if (capabilities.position === "cursor") return "load-more"
-  if (total.kind === "exact") return "pages"
-  if (total.kind === "none" && capabilities.total === "exact") return "pages"
+  if (mode !== NavigationMode.auto) return mode
+  if (capabilities.position === SourcePosition.cursor) return "load-more"
+  if (total.kind === TotalKind.exact) return "pages"
+  if (total.kind === TotalKind.none && capabilities.total === TotalKind.exact) return "pages"
   return "prev-next"
 }
 
@@ -129,8 +159,8 @@ function formatCount(value: number, locale?: string) {
 const pageStatusLabels: PageStatusLabels = {
   range: ({ from, to, total }, locale) => {
     const shown = `Showing ${formatCount(from, locale)}–${formatCount(to, locale)}`
-    if (total.kind === "exact") return `${shown} of ${formatCount(total.value, locale)}`
-    if (total.kind === "estimate") return `${shown} of about ${formatCount(total.value, locale)}`
+    if (total.kind === TotalKind.exact) return `${shown} of ${formatCount(total.value, locale)}`
+    if (total.kind === TotalKind.estimate) return `${shown} of about ${formatCount(total.value, locale)}`
     return shown
   },
   pageOf: ({ page = 1, pageCount }, locale) => {
@@ -149,7 +179,7 @@ function pageRange(offset: number, count: number, total: TotalInfo, size = offse
   if (count === 0) return undefined
   const perPage = Math.max(1, size)
   const page = Math.floor(offset / perPage) + 1
-  const pageCount = total.kind === "exact" ? Math.max(page, pageCountOf(total.value, perPage)) : undefined
+  const pageCount = total.kind === TotalKind.exact ? Math.max(page, pageCountOf(total.value, perPage)) : undefined
   return { from: offset + 1, to: offset + count, total, page, ...(pageCount === undefined ? {} : { pageCount }) }
 }
 
@@ -248,7 +278,7 @@ function writeSort(
   const tokens = sort.map((spec) =>
     style === SortStyle.dot
       ? `${spec.field}.${spec.direction}`
-      : spec.direction === "desc"
+      : spec.direction === SortDirection.desc
         ? `-${spec.field}`
         : spec.field,
   )
@@ -371,8 +401,6 @@ export {
 export type {
   AdapterIdentity,
   CursorPosition,
-  Navigation,
-  NavigationMode,
   PagePosition,
   PageRange,
   PageRequest,
@@ -383,7 +411,6 @@ export type {
   ParamValue,
   RestCall,
   RestSourceOptions,
-  SortDirection,
   SortSpec,
   SortWords,
   SortWriteOptions,

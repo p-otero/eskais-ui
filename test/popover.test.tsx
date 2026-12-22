@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/popover"
 
 import { axeViolations, settle } from "./overlay-helpers"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 
@@ -98,9 +99,7 @@ test("an agent can open the popover and fill its field", async () => {
   const opened = await agent.act({ steps: [{ ref: "Attempt 2 details", action: "press" }] })
   expect(opened.ok, opened.error?.message).toBe(true)
 
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }

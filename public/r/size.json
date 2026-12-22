@@ -1,0 +1,14 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "size",
+  "title": "Size",
+  "description": "Size: sm, md and lg, as one constant for the components that come in size steps.",
+  "files": [
+    {
+      "path": "registry/lib/size.ts",
+      "content": "/** A component's size step, for the components that come in small, medium and large (or two of them). */\nexport const Size = {\n  sm: \"sm\",\n  md: \"md\",\n  lg: \"lg\",\n} as const\nexport type Size = (typeof Size)[keyof typeof Size]\n",
+      "type": "registry:lib"
+    }
+  ],
+  "type": "registry:lib"
+}

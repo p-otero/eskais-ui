@@ -5,6 +5,7 @@ import { highlightCss, paintMatches, rangeOver } from "@/components/ui/document-
 import type { DocumentViewerApi } from "@/components/ui/document-viewer-renderer"
 import type { LoadedDocument } from "@/components/ui/document-viewer-source"
 import { useWidth } from "@/components/ui/use-document-viewer-source"
+import { DocumentJump } from "@/components/ui/document-viewer-primitive"
 
 const PADDING = 16
 
@@ -223,7 +224,7 @@ function useDocxSearch(
   api: DocumentViewerApi,
   query: string,
   match: number,
-  jump: { count: number; to: "page" | "match"; page: number },
+  jump: { count: number; to: typeof DocumentJump.page | typeof DocumentJump.match; page: number },
   scrollToPage: (page: number) => void,
 ) {
   const [owner] = useState(() => ({}))
@@ -246,7 +247,7 @@ function useDocxSearch(
     [owner],
   )
   const show = useEffectEvent(() => {
-    if (jump.to === "page") {
+    if (jump.to === DocumentJump.page) {
       scrollToPage(jump.page)
       return
     }

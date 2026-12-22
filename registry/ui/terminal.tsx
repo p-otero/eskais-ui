@@ -214,6 +214,17 @@ function TerminalBody({
       children: (state) => (
         <>
           {screen}
+          {state.status === terminalStatuses.idle || state.status === terminalStatuses.loading ? (
+            <div
+              aria-hidden="true"
+              data-slot="terminal-placeholder"
+              className="pointer-events-none absolute inset-0 flex flex-col gap-items px-inset-item py-inset-item [&>span]:h-3 [&>span]:animate-pulse [&>span]:rounded-sm [&>span]:bg-skeleton"
+            >
+              <span className="w-3/5" />
+              <span className="w-1/4" />
+              <span className="w-2/5" />
+            </div>
+          ) : null}
           {state.status === terminalStatuses.error ? (
             <p
               role="alert"

@@ -7,38 +7,52 @@ import { z } from "zod"
 import esCatalog from "../../locales/es.json"
 import {
   Aggregate,
-  AppActionRefusedError,
   Compare,
-  createControllerScope,
-  createSession,
-  defineAction,
   defineBoard,
   defineDashboard,
+  defineMetric,
+  MetricFormat,
+} from "../../src/entry/features.ts"
+import {
+  ActionRefusedError,
+  choiceField,
+  data,
+  datetimeField,
+  flagField,
+  numberField,
+  textField,
+  TextFormat,
+} from "../../src/index.ts"
+import { createControllerScope } from "../../src/controller/controller.ts"
+import {
+  ActionFailure,
+  createSession,
+  defineAction,
   defineErrors,
   defineLocale,
-  defineMetric,
   defineResource,
   defineValues,
   defineView,
-  FieldKind,
-  FormOutcome,
-  matches,
   memoryService,
-  MetricFormat,
   msg,
-  ResourceAction,
   restErrors,
   ServiceFailure,
 } from "../../src/index.ts"
-import { createActionForm, createBoard, createDashboard, invalidateResource } from "../../src/react/index.ts"
+import { createActionForm } from "../../src/react/action-form-controller.ts"
+import { createBoard } from "../../src/react/board-controller.ts"
+import { createDashboard } from "../../src/react/dashboard-controller.ts"
+import { invalidateResource } from "../../src/react/index.ts"
+import { allowed, denied } from "../decisions.ts"
 
 const Stage = { todo: "todo", doing: "doing", review: "review", done: "done" } as const
 const taskSchema = z.object({ id: z.number(), title: z.string(), stage: z.enum(Stage), owner: z.string() })
 type Task = z.infer<typeof taskSchema>
 
-const stages = defineValues(Stage, {
-  labels: { todo: "To do", doing: "Doing", review: "Review", done: "Done" },
-  tones: { doing: "info", done: "success" },
+const stages = defineValues({
+  todo: "To do",
+  doing: { label: "Doing", tone: "info" },
+  review: "Review",
+  done: { label: "Done", tone: "success" },
 })
 
 const OrderStatus = { open: "open", paid: "paid", void: "void" } as const
@@ -78,13 +92,17 @@ function makeTaskBoard(options: { failMove?: boolean } = {}) {
           update: () => Promise.reject(new ServiceFailure(restErrors({ status: 500, body: { detail: "boom" } }))),
         }
       : service
-  const tasks = defineResource<Task>()({
-    key: "tasks",
-    schema: taskSchema,
+  const tasks = defineResource("tasks", {
+    one: "Task",
+    other: "Tasks",
     service: wrappedService,
     title: (row) => row.title,
-    columns: [{ key: "title" }, { key: "stage", values: stages }, { key: "owner" }],
-    filters: [{ key: "owner" }],
+    fields: {
+      id: data(z.number()),
+      title: textField(),
+      stage: choiceField(stages, { required: true }),
+      owner: textField({ filter: true }),
+    },
   })
   const board = defineBoard(tasks, {
     groupBy: "stage",
@@ -108,12 +126,18 @@ function makeOrderDashboard(baseNow: number) {
       { id: 5, status: "void", total: 50, createdAt: daysAgo(12) },
     ],
   })
-  const orders = defineResource<Order>()({
-    key: "orders",
-    schema: orderSchema,
+  const orders = defineResource("orders", {
+    one: "Order",
+    other: "Orders",
     service,
-    columns: [{ key: "status" }, { key: "total" }, { key: "createdAt" }],
-    filters: [{ key: "status" }, { key: "createdAt", as: "dateRange" }],
+    title: (row) => row.createdAt,
+    fields: {
+      id: data(z.number()),
+      status: choiceField(defineValues({ open: "Open", paid: "Paid", void: "Void" }), { required: true, filter: true }),
+      total: numberField({ required: true }),
+      createdAt: datetimeField({ filter: true }),
+    },
+    can: { list: ({ has }) => has("orders.read") },
   })
   const revenue = defineMetric(orders, {
     id: "revenue",
@@ -139,21 +163,16 @@ describe("createActionForm in pure Node", () => {
     const Step = { invalid: 0, series: 1, ok: 2 } as const
     let mode: (typeof Step)[keyof typeof Step] = Step.invalid
 
-    const inviteInput = z.object({
-      email: z.string(),
-      password: z.string(),
-      skipConflicts: z.boolean().optional(),
-    })
-    type Invite = z.infer<typeof inviteInput>
-
-    const invite = defineAction<unknown, Invite, { email: string }>({
+    const invite = defineAction({
       id: "members.invite",
-      input: inviteInput,
-      fields: {
-        password: { as: FieldKind.password },
-        repeat: { transient: true, validate: matches("password", "Repítela igual.") },
+      input: {
+        email: textField({ required: true }),
+        password: textField({ format: TextFormat.password, required: true }),
+        repeat: textField({ label: "Repeat", transient: true }),
+        skipConflicts: flagField(),
       },
-      run: (_target, input) => {
+      check: ({ password, repeat }) => ({ repeat: password === repeat ? undefined : "Repítela igual." }),
+      run: (input) => {
         sent.push(input)
         if (mode === Step.invalid) {
           return Promise.reject(
@@ -194,12 +213,17 @@ describe("createActionForm in pure Node", () => {
     })
 
     const clientFail = await form.submit({ email: "ana@x.es", password: "secret", repeat: "mismatch" })
-    expect(clientFail).toMatchObject({ outcome: FormOutcome.failed, fields: { repeat: "Repítela igual." } })
+    expect(clientFail).toMatchObject({
+      ok: false,
+      reason: ActionFailure.invalid,
+      fields: { repeat: "Repítela igual." },
+    })
     expect(sent).toEqual([])
 
     const server422 = await form.submit({ email: "ana@x.es", password: "123", repeat: "123" })
     expect(server422).toMatchObject({
-      outcome: FormOutcome.failed,
+      ok: false,
+      reason: ActionFailure.invalid,
       fields: { password: "Contraseña: al menos 8 caracteres." },
     })
     expect(sent).toEqual([{ email: "ana@x.es", password: "123" }])
@@ -207,14 +231,15 @@ describe("createActionForm in pure Node", () => {
     mode = Step.series
     const partial = await form.submit({ email: "ana@x.es", password: "secret123", repeat: "secret123" })
     expect(partial).toMatchObject({
-      outcome: FormOutcome.partial,
+      ok: false,
       partial: { message: "2 ya estaban ocupadas.", retryLabel: "Reservar libres" },
     })
     expect(form.getState().partial?.retryLabel).toBe("Reservar libres")
 
     const retried = await form.retry()
     expect(retried).toMatchObject({
-      outcome: FormOutcome.done,
+      ok: true,
+      partial: undefined,
       message: "Invitación enviada a ana@x.es.",
     })
     expect(form.getState().message).toBe("Invitación enviada a ana@x.es.")
@@ -228,9 +253,11 @@ describe("createActionForm in pure Node", () => {
   test("refuses disallowed action without running", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     let ran = false
-    const closed = defineAction<unknown, { note: string }>({
+    const closed = defineAction({
       id: "members.closed",
-      input: z.object({ note: z.string() }),
+      input: {
+        note: textField(),
+      },
       can: () => ({ allowed: false, reason: "Closed for maintenance." }),
       run: () => {
         ran = true
@@ -240,7 +267,12 @@ describe("createActionForm in pure Node", () => {
     const form = createActionForm(closed, { client })
     const outcome = await form.submit({ note: "hi" })
     expect(ran).toBe(false)
-    expect(outcome).toMatchObject({ outcome: FormOutcome.failed, root: "Closed for maintenance." })
+    expect(outcome).toMatchObject({
+      ok: false,
+      reason: ActionFailure.denied,
+      decision: { reason: "Closed for maintenance." },
+      root: "Closed for maintenance.",
+    })
     expect(form.getState().rootError).toBe("Closed for maintenance.")
     form.dispose()
   })
@@ -251,7 +283,7 @@ describe("createBoard in pure Node", () => {
     expect(typeof document).toBe("undefined")
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const scope = createControllerScope()
-    const editor = createSession({ user: { id: 1 }, can: () => true })
+    const editor = createSession({ user: { id: 1 } })
     const { board, tasks } = makeTaskBoard()
     const view = defineView(tasks)
 
@@ -265,15 +297,15 @@ describe("createBoard in pure Node", () => {
 
     const todoCard = initial.lists.todo![0]!
     const doingCard = initial.lists.doing![0]!
-    expect(ctrl.checkMove(todoCard, "doing")).toMatchObject({ allowed: false })
-    await expect(ctrl.move(todoCard, "doing")).rejects.toBeInstanceOf(AppActionRefusedError)
+    expect(ctrl.checkMove(todoCard, "doing")).toEqual(denied())
+    await expect(ctrl.move(todoCard, "doing")).rejects.toBeInstanceOf(ActionRefusedError)
 
     await ctrl.move(doingCard, "review")
     await ctrl.settled()
     expect(ctrl.getState().lists.doing?.map((r) => r.id)).toEqual([3])
     expect(ctrl.getState().lists.review?.map((r) => r.id)).toEqual([2])
 
-    expect(ctrl.checkMove(todoCard, "doing")).toBe(true)
+    expect(ctrl.checkMove(todoCard, "doing")).toEqual(allowed)
     await ctrl.move(todoCard, "doing")
     await ctrl.settled()
     expect(ctrl.getState().lists.todo).toEqual([])
@@ -306,8 +338,8 @@ describe("createDashboard in pure Node", () => {
     const { dashboard, orders, service } = makeOrderDashboard(baseNow)
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const scope = createControllerScope()
-    const admin = createSession({ user: { id: 1 }, can: () => true })
-    const denied = createSession({ user: { id: 2 }, can: (op) => op !== ResourceAction.list })
+    const admin = createSession({ user: { id: 1 }, permissions: ["orders.read"] })
+    const reader = createSession({ user: { id: 2 } })
 
     const ctrl = createDashboard(dashboard, { client, now: baseNow, session: admin, scope })
     await ctrl.settled()
@@ -345,7 +377,7 @@ describe("createDashboard in pure Node", () => {
         .every((entry) => entry.getObserversCount() === 0),
     ).toBe(true)
 
-    const restricted = createDashboard(dashboard, { client, now: baseNow, session: denied })
+    const restricted = createDashboard(dashboard, { client, now: baseNow, session: reader })
     await restricted.settled()
     expect(restricted.getState().tiles).toEqual([])
     restricted.dispose()

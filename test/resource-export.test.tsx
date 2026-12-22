@@ -1,12 +1,7 @@
-import {
-  defineExport,
-  defineJob,
-  ExportFormat,
-  JobState,
-  memoryPreferences,
-  type ExportJobInput,
-  type Session,
-} from "@eskais/app-sdk"
+import { defineExport, ExportFormat, type ExportJobInput } from "@eskais/app-sdk/files"
+import { defineJob, JobState } from "@eskais/app-sdk/live"
+import { memoryPreferences } from "@eskais/app-sdk/settings"
+import { type Session } from "@eskais/app-sdk"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { cleanup, render, screen, waitFor } from "@testing-library/react"
@@ -15,12 +10,14 @@ import { createAgent } from "@ui-sdk/react/agent"
 import type { ReactNode } from "react"
 import { afterEach, describe, expect, test, vi } from "vitest"
 
+import { NavDialogs } from "@/components/ui/nav-dialogs"
 import { ResourceTable } from "@/components/ui/resource-table"
 import { ToastStack } from "@/components/ui/toast"
 import { queryToast } from "@/lib/test-utils"
 
 import { backoffice, CustomerStatus } from "./fixtures/backoffice"
 import { spanish } from "../packages/app-sdk/test/fixtures/locales"
+import { isComponent } from "./agent-snapshot"
 
 const agent = createAgent()
 
@@ -32,9 +29,10 @@ afterEach(() => {
 function Layer({ children, session }: { children: ReactNode; session: Session }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer client={client} session={session} locale={spanish}>
+    <DataLayer client={client} user={session?.user} locale={spanish}>
       {children}
       <ToastStack />
+      <NavDialogs />
     </DataLayer>
   )
 }
@@ -105,7 +103,7 @@ describe("ResourceTable with a defineExport", () => {
       </Layer>,
     )
     await screen.findByRole("table")
-    const ref = agent.snapshot().find((entry) => entry.component === "resource")?.ref
+    const ref = agent.snapshot().find(isComponent("resource"))?.ref
     if (ref === undefined) throw new Error("No resource group.")
     const step = await agent.act({
       steps: [{ ref, action: "export", args: [{ filter: { status: CustomerStatus.blocked }, columns: ["name"] }] }],

@@ -1,4 +1,4 @@
-import { ResourceScreen } from "../core/constants.ts"
+import { ScreenKind } from "../core/constants.ts"
 import type { Nav } from "../navigation/nav.ts"
 import { resourcePlace, type ResourcePlace } from "../navigation/nav-places.ts"
 import type { AnyResource } from "../resource/resource.ts"
@@ -42,5 +42,5 @@ export function navScreen<Route>(nav: Nav<Route>, pathname: string): NextScreen 
 }
 
 export function isRecordScreen(screen: NextScreen): boolean {
-  return screen.screen === ResourceScreen.detail || screen.screen === ResourceScreen.edit
+  return screen.screen === ScreenKind.detail || screen.screen === ScreenKind.edit
 }

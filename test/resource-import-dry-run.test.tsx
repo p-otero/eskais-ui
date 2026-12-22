@@ -1,14 +1,5 @@
-import {
-  defineImport,
-  defineResource,
-  defineUpload,
-  httpServiceError,
-  memoryRouter,
-  memoryService,
-  ServiceFailure,
-  UploadTransportKind,
-  type ServerImport,
-} from "@eskais/app-sdk"
+import { defineImport, defineUpload, UploadTransportKind, type ServerImport } from "@eskais/app-sdk/files"
+import { defineResource, httpServiceError, memoryRouter, memoryService, ServiceFailure } from "@eskais/app-sdk"
 import { DataLayer, useResource } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
@@ -17,6 +8,7 @@ import type { ReactNode } from "react"
 import { afterEach, describe, expect, test } from "vitest"
 import { z } from "zod"
 
+import { data as dataField, text } from "@/components/ui/fields"
 import { ResourceImport } from "@/components/ui/resource-import"
 import { ResourceUpload } from "@/components/ui/resource-upload"
 import { spanish } from "../packages/app-sdk/test/fixtures/locales"
@@ -35,20 +27,25 @@ function Layer({ children, data = client() }: { children: ReactNode; data?: Quer
 
 const product = z.object({
   id: z.number(),
-  sku: z.string().min(1).meta({ title: "SKU" }),
-  name: z.string().min(1).meta({ title: "Nombre" }),
+  sku: z.string().min(1),
+  name: z.string().min(1),
   imageUrl: z.string().nullable().optional(),
 })
 type Product = z.infer<typeof product>
 
 function catalog() {
   const service = memoryService(product, { rows: [{ id: 1, sku: "WN-M6", name: "Tuerca", imageUrl: null }] })
-  const products = defineResource<Product>()({
-    key: "dry-run-products",
-    label: { one: "Producto", other: "Productos" },
-    schema: product,
+  const products = defineResource("dry-run-products", {
+    one: "Producto",
+    other: "Productos",
     service,
-    fields: [{ key: "sku" }, { key: "name" }],
+    title: (row) => row.sku,
+    fields: {
+      id: dataField(z.number()),
+      sku: text({ label: "SKU", required: true }),
+      name: text({ label: "Nombre", required: true }),
+      imageUrl: text({ readOnly: true, nullable: true }),
+    },
   })
   return { products, service }
 }

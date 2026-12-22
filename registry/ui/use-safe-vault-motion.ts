@@ -7,13 +7,16 @@ import {
   poseAt,
   resting,
   type SafeVaultMotion,
+  SafeVaultMotionKind,
 } from "@/components/ui/safe-vault-timeline"
 import { prefersReducedMotion } from "@/components/ui/use-media-query"
+import { StageRenderer } from "@/lib/three-stage"
 
-type SafeVaultStatus = "locked" | "denied" | "unlocked"
+export const SafeVaultStatus = { locked: "locked", denied: "denied", unlocked: "unlocked" } as const
+export type SafeVaultStatus = (typeof SafeVaultStatus)[keyof typeof SafeVaultStatus]
 
 /** What shows the vault: nothing yet while the 3D safe may still come, the 3D safe, or the drawn door without it. */
-type SafeVaultRenderer = "pending" | "3d" | "drawn"
+export type SafeVaultRenderer = StageRenderer
 
 /**
  * The vault's motion; whether its contents are open (unlocked, and done moving when the 3D safe shows it or may still
@@ -29,9 +32,9 @@ const epochNow = () => performance.timeOrigin + performance.now()
 function createVaultMotion(initial: SafeVaultStatus) {
   let status = initial
   let renderer: SafeVaultRenderer = "pending"
-  let motion = resting(initial === "unlocked" ? "unlocked" : "locked", 0)
+  let motion = resting(initial === SafeVaultStatus.unlocked ? "unlocked" : "locked", 0)
   let played: SafeVaultMotion | null = null
-  let snapshot: VaultMotionSnapshot = { motion, open: initial === "unlocked", closing: false }
+  let snapshot: VaultMotionSnapshot = { motion, open: initial === SafeVaultStatus.unlocked, closing: false }
   let motionTimer: ReturnType<typeof setTimeout> | undefined
   let denialTimer: ReturnType<typeof setTimeout> | undefined
   let pendingTimer: ReturnType<typeof setTimeout> | undefined
@@ -40,8 +43,14 @@ function createVaultMotion(initial: SafeVaultStatus) {
   const listeners = new Set<() => void>()
 
   const publish = () => {
-    const open = status === "unlocked" && (renderer === "drawn" || motion.kind === "unlocked" || played === motion)
-    const closing = status !== "unlocked" && renderer === "3d" && motion.kind === "locking" && played !== motion
+    const open =
+      status === SafeVaultStatus.unlocked &&
+      (renderer === StageRenderer.drawn || motion.kind === SafeVaultMotionKind.unlocked || played === motion)
+    const closing =
+      status !== SafeVaultStatus.unlocked &&
+      renderer === StageRenderer.threeD &&
+      motion.kind === SafeVaultMotionKind.locking &&
+      played !== motion
     if (snapshot.motion === motion && snapshot.open === open && snapshot.closing === closing) return
     snapshot = { motion, open, closing }
     for (const listener of listeners) listener()
@@ -50,7 +59,7 @@ function createVaultMotion(initial: SafeVaultStatus) {
   const move = (next: SafeVaultMotion, now: number) => {
     motion = next
     clearTimeout(motionTimer)
-    if (next.kind === "unlocking" || next.kind === "locking") {
+    if (next.kind === SafeVaultMotionKind.unlocking || next.kind === SafeVaultMotionKind.locking) {
       motionTimer = setTimeout(
         () => {
           played = next
@@ -87,15 +96,19 @@ function createVaultMotion(initial: SafeVaultStatus) {
       const reduce = prefersReducedMotion()
       const current = poseAt(motion, now)
       clearTimeout(pendingTimer)
-      if (next === "unlocked") {
-        if (renderer === "pending") unlockOnceShown()
+      if (next === SafeVaultStatus.unlocked) {
+        if (renderer === StageRenderer.pending) unlockOnceShown()
         else unlock(now)
-      } else if (from === "unlocked") {
-        move(reduce || renderer !== "3d" ? resting("locked", now) : motionTowards("locking", current, now), now)
+      } else if (from === SafeVaultStatus.unlocked) {
+        move(
+          reduce || renderer !== StageRenderer.threeD ? resting("locked", now) : motionTowards("locking", current, now),
+          now,
+        )
         onRelocked()
-      } else if (next === "denied") move(reduce ? resting("locked", now) : motionTowards("denied", current, now), now)
+      } else if (next === SafeVaultStatus.denied)
+        move(reduce ? resting("locked", now) : motionTowards("denied", current, now), now)
       clearTimeout(denialTimer)
-      if (next === "denied")
+      if (next === SafeVaultStatus.denied)
         denialTimer = setTimeout(
           () => {
             onDenialPlayed()
@@ -108,9 +121,9 @@ function createVaultMotion(initial: SafeVaultStatus) {
       if (next === renderer) return
       renderer = next
       clearTimeout(pendingTimer)
-      if (status === "unlocked" && motion.kind !== "unlocked") {
-        if (next === "pending") unlockOnceShown()
-        else if (motion.kind !== "unlocking") unlock(epochNow())
+      if (status === SafeVaultMotionKind.unlocked && motion.kind !== SafeVaultStatus.unlocked) {
+        if (next === StageRenderer.pending) unlockOnceShown()
+        else if (motion.kind !== SafeVaultMotionKind.unlocking) unlock(epochNow())
       }
       publish()
     },
@@ -160,4 +173,4 @@ function useSafeVaultMotion(status: SafeVaultStatus, handlers: { denialPlayed: (
 }
 
 export { createVaultMotion, useSafeVaultMotion }
-export type { SafeVaultRenderer, SafeVaultStatus, VaultMotionSnapshot }
+export type { VaultMotionSnapshot }

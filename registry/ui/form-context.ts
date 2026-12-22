@@ -8,14 +8,15 @@ import type { FieldError, FieldErrors, FieldValues, Resolver, UseFormReturn } fr
 
 import type { FieldLabelPlacement } from "@/components/ui/field"
 import {
+  type FormErrorInput,
+  type FormIssue,
+  FormIssueCode,
+  type FormMessages,
   issueFromInput,
   issueFromSchema,
   issuePath,
   messageFrom,
   resolveFormMessage,
-  type FormErrorInput,
-  type FormIssue,
-  type FormMessages,
 } from "@/components/ui/form-messages"
 import { assumeType, isRecord } from "@/lib/narrow"
 
@@ -47,6 +48,10 @@ type FormContextValue = {
   setBlocked: (blocked: boolean) => void
   /** Why submits are held, for an agent's refused submit; `undefined` when nothing says. */
   setBlockedReason: (reason: string | undefined) => void
+  /** What the form still loads before it can be sent, in words; `undefined` when nothing. */
+  waiting: string | undefined
+  /** Holds submits while a part of the form loads. */
+  setWaiting: (reason: string | undefined) => void
   setInterceptor: (interceptor: SubmitInterceptor | null) => void
   /** Puts an error in any shape `onSubmit` may throw on its fields and the root error. */
   applyError: (error: unknown) => void
@@ -231,7 +236,7 @@ function errorText(
   own?: FormMessages,
 ) {
   const issue = issueFromError(error, field, label)
-  const vague = issue.code === "invalid" && Boolean(issue.message) && typeof own !== "function"
+  const vague = issue.code === FormIssueCode.invalid && Boolean(issue.message) && typeof own !== "function"
   return (vague ? undefined : messageFrom(own, issue)) ?? resolveFormMessage(issue, messages)
 }
 

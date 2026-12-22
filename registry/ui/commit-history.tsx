@@ -23,6 +23,7 @@ import {
   type CommitHistoryController,
   type CommitHistoryOptions,
   WORKING_TREE,
+  type DetailsMode,
 } from "@/components/ui/commit-history-primitive"
 import { commitHistoryLabels, type CommitHistoryLabels } from "@/components/ui/commit-history-labels"
 import type { CommitRowContext } from "@/components/ui/commit-history-row"
@@ -39,7 +40,7 @@ import {
 } from "@/components/ui/use-commit-history"
 import { useInstanceState } from "@/components/ui/use-instance-state"
 import { useTrailRows } from "@/components/ui/use-trail-rows"
-import type { BranchInfo, CommitBranch } from "@/lib/commit-branches"
+import { type BranchInfo, BranchState, type CommitBranch } from "@/lib/commit-branches"
 import { rowOfCommit, type Commit } from "@/lib/commit-graph"
 import { createCommitFinder, subjectPieces } from "@/lib/commit-message"
 import { useLocale, useTimeZone } from "@/lib/locale"
@@ -78,7 +79,7 @@ type CommitHistoryProps = Omit<PartProps<"div">, "children" | "onSelect"> & {
   defaultDetails?: readonly string[]
   onDetailsChange?: CommitHistoryOptions["onDetailsChange"]
   /** `"single"` (default) keeps one commit's details open at a time. */
-  detailsMode?: "single" | "multiple"
+  detailsMode?: DetailsMode
   /** Dims the rows other than the focused, hovered or open one. On while details are open by default. */
   focusMode?: boolean
   /** Click or Enter on a commit runs this instead of showing its details, for apps that navigate to a commit. */
@@ -299,7 +300,7 @@ function CommitHistory({
     if (!model) return undefined
     const map = new Map<string, BranchInfo[]>()
     for (const info of model.all) {
-      if (info.state === "merged") continue
+      if (info.state === BranchState.merged) continue
       const list = map.get(info.head)
       if (list) list.push(info)
       else map.set(info.head, [info])

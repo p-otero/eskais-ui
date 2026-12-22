@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react"
+import type { ComponentProps } from "react"
 import userEvent from "@testing-library/user-event"
 import { createAgent } from "@ui-sdk/react/agent"
 import { expect, test, vi } from "vitest"
@@ -19,16 +20,19 @@ import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 
 import { axeViolations, settle } from "./overlay-helpers"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 
-function TaskDrawer({ side }: { side?: "right" | "bottom" }) {
+const BOTTOM = "bottom" satisfies ComponentProps<typeof Drawer>["side"]
+
+function TaskDrawer({ side }: { side?: ComponentProps<typeof Drawer>["side"] }) {
   return (
     <Drawer side={side}>
       <DrawerTrigger>Open task</DrawerTrigger>
       <DrawerBackdrop />
       <DrawerContent>
-        {side === "bottom" && <DrawerHandle />}
+        {side === BOTTOM && <DrawerHandle />}
         <DrawerHeader>
           <DrawerTitle>Index the docs</DrawerTitle>
           <DrawerDescription>Queued by the planner.</DrawerDescription>
@@ -103,9 +107,7 @@ test("an agent can open the drawer and edit its field", async () => {
   const opened = await agent.act({ steps: [{ ref: "Open task", action: "open" }] })
   expect(opened.ok, opened.error?.message).toBe(true)
 
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }

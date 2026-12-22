@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button"
 import { Form, FormActions, FormField, useFormFieldArray, useFormInstance, useFormWatch } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
 
+const TAGS = "tags"
+
 const schema = z.object({
   name: z.string().min(1),
   tags: z.array(z.object({ label: z.string().min(1) })).min(1),
@@ -28,7 +30,7 @@ function Preview() {
 }
 
 function Tags() {
-  const tags = useFormFieldArray<Values, "tags">("tags")
+  const tags = useFormFieldArray<Values, typeof TAGS>(TAGS)
   return (
     <>
       {tags.fields.map((tag, index) => (

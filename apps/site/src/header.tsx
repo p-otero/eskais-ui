@@ -15,29 +15,38 @@ import { Toggle } from "@/components/ui/toggle"
 import { Topbar } from "@/components/ui/topbar"
 import { cn } from "@/lib/utils"
 
-import { appearance } from "./appearance"
-import { categories, slug } from "./content/categories"
+import { appearance, DARK_SCHEME } from "./appearance"
+import { categories, slug, type CategoryName } from "./content/categories"
 import { GithubIcon, Logo } from "./icons"
-import { followTo, linkTo, useRoute } from "./router"
+import { useRoute } from "./hooks/use-route"
+import { followTo, linkTo } from "./router"
 import { SiteSearch } from "./search"
 import { repositoryUrl } from "./site"
 
-const categoryBlurbs: Record<string, string> = {
+const categoryBlurbs: Record<CategoryName, string> = {
   Foundations: "Appearance, tone, buttons and the small parts.",
   Forms: "Form, fields and every input, bound by name.",
   Overlays: "Dialogs, drawers, menus, popovers, ⌘K.",
   Navigation: "Sidebar, menus, tabs, breadcrumbs.",
   Layout: "Pages, sections, cards, boards.",
   Data: "Tables, charts, lists and values.",
+  "Server data": "Tables, lists and filters that page, sort and search on the server.",
+  "App SDK": "Screens, forms and the app's frame from your resources.",
+  Git: "Commit history and graphs, file trees, branches and repositories.",
   Feedback: "Alerts, toasts, states and progress.",
   "Agent tasks": "Threads, activity with undo, the board and proposals for AI agents.",
   Editor: "Code, Markdown editing and rendering.",
   Instruments: "Dials, faders, turntables and skies to play with.",
   Blocks: "Hero, bento, steps, footer and docs layout.",
+  Accounts: "Sign-in, invitations, devices and secrets.",
+  "3D": "Models, a photo-to-3D scan and a live sky.",
+  Signs: "LED, neon, chalk and teletext.",
+  Diff: "Text and Git diffs, unified or split.",
+  Assistants: "Record a task once and repeat it, tours that follow the person, and parts for your own.",
 }
 
 function ColorSchemeToggle() {
-  const dark = usePreference(appearance.colorScheme).resolved === "dark"
+  const dark = usePreference(appearance.colorScheme).resolved === DARK_SCHEME
   return (
     <Toggle
       size="icon"
@@ -122,21 +131,24 @@ function HeaderActions({ children }: { children?: ReactNode }) {
   )
 }
 
+const TopbarBrand = { shown: "shown", narrow: "narrow", none: "none" } as const
+type TopbarBrand = (typeof TopbarBrand)[keyof typeof TopbarBrand]
+
 /**
  * Docs pages pass their sidebar's `trigger`, which opens the navigation below lg; without one, a Docs link stands in.
  * Their sidebar shows the brand on wide screens: `brand="narrow"` leaves it to CSS before hydration, `"none"` drops it.
  */
-function SiteTopbar({ trigger, brand = "shown" }: { trigger?: ReactNode; brand?: "shown" | "narrow" | "none" }) {
+function SiteTopbar({ trigger, brand = TopbarBrand.shown }: { trigger?: ReactNode; brand?: TopbarBrand }) {
   return (
     <Topbar
       className="*:data-[slot=topbar-trailing]:flex-none"
       leading={
         <>
           {trigger}
-          {brand === "none" ? null : (
+          {brand === TopbarBrand.none ? null : (
             <Brand
-              className={brand === "narrow" ? "hidden narrow:flex" : undefined}
-              data-prerendered-brand={brand === "narrow" ? "" : undefined}
+              className={brand === TopbarBrand.narrow ? "hidden narrow:flex" : undefined}
+              data-prerendered-brand={brand === TopbarBrand.narrow ? "" : undefined}
             />
           )}
           <MainNav className="max-lg:hidden" />

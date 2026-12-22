@@ -1,4 +1,5 @@
-import { FileFormat, msg, ResourceFormMode, SortDirection } from "@eskais/app-sdk"
+import { FileFormat } from "@eskais/app-sdk/files"
+import { msg, ResourceFormMode, SortDirection } from "@eskais/app-sdk"
 
 import { NavSettings } from "@/components/ui/nav-settings"
 import { PageLayout } from "@/components/ui/page-layout"
@@ -7,7 +8,7 @@ import { ResourcePage } from "@/components/ui/resource-page"
 import { blockCustomer, customers } from "./customers"
 import { approveOrder, cancelOrder, exportSelectedOrders, markOrderPaid, orders } from "./orders"
 import { productImport, products } from "./products"
-import { CustomerStatus, OrderStatus } from "./schemas"
+import { customerStatus, orderStatus } from "./schemas"
 import { preferences } from "./settings"
 
 const spreadsheets = { formats: [FileFormat.csv, FileFormat.xlsx] }
@@ -17,13 +18,13 @@ const orderScopes = [
   {
     id: "pending",
     label: msg("demo.scopes.pending"),
-    filter: { status: [OrderStatus.pending] },
+    filter: { status: [orderStatus.values.pending] },
     count: true,
   },
   {
     id: "paid",
     label: msg("demo.scopes.paid"),
-    filter: { status: [OrderStatus.paid] },
+    filter: { status: [orderStatus.values.paid] },
   },
 ]
 
@@ -58,7 +59,7 @@ export function CustomersList() {
         {
           id: "blocked",
           label: msg("demo.scopes.blocked"),
-          filter: { status: CustomerStatus.blocked },
+          filter: { status: customerStatus.values.blocked },
           count: true,
         },
       ]}

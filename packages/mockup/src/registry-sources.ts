@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url"
 
 import { EnvironmentError, type MockupProject, type RegistryConfig } from "./project"
 import { isRecord } from "./narrow"
+import { shadcnVersion } from "./version"
 
 export type RegistryItemFile = {
   path: string
@@ -197,7 +198,7 @@ export class RegistrySources {
     if (namespace !== null) {
       if (this.has(namespace)) return this.#fromNamespace(namespace, name)
       throw new EnvironmentError(
-        `components.json has no ${namespace} registry; add it under "registries", or run npx shadcn@latest registry add ${namespace}`,
+        `components.json has no ${namespace} registry; add it under "registries", or run npx shadcn@${shadcnVersion} registry add ${namespace}`,
       )
     }
     return this.#search([...new Set([...this.configured, SHADCN])], name)

@@ -1,13 +1,14 @@
 "use client"
 
-import { ResourceFormMode, isRefusal, type AnyResource, type Nav, type NavPageProps } from "@eskais/app-sdk"
+import { DecisionKind, ResourceFormMode, type AnyResource, type Nav, type NavPageProps } from "@eskais/app-sdk"
+import { dataLabelsOf } from "@eskais/app-sdk"
 import { useDataLayer, useLabels } from "@eskais/app-sdk/react"
 import { useCallback, useSyncExternalStore, type ReactNode } from "react"
 
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { isScreen } from "@/components/ui/resource-kit"
 import { ResourcePage } from "@/components/ui/resource-page"
-import { ResourceOwnScreen } from "@/components/ui/resource-screen"
+import { ResourceOwnScreen } from "@/components/ui/resource-own-screen"
 
 type NavScreenProps<Route> = {
   nav: Nav<Route>
@@ -31,7 +32,7 @@ type NavForbiddenProps = {
 
 /** The page a route guard shows instead of a screen the session may not open, in the `DataLayer`'s language. */
 function NavForbidden({ title, reason, headingLevel = 1, className }: NavForbiddenProps) {
-  const { labels } = useDataLayer()
+  const labels = useLabels(dataLabelsOf)
   const heading = title ?? labels.forbiddenPage
   return (
     <Empty size="page" data-slot="nav-forbidden" className={className}>
@@ -68,7 +69,7 @@ type NavNotFoundProps = {
  */
 function NavNotFound({ resource, title, description, headingLevel = 1, className }: NavNotFoundProps) {
   const { locale } = useDataLayer()
-  const labels = useLabels(resource)
+  const labels = useLabels(dataLabelsOf, resource)
   const heading = title ?? (resource ? labels.notFound(resource.in(locale).label(1)) : labels.notFoundPage)
   return (
     <Empty size="page" data-slot="nav-not-found" className={className}>
@@ -107,10 +108,11 @@ type NavGuardProps<Route> = {
  * (its nav item's `can`, or the resource screen's use), `NavForbidden` with the reason otherwise.
  */
 function NavGuard<Route>({ nav, pathname: given, forbidden, headingLevel, children }: NavGuardProps<Route>) {
-  const { session, labels } = useDataLayer()
+  const { session } = useDataLayer()
+  const labels = useLabels(dataLabelsOf)
   const current = useRouterPath(nav)
   const allowed = nav.checkPath(given ?? current, { session, notAllowed: labels.notAllowed })
-  if (!isRefusal(allowed)) return children
+  if (allowed.kind === DecisionKind.allowed) return children
   return forbidden ? (
     forbidden(allowed.reason)
   ) : (
@@ -125,12 +127,14 @@ function NavGuard<Route>({ nav, pathname: given, forbidden, headingLevel, childr
  * session may not open shows `NavForbidden`, and a path the manifest doesn't have `NavNotFound`.
  */
 function NavScreen<Route>({ nav, form = ResourceFormMode.page, fallback, forbidden }: NavScreenProps<Route>) {
-  const { session, labels } = useDataLayer()
+  const { session } = useDataLayer()
+  const labels = useLabels(dataLabelsOf)
   const pathname = useRouterPath(nav)
   const place = nav.placeAt(pathname)
   if (!place) return fallback === undefined ? <NavNotFound /> : fallback
   const allowed = nav.checkPath(pathname, { session, notAllowed: labels.notAllowed })
-  if (isRefusal(allowed)) return forbidden ? forbidden(allowed.reason) : <NavForbidden reason={allowed.reason} />
+  if (allowed.kind !== DecisionKind.allowed)
+    return forbidden ? forbidden(allowed.reason) : <NavForbidden reason={allowed.reason} />
   if (place.resource === undefined) {
     const Page = place.item.screen
     return isScreen<NavPageProps>(Page) ? <Page key={place.item.id} item={place.item} pathname={pathname} /> : null

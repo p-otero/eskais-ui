@@ -1,6 +1,5 @@
 import { isFunction, isRecord, isString } from "../core/guards.ts"
-import type { Refusal } from "../core/refusal.ts"
-import type { PermissionSubject, Session } from "./session.ts"
+import type { Session } from "./session.ts"
 
 export type BetterAuthSessionData<User = BetterAuthUser> = {
   user: User
@@ -13,12 +12,6 @@ export type BetterAuthPermissions = Record<string, string[]>
 
 export type BetterAuthRoleLike = {
   authorize(request: BetterAuthPermissions): { success: boolean; error?: string | undefined }
-}
-
-export type BetterAuthStoreLike<User = BetterAuthUser> = {
-  get(): { data: BetterAuthSessionData<User> | undefined; isPending?: boolean }
-  listen?(listener: () => void): () => void
-  subscribe?(listener: () => void): () => void
 }
 
 export type BetterAuthServerLike<User = BetterAuthUser> = {
@@ -37,26 +30,18 @@ export type BetterAuthSessionOptions<User = BetterAuthUser> = {
   roles?: Record<string, BetterAuthRoleLike>
   /** Used instead of `roles`. */
   checkRolePermission?: (input: { role: string; permissions: BetterAuthPermissions }) => boolean
-  /** `betterAuthPermissions` by default; `undefined` allows the action. */
-  permissions?: (action: string, subject?: PermissionSubject) => BetterAuthPermissions | undefined
-  /** The refusal's reason when nobody is signed in; a plain `false` without it. */
-  signedOut?: string
-  /** Unless the access control gave a reason. */
-  denied?: string
+  /** What a permission name asks the access control: `betterAuthPermissions` by default. */
+  permissions?: (permission: string) => BetterAuthPermissions | undefined
   token?: () => Promise<string | undefined>
 }
 
 const roleSplit = /\s*,\s*/u
 
-/**
- * `customers.block` asks `{ customers: ["block"] }`, `create` on customers `{ customers: ["create"] }`; an action
- * with no resource is `undefined`.
- */
-export function betterAuthPermissions(action: string, subject?: PermissionSubject): BetterAuthPermissions | undefined {
-  const dot = action.lastIndexOf(".")
-  const resource = dot > 0 ? action.slice(0, dot) : subject?.resource
-  const verb = dot > 0 ? action.slice(dot + 1) : action
-  return resource === undefined || verb === "" ? undefined : { [resource]: [verb] }
+/** `customers.block` asks `{ customers: ["block"] }`; a name with no resource before its dot is `undefined`. */
+export function betterAuthPermissions(permission: string): BetterAuthPermissions | undefined {
+  const dot = permission.lastIndexOf(".")
+  const verb = permission.slice(dot + 1)
+  return dot <= 0 || verb === "" ? undefined : { [permission.slice(0, dot)]: [verb] }
 }
 
 function rolesOf<User>(data: NonNullable<BetterAuthSessionData<User>>, option: BetterAuthSessionOptions<User>["role"]) {
@@ -69,22 +54,16 @@ function rolesOf<User>(data: NonNullable<BetterAuthSessionData<User>>, option: B
 function checkerOf<User>(
   data: BetterAuthSessionData<User> | undefined,
   options: BetterAuthSessionOptions<User>,
-): Session["can"] {
-  return (action, subject) => {
-    if (data === undefined || data === null)
-      return options.signedOut === undefined ? false : { allowed: false, reason: options.signedOut }
-    if (!options.roles && !options.checkRolePermission) return true
-    const asked = (options.permissions ?? betterAuthPermissions)(action, subject)
-    if (asked === undefined) return true
-    let reason: string | undefined
-    for (const role of rolesOf(data, options.role)) {
-      if (options.checkRolePermission?.({ role, permissions: asked }) === true) return true
-      const answer = options.roles?.[role]?.authorize(asked)
-      if (answer?.success === true) return true
-      reason ??= answer?.error
-    }
-    const why = options.denied ?? reason
-    return why === undefined ? false : ({ allowed: false, reason: why } satisfies Refusal)
+): (permission: string) => boolean {
+  return (permission) => {
+    if (data === undefined || data === null) return false
+    const asked = (options.permissions ?? betterAuthPermissions)(permission)
+    if (asked === undefined) return false
+    return rolesOf(data, options.role).some(
+      (role) =>
+        options.checkRolePermission?.({ role, permissions: asked }) === true ||
+        options.roles?.[role]?.authorize(asked).success === true,
+    )
   }
 }
 
@@ -101,37 +80,23 @@ export function betterAuthSession<User = BetterAuthUser>(
   return {
     user: data?.user ?? null,
     tenant: organizationOf(data),
-    can: checkerOf(data, options),
+    has: checkerOf(data, options),
     ...(options.token ? { token: options.token } : {}),
   }
 }
 
-/** `user`, `tenant` and `can` read the store's latest data. */
-export function betterAuthStoreSession<User = BetterAuthUser>(
-  store: BetterAuthStoreLike<User>,
+/**
+ * The signed-in user with the names in `permissions` (the app's `Permission` object) their roles grant, for `DataLayer`'s `user`:
+ * `betterAuthUser(data, Permission, { roles })`. `null` signed out.
+ */
+export function betterAuthUser<User = BetterAuthUser>(
+  data: BetterAuthSessionData<User> | undefined,
+  permissions: Readonly<Record<string, string>>,
   options: BetterAuthSessionOptions<User> = {},
-): Session<User> {
-  const data = () => store.get().data
-  return {
-    get user() {
-      return data()?.user ?? null
-    },
-    get tenant() {
-      return organizationOf(data())
-    },
-    can: (action, subject) => checkerOf(data(), options)(action, subject),
-    subscribe(listener) {
-      if (store.listen) return store.listen(listener)
-      let first = true
-      return (
-        store.subscribe?.(() => {
-          if (first) first = false
-          else listener()
-        }) ?? (() => {})
-      )
-    },
-    ...(options.token ? { token: options.token } : {}),
-  }
+): (User & { readonly permissions: readonly string[] }) | null {
+  if (data === undefined || data === null) return null
+  const has = checkerOf(data, options)
+  return { ...data.user, permissions: Object.values(permissions).filter((name) => has(name)) }
 }
 
 export async function betterAuthServerSession<User = BetterAuthUser>(

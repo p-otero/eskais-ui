@@ -2,34 +2,33 @@
 
 import {
   ActionScope,
-  actionsOf,
-  ActionTargetKind,
   ColumnKind,
+  DecisionKind,
   FormLayout,
   FormStage,
-  permitted,
-  refusalReason,
-  RelationKind,
   ResourceAction,
-  ResourceTab,
   RowsMode,
-  TargetKind,
-  valueAt,
+  ServiceErrorKind,
+  resolveText,
   type AnyResource,
+  type Decision,
   type ResolvedColumn,
   type Resource,
 } from "@eskais/app-sdk"
-import { useResource, useResourceLayer, useResourceMutations } from "@eskais/app-sdk/react"
-import { lazy, Suspense, useCallback, useState, useSyncExternalStore, type ComponentType } from "react"
+import { actionsOf, pathsOf, RelationKind, valueAt } from "@eskais/app-sdk/blocks"
+import { historyLabelsOf } from "@eskais/app-sdk"
+import { ResourceTab } from "@eskais/app-sdk"
+import { useLabels, useResource, useResourceLayer } from "@eskais/app-sdk/react"
+import { type ActionOverrides } from "@eskais/app-sdk/blocks/react"
+import { lazy, Suspense, useCallback, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react"
 
-import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { LoadingState } from "@/components/ui/loading-state"
 import { PageHeader } from "@/components/ui/page-header"
 import { ResourceActionAgent } from "@/components/ui/resource-action-agent"
 import type { AnyAction } from "@/components/ui/resource-actions"
 import { ResourceAgent } from "@/components/ui/resource-agent"
 import { renderCell } from "@/components/ui/resource-cell"
-import { useCanRead, useRelationLink } from "@/components/ui/resource-kit"
+import { permitted, useCanRead, useRelationLink } from "@/components/ui/resource-kit"
 import { DetailPart, DetailTabs, type DetailTab } from "@/components/ui/resource-detail-tabs"
 import { ResourceAuditLine, ResourceDetailActions } from "@/components/ui/resource-detail-parts"
 import { ResourceEmbedded } from "@/components/ui/resource-embedded"
@@ -37,11 +36,15 @@ import { LazyResourceForm } from "@/components/ui/resource-form-lazy"
 import { ResourceList } from "@/components/ui/resource-list"
 import { nodeOf, ResourceRecord, type RecordSection } from "@/components/ui/resource-record"
 import { ResourceRelatedRows } from "@/components/ui/resource-related-rows"
-import { ResourceRecordMissing } from "@/components/ui/resource-screen"
-import { toast } from "@/components/ui/toast"
+import { ResourceRecordMissing } from "@/components/ui/resource-own-screen"
 import { useNow } from "@/components/ui/use-now"
 import { cn } from "@/lib/utils"
 
+function decisionReason(decision: Decision): string | undefined {
+  return decision.kind === DecisionKind.allowed ? undefined : decision.reason
+}
+
+const gone: ReadonlySet<ServiceErrorKind> = new Set([ServiceErrorKind.notFound, ServiceErrorKind.forbidden])
 const noTabs: readonly never[] = []
 const noUnsubscribe = () => {}
 
@@ -78,12 +81,15 @@ function historyTabOf<T, Id, F>(
 type ResourceDetailProps<T, Id, F> = {
   resource: Resource<T, Id, F>
   id: Id
+  /** The app's actions, the first as the main button; the resource's own `actions` by default. */
   actions?: readonly AnyAction[]
-  /** The id of the action shown as the page's main button; the resource's `detail.primary` by default. */
-  primary?: string
-  /** In place of the page's card of values: cards of `fields`, or of `content` of their own. */
+  /** A field shown under the heading, in place of the resource's `description`: a relation's link. */
+  subtitle?: string
+  /** In place of the page's card of values: cards of `fields`, in the order given, or of `content` of their own. */
   sections?: readonly RecordSection<T>[]
   tabs?: readonly DetailTab<T>[]
+  /** After the record's values and relations: a `RelatedList`, or anything else about it. */
+  after?: (row: T) => ReactNode
   /** Editing it: its edit page by default. */
   onEdit?: (row: T) => void
   /** After deleting it: back to the list by default. */
@@ -97,37 +103,49 @@ type ResourceDetailProps<T, Id, F> = {
    */
   editable?: boolean
   className?: string
-}
+} & ActionOverrides
 
 /**
- * A record's page: title, status, one main button and the others in a menu, then its values, the relations kept in
- * view, and the tabs, each on its own path. Without sections of its own, the tabs lead and the values go beside them.
+ * A record's page: its heading, status, the app's actions with Edit and Delete as the resource's `can` answers, then its
+ * values, the relations kept in view, and the tabs, each on its own path. Without sections of its own, the tabs lead and the values go beside them.
  */
 function ResourceDetail<T, Id, F>({
   resource: resourceProp,
   id,
   actions: actionsProp,
-  primary,
+  subtitle,
   sections,
   tabs = noTabs,
+  after,
   onEdit,
   onRemoved,
   headingLevel = 1,
   history = true,
   editable,
   className,
+  ...overrides
 }: ResourceDetailProps<T, Id, F>) {
   const { labels, localeCode, session, router, locale, resource } = useResourceLayer(resourceProp)
-  const columns = permitted(resource.columns(), session, resource)
+  const historyLabels = useLabels(historyLabelsOf, resourceProp)
+  const columns = permitted(resource.recordColumns(), session)
   const status = columns.find((column) => column.kind === ColumnKind.status)
-  const valueKeys = columns.filter((column) => !column.hidden && column !== status).map((column) => column.key)
-  const shownPaths = sections?.flatMap((section) => section.fields ?? []) ?? valueKeys
+  // Spec: lines and groups have a card of their own, under the values, unless a section places them.
+  const hasOwnCard = (column: ResolvedColumn<T>) =>
+    column.cell === undefined && resource.relations[column.key]?.kind === RelationKind.embeds
+  const valueKeys = columns
+    .filter((column) => !column.hidden && column !== status && column.key !== subtitle && !hasOwnCard(column))
+    .map((column) => column.key)
+  const under = columns.find((column) => column.key === subtitle)
+  const shownKeys = [
+    ...(sections?.flatMap((section) => section.fields ?? []) ?? valueKeys),
+    ...(under ? [under.key] : []),
+  ]
+  const shownPaths = pathsOf(shownKeys.map((key) => columns.find((column) => column.key === key) ?? { key }))
   const record = useResource(resource, id, {
     paths: shownPaths,
     refresh: { interval: resource.refresh.interval },
   })
   const actions = actionsProp ?? actionsOf(resource)
-  const mutations = useResourceMutations(resource)
   const now = useNow()
   const link = useRelationLink()
   const canRead = useCanRead()
@@ -138,23 +156,26 @@ function ResourceDetail<T, Id, F>({
     () => router?.location().pathname ?? "",
   )
   const routedTab = resource.match(pathname)?.tab
-  const [removing, setRemoving] = useState(false)
   const [ownTab, setOwnTab] = useState<string | undefined>()
   const one = resource.label(1)
   if (record.isLoading) return <LoadingState label={labels.loading} />
   const loaded = record.row
-  const hidden = loaded !== undefined && resource.check(ResourceAction.get, loaded, { session }) !== true
+  const hidden =
+    loaded !== undefined && resource.check(ResourceAction.get, loaded, { session }).kind !== DecisionKind.allowed
   const row = hidden ? undefined : loaded
-  if (record.error || row === undefined)
-    return <ResourceRecordMissing resource={resource} forbidden={hidden} error={record.error} />
+  // Spec: a reload that failed keeps the record on the page; one that says it's gone or refused doesn't.
+  if (row === undefined || (record.error !== undefined && gone.has(record.error.kind)))
+    return (
+      <ResourceRecordMissing resource={resource} forbidden={hidden} error={record.error} onRetry={record.refetch} />
+    )
   const cell = (column: ResolvedColumn<T>) =>
-    renderCell(column, row, { labels, locale: localeCode, now, link, canRead })
+    renderCell(column, row, { labels, reader: { session, locale }, locale: localeCode, now, link, canRead })
   const relatedResources = Object.entries(resource.relations).flatMap(([name, relation]): Related[] => {
     if (relation.kind !== RelationKind.hasMany) return []
     const target = relation.target().in(locale)
     if (!canRead(target)) return []
     const { mode = RowsMode.tab, foreignKey } = relation
-    return [{ name, mode, label: relation.label ?? target.label(2), resource: target, foreignKey }]
+    return [{ name, mode, label: resolveText(relation.label, locale) ?? target.label(2), resource: target, foreignKey }]
   })
   const relatedTabs: DetailTab<T>[] = relatedResources
     .filter((entry) => !inView.has(entry.mode))
@@ -168,8 +189,8 @@ function ResourceDetail<T, Id, F>({
   const historyTabs: DetailTab<T>[] =
     history &&
     !named.some((tab) => tab.id === ResourceTab.history) &&
-    resource.check(ResourceAction.history, row, { session }) === true
-      ? [historyTabOf<T, Id, F>(resource, id, { title: labels.history.title, loading: labels.loading })]
+    resource.check(ResourceAction.history, row, { session }).kind === DecisionKind.allowed
+      ? [historyTabOf<T, Id, F>(resource, id, { title: historyLabels.title, loading: labels.loading })]
       : []
   const routedTabs = [...ownTabs, ...relatedTabs, ...historyTabs]
   const allTabs = [...tabs, ...routedTabs]
@@ -183,7 +204,7 @@ function ResourceDetail<T, Id, F>({
       if (router && shownTab !== undefined) router.navigate(resource.paths.detail(id), { replace: true })
     }
   }
-  const title = resource.title(row)
+  const title = resource.heading(row)
   const aside = resource.detail.aside
   const edit =
     onEdit ??
@@ -192,19 +213,15 @@ function ResourceDetail<T, Id, F>({
           router.navigate(resource.paths.edit(id))
         }
       : undefined)
-  const canEdit = refusalReason(resource.check(ResourceAction.update, row, { session, notAllowed: labels.notAllowed }))
+  const canEdit = decisionReason(resource.check(ResourceAction.update, row, { session, notAllowed: labels.notAllowed }))
   const asForm = (editable ?? resource.detail.editable) && canEdit === undefined
-  const formKeys = asForm ? new Set(resource.fields(FormStage.edit).map((field) => field.key)) : undefined
+  const formKeys = asForm ? new Set(resource.formFields(FormStage.edit).map((field) => field.key)) : undefined
   const ownSections = resource.detail.sections.filter((section) => section.content !== undefined)
-  const embedded = formKeys
-    ? Object.fromEntries(Object.entries(resource.relations).filter(([name]) => !formKeys.has(name)))
-    : resource.relations
-  const canRemove = refusalReason(
-    resource.check(ResourceAction.remove, row, { session, notAllowed: labels.notAllowed }),
-  )
-  const target = { kind: ActionTargetKind.row, row } as const
-  const own = actions.filter((action) => action.scopes.includes(ActionScope.row))
-  const heading = [title, resource.description(row)]
+  const placed =
+    formKeys ?? new Set([...(sections ?? []), ...resource.detail.sections].flatMap((each) => each.fields ?? []))
+  const embedded = Object.fromEntries(Object.entries(resource.relations).filter(([name]) => !placed.has(name)))
+  const own = actions.filter((action) => action.scope === ActionScope.row)
+  const heading = [resource.title(row), title, resource.description(row)]
   const groups: readonly RecordSection<T>[] = sections ?? [
     {
       id: "main",
@@ -234,6 +251,7 @@ function ResourceDetail<T, Id, F>({
         labelOf={(path) => resource.fieldLabel(path)}
         labels={labels}
         locale={localeCode}
+        session={session}
       />
       {relatedResources
         .filter((entry) => inView.has(entry.mode))
@@ -246,68 +264,40 @@ function ResourceDetail<T, Id, F>({
     </>
   )
   const audit = (
-    <ResourceAuditLine
-      resource={resource}
-      row={row}
-      cell={cell}
-      shown={groups.flatMap((group) => group.fields ?? [])}
-    />
+    <ResourceAuditLine resource={resource} row={row} shown={groups.flatMap((group) => group.fields ?? [])} />
   )
   const hasSide = tabsLead || aside !== undefined
 
   return (
     <ResourceAgent resource={resource} className={cn("gap-section", className)}>
       {own.map((action) => (
-        <ResourceActionAgent key={action.id} action={action} resource={resource} selection={() => target} />
+        <ResourceActionAgent key={action.id} action={action} resource={resource} selection={() => row} />
       ))}
       <PageHeader
         title={title}
         headingLevel={headingLevel}
-        description={resource.description(row)}
+        description={under ? cell(under) : resource.description(row)}
         status={status ? cell(status) : undefined}
         actions={
           <ResourceDetailActions
-            labels={labels}
+            resource={resource}
+            row={row}
             actions={own}
-            primary={primary ?? resource.detail.primary}
-            target={target}
-            {...(edit && canEdit === undefined && !asForm
-              ? {
-                  onEdit: () => {
-                    edit(row)
-                  },
-                }
-              : {})}
-            {...(canRemove === undefined
-              ? {
-                  onRemove: () => {
-                    setRemoving(true)
-                  },
-                }
-              : {})}
+            onEdit={edit && !asForm ? edit : undefined}
+            onRemoved={() => {
+              if (onRemoved) onRemoved()
+              else router?.navigate(resource.paths.list())
+            }}
+            {...overrides}
           />
         }
-      />
-      <ConfirmDialog
-        tone="destructive"
-        agentConfirm={labels.removeAgentConfirm(title)}
-        title={labels.confirmRemove(title)}
-        description={labels.confirmRemoveDescription}
-        labels={{ confirm: labels.confirmRemoveButton ?? labels.remove, cancel: labels.cancel }}
-        open={removing}
-        onOpenChange={setRemoving}
-        onConfirm={async () => {
-          await mutations.remove({ kind: TargetKind.ids, ids: [id] })
-          toast.success(labels.removed(1, one, localeCode))
-          if (onRemoved) onRemoved()
-          else router?.navigate(resource.paths.list())
-        }}
       />
       <div data-slot="resource-detail-body" className="@container min-w-0">
         <div className="flex min-w-0 flex-col gap-section @3xl:flex-row @3xl:items-start">
           <div className="flex min-w-0 flex-1 flex-col gap-section">
             {tabsLead ? null : values}
             {related}
+            {after?.(row)}
             {hasSide ? null : audit}
           </div>
           {hasSide ? (

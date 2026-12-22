@@ -2,18 +2,23 @@ import { describe, expect, test } from "vitest"
 import { z } from "zod"
 
 import {
+  data,
   defineAction,
   hasMany,
   memoryService,
+  numberField,
+  PagePositionKind,
   readOnlyService,
   ResourceAction,
-  ResourceScreen,
   ServiceErrorKind,
-  PagePositionKind,
+  textField,
   type ReadService,
 } from "../../src/index.ts"
-import { defineResource } from "../../src/resource/resource.ts"
+import { ScreenKind } from "../../src/index.ts"
+import { defineResource } from "../../src/resource/define-resource.ts"
 import { failure, signal } from "../fixtures.ts"
+import { allowed, denied } from "../decisions.ts"
+import { writesOf } from "../../src/core/service-writes.ts"
 
 const repo = z.object({ id: z.number(), name: z.string(), stars: z.number() })
 type Repo = z.infer<typeof repo>
@@ -43,23 +48,49 @@ describe("readOnlyService", () => {
   })
 
   test("refuses every write on its resource with the reason, and throws forbidden from the service", async () => {
-    const repos = defineResource<Repo>()({ key: "repos", service: readOnlyService(new GitHubRepos()) })
+    const repos = defineResource<Repo>()("repos", {
+      one: "Repository",
+      other: "Repositories",
+      service: readOnlyService(new GitHubRepos()),
+      title: (row) => row.name,
+      fields: {
+        id: data(z.number()),
+        name: textField(),
+        stars: numberField(),
+      },
+    })
     for (const action of [ResourceAction.create, ResourceAction.update, ResourceAction.remove, ResourceAction.import])
-      expect(repos.check(action)).toEqual({ allowed: false, reason: "this resource is read-only" })
-    expect(repos.check(ResourceAction.list)).toBe(true)
-    expect(repos.check(ResourceAction.get)).toBe(true)
-    const error = await failure(repos.service.create({ name: "x" }, { signal: signal() }))
+      expect(repos.check(action)).toEqual(denied("this resource is read-only"))
+    expect(repos.check(ResourceAction.list)).toEqual(allowed)
+    expect(repos.check(ResourceAction.get)).toEqual(allowed)
+    expect(repos.service.create).toBeUndefined()
+    const error = await failure(writesOf(repos.service).create({ name: "x" }, { signal: signal() }))
     expect(error.kind).toBe(ServiceErrorKind.forbidden)
   })
 })
 
 describe("detail and routes", () => {
   const line = z.object({ id: z.number(), orderId: z.number() })
-  const lines = defineResource<z.infer<typeof line>>()({ key: "lines", service: memoryService(line, { rows: [] }) })
-  const orders = defineResource<{ id: number; number: string }>()({
-    key: "orders",
+  const lines = defineResource<z.infer<typeof line>>()("lines", {
+    one: "Line",
+    other: "Lines",
+    service: memoryService(line, { rows: [] }),
+    title: (row) => String(row.id),
+    fields: {
+      id: data(z.number()),
+      orderId: numberField({ required: true }),
+    },
+  })
+  const orders = defineResource<{ id: number; number: string }>()("orders", {
+    one: "Order",
+    other: "Orders",
     service: memoryService(z.object({ id: z.number(), number: z.string() }), { rows: [] }),
-    relations: { lines: hasMany(() => lines, { foreignKey: "orderId" }) },
+    title: (row) => row.number,
+    fields: {
+      id: data(z.number()),
+      number: textField(),
+    },
+    related: { lines: hasMany(() => lines, { foreignKey: "orderId" }) },
     detail: {
       tabs: [{ id: "tracking", label: "Envío", content: (row) => row.number }],
       sections: [{ id: "notes", title: "Notas", content: (row) => row.id }],
@@ -69,8 +100,8 @@ describe("detail and routes", () => {
   })
 
   test("puts each own tab on a real path, as the hasMany tabs are", () => {
-    expect(orders.match("/pedidos/7/tracking")).toEqual({ screen: ResourceScreen.detail, id: "7", tab: "tracking" })
-    expect(orders.match("/pedidos/7/lines")).toEqual({ screen: ResourceScreen.detail, id: "7", tab: "lines" })
+    expect(orders.match("/pedidos/7/tracking")).toEqual({ screen: ScreenKind.detail, id: "7", tab: "tracking" })
+    expect(orders.match("/pedidos/7/lines")).toEqual({ screen: ScreenKind.detail, id: "7", tab: "lines" })
     expect(orders.match("/pedidos/7/other")).toBeUndefined()
     expect(orders.paths.tab(7, "tracking")).toBe("/pedidos/7/tracking")
     expect(orders.detail.tabs.map((tab) => tab.label)).toEqual(["Envío"])
@@ -81,18 +112,34 @@ describe("detail and routes", () => {
   test("replaces any screen, with or without a segment of its own", () => {
     expect(orders.routes).toEqual({ base: "pedidos", create: "nuevo", edit: "edit" })
     expect(orders.screens).toEqual({ list: List, create: Create, edit: Edit })
-    expect(orders.match("/pedidos/nuevo")).toEqual({ screen: ResourceScreen.create })
+    expect(orders.match("/pedidos/nuevo")).toEqual({ screen: ScreenKind.create })
   })
 })
 
 describe("defineAction invalidates", () => {
   test("refreshes its resource and the ones it names, also given lazily", () => {
     const schema = z.object({ id: z.number() })
-    const a = defineResource<{ id: number }>()({ key: "a", service: memoryService(schema, { rows: [] }) })
-    const b = defineResource<{ id: number }>()({ key: "b", service: memoryService(schema, { rows: [] }) })
-    const eager = defineAction({ id: "a.x", resource: a, invalidates: [b, a], run: () => Promise.resolve() })
+    const a = defineResource<{ id: number }>()("a", {
+      one: "A",
+      other: "As",
+      service: memoryService(schema, { rows: [] }),
+      title: (row) => String(row.id),
+      fields: {
+        id: data(z.number()),
+      },
+    })
+    const b = defineResource<{ id: number }>()("b", {
+      one: "B",
+      other: "Bs",
+      service: memoryService(schema, { rows: [] }),
+      title: (row) => String(row.id),
+      fields: {
+        id: data(z.number()),
+      },
+    })
+    const eager = defineAction(a, { id: "a.x", invalidates: [b, a], run: () => Promise.resolve() })
     expect(eager.refreshes()).toEqual([a, b])
-    const lazy = defineAction({ id: "a.y", resource: a, invalidates: () => [b], run: () => Promise.resolve() })
+    const lazy = defineAction(a, { id: "a.y", invalidates: () => [b], run: () => Promise.resolve() })
     expect(lazy.refreshes()).toEqual([a, b])
   })
 })

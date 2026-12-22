@@ -3,29 +3,28 @@ import { describe, expect, expectTypeOf, test } from "vitest"
 import {
   createSession,
   defineNav,
-  isRefusal,
   memoryRouter,
   navItem,
-  NavMatch,
-  ResourceScreen,
+  type CanContext,
   type RecordScreenProps,
 } from "../../src/index.ts"
+import { NavMatch } from "../../src/index.ts"
+import { ScreenKind } from "../../src/index.ts"
 import { backoffice, type Customer } from "../fixtures.ts"
+import { allowed } from "../decisions.ts"
 
 const Page = () => null
+const supervisors = ({ has }: CanContext) => has("queue.read") || { allowed: false, reason: "Solo supervisión." }
 
 function setup() {
   const { customers, countries } = backoffice()
-  const session = createSession({
-    user: { name: "Ana" },
-    can: (action) => (action === "queue.read" ? { allowed: false, reason: "Solo supervisión." } : true),
-  })
+  const session = createSession({ user: { name: "Ana" } })
   const nav = defineNav({
     router: memoryRouter("/today"),
     items: [
       { id: "today", label: "Hoy", to: "/today", screen: Page },
       navItem(customers, { screens: { detail: Page } }),
-      { id: "queue", label: "Cola", to: "/customers/queue", can: "queue.read", screen: Page },
+      { id: "queue", label: "Cola", to: "/customers/queue", can: supervisors, screen: Page },
       { id: "reports", label: "Informes", to: "/reports", match: NavMatch.prefix, screen: Page },
       { id: "help", label: "Ayuda", to: "/help" },
       navItem(countries, { placements: [] }),
@@ -39,8 +38,8 @@ describe("nav.placeAt", () => {
   test("finds the app's own pages and the resources' screens", () => {
     const { nav, customers, countries } = setup()
     expect(nav.placeAt()).toMatchObject({ item: { id: "today" }, pathname: "/today" })
-    expect(nav.placeAt("/customers/3/edit")).toMatchObject({ resource: customers, screen: ResourceScreen.edit, id: 3 })
-    expect(nav.placeAt("/countries/34")).toMatchObject({ resource: countries, screen: ResourceScreen.detail, id: 34 })
+    expect(nav.placeAt("/customers/3/edit")).toMatchObject({ resource: customers, screen: ScreenKind.edit, id: 3 })
+    expect(nav.placeAt("/countries/34")).toMatchObject({ resource: countries, screen: ScreenKind.detail, id: 34 })
     expect(nav.placeAt("/help")).toBeUndefined()
   })
 
@@ -55,8 +54,8 @@ describe("nav.placeAt", () => {
     const { nav } = setup()
     expect(nav.placeAt("/customers/queue")).toMatchObject({ item: { id: "queue" } })
     const refused = nav.checkPath("/customers/queue")
-    expect(isRefusal(refused) ? refused.reason : undefined).toBe("Solo supervisión.")
-    expect(nav.checkPath("/customers/3")).toBe(true)
+    expect(refused).toMatchObject({ reason: "Solo supervisión." })
+    expect(nav.checkPath("/customers/3")).toEqual(allowed)
     expect(nav.documentTitle("/customers/queue")).toBe("Cola")
   })
 

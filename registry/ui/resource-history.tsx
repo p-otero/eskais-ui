@@ -1,14 +1,11 @@
 "use client"
 
-import {
-  historyWords,
-  isActionEntry,
-  refusalReason,
-  type AnyResource,
-  type HistoryEntry,
-  type Resource,
-} from "@eskais/app-sdk"
-import { useFormat, useResourceHistory, useResourceLayer } from "@eskais/app-sdk/react"
+import { DecisionKind, type AnyResource, type Resource } from "@eskais/app-sdk"
+import { historyWords, type HistoryEntry } from "@eskais/app-sdk/history"
+import { isActionEntry } from "@eskais/app-sdk/blocks"
+import { historyLabelsOf } from "@eskais/app-sdk"
+import { useFormat, useLabels, useResourceLayer } from "@eskais/app-sdk/react"
+import { useResourceHistory } from "@eskais/app-sdk/history/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { createParts } from "@ui-sdk/react/primitive"
 import { useState } from "react"
@@ -19,9 +16,10 @@ import { Dialog, DialogBackdrop, DialogBody, DialogContent, DialogHeader, Dialog
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { LoadingState } from "@/components/ui/loading-state"
 import { RelativeTime } from "@/components/ui/relative-time"
-import { cachedRecord, ChangeRows, recordsOfHistory } from "@/components/ui/resource-change-rows"
+import { cachedRecord, ChangeRows } from "@/components/ui/resource-change-rows"
 import { resourceHistory, type ResourceHistoryHandle } from "@/components/ui/resource-history-primitive"
 import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { useResourceHistoryRecords } from "@/components/ui/use-resource-history-records"
 import { useNow } from "@/components/ui/use-now"
 import { cn } from "@/lib/utils"
 
@@ -50,8 +48,8 @@ function ResourceHistory<T, Id, F>({
   size,
   className,
 }: ResourceHistoryProps<T, Id, F>) {
-  const { labels, localeCode: locale, timeZone, resource } = useResourceLayer(resourceProp)
-  const text = labels.history
+  const { labels, localeCode: locale, timeZone, session, resource } = useResourceLayer(resourceProp)
+  const text = useLabels(historyLabelsOf, resourceProp)
   const fmt = useFormat()
   const now = useNow()
   const client = useQueryClient()
@@ -61,10 +59,14 @@ function ResourceHistory<T, Id, F>({
     const cached = cachedRecord(client, target, String(related))
     return cached === undefined ? undefined : target.title(cached)
   }
-  const words = historyWords(resource, { labels, format: fmt, relationTitle })
-  const records = recordsOfHistory(history.entries, row ?? cachedRecord(client, resource, resource.idKey(id)))
+  const words = historyWords(resource, { labels: text, format: fmt, session, relationTitle })
+  const { records, isLoading: isReading } = useResourceHistoryRecords(
+    resource,
+    history.entries,
+    row ?? cachedRecord(client, resource, resource.idKey(id)),
+  )
   const name = row === undefined ? text.title : text.of(resource.title(row))
-  const refusal = refusalReason(history.allowed)
+  const refusal = history.decision.kind === DecisionKind.allowed ? undefined : history.decision.reason
   const setOpen = (key: string, open: boolean) => {
     setExpanded((previous) => {
       const next = new Set(previous)
@@ -126,7 +128,7 @@ function ResourceHistory<T, Id, F>({
           </EmptyHeader>
         </Empty>
       )
-    if (history.isLoading) return <LoadingState label={labels.loading} size="inline" />
+    if (history.isLoading || isReading) return <LoadingState label={labels.loading} size="inline" />
     if (history.error)
       return (
         <Empty size="inline" data-slot="resource-history-error">
@@ -242,13 +244,14 @@ function ResourceHistoryDialog<T, Id, F>({
   open,
   onOpenChange,
 }: ResourceHistoryDialogProps<T, Id, F>) {
-  const { labels, resource } = useResourceLayer(resourceProp)
+  const { resource } = useResourceLayer(resourceProp)
+  const text = useLabels(historyLabelsOf, resourceProp)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogBackdrop />
       <DialogContent size="lg">
         <DialogHeader>
-          <DialogTitle>{labels.history.of(resource.title(row))}</DialogTitle>
+          <DialogTitle>{text.of(resource.title(row))}</DialogTitle>
         </DialogHeader>
         <DialogBody>
           {open ? <ResourceHistory resource={resource} id={resource.idOf(row)} row={row} /> : null}

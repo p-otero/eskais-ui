@@ -3,7 +3,8 @@ import type { ComponentProps, ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
 
-type PageWidth = "dense" | "wide" | "full"
+export const PageWidth = { dense: "dense", wide: "wide", full: "full" } as const
+export type PageWidth = (typeof PageWidth)[keyof typeof PageWidth]
 
 const pageLayoutVariants = cva("flex w-full min-w-0 flex-col", {
   variants: {
@@ -87,4 +88,4 @@ function PageLayout({
 }
 
 export { PageLayout, PageLayoutVariant }
-export type { PageLayoutProps, PageWidth }
+export type { PageLayoutProps }

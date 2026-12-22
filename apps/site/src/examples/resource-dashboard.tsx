@@ -1,51 +1,47 @@
-import {
-  Aggregate,
-  Compare,
-  defineDashboard,
-  defineMetric,
-  defineResource,
-  defineValues,
-  memoryService,
-  MetricFormat,
-  TimeBucket,
-} from "@eskais/app-sdk"
+import { Aggregate, Compare, defineDashboard, defineMetric, MetricFormat, TimeBucket } from "@eskais/app-sdk/features"
+import { defineResource, defineValues, memoryService, MoneyUnits } from "@eskais/app-sdk"
 import { z } from "zod"
 
+import { choice, datetime, money, number } from "@/components/ui/fields"
 import { ResourceDashboard } from "@/components/ui/resource-dashboard"
 
 import { Backoffice } from "./app-sdk-backoffice"
 
-const Status = { open: "open", paid: "paid", refunded: "refunded" } as const
-
-const statuses = defineValues(Status, {
-  labels: { open: "Open", paid: "Paid", refunded: "Refunded" },
-  tones: { paid: "success", refunded: "destructive" },
+const statuses = defineValues({
+  open: "Open",
+  paid: { label: "Paid", tone: "success" },
+  refunded: { label: "Refunded", tone: "destructive" },
 })
 
 const order = z.object({
   id: z.number(),
-  status: z.enum(Status).meta({ title: "Status" }),
-  total: z.number().meta({ title: "Total" }),
-  placedAt: z.iso.datetime().meta({ title: "Placed" }),
+  status: z.enum(statuses.values),
+  total: z.number(),
+  placedAt: z.iso.datetime(),
 })
 
 const now = Date.UTC(2026, 11, 12, 12)
 const day = 86_400_000
 
-const orders = defineResource<z.infer<typeof order>>()({
-  key: "docs-dashboard-orders",
-  label: { one: "Order", other: "Orders" },
-  schema: order,
+const orders = defineResource("docs-dashboard-orders", {
+  one: "Order",
+  other: "Orders",
   service: memoryService(order, {
     rows: Array.from({ length: 60 }, (_, index) => ({
       id: index + 1,
-      status: index % 7 === 0 ? Status.refunded : index % 3 === 0 ? Status.open : Status.paid,
+      status:
+        index % 7 === 0 ? statuses.values.refunded : index % 3 === 0 ? statuses.values.open : statuses.values.paid,
       total: 40 + ((index * 37) % 160),
       placedAt: new Date(now - (index % 28) * day - index * 3_600_000).toISOString(),
     })),
   }),
-  columns: [{ key: "status", values: statuses }, { key: "total" }, { key: "placedAt" }],
-  filters: [{ key: "status" }],
+  title: (row) => `Order ${String(row.id)}`,
+  fields: {
+    id: number(),
+    status: choice(statuses, { label: "Status", required: true, filter: true }),
+    total: money({ label: "Total", required: true, currency: "EUR", units: MoneyUnits.major }),
+    placedAt: datetime({ label: "Placed", required: true }),
+  },
 })
 
 const sales = defineDashboard({
@@ -57,7 +53,7 @@ const sales = defineDashboard({
       label: "Revenue",
       aggregate: Aggregate.sum,
       field: "total",
-      filter: { status: Status.paid },
+      filter: { status: statuses.values.paid },
       period: { field: "placedAt", days: 14 },
       compare: Compare.previousPeriod,
       format: MetricFormat.currency,
@@ -68,7 +64,7 @@ const sales = defineDashboard({
       id: "open",
       label: "Open orders",
       aggregate: Aggregate.count,
-      filter: { status: Status.open },
+      filter: { status: statuses.values.open },
     }),
     defineMetric(orders, { id: "byStatus", label: "By status", aggregate: Aggregate.count, groupBy: "status" }),
     defineMetric(orders, {

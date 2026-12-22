@@ -1,4 +1,4 @@
-import { defineLocale, defineLocales } from "@eskais/app-sdk"
+import { defineApp, defineLocale } from "@eskais/app-sdk"
 import en from "@eskais/app-sdk/locales/en.json"
 import es from "@eskais/app-sdk/locales/es.json"
 import { DataLayer, LocaleProvider, useText } from "@eskais/app-sdk/react"
@@ -30,12 +30,9 @@ describe("NavLocale", () => {
   test("lists the app's languages by their own names and switches the app without a reload", async () => {
     const user = userEvent.setup({ delay: null })
     const changed = vi.fn()
-    const locales = defineLocales({
+    const { locales } = defineApp({
       locales: [english, spanish],
-      default: "en",
-      detect: false,
-      persist: { cookie: "lang" },
-      onChange: changed,
+      localeChoice: { detect: false, persist: { cookie: "lang" }, onChange: changed },
     })
     const { container } = render(
       <LocaleProvider locale="en" locales={locales}>
@@ -55,9 +52,9 @@ describe("NavLocale", () => {
   })
 
   test("takes its name from a prop, and works under a DataLayer given the app's locales", () => {
-    const locales = defineLocales({ locales: [english, spanish], default: "es", detect: false })
+    const app = defineApp({ locales: [spanish, english], localeChoice: { detect: false } })
     render(
-      <DataLayer locales={locales}>
+      <DataLayer app={app}>
         <NavLocale label="Choose a language" />
       </DataLayer>,
     )
@@ -65,7 +62,7 @@ describe("NavLocale", () => {
   })
 
   test("agents switch by code or name, and a language the app doesn't ship fails with why", async () => {
-    const locales = defineLocales({ locales: [english, spanish], default: "en", detect: false })
+    const { locales } = defineApp({ locales: [english, spanish], localeChoice: { detect: false } })
     render(
       <LocaleProvider locales={locales}>
         <NavLocale />

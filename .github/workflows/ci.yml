@@ -38,6 +38,7 @@ jobs:
       mockup: ${{ steps.select.outputs.run-mockup }}
       site: ${{ steps.select.outputs.run-site }}
       next: ${{ steps.select.outputs.run-next }}
+      adoption: ${{ steps.select.outputs.run-adoption }}
       screenshots: ${{ steps.select.outputs.run-screenshots }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -307,11 +308,24 @@ jobs:
       - name: App SDK on the Next.js App Router (server render, hydration, paths, back and forward, 404, route handlers)
         run: node tooling/next-check.mjs
 
+  adoption:
+    needs: plan
+    if: needs.plan.outputs.adoption == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: The App SDK adoption benchmark against its baseline (behaviour, tests moved, bytes, escapes, adopt's costs)
+        run: node tooling/app-sdk-adoption/run.mjs --check
+
   # The required check. A job the plan skipped passes; one that failed, was cancelled or was skipped because a job it
   # needs failed does not.
   passed:
     if: always()
-    needs: [plan, lint, unit, registry, audit, consumer, mockup, build, browser, perf, site, next]
+    needs: [plan, lint, unit, registry, audit, consumer, mockup, build, browser, perf, site, next, adoption]
     runs-on: ubuntu-latest
     steps:
       - name: All required jobs passed or weren't needed

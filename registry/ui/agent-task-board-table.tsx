@@ -4,14 +4,7 @@ import { Button } from "@ui-sdk/react/button"
 import { memo, useMemo, useState } from "react"
 import { ChevronDownIcon, ChevronUpIcon, ChevronsUpDownIcon } from "lucide-react"
 
-import {
-  activeAttempt,
-  attemptCount,
-  sortTasks,
-  taskCost,
-  type SortDirection,
-  type SortKey,
-} from "@/lib/agent-task-board-model"
+import { activeAttempt, attemptCount, sortTasks, taskCost, type SortKey } from "@/lib/agent-task-board-model"
 import type { TableColumn } from "@/lib/agent-task-board-labels"
 import { effectiveAgent, type TaskView } from "@/lib/agent-task-types"
 import { AgentBadge } from "@/components/ui/agent-badge"
@@ -23,6 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { TaskStatusIcon, TaskStatusPill } from "@/components/ui/task-status"
 import type { TaskDisplayOptions } from "@/components/ui/task-card"
 import { usageFormatter } from "@/components/ui/usage"
+import { SortDirection } from "@/lib/sort-direction"
 
 type AgentTaskBoardTableProps = {
   tasks: TaskView[]
@@ -45,8 +39,8 @@ const headerButtonClassName =
   "-mx-(--chip-padding-x) inline-flex cursor-pointer items-center gap-inline rounded-control px-inset-chip py-inset-chip font-medium outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-3.5"
 
 function SortIcon({ direction }: { direction?: SortDirection }) {
-  if (direction === "ascending") return <ChevronUpIcon />
-  if (direction === "descending") return <ChevronDownIcon />
+  if (direction === SortDirection.ascending) return <ChevronUpIcon />
+  if (direction === SortDirection.descending) return <ChevronDownIcon />
   return <ChevronsUpDownIcon />
 }
 
@@ -126,7 +120,10 @@ function AgentTaskBoardTable({ tasks, selected, display }: AgentTaskBoardTablePr
   function toggle(key: SortKey) {
     setSort((current) => ({
       key,
-      direction: current.key === key && current.direction === "ascending" ? "descending" : "ascending",
+      direction:
+        current.key === key && current.direction === SortDirection.ascending
+          ? SortDirection.descending
+          : SortDirection.ascending,
     }))
   }
 

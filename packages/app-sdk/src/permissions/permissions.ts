@@ -1,268 +1,153 @@
-import { ResourceAction } from "../core/constants.ts"
-import type { CheckContext } from "../core/contracts.ts"
-import { isBoolean, isString } from "../core/guards.ts"
-import { isRefusal, toAllowed, type Allowed, type Refusal } from "../core/refusal.ts"
-import { refusalIn, type Locale, type TextRefusal } from "../i18n/locale.ts"
-import { tenantOf } from "../session/scope.ts"
-import { withActAs, type PermissionSubject, type Session } from "../session/session.ts"
+import { assumeType } from "../core/assume.ts"
+import { isRecord, isString } from "../core/guards.ts"
+import { allowedDecision, deniedDecision, unknownDecision, type Decision } from "../core/decision.ts"
+import { RefusalKind, SessionStatus } from "../core/constants.ts"
+import { whoFailedEn, whoUnknownEn } from "../i18n/catalog-en-parts.ts"
+import { ownText } from "../i18n/current-locale.ts"
+import { warnInDevelopment, warnOnceInDevelopment } from "../core/development.ts"
+import { resolveText, type Locale, type Text } from "../i18n/locale.ts"
 
-/** Augment with `{ permissions: typeof permissions }` to type every `requires` with your operations. */
+const english = { whoUnknown: whoUnknownEn, whoFailed: whoFailedEn }
+
+/**
+ * What an app tells the package about itself, by declaration merging:
+ * `declare module "@eskais/app-sdk" { interface Register { permissions: typeof Permission; user: Me; icon: Icon } }`.
+ * With `permissions`, `has` takes only their values, so a misspelt name fails to compile; with `user`, `can` gets it
+ * typed; with `icon`, every `icon` takes that type: `ComponentType<SVGProps<SVGSVGElement>>`.
+ */
 export interface Register {}
 
-/** Any string until permissions are registered. */
-export type OperationOf<Registered> = Registered extends { permissions: { readonly operations: infer Ops } }
-  ? Ops[keyof Ops] & string
+/** A permission name the app declares: a value of its registered `permissions`, any string before it registers them. */
+export type PermissionName = Register extends { permissions: infer Names }
+  ? Names extends Readonly<Record<string, string>>
+    ? Names[keyof Names]
+    : string
   : string
 
-export type RegisteredOperation = OperationOf<Register>
+/** What an `icon` takes, as the app registered it: `unknown` before it does. */
+export type RegisteredIcon = Register extends { icon: infer Icon } ? Icon : unknown
 
-export type Operations = Readonly<Record<string, string>>
+/** The signed-in person as the app registered it: `unknown` before it does. */
+export type RegisteredUser = Register extends { user: infer User } ? User : unknown
 
-type OperationIn<Ops extends Operations> = Ops[keyof Ops] & string
+/** Whether the person holds `permission`, as the server's `GET /me` sent it. A name the app doesn't know is never held. */
+export type Has = (permission: PermissionName) => boolean
 
-/** The grants key for every resource. */
-export const GrantScope = { everyResource: "*" } as const
-export type GrantScope = (typeof GrantScope)[keyof typeof GrantScope]
+/** What `can` gets on every check: the person's permissions as `has`, and the person. A row action gets its `row`. */
+export type CanContext = { readonly has: Has; readonly user: RegisteredUser | null }
 
-export type PermissionContext<Claims, Operation extends string> = {
-  readonly claims: Claims
-  readonly roles: readonly string[]
-  /** The active tenant's id, `undefined` outside one: roles and rules may differ per tenant. */
-  readonly tenant: string | undefined
-  readonly operation: Operation
-  /** `undefined` for a page or a global action. */
-  readonly resource: string | undefined
-  /** A built-in use, an action's operation or a nav item's `can`. */
-  readonly use: string
+/** Leave the control out instead of showing it off: `can: ({ has }) => has(Permission.customersBlock) || Hidden`. */
+export const Hidden: unique symbol = Symbol("Hidden")
+export type Hidden = typeof Hidden
+
+/** The backend's answer for one row and action, `row?.can?.refund`: `reason` is the sentence a disabled control shows. */
+export type Capability = { readonly allowed: boolean; readonly reason?: Text | undefined }
+
+/**
+ * What `can` answers: `true` allows; `false` refuses with the catalog's `notAllowed` sentence; a `Capability` refuses
+ * with its `reason` when `allowed` is false; `Hidden` leaves the control out. `undefined`, a row the backend sent
+ * without its answer (`row?.can?.refund`), allows: the backend decides on the call.
+ */
+export type CanAnswer = boolean | Capability | Hidden | undefined
+
+/**
+ * A field's or a column's `can`: `true` shows it and `Hidden` leaves it out, so what it holds never shows by mistake.
+ * Someone who sees it and can't change it is the definition's `locked`, or `readOnly: true`.
+ */
+// Spec: the answer is written out, not aliased, so the compiler's message for a plain boolean prints the fix.
+export type FieldCan = (
+  context: CanContext,
+) => true | Hidden | "A field's can answers true or Hidden: write has(…) || Hidden"
+
+export const isHidden = (answer: unknown): answer is Hidden => answer === Hidden
+
+/** `answer` as a decision, `notAllowed` wording a bare `false`; `rule` says what answered. */
+export function canDecision(
+  answer: CanAnswer | undefined,
+  {
+    notAllowed,
+    locale,
+    rule,
+    hidden,
+  }: { notAllowed: string; locale?: Locale | undefined; rule?: string; hidden: string },
+): Decision {
+  if (answer === undefined || answer === true) return allowedDecision()
+  if (answer === Hidden) return deniedDecision(hidden, { code: RefusalKind.unavailable, rule })
+  if (answer === false) return deniedDecision(notAllowed, { rule })
+  if (answer.allowed) return allowedDecision()
+  const reason = resolveText(answer.reason, locale)
+  return deniedDecision(reason === undefined || reason === "" ? notAllowed : reason, { rule })
 }
 
-/** A refusal's message reason is worded in the session's locale. */
-export type PermissionAnswer = boolean | Refusal | TextRefusal
-
-type RowRule<Claims, Operation extends string, Row> = {
-  // Spec: method syntax checks parameters bivariantly, so a rule may name its resource's row: `(ctx, row?: Order)`.
-  rule(context: PermissionContext<Claims, Operation>, row: Row | undefined): PermissionAnswer
-}["rule"]
-
-/** Without a row it answers for the resource as a whole; with one, for that record. */
-export type PermissionRule<Claims, Operation extends string, Row = unknown> = boolean | RowRule<Claims, Operation, Row>
-
-export type OperationRules<Claims, Operation extends string> = {
-  // oxlint-disable-next-line typescript/no-explicit-any -- each resource's rules name their own row type
-  readonly [Key in Operation]?: PermissionRule<Claims, Operation, any>
+/** `unknown` while who's signed in loads or failed to (`session.status`); `undefined` once it's known. */
+export function withheldDecision(
+  session: { readonly status?: SessionStatus | undefined } | null | undefined,
+  locale?: Locale,
+): Decision | undefined {
+  if (session?.status === SessionStatus.loading)
+    return unknownDecision(ownText(english, "whoUnknown", undefined, locale))
+  if (session?.status === SessionStatus.failed) return unknownDecision(ownText(english, "whoFailed", undefined, locale))
+  return undefined
 }
 
-/** An operation a resource's rule names needs both a role that grants it and the rule. */
-export type PermissionRules<Claims, Operation extends string> = {
-  readonly roles?: Readonly<Record<string, OperationRules<Claims, Operation>>>
-  /**
-   * By role, what it answers for an operation its `roles` entry doesn't name, so one reason covers them all:
-   * `{ viewer: readOnly }`. A role without one refuses such an operation with `notAllowed`.
-   */
-  readonly otherwise?: Readonly<Record<string, PermissionRule<Claims, Operation>>>
-  readonly resources?: Readonly<Record<string, OperationRules<Claims, Operation>>>
-}
-
-export type PermissionUses<Operation extends string> = Readonly<
-  Partial<Record<ResourceAction | (string & {}), Operation>>
->
-
-/** By resource key; `GrantScope.everyResource` for all of them. */
-export type Grants<Operation extends string> = Readonly<Record<string, readonly Operation[]>>
-
-export type PermissionsOptions<Ops extends Operations, Claims> = {
-  operations: Ops
-  uses: PermissionUses<OperationIn<Ops>>
-  /** `tenant` is the active one, so a person's roles can differ per tenant: `claims.tenants[tenant]?.roles`. */
-  roles?: (claims: Claims, tenant: string | undefined) => string | readonly string[] | undefined
-  /** Added to what the roles grant, in the active tenant. */
-  grants?: (claims: Claims, tenant: string | undefined) => Grants<OperationIn<Ops>> | undefined
-  rules?: PermissionRules<Claims, OperationIn<Ops>>
-}
-
-export type PermissionTarget = { resource?: string | { readonly key: string } | undefined; row?: unknown }
-
-export type GrantedPermissions<Claims, Operation extends string> = {
-  readonly claims: Claims
-  /** The claims are the subject, so the context holds only the refusal text. */
-  check(operation: Operation, target?: PermissionTarget, context?: Pick<CheckContext, "notAllowed">): Allowed
-  can(use: string, subject?: PermissionSubject): boolean | Refusal
-}
-
-/** JSON, so a server component can pass it down. */
-export type SessionPayload<User, Claims> = {
-  user: User | null
-  claims: Claims
-  tenant?: string | undefined
-}
-
-export type PermissionSessionOptions<User, Claims> = SessionPayload<User, Claims> & {
-  token?: () => Promise<string | undefined>
-  subscribe?: (listener: () => void) => () => void
-  /** Default the app's language. */
-  locale?: Locale | undefined
-}
-
-export type PermissionSession<User, Claims> = Session<User> & { readonly claims: Claims }
-
-export type Permissions<Ops extends Operations, Claims> = {
-  readonly operations: Ops
-  readonly options: PermissionsOptions<Ops, Claims>
-  /** `undefined` when nothing maps the use. */
-  operationOf(use: string): OperationIn<Ops> | undefined
-  check(
-    operation: OperationIn<Ops>,
-    target: PermissionTarget & {
-      claims: Claims
-      locale?: Locale | undefined
-      notAllowed?: string
-      tenant?: string | undefined
-    },
-  ): Allowed
-  /** In the tenant `tenant`, whose roles `roles` reads. */
-  for(claims: Claims, locale?: Locale, tenant?: string): GrantedPermissions<Claims, OperationIn<Ops>>
-  session<User>(options: PermissionSessionOptions<User, Claims>): PermissionSession<User, Claims>
-}
-
-// oxlint-disable-next-line typescript/no-explicit-any -- Spec: the permissions of any app, whatever its claims; `defineApp` only reads them.
-export type AnyPermissions = Permissions<Operations, any>
-
-const fallbackUse: Readonly<Partial<Record<string, ResourceAction>>> = {
-  [ResourceAction.get]: ResourceAction.list,
-  [ResourceAction.restore]: ResourceAction.remove,
-  [ResourceAction.import]: ResourceAction.create,
-}
-
-function keyOf(resource: PermissionTarget["resource"]) {
-  if (resource === undefined) return undefined
-  return isString(resource) ? resource : resource.key
-}
-
-function rolesOf(given: string | readonly string[] | undefined): readonly string[] {
-  if (given === undefined) return []
-  return isString(given) ? [given] : given
-}
-
-/** Any of the roles passes. */
-export function hasRole(...roles: readonly string[]) {
-  return (context: { readonly roles: readonly string[] }): boolean => context.roles.some((role) => roles.includes(role))
-}
-
-export function definePermissions<const Ops extends Operations, Claims = unknown>(
-  options: PermissionsOptions<Ops, Claims>,
-): Permissions<Ops, Claims> {
-  type Operation = OperationIn<Ops>
-  const declared = new Set<string>(Object.values(options.operations))
-  const isOperation = (value: string): value is Operation => declared.has(value)
-  const roleRules = options.rules?.roles
-  const otherwise = options.rules?.otherwise
-  const resourceRules = options.rules?.resources
-  const byRole = roleRules !== undefined || otherwise !== undefined || options.grants !== undefined
-
-  function operationOf(use: string): Operation | undefined {
-    const mapped = options.uses[use]
-    if (mapped !== undefined) return mapped
-    if (isOperation(use)) return use
-    const fallback = fallbackUse[use]
-    return fallback === undefined ? undefined : options.uses[fallback]
-  }
-
-  function decide(
-    claims: Claims,
-    tenant: string | undefined,
-    use: string,
-    operation: Operation,
-    resource: string | undefined,
-    row: unknown,
-    locale: Locale | undefined,
-  ): boolean | Refusal {
-    const roles = rolesOf(options.roles?.(claims, tenant))
-    const context: PermissionContext<Claims, Operation> = { claims, roles, tenant, operation, resource, use }
-    const answer = (rule: PermissionRule<Claims, Operation> | undefined) => {
-      if (rule === undefined || isBoolean(rule)) return rule
-      return refusalIn(rule(context, row), locale)
-    }
-    if (byRole) {
-      const sent = options.grants?.(claims, tenant)
-      const fromServer =
-        sent !== undefined &&
-        [resource ?? GrantScope.everyResource, GrantScope.everyResource].some(
-          (scope) => sent[scope]?.includes(operation) === true,
-        )
-      if (!fromServer) {
-        const answers = roles.map((role) => answer(roleRules?.[role]?.[operation] ?? otherwise?.[role]))
-        if (!answers.includes(true)) return answers.find(isRefusal) ?? false
-      }
-    }
-    const own = resource === undefined ? undefined : answer(resourceRules?.[resource]?.[operation])
-    return own === undefined ? true : own
-  }
-
-  function granted(claims: Claims, locale?: Locale, tenant?: string): GrantedPermissions<Claims, Operation> {
-    return {
-      claims,
-      check: (operation, target = {}, { notAllowed = "" } = {}) =>
-        toAllowed(decide(claims, tenant, operation, operation, keyOf(target.resource), target.row, locale), notAllowed),
-      can(use, subject) {
-        const operation = operationOf(use)
-        if (operation === undefined) return false
-        return decide(claims, tenant, use, operation, subject?.resource, subject?.row, locale)
-      },
+/**
+ * A field's `can` as the list, the forms and the files ask it. Only `true` shows the field: `false`, nothing, a reason
+ * or a throw hides it.
+ */
+export function shownBy(can: (context: CanContext) => unknown): (context: CanContext) => boolean {
+  return (context) => {
+    try {
+      return can(context) === true
+    } catch (error) {
+      warnOnceInDevelopment(`A field's can threw, so the field is hidden: ${String(error)}`)
+      return false
     }
   }
+}
 
-  return {
-    operations: options.operations,
-    options,
-    operationOf,
-    check: (operation, target) =>
-      granted(target.claims, target.locale, target.tenant).check(operation, target, { notAllowed: target.notAllowed }),
-    for: granted,
-    session<User>(given: PermissionSessionOptions<User, Claims>): PermissionSession<User, Claims> {
-      const answers = granted(given.claims, given.locale, given.tenant)
-      const session: PermissionSession<User, Claims> = {
-        user: given.user,
-        claims: given.claims,
-        tenant: given.tenant,
-        can: answers.can,
-        ...(given.token ? { token: given.token } : {}),
-        ...(given.subscribe ? { subscribe: given.subscribe } : {}),
-      }
-      withActAs(session)
-      return session
-    },
+/** Whether `session`'s person sees what `can` guards: no one while who's signed in loads or failed to. */
+export function showsTo(
+  can: ((context: CanContext) => unknown) | undefined,
+  session: (Parameters<typeof canContextOf>[0] & Parameters<typeof withheldDecision>[0]) | undefined,
+): boolean {
+  if (can === undefined) return true
+  return withheldDecision(session) === undefined && shownBy(can)(canContextOf(session))
+}
+
+/** The permission names `user` holds: its `permissions` list, as `GET /me` sends it. */
+export function heldBy(user: unknown): ReadonlySet<string> {
+  if (!isRecord(user) || !Array.isArray(user.permissions)) return new Set()
+  const names: readonly unknown[] = user.permissions
+  return new Set(names.filter(isString))
+}
+
+/**
+ * `has` over the names `user` holds. Given the app's `declared` names, one it doesn't declare is never held, whatever
+ * the server sends, and asking for one warns in development: a misspelt name the app didn't register to type.
+ */
+export function hasFor(user: unknown, declared?: Readonly<Record<string, string>>): Has {
+  const held = heldBy(user)
+  const known = declared === undefined ? undefined : new Set(Object.values(declared))
+  if (known === undefined || known.size === 0) return (permission) => held.has(permission)
+  return (permission) => {
+    if (known.has(permission)) return held.has(permission)
+    if (!undeclaredSaid.has(permission)) warnUndeclared(permission)
+    return false
   }
 }
 
-export function allows(
-  session: Session | undefined,
-  operation: string | undefined,
-  target: PermissionTarget = {},
-  notAllowed = "",
-): Allowed {
-  if (operation === undefined || session === undefined) return true
-  const resource = keyOf(target.resource)
-  const subject =
-    resource === undefined ? undefined : { resource, ...(target.row === undefined ? {} : { row: target.row }) }
-  return toAllowed(session.can(operation, subject), notAllowed)
+const undeclaredSaid = new Set<string>()
+
+function warnUndeclared(permission: string) {
+  undeclaredSaid.add(permission)
+  warnInDevelopment(
+    `"${permission}" isn't one of the app's permissions, so nobody holds it: defineApp({ permissions }).`,
+  )
 }
 
-export function permitted<Item extends { readonly requires?: string | undefined }>(
-  items: readonly Item[],
-  session: Session | undefined,
-  resource: string | { readonly key: string },
-): Item[] {
-  return items.filter((item) => allows(session, item.requires, { resource }) === true)
-}
-
-export function sessionPayload<User, Claims>(
-  session: PermissionSession<User, Claims> | undefined,
-): SessionPayload<User, Claims> | null {
-  if (session === undefined) return null
-  const tenant = tenantOf(session)
-  return {
-    user: session.user,
-    claims: session.claims,
-    ...(tenant === undefined ? {} : { tenant }),
-  }
+/** What `can` gets for `session`: its `has` and person, or nothing held without one. */
+export function canContextOf(session: { readonly has: Has; readonly user: unknown } | null | undefined): CanContext {
+  // Workaround: the session's user is the one the app registered (`Register`), which the package can't see.
+  const user = assumeType<RegisteredUser | null>(session?.user ?? null)
+  return { has: session?.has ?? hasFor(undefined), user }
 }

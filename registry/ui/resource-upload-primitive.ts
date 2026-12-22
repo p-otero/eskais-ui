@@ -14,12 +14,15 @@ type ResourceUploadHandle = {
   remove(file: string): ResourceUploadAnswer
 }
 
-function act(
-  action: "cancel" | "retry" | "remove",
-  handle: ResourceUploadHandle | undefined,
-  file: unknown,
-  call: ActionCall,
-) {
+/** What an agent can do to one upload. */
+export const ResourceUploadAction = {
+  cancel: "cancel",
+  retry: "retry",
+  remove: "remove",
+} as const
+export type ResourceUploadAction = (typeof ResourceUploadAction)[keyof typeof ResourceUploadAction]
+
+function act(action: ResourceUploadAction, handle: ResourceUploadHandle | undefined, file: unknown, call: ActionCall) {
   if (!handle) return unavailable(action, "isn't available: the upload isn't ready", call)
   if (typeof file !== "string" || file === "")
     return unavailable(action, "isn't available: it needs a file's id or name", call)

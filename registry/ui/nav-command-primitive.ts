@@ -1,4 +1,4 @@
-import type { PaletteEntry } from "@eskais/app-sdk"
+import type { PaletteEntry } from "@eskais/app-sdk/features"
 import { definePrimitive } from "@ui-sdk/core"
 
 import { unavailable, unavailableBecause, type UnavailableWording } from "@/lib/action-refusal"

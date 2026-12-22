@@ -14,6 +14,7 @@ import { pairingCode } from "@/components/ui/pairing-code-primitive"
 import { readAnnouncements } from "@/lib/test-utils"
 
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
 
 const RFC_ALPHABET = "BCDFGHJKLMNPQRSTVWXZ"
 const format = { alphabet: RFC_ALPHABET, length: 8, groupSize: 4, separator: "-" }
@@ -429,9 +430,7 @@ test("every control is named, and there are no axe violations in each mode", asy
       <CodeInput error="Not found" />
     </>,
   )
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   expect(within(container).getAllByRole("group").length).toBeGreaterThanOrEqual(3)
   expect(await axeViolations(container)).toEqual([])

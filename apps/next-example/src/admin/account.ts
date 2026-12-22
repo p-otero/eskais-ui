@@ -1,4 +1,4 @@
-import { backendSession } from "@eskais/app-sdk"
+import { backendSession } from "@eskais/app-sdk/auth"
 
 import { isRole, type Role } from "./permissions"
 

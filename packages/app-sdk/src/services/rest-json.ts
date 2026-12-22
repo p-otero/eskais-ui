@@ -1,19 +1,21 @@
+import { warnDroppedAuthorization } from "../core/development.ts"
 import type { Backend } from "../backend/backend.ts"
 import { CursorDirection } from "../core/constants.ts"
 import { isPagePosition, type CallContext, type Page, type Query } from "../core/contracts.ts"
 import { ServiceFailure, toServiceError } from "../core/errors.ts"
-import { isBoolean, isNumber, isRecord, isString } from "../core/guards.ts"
+import { isBoolean, isRecord, isString } from "../core/guards.ts"
 import { errorParserOf, readHttpFailure, type ErrorFormat, type ErrorParser } from "../errors/formats.ts"
 import type { AnyTenant } from "../tenant/tenant.ts"
 import { HttpMethod } from "./http-method.ts"
+import { rowKeys, rowsOf, totalOf } from "./page-shapes.ts"
 import { tenantRoute } from "./tenant-transport.ts"
 
-/** How a REST adapter reaches the backend: the same in `restApprovals`, `restAuditSink`, `restViews` and the feeds. */
+/** How a REST adapter reaches the backend: the same in `restAuditSink`, `restViews` and the feeds. */
 export type RestClientOptions = {
   /** The app's backend client: its `baseUrl`, headers, credentials and error reading. `fetch` goes unused with one. */
   backend?: Backend | undefined
   fetch?: typeof fetch | undefined
-  /** Sent with every call; `session.token()` goes as `Authorization: Bearer …` unless set here. */
+  /** Sent with every call, but `Authorization`: that is the app's token's (`defineApp({ token })`) alone. */
   headers?: ((context: CallContext) => Record<string, string> | Promise<Record<string, string>>) | undefined
   /** How the backend writes errors: `ErrorFormat.auto` by default. */
   errorFormat?: ErrorFormat | ErrorParser | undefined
@@ -43,8 +45,10 @@ export function restClient(options: RestClientOptions) {
     const headers = new Headers({ accept: "application/json" })
     if (body !== undefined) headers.set("content-type", "application/json")
     for (const [name, value] of Object.entries((await options.headers?.(context)) ?? {})) headers.set(name, value)
+    if (headers.has("authorization")) warnDroppedAuthorization(`restClient(${url})`)
+    headers.delete("authorization")
     const token = await context.session?.token?.()
-    if (token !== undefined && !headers.has("authorization")) headers.set("authorization", `Bearer ${token}`)
+    if (token !== undefined) headers.set("authorization", `Bearer ${token}`)
     if (context.idempotencyKey !== undefined && !headers.has("idempotency-key"))
       headers.set("idempotency-key", context.idempotencyKey)
     const target = route.send(url, headers, context)
@@ -78,14 +82,13 @@ export function withQuery(url: string, params: URLSearchParams): string {
   return text === "" ? url : `${url}${url.includes("?") ? "&" : "?"}${text}`
 }
 
-/** A page of a feed: an array, or `{ <lists>, total | totalElements, hasMore, nextCursor }`. */
+/** A page of a feed: the shapes a list has, or its rows under one of `lists`. */
 export function feedPageOf(raw: unknown, lists: readonly string[]): Page<unknown> {
   if (Array.isArray(raw)) return { items: raw }
   if (!isRecord(raw)) return { items: [] }
-  const items = ["items", "content", "data", ...lists].map((key) => raw[key]).find(Array.isArray) ?? []
-  const total = [raw.total, raw.totalElements].find(isNumber)
+  const total = totalOf(raw)
   return {
-    items,
+    items: rowsOf(raw, [...rowKeys, ...lists]),
     ...(total === undefined ? {} : { total }),
     ...(isBoolean(raw.hasMore) ? { hasMore: raw.hasMore } : {}),
     ...(isString(raw.nextCursor) || raw.nextCursor === null ? { nextCursor: raw.nextCursor } : {}),

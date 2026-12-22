@@ -5,7 +5,9 @@ import { pathToFileURL } from "node:url"
 import { build, type ViteBuilder } from "vite"
 
 import { aliases } from "./aliases.ts"
+import { lastModified } from "./last-modified.ts"
 import { readManifest, routeAssets } from "./route-chunks.ts"
+import { drawPageCards } from "./social-card.ts"
 
 type ServerEntry = typeof import("../src/entry-server")
 
@@ -88,7 +90,21 @@ async function prerenderSite(root: string, outDir: string, serverDir: string) {
   // oxlint-disable-next-line no-await-in-loop -- sequential on purpose
   for (const { path } of entry.routes) write(join(path, "index.html"), await page(path))
   write("404.html", await page(entry.notFound.path))
-  for (const [name, content] of Object.entries(entry.siteFiles())) write(name, content)
+  for (const [name, content] of Object.entries(entry.siteFiles(lastModified(entry.routes)))) write(name, content)
+  await drawPageCards(
+    entry.routes.flatMap(({ path, description, card, canonical }) =>
+      card && canonical === undefined
+        ? [
+            {
+              ...card,
+              description,
+              address: entry.absoluteUrl(path).replace("https://", ""),
+              file: join(outDir, entry.socialCardPath(path)),
+            },
+          ]
+        : [],
+    ),
+  )
   for (const [name, content] of Object.entries(entry.llmsFiles(markdown))) write(name, content)
   if (failures.length > 0) throw new Error(`Prerendering failed:\n${failures.join("\n")}`)
 }

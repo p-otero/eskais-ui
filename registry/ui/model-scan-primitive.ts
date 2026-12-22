@@ -1,14 +1,23 @@
 import { announce, css, definePrimitive, dispatch, prepareAnnouncements, type ChangeDetails } from "@ui-sdk/core"
 
 import { settled, unavailable } from "@/lib/action-refusal"
+import { ChangeReason } from "@/lib/change-reason"
 
 /**
  * `photo` before anything runs, `detecting` while points light up over it, `building` while the photo turns into
  * the base model, `refining` while weights stream in, `ready` to orbit, `error` to retry.
  */
-type ModelScanStage = "photo" | "detecting" | "building" | "refining" | "ready" | "error"
+export const ModelScanStage = {
+  photo: "photo",
+  detecting: "detecting",
+  building: "building",
+  refining: "refining",
+  ready: "ready",
+  error: "error",
+} as const
+export type ModelScanStage = (typeof ModelScanStage)[keyof typeof ModelScanStage]
 
-type ModelScanActionReason = "trigger-press" | "imperative"
+type ModelScanActionReason = typeof ChangeReason.triggerPress | typeof ChangeReason.imperative
 
 type ModelScanAnnouncements = {
   stage: (stage: ModelScanStage) => string | undefined
@@ -37,8 +46,22 @@ type ModelScanOptions = {
 
 const working: readonly ModelScanStage[] = ["detecting", "building", "refining"]
 
-type ModelScanAction = "start" | "cancel" | "retry" | "restart" | "download"
-type ModelScanCallbackName = "onStart" | "onCancel" | "onRetry" | "onStartOver" | "onDownload"
+export const ModelScanAction = {
+  start: "start",
+  cancel: "cancel",
+  retry: "retry",
+  restart: "restart",
+  download: "download",
+} as const
+export type ModelScanAction = (typeof ModelScanAction)[keyof typeof ModelScanAction]
+export const ModelScanCallbackName = {
+  onStart: "onStart",
+  onCancel: "onCancel",
+  onRetry: "onRetry",
+  onStartOver: "onStartOver",
+  onDownload: "onDownload",
+} as const
+export type ModelScanCallbackName = (typeof ModelScanCallbackName)[keyof typeof ModelScanCallbackName]
 
 const actions: Record<ModelScanAction, { callback: ModelScanCallbackName; stages: readonly ModelScanStage[] }> = {
   start: { callback: "onStart", stages: ["photo"] },
@@ -150,7 +173,7 @@ const modelScan = definePrimitive({
             lastStep = -1
             lastTime = -Infinity
             if (!messages) return
-            if (stage === "error") announce(messages.error, { doc, priority: "assertive" })
+            if (stage === ModelScanStage.error) announce(messages.error, { doc, priority: "assertive" })
             else {
               const text = messages.stage(stage)
               if (text) announce(text, { doc })
@@ -176,7 +199,7 @@ const modelScan = definePrimitive({
       }),
     }),
     effect: slot({
-      present: (state) => state.stage === "detecting",
+      present: (state) => state.stage === ModelScanStage.detecting,
       attrs: (state) => ({
         "aria-hidden": "true",
         "data-determinate": state.progress === undefined ? undefined : "",
@@ -217,7 +240,8 @@ const modelScan = definePrimitive({
     }),
     points: slot<{ handedOff?: boolean }>({
       props: { handedOff: "boolean" },
-      present: (state, part) => state.stage === "detecting" || (state.stage === "building" && !part.props.handedOff),
+      present: (state, part) =>
+        state.stage === ModelScanStage.detecting || (state.stage === ModelScanStage.building && !part.props.handedOff),
       attrs: () => ({ "aria-hidden": "true" }),
     }),
   }),
@@ -225,4 +249,4 @@ const modelScan = definePrimitive({
 })
 
 export { modelScan }
-export type { ModelScanAction, ModelScanActionReason, ModelScanAnnouncements, ModelScanOptions, ModelScanStage }
+export type { ModelScanActionReason, ModelScanAnnouncements, ModelScanOptions }

@@ -6,10 +6,10 @@ import {
   SidebarBrand,
   SidebarGroup,
   SidebarItem,
+  type SidebarState,
   SidebarTrigger,
   useSidebarState,
 } from "@/components/ui/sidebar"
-import type { SidebarState } from "@/components/ui/sidebar"
 
 import { storageKeys } from "../appearance-settings"
 import { SiteTopbar } from "../header"

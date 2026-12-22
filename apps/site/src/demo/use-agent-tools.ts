@@ -1,5 +1,5 @@
 import { registerTools, type AgentAction } from "@ui-sdk/react/agent"
-import { useDataLayer } from "@eskais/app-sdk/react"
+import { useDataLayer, useLocalized, useText } from "@eskais/app-sdk/react"
 import { useEffect, useEffectEvent } from "react"
 
 import { isRecord } from "@/lib/narrow"
@@ -7,7 +7,6 @@ import { isRecord } from "@/lib/narrow"
 import { agent, askPersonFor, type ApprovalRequest } from "../agent"
 import { approveOrder } from "./orders"
 import { orderService } from "./services"
-import { useText } from "./use-text"
 
 /**
  * Publishes the page's `snapshot`, `query` and `act` through WebMCP while the demo shows, so a browser's agent runs the
@@ -30,6 +29,7 @@ function orderNumberOf(args: unknown[]) {
  */
 export function useApprovalByPerson() {
   const text = useText()
+  const approve = useLocalized(approveOrder)
   const { locale } = useDataLayer()
   const request = useEffectEvent((step: AgentAction): ApprovalRequest | undefined => {
     if (step.component !== "resource-action" || step.label !== approveOrder.id || step.action !== "run")
@@ -41,7 +41,7 @@ export function useApprovalByPerson() {
         title: text("demo.agentApproval.title"),
         does: (sentence) => text("demo.agentApproval.does", { sentence }),
         deny: text("demo.agentApproval.deny"),
-        approve: text("resources.orders.actions.approve"),
+        approve: approve.label,
       },
     }
   })

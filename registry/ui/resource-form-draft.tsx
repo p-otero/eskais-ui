@@ -1,6 +1,8 @@
 "use client"
 
-import { useDataLayer, type useDraft } from "@eskais/app-sdk/react"
+import { dataLabelsOf } from "@eskais/app-sdk"
+import { useDataLayer, useLabels } from "@eskais/app-sdk/react"
+import { type useDraft } from "@eskais/app-sdk/features/react"
 import { createParts } from "@ui-sdk/react/primitive"
 
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -9,17 +11,19 @@ import { useFormInstance } from "@/components/ui/form"
 import type { Values } from "@/components/ui/resource-form-values"
 import { resourceDraft, type ResourceDraftHandle } from "@/components/ui/resource-primitive"
 import { useResourceDraftSync } from "@/components/ui/use-resource-draft"
+import { DecisionKind } from "@eskais/app-sdk"
 
 const { Root: DraftRoot } = createParts(resourceDraft, { root: "div" })
 
 function DraftControls({ draft, label }: { draft: ReturnType<typeof useDraft<Values>>; label: string }) {
-  const { labels, localeCode: locale } = useDataLayer()
+  const { localeCode: locale } = useDataLayer()
+  const labels = useLabels(dataLabelsOf)
   const form = useFormInstance()
   useResourceDraftSync(draft.draft)
   const stored = draft.stored
   const restore = (): string | undefined => {
     const given = draft.draft
-    if (given === undefined || given.checkRestore() !== true) return labels.noDraft
+    if (given === undefined || given.checkRestore().kind !== DecisionKind.allowed) return labels.noDraft
     form.reset(given.restore().values, { keepDefaultValues: true })
     return undefined
   }

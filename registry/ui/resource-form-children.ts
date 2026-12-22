@@ -1,21 +1,30 @@
 "use client"
 
 import {
+  askedValues,
   childChanges,
-  FieldKind,
-  FormStage,
   formSchemaOf,
   issuePath,
   RelationKind,
-  ResourceAction,
   resourceWriter,
-  TargetKind,
   validate,
+  whenKnown,
+} from "@eskais/app-sdk/blocks"
+import { dataLabelsOf } from "@eskais/app-sdk"
+import { TargetKind } from "@eskais/app-sdk"
+import { writesOf } from "@eskais/app-sdk"
+import {
+  type DataLabels,
+  FieldKind,
+  FormStage,
+  ResourceAction,
   type AnyResource,
   type ResolvedField,
   type ResourceService,
+  type Session,
 } from "@eskais/app-sdk"
-import { invalidateResource, useDataLayer, type DataLayerValue } from "@eskais/app-sdk/react"
+import { invalidateResource } from "@eskais/app-sdk/react"
+import { useDataLayer, useLabels, type DataLayerValue } from "@eskais/app-sdk/react"
 import { useQueries, useQueryClient, type QueryClient } from "@tanstack/react-query"
 
 import { FormServerError } from "@/components/ui/form"
@@ -42,7 +51,8 @@ const rowsOf = (value: unknown): Row[] => (Array.isArray(value) ? value.filter(i
  */
 function useResourceChildren<T>(fields: readonly ResolvedField<T>[], parentId: unknown) {
   const layer = useDataLayer()
-  const { session, labels } = layer
+  const { session } = layer
+  const labels = useLabels(dataLabelsOf)
   const client = useQueryClient()
   const inline = inlineOf(fields)
   const results = useQueries({
@@ -50,9 +60,11 @@ function useResourceChildren<T>(fields: readonly ResolvedField<T>[], parentId: u
       queryKey: [...target.queryKey, "children", foreignKey, parentId],
       queryFn: async ({ signal }: { signal: AbortSignal }): Promise<Row[]> => {
         const service: ResourceService<unknown, unknown, unknown> = target.service
-        const page = await service.list(
-          { filter: { [foreignKey]: parentId }, sort: [], size: 1000, position: { page: 1 } },
-          { signal, session },
+        const page = await whenKnown(session, signal, () =>
+          service.list(
+            { filter: { [foreignKey]: parentId }, sort: [], size: 1000, position: { page: 1 } },
+            { signal, session },
+          ),
         )
         return page.items.filter(isRecord)
       },
@@ -68,16 +80,48 @@ function useResourceChildren<T>(fields: readonly ResolvedField<T>[], parentId: u
     keys: inline.map((entry) => entry.field.key),
     loading,
     previous,
-    check: (values: Row, record: Row) => checkChildren(inline, values, record, labels.issues),
-    save: (savedId: unknown, values: Row) => saveChildren(client, layer, inline, savedId, values, previous),
+    check: (values: Row, record: Row) => checkChildren(inline, values, { record, session }, labels.issues),
+    save: (savedId: unknown, values: Row, record: Row) =>
+      saveChildren(
+        client,
+        { ...layer, labels },
+        inline,
+        savedId,
+        askedRows(inline, values, { record, session, previous }),
+        previous,
+      ),
   }
 }
 
-async function checkChildren(inline: readonly InlineChildren[], values: Row, record: Row, messages: FormMessages) {
+type Asking = { record: Row; session: Session | undefined }
+
+// Spec: each child goes as it's saved, so a field its rule hides is left out, or as the child had it.
+function askedRows(
+  inline: readonly InlineChildren[],
+  values: Row,
+  { record, session, previous }: Asking & { previous: Record<string, Row[]> },
+): Row {
+  const parent = { ...record, ...values }
+  const asked = inline.map(({ field }): [string, unknown] => {
+    const saved = (id: unknown) => (previous[field.key] ?? []).find((row) => row.id === id)
+    const rows = rowsOf(values[field.key]).map(
+      (row) => askedValues(field.fields ?? [], row, { record: parent, session, saved: saved(row.id) }).values,
+    )
+    return [field.key, rows]
+  })
+  return { ...values, ...Object.fromEntries(asked) }
+}
+
+async function checkChildren(
+  inline: readonly InlineChildren[],
+  values: Row,
+  { record, session }: Asking,
+  messages: FormMessages,
+) {
   const parent = { ...record, ...values }
   const checks = inline.flatMap(({ field, target, foreignKey }) => {
     const keys = (field.fields ?? []).map((child) => child.key).filter((key) => key !== foreignKey)
-    const schema = formSchemaOf(target, FormStage.create, keys, { fields: field.fields, parent })
+    const schema = formSchemaOf(target, FormStage.create, keys, { fields: field.fields, parent, session })
     if (!schema) return []
     return rowsOf(values[field.key]).map(async (row, index) => {
       const result = await validate(schema, row)
@@ -93,7 +137,7 @@ async function checkChildren(inline: readonly InlineChildren[], values: Row, rec
 
 async function saveChildren(
   client: QueryClient,
-  layer: Pick<DataLayerValue, "session" | "errors" | "audit" | "labels">,
+  layer: Pick<DataLayerValue, "session" | "errors" | "audit"> & { labels: DataLabels },
   inline: readonly InlineChildren[],
   parentId: unknown,
   values: Row,
@@ -102,19 +146,28 @@ async function saveChildren(
   await Promise.all(
     inline.map(async ({ field, target, foreignKey }) => {
       const rows = rowsOf(values[field.key]).map((row) => ({ ...row, [foreignKey]: parentId }))
-      const changes = childChanges(rows, previous[field.key] ?? [], (row) => row.id)
+      const before = previous[field.key] ?? []
+      const saved = new Set(before.map((row) => target.idKey(target.idOf(row))))
+      const isIdWritten = target.formFields(FormStage.create).some((each) => each.key === target.idField)
+      // Spec: an id a person writes names no record until it's one of those read.
+      const childId = (row: Row) => {
+        const id: unknown = target.idOf(row)
+        return !isIdWritten || saved.has(target.idKey(id)) ? id : undefined
+      }
+      const changes = childChanges(rows, before, childId)
       const write = resourceWriter(target, layer)
+      const writes = writesOf(target.service)
       const create = (row: Row) => {
         const input = target.inputOf(row)
-        return write(ResourceAction.create, {}, (context) => target.service.create(input, context), { ids: [], input })
+        return write(ResourceAction.create, {}, (context) => writes.create(input, context), { ids: [], input })
       }
       const update = (row: Row) => {
         const input = target.inputOf(row)
-        const recorded = { ids: [row.id], input }
-        return write(ResourceAction.update, {}, (context) => target.service.update(row.id, input, context), recorded)
+        const recorded = { ids: [target.idOf(row)], input }
+        return write(ResourceAction.update, {}, (context) => writes.update(target.idOf(row), input, context), recorded)
       }
       const remove = (ids: readonly unknown[]) =>
-        write(ResourceAction.remove, {}, (context) => target.service.remove({ kind: TargetKind.ids, ids }, context), {
+        write(ResourceAction.remove, {}, (context) => writes.remove({ kind: TargetKind.ids, ids }, context), {
           ids,
         })
       await Promise.all([

@@ -2,7 +2,7 @@
 
 0.3 renames props and exports, and drops every name that was marked `@deprecated`. No old name is accepted any more: nothing is aliased and nothing warns at runtime. An app that uses App SDK also follows `migrating-0.3.md` in the `eskais-app-sdk` skill.
 
-1. Commit, then take the new files: `npx shadcn@latest add @eskais/<item>… --overwrite`, for every item you have. Items depend on each other, so update all of them at once rather than one by one.
+1. Commit, then take the new files: `npx shadcn@4.23.0 add @eskais/<item>… --overwrite`, for every item you have. Items depend on each other, so update all of them at once rather than one by one.
 2. If you edited a component's file, look at `git diff` and put your change back on the new file.
 3. Run the type check. It finds almost every row below. It doesn't find a prop passed through a spread (`{...props}`) or from plain JavaScript, a class name in a string, or a key in a test's `toMatchObject`: search for those names.
 4. Run the linter with the `lint-rules` item. `eskais/action-label` reads the button texts inside `labels` too, so a long one it didn't see before may show up.

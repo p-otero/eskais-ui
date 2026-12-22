@@ -1,16 +1,19 @@
-import { actionsOf } from "../action/action.ts"
+import { actionsOf } from "../action/is-action.ts"
 import { ColumnKind, FieldKind, FormStage, RelationKind } from "../core/constants.ts"
-import { dataLabelsEn, type DataLabels } from "../core/data-labels.ts"
+import type { HistoryLabels } from "../core/history-labels.ts"
 import { isBoolean, isNumber, isRecord, isString } from "../core/guards.ts"
 import { readable } from "../core/readable.ts"
 import { shortId } from "../core/short-id.ts"
 import { format, ListJoin, type Formatter } from "../i18n/fmt.ts"
+import { packageEnglish } from "../i18n/current-locale.ts"
+import { historyLabelsOf } from "../i18n/history-messages.ts"
 import { dataLabelsOf } from "../i18n/labels.ts"
 import { lookup } from "../i18n/locale.ts"
 import type { AnyResource, Option, ResolvedColumn, ResolvedField } from "../resource/resource-types.ts"
 import { amountText } from "../money/amount-text.ts"
-import { shownAmount, type Amount } from "../money/amount.ts"
+import { isCurrencyUnknown, shownAmount, type Amount } from "../money/amount.ts"
 import { shownValues } from "../resource/amounts.ts"
+import { isNameHidden, type RelatedReader } from "../resource/name-hidden.ts"
 import { valueAt } from "../services/memory-query.ts"
 import {
   isActionEntry,
@@ -27,9 +30,14 @@ export type ChangeSide = (typeof ChangeSide)[keyof typeof ChangeSide]
 
 export type HistoryWordsOptions = {
   /** Default the resource's locale's, in its gender. */
-  labels?: DataLabels
+  labels?: HistoryLabels
   /** Default `format` in the resource's locale. */
   format?: Formatter
+  /**
+   * Who reads it: a related record is hidden from whoever may not see the field that names it, so without a session it
+   * is too.
+   */
+  session?: RelatedReader["session"]
   /** A related record's title when it's at hand (a block reads the query cache); the id otherwise. */
   relationTitle?: (resource: AnyResource, id: unknown) => string | undefined
 }
@@ -61,7 +69,10 @@ export type HistoryWords = {
   field(change: HistoryChange): string
   /** `records` is the record before and after the change (`changeRecords`), for an amount whose currency is in it. */
   value(change: HistoryChange, side: ChangeSide, records?: ChangeRecords): string
-  /** The value itself as agents read it: 12.34 for 1234 in minor units, any other as it's stored. */
+  /**
+   * The value itself as agents read it: 12.34 for 1234 in minor units, any other as it's stored. An amount whose
+   * currency nothing says is in words that say so.
+   */
   shown(change: HistoryChange, side: ChangeSide, records?: ChangeRecords): unknown
   /** "Status: Draft → Paid", "Added Lines #7", "Password: changed (hidden)". */
   change(change: HistoryChange, records?: ChangeRecords): string
@@ -118,14 +129,16 @@ const placeOf = (change: HistoryChange, side: ChangeSide, records: ChangeRecords
  * through `relationTitle`.
  */
 export function historyWords(resource: AnyResource, options: HistoryWordsOptions = {}): HistoryWords {
-  const labels =
-    options.labels ?? (resource.locale ? dataLabelsOf(resource.locale, resource.gender, resource.key) : dataLabelsEn)
-  const text = labels.history
+  const locale = resource.locale ?? packageEnglish
+  const labels = dataLabelsOf(locale, resource.gender, resource.key)
+  const text = options.labels ?? historyLabelsOf(locale, resource.gender, resource.key)
   const fmt = options.format ?? format(resource.locale ?? "en")
   const fields = new Map<string, FieldNode>()
-  collectFields(resource.fields(FormStage.edit), "", fields)
-  collectFields(resource.fields(FormStage.create), "", fields)
-  const columns = new Map<string, ResolvedColumn<unknown>>(resource.columns().map((column) => [column.key, column]))
+  collectFields(resource.formFields(FormStage.edit), "", fields)
+  collectFields(resource.formFields(FormStage.create), "", fields)
+  const columns = new Map<string, ResolvedColumn<unknown>>(
+    resource.recordColumns().map((column) => [column.key, column]),
+  )
   const relations = Object.values(resource.relations).flatMap((relation) =>
     relation.kind === RelationKind.belongsTo || relation.kind === RelationKind.manyToMany ? [relation] : [],
   )
@@ -160,6 +173,7 @@ export function historyWords(resource: AnyResource, options: HistoryWordsOptions
           )
     const relation = relations.find((entry) => entry.key === path)
     if (relation && (isString(value) || isNumber(value))) {
+      if (isNameHidden(relation, options.session)) return text.hiddenValue
       const target = relation.target().in(resource.locale)
       return options.relationTitle?.(target, value) ?? String(value)
     }
@@ -198,6 +212,8 @@ export function historyWords(resource: AnyResource, options: HistoryWordsOptions
     const value = change[side]
     const amount = amountOf(change.path)
     const { row, record } = placeOf(change, side, records)
+    if (amount && isNumber(value) && isCurrencyUnknown(amount, row, record))
+      return amountText(fmt, amount, value, row, record)
     if (amount) return shownAmount(amount, value, row, record)
     const children = fields.get(change.path)?.fields
     const shownRow = (entry: unknown) => (isRecord(entry) && children ? shownValues(children, entry, record) : entry)

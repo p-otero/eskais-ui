@@ -1,27 +1,17 @@
 import { describe, expect, test } from "vitest"
 
-import {
-  count,
-  createSession,
-  defineNav,
-  memoryPreferences,
-  memoryRouter,
-  navItem,
-  NavMatch,
-  ResourceAction,
-  ResourceScreen,
-  resolveText,
-} from "../../src/index.ts"
+import { count, createSession, defineNav, memoryRouter, navItem, ResourceAction, resolveText } from "../../src/index.ts"
+import { memoryPreferences } from "../../src/entry/settings.ts"
+import { NavMatch } from "../../src/index.ts"
+import { ScreenKind } from "../../src/index.ts"
 import { backoffice, CustomerStatus } from "../fixtures.ts"
+import { allowed, denied } from "../decisions.ts"
 
 function setup(path = "/customers") {
   const { customers, countries } = backoffice()
   const router = memoryRouter(path)
   const preferences = memoryPreferences()
-  const session = createSession({
-    user: { name: "Ana" },
-    can: (action) => (action === "settings.read" ? { allowed: false, reason: "Solo administración." } : true),
-  })
+  const session = createSession({ user: { name: "Ana" } })
   const nav = defineNav({
     router,
     preferences,
@@ -37,7 +27,12 @@ function setup(path = "/customers") {
         label: "Sistema",
         items: [
           { id: "home", label: "Inicio", to: "/", match: NavMatch.exact },
-          { id: "settings", label: "Ajustes", to: "/settings", can: "settings.read" },
+          {
+            id: "settings",
+            label: "Ajustes",
+            to: "/settings",
+            can: ({ has }) => has("settings.read") || { allowed: false, reason: "Solo administración." },
+          },
         ],
       },
     ],
@@ -63,34 +58,34 @@ describe("defineNav", () => {
     const trail = nav.trail("/customers/7/edit")
     expect(trail.map((entry) => entry.id)).toEqual(["customers", "customers:7", "customers:7:edit"])
     expect(trail[1]).toMatchObject({ to: "/customers/7", record: { id: "7" } })
-    expect(trail[2]).toMatchObject({ to: "/customers/7/edit", screen: ResourceScreen.edit })
+    expect(trail[2]).toMatchObject({ to: "/customers/7/edit", screen: ScreenKind.edit })
     expect(nav.documentTitle("/customers")).toBe("Clientes")
   })
 
   test("navigate refuses unknown and forbidden pages with why", () => {
     const { nav, router } = setup()
-    expect(nav.checkNavigate("x")).toEqual({ allowed: false, reason: 'no page named "x"' })
-    expect(nav.checkNavigate("settings")).toEqual({ allowed: false, reason: "Solo administración." })
-    expect(nav.checkNavigate("countries")).toBe(true)
-    expect(nav.navigate("countries")).toBe(true)
+    expect(nav.checkNavigate("x")).toEqual(denied('no page named "x"'))
+    expect(nav.checkNavigate("settings")).toEqual(denied("Solo administración."))
+    expect(nav.checkNavigate("countries")).toEqual(allowed)
+    expect(nav.navigate("countries")).toEqual(allowed)
     expect(router.location().pathname).toBe("/countries")
-    expect(nav.navigate("settings")).toEqual({ allowed: false, reason: "Solo administración." })
-    expect(nav.navigate("x")).toEqual({ allowed: false, reason: 'no page named "x"' })
+    expect(nav.navigate("settings")).toEqual(denied("Solo administración."))
+    expect(nav.navigate("x")).toEqual(denied('no page named "x"'))
     expect(router.location().pathname).toBe("/countries")
   })
 
   test("pins, records recents and folds groups, in its preferences", async () => {
     const { nav, router, preferences } = setup()
     const detach = nav.attach()
-    expect(nav.pin("countries")).toBe(true)
-    expect(nav.pin("nope")).toEqual({ allowed: false, reason: 'no page named "nope"' })
+    expect(nav.pin("countries")).toEqual(allowed)
+    expect(nav.pin("nope")).toEqual(denied('no page named "nope"'))
     expect(nav.getSnapshot().favorites).toEqual(["countries"])
     router.navigate("/countries")
     router.navigate("/customers/3")
     expect(nav.getSnapshot().recents).toEqual(["customers", "countries"])
     nav.setCollapsed("reference", true)
     expect(await preferences.get("nav:collapsed")).toEqual(["reference"])
-    expect(nav.unpin("countries")).toBe(true)
+    expect(nav.unpin("countries")).toEqual(allowed)
     expect(nav.isFavorite("countries")).toBe(false)
     detach()
   })

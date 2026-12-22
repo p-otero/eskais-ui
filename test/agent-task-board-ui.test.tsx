@@ -6,7 +6,7 @@ import { describe, expect, test, vi } from "vitest"
 
 import { AgentTaskBoard, agentTaskBoardLabelsEs, type AgentTaskBoardProps } from "@/components/ui/agent-task-board"
 import type { TaskFilters } from "@/lib/agent-task-board-model"
-import type { TaskView } from "@/lib/agent-task-types"
+import { TaskStatus, type TaskView } from "@/lib/agent-task-types"
 
 import { axeViolations } from "./axe"
 import { GENERATED_AT, generateTasks, sampleTasks } from "./fixtures/agent-tasks"
@@ -232,7 +232,7 @@ describe("modes, columns and labels", () => {
     const before = columnHeadings()
     await user().click(screen.getByRole("button", { name: "Collapse Review" }))
     expect(onColumnsChange).toHaveBeenLastCalledWith(
-      TASK_STATUSES.map((status) => (status === "review" ? { status, collapsed: true } : { status })),
+      TASK_STATUSES.map((status) => (status === TaskStatus.review ? { status, collapsed: true } : { status })),
     )
     expect(screen.getByRole("button", { name: "Expand Review" })).toBeTruthy()
     expect(columnHeadings()).toEqual(before)

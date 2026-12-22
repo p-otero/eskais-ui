@@ -1,13 +1,21 @@
+import { catalogCounts, catalogSummary } from "./content/catalog-counts"
 import { metaDescriptions } from "./content/meta-descriptions"
 import { guides } from "./guides/meta"
 import { componentPath, docsHome, guidePath } from "./paths"
 import { componentItems, type RegistryItem } from "./registry"
 import { landingDescription, notFoundRoute, siteName } from "./site"
 
+/** What a page's own social card says above its description. */
+type SocialCard = { kicker: string; heading: string }
+
 type Route = {
   path: string
   title: string
   description: string
+  /** Its own social card; without one, the site's. */
+  card?: SocialCard
+  /** A page of the docs one reads through, which Open Graph calls an article. */
+  article?: boolean
   noindex?: boolean
   /** The route search engines should index instead. */
   canonical?: string
@@ -26,6 +34,8 @@ const guideRoutes: Route[] = guides.map((guide) => ({
   path: guidePath(guide.slug),
   title: `${guide.metaTitle} · ${siteName}`,
   description: guide.description,
+  card: { kicker: guide.group === guide.title ? "Guide" : guide.group, heading: guide.title },
+  article: true,
 }))
 
 const routes: Route[] = [
@@ -37,12 +47,15 @@ const routes: Route[] = [
   {
     path: "/docs/components",
     title: `All React components · ${siteName}`,
-    description: `All ${String(componentItems.length)} React components and blocks of Eskais UI by category, from buttons and forms to AI agent boards, each with a live demo and its API.`,
+    description: `All ${catalogSummary} of Eskais UI by category, from buttons and forms to AI agent boards, each with a live demo and its API.`,
+    card: { kicker: "Catalogue", heading: `${String(catalogCounts.total)} components, blocks and modules` },
   },
   ...componentItems.map((item) => ({
     path: componentPath(item.name),
     title: componentTitle(item),
     description: metaDescriptions[item.name] ?? item.description ?? "",
+    card: { kicker: kinds[item.type] ?? "React", heading: item.title ?? item.name },
+    article: true,
   })),
   {
     path: "/debug/viewport",
@@ -64,4 +77,4 @@ const notFound: Route = {
 const findRoute = (path: string) => routes.find((route) => route.path === path) ?? notFound
 
 export { findRoute, indexableRoutes, notFound, routes }
-export type { Route }
+export type { Route, SocialCard }

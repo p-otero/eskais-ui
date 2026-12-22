@@ -3,8 +3,10 @@ import {
   type PageRequest,
   type PageResult,
   type PageSource,
+  SortDirection,
   type SortSpec,
   type SourceCapabilities,
+  TotalKind,
 } from "@/lib/page-source"
 import { isRecord, stringOf } from "@/lib/narrow"
 
@@ -24,7 +26,7 @@ type ArraySourceOptions<T, F> = {
   /** `"page"` (default) or `"cursor"`, to try cursor paging. */
   position?: SourceCapabilities["position"]
   /** What totals to report: `"exact"` (default), `"estimate"` (rounded up to tens) or `"none"` (only `hasMore`). */
-  total?: "exact" | "estimate" | "none"
+  total?: typeof TotalKind.exact | typeof TotalKind.estimate | typeof TotalKind.none
   maxPageSize?: number
   /** Simulated latency in ms. Default 0. */
   delay?: number | ((request: PageRequest<F>) => number)
@@ -116,7 +118,10 @@ function arraySource<T, F = Record<string, unknown>>(
   const select = (filter: F, sort: readonly SortSpec[]) => {
     const kept = items.filter((item) => matches(item, filter))
     if (sort.length === 0) return kept
-    const readers = sort.map((spec) => ({ read: sortValue(spec.field), sign: spec.direction === "desc" ? -1 : 1 }))
+    const readers = sort.map((spec) => ({
+      read: sortValue(spec.field),
+      sign: spec.direction === SortDirection.desc ? -1 : 1,
+    }))
     return kept
       .map((item, index) => ({ item, index }))
       .toSorted((a, b) => {
@@ -165,8 +170,8 @@ function arraySource<T, F = Record<string, unknown>>(
         result.nextCursor = end < rows.length ? String(end) : null
         result.prevCursor = start > 0 ? String(start) : null
       }
-      if (total === "exact" && options.count === undefined) result.total = rows.length
-      if (total === "estimate") result.totalEstimate = Math.ceil(rows.length / 10) * 10
+      if (total === TotalKind.exact && options.count === undefined) result.total = rows.length
+      if (total === TotalKind.estimate) result.totalEstimate = Math.ceil(rows.length / 10) * 10
       return result
     },
   }

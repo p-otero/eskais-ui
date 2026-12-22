@@ -2,98 +2,80 @@
 
 ## Who is signed in
 
-A `Session` only reads. With an auth library (Better Auth, Firebase Auth), signing in, signing out and refreshing tokens stay with it. When your backend owns the session behind a cookie, `backendSession` signs in and out for you: see "A backend that owns the session" below and the end-to-end recipe in `references/nextjs.md`. See `references/permissions-and-nav.md` for `can` and the adapters.
+A `Session` only reads. With an auth library (Better Auth, Firebase Auth), signing in, signing out and refreshing tokens stay with it. When your backend owns the session behind a cookie, `backendSession` signs in and out for you: see "A backend that owns the session" below and the end-to-end recipe in `references/nextjs.md`. See `references/permissions-and-nav.md` for `can` and `has`.
+
+The `DataLayer` acts as `app.as(user)`. Give it the person as your backend knows them, with the `permissions` its `GET /me` sends; given no `user`, it loads one with the app's `me()`, and every read waits for it, so the server is asked once, as the person:
 
 ```tsx
 // admin/firebase-providers.tsx
 "use client"
 
-import { createSession } from "@eskais/app-sdk"
+import { defineApp } from "@eskais/app-sdk"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { useMemo, type ReactNode } from "react"
 
 import { locale } from "./locale"
-import { permissions, type Role } from "./permissions"
+import { Permission } from "./permissions"
+import { customers, orders } from "./resources"
 
-type FirebaseUserLike = { uid: string; displayName: string | null; getIdToken(): Promise<string> }
+type FirebaseUserLike = { uid: string; displayName: string | null }
+export type Member = { id: string; name: string; permissions: readonly string[] }
+
+const app = defineApp({ resources: [customers, orders], permissions: Permission, locales: [locale] })
 
 export function FirebaseProviders({
   user,
-  role,
+  permissions,
   children,
 }: {
   user: FirebaseUserLike | null
-  role: Role
+  permissions: readonly string[]
   children: ReactNode
 }) {
-  const session = useMemo(
-    () =>
-      user === null
-        ? createSession({ user: null })
-        : permissions.session({
-            user: { id: user.uid, name: user.displayName ?? "", role },
-            claims: { role },
-            token: () => user.getIdToken(),
-            locale,
-          }),
-    [user, role],
+  const member = useMemo(
+    () => (user === null ? null : { id: user.uid, name: user.displayName ?? "", permissions }),
+    [user, permissions],
   )
   return (
-    <DataLayer session={session} locale={locale}>
+    <DataLayer app={app} user={member}>
       {children}
     </DataLayer>
   )
 }
 ```
 
-- Without `definePermissions`, pass `can(action, subject)` to `createSession` yourself.
-- `token()` is what `restService` and the upload transports send as `Authorization: Bearer …`.
+- The same user object gives the same session: keep it stable (a `useMemo`, as here).
+- `has(Permission.x)` reads the user's `permissions`. They come from the backend, never from a role table in the browser: with `defineApp({ me: () => api.me() })` and no `user`, the `DataLayer` reads them itself.
+- The provider's token has one place in the browser: `defineApp({ token: () => auth.getToken() })`. It's read before each call, `me` gets it (`me: ({ token }) => api.me(token)`), and every REST service of the app (resources, actions' `request`s, uploads, history, notifications) sends it as `Authorization: Bearer …`. A server acts with the request's own: `app.as(user, { token })`. A service's `headers` set any other header; `Authorization` is the token's.
 - Reads are keyed by the session's tenant and user. When either changes, the `DataLayer` drops every cached read before the next paint, so one user never sees another's rows.
 - `useReauthenticate(handler)` registers a re-login or MFA dialog. Calls failing with `unauthorized` or `session-expired` wait for it and run again once it resolves `true`.
 
 ## Any auth provider: the `Session` contract
 
-App SDK ships adapters for Better Auth and CASL, and a backend that owns its cookie has `backendSession`. Any other provider (Clerk, Auth0, Supabase, Firebase, Keycloak, your own JWT) needs no adapter from App SDK: a `Session` is a small read-only object, and the bridge is a function of yours, about ten lines.
+App SDK ships an adapter for Better Auth, and a backend that owns its cookie has `backendSession`. Any other provider (Clerk, Auth0, Supabase, Firebase, Keycloak, your own JWT) needs no adapter: the `DataLayer` takes the user, and a `Session` of your own, for a server handler or a test, is `createSession`.
 
-| Member      | Required | What App SDK does with it                                                                                                                            |
-| ----------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `user`      | yes      | `null` when nobody is signed in. Its `id` (else `uid`, `sub`, `userId` or `email`) keys every cached read.                                           |
-| `can`       | yes      | `can(action, subject)` answers `true`, `false` or a refusal with the reason. Synchronous; never throw. `createSession` allows everything without it. |
-| `tenant`    | no       | The active tenant. It keys the cache with the user, so switching tenant drops what the other one read.                                               |
-| `token`     | no       | `() => Promise<string \| undefined>`, sent as `Authorization: Bearer …` by `restService` and the upload transports.                                  |
-| `subscribe` | no       | `(listener) => unsubscribe`, for a session object whose `user`, `tenant` or answers change in place.                                                 |
-
-Two ways to keep it current, pick one:
-
-- **A new object per change** (the usual one): build the session in a `useMemo` over the provider's user, as below. The `DataLayer` sees the new object.
-- **One live object**: getters that read the provider's latest state, plus `subscribe`. The `DataLayer` listens and re-renders, and drops cached reads when the user or organization changed.
+| Member      | Required | What App SDK does with it                                                                                                        |
+| ----------- | -------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `user`      | yes      | `null` when nobody is signed in. Its `id` (else `uid`, `sub`, `userId` or `email`) keys every cached read.                       |
+| `has`       | yes      | `has(permission)`: whether the person holds a name `GET /me` sent. `createSession` reads `permissions`, else `user.permissions`. |
+| `tenant`    | no       | The active tenant. It keys the cache with the user, so switching tenant drops what the other one read.                           |
+| `subscribe` | no       | `(listener) => unsubscribe`, for a session object whose `user` or `tenant` change in place.                                      |
 
 ```ts
 // admin/auth-bridge.ts
-import { createSession, ResourceAction, type Session } from "@eskais/app-sdk"
+import { createSession, type Session } from "@eskais/app-sdk"
 
-/** What your provider's client already gives you, whatever it calls it. */
-export type ProviderUser = { id: string; name: string; orgId?: string | undefined; roles: readonly string[] }
+/** What your provider's client already gives you, and the permissions your backend sent for the person. */
+export type ProviderUser = { id: string; name: string; orgId?: string | undefined; permissions: readonly string[] }
 
-const readOnly = { allowed: false, reason: "Your role can only read." } as const
-
-export function sessionOf(
-  user: ProviderUser | null,
-  accessToken: () => Promise<string | undefined>,
-): Session<ProviderUser> {
-  if (user === null) return createSession<ProviderUser>({ user: null, can: () => false })
-  return createSession({
-    user,
-    ...(user.orgId === undefined ? {} : { tenant: user.orgId }),
-    token: accessToken,
-    can: (action) =>
-      user.roles.includes("admin") || action === ResourceAction.list || action === ResourceAction.get || readOnly,
-  })
+export function sessionOf(user: ProviderUser | null): Session<ProviderUser> {
+  return createSession({ user, ...(user?.orgId === undefined ? {} : { tenant: user.orgId }) })
 }
 ```
 
-- With `definePermissions`, return `permissions.session({ user, claims, tenant, token })` instead: the claims (roles, ids) come from the provider's token or user, and the rules stay in one place (`references/permissions-and-nav.md`).
-- On the server (Next.js), build the same session inside `nextSession` or `nextPermissionSession` from the request's cookie or header (`references/nextjs.md`).
+- In the browser, give the user to the `DataLayer` (`<DataLayer app={app} user={user}>`) and the token to `defineApp({ token })`.
+- Never compute permissions from roles in the browser: the backend answers them in `GET /me`, and decides again on every call (`references/permissions-and-nav.md`).
+- On the server (Next.js), read the user inside `nextSession` from the request's cookie or header and return `app.as(user)` (`references/nextjs.md`).
 - Signing in, signing out and refreshing the token stay with the provider. Before its sign-out, call `endSession` (below).
 
 ## A backend that owns the session: `backendSession`
@@ -102,18 +84,19 @@ Many backends keep the session themselves: `POST /api/session { email }` sets an
 
 ```ts
 // admin/account.ts
-import { backendSession, isOneOf, isRecord, valuesOf } from "@eskais/app-sdk"
+import { backendSession } from "@eskais/app-sdk/auth"
+import { z } from "zod"
 
-import { Role, type User } from "./permissions"
+import type { User } from "./app"
 
-const isUser = (value: unknown): value is User =>
-  isRecord(value) &&
-  typeof value.id === "string" &&
-  typeof value.name === "string" &&
-  isOneOf(valuesOf(Role), value.role)
+const user = z.object({ id: z.string(), name: z.string(), permissions: z.array(z.string()) })
+const isUser = (value: unknown): value is User => user.safeParse(value).success
 
 export const account = backendSession<User>({
-  user: (body) => (isRecord(body) && isUser(body.user) ? body.user : null),
+  user: (body) => {
+    const found = z.object({ user: z.unknown() }).safeParse(body).data?.user
+    return isUser(found) ? found : null
+  },
 })
 ```
 
@@ -125,8 +108,8 @@ export const account = backendSession<User>({
 | `reauthenticate`    | For `defineErrors({ reauthenticate })`: a 401 or `session-expired` on any call runs `endSession("expired")` and loads `signInPath?next=<the page>`.                                                                           |
 
 - Options: `path` (`/api/session`), `signInPath` (`/sign-in`), `backend` (the browser's: `createBackendClient()`, same origin), `user` (parse the body; `body.user` by default), and `read`, `signIn`, `signOut` to replace a request when the backend's shape differs.
-- `signInErrors(error, labels.session, otherwise)` words a failure: `required`, `unknown_email` and `invalid_credentials` from the catalog's `session`, other field errors as the backend wrote them.
-- `createBackendClient({ baseUrl, headers, errors })` is the fetch under it, for your own calls: it joins the path, sends and reads JSON, and rejects with a `ServiceFailure` read from RFC 9457, `{ message, code, errors }` or Spring bodies.
+- The `nav-sign-in` block words a failure: `required`, `unknown_email` and `invalid_credentials` from the catalog's `session`, other field errors as the backend wrote them.
+- `createBackendClient({ baseUrl, headers, errors, errorFormat })` is the fetch under it, for your own calls: it joins the path, sends and reads JSON, and rejects with a `ServiceFailure` read from RFC 9457, `{ message, code, errors }` (also under `error`, with `fields`) or Spring bodies. A backend with a shape of its own gets one `ErrorParser`, passed as `errorFormat` here and to its services.
 - UI: the `nav-sign-in` block (`NavSignIn` for the page, `NavSignOut` for the shell). `AuthPage` alone is presentation only: no fields, submit or validation.
 - In a client component, `useSession(account)` (from `@eskais/app-sdk/react`) gives the `DataLayer`'s session with `user` typed as `User | null`; `useSession<User>()` does the same without the account. Never cast `useSession().user`.
 
@@ -164,7 +147,7 @@ Two cases leave a tab signed in after the session is gone. App SDK covers both:
 "use client"
 
 import { expireSession, SessionEndReason } from "@eskais/app-sdk"
-import { useSharedSessionEnd } from "@eskais/app-sdk/react"
+import { useSharedSessionEnd } from "@eskais/app-sdk/auth/react"
 
 import { signOut } from "./sign-out"
 
@@ -191,7 +174,7 @@ With `backendSession`, all of it is built in: `signOut` announces after the `DEL
 // admin/idle.tsx
 "use client"
 
-import { useIdleHold } from "@eskais/app-sdk/react"
+import { useIdleHold } from "@eskais/app-sdk/auth/react"
 
 import { NavIdleTimeout } from "@/components/ui/nav-idle-timeout"
 
@@ -233,47 +216,53 @@ Typed preferences: a schema, its defaults and a store.
 
 ```ts
 // admin/preferences.ts
-import { cookiePreferences, defineSettings, SettingsScope } from "@eskais/app-sdk"
-import { z } from "zod"
+import { defineValues, TextFormat } from "@eskais/app-sdk"
+import { cookiePreferences, defineSettings, SettingsScope } from "@eskais/app-sdk/settings"
 
-export const Density = { comfortable: "default", compact: "compact" } as const
+import { choice, number, text } from "@/components/ui/fields"
+
+export const density = defineValues({ default: "Comfortable", compact: "Compact" })
 
 export const preferences = defineSettings({
   id: "preferences",
-  schema: z.object({
-    density: z.enum(Density),
-    pageSize: z.number().int().min(10).max(100),
-    notificationEmail: z.email().or(z.literal("")),
-  }),
-  defaults: { density: Density.comfortable, pageSize: 25, notificationEmail: "" },
+  label: "Preferences",
+  fields: {
+    density: choice(density, { label: "Density" }),
+    pageSize: number({ label: "Rows per page", integer: true, min: 10, max: 100 }),
+    notificationEmail: text({ label: "Email for notices", format: TextFormat.email }),
+  },
+  defaults: { density: density.values.default, pageSize: 25, notificationEmail: "" },
   storage: cookiePreferences({ prefix: "backoffice" }),
 })
 
 export const invoicing = defineSettings({
   id: "invoicing",
-  schema: z.object({ dueDays: z.number().int().min(0) }),
+  label: "Invoicing",
+  fields: { dueDays: number({ label: "Days to pay", integer: true, min: 0 }) },
   defaults: { dueDays: 30 },
   scope: SettingsScope.app,
 })
 ```
 
-- `SettingsScope.user` (the default) is the person's own. `SettingsScope.app` asks the session's `can` before a write, and shows read-only with the reason to those who may not.
-- Texts come from the catalog's `settings.<key>` (`title`, `fields`, `descriptions`, `values`).
+- `SettingsScope.user` (the default) is the person's own. `SettingsScope.app` asks the settings' `can` (`({ has }) => has(Permission.settingsUpdate)`; everyone without it) before a write, and shows read-only with the reason to those who may not.
+- The fields are the ones a resource takes, so `NavSettings` draws their controls and checks them. A rule over several is `check: (values) => ({ … })`. A 422's field errors show at their fields.
+- Another language is `translate(preferences, "es", { title: "Preferencias", fields: { … } })`.
 - With `cookiePreferences`, a Next.js layout reads the values with `readSettings` and passes them to `SettingsHydration`, so the first render already shows them (see `references/nextjs.md`).
 - Settings kept as one backend record with a version (opening hours, an invoicing policy) take `version: "version"`: each save sends the version it read and takes the one the server answers. A save over someone else's keeps `conflict` in the snapshot, and `NavSettings` shows "These settings were changed by someone else." with Reload (`reload()`) and Save anyway (`saveAnyway()`). The store's `set` resolves with the saved record:
 
 ```ts
 // admin/store-settings.ts
-import { defineSettings, remotePreferences, SettingsScope } from "@eskais/app-sdk"
+import { defineSettings, remotePreferences, SettingsScope } from "@eskais/app-sdk/settings"
 import { z } from "zod"
+
+import { time } from "@/components/ui/fields"
 
 import { callJson } from "./http"
 
-const clock = z.string().regex(/^\d{2}:\d{2}$/u)
-
 export const storeSettings = defineSettings({
   id: "store",
-  schema: z.object({ opening: clock, closing: clock }),
+  label: "Store",
+  fields: { opening: time({ label: "Opens" }), closing: time({ label: "Closes" }) },
   defaults: { opening: "09:00", closing: "18:00" },
   scope: SettingsScope.app,
   version: "version",
@@ -293,13 +282,13 @@ export const storeSettings = defineSettings({
 // admin/settings-screen.tsx
 "use client"
 
-import { FormLayout } from "@eskais/app-sdk"
-import { useSettings, useText } from "@eskais/app-sdk/react"
+import { DecisionKind, FormLayout } from "@eskais/app-sdk"
+import { useSettings } from "@eskais/app-sdk/settings/react"
 
 import { NavSettings } from "@/components/ui/nav-settings"
 import { Switch } from "@/components/ui/switch"
 
-import { Density, invoicing, preferences } from "./preferences"
+import { density, invoicing, preferences } from "./preferences"
 
 export function SettingsScreen() {
   return (
@@ -315,20 +304,19 @@ export function SettingsScreen() {
 }
 
 export function DensityToggle() {
-  const t = useText()
-  const { values, set, allowed } = useSettings(preferences)
+  const { values, set, decision } = useSettings(preferences)
   return (
     <Switch
-      aria-label={t("settings.preferences.fields.density")}
-      checked={values.density === Density.compact}
-      disabled={allowed !== true}
-      onCheckedChange={(compact) => void set({ density: compact ? Density.compact : Density.comfortable })}
+      aria-label="Compact"
+      checked={values.density === density.values.compact}
+      disabled={decision.kind !== DecisionKind.allowed}
+      onCheckedChange={(compact) => void set({ density: compact ? density.values.compact : density.values.default })}
     />
   )
 }
 ```
 
-`NavSettings` draws the form from the schema with `ResourceForm`'s fields. Agents read `values()` and call `set({ … })`, which fails with the schema's or the permission's reason.
+`NavSettings` draws the form with the fields' own controls. Agents read `values()` and call `set({ … })`, which fails with the schema's or the permission's reason.
 
 ## Appearance: `defineAppearance`
 
@@ -336,14 +324,8 @@ The app's look as settings: colour scheme, theme, palette, density and radius, k
 
 ```ts
 // admin/appearance.ts
-import {
-  AppearanceColorScheme,
-  AppearancePalette,
-  AppearanceTheme,
-  cookiePreferences,
-  defineAppearance,
-  remotePreferences,
-} from "@eskais/app-sdk"
+import { cookiePreferences, remotePreferences } from "@eskais/app-sdk/settings"
+import { AppearanceColorScheme, AppearancePalette, AppearanceTheme, defineAppearance } from "@eskais/app-sdk/appearance"
 import { z } from "zod"
 
 import { callJson } from "./http"
@@ -365,11 +347,13 @@ export const appearance = defineAppearance({
 export const organizationLook = () => callJson(z.unknown(), "/api/appearance", {})
 ```
 
-- Two levels. `appearance.organization` is app-scoped: it sets everyone's defaults, and a write asks the session's `can(SettingsAction.update, { resource: "settings", row: "appearance-organization" })`. `appearance.user` is the person's: each field is a value or `AppearanceChoice.inherit`, which follows the organisation's (all of them start there). Without `organization`, the person's fields start at `defaults`; `scope: SettingsScope.app` makes the one look the organisation's (`user` is then undefined).
+- Two levels. `appearance.organization` is app-scoped: it sets everyone's defaults, and a write asks its `can`, `organization: { storage, can: ({ has }) => has(Permission.appearanceUpdate) }` (everyone without it; the server decides). `appearance.user` is the person's: each field is a value or `AppearanceChoice.inherit`, which follows the organisation's (all of them start there). Without `organization`, the person's fields start at `defaults`; `scope: SettingsScope.app` makes the one look the organisation's (`user` is then undefined), and takes the same `can` for its writes: `defineAppearance({ scope: SettingsScope.app, can: ({ has }) => has(Permission.appearanceUpdate) })`.
 - Both levels are plain `defineSettings`: `useSettings(appearance.user)`, `NavSettings`, `readSettings`, `version` and conflicts work as above.
 - `appearance.getSnapshot()` (`useAppearance(appearance)` in React) is the look in effect: the person's field, else the organisation's, else the default. A stored value the app no longer ships falls through.
 - `appearance.preview(SettingsScope.user, { theme: "glass" })` shows unsaved values until `preview(scope, undefined)`.
 - Constants: `AppearanceColorScheme`, `AppearanceTheme`, `AppearancePalette`, `AppearanceDensity`, `AppearanceRadius`, `AppearanceField`, `AppearanceChoice`.
+- Pass `themes` and `palettes` with the ones the app's CSS installs. Without them every Eskais UI theme and palette is offered, and in development `attach` warns once about each one no stylesheet on the page styles.
+- `@eskais/app-sdk/appearance` has the same `defineAppearance` (and the preference stores) without the package's catalog and error policy in the first bytes: about 7 KB gzip instead of 18. They load the first time a text is needed, a refused value's reason or a failed write's error. Use it on a page that has no `DataLayer`.
 
 ### Putting it on `<html>`
 
@@ -421,6 +405,34 @@ export function AppearanceScreen() {
 
 `NavAppearance` shows the organisation's form only to a session that may update it, and the person's with an "Organisation default (Glass)" choice per field. Choices preview on `<html>` at once; Save keeps them, Discard or leaving drops them. A failed save keeps the change with the error; a versioned one shows the conflict with Reload and Save anyway. Words come from the catalog's `appearanceScreen`; a theme or palette of your own is named by `settings.appearance.values.theme.<name>`. Agents use its group: `set({ theme: "glass" })`, `set({ density: "compact" }, "app")`.
 
+### A menu instead of a screen
+
+For a look that changes in one place, with no Save and no `DataLayer`, add the `nav-appearance-menu` block: a button that opens segmented controls, each applied and kept as it changes. Words are props; only the fields and values you word show.
+
+```tsx
+// admin/appearance-button.tsx
+"use client"
+
+import { NavAppearanceMenu } from "@/components/ui/nav-appearance-menu"
+
+import { appearance } from "./appearance"
+
+export function AppearanceButton() {
+  return (
+    <NavAppearanceMenu
+      appearance={appearance}
+      label="Appearance"
+      fields={{
+        colorScheme: { label: "Colours", options: { system: "System", light: "Light", dark: "Dark" } },
+        density: { label: "Density", options: { default: "Comfortable", compact: "Compact" } },
+      }}
+    />
+  )
+}
+```
+
+It brings `NavAppearanceProvider` (`@/components/ui/nav-appearance-provider`), which keeps `<html>` in step. A change the store refuses stays unapplied, with the reason under the fields.
+
 ### No flash on a Next.js server
 
 With `cookiePreferences`, the server renders the look:
@@ -428,7 +440,7 @@ With `cookiePreferences`, the server renders the look:
 ```tsx
 // app/layout.tsx
 import { readAppearance } from "@eskais/app-sdk/next/server"
-import { SettingsHydration } from "@eskais/app-sdk/react"
+import { SettingsHydration } from "@eskais/app-sdk/settings/react"
 import type { ReactNode } from "react"
 
 import { appearance, organizationLook } from "@/admin/appearance"
@@ -447,6 +459,27 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
 
 `look.attributes` holds `className` and the `data-*` attributes; `look.settings` hands the levels it read to the browser's first render. Pass `organization` when the server reads the organisation's look from the backend rather than a cookie. A `localPreferences` store can't be read on the server: a server-rendered page then shows the defaults until the browser applies the choice, so use cookies there.
 
+### No flash without a server
+
+A static, client-only or cached page puts the stored look on `<html>` before the first paint with `appearance.script()`, an inline script for `<head>`. It reads the levels kept in `localPreferences`, `sessionPreferences` or `cookiePreferences`; a level kept elsewhere shows the defaults until `attach`.
+
+```tsx
+// admin/head.tsx
+import { AppearanceScript } from "@eskais/app-sdk/settings/react"
+
+import { appearance } from "./appearance"
+
+export function Head({ nonce }: { nonce?: string }) {
+  return (
+    <head>
+      <AppearanceScript appearance={appearance} nonce={nonce} />
+    </head>
+  )
+}
+```
+
+The script is the same for every visitor: a CSP allows it by the request's `nonce`, or by its hash, `await appearance.scriptHash()` (`'sha256-…'`) in `script-src`. Without React, write `appearance.script()` into a `<script>` at build time.
+
 ## Preference stores
 
 Small values by key: saved views, chosen columns, folded nav groups, drafts, settings and job ids. Every store has the same `get` and `set`, so any of them goes wherever one is asked for.
@@ -460,7 +493,7 @@ Small values by key: saved views, chosen columns, folded nav groups, drafts, set
 | `remotePreferences({ get, set })`       | anything with those two methods                            |
 | `memoryPreferences()`                   | tests and server renders                                   |
 
-Give one to `DataLayer preferences` (columns, blocks), `defineNav preferences` (favourites, recents) and `defineSettings storage`. Create it once, in a `useState` initializer or at module scope.
+Give one to `DataLayer preferences` (columns, blocks), `defineNav preferences` (favourites, recents) and `defineSettings storage`. Create it once, at module scope. For this browser's `localStorage`, `DataLayer` takes the prefix alone: `<DataLayer preferences="backoffice">`.
 
 ## Confirm, alert and prompt from code: `useDialogs`
 
@@ -470,27 +503,34 @@ Promise-based dialogs in the `DataLayer`'s language, drawn by `NavDialogs` (whic
 // admin/void-invoice.tsx
 "use client"
 
-import { msg } from "@eskais/app-sdk"
+import { defineWords } from "@eskais/app-sdk"
 import { useDialogs, useText } from "@eskais/app-sdk/react"
 
 import { Button } from "@/components/ui/button"
+
+const words = defineWords("void-invoice", {
+  void: "Void",
+  title: "Void this invoice?",
+  description: "{number} stops counting. This can't be undone.",
+  reason: "Why?",
+})
 
 export function VoidInvoiceButton({ number, onVoid }: { number: string; onVoid: (reason: string) => Promise<void> }) {
   const t = useText()
   const dialogs = useDialogs()
   const voidInvoice = async () => {
     const confirmed = await dialogs.confirm({
-      title: msg("invoices.voidTitle"),
-      description: msg("invoices.voidDescription", { number }),
+      title: words.title,
+      description: words.description({ number }),
       tone: "destructive",
     })
     if (!confirmed) return
-    const reason = await dialogs.prompt({ title: msg("invoices.voidReason"), required: true })
+    const reason = await dialogs.prompt({ title: words.reason, required: true })
     if (reason !== null) await onVoid(reason)
   }
   return (
     <Button variant="destructive" onClick={() => void voidInvoice()}>
-      {t("invoices.void")}
+      {t(words.void)}
     </Button>
   )
 }

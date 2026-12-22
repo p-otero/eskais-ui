@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest"
 
-import { exportXlsx, isRefusal, readXlsx } from "../../src/index.ts"
+import { exportXlsx, readXlsx } from "../../src/entry/files.ts"
 import { backoffice, signal } from "../fixtures.ts"
+import { denied } from "../decisions.ts"
 
 describe("xlsx export", () => {
   test("reads every page of the query into a workbook with the columns' labels, and refuses over the limit", async () => {
@@ -16,7 +17,7 @@ describe("xlsx export", () => {
       { columns, context: { signal: signal() }, pageSize: 15, sheet: "Clientes" },
       () => "too many",
     )
-    if (isRefusal(blob)) throw new Error(blob.reason)
+    if (!(blob instanceof Blob)) throw new Error(blob.reason)
     const book = await readXlsx(blob)
     expect(book.sheets).toEqual(["Clientes"])
     const table = book.table()
@@ -30,6 +31,6 @@ describe("xlsx export", () => {
       { columns, context: { signal: signal() } },
       (total, limit) => `${String(total)} rows exceed the ${String(limit)}-row limit`,
     )
-    expect(refused).toEqual({ allowed: false, reason: "40 rows exceed the 10-row limit" })
+    expect(refused).toEqual(denied("40 rows exceed the 10-row limit"))
   })
 })

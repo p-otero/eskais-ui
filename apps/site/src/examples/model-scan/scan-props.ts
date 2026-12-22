@@ -1,10 +1,22 @@
 import type { ScanErrorCode, ScanStage } from "@eskais/character"
 import type { CharacterScanState } from "@eskais/character/react"
 
-import type { ModelScanMask, ModelScanPointGroup, ModelScanProps, ModelScanStage } from "@/components/ui/model-scan"
+import {
+  type ModelScanMask,
+  type ModelScanPointGroup,
+  type ModelScanProps,
+  ModelScanStage,
+} from "@/components/ui/model-scan"
 import { modelViewerLabels } from "@/components/ui/model-viewer-labels"
 
 import type { Photo } from "./photo"
+import { PhotoKind } from "./use-photos"
+
+const ScanStatus = {
+  scanning: "scanning",
+  done: "done",
+  error: "error",
+} as const satisfies Record<string, CharacterScanState["status"]>
 
 type ScanPhotos = { face: Photo; body?: Photo }
 
@@ -46,15 +58,15 @@ const stepText: Record<ScanStage, string> = {
 const megabytes = (bytes: number) => String(Math.round(bytes / 1e6))
 
 function statusText({ status, stage, download }: CharacterScanState) {
-  if (status !== "scanning") return undefined
+  if (status !== ScanStatus.scanning) return undefined
   if (download) return `Downloading ${megabytes(download.loaded)} of ${megabytes(download.total)} MB`
   return stepText[stage ?? "load"]
 }
 
 function scanStage({ status, model, weights }: CharacterScanState): ModelScanStage {
-  if (status === "error") return "error"
-  if (status === "done") return "ready"
-  if (status !== "scanning") return "photo"
+  if (status === ScanStatus.error) return "error"
+  if (status === ScanStatus.done) return "ready"
+  if (status !== ScanStatus.scanning) return "photo"
   if (weights) return "refining"
   return model ? "building" : "detecting"
 }
@@ -63,7 +75,7 @@ function scanStage({ status, model, weights }: CharacterScanState): ModelScanSta
 function toModelScanProps(state: CharacterScanState, photos: ScanPhotos) {
   const { landmarks, masks, download, character, model, weights } = state
   const source = photos.body && (landmarks.body || model) ? "body" : "face"
-  const photo = (source === "body" && photos.body) || photos.face
+  const photo = (source === PhotoKind.body && photos.body) || photos.face
   const points = landmarks[source]
   const mask = masks[source]
   const stage = scanStage(state)
@@ -76,10 +88,14 @@ function toModelScanProps(state: CharacterScanState, photos: ScanPhotos) {
     masks: mask ? ([{ source, ...mask }] satisfies ModelScanMask[]) : undefined,
     model: character ?? model ?? undefined,
     weights: weights ?? undefined,
-    progress: download ? download.loaded / download.total : stage === "refining" ? state.progress : undefined,
+    progress: download
+      ? download.loaded / download.total
+      : stage === ModelScanStage.refining
+        ? state.progress
+        : undefined,
     statusText: statusText(state),
-    error: stage === "error" ? errorMessages[errorCode(state.error)] : undefined,
-    expressions: stage === "ready" ? { mouthSmileLeft: 0.4, mouthSmileRight: 0.4 } : undefined,
+    error: stage === ModelScanStage.error ? errorMessages[errorCode(state.error)] : undefined,
+    expressions: stage === ModelScanStage.ready ? { mouthSmileLeft: 0.4, mouthSmileRight: 0.4 } : undefined,
   } satisfies Partial<ModelScanProps>
 }
 

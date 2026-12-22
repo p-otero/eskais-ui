@@ -1,10 +1,11 @@
 import { createChange, definePrimitive, type ChangeDetails } from "@ui-sdk/core"
 
 import { settled, unavailable } from "@/lib/action-refusal"
+import { ChangeReason } from "@/lib/change-reason"
 
 type DeviceApprovalItemEntry = { value: string; label: string }
 
-type DeviceApprovalItemsChangeReason = "press" | "imperative"
+type DeviceApprovalItemsChangeReason = typeof ChangeReason.press | typeof ChangeReason.imperative
 
 type ItemCall = { reason?: DeviceApprovalItemsChangeReason; event?: Event }
 

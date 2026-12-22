@@ -3,7 +3,7 @@
 import type { CommandData, CommandDataItem, CommandValueChangeReason } from "@ui-sdk/react/command"
 import { useCallback, useLayoutEffect, useMemo, useRef, type ReactNode } from "react"
 
-import { useVirtualRows, type Virtualize } from "@/components/ui/virtual-rows"
+import { useVirtualRows, VIRTUALIZE_AUTO, type Virtualize } from "@/components/ui/virtual-rows"
 import { assumeType } from "@/lib/narrow"
 
 /** `"auto"` renders only the commands in view past this many. */
@@ -81,7 +81,7 @@ function useCommandRows<Item extends CommandDataItem>(
   estimateItem?: (item: Item) => number | undefined,
 ) {
   const { rows, commands } = useMemo(() => rowsOf<Item>(items), [items])
-  const enabled = virtualize === "auto" ? commands > COMMAND_VIRTUALIZE_THRESHOLD : virtualize
+  const enabled = virtualize === VIRTUALIZE_AUTO ? commands > COMMAND_VIRTUALIZE_THRESHOLD : virtualize
   const rowOf = useMemo(() => rows.flatMap((row, at) => (row.type === "item" ? [at] : [])), [rows])
   const getKey = useCallback((at: number) => rows[at]?.key ?? String(at), [rows])
   const estimateSize = useCallback(

@@ -7,6 +7,7 @@ import type { UploadItem, UploadQueue, UploadSnapshot } from "../../upload/queue
 import type { Upload } from "../../upload/upload.ts"
 import { useDataLayer } from "../data-layer.tsx"
 import { writeRow } from "../resource-cache.ts"
+import { uploadLabelsOf } from "../../i18n/upload-messages.ts"
 
 export type UseUploadOptions<Ref> = {
   /** How many files the field already holds, toward `maxFiles`. */
@@ -25,7 +26,8 @@ export type UploadState<Ref> = UploadSnapshot<Ref> &
  * `resource`, each reference (the record the server answered with) is written into that resource's cache.
  */
 export function useUpload<Ref>(upload: Upload<Ref>, options: UseUploadOptions<Ref> = {}): UploadState<Ref> {
-  const { errors, session, locale, labels } = useDataLayer()
+  const { errors, session, locale } = useDataLayer()
+  const labels = uploadLabelsOf(locale)
   const client = useQueryClient()
   const [queue] = useState(() => upload.open())
   const snapshot = useSyncExternalStore(queue.subscribe, queue.getSnapshot, queue.getSnapshot)

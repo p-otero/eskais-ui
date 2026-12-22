@@ -5,6 +5,7 @@ import { isString } from "../../core/guards.ts"
 import { appLocale } from "../../i18n/app-locale.ts"
 import type { AppLocales } from "../../i18n/define-locales.ts"
 import type { Locale } from "../../i18n/locale.ts"
+import { wholeLocale } from "../../i18n/locale-scopes.ts"
 import { isTenantMessages, type TenantLocale, type TenantMessages } from "../../i18n/tenant-messages.ts"
 import type { AnyTenant } from "../../tenant/tenant.ts"
 import { scopedLocale } from "./locale-scope.ts"
@@ -15,7 +16,7 @@ export { withLocale } from "./locale-scope.ts"
 type Profile = (request: NextRequestScope) => string | null | undefined | Promise<string | null | undefined>
 
 export type NextLocalesOptions = {
-  /** The app's `defineLocales(…)`: its languages, its cookie and whether it reads `Accept-Language`. */
+  /** The app's `locales` (`app.locales`): its languages, its cookie and whether it reads `Accept-Language`. */
   locales: AppLocales
   /** The signed-in person's saved language; `undefined` for nobody. Read the session here (`getSession()`). */
   profile?: Profile
@@ -41,14 +42,14 @@ export function nextLocale(options: NextLocalesOptions): () => Promise<string> {
     const request = { cookies: await cookies(), headers: await headers() }
     const profile = await options.profile?.(request)
     install()
-    const locale = options.locales.fromRequest({ ...request, profile })
+    const locale = await wholeLocale(options.locales.fromRequest({ ...request, profile }))
     rendered().locale = locale
     return locale.code
   })
 }
 
 export type NextTenantLocaleOptions = {
-  /** The app's `defineLocales(…)`. */
+  /** The app's `locales` (`app.locales`). */
   locales: AppLocales
   /** The request's language code: the app's `nextLocale(…)`, called or awaited. */
   locale: string | (() => string | Promise<string>)

@@ -8,11 +8,13 @@ import { createAgent } from "@ui-sdk/react/agent"
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest"
 
 import { diffView } from "@/components/ui/diff-view-primitive"
-import { createDocumentBuilder, toViewFiles } from "@/components/ui/diff-view-model"
+import { DiffRowKind, createDocumentBuilder, toViewFiles } from "@/components/ui/diff-view-model"
 import { GitDiff } from "@/components/ui/git-diff"
 import { TextDiff } from "@/components/ui/text-diff"
 import { diffFile } from "@/lib/diff-lines"
 import { parsePatch } from "@/lib/diff-patch"
+import { isOnPage } from "./agent-snapshot"
+import { ChangeSource } from "@/lib/change-reason"
 
 const agent = createAgent()
 const patch = readFileSync(join(import.meta.dirname, "fixtures", "diff", "real.patch"), "utf8")
@@ -270,9 +272,7 @@ describe("GitDiff", () => {
     const onViewedChange = vi.fn()
     render(<GitDiff aria-label="Pull request" patch={patch} onViewedChange={onViewedChange} />)
     await settle()
-    const components = agent
-      .snapshot()
-      .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+    const components = agent.snapshot().filter(isOnPage)
     for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
     const diff = components.find((entry) => entry.label === "Pull request")!
     expect(diff.actions).toEqual(
@@ -296,7 +296,7 @@ describe("GitDiff", () => {
 
   test("an agent's refused mark or a step with nowhere to go fails with why, and changes nothing", async () => {
     const onViewedChange = vi.fn((_viewed: readonly string[], details: { source: string; cancel: () => void }) => {
-      if (details.source === "agent") details.cancel()
+      if (details.source === ChangeSource.agent) details.cancel()
     })
     render(<GitDiff aria-label="Pull request" patch={patch} onViewedChange={onViewedChange} />)
     await settle()
@@ -325,9 +325,9 @@ describe("diff view model", () => {
     const build = createDocumentBuilder()
     const doc = build(files, { layout: "split", collapsed: new Set(), expanded: new Map(), headers: true })
     const math = files.findIndex((file) => file.path === "math.js")
-    const pairs = doc.rows.filter((row) => row.kind === "pair" && row.file === math)
-    const changed = pairs.find((row) => row.kind === "pair" && row.left !== row.right)
-    expect(changed?.kind === "pair" && [changed.left?.text, changed.right?.text]).toEqual([
+    const pairs = doc.rows.filter((row) => row.kind === DiffRowKind.pair && row.file === math)
+    const changed = pairs.find((row) => row.kind === DiffRowKind.pair && row.left !== row.right)
+    expect(changed?.kind === DiffRowKind.pair && [changed.left?.text, changed.right?.text]).toEqual([
       "export function sub(a, b) {",
       "export function subtract(a, b) {",
     ])

@@ -1,0 +1,23 @@
+{
+  "id": "b-tanstack-query-staged",
+  "base": "b-tanstack-query",
+  "title": "Invoices on TanStack Query, at stages 0 and 1",
+  "kind": "migration",
+  "summary": "The same invoices app moved only as far as stages 0 and 1: its writes become actions it runs as `app.as(user)` inside the `useMutation` it already had, then `mutationOptionsOf` and a `defineQuery` on its own `QueryClient`. No `DataLayer`, no resource, its keys and data untouched.",
+  "steps": [
+    {
+      "id": "01-actions",
+      "title": "Stage 0: the archive and the payment as actions, run as the app's user",
+      "piece": "defineAction({ run }) over the app's functions + defineApp + app.as(user).run",
+      "doc": "adopting.md, Stages 0 and 1",
+      "patterns": ["handWrite", "bulkWrite"]
+    },
+    {
+      "id": "02-query-options",
+      "title": "Stage 1: the mutations from mutationOptionsOf, the sync status as a defineQuery",
+      "piece": "mutationOptionsOf + defineQuery + queryOptionsOf on the app's own QueryClient",
+      "doc": "adopting.md, Stages 0 and 1",
+      "patterns": ["mutationHook", "polling"]
+    }
+  ]
+}

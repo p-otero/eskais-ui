@@ -11,7 +11,8 @@ import { cn } from "@/lib/utils"
 
 const { Root: RetroTvRoot } = createParts(retroTv, { root: "div" })
 
-type RetroTvPhosphor = "green" | "amber" | "white"
+export const RetroTvPhosphor = { green: "green", amber: "amber", white: "white" } as const
+export type RetroTvPhosphor = (typeof RetroTvPhosphor)[keyof typeof RetroTvPhosphor]
 
 type RetroTvLabels = {
   /** Names the power button, a toggle pressed while the set is on. */
@@ -124,4 +125,4 @@ function RetroTv({
 }
 
 export { RetroTv, retroTvLabels }
-export type { RetroTvLabels, RetroTvPhosphor, RetroTvPowerChangeDetails, RetroTvProps, RetroTvState }
+export type { RetroTvLabels, RetroTvPowerChangeDetails, RetroTvProps, RetroTvState }

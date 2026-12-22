@@ -1,8 +1,10 @@
-import { defineAction, type Action } from "../action/action.ts"
-import { ErrorReason, ServiceErrorKind, ValueType } from "../core/constants.ts"
+import { defineAction, defineTransitionAction, type Action } from "../action/action.ts"
+import { ActionScope, ErrorReason, ServiceErrorKind, ValueType } from "../core/constants.ts"
 import type { CallContext } from "../core/contracts.ts"
 import { ServiceFailure, toServiceError, type ServiceError } from "../core/errors.ts"
 import type { Reauthenticate } from "../errors/define-errors.ts"
+import { sessionEn } from "../i18n/catalog-en-features.ts"
+import { registerEnglish } from "../i18n/current-locale.ts"
 import { msg } from "../i18n/locale.ts"
 import {
   announceSessionEnd,
@@ -17,6 +19,8 @@ import { createBackendClient, type Backend } from "./backend.ts"
 import { signInHref } from "./next-path.ts"
 
 export type SignInInput = { email: string; password?: string | undefined }
+
+const english = { session: sessionEn }
 
 /** The codes a sign-in failure carries, which `signInErrors` words. */
 export const SignInCode = {
@@ -62,12 +66,12 @@ export type BackendSession<User, Input = SignInInput> = {
    */
   read(options?: SessionReadOptions): Promise<User | null>
   /** Resolves with the user. A 401 or 403 rejects as a validation failure coded `invalid_credentials`, never a session end. */
-  readonly signIn: Action<unknown, Input, User>
+  readonly signIn: Action<undefined, Input, User>
   /**
    * Runs `endSession("logout")` first, so drafts flush and leases go back; a 401 counts as signed out already. Then
    * tells the other tabs.
    */
-  readonly signOut: Action<unknown, void, void>
+  readonly signOut: Action<undefined, void, void>
   /**
    * For `defineErrors({ reauthenticate })`: a 401 or an expired session on any call ends the session and opens the
    * sign-in page with `next` set to the page the person was on. Resolves `false`, so the call fails.
@@ -117,6 +121,7 @@ function goToSignIn(href: string) {
 export function backendSession<User, Input = SignInInput>(
   options: BackendSessionOptions<User, Input> = {},
 ): BackendSession<User, Input> {
+  registerEnglish(english)
   const path = options.path ?? "/api/session"
   const signInPath = options.signInPath ?? "/sign-in"
   const client = options.backend ?? createBackendClient()
@@ -144,19 +149,22 @@ export function backendSession<User, Input = SignInInput>(
     return user
   }
 
-  const signIn = defineAction<unknown, Input, User>({
-    id: "session.signIn",
-    label: msg("session.signIn"),
-    requires: false,
-    run: async (_target, input, context) => {
+  const signIn = defineTransitionAction<undefined, Input, User>(
+    {
+      id: "session.signIn",
+      label: msg("session.signIn"),
+      scope: ActionScope.global,
+      request: undefined,
+      success: false,
+    },
+    async (_target, input, context) => {
       try {
         return await postSignIn(input, context)
       } catch (error) {
         throw asRefusedSignIn(error)
       }
     },
-    success: false,
-  })
+  )
 
   async function deleteSession(context: CallContext) {
     if (options.signOut) return options.signOut(client, context)
@@ -168,11 +176,10 @@ export function backendSession<User, Input = SignInInput>(
     }
   }
 
-  const signOut = defineAction<unknown, void, void>({
+  const signOut = defineAction<void, void>({
     id: "session.signOut",
     label: msg("session.signOut"),
-    requires: false,
-    run: async (_target, _input, context) => {
+    run: async (_input, context) => {
       await endSession(SessionEndReason.logout)
       await deleteSession(context)
       announceSessionEnd(SessionEndReason.logout)

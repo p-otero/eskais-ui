@@ -1,0 +1,33 @@
+{
+  "name": "eskais-mockup",
+  "version": "0.0.1",
+  "description": "A placeholder: the Eskais mockup CLI is @eskais/mockup. Install it, then run npx eskais-mockup.",
+  "keywords": [
+    "eskais",
+    "mockup"
+  ],
+  "homepage": "https://ui.eskais.com/docs/mockups/",
+  "bugs": {
+    "url": "https://github.com/p-otero/eskais-ui/issues"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/p-otero/eskais-ui.git",
+    "directory": "packages/mockup-name"
+  },
+  "bin": {
+    "eskais-mockup": "cli.js"
+  },
+  "files": [
+    "cli.js"
+  ],
+  "type": "module",
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

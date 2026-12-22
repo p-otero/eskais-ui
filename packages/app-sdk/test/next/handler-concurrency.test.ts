@@ -2,16 +2,20 @@ import { describe, expect, test } from "vitest"
 import { z } from "zod"
 
 import {
+  data,
+  datetimeField,
   defineResource,
   ErrorFormat,
   ErrorReason,
-  ServiceErrorKind,
-  isOneOf,
   memoryService,
+  numberField,
   restService,
+  ServiceErrorKind,
+  textField,
   TargetKind,
-  type ResourceService,
+  type WritableService,
 } from "../../src/index.ts"
+import { isOneOf } from "../../src/entry/blocks.ts"
 import { resourceHandler } from "../../src/next/server/handler.ts"
 import { failure, signal } from "../fixtures.ts"
 
@@ -27,7 +31,7 @@ function wire(errorFormat: ErrorFormat = ErrorFormat.auto) {
       { id: 2, name: "Table", price: 420, updatedAt: "2026-06-01T09:00:00.000Z" },
     ],
   })
-  const client: ResourceService<Product, number> = restService<Product, number>("/api/products", {
+  const client: WritableService<Product, number> = restService<Product, number>("/api/products", {
     errorFormat,
     fetch: async (input, init) => {
       const url = new URL(String(input), "http://app.test")
@@ -37,10 +41,17 @@ function wire(errorFormat: ErrorFormat = ErrorFormat.auto) {
       return handler[method](new Request(url, init), { params: Promise.resolve(id.length === 0 ? {} : { id }) })
     },
   })
-  const products = defineResource<Product>()({
-    key: "products",
-    schema: product,
+  const products = defineResource("products", {
+    one: "Product",
+    other: "Products",
     service: client,
+    title: (row) => row.name,
+    fields: {
+      id: data(z.number()),
+      name: textField(),
+      price: numberField({ required: true }),
+      updatedAt: datetimeField({ required: true }),
+    },
     concurrency: { version: (row) => row.updatedAt },
   })
   const handler = resourceHandler(products, { service: backend, errorFormat })

@@ -1,7 +1,10 @@
 "use client"
 
-import { IdleStatus, type IdleTimeout, type IdleTimeoutOptions } from "@eskais/app-sdk"
-import { useDataLayer, useIdleTimeout } from "@eskais/app-sdk/react"
+import { IdleStatus } from "@eskais/app-sdk/auth"
+import { type IdleTimeout, type IdleTimeoutOptions } from "@eskais/app-sdk/auth"
+import { sessionLabelsOf } from "@eskais/app-sdk"
+import { useLabels } from "@eskais/app-sdk/react"
+import { useIdleTimeout } from "@eskais/app-sdk/auth/react"
 import {
   AlertDialog,
   AlertDialogBackdrop,
@@ -36,9 +39,9 @@ type NavIdleTimeoutProps = (
  * `sessionHolds.hold`) keeps it from ending meanwhile. `onIdle` signs out, after drafts flush (`onSessionEnd`).
  */
 function NavIdleTimeout({ className, ...given }: NavIdleTimeoutProps) {
-  const { labels } = useDataLayer()
+  const labels = useLabels(sessionLabelsOf)
   const idle = useIdleTimeout("timeout" in given ? given.timeout : given)
-  const text = labels.session
+  const text = labels
   return (
     <AlertDialog
       open={idle.status === IdleStatus.warning}

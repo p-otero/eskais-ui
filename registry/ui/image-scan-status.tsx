@@ -1,14 +1,18 @@
 "use client"
 
+import { ImageScanStatus } from "@/components/ui/image-scan-primitive"
 import type { ReactNode } from "react"
 import { CheckIcon, CircleAlertIcon, RotateCcwIcon, ScanSearchIcon, XIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
-import type { ImageScanStatus } from "@/components/ui/image-scan-primitive"
+
 import { Progress, ProgressLabel, ProgressTrack, ProgressValue } from "@/components/ui/progress"
 import { cn } from "@/lib/utils"
 
 type ImageScanStep = { id: string; label: string }
+
+/** Where a step of the scan stands. */
+export const ScanStepState = { done: "done", current: "current", pending: "pending" } as const
 
 type ImageScanLabels = {
   regions: string
@@ -63,7 +67,7 @@ function ImageScanStatusBar({
   cancel,
   retry,
 }: ImageScanStatusBarProps) {
-  if (status === "scanning") {
+  if (status === ImageScanStatus.scanning) {
     return (
       <div className="flex flex-col gap-items">
         <div className="flex items-end gap-items">
@@ -90,7 +94,7 @@ function ImageScanStatusBar({
       </div>
     )
   }
-  if (status === "error") {
+  if (status === ImageScanStatus.error) {
     return (
       <div className="flex flex-wrap items-center gap-items">
         <p className="flex min-w-0 flex-1 basis-48 items-center gap-inline text-body-sm text-destructive-soft-foreground">
@@ -113,12 +117,12 @@ function ImageScanStatusBar({
       </div>
     )
   }
-  const summary = status === "result" ? labels.found(count) : null
+  const summary = status === ImageScanStatus.result ? labels.found(count) : null
   if (!summary && !scan && !actions) return null
   return (
     <div className="flex flex-wrap items-center gap-items">
       {summary ? <p className="min-w-0 flex-1 text-body-sm text-muted-foreground">{summary}</p> : null}
-      {status === "uploaded" && scan ? (
+      {status === ImageScanStatus.uploaded && scan ? (
         <Button
           size="sm"
           onClick={(event) => {
@@ -139,22 +143,23 @@ function ImageScanSteps({ steps, step, label }: { steps: readonly ImageScanStep[
   return (
     <ol aria-label={label} className="flex flex-wrap gap-x-group gap-y-inline text-caption">
       {steps.map((item, index) => {
-        const state = index < current ? "done" : index === current ? "current" : "pending"
+        const state =
+          index < current ? ScanStepState.done : index === current ? ScanStepState.current : ScanStepState.pending
         return (
           <li
             key={item.id}
-            aria-current={state === "current" ? "step" : undefined}
+            aria-current={state === ScanStepState.current ? "step" : undefined}
             data-state={state}
             className="flex items-center gap-inline text-muted-foreground data-[state=current]:font-medium data-[state=current]:text-foreground"
           >
-            {state === "done" ? (
+            {state === ScanStepState.done ? (
               <CheckIcon aria-hidden strokeWidth={3} className="size-3 text-success" />
             ) : (
               <span
                 aria-hidden
                 className={cn(
                   "size-2 rounded-full border border-current",
-                  state === "current" && "border-info bg-info",
+                  state === ScanStepState.current && "border-info bg-info",
                 )}
               />
             )}

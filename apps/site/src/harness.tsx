@@ -5,7 +5,7 @@ import type { ReactNode } from "react"
 import { toast } from "@/components/ui/toast"
 
 import { preloadRoute } from "./preload"
-import { navigate, replaceNavigate, routeFromPathname, subscribe } from "./router"
+import { navigate, replaceNavigate, routeCommitted, routeFromPathname, subscribe } from "./router"
 
 let pendingRoute: Promise<void> = Promise.resolve()
 
@@ -46,6 +46,7 @@ export function SiteTestHarness({ children }: { children: ReactNode }) {
       }}
       onSettled={async () => {
         await pendingRoute
+        await routeCommitted()
         const loadingSelector = "[data-site-pending]"
         if (typeof document !== "undefined") {
           await new Promise<void>((resolve) => {

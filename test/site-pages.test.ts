@@ -76,6 +76,12 @@ describe("site pages", () => {
   })
 })
 
+const pascal = (name: string) =>
+  name
+    .split("-")
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join("")
+
 const read = (file: string) => readFileSync(join(import.meta.dirname, "..", "registry", "ui", file), "utf8")
 
 describe("extractApi", () => {
@@ -97,9 +103,26 @@ describe("extractApi", () => {
     expect(sidebar?.props.find((prop) => prop.name === "collapsible")?.defaultValue).toBe("true")
   })
 
+  it("gives every page's main component a props table or a link to the props it takes", () => {
+    const opaque = componentItems.flatMap((item) => {
+      const files = (item.files ?? []).filter((file) => /^registry\/(?:ui|lib|blocks)\/[^/]+\.tsx?$/.test(file.path))
+      const texts = files.map((file) => readFileSync(join(import.meta.dirname, "..", file.path), "utf8"))
+      const main = texts
+        .flatMap((text, index) => extractApi(text, texts.filter((_, other) => other !== index).join("\n")).components)
+        .find((component) => component.name === pascal(item.name))
+      if (!main) return []
+      const described =
+        main.props.length > 0 ||
+        main.inherits.length === 0 ||
+        main.inherits.some((inherit) => inherit.href !== undefined || inherit.label.includes("attributes"))
+      return described ? [] : [`${item.name}: ${main.inherits.map((inherit) => inherit.label).join(", ")}`]
+    })
+    expect(opaque).toEqual([])
+  })
+
   it("lists exports and types", () => {
     const api = extractApi(read("floating.tsx"))
-    expect(api.exports).toEqual(["Floating", "FloatingContent"])
+    expect(api.exports).toEqual(["Floating", "FloatingContent", "FloatingSide", "FloatingStrategy"])
     expect(api.types).toContain("FloatingProps")
   })
 })

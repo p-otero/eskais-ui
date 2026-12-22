@@ -5,13 +5,14 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@/components/ui/segmented-control"
 
 import { SideScroll } from "./side-scroll"
+import { LEFT_OFF } from "./appearance-values"
 
 const densityOptions: { value: Density; label: string }[] = [
   { value: "default", label: "Default" },
   { value: "compact", label: "Compact" },
 ]
 
-const radiusOptions: { value: Exclude<Radius, "default">; label: string }[] = [
+const radiusOptions: { value: Exclude<Radius, typeof LEFT_OFF>; label: string }[] = [
   { value: "none", label: "None" },
   { value: "sm", label: "Small" },
   { value: "md", label: "Medium" },
@@ -47,7 +48,7 @@ function ShapeControls({
         <FieldLabel>Corner radius</FieldLabel>
         <SideScroll>
           <SegmentedControl<Radius>
-            value={radius === "default" ? "lg" : radius}
+            value={radius === LEFT_OFF ? "lg" : radius}
             onValueChange={(next) => next && appearance.radius.set(next)}
           >
             <SegmentedControlIndicator />

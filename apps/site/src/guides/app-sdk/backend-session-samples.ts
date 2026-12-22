@@ -1,5 +1,6 @@
 export const backendSessionCode = `// admin/account.ts: imported by the server and the browser
-import { backendSession, defineErrors } from "@eskais/app-sdk"
+import { backendSession } from "@eskais/app-sdk/auth"
+import { defineErrors } from "@eskais/app-sdk"
 
 // POST /api/session { email } signs in, GET answers { user } or 401, DELETE signs out
 export const account = backendSession<User>()
@@ -8,19 +9,20 @@ export const account = backendSession<User>()
 export const errors = defineErrors({ reauthenticate: account.reauthenticate })`
 
 export const backendServerCode = `// next.config.ts: the browser calls its own origin, so the cookie stays first-party
-import { backendRewrites } from "@eskais/app-sdk"
+import { backendRewrites } from "@eskais/app-sdk/auth"
 
 export default { rewrites: async () => backendRewrites(process.env.BACKEND_URL!) }
 
 // admin/session.ts
-import { createBackend, nextPermissionSession, nextSessionGuard } from "@eskais/app-sdk/next/server"
+import { createBackend, nextSession, nextSessionGuard } from "@eskais/app-sdk/next/server"
 
 // Every call forwards the request's cookie and accept-language
 export const serverBackend = createBackend({ baseUrl: process.env.BACKEND_URL! })
 
-export const { getSession, payload } = nextPermissionSession(permissions, async () => {
+// The request's user, once per request, with the permissions the backend sent
+export const getSession = nextSession(async () => {
   const user = await account.read(serverBackend)
-  return user === null ? undefined : { user, claims: { role: user.role }, locale }
+  return user === null ? undefined : app.as(user)
 })
 
 export const { requireSession, signInPage } = nextSessionGuard(getSession, { home: "/projects" })`

@@ -16,7 +16,7 @@ import {
   DocumentWorkspace,
   useDocumentWorkspace,
   type DocumentSaveState,
-  type DocumentWorkspaceMode,
+  DocumentWorkspaceMode,
 } from "@/components/ui/document-workspace"
 import {
   DropdownMenu,
@@ -50,6 +50,8 @@ function Timeline({ alias }: { alias?: string }) {
 const renderEmbed = (target: string, alias: string | undefined) =>
   target === "timeline" ? <Timeline alias={alias} /> : <span className="text-muted-foreground">{alias ?? target}</span>
 
+const Insert = { link: "link", wikilink: "wikilink", note: "note", embed: "embed", highlight: "highlight" } as const
+
 function InsertMenu({ editor }: { editor: RefObject<MarkdownEditorHandle | null> }) {
   const workspace = useDocumentWorkspace()
   return (
@@ -57,34 +59,39 @@ function InsertMenu({ editor }: { editor: RefObject<MarkdownEditorHandle | null>
       onAction={(value) => {
         const handle = editor.current
         if (!handle) return
-        if (value === "link") handle.insertLink("https://eskais.dev", "Eskais")
-        if (value === "wikilink") handle.insertWikilink("risks", "the risks")
-        if (value === "note") handle.openWikilinkSuggestions()
-        if (value === "embed") handle.insertText("![[timeline]]")
-        if (value === "highlight") handle.wrapSelection("==")
+        if (value === Insert.link) handle.insertLink("https://eskais.dev", "Eskais")
+        if (value === Insert.wikilink) handle.insertWikilink("risks", "the risks")
+        if (value === Insert.note) handle.openWikilinkSuggestions()
+        if (value === Insert.embed) handle.insertText("![[timeline]]")
+        if (value === Insert.highlight) handle.wrapSelection("==")
       }}
     >
-      <DropdownMenuTrigger variant="ghost" size="sm" disabled={workspace.mode === "read"}>
+      <DropdownMenuTrigger variant="ghost" size="sm" disabled={workspace.mode === DocumentWorkspaceMode.read}>
         <PlusIcon />
         Insert
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" finalFocus={workspace.documentFocusTarget}>
-        <DropdownMenuItem value="link">Link</DropdownMenuItem>
-        <DropdownMenuItem value="wikilink">Wikilink</DropdownMenuItem>
-        <DropdownMenuItem value="note">Link to a note…</DropdownMenuItem>
-        <DropdownMenuItem value="embed">
+        <DropdownMenuItem value={Insert.link}>Link</DropdownMenuItem>
+        <DropdownMenuItem value={Insert.wikilink}>Wikilink</DropdownMenuItem>
+        <DropdownMenuItem value={Insert.note}>Link to a note…</DropdownMenuItem>
+        <DropdownMenuItem value={Insert.embed}>
           <DropdownMenuItemIcon>
             <ImageIcon />
           </DropdownMenuItemIcon>
           Embed
         </DropdownMenuItem>
-        <DropdownMenuItem value="highlight">Highlight selection</DropdownMenuItem>
+        <DropdownMenuItem value={Insert.highlight}>Highlight selection</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   )
 }
 
-type SaveSimulation = "ok" | "error" | "conflict"
+export const SaveSimulation = {
+  ok: "ok",
+  error: "error",
+  conflict: "conflict",
+} as const
+export type SaveSimulation = (typeof SaveSimulation)[keyof typeof SaveSimulation]
 
 export default function DocumentWorkspaceDemo({ className = "h-144 w-full" }: { className?: string }) {
   const [notes, setNotes] = useState(initialNotes)
@@ -144,8 +151,8 @@ export default function DocumentWorkspaceDemo({ className = "h-144 w-full" }: { 
     setSaveState("saving")
     clearTimeout(timer.current)
     timer.current = setTimeout(() => {
-      if (simulation === "conflict") setConflict(true)
-      setSaveState(simulation === "ok" ? "saved" : "error")
+      if (simulation === SaveSimulation.conflict) setConflict(true)
+      setSaveState(simulation === SaveSimulation.ok ? "saved" : "error")
     }, 700)
   }
 
@@ -265,7 +272,7 @@ export default function DocumentWorkspaceDemo({ className = "h-144 w-full" }: { 
         }
         toolbar={<InsertMenu editor={editor} />}
         document={
-          mode === "edit" ? (
+          mode === DocumentWorkspaceMode.edit ? (
             <MarkdownEditor
               key={note.slug}
               ref={editor}

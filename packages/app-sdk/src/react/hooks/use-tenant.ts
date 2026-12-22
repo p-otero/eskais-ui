@@ -1,13 +1,14 @@
 "use client"
 
-import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { type QueryClient } from "@tanstack/query-core"
 import { useCallback, useMemo } from "react"
 
 import { Operation, ValueType } from "../../core/constants.ts"
 import type { CallContext } from "../../core/contracts.ts"
 import { toServiceError, type ServiceError } from "../../core/errors.ts"
-import { refusalReason, unavailableError, type Allowed } from "../../core/refusal.ts"
-import { queryRoot } from "../../resource/resource.ts"
+import { allowedDecision, type Decision, isAllowed, reasonOf, unavailableError } from "../../core/decision.ts"
+import { queryRoot } from "../../resource/query-keys.ts"
 import { sessionScope, tenantOf, userScope } from "../../session/scope.ts"
 import {
   TenantLocation,
@@ -18,9 +19,10 @@ import {
   type TenantRecord,
 } from "../../tenant/tenant.ts"
 import { useDataLayer, type DataLayerValue } from "../data-layer.tsx"
+import { tenantLabelsOf } from "../../i18n/tenant-labels.ts"
 
-/** The tenants a user belongs to stay cached across a switch: they're the person's, not the tenant's. */
-export function tenantsKey(tenant: { id: string }, user: string | null): readonly unknown[] {
+// Spec: the tenants a user belongs to stay cached across a switch: they're the person's, not the tenant's.
+function tenantsKey(tenant: { id: string }, user: string | null): readonly unknown[] {
   return ["app-sdk-tenants", tenant.id, user]
 }
 
@@ -34,13 +36,13 @@ export type TenantState<T extends TenantRecord> = {
   error: ServiceError | undefined
   refetch: () => void
   /** Refuses an unknown tenant, one `canSwitch` refuses, or any while the list loads; the active one is allowed. */
-  checkSwitch: (id: unknown) => Allowed
+  checkSwitch: (id: T["id"]) => Decision
   /**
    * Stops every read in flight, runs the tenant's `switch` and lands on the tenant's page: the `DataLayer` drops the
    * other tenant's reads before anything shows. Resolves to the refusal when `checkSwitch` refuses.
    */
-  switchTo: (id: string) => Promise<Allowed>
-  checkCreate: () => Allowed
+  switchTo: (id: T["id"]) => Promise<Decision>
+  checkCreate: () => Decision
   /** Rejects when `checkCreate` refuses; `{ switch: true }` switches to the new tenant. */
   create: (input: TenantInput, options?: { switch?: boolean }) => Promise<T>
 }
@@ -76,6 +78,7 @@ async function stopReads(client: QueryClient) {
  */
 export function useTenant<T extends TenantRecord, Values>(tenant: Tenant<T, Values>): TenantState<T> {
   const layer = useDataLayer()
+  const labels = tenantLabelsOf(layer.locale)
   const client = useQueryClient()
   const { session, locale } = layer
   const user = userScope(session)
@@ -88,7 +91,7 @@ export function useTenant<T extends TenantRecord, Values>(tenant: Tenant<T, Valu
   const tenants = result.data
   const { refetch } = result
   const checkSwitch = useCallback(
-    (id: unknown) => tenant.checkSwitch(id, { session, tenants, locale }),
+    (id: T["id"]) => tenant.checkSwitch(id, { session, tenants, locale }),
     [tenant, session, tenants, locale],
   )
   const checkCreate = useCallback(() => tenant.checkCreate({ session, locale }), [tenant, session, locale])
@@ -102,13 +105,13 @@ export function useTenant<T extends TenantRecord, Values>(tenant: Tenant<T, Valu
     [client, tenant, layer],
   )
   const switchTo = useCallback(
-    async (id: string): Promise<Allowed> => {
+    async (id: string): Promise<Decision> => {
       const allowed = checkSwitch(id)
-      if (allowed !== true) return allowed
+      if (!isAllowed(allowed)) return allowed
       const target = tenants?.find((entry) => entry.id === id || entry.name === id)
-      if (target === undefined || target.id === activeId) return true
+      if (target === undefined || target.id === activeId) return allowedDecision()
       await enter(target.id)
-      return true
+      return allowedDecision()
     },
     [checkSwitch, tenants, activeId, enter],
   )
@@ -116,15 +119,14 @@ export function useTenant<T extends TenantRecord, Values>(tenant: Tenant<T, Valu
     async (input: TenantInput, options: { switch?: boolean } = {}): Promise<T> => {
       const allowed = checkCreate()
       const make = tenant.options.create
-      if (allowed !== true || !make)
-        throw unavailableError("create", refusalReason(allowed) ?? layer.labels.tenant.noCreate)
+      if (!isAllowed(allowed) || !make) throw unavailableError("create", reasonOf(allowed) ?? labels.noCreate)
       const made = await call(layer, new AbortController().signal, (context) => make(input, context))
       client.setQueryData<readonly T[]>(tenantsKey(tenant, user), (known) => [...(known ?? []), made])
       void client.invalidateQueries({ queryKey: tenantsKey(tenant, user) })
       if (options.switch === true) await enter(made.id)
       return made
     },
-    [checkCreate, tenant, layer, client, user, enter],
+    [checkCreate, tenant, layer, client, user, enter, labels],
   )
   return {
     activeId,
@@ -140,9 +142,9 @@ export function useTenant<T extends TenantRecord, Values>(tenant: Tenant<T, Valu
   }
 }
 
-/** A read's state, as `DataState` and `InvitationPanel` take it. */
-export const ReadStatus = { pending: "pending", error: "error", success: "success" } as const
-export type ReadStatus = (typeof ReadStatus)[keyof typeof ReadStatus]
+// Spec: a read's state, as `DataState` and `InvitationPanel` take it.
+const ReadStatus = { pending: "pending", error: "error", success: "success" } as const
+type ReadStatus = (typeof ReadStatus)[keyof typeof ReadStatus]
 
 export type TenantInvitationsState<Values> = {
   invitations: readonly TenantInvitation[]
@@ -162,6 +164,7 @@ export function useTenantInvitations<T extends TenantRecord, Values>(
   tenant: Tenant<T, Values>,
 ): TenantInvitationsState<Values> {
   const layer = useDataLayer()
+  const labels = tenantLabelsOf(layer.locale)
   const client = useQueryClient()
   const { session } = layer
   const activeId = tenantOf(session)
@@ -186,7 +189,7 @@ export function useTenantInvitations<T extends TenantRecord, Values>(
     error: result.error ?? undefined,
     onRetry: () => void refetch(),
     async onCreate(request) {
-      if (!invitations || activeId === undefined) throw unavailableError("create", layer.labels.tenant.none)
+      if (!invitations || activeId === undefined) throw unavailableError("create", labels.none)
       const id = activeId
       const link = await call(layer, new AbortController().signal, (context) =>
         invitations.create(id, request, context),
@@ -195,7 +198,7 @@ export function useTenantInvitations<T extends TenantRecord, Values>(
       return link
     },
     async onRevoke(invitation) {
-      if (!invitations || activeId === undefined) throw unavailableError("revoke", layer.labels.tenant.none)
+      if (!invitations || activeId === undefined) throw unavailableError("revoke", labels.none)
       const id = activeId
       await call(layer, new AbortController().signal, (context) => invitations.revoke(id, invitation, context))
       void client.invalidateQueries({ queryKey })

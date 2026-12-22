@@ -175,6 +175,13 @@
     })
   }
 
+  function settleInputs(timedOut) {
+    for (const input of state.inputs) {
+      input.rendersSettled ??= state.renders - input.rendersBefore
+    }
+    return timedOut
+  }
+
   globalThis.__perf = {
     afterPaint: () => new Promise((resolve) => afterPaint(resolve)),
     reset() {
@@ -196,13 +203,56 @@
       return state.rafCount
     },
     pending: () => state.inputs.filter((input) => input.paint === undefined).length,
+    // Perf: a press can start work that commits after its paint (NodeCanvas's new window, then its nodes' sizes); on a
+    // slow machine it landed in the next press's count. This waits until the page is idle and three frames pass with no
+    // commit, gives each press its `rendersSettled`, and resolves with whether it gave up after `timeout` ms.
+    settled(timeout = 3000) {
+      const start = performance.now()
+      return new Promise((resolve) => {
+        const quietRound = () => {
+          const commits = state.commits
+          requestIdleCallback(
+            () => {
+              let frames = 0
+              const frame = () => {
+                frames += 1
+                if (frames < 3) requestAnimationFrame(frame)
+                else if (state.commits === commits) resolve(settleInputs(false))
+                else if (performance.now() - start > timeout) resolve(settleInputs(true))
+                else quietRound()
+              }
+              requestAnimationFrame(frame)
+            },
+            { timeout },
+          )
+        }
+        quietRound()
+      })
+    },
+    // Perf: a loop slower than settled()'s quiet frames (a 100 ms timer that sets state) passes as settled and adds a
+    // render or two per press. The commits in a fixed window after the last press catch it.
+    commitsDuring(ms) {
+      const before = state.commits
+      // oxlint-disable-next-line eskais/no-fixed-wait -- the window is the measure: the commits a still page makes in it
+      return new Promise((resolve) => {
+        setTimeout(() => {
+          resolve(state.commits - before)
+        }, ms)
+      })
+    },
     inputCount: () => state.inputs.length,
     take() {
       return {
         commits: state.commits,
         renders: state.renders,
         byName: Object.fromEntries([...state.byName].toSorted((a, b) => b[1] - a[1])),
-        inputs: state.inputs.map(({ type, key, paint, renders }) => ({ type, key, paint, renders })),
+        inputs: state.inputs.map(({ type, key, paint, renders, rendersSettled }) => ({
+          type,
+          key,
+          paint,
+          renders,
+          rendersSettled,
+        })),
         events: state.events,
         longTasks: state.longTasks,
         frames: state.frames,

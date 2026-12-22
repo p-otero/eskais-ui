@@ -12,7 +12,8 @@ type PairingCodeFormat = {
 type PairingCodeEdit = { value: string; code: string; caret: number }
 
 /** Whether a group of the typed code matches the same group of the expected one, or isn't complete yet. */
-type PairingCodeGroupMatch = "match" | "mismatch" | "pending"
+export const PairingCodeGroupMatch = { match: "match", mismatch: "mismatch", pending: "pending" } as const
+export type PairingCodeGroupMatch = (typeof PairingCodeGroupMatch)[keyof typeof PairingCodeGroupMatch]
 
 const letterOrDigit = /[\p{L}\p{N}]/u
 
@@ -89,4 +90,4 @@ export {
   normalizePairingCode,
   pairingCodeGroups,
 }
-export type { PairingCodeEdit, PairingCodeFormat, PairingCodeGroupMatch }
+export type { PairingCodeEdit, PairingCodeFormat }

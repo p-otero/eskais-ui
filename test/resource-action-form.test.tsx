@@ -5,6 +5,7 @@ import {
   defineLocale,
   memoryRouter,
   msg,
+  PendingError,
   restErrors,
   ServiceFailure,
 } from "@eskais/app-sdk"
@@ -16,6 +17,7 @@ import type { ReactNode } from "react"
 import { afterEach, describe, expect, test } from "vitest"
 import { z } from "zod"
 
+import { text, flag } from "@/components/ui/fields"
 import { ResourceActionButton } from "@/components/ui/resource-actions"
 import { ActionForm } from "@/components/ui/resource-action-form"
 import { ToastStack } from "@/components/ui/toast"
@@ -55,7 +57,7 @@ function Layer({ children }: { children: ReactNode }) {
 }
 
 const replyInput = z.object({
-  body: z.string().min(1).meta({ title: "Mensaje" }),
+  body: z.string().min(1),
   skipFiles: z.boolean().optional(),
 })
 type Reply = z.infer<typeof replyInput>
@@ -75,11 +77,14 @@ function replyAction(
   answer: (input: Reply) => Promise<{ customer: string }>,
   can?: () => boolean | { allowed: false; reason: string },
 ) {
-  return defineAction<unknown, Reply, { customer: string }>({
+  return defineAction({
     id: "tickets.reply",
     label: "Responder",
-    input: replyInput,
-    run: (_target, input) => answer(input),
+    input: {
+      body: text({ label: "Mensaje", required: true }),
+      skipFiles: flag(),
+    },
+    run: (input) => answer(input),
     success: (result) => msg("tickets.replied", { customer: result.customer }),
     ...(can ? { can } : {}),
   })
@@ -214,5 +219,28 @@ describe("ResourceActionButton with input", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Responder" }))
     expect(await screen.findByText("Respuesta enviada a Ana.")).toBeTruthy()
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  })
+
+  test("a 202 closes its dialog with the reason as a warning, and nothing sends it again", async () => {
+    let calls = 0
+    const reply = replyAction(() => {
+      calls += 1
+      return Promise.reject(new PendingError("Un responsable revisa las respuestas largas."))
+    })
+    render(
+      <Layer>
+        <ResourceActionButton action={reply} />
+      </Layer>,
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Responder" }))
+    const dialog = await screen.findByRole("dialog", { name: "Responder" })
+    fireEvent.input(within(dialog).getByRole("textbox", { name: /Mensaje/u }), {
+      target: { value: "Hola, ya está resuelto." },
+    })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Responder" }))
+    expect(await screen.findByText("Un responsable revisa las respuestas largas.")).toBeTruthy()
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    expect(document.querySelector('[data-slot="toast"][data-type="warning"]')).not.toBeNull()
+    expect(calls).toBe(1)
   })
 })

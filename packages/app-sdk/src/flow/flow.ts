@@ -1,11 +1,10 @@
 import { assumeType } from "../core/assume.ts"
 import { RefusalKind } from "../core/constants.ts"
-import type { DataLabels } from "../core/data-labels.ts"
 import { isRecord, isString } from "../core/guards.ts"
-import { refusedError, toAllowed, unavailableError } from "../core/refusal.ts"
+import { allowedDecision, isAllowed, refusedError, toDecision, unavailableError } from "../core/decision.ts"
 import { defineDraft } from "../draft/draft.ts"
-import { dataLabelsOf } from "../i18n/labels.ts"
-import { localeOr } from "../i18n/app-locale.ts"
+import { flowLabelsOf } from "../i18n/flow-messages.ts"
+import { localeOr } from "../i18n/current-locale.ts"
 import { lookup, refusalIn, resolveText } from "../i18n/locale.ts"
 import { fieldsSchema } from "../resource/form-schema.ts"
 import { valueAt } from "../services/memory-query.ts"
@@ -58,7 +57,7 @@ function openFlow<V>(flow: Flow<V>, given: FlowOpenOptions = {}): FlowRun<V> {
   const { options } = flow
   const { session } = given
   const locale = localeOr(given.locale)
-  const labels: DataLabels = given.labels ?? dataLabelsOf(locale)
+  const labels = given.labels ?? flowLabelsOf(locale)
   const initial: Partial<V> = options.initial ?? {}
   const draft = defineDraft<FlowProgress<V>>({
     key: given.key === undefined ? `flow:${options.id}` : `flow:${options.id}:${given.key}`,
@@ -143,21 +142,21 @@ function openFlow<V>(flow: Flow<V>, given: FlowOpenOptions = {}): FlowRun<V> {
             .filter((issue) => !own.includes(issue.path))
         : []
     for (const consent of consents) {
-      const answer = consent.check(valueAt(values, consent.field), { locale, labels })
-      if (answer !== true) found.push({ path: consent.field, message: answer.reason })
+      const answer = consent.check(valueAt(values, consent.field), { locale })
+      if (!isAllowed(answer)) found.push({ path: consent.field, message: answer.reason })
     }
     return found
   }
 
   async function guarded(candidate: FlowStepOptions<V>, signal: AbortSignal) {
-    if (!candidate.guard) return true
+    if (!candidate.guard) return allowedDecision()
     const answer = await candidate.guard(values, { signal, session, locale })
-    return toAllowed(refusalIn(answer, locale), labels.flow.refused)
+    return toDecision(refusalIn(answer, locale), labels.refused)
   }
 
   const idle = (): FlowRefusal | undefined => {
-    if (status === FlowStatus.completed) return refusal(RefusalKind.unavailable, labels.flow.completed)
-    if (status !== FlowStatus.editing) return refusal(RefusalKind.unavailable, labels.flow.busy)
+    if (status === FlowStatus.completed) return refusal(RefusalKind.unavailable, labels.completed)
+    if (status !== FlowStatus.editing) return refusal(RefusalKind.unavailable, labels.busy)
     return undefined
   }
 
@@ -169,7 +168,7 @@ function openFlow<V>(flow: Flow<V>, given: FlowOpenOptions = {}): FlowRun<V> {
     refused = undefined
     publish()
     const settle = (move: FlowMove, found: readonly FieldIssue[] = [], why?: string) => {
-      if (checking !== controller) return refusal(RefusalKind.unavailable, labels.flow.busy)
+      if (checking !== controller) return refusal(RefusalKind.unavailable, labels.busy)
       checking = undefined
       status = FlowStatus.editing
       issues = found
@@ -181,7 +180,7 @@ function openFlow<V>(flow: Flow<V>, given: FlowOpenOptions = {}): FlowRun<V> {
       const found = await issuesOf(candidate)
       if (found.length > 0) return settle(refusal(RefusalKind.unavailable, issueSentence(found), found), found)
       const answer = await guarded(candidate, controller.signal)
-      if (answer !== true) return settle(refusal(RefusalKind.refused, answer.reason), [], answer.reason)
+      if (!isAllowed(answer)) return settle(refusal(RefusalKind.refused, answer.reason), [], answer.reason)
       return settle(true)
     } catch (error) {
       settle(true)
@@ -195,7 +194,7 @@ function openFlow<V>(flow: Flow<V>, given: FlowOpenOptions = {}): FlowRun<V> {
     const active = applying(values)
     const index = position(active)
     const current = active[index]
-    if (!current || index === active.length - 1) return refusal(RefusalKind.unavailable, labels.flow.lastStep)
+    if (!current || index === active.length - 1) return refusal(RefusalKind.unavailable, labels.lastStep)
     const checked = await check(current)
     if (checked !== true) return checked
     const after = applying(values)
@@ -206,11 +205,11 @@ function openFlow<V>(flow: Flow<V>, given: FlowOpenOptions = {}): FlowRun<V> {
   }
 
   function back(): FlowMove {
-    if (status === FlowStatus.completed) return refusal(RefusalKind.unavailable, labels.flow.completed)
-    if (status === FlowStatus.completing) return refusal(RefusalKind.unavailable, labels.flow.busy)
+    if (status === FlowStatus.completed) return refusal(RefusalKind.unavailable, labels.completed)
+    if (status === FlowStatus.completing) return refusal(RefusalKind.unavailable, labels.busy)
     const active = applying(values)
     const index = position(active)
-    if (index === 0) return refusal(RefusalKind.unavailable, labels.flow.firstStep)
+    if (index === 0) return refusal(RefusalKind.unavailable, labels.firstStep)
     checking?.abort()
     checking = undefined
     status = FlowStatus.editing
@@ -224,11 +223,11 @@ function openFlow<V>(flow: Flow<V>, given: FlowOpenOptions = {}): FlowRun<V> {
 
   async function goTo(target: string): Promise<FlowMove> {
     if (!options.steps.some((candidate) => candidate.id === target))
-      return refusal(RefusalKind.unavailable, labels.flow.unknownStep(target))
+      return refusal(RefusalKind.unavailable, labels.unknownStep(target))
     for (let moves = 0; moves <= options.steps.length; moves += 1) {
       const active = applying(values)
       const wanted = active.findIndex((candidate) => candidate.id === target)
-      if (wanted === -1) return refusal(RefusalKind.unavailable, labels.flow.skippedStep(target))
+      if (wanted === -1) return refusal(RefusalKind.unavailable, labels.skippedStep(target))
       const index = position(active)
       if (wanted === index) return true
       if (wanted > index) {
@@ -246,7 +245,7 @@ function openFlow<V>(flow: Flow<V>, given: FlowOpenOptions = {}): FlowRun<V> {
       publish()
       return true
     }
-    return refusal(RefusalKind.unavailable, labels.flow.skippedStep(target))
+    return refusal(RefusalKind.unavailable, labels.skippedStep(target))
   }
 
   const consentFields = options.steps.flatMap((candidate) => (candidate.consents ?? []).map((consent) => consent.field))

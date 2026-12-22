@@ -1,18 +1,16 @@
+import type { GivenDefinition } from "../field/declared.ts"
 import type {
   Align,
   ColumnKind,
-  CreateMode,
   RelationDenied,
   RelationKind,
-  FieldKind,
-  FilterKind,
   FormStage,
   Idempotency,
-  JsonType,
+  ListHistory,
   MobileSlot,
   NewRows,
   ResourceAction,
-  ResourceScreen,
+  ScreenKind,
 } from "../core/constants.ts"
 import type {
   CallContext,
@@ -25,23 +23,25 @@ import type {
   SortSpec,
   Version,
 } from "../core/contracts.ts"
-import type { Allowed, Refusal } from "../core/refusal.ts"
+import type { Decision } from "../core/decision.ts"
 import type { Introspect, SchemaProperty, StandardSchema } from "./schema.ts"
-import type { Locale, Text, TextRefusal } from "../i18n/locale.ts"
-import type { RelationContext, RelationRows, Relations } from "./relations.ts"
-import type { RegisteredOperation } from "../permissions/permissions.ts"
+import type { Locale, Text } from "../i18n/locale.ts"
+import type { CatalogPlace } from "../i18n/translate.ts"
+import type { RelationContext, Relations } from "./relations.ts"
+import type { CanAnswer, CanContext, FieldCan, RegisteredIcon } from "../permissions/permissions.ts"
 import type { Session } from "../session/session.ts"
 import type { ConcurrencyOptions } from "../concurrency/concurrency.ts"
-import type { Upload } from "../upload/upload.ts"
-import type { LinesLayout, LinesTotal } from "../forms/lines.ts"
 import type { ResourceFormTexts } from "./resource-form-texts.ts"
+import type { ResourceSentences } from "./define-options.ts"
 import type { ResourceRoutes, ResourceScreens } from "./resource-screens.ts"
 import type { ResolvedSummary, ResourceSummaryOptions, SummaryRecord } from "./resource-summary.ts"
 import type { AnyValues } from "../values/values.ts"
-import type { Amount, MoneyDef } from "../money/amount.ts"
-import type { FieldCheck } from "../forms/field-checks.ts"
+import type { ResolvedColumn, ResolvedField, ResolvedFilter } from "./resource-resolved.ts"
+import type { MoneyDef } from "../money/amount.ts"
 import type { HistorySource } from "../history/history.ts"
-import type { SeriesFieldOptions } from "../recurrence/recurrence.ts"
+import type { AnyAction } from "../action/action.ts"
+import type { Definition, DefinitionTypes, DefinitionWords } from "../field/field-types.ts"
+import type { Shortcut } from "../navigation/shortcut-keys.ts"
 
 export type {
   ListScreenProps,
@@ -70,13 +70,23 @@ export type Path<T, Depth extends unknown[] = []> = Depth["length"] extends 3
 // oxlint-disable-next-line typescript/no-explicit-any -- a reference to another resource must accept any row type; nothing reads its rows through this type
 export type AnyResource = Resource<any, any, any>
 
+/** The row a resource holds, its relations included: `ScreenProps<RowOf<typeof orders>>`. */
+// oxlint-disable-next-line typescript/no-explicit-any -- Spec: the row, whatever the resource's ids, filters and key.
+export type RowOf<R> = R extends Resource<infer T, any, any, any> ? T : never
+
 export type ToneName = string
+
+/** What a resource's `can` gets: the verb, the row for a verb about one (`undefined` for `list` or `create`), and `has`. */
+export type ResourceCanContext<T> = CanContext & { readonly verb: ResourceAction; readonly row: T | undefined }
 
 export type Option = { value: string; label: string }
 
 export type OptionDef = { value: string; label: Text }
 
-export type OptionsLoader = (context: CallContext) => Promise<readonly Option[]>
+/** Reads the choices from the backend: the values as the record keeps them, numbers too. */
+export type OptionsLoader<V extends string | number = string | number> = (
+  context: CallContext,
+) => Promise<readonly { value: V; label: string }[]>
 
 export type ColumnDef<T, Key extends string = Path<T> | (string & {})> = MoneyDef<T> & {
   /** Through relations too (`"customer.country.name"`); `defineResource` checks it. */
@@ -85,17 +95,15 @@ export type ColumnDef<T, Key extends string = Path<T> | (string & {})> = MoneyDe
   label?: Text
   as?: ColumnKind
   tones?: Partial<Record<string, ToneName>>
-  /** Shown in pills, badges and filters; the stored value stays. Default `resources.<key>.values.<column>.<value>`. */
-  valueLabels?: Readonly<Record<string, Text>>
-  /**
-   * The enum's labels, tones and order (`defineValues`), also for the field and the filter of the same key. Its
-   * labels come after `valueLabels` and before `resources.<key>.values.<column>.<value>`.
-   */
-  values?: AnyValues
   /** Shown when the value, the relation or `cell`'s answer is empty: "Unassigned". Default the "not set" label. */
   empty?: Text
   /** What shows in place of the value: an element, text, or a message (`msg("…")`) worded in the app's language. */
   cell?: (row: T) => unknown
+  /**
+   * A value computed from the loaded row, its `belongsTo` snapshots included, under a key of its own: it shows, exports
+   * and sorts on the loaded page; the server never sees it, so OpenAPI offers no parameter for it.
+   */
+  value?: (row: T) => unknown
   /** `true` sorts by the key on the server; a string names the server's sort field. */
   sortable?: boolean | string
   hidden?: boolean
@@ -103,8 +111,8 @@ export type ColumnDef<T, Key extends string = Path<T> | (string & {})> = MoneyDe
   align?: Align
   /** `false` leaves it out of `ResourceList` and narrow screens. */
   mobile?: MobileSlot | false
-  /** Without this operation on the resource, the session doesn't get the column. */
-  requires?: RegisteredOperation
+  /** Whether the person sees the column: `({ has }) => has(Permission.ordersMargin) || Hidden`. Everyone by default. */
+  can?: FieldCan | undefined
   /**
    * `true`: the value links to the row's own page (`paths.record`), followed on press, named by the value. `false`: no
    * link, for a relation that shows its record without going to it, or a title that isn't the way in. By default a
@@ -119,70 +127,11 @@ export type ColumnDef<T, Key extends string = Path<T> | (string & {})> = MoneyDe
   editable?: boolean
 }
 
-/** Its `currency` and `minorUnits` are the column's of the same key by default, and the other way round. */
-export type FieldDef<T> = MoneyDef<T> & {
-  key: Path<T> | (string & {})
-  /** Default `resources.<key>.fields.<field>` in the locale, the schema's title, the shared `fields.<field>`, or the key. */
-  label?: Text
-  /** Default `resources.<key>.descriptions.<field>` in the locale, or the schema's description. */
-  description?: Text
-  placeholder?: Text
-  as?: FieldKind
-  /** For `FieldKind.resource`. */
-  resource?: () => AnyResource
-  /**
-   * For a relation's lines or subdocument: what each child shows, over what its schema gives. It takes a field's
-   * words, options, `as`, `hidden`, `readOnly`, `render`, `only` and `requires`, not what acts on the whole form
-   * (`validate`, `transient`, `series`). The other children of an `embeds` stay, in the schema's order; an inline
-   * `hasMany` shows only those named here.
-   */
-  fields?: readonly FieldDef<Record<string, unknown>>[]
-  /** For `FieldKind.resource`: creates what's typed, from the text or (`CreateMode.form`) in a form. */
-  create?: boolean | CreateMode
-  /** Shown in radios, selects and the column's pills; the stored value stays. */
-  valueLabels?: Readonly<Record<string, Text>>
-  /** The options, in their order; the column's of the same key by default. */
-  values?: AnyValues
-  multiple?: boolean
-  /** The list, or its loader: it's called with the reader's session and a signal, and cached for that session. */
-  options?: readonly OptionDef[] | OptionsLoader
-  /** Shown but not editable: always, or as a function of the record (`undefined` in a create) and the form. */
-  readOnly?: boolean | ((row: T | undefined, context: ResourceFieldContext<T>) => boolean)
-  /**
-   * Left out of the form: always, or as a function of the form's values as they change, the record it edits
-   * (`undefined` in a create) and the session: `hidden: (values, { row, session }) => row?.paid === true`.
-   */
-  hidden?: boolean | ((values: Partial<T>, context: ResourceFieldContext<T>) => boolean)
-  only?: FormStage
-  render?: (field: unknown) => unknown
-  colSpan?: 1 | 2
-  /** Without this operation on the resource, the field isn't in forms or the record page. */
-  requires?: RegisteredOperation
-  /**
-   * For `FieldKind.file` and `image`: the value is the stored reference (an array with `multiple`), never the bytes.
-   */
-  upload?: Upload<unknown>
-  /**
-   * For an `image` field with `upload`: the field that holds the image's text alternative (`imageAlt`). The form's
-   * preview reads it as it's typed; the upload's `alt`, then the file's name, without a value.
-   */
-  altField?: Path<T> | (string & {})
-  /** For `FieldKind.rows`: a running total under the lines. */
-  total?: LinesTotal
-  /** For `FieldKind.rows`: `LinesLayout.table` by default, `groups` (a group of labelled fields per line) on a narrow screen. */
-  layout?: LinesLayout
-  /**
-   * Only in the form, never sent: a repeated password. It's checked and shown, and dropped before the save; a schema
-   * that lacks it doesn't refuse it.
-   */
-  transient?: boolean
-  /** A rule over the whole form, on submit and when the field loses focus: `validate: matches("password")`. */
-  validate?: FieldCheck
-  /** For `FieldKind.recurrence`: the field with the first day, and how a retry skips the taken dates. */
-  series?: SeriesFieldOptions
-  /** A field isn't a group: this tells TypeScript which one an entry of `fields` is. */
-  group?: undefined
-}
+/** What the engine reads of a column by its key, from the field it was declared with. */
+export type KnownColumn = MoneyDef & { key: string; label?: Text; as?: ColumnKind; values?: AnyValues }
+
+/** A field of one form, over the resource's own: what this form calls it. */
+export type FieldDef = { key: string; label?: Text; description?: Text; placeholder?: Text }
 
 /** What a resource field's `hidden` and `readOnly` are asked besides the form's values or the record. */
 export type ResourceFieldContext<T> = {
@@ -191,31 +140,11 @@ export type ResourceFieldContext<T> = {
   /** The form's values as they are now. */
   values: Partial<T>
   session: Session | undefined
+  /** For a line's or a group's field: the form's values it's in, over the saved record. */
+  record?: Readonly<Record<string, unknown>>
 }
 
-/** Its legend is `label`, `resources.<key>.groups.<group>` in the locale, or `group`. */
-export type FieldGroup<T> = { group: string; label?: Text; description?: Text; fields: FieldDef<T>[] }
-
-/** Its `currency` and `minorUnits` are the column's or field's of the same key by default. */
-export type FilterDef<F> = MoneyDef & {
-  key: keyof F & string
-  label?: Text
-  as?: FilterKind
-  resource?: () => AnyResource
-  options?: readonly OptionDef[]
-  /**
-   * Fixed choices before the options or the resource's rows, for values the query reads as words: Me and Unassigned,
-   * written as `me` and `none` with a `tokenParam`. A resource filter with tokens offers all its rows as options.
-   */
-  tokens?: readonly OptionDef[]
-  /** The choice that clears it: "All statuses", "Anyone". Default the catalog's "Any". */
-  allLabel?: Text
-  /** The options, in their order; the column's or field's of the same key by default. */
-  values?: AnyValues
-  default?: F[keyof F]
-}
-
-export type ResourceShortcuts = { list?: string; create?: string }
+export type ResourceShortcuts = { list?: Shortcut; create?: Shortcut }
 
 /** A resource listed under a parent record: `{ parent: projects, key: "projectId" }`. */
 export type ResourceScope = {
@@ -230,41 +159,31 @@ export type ResolvedScope = { parent(): AnyResource; key: string }
 /** The parent record a resource from `at(id)` is bound to. */
 export type ResourceParent = { resource: AnyResource; key: string; id: unknown }
 
-/** Default the locale's `resources.<key>.one`, `other`, `create` and `gender`. */
-export type ResourceLabel =
-  | { one: Text; other: Text; create?: Text; gender?: string }
-  | ((count: number, t: (key: string, values?: Readonly<Record<string, unknown>>) => string) => string)
-
 /** Before the `hasMany` tabs, on its own path: `/customers/7/<id>`. */
-export type DetailTabDef<T> = {
-  id: string
+export type DetailTabDef<T, Id extends string = string> = {
+  id: Id
   /** Default `resources.<key>.tabs.<id>` in the locale, or the id. */
   label?: Text
   content: (row: T) => unknown
 }
 
-export type DetailSectionDef<T> = {
-  id: string
+export type DetailSectionDef<T, Id extends string = string> = {
+  id: Id
   /** Default `resources.<key>.sections.<id>` in the locale. */
   title?: Text
 } & ({ fields: readonly string[]; content?: undefined } | { content: (row: T) => unknown; fields?: undefined })
 
 /** Added to the default record page, without replacing it. */
-export type DetailOptions<T> = {
-  tabs?: readonly DetailTabDef<T>[]
+export type DetailOptions<T, Tab extends string = string, Section extends string = string> = {
+  tabs?: readonly DetailTabDef<T, Tab>[]
   /** After the record's fields. */
-  sections?: readonly DetailSectionDef<T>[]
+  sections?: readonly DetailSectionDef<T, Section>[]
   aside?: (row: T) => unknown
   /**
    * The record's page is its edit form, with its actions, delete, history and tabs around it, for a session that may
    * update it; one that can't sees its values. Default false: the values, and an Edit button.
    */
   editable?: boolean
-  /**
-   * The id of the action the record's page highlights, beside Edit; the others go in its "More actions" menu. Without
-   * one, or while it can't run on the record, Edit is the highlighted button.
-   */
-  primary?: string
 }
 
 export type DetailTab<T> = { id: string; label: string; content: (row: T) => unknown }
@@ -274,7 +193,6 @@ export type ResolvedDetail<T> = {
   sections: readonly DetailSection<T>[]
   aside?: (row: T) => unknown
   editable: boolean
-  primary?: string
 }
 
 export type ResourceAudit<T, Id = unknown> = {
@@ -346,21 +264,25 @@ export type ResourceOptions<T, Id, F, Key extends string = string> = {
   schema?: StandardSchema<unknown, T>
   createSchema?: StandardSchema
   updateSchema?: StandardSchema
-  id?: (row: T) => Id
-  label?: ResourceLabel
-  icon?: unknown
-  title?: (row: T) => string
+  label: { readonly one: Text; readonly other: Text }
+  icon?: RegisteredIcon
+  /** The field that names each record, `"id"` by default, or a function for an id made of several. */
+  id?: string | ((row: T) => Id)
+  title: (row: T) => string
+  /** Its page's heading, when it isn't the title: "Order SO-10240". Lists and links keep the title. */
+  heading?: (row: T) => Text
   description?: (row: T) => string
-  columns?: readonly ColumnDef<T>[]
-  fields?: readonly (FieldDef<T> | FieldGroup<T>)[]
-  filters?: readonly FilterDef<F>[]
+  columns: readonly KnownColumn[]
   searchable?: boolean
   defaultSort?: readonly SortSpec[]
   /**
-   * Asked with the session `check` was given, before the session's own `can`. A refusal's reason may be a message
-   * (`msg("…")`), worded in the `DataLayer`'s locale.
+   * Whether the person may use a verb (`list`, `create`, `update`, `remove`…), on the row for a verb about one:
+   * `({ verb, has }) => verb === ResourceAction.list || has(Permission.ordersWrite)`. It answers as an action's `can`:
+   * `Hidden` leaves the verb's buttons, menu items, pages and agent tools out.
    */
-  can?: (action: ResourceAction, row: T | undefined, session: Session | undefined) => boolean | Refusal | TextRefusal
+  can?: (context: ResourceCanContext<T>) => CanAnswer
+  /** The state's column reads "Paid for 3 days". */
+  states?: ResourceStates<T>
   actions?: readonly unknown[] | (() => readonly unknown[])
   routes?: ResourceRoutes<T, Id, F>
   detail?: DetailOptions<T>
@@ -391,26 +313,32 @@ export type ResourceOptions<T, Id, F, Key extends string = string> = {
   scope?: ResourceScope
   /** The submit button and the sentence after a save; the catalog's `resources.<key>.submit` and `.success` by default. */
   form?: ResourceFormTexts
+  /**
+   * The rules over several fields or the record being edited, each answer by its field's key. Forms, cells edited in
+   * place, imports and agents run it once each value passes its own.
+   */
+  check?: (
+    values: Readonly<Record<string, unknown>>,
+    context: { readonly row: T | undefined },
+  ) => Readonly<Record<string, Text | undefined>> | undefined
+  /** What a new record's form opens with. */
+  defaults?: Readonly<Record<string, unknown>>
+  /** What its screens say after a write or a conflict, over the catalog's. */
+  messages?: ResourceSentences<T>
+  /**
+   * What a view's changes do to the browser's history. `ListHistory.push` by default: Back undoes a page, a filter or a
+   * sort; what's typed in the search replaces.
+   */
+  history?: ListHistory
   /** What the list's answer says beside its rows; its blocks show it above the list and under the columns. */
   summary?: ResourceSummaryOptions<SummaryRecord>
 }
 
-export type DefineResourceOptions<
-  T,
-  Id,
-  F,
-  R extends Relations,
-  Key extends string = string,
-  Create = Partial<T>,
-  Update = Partial<T>,
-  S = undefined,
-> = Omit<ResourceOptions<T, Id, F, Key>, "columns" | "relations" | "service" | "summary"> & {
-  /** Its `create` and `update` bodies are the resource's: `restService<Order, number, F, OrderInput>(…)`. */
-  service: ResourceService<T, Id, F, Create, Update>
-  relations?: R
-  columns?: readonly ColumnDef<T & RelationRows<R>, Path<T & RelationRows<R>>>[]
-  summary?: ResourceSummaryOptions<S>
-}
+/** The actions `actions` gave, as `resource.actions()` returns them: each with its row, input and result. */
+export type ResourceListed<A> = { readonly "~actions"?: A }
+
+// Spec: the type is read from the option only when `actions()` is called, so a resource and its actions may name each other.
+type Listed<A> = A extends () => infer L ? L : A extends readonly unknown[] ? A : readonly AnyAction[]
 
 /**
  * The bodies a resource's service takes to create and update, carried by type only: `useResourceMutations` and
@@ -427,84 +355,21 @@ export type ResolvedRelation = {
   key: string
   target: () => AnyResource
   denied: RelationDenied
-  /** The fields a snapshot keeps under the relation's name. */
-  snapshot?: readonly string[]
+  /** The record's field that holds it, when a body sends it under another key (`customer` for `customer_id`). */
+  from?: string
+  /** The field of the related record that names it; its resource's title by default. */
+  show?: string
+  /** The backend sends the record under the relation's name, so it's never read apart. */
+  carried?: true
 }
 
-export type ResolvedColumn<T> = Amount & {
-  key: string
-  label: string
-  kind: ColumnKind
-  tones?: Partial<Record<string, ToneName>>
-  empty?: string
-  cell?: (row: T) => unknown
-  sortField?: string
-  hidden: boolean
-  width?: string
-  align?: Align
-  mobile?: MobileSlot | false
-  options?: readonly Option[]
-  field?: FieldKind
-  relation?: ResolvedRelation
-  /** `name` in `customer.name`. */
-  relationPath?: string
-  requires?: string
-  link?: boolean
-  editable?: boolean
-}
+/** The field with a record's state, and the one with the instant it entered it, read on the app's clock. */
+export type ResourceStates<T> = { field: Path<T> | (string & {}); since: Path<T> | (string & {}) }
 
-/** `currencyOf(field, values, record)` reads its currency, and `shownField` its limits as people see them. */
-export type ResolvedField<T> = Amount & {
-  key: string
-  label: string
-  kind: FieldKind
-  description?: string
-  placeholder?: string
-  required: boolean
-  resource?: () => AnyResource
-  create?: boolean | CreateMode
-  multiple: boolean
-  options?: readonly Option[] | OptionsLoader
-  /** Without `context`, the field's own function is asked with no session. */
-  readOnly: (row: T | undefined, context?: ResourceFieldContext<T>) => boolean
-  hidden: (values: Partial<T>, context?: ResourceFieldContext<T>) => boolean
-  render?: (field: unknown) => unknown
-  colSpan: 1 | 2
-  min?: number
-  max?: number
-  /** The schema's, for a number: `numberStep(field)` says how far the arrows move. */
-  multipleOf?: number
-  valueType?: JsonType
-  /** An array's item type: a multiple choice over numbers gives back numbers. */
-  itemType?: JsonType
-  relation?: ResolvedRelation
-  /** For `FieldKind.rows` and `FieldKind.object`. */
-  fields?: readonly ResolvedField<Record<string, unknown>>[]
-  group?: string
-  groupDescription?: string
-  requires?: string
-  upload?: Upload<unknown>
-  altField?: string
-  total?: LinesTotal
-  layout?: LinesLayout
-  transient?: boolean
-  validate?: FieldCheck
-  series?: SeriesFieldOptions
-}
-
-export type ResolvedFilter = Amount & {
-  key: string
-  label: string
-  kind: FilterKind
-  options?: readonly Option[]
-  tokens?: readonly Option[]
-  allLabel?: string
-  resource?: () => AnyResource
-  default?: unknown
-}
+export type { ResolvedColumn, ResolvedField, ResolvedFilter }
 
 /** `parent` is the parent record's id, as written in the path, for a resource with a `scope`. */
-export type ResourceMatch = { screen: ResourceScreen; id?: string; tab?: string; parent?: string }
+export type ResourceMatch = { screen: ScreenKind; id?: string; tab?: string; parent?: string }
 
 /** The relations a source embeds, and what reading them takes besides the signal and the session. */
 export type SourceReading = {
@@ -518,17 +383,35 @@ export type SourceOptions = {
   context?: SourceReading["context"]
 }
 
-export type Resource<T, Id = string, F = Record<string, unknown>, Key extends string = string> = {
+export type Resource<
+  T,
+  Id = string,
+  F = Record<string, unknown>,
+  Key extends string = string,
+  D extends Definition = Definition,
+> = {
   readonly key: Key
+  /** Each field as it was declared, for an action's input to reuse: `products.fields.stock`. */
+  readonly fields: D["fields"]
+  /** The filters that aren't fields. */
+  readonly filterFields: D["filterFields"]
+  /** Carried by type only: `Row`, `CreateInput`, `UpdateInput` and `ListFilter` read it. */
+  readonly "~types": DefinitionTypes<T, Id, F, D>
+  /** Its words in the source language, whose shape a translation has. */
+  readonly "~words": DefinitionWords<D>
+  /** What `defineResource` was given, for the tools that read a definition: `checkApp`. */
+  readonly "~given": GivenDefinition | undefined
+  /** Where a language's catalog keeps its words. */
+  readonly "~catalog": CatalogPlace
   readonly options: ResourceOptions<T, Id, F, Key>
   /** `undefined` for the definition itself. */
   readonly locale: Locale | undefined
   /** A copy worded in `locale`, cached: for one language other than the app's (an English log line). */
-  in(locale: Locale | undefined): Resource<T, Id, F, Key>
+  in(locale: Locale | undefined): Resource<T, Id, F, Key, D>
   readonly gender: string | undefined
   readonly service: ResourceService<T, Id, F>
   readonly schema: StandardSchema<unknown, T> | undefined
-  readonly icon: unknown
+  readonly icon: RegisteredIcon | undefined
   readonly staleTime: number
   readonly refresh: ResolvedRefresh
   readonly exportLimit: number
@@ -543,13 +426,21 @@ export type Resource<T, Id = string, F = Record<string, unknown>, Key extends st
   submitLabel(stage: FormStage): string | undefined
   /** The sentence after saving `row`: `form.success`, else `resources.<key>.success.<stage>`, with `{title}`. */
   successText(stage: FormStage, row: T): string | undefined
+  /** The sentence after deleting `row`: `messages.removed`, else `resources.<key>.success.remove`, with `{title}`. */
+  removedText(row: T): string | undefined
+  /** `messages.conflict`'s sentence; `conflictText` gives the backend's or the catalog's without one. */
+  conflictMessage(row: T, current: T): string | undefined
   title(row: T): string
-  /** When `title` isn't given: the schema's first text property. */
+  /** `heading`, else the title. */
+  heading(row: T): string
+  /** The record's first text field, which a quick create fills. */
   readonly titleField: string | undefined
   /** `undefined` without a `titleField`. */
   inputFromText(text: string): Partial<T> | undefined
   description(row: T): string | undefined
   idOf(row: T): Id
+  /** The field with the id; `undefined` for one a function makes of several. */
+  readonly idField: string | undefined
   /** `concurrency.version`, or the service's `versionOf`. */
   versionOf(row: T): Version | undefined
   readonly versioned: boolean
@@ -567,21 +458,30 @@ export type Resource<T, Id = string, F = Record<string, unknown>, Key extends st
    */
   columns(chosen?: readonly (string | ColumnDef<T>)[]): ResolvedColumn<T>[]
   /**
-   * An `embeds` relation's fields as columns: its `columns`, or every field of its schema, kinds from the form's
-   * `fields` (`FieldKind.currency`) or the schema's types. Empty for any other relation.
+   * What the record's page shows, in order: every field but `data` and passwords, those the list leaves out too
+   * (`column: false`, `Column.optional`).
+   */
+  recordColumns(): ResolvedColumn<T>[]
+  /**
+   * The fields of a record's lines or group as columns. Empty for any other field.
    */
   embeddedColumns(relation: string): ResolvedColumn<unknown>[]
-  /** `undefined` without a `summary`. */
-  summary(): ResolvedSummary | undefined
-  /** Falls back to the schema's title. */
+  /** What the person of `session` sees of it; `undefined` without a `summary`. */
+  summary(context?: { session?: Session | null | undefined }): ResolvedSummary | undefined
   fieldLabel(path: string): string | undefined
-  fields(stage: FormStage): ResolvedField<T>[]
+  /** The fields a form of `stage` shows, worded and with their limits. */
+  formFields(stage: FormStage): ResolvedField<T>[]
   filters(): ResolvedFilter[]
   properties(): readonly SchemaProperty[]
   /** A record keeps its keys for the service to check; anything else is no filter. `q` stays, as the search text. */
   filterOf(value: unknown): F & { q?: string | undefined }
   inputOf(value: unknown): Partial<T>
-  check(action: ResourceAction, row?: T, context?: CheckContext): Allowed
+  check(action: ResourceAction, row?: T, context?: CheckContext): Decision
+  /**
+   * Whether to offer `action` at all: `false` where `can` answers `Hidden` or the service can't do it. `check` says
+   * whether it's on, and why not.
+   */
+  visibleFor(action: ResourceAction, row?: T, context?: CheckContext): boolean
   readonly routes: { base: string; create: string; edit: string }
   readonly screens: ResourceScreens<T, Id, F>
   readonly detail: ResolvedDetail<T>
@@ -604,7 +504,8 @@ export type Resource<T, Id = string, F = Record<string, unknown>, Key extends st
    * Bound to one parent record (cached per id): lists filter by the scope's key, creates send it, the parent's column,
    * field and filter go, and paths start at the parent's record. Throws for a resource without a `scope`.
    */
-  at(parentId: unknown): Resource<T, Id, F, Key>
-  actions(): readonly unknown[]
+  at(parentId: unknown): Resource<T, Id, F, Key, D>
+  /** Its actions, each in the resource's locale, typed as its `actions` option gave them. */
+  actions<A>(this: ResourceListed<A>): Listed<A>
   readonly audit: ResourceAudit<T, Id> | undefined
 }

@@ -1,7 +1,7 @@
 import type { DraftPersist, RefusalKind } from "../core/constants.ts"
 import type { AttachContext, CallContext } from "../core/contracts.ts"
-import type { DataLabels } from "../core/data-labels.ts"
-import type { Refusal } from "../core/refusal.ts"
+import type { FlowLabels } from "../core/flow-labels.ts"
+import type { Decision, Denial } from "../core/decision.ts"
 import type { Consent } from "../consent/consent.ts"
 import type { Draft, FlushOn } from "../draft/draft.ts"
 import type { Locale, Text, TextRefusal } from "../i18n/locale.ts"
@@ -21,7 +21,7 @@ export const FlowStepState = { complete: "complete", current: "current", upcomin
 export type FlowStepState = (typeof FlowStepState)[keyof typeof FlowStepState]
 
 /** `true` or nothing goes on; `false` refuses with the catalog's `flow.refused`; a refusal refuses with its reason. */
-export type FlowGuardAnswer = boolean | Refusal | TextRefusal | undefined
+export type FlowGuardAnswer = boolean | Denial | TextRefusal | Decision | undefined
 
 export type FlowGuardContext = {
   signal: AbortSignal
@@ -69,7 +69,7 @@ export type FlowOptions<V> = {
 
 export type FieldIssue = { path: string; message: string }
 
-export type FlowRefusal = Refusal & { kind: RefusalKind; issues: readonly FieldIssue[] }
+export type FlowRefusal = Denial & { kind: RefusalKind; issues: readonly FieldIssue[] }
 
 export type FlowMove = true | FlowRefusal
 
@@ -102,7 +102,7 @@ export type FlowOpenOptions = {
   /** Default the app's language. */
   locale?: Locale | undefined
   /** Default the locale's. */
-  labels?: DataLabels | undefined
+  labels?: FlowLabels | undefined
   session?: Session | undefined
   /** Keeps one person's stored progress apart from another's. */
   key?: string | undefined

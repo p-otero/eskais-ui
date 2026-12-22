@@ -17,6 +17,9 @@ type BoardMove = { key: string; from: string; to: string; index: number }
 type BoardTransferChangeDetails = ChangeDetails<TransferReason> & BoardMove
 type BoardTransferAutoScroll = false | { edge?: number; speed?: number }
 
+export const BoardHandleFocus = { roving: "roving", card: "card" } as const
+export type BoardHandleFocus = (typeof BoardHandleFocus)[keyof typeof BoardHandleFocus]
+
 type BoardTransferOptions = {
   value?: TransferLists
   defaultValue?: TransferLists
@@ -34,7 +37,7 @@ type BoardTransferOptions = {
    * `roving` (default): the handles are one tab stop with arrow keys between them. `card`: each handle is a plain
    * control of its card, for cards that are already one tab stop of the board's own (a `TaskCard`).
    */
-  handleFocus?: "roving" | "card"
+  handleFocus?: BoardHandleFocus
   /** How a drag near the board's or a column's edge scrolls it; `false` turns it off. Read on mount. */
   autoScroll?: BoardTransferAutoScroll
   itemLabel?: (key: string) => string | undefined
@@ -46,23 +49,59 @@ type BoardTransferOptions = {
 
 const textOf = (el: Element | null | undefined) => el?.textContent.replaceAll(/\s+/g, " ").trim() || undefined
 
+// Perf: UI SDK renders a part with a new handle, and so every card and handle on the board twice (with the new options,
+// then again once they commit), whenever `sync` makes a key that isn't the same object as the state's. So `sync` keeps
+// the same object for the same options, the lists are `live` (the root reads them, the cards don't) and `itemLabel`,
+// which a parent gives as a new function on each render, reaches the state once the options commit.
+const copies = new WeakMap<TransferLists, TransferLists>()
+const noLists: TransferLists = {}
+
 function copyLists(lists: TransferLists | undefined): TransferLists {
-  return Object.fromEntries(Object.entries(lists ?? {}).map(([list, keys]) => [list, [...keys]]))
+  if (lists === undefined) return noLists
+  const found = copies.get(lists)
+  if (found !== undefined) return found
+  const copy = Object.fromEntries(Object.entries(lists).map(([list, keys]) => [list, [...keys]]))
+  copies.set(lists, copy)
+  return copy
 }
+
+// Spec: a move the app turned down leaves the same `value`, which has to put the cards back: a new copy isn't the
+// state's, so it does.
+function forgetCopy(lists: TransferLists | undefined) {
+  if (lists !== undefined) copies.delete(lists)
+}
+
+const keep = (before: string[] | undefined, keys: string[]) =>
+  before !== undefined && before.length === keys.length && before.every((key, index) => key === keys[index])
+    ? before
+    : keys
+
+const labelSets = new WeakMap<Partial<TransferLabels>, TransferLabels>()
+
+function labelsOf(labels: Partial<TransferLabels> | undefined): TransferLabels {
+  if (labels === undefined) return transferLabels
+  const found = labelSets.get(labels)
+  if (found !== undefined) return found
+  const merged = { ...transferLabels, ...labels }
+  labelSets.set(labels, merged)
+  return merged
+}
+
+const noKeys: readonly string[] = []
 
 function renderedStateOf(options: BoardTransferOptions) {
   return {
     handle: options.handle ?? false,
     handleFocus: options.handleFocus ?? "roving",
     agentMoves: options.agentMoves ?? true,
-    disabledKeys: options.disabledKeys ?? ([] as readonly string[]),
-    labels: { ...transferLabels, ...options.labels },
-    itemLabel: options.itemLabel,
+    disabledKeys: options.disabledKeys ?? noKeys,
+    labels: labelsOf(options.labels),
   }
 }
 
 const boardTransfer = definePrimitive({
   name: "board-transfer",
+  live: ["value"],
   options: {
     value: "value",
     defaultValue: "value",
@@ -83,6 +122,7 @@ const boardTransfer = definePrimitive({
     value: copyLists(options.value ?? options.defaultValue),
     moving: null as TransferDraft | null,
     focused: null as string | null,
+    itemLabel: options.itemLabel,
     ...renderedStateOf(options),
   }),
   sync: (options) => ({
@@ -96,12 +136,18 @@ const boardTransfer = definePrimitive({
     const order = () => [...(context.options().order ?? Object.keys(context.store.get().value))]
     const elementOf = (key: string) => focus.items().find((item) => item.key === key)?.el
     const itemLabel = (key: string) => context.options().itemLabel?.(key) ?? textOf(elementOf(key)) ?? key
+    context.onOptions((options) => {
+      if (options.itemLabel !== context.store.get().itemLabel) context.store.set({ itemLabel: options.itemLabel })
+    })
     const listLabel = (list: string) => context.options().listLabel?.(list) ?? list
     const autoScroll = context.options().autoScroll
     const transfer = createTransfer(context, {
       key: "value",
       draft: "moving",
-      set: (value, details) => change("value", value, details),
+      set: (value, details) => {
+        forgetCopy(context.options().value)
+        return change("value", value, details)
+      },
       order,
       accepts: (key, list) => context.options().accepts?.(key, list) ?? true,
       disabled,
@@ -112,6 +158,7 @@ const boardTransfer = definePrimitive({
     })
     const focus = createRovingFocus(context, { slot: "card", key: "focused", orientation: () => "both" })
     const handles = createRovingFocus(context, { slot: "handle", key: "focused", orientation: () => "both" })
+    let shown: TransferLists = {}
     const listOf = (key: string) =>
       Object.entries(context.store.get().value).find(([, keys]) => keys.includes(key))?.[0]
 
@@ -122,6 +169,15 @@ const boardTransfer = definePrimitive({
       labels,
       disabled,
       itemLabel,
+      // Perf: a move gives every list a new array; a list whose cards stayed keeps the one it had, so its column skips
+      // rendering its cards again, and lists that all stayed keep their object, so no column renders.
+      lists(state: Parameters<typeof transfer.lists>[0]) {
+        const next = transfer.lists(state)
+        const kept = Object.fromEntries(Object.entries(next).map(([list, keys]) => [list, keep(shown[list], keys)]))
+        const lists = Object.keys(kept)
+        if (lists.length !== Object.keys(shown).length || lists.some((list) => kept[list] !== shown[list])) shown = kept
+        return shown
+      },
       /** `index` counts from 0 in `list`; the card moves at once. */
       move(key: unknown, list: unknown, index?: unknown) {
         const lists = context.store.get().value
@@ -161,7 +217,7 @@ const boardTransfer = definePrimitive({
   slots: (slot) => ({
     root: slot<object, { lists: TransferLists; moving: boolean }>({
       role: "group",
-      state: (state, { api }) => ({ lists: api.transfer.lists(state), moving: state.moving !== null }),
+      state: (state, { api }) => ({ lists: api.lists(state), moving: state.moving !== null }),
       attrs: (state) => ({
         "data-moving": state.moving ? "" : undefined,
         "data-dragging": state.moving?.pointer ? "" : undefined,
@@ -216,7 +272,7 @@ const boardTransfer = definePrimitive({
     handle: slot<{ value: string }>({
       props: { value: { kind: "string", from: "card", required: true } },
       role: "button",
-      focus: (state) => (state.handleFocus === "card" ? "native" : "roving"),
+      focus: (state) => (state.handleFocus === BoardHandleFocus.card ? "native" : "roving"),
       press: { none: "Space and Enter pick the card up on keydown; a press alone does nothing." },
       attrs: (state, { api, key, id }) => {
         const moving = api.transfer.moving(state, key)
@@ -228,20 +284,23 @@ const boardTransfer = definePrimitive({
           "aria-pressed": String(moving),
           "aria-disabled": state.disabledKeys.includes(key) ? "true" : undefined,
           tabindex:
-            state.handleFocus === "card" ? undefined : api.handles.tabIndex(state, { key, props: { value: key } }),
+            state.handleFocus === BoardHandleFocus.card
+              ? undefined
+              : api.handles.tabIndex(state, { key, props: { value: key } }),
           "data-moving": moving ? "" : undefined,
         }
       },
       on: {
         keydown: (event, { el, api, key, store }) => {
-          if (store.get().handleFocus === "card") api.transfer.keydown(event, key)
+          if (store.get().handleFocus === BoardHandleFocus.card) api.transfer.keydown(event, key)
           else if (el) api.keydown(event, key, el, api.handles)
         },
         pointerdown: (event, { api, key }) => {
           if (event.button === 0) api.transfer.pointerdown(event, key)
         },
       },
-      bind: (el, part) => (part.store.get().handleFocus === "card" ? undefined : part.api.handles.bind(el, part)),
+      bind: (el, part) =>
+        part.store.get().handleFocus === BoardHandleFocus.card ? undefined : part.api.handles.bind(el, part),
     }),
     instructions: slot({
       attrs: (_state, { id }) => ({ id: `${id}-instructions`, hidden: "" }),

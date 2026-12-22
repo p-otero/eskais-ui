@@ -36,6 +36,7 @@ const CARDS: Record<string, string> = {
   invoices: "Invoice PDF layout",
 }
 const COLUMNS: Record<string, string> = { backlog: "Backlog", week: "This week", done: "Done" }
+const WEEK_LIST = "week"
 
 function Layers() {
   const [order, setOrder] = useState(Object.keys(LAYERS))
@@ -133,7 +134,7 @@ function Sprint() {
       value={lists}
       onValueChange={setLists}
       handle
-      accepts={(key, list) => list !== "week" || (lists.week?.filter((card) => card !== key).length ?? 0) < 3}
+      accepts={(key, list) => list !== WEEK_LIST || (lists.week?.filter((card) => card !== key).length ?? 0) < 3}
       itemLabel={(key) => CARDS[key]}
       listLabel={(list) => COLUMNS[list]}
     >

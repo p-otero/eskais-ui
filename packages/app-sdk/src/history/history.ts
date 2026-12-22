@@ -1,16 +1,21 @@
+import { dataPathsOf } from "../field/field-said.ts"
+import type { Fields } from "../field/field.ts"
 import type { RestFeedWire } from "../services/rest-wire.ts"
 import { assumeType } from "../core/assume.ts"
 import { FieldKind, FormStage, JsonFormat, Operation, ResourceAction } from "../core/constants.ts"
 import { callWith, type CallContext, type Page, type Query, type RunOptions } from "../core/contracts.ts"
 import { isNumber, isOneOf, isRecord, isString, isText, valuesOf } from "../core/guards.ts"
 import { timeOf } from "../core/instant.ts"
-import { refusedError } from "../core/refusal.ts"
-import { packageText } from "../i18n/app-locale.ts"
+import { isAllowed, refusedError } from "../core/decision.ts"
+import { ownText } from "../i18n/current-locale.ts"
+import { refusalsEn } from "../i18n/catalog-en-parts.ts"
 import type { DateInput } from "../i18n/fmt.ts"
-import { allows } from "../permissions/permissions.ts"
+import { showsTo, type CanContext } from "../permissions/permissions.ts"
 import type { AnyResource, Resource } from "../resource/resource-types.ts"
 import type { SchemaProperty } from "../resource/schema.ts"
 import type { Session } from "../session/session.ts"
+
+const english = { refusals: refusalsEn }
 
 /** What a revision did to the record. */
 export const RevisionKind = { created: "created", updated: "updated", removed: "removed" } as const
@@ -136,6 +141,18 @@ function same(left: unknown, right: unknown): boolean {
   return false
 }
 
+// Security: a line added or removed whole goes without the parts of it that are left out or hidden.
+function shownPart(value: unknown, path: string, unseen: ReadonlySet<string>): unknown {
+  if (Array.isArray(value)) return value.map((entry) => shownPart(entry, path, unseen))
+  if (!isRecord(value) || value instanceof Date) return value
+  return Object.fromEntries(
+    Object.entries(value).flatMap(([key, held]) => {
+      const at = `${path}.${key}`
+      return unseen.has(at) ? [] : [[key, shownPart(held, at, unseen)]]
+    }),
+  )
+}
+
 /**
  * The fields that differ between two copies of a record, nested paths first-class: records compare key by key, arrays
  * of rows with an `id` compare row by row (an added or removed row is one change on the array's path), any other array
@@ -144,14 +161,15 @@ function same(left: unknown, right: unknown): boolean {
 export function diffSnapshots(before: unknown, after: unknown, options: DiffOptions = {}): HistoryChange[] {
   const ignore = setOf(options.ignore)
   const hidden = setOf(options.hidden)
+  const unseen = new Set([...ignore, ...hidden])
   const found: HistoryChange[] = []
   const push = (path: string, rows: readonly string[], was: unknown, now: unknown) => {
     const secret = hidden.has(path)
     found.push({
       path,
       ...(rows.length > 0 ? { rows } : {}),
-      ...(secret || was === undefined ? {} : { before: was }),
-      ...(secret || now === undefined ? {} : { after: now }),
+      ...(secret || was === undefined ? {} : { before: shownPart(was, path, unseen) }),
+      ...(secret || now === undefined ? {} : { after: shownPart(now, path, unseen) }),
       hidden: secret,
     })
   }
@@ -193,28 +211,36 @@ export function diffSnapshots(before: unknown, after: unknown, options: DiffOpti
  * What `historyEntries` reads of a resource: its audit stamps, the source's `ignore`, and the fields and columns that
  * hide values.
  */
-export type HistoryResource = Pick<AnyResource, "audit" | "fields" | "properties"> & {
+export type HistoryResource = Pick<AnyResource, "audit" | "formFields" | "properties"> & {
   readonly key?: string
-  columns?(): readonly { readonly key: string; readonly requires?: string | undefined }[]
+  readonly fields?: Fields
+  recordColumns?(): readonly ColumnNode[]
+}
+
+type ColumnNode = {
+  readonly key: string
+  readonly can?: ((context: CanContext) => boolean) | undefined
+  readonly relation?: { readonly key: string } | undefined
+  readonly columns?: readonly ColumnNode[] | undefined
 }
 
 type FieldNode = {
   readonly key: string
   readonly kind: FieldKind
   readonly transient?: boolean | undefined
-  readonly requires?: string | undefined
+  readonly can?: ((context: CanContext) => boolean) | undefined
   readonly fields?: readonly FieldNode[] | undefined
 }
 
 function hiddenPaths(fields: readonly FieldNode[], prefix: string, found: Set<string>, refused: Refused) {
   for (const field of fields) {
     const path = prefix === "" ? field.key : `${prefix}.${field.key}`
-    if (field.kind === FieldKind.password || field.transient === true || refused(field.requires)) found.add(path)
+    if (field.kind === FieldKind.password || field.transient === true || refused(field.can)) found.add(path)
     if (field.fields) hiddenPaths(field.fields, path, found, refused)
   }
 }
 
-type Refused = (requires: string | undefined) => boolean
+type Refused = (can: ((context: CanContext) => boolean) | undefined) => boolean
 
 function secretProperties(properties: readonly SchemaProperty[], prefix: string, found: Set<string>) {
   for (const property of properties) {
@@ -225,33 +251,47 @@ function secretProperties(properties: readonly SchemaProperty[], prefix: string,
   }
 }
 
-/** Whose permissions hide values: a field or column whose `requires` the session lacks shows as changed, with none. */
+/** Whose permissions hide values: a field or column whose `can` refuses the session shows as changed, with none. */
 export type HistoryPathsOptions = { session?: Session | undefined }
 
 /**
- * The paths `historyEntries` leaves out (`id`, `version`, the audit stamps, the source's `ignore`) and those it hides:
- * passwords, transient fields, and with a `session` the fields and columns it may not see.
+ * The paths `historyEntries` leaves out (`id`, `version`, the audit stamps, `data`, the source's `ignore`) and those it hides:
+ * passwords, transient fields, and the fields and columns `session` may not see.
  */
 export function historyPaths(
   resource: HistoryResource,
   options: HistoryPathsOptions = {},
 ): { ignore: Set<string>; hidden: Set<string> } {
   const audit = resource.audit
-  const ignore = new Set<string>(["id", "version", ...(audit?.history?.ignore ?? [])])
+  const ignore = new Set<string>([
+    "id",
+    "version",
+    ...(audit?.history?.ignore ?? []),
+    ...dataPathsOf(resource.fields ?? {}),
+  ])
   for (const key of [audit?.createdAt, audit?.createdBy, audit?.updatedAt, audit?.updatedBy])
     if (key !== undefined) ignore.add(key)
-  const hidden = new Set<string>()
-  const { session } = options
-  const refused: Refused = (requires) =>
-    session !== undefined &&
-    resource.key !== undefined &&
-    allows(session, requires, { resource: resource.key }) !== true
-  hiddenPaths(resource.fields(FormStage.create), "", hidden, refused)
-  hiddenPaths(resource.fields(FormStage.edit), "", hidden, refused)
-  for (const column of resource.columns?.() ?? []) if (refused(column.requires)) hidden.add(column.key)
-  secretProperties(resource.properties(), "", hidden)
-  return { ignore, hidden }
+  return { ignore, hidden: pathsHidden(resource, (can) => !showsTo(can, options.session)) }
 }
+
+function columnPaths(columns: readonly ColumnNode[], prefix: string, found: Set<string>, refused: Refused) {
+  for (const { key, can, relation, columns: children } of columns) {
+    if (refused(can)) for (const name of [key, relation?.key]) if (name !== undefined) found.add(`${prefix}${name}`)
+    if (children) columnPaths(children, `${prefix}${key}.`, found, refused)
+  }
+}
+
+function pathsHidden(resource: HistoryResource, refused: Refused): Set<string> {
+  const hidden = new Set<string>()
+  hiddenPaths(resource.formFields(FormStage.create), "", hidden, refused)
+  hiddenPaths(resource.formFields(FormStage.edit), "", hidden, refused)
+  columnPaths(resource.recordColumns?.() ?? [], "", hidden, refused)
+  secretProperties(resource.properties(), "", hidden)
+  return hidden
+}
+
+/** The paths no one reads back, whoever they are: passwords and transient fields. */
+export const secretPaths = (resource: HistoryResource): Set<string> => pathsHidden(resource, () => false)
 
 function dateOf(value: DateInput): Date {
   return value instanceof Date ? value : new Date(value)
@@ -278,14 +318,15 @@ const under = (path: string, paths: ReadonlySet<string>) =>
   [...paths].some((given) => path === given || path.startsWith(`${given}.`))
 
 function givenChanges(changes: readonly RevisionChange[], ignore: ReadonlySet<string>, hidden: ReadonlySet<string>) {
+  const unseen = new Set([...ignore, ...hidden])
   return changes
     .filter((change) => !under(change.path, ignore))
     .map((change): HistoryChange => {
       const secret = under(change.path, hidden)
       return {
         path: change.path,
-        ...(secret || change.before === undefined ? {} : { before: change.before }),
-        ...(secret || change.after === undefined ? {} : { after: change.after }),
+        ...(secret || change.before === undefined ? {} : { before: shownPart(change.before, change.path, unseen) }),
+        ...(secret || change.after === undefined ? {} : { after: shownPart(change.after, change.path, unseen) }),
         hidden: secret,
       }
     })
@@ -348,7 +389,7 @@ export type ReadHistoryOptions<T> = RunOptions & { row?: T | undefined; notAllow
 
 /**
  * One page of a record's revisions, newest first, after `check(ResourceAction.history, row)`. A refusal, or a resource
- * with no `audit.history`, rejects with `AppActionRefusedError` and reads nothing.
+ * with no `audit.history`, rejects with an `ActionRefusedError` and reads nothing.
  */
 export async function readHistory<T, Id, F>(
   resource: Resource<T, Id, F>,
@@ -360,9 +401,9 @@ export async function readHistory<T, Id, F>(
     session: options.session,
     ...(options.notAllowed === undefined ? {} : { notAllowed: options.notAllowed }),
   })
-  if (allowed !== true) throw refusedError(ResourceAction.history, allowed.reason)
+  if (!isAllowed(allowed)) throw refusedError(ResourceAction.history, allowed.reason)
   const source = resource.audit?.history
-  if (!source) throw refusedError(ResourceAction.history, packageText("refusals.noHistory"))
+  if (!source) throw refusedError(ResourceAction.history, ownText(english, "refusals.noHistory"))
   return callWith(options, Operation.query, (context) => source.list(id, query, context))
 }
 

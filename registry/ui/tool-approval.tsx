@@ -1,5 +1,6 @@
 "use client"
 
+import { Tone } from "@/lib/tone"
 import { usePart, usePrimitive } from "@ui-sdk/react/primitive"
 import { useId, useState, type KeyboardEvent, type ReactNode } from "react"
 import { CheckIcon, ClockAlertIcon, RefreshCwIcon, RotateCcwIcon, TriangleAlertIcon, XIcon } from "lucide-react"
@@ -12,7 +13,8 @@ import { Link } from "@/components/ui/link"
 import { AgentDecision, ExactArguments, SummaryRows, type ToolApprovalRow } from "@/components/ui/tool-approval-parts"
 import {
   toolApproval,
-  type ToolApprovalState,
+  ToolApprovalDecision,
+  ToolApprovalState,
   type ToolApprovalStore,
   type ToolApprovalTarget,
 } from "@/components/ui/tool-approval-primitive"
@@ -20,7 +22,7 @@ import { useExpiry } from "@/components/ui/use-expiry"
 import { useToolApprovalGuard } from "@/components/ui/use-tool-approval-guard"
 import { VisibleText } from "@/components/ui/visible-text"
 import { rejectionContent, type RejectionFallback } from "@/lib/rejection-content"
-import type { Tone } from "@/lib/tone"
+
 import { cn } from "@/lib/utils"
 
 type ToolApprovalRequest = {
@@ -60,15 +62,19 @@ type ToolApprovalBaseText = {
   expiresIn?: ExpiresInText
 }
 
+/** What an agent may do with the request: only read it, or decide it with its person confirming. */
+export const ToolAgentApproval = { deny: "deny", confirm: "confirm" } as const
+export type ToolAgentApproval = (typeof ToolAgentApproval)[keyof typeof ToolAgentApproval]
+
 type ToolApprovalAgentProps =
   | {
       /** `"deny"` (default): agents read the request and can't decide it. */
-      agentApproval?: "deny"
+      agentApproval?: typeof ToolAgentApproval.deny
       text: ToolApprovalBaseText
     }
   | {
       /** `"confirm"`: an agent can approve or reject, and its person confirms each decision first. */
-      agentApproval: "confirm"
+      agentApproval: typeof ToolAgentApproval.confirm
       text: ToolApprovalBaseText & { approveAgentConfirm: string; rejectAgentConfirm: string }
     }
 
@@ -113,7 +119,7 @@ function focusRootWhenActionsLeave(node: HTMLElement | null) {
 }
 
 function outcomeText(state: ToolApprovalStore, text: ToolApprovalBaseText): string | null {
-  if (state.state !== "pending") return text[state.state]
+  if (state.state !== ToolApprovalState.pending) return text[state.state]
   return state.expired ? text.expired : null
 }
 
@@ -122,7 +128,7 @@ const outcomeLook = {
   rejected: { tone: "neutral", icon: <XIcon /> },
   expired: { tone: "warning", icon: <ClockAlertIcon /> },
   superseded: { tone: "neutral", icon: <RefreshCwIcon /> },
-} satisfies Record<Exclude<ToolApprovalState, "pending">, { tone: Tone; icon: ReactNode }>
+} satisfies Record<Exclude<ToolApprovalState, typeof ToolApprovalState.pending>, { tone: Tone; icon: ReactNode }>
 
 function RetryOf({ retryOf }: { retryOf: NonNullable<ToolApprovalRequest["retryOf"]> }) {
   const content = (
@@ -193,8 +199,11 @@ function ToolApproval(props: ToolApprovalProps) {
     api.shifted()
   })
 
-  const decide = (decision: "approve" | "reject", event?: Event) => {
-    const result = decision === "approve" ? api.approve(event) : api.reject(event)
+  const decide = (
+    decision: typeof ToolApprovalDecision.approve | typeof ToolApprovalDecision.reject,
+    event?: Event,
+  ) => {
+    const result = decision === ToolApprovalDecision.approve ? api.approve(event) : api.reject(event)
     if (result instanceof Promise) result.then(undefined, ignoreRefusal)
     return result
   }
@@ -216,18 +225,18 @@ function ToolApproval(props: ToolApprovalProps) {
       children: (state: ToolApprovalStore & { changed: boolean }) => {
         const outcome = outcomeText(state, text)
         const open = outcome === null
-        const look = appState === "pending" ? outcomeLook.expired : outcomeLook[appState]
+        const look = appState === ToolApprovalState.pending ? outcomeLook.expired : outcomeLook[appState]
         const approveOff = !open || state.changed || state.pending !== null || state.sent !== null
         const decisionOff = !open || state.pending !== null || state.sent !== null
         const approveButton = (
           <Button
             data-agent-hidden=""
             data-decision="approve"
-            variant={request.risk.tone === "destructive" ? "destructive" : "default"}
+            variant={request.risk.tone === Tone.destructive ? "destructive" : "default"}
             className="flex-1 narrow:w-full narrow:flex-none pointer-coarse:h-(--control-height-touch)"
             disabled={approveOff}
             focusableWhenDisabled
-            loading={state.pending === "approve" || state.sent === "approve"}
+            loading={state.pending === ToolApprovalDecision.approve || state.sent === ToolApprovalDecision.approve}
             onKeyDown={ignoreHeldKey}
             onClick={(event) => decide("approve", event.nativeEvent)}
           >
@@ -243,7 +252,7 @@ function ToolApproval(props: ToolApprovalProps) {
             className="flex-1 narrow:w-full narrow:flex-none pointer-coarse:h-(--control-height-touch)"
             disabled={decisionOff}
             focusableWhenDisabled
-            loading={state.pending === "reject" || state.sent === "reject"}
+            loading={state.pending === ToolApprovalDecision.reject || state.sent === ToolApprovalDecision.reject}
             onKeyDown={ignoreHeldKey}
             onClick={(event) => decide("reject", event.nativeEvent)}
           >
@@ -320,7 +329,7 @@ function ToolApproval(props: ToolApprovalProps) {
                 className="flex flex-wrap items-center gap-items"
               >
                 <div ref={setActions} className="flex min-w-0 flex-1 gap-items narrow:flex-col-reverse">
-                  {props.agentApproval === "confirm" ? (
+                  {props.agentApproval === ToolAgentApproval.confirm ? (
                     <>
                       <AgentDecision
                         decide={(event) => decide("reject", event)}

@@ -1,10 +1,13 @@
 "use client"
 
-import { notifyManager, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { notifyManager, type QueryKey } from "@tanstack/query-core"
 import { useCallback, useSyncExternalStore } from "react"
 
 import { Operation } from "../../core/constants.ts"
-import { isMessageRef, resolveText } from "../../i18n/locale.ts"
+import { isString } from "../../core/guards.ts"
+import { isMessageRef, lookup, messageText, resolveText } from "../../i18n/locale.ts"
+import { resourcePlace } from "../../resource/resource-place.ts"
 import type { NewRowsCount } from "../../resource/resource-types.ts"
 import { useDataLayer } from "../data-layer.tsx"
 import { markOwnChange } from "../new-rows.ts"
@@ -78,8 +81,10 @@ export function useNewRowsCount(
       own === undefined
         ? undefined
         : isMessageRef(own)
-          ? locale.t(own.key, { ...own.values, count: shown })
-          : resolveText(own, locale),
+          ? messageText(own, locale, { count: shown })
+          : ((isString(own)
+              ? lookup(locale, resourcePlace(resource.key).key("newRows"), { count: shown })
+              : undefined) ?? resolveText(own, locale)),
     show: () => {
       markOwnChange(client, resource.key)
       void client.refetchQueries({ queryKey: pageKey, exact: true })

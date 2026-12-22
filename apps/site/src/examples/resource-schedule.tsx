@@ -1,40 +1,41 @@
 import { defineResource, memoryService } from "@eskais/app-sdk"
 import { useResourceOptions } from "@eskais/app-sdk/react"
-import { useState } from "react"
-import { z } from "zod"
 
+import { datetime, number, relation, text } from "@/components/ui/fields"
 import { ResourceSchedule } from "@/components/ui/resource-schedule"
 
 import { Backoffice } from "./app-sdk-backoffice"
 
-const place = z.object({ id: z.number(), name: z.string().meta({ title: "Name" }) })
+const placeFields = {
+  id: number(),
+  name: text({ label: "Name" }),
+}
 
-const places = defineResource<z.infer<typeof place>>()({
-  key: "docs-schedule-places",
-  label: { one: "Room", other: "Rooms" },
-  schema: place,
-  service: memoryService(place, {
+const places = defineResource("docs-schedule-places", {
+  one: "Room",
+  other: "Rooms",
+  service: memoryService({
     rows: [
       { id: 1, name: "Atlas" },
       { id: 2, name: "Borealis" },
     ],
   }),
   title: (row) => row.name,
+  fields: placeFields,
 })
 
-const booking = z.object({
-  id: z.number(),
-  title: z.string().min(1).meta({ title: "Title" }),
-  placeId: z.number().meta({ title: "Room" }),
-  startsAt: z.iso.datetime().meta({ title: "Starts" }),
-  endsAt: z.iso.datetime().meta({ title: "Ends" }),
-})
+const bookingFields = {
+  id: number(),
+  title: text({ label: "Title", required: true }),
+  placeId: relation(() => places, { label: "Room", required: true, show: "name", load: true }),
+  startsAt: datetime({ label: "Starts", required: true }),
+  endsAt: datetime({ label: "Ends", required: true }),
+}
 
-const bookings = defineResource<z.infer<typeof booking>>()({
-  key: "docs-schedule-bookings",
-  label: { one: "Booking", other: "Bookings" },
-  schema: booking,
-  service: memoryService(booking, {
+const bookings = defineResource("docs-schedule-bookings", {
+  one: "Booking",
+  other: "Bookings",
+  service: memoryService({
     rows: [
       {
         id: 1,
@@ -53,17 +54,15 @@ const bookings = defineResource<z.infer<typeof booking>>()({
     ],
   }),
   title: (row) => row.title,
-  fields: [{ key: "title" }, { key: "placeId", resource: () => places }, { key: "startsAt" }, { key: "endsAt" }],
+  fields: bookingFields,
 })
 
 function Schedule() {
-  const [day, setDay] = useState("2026-12-10")
   const rooms = useResourceOptions(places)
   return (
     <ResourceSchedule
       resource={bookings}
-      day={day}
-      onDayChange={setDay}
+      defaultDay="2026-12-10"
       start="startsAt"
       end="endsAt"
       column="placeId"

@@ -7,13 +7,16 @@ import {
   defineView,
   memoryRouter,
   navItem,
-  ResourceScreen,
+  ScreenKind,
   type CallContext,
+  type Has,
 } from "../../src/index.ts"
 import { navScreen, pathOfParams, resourceScreen } from "../../src/next/index.ts"
 import { prefetchScreen } from "../../src/next/server/prefetch.ts"
 import { resourceDetailKey, resourceTableQuery } from "../../src/react/keys.ts"
 import { backoffice } from "../fixtures.ts"
+
+const reads = ({ has }: { has: Has }) => has("customers.read") || { allowed: false as const, reason: "No." }
 
 describe("Next.js screens", () => {
   test("a catch-all's segments become the app's path", () => {
@@ -27,12 +30,12 @@ describe("Next.js screens", () => {
   test("the manifest finds the resource and screen of a path, with the id parsed", () => {
     const { customers, countries } = backoffice()
     const nav = defineNav({ items: [navItem(customers), navItem(countries)] })
-    expect(navScreen(nav, "/customers")).toMatchObject({ resource: customers, screen: ResourceScreen.list })
-    expect(navScreen(nav, "/customers/new")?.screen).toBe(ResourceScreen.create)
+    expect(navScreen(nav, "/customers")).toMatchObject({ resource: customers, screen: ScreenKind.list })
+    expect(navScreen(nav, "/customers/new")?.screen).toBe(ScreenKind.create)
     expect(navScreen(nav, "/countries/34/edit")).toMatchObject({ resource: countries, screen: "edit", id: 34 })
     expect(navScreen(nav, "/customers/7/edit/more")).toBeUndefined()
     expect(navScreen(nav, "/orders")).toBeUndefined()
-    expect(resourceScreen(customers, "/customers/3")).toMatchObject({ screen: ResourceScreen.detail, id: 3 })
+    expect(resourceScreen(customers, "/customers/3")).toMatchObject({ screen: ScreenKind.detail, id: 3 })
   })
 
   test("a manifest without a router has one in memory, and takes the one attached", () => {
@@ -123,9 +126,9 @@ describe("prefetchScreen", () => {
   })
 
   test("a screen the session may not see fetches nothing", async () => {
-    const { customers } = backoffice()
+    const { customers } = backoffice({ can: { list: reads, get: reads } })
     const client = new QueryClient()
-    const session = createSession({ user: null, can: () => ({ allowed: false, reason: "No." }) })
+    const session = createSession({ user: null })
     await prefetchScreen(client, resourceScreen(customers, "/customers")!, { session })
     await prefetchScreen(client, resourceScreen(customers, "/customers/3")!, { session })
     expect(client.getQueryCache().getAll()).toEqual([])

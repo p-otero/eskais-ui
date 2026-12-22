@@ -33,7 +33,7 @@ export type ResourceFeedState<T, S = undefined> = {
   isFetching: boolean
   isLoadingMore: boolean
   error: ServiceError | undefined
-  refetch(): void
+  refetch: () => void
 }
 
 /**

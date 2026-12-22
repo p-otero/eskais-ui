@@ -6,7 +6,7 @@ import {
   type QueryClient,
   type QueryKey,
   type QueryObserverResult,
-} from "@tanstack/react-query"
+} from "@tanstack/query-core"
 
 import {
   defineController,
@@ -18,7 +18,7 @@ import { Operation } from "../core/constants.ts"
 import type { CallContext, Version } from "../core/contracts.ts"
 import { toServiceError, type ServiceError } from "../core/errors.ts"
 import { defineErrors, type Errors } from "../errors/define-errors.ts"
-import { includeOf, resolveRelations } from "../resource/relations.ts"
+import { relationsRead, resolveRelations } from "../resource/relation-support.ts"
 import { refreshPolicy, type RefreshPolicy, type Resource } from "../resource/resource.ts"
 import type { ResolvedRefresh } from "../resource/resource-types.ts"
 import { sessionScope } from "../session/scope.ts"
@@ -120,7 +120,7 @@ function makeDetailConfig<T, Id, F>(
 ): BuiltDetail<T> {
   const key = id === undefined ? "" : resource.idKey(id)
   const scope = sessionScope(session)
-  const include = includeOf(resource.relations, paths)
+  const include = relationsRead(resource.relations, paths)
   const queryKey = resourceDetailWithKey(resource, key, include, scope)
   // Spec: the plain record's read is shared by every caller of this id, so it runs on its own query's signal.
   const readPlain = (staleTime: number) =>
@@ -218,7 +218,10 @@ export function createResourceBinding<T, Id, F>(
       ctrlCtx = ctx
       const batched = notifyManager.batchCalls(ctx.notify)
 
-      ctx.isBusy(() => observer.getCurrentResult().isFetching)
+      ctx.isBusy(
+        () => observer.getCurrentResult().isFetching,
+        () => observer.getCurrentQuery().queryHash,
+      )
 
       ctx.effect(() => {
         const stop = observer.subscribe(batched)
@@ -251,7 +254,7 @@ export function createResourceBinding<T, Id, F>(
         actions: { refetch, setId },
       }
     },
-    { autoStart: options.autoStart, scope: options.scope },
+    { autoStart: options.autoStart, scope: options.scope, name: "record", resource: initialResource.key },
   )
 
   function sync(inputs: ResourceBindingInputs<T, Id, F>): void {

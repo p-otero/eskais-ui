@@ -4,39 +4,41 @@ App SDK is a frontend library: React in the browser, over any backend that answe
 
 ## The files
 
-| File                                     | Holds                                                                       |
-| ---------------------------------------- | --------------------------------------------------------------------------- |
-| `src/admin/resources.ts`, `nav.ts`       | the definitions: no React, no router                                        |
-| `src/admin/account.ts`                   | who is signed in: `backendSession`, or your auth provider's session         |
-| `src/admin/locales.ts`, `permissions.ts` | the languages (`defineLocales`), and who may do what (`definePermissions`)  |
-| `src/admin/app.ts`                       | `defineApp(…)`: what `app-sdk check` checks and `app-sdk openapi` describes |
-| `src/app.tsx`                            | `DataLayer`, the shell and the screen                                       |
-| `src/main.tsx`                           | reads the session and renders                                               |
-| `vite.config.ts`                         | a proxy for `/api` in development, so the backend's cookie is first-party   |
+| File                                     | Holds                                                                                                  |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `src/admin/resources.ts`, `nav.ts`       | the definitions: no React, no router                                                                   |
+| `src/admin/account.ts`                   | who is signed in: `backendSession`, or your auth provider's session                                    |
+| `src/admin/locales.ts`, `permissions.ts` | the languages (`defineLocale`), and the permission names the backend sends in `GET /me`                |
+| `src/admin/app.ts`                       | `defineApp(…)`: what the `DataLayer` acts with, `app-sdk check` checks and `app-sdk openapi` describes |
+| `src/app.tsx`                            | `DataLayer`, the shell and the screen                                                                  |
+| `src/main.tsx`                           | reads the session and renders                                                                          |
+| `vite.config.ts`                         | a proxy for `/api` in development, so the backend's cookie is first-party                              |
 
 ## Resources over the backend
 
 ```ts
 // src/admin/resources.ts
-import { defineResource, ErrorFormat, restService } from "@eskais/app-sdk"
-import { z } from "zod"
+import { defineResource, ErrorFormat, restService, TextFormat, type Row } from "@eskais/app-sdk"
 
-const customer = z.object({ id: z.number(), name: z.string().min(1), email: z.email() })
-export type Customer = z.infer<typeof customer>
+import { number, text } from "@/components/ui/fields"
 
-export const customers = defineResource<Customer>()({
-  key: "customers",
-  label: { one: "Customer", other: "Customers" },
-  schema: customer,
-  service: restService<Customer, number>("/api/customers", { errorFormat: ErrorFormat.rest }),
+export const customers = defineResource("customers", {
+  one: "Customer",
+  other: "Customers",
+  service: restService("/api/customers", { errorFormat: ErrorFormat.rest }),
   title: (row) => row.name,
-  columns: [{ key: "name", sortable: true }, { key: "email" }],
+  fields: {
+    id: number(),
+    name: text({ label: "Name", required: true, sortable: true }),
+    email: text({ label: "Email", format: TextFormat.email, required: true }),
+  },
 })
+export type Customer = Row<typeof customers>
 
 export const resources = [customers] as const
 ```
 
-No backend yet? `service: memoryService(customer, { seed: 7, count: 40 })` runs the same screens on generated rows, and `npx app-sdk openapi` writes what the backend will have to answer (`references/backend-contract.md`). Swap the service later; nothing else changes.
+No backend yet? `service: memoryService({ seed: 7, count: 40 })`, runs the same screens on generated rows, and `npx app-sdk openapi` writes what the backend will have to answer (`references/backend-contract.md`). Swap the service later; nothing else changes.
 
 ## The navigation and the session
 
@@ -51,76 +53,64 @@ export const nav = defineNav({ items: resources.map((resource) => navItem(resour
 
 ```ts
 // src/admin/account.ts
-import { backendSession } from "@eskais/app-sdk"
+import { backendSession } from "@eskais/app-sdk/auth"
 
-export type User = { id: string; name: string; role: "admin" | "support" }
+export type User = { id: string; name: string; permissions: readonly string[] }
 
 export const account = backendSession<User>()
 ```
 
-`backendSession` reads `GET /api/session`, signs in with `POST` and out with `DELETE`. With Clerk, Auth0, Supabase or a token of your own, give `DataLayer` a session from `createSession` or `permissions.session` instead (`references/session-and-app-state.md`).
+`backendSession` reads `GET /api/session`, signs in with `POST` and out with `DELETE`. With Clerk, Auth0, Supabase or a token of your own, pass the provider's user with its `permissions` to the `DataLayer`, and its token in the services' `headers` (`references/session-and-app-state.md`).
 
 ## The words and the permissions
 
 ```ts
 // src/admin/locales.ts
-import { defineLocale, defineLocales } from "@eskais/app-sdk"
+import { defineLocale } from "@eskais/app-sdk"
 import en from "@eskais/app-sdk/locales/en.json"
 import es from "@eskais/app-sdk/locales/es.json"
 
-export const appLocales = defineLocales({
-  locales: [defineLocale("en", { base: en }), defineLocale("es", { base: es })],
-  default: "en",
-})
+export const locales = [defineLocale("en", { base: en }), defineLocale("es", { base: es })]
 ```
 
 ```ts
 // src/admin/permissions.ts
-import { definePermissions } from "@eskais/app-sdk"
-
-import type { User } from "./account"
-
-export const Operation = { read: "customers.read", manage: "customers.manage" } as const
-
-export const permissions = definePermissions({
-  operations: Operation,
-  uses: {
-    list: Operation.read,
-    get: Operation.read,
-    create: Operation.manage,
-    update: Operation.manage,
-    remove: Operation.manage,
-  },
-  roles: (user: User) => [user.role],
-  rules: {
-    roles: {
-      admin: { [Operation.read]: true, [Operation.manage]: true },
-      support: { [Operation.read]: true },
-    },
-  },
-})
+export const Permission = { customersWrite: "customers.write" } as const
 ```
+
+Register them once, so `has` takes only those names and `can` gets the user typed (`permissions-and-nav.md`):
+
+```text
+declare module "@eskais/app-sdk" {
+  interface Register {
+    permissions: typeof Permission
+    user: User
+  }
+}
+```
+
+The resource asks them in its `can`: `can: { create: ({ has }) => has(Permission.customersWrite), update: … }`. With `Register`, `has` takes only those names (`has("customers.wirte")` doesn't compile) and `user` is typed.
+
+`src/admin/app.ts` puts them together: `export const app = defineApp({ resources, locales, permissions: Permission })`, the first language the default (`references/backend-contract.md` adds the endpoints the backend serves). The user's `permissions` are what `GET /me` (or `GET /api/session`) answers; a `can` that answers `false` refuses with "You don't have permission" (`references/permissions-and-nav.md`).
 
 ## The app
 
 ```tsx
 // src/app.tsx
-import { createSession, defineErrors, historyRouter, safeNextPath } from "@eskais/app-sdk"
+import { defineErrors, historyRouter } from "@eskais/app-sdk"
+import { safeNextPath } from "@eskais/app-sdk/auth"
 import { DataLayer, useRoutedNav } from "@eskais/app-sdk/react"
 
 import { NavBreadcrumb } from "@/components/ui/nav-breadcrumb"
 import { NavScreen } from "@/components/ui/nav-screen"
 import { NavShell } from "@/components/ui/nav-shell"
 import { NavSignIn, NavSignOut } from "@/components/ui/nav-sign-in"
-import { createDataClient } from "@/components/ui/server-data"
 import { ToastStack } from "@/components/ui/toast"
 
 import { account, type User } from "./admin/account"
-import { appLocales } from "./admin/locales"
+import { app } from "./admin/app"
 import { nav } from "./admin/nav"
-import { permissions } from "./admin/permissions"
 
-const client = createDataClient()
 const router = historyRouter()
 const errors = defineErrors({ reauthenticate: account.reauthenticate })
 
@@ -142,9 +132,8 @@ function SignIn() {
 }
 
 export function App({ user }: { user: User | null }) {
-  const session = user === null ? createSession({ user }) : permissions.session({ user, claims: user })
   return (
-    <DataLayer client={client} session={session} router={router} locales={appLocales} errors={errors}>
+    <DataLayer app={app} user={user} router={router} errors={errors}>
       {user === null ? <SignIn /> : <Admin />}
       <ToastStack />
     </DataLayer>
@@ -168,7 +157,7 @@ if (root) createRoot(root).render(<App user={user} />)
 
 - `NavScreen` finds the resource and the screen the path names: `/customers`, `/customers/new`, `/customers/7` and `/customers/7/edit` all work from this one file.
 - Signing in loads the page again, so `main.tsx` reads the new session; an expired one goes to `/sign-in?next=…`, which the same app answers. Pass `onSignedIn` to stay on the page.
-- An app without roles skips `permissions.ts` and gives every person `createSession({ user })`.
+- An app without permissions skips `permissions.ts`: with no `can`, every person sees every control, and the backend decides.
 
 ## The router
 

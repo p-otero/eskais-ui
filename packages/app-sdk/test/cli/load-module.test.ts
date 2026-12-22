@@ -1,18 +1,25 @@
 import { spawnSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, readdirSync, symlinkSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 
-import { describe, expect, test } from "vitest"
+import { afterAll, describe, expect, test } from "vitest"
 
 import { aliasesOf } from "../../src/cli/tsconfig-paths.ts"
 
 const cli = resolve(import.meta.dirname, "../../src/cli/cli.ts")
 const sdk = resolve(import.meta.dirname, "../../src/index.ts").replaceAll("\\", "/")
 
+const roots: string[] = []
+
+afterAll(() => {
+  for (const root of roots) rmSync(root, { recursive: true, force: true })
+})
+
 function project(files: Readonly<Record<string, string>>) {
   const root = mkdtempSync(join(tmpdir(), "app-sdk-load-"))
+  roots.push(root)
   for (const [path, text] of Object.entries(files)) {
     const file = join(root, path)
     mkdirSync(dirname(file), { recursive: true })
@@ -28,31 +35,32 @@ const viteApp = {
   }),
   "src/app.ts": `import "server-only"
 import { orders } from "@/orders"
-import { defineApp, defineLocale, defineLocales, definePermissions } from "${sdk}"
+import { defineApp, defineLocale } from "${sdk}"
 import "./app.css"
 import en from "@/messages/en.json"
-
-const Op = { read: "orders.read" } as const
 
 export const app = defineApp({
   id: "shop",
   resources: [orders],
-  permissions: definePermissions({ operations: Op, uses: { list: Op.read }, rules: {} }),
-  i18n: defineLocales({ locales: [defineLocale("en", { messages: en })], default: "en" }),
+  permissions: { ordersRead: "orders.read" },
+  locales: [defineLocale("en", { messages: en })],
 })
 `,
   "src/app.css": ".app { color: red }",
   "src/messages/en.json": JSON.stringify({ resources: { orders: { label: { one: "Order", other: "Orders" } } } }),
-  "src/orders.tsx": `import { defineResource, memoryService } from "${sdk}"
+  "src/orders.tsx": `import { data, defineResource, memoryService, numberField, withUi } from "${sdk}"
 import logo from "./logo.svg"
 import type { Order } from "@/types"
 
 const Logo = () => <img src={logo} alt="" />
+const anything = { "~standard": { version: 1, vendor: "app", validate: (value) => ({ value }) } }
 
-export const orders = defineResource<Order>()({
-  key: "orders",
+export const orders = defineResource<Order>()("orders", {
+  one: "Order",
+  other: "Orders",
   service: memoryService<Order, number>({ rows: [{ id: 1, total: import.meta.env.DEV ? 1 : 2 }] }),
-  columns: [{ key: "total", render: () => <Logo /> }],
+  title: (row) => String(row.id),
+  fields: { id: data(anything), total: withUi(numberField, { cell: Logo })({ required: true }) },
 })
 `,
   "src/logo.svg": "<svg xmlns='http://www.w3.org/2000/svg'/>",
@@ -84,12 +92,15 @@ const withNext = (root: string) => {
 }
 const alone = () => {}
 
-const plainOrders = `import { defineResource, memoryService } from "${sdk}"
+const plainOrders = `import { defineResource, memoryService, numberField } from "${sdk}"
 import type { Order } from "@/types"
 
-export const orders = defineResource<Order>()({
-  key: "orders",
+export const orders = defineResource<Order>()("orders", {
+  one: "Order",
+  other: "Orders",
   service: memoryService<Order, number>({ rows: [{ id: 1, total: import.meta.env.DEV ? 1 : 2 }] }),
+  title: (row) => String(row.id),
+  fields: { total: numberField({ required: true }) },
 })
 `
 const { "src/orders.tsx": _withJsx, ...withoutJsx } = viteApp
@@ -145,6 +156,30 @@ describe("the module app-sdk check and openapi load", { timeout: 30_000 }, () =>
     expect(gone.output).toContain("@/gone")
     expect(gone.output).not.toContain("rolldown")
     expect(run(root, "check", "--app", "throws.ts").output).toContain("DATABASE_URL isn't set")
+  })
+
+  test.each([
+    ["Vite's Rolldown", withVite],
+    ["the compiler of Next.js", withNext],
+    ["Node alone", alone],
+  ])("check reads the words beside the app in one copy with it, and a language's own: %s", (_name, install) => {
+    const root = project({
+      "tsconfig.json": JSON.stringify({ compilerOptions: { paths: { "@/*": ["./*"] } } }),
+      "app.ts": `import { defineApp, defineLocale } from "${sdk}"
+const es = defineLocale("es", { words: { orders: () => import("@/es") } })
+export const app = defineApp({ resources: [], locales: [defineLocale("en"), es] })`,
+      "size.ts": `import { defineValues } from "${sdk}"
+export const size = defineValues({ big: "Big" })
+export const pace = defineValues({ slow: "Slow" })`,
+      "es.ts": `import { translate } from "${sdk}"
+import { size } from "@/size"
+export default [translate(size, "es", { big: "Grande" })]`,
+    })
+    install(root)
+    const { code, output } = run(root, "check")
+    expect(code, output).toBe(0)
+    expect(output).toContain('pace (size.ts) shows "Slow" in es')
+    expect(output).toMatch(/0 errors, 1 warning$/mu)
   })
 
   test.each([

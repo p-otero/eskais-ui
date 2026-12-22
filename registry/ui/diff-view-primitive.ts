@@ -12,8 +12,9 @@ import {
 
 import { settled, unavailable } from "@/lib/action-refusal"
 import { createDiffDocument, type DiffLineSelection } from "@/components/ui/diff-view-document"
-import type { DiffLayout, DiffViewFile } from "@/components/ui/diff-view-model"
+import { DiffLayout, type DiffViewFile } from "@/components/ui/diff-view-model"
 import type { IntralineMode } from "@/lib/diff-types"
+import { ChangeReason } from "@/lib/change-reason"
 
 type DiffViewController = {
   openFile: (path: string) => { path: string; additions: number; deletions: number } | undefined
@@ -44,23 +45,40 @@ type DiffViewOptions = {
   headers?: boolean
   layout?: DiffLayout
   defaultLayout?: DiffLayout
-  onLayoutChange?: (layout: DiffLayout, details: ChangeDetails<"item-press" | "imperative">) => void
+  onLayoutChange?: (
+    layout: DiffLayout,
+    details: ChangeDetails<typeof ChangeReason.itemPress | typeof ChangeReason.imperative>,
+  ) => void
   wrap?: boolean
   defaultWrap?: boolean
-  onWrapChange?: (wrap: boolean, details: ChangeDetails<"press" | "imperative">) => void
+  onWrapChange?: (
+    wrap: boolean,
+    details: ChangeDetails<typeof ChangeReason.press | typeof ChangeReason.imperative>,
+  ) => void
   /** Paths marked viewed. */
   viewed?: readonly string[]
   defaultViewed?: readonly string[]
-  onViewedChange?: (viewed: readonly string[], details: ChangeDetails<"press" | "imperative">) => void
+  onViewedChange?: (
+    viewed: readonly string[],
+    details: ChangeDetails<typeof ChangeReason.press | typeof ChangeReason.imperative>,
+  ) => void
   /** Paths that start collapsed. */
   defaultCollapsed?: readonly string[]
   /** A line, or a range with Shift, was selected for a comment; `null` when the selection clears. */
   onLineSelect?: (
     selection: DiffLineSelection | null,
-    details: ChangeDetails<"item-press" | "list-navigation" | "escape-key" | "imperative">,
+    details: ChangeDetails<
+      | typeof ChangeReason.itemPress
+      | typeof ChangeReason.listNavigation
+      | typeof ChangeReason.escapeKey
+      | typeof ChangeReason.imperative
+    >,
   ) => void
   /** The file at the top of the view changed, by scrolling or `openFile`; a file tree beside it follows it. */
-  onCurrentFileChange?: (path: string | null, details: ChangeDetails<"scroll" | "imperative">) => void
+  onCurrentFileChange?: (
+    path: string | null,
+    details: ChangeDetails<typeof ChangeReason.scroll | typeof ChangeReason.imperative>,
+  ) => void
   intraline?: IntralineMode | false
   /** Find in page reaches lines that aren't rendered and opens collapsed gaps and files. @defaultValue true */
   findable?: boolean
@@ -130,7 +148,7 @@ const diffView = definePrimitive({
     const grid = createGridFocus(context, {
       key: "active",
       rows: () => document.rows().length,
-      cols: () => (context.store.get().layout === "split" ? 2 : 1),
+      cols: () => (context.store.get().layout === DiffLayout.split ? 2 : 1),
       disabled: (cell) => !document.focusable(cell),
       reveal: (cell) => {
         document.reveal(cell.row)
@@ -145,7 +163,7 @@ const diffView = definePrimitive({
     document.onCurrentFile((path, reason) => dispatch(context, "onCurrentFileChange", path, { reason }))
 
     const setLayout = (layout: unknown, event?: Event) => {
-      if (layout !== "unified" && layout !== "split")
+      if (layout !== DiffLayout.unified && layout !== DiffLayout.split)
         throw new RangeError(`Layout is "unified" or "split", not "${String(layout)}".`)
       return settled(change("layout", layout, { reason: event ? "item-press" : "imperative", event }), "setLayout", {
         event,

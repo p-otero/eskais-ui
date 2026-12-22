@@ -1,10 +1,16 @@
-import { hashKey, type QueryClient, type QueryKey } from "@tanstack/react-query"
+import { hashKey, type QueryClient, type QueryKey } from "@tanstack/query-core"
 
+import { isQueryKey, type Invalidated } from "../action/action-options.ts"
 import { assumeType } from "../core/assume.ts"
+import { ServiceErrorKind } from "../core/constants.ts"
 import type { Page } from "../core/contracts.ts"
 import { isRecord } from "../core/guards.ts"
-import { withoutStaleRelations } from "../resource/relations.ts"
-import { dependentsOf, type Resource } from "../resource/resource.ts"
+import { tookTheCall } from "../core/decision.ts"
+import { toServiceError } from "../core/errors.ts"
+import { isServerRefusal } from "../core/server-refusal.ts"
+import { withoutStaleRelations } from "../resource/relation-support.ts"
+import type { Resource } from "../resource/resource.ts"
+import { dependentsOf } from "../resource/dependents.ts"
 import type { SessionScope } from "../session/scope.ts"
 import { isStaleScope, resourceDetailKey, resourceRecordKey } from "./keys.ts"
 import { markOwnChange } from "./new-rows.ts"
@@ -33,6 +39,29 @@ export function invalidateResource(
  * By default it's this browser's change, so the next reloads show every row; `{ own: false }` leaves held lists
  * holding. The cached copies are updated; with the session's `scope`, the record is cached in it too.
  */
+/** Refreshes one of an action's `invalidates`: a resource (all but `except`'s keys), or a query key. */
+export const refresh = (
+  client: QueryClient,
+  entry: Invalidated,
+  options?: { except?: readonly (readonly unknown[])[] },
+) => (isQueryKey(entry) ? client.invalidateQueries({ queryKey: entry }) : invalidateResource(client, entry, options))
+
+/** Refreshes the action's resource, the resources showing it, and its `invalidates`: resources and query keys. */
+export async function invalidateAfter(client: QueryClient, action: { refreshes(): readonly Invalidated[] }) {
+  await Promise.all(action.refreshes().map((entry) => refresh(client, entry)))
+}
+
+/** A 202, the server's 403 or a 409 says the screen's rows may be out of date, as a success does. */
+export async function refreshAfterAnswer(
+  client: QueryClient,
+  action: { refreshes(): readonly Invalidated[] },
+  failure: unknown,
+) {
+  const answered =
+    tookTheCall(failure) || isServerRefusal(failure) || toServiceError(failure).kind === ServiceErrorKind.conflict
+  if (answered) await invalidateAfter(client, action)
+}
+
 export function writeRow<T, Id, F>(
   client: QueryClient,
   resource: Resource<T, Id, F>,

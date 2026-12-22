@@ -5,6 +5,9 @@ import { MarkdownView } from "@/components/ui/markdown-view"
 import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@/components/ui/segmented-control"
 
+const EditorView = { edit: "edit", rendered: "rendered" } as const
+type EditorView = (typeof EditorView)[keyof typeof EditorView]
+
 const initial = `## Launch checklist
 
 The **beta** ships when these are done:
@@ -18,7 +21,7 @@ Type / for blocks.
 
 export default function LiveEditor() {
   const [markdown, setMarkdown] = useState(initial)
-  const [view, setView] = useState<"edit" | "rendered">("edit")
+  const [view, setView] = useState<EditorView>(EditorView.edit)
   return (
     <div className="flex size-full min-w-0 flex-col gap-items">
       <SegmentedControl
@@ -38,7 +41,7 @@ export default function LiveEditor() {
           MarkdownView
         </SegmentedControlItem>
       </SegmentedControl>
-      {view === "edit" ? (
+      {view === EditorView.edit ? (
         <MarkdownEditor label="Launch checklist" value={markdown} onChange={setMarkdown} className="min-h-0 flex-1" />
       ) : (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-surface border">

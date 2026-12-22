@@ -4,7 +4,8 @@ import { createContext, use } from "react"
 
 import type { ListSortableRowsProps } from "@/components/ui/list-sortable"
 
-type ListVariant = "row" | "card"
+export const ListVariant = { row: "row", card: "card" } as const
+export type ListVariant = (typeof ListVariant)[keyof typeof ListVariant]
 type ItemHandle = { label: string; activate: () => boolean }
 
 type ListContextValue = {
@@ -45,4 +46,4 @@ const containerClassNames = {
 } satisfies Record<ListVariant, string>
 
 export { containerClassNames, ListContext, PositionContext, useListContext, useListItemPosition }
-export type { ItemHandle, ListContextValue, ListItemPosition, ListVariant }
+export type { ItemHandle, ListContextValue, ListItemPosition }

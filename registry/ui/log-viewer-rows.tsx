@@ -132,11 +132,13 @@ function matchRanges(text: string, query: string) {
 const markClassName = "rounded-xs bg-warning-soft text-warning-soft-foreground"
 
 /** What a line's text shows: its level alone (the default), every ANSI colour as written, or plain text. */
-type LogHighlight = "levels" | "full" | "none"
+export const LogHighlight = { levels: "levels", full: "full", none: "none" } as const
+export type LogHighlight = (typeof LogHighlight)[keyof typeof LogHighlight]
 
-type LevelTone = "quiet" | "warn" | "error"
+export const LogLevelTone = { quiet: "quiet", warn: "warn", error: "error" } as const
+export type LogLevelTone = (typeof LogLevelTone)[keyof typeof LogLevelTone]
 
-const levelTones: Record<string, LevelTone> = {
+const levelTones: Record<string, LogLevelTone> = {
   trace: "quiet",
   debug: "quiet",
   warn: "warn",
@@ -149,7 +151,7 @@ const levelTones: Record<string, LevelTone> = {
   critical: "error",
 }
 
-const levelClassNames: Record<LevelTone, string | undefined> = {
+const levelClassNames: Record<LogLevelTone, string | undefined> = {
   quiet: undefined,
   warn: "font-medium text-warning",
   error: "font-medium text-destructive",
@@ -160,7 +162,7 @@ const upperLevel = /(?<![\w-])(TRACE|DEBUG|WARN(?:ING)?|ERR(?:OR)?|FATAL|PANIC|C
 const bracketLevel = /\[(trace|debug|warn(?:ing)?|err(?:or)?|fatal|panic|crit(?:ical)?)\]/i
 const LEVEL_SEARCH_LENGTH = 64
 
-type LevelMark = { from: number; to: number; tone: LevelTone }
+type LevelMark = { from: number; to: number; tone: LogLevelTone }
 
 function levelMark(text: string): LevelMark | undefined {
   const head = text.slice(0, LEVEL_SEARCH_LENGTH)
@@ -173,7 +175,7 @@ function levelMark(text: string): LevelMark | undefined {
   return tone ? { from: found.index, to: found.index + found[0].length, tone } : undefined
 }
 
-function lineTone(line: LogLine, error: boolean, mark: LevelMark | undefined): LevelTone | undefined {
+function lineTone(line: LogLine, error: boolean, mark: LevelMark | undefined): LogLevelTone | undefined {
   const level = line.level === undefined ? undefined : levelTones[line.level.toLowerCase()]
   if (error) return "error"
   return level ?? mark?.tone
@@ -205,16 +207,16 @@ function lineSegments(line: LogLine, highlight: LogHighlight, error: boolean) {
     if (last && !last.className && !last.style && !segment.className && !segment.style) last.text += segment.text
     else if (segment.text !== "") segments.push(segment)
   }
-  const mark = highlight === "levels" ? levelMark(line.text) : undefined
-  const tone = highlight === "levels" ? lineTone(line, error, mark) : undefined
-  const markClass = mark && tone !== "quiet" ? levelClassNames[mark.tone] : undefined
+  const mark = highlight === LogHighlight.levels ? levelMark(line.text) : undefined
+  const tone = highlight === LogHighlight.levels ? lineTone(line, error, mark) : undefined
+  const markClass = mark && tone !== LogLevelTone.quiet ? levelClassNames[mark.tone] : undefined
   let offset = 0
   for (const span of spans) {
     const look = !span.style
       ? {}
-      : highlight === "full"
+      : highlight === LogHighlight.full
         ? spanStyle(span.style)
-        : highlight === "levels"
+        : highlight === LogHighlight.levels
           ? plainLook(span.style)
           : {}
     const end = offset + span.text.length
@@ -231,7 +233,7 @@ function lineSegments(line: LogLine, highlight: LogHighlight, error: boolean) {
     }
     offset = end
   }
-  const built = { key, segments, quiet: tone === "quiet" }
+  const built = { key, segments, quiet: tone === LogLevelTone.quiet }
   segmentCache.set(line, built)
   return built
 }
@@ -429,4 +431,4 @@ const LogRows = memo(function LogRows({
   )
 })
 export { LogRows, sourceStyles }
-export type { LogHighlight, LogSource, LogViewerApi, SourceStyle }
+export type { LogSource, LogViewerApi, SourceStyle }

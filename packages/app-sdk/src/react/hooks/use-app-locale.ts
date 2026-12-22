@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react"
 
-import { requestedLocale, showLocale } from "../../i18n/app-locale.ts"
+import { requestedLocale, showLocale } from "../../i18n/current-locale.ts"
 import type { AppLocales } from "../../i18n/define-locales.ts"
 import type { Locale } from "../../i18n/locale.ts"
+import { latestOf } from "../../i18n/locale-scopes.ts"
 
 const noSubscription = () => () => {}
 const none = () => undefined
@@ -31,6 +32,12 @@ export function useSwitchedLocale(rendered: Locale): { current: () => Locale; sw
 /** Makes `locale` the app's language in the browser while mounted; `undefined` registers nothing. */
 export function useShowLocale(locale: Locale | undefined): void {
   useEffect(() => (locale ? showLocale(locale) : undefined), [locale])
+}
+
+/** `given` with the words it has loaded since, and again after each load. */
+export function useLatestLocale(given: Locale): Locale {
+  const latest = () => latestOf(given)
+  return useSyncExternalStore(given.scopes?.subscribe ?? noSubscription, latest, latest)
 }
 
 function renderedOnServer(locales: AppLocales, given: string | undefined): Locale {

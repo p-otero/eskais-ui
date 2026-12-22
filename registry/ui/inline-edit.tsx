@@ -37,9 +37,15 @@ type InlineEditProps = Omit<ComponentProps<typeof InlineEditRoot>, "children"> &
   labels?: Partial<InlineEditLabels>
   /** Shared by the field, so nothing moves when editing starts. */
   size?: InlineEditSize
+  /**
+   * The text button reads the label before the text ("Status, Ship it Blocked"), for a field among many like it, such
+   * as a table cell, where its group's name alone doesn't say which one it is. @defaultValue false
+   */
+  labelInName?: boolean
 }
 
-type InlineEditSize = "body" | "title-sm" | "title"
+export const InlineEditSize = { body: "body", titleSm: "title-sm", title: "title" } as const
+export type InlineEditSize = (typeof InlineEditSize)[keyof typeof InlineEditSize]
 
 const sizeClassNames = {
   body: "text-body",
@@ -56,11 +62,13 @@ function InlineEdit({
   children,
   labels: ownLabels,
   size = "body",
+  labelInName = false,
   className,
   ...props
 }: InlineEditProps) {
   const labels = { ...inlineEditLabels, ...ownLabels }
   const hint = useId()
+  const name = useId()
   const editLabel = labels.edit(label)
   return (
     <InlineEditRoot
@@ -82,6 +90,7 @@ function InlineEdit({
             />
           ) : (
             <InlineEditDisplay
+              aria-labelledby={labelInName ? `${name}-label ${name}-text` : undefined}
               aria-describedby={hint}
               className={cn(
                 textBoxClassName,
@@ -90,7 +99,7 @@ function InlineEdit({
                 sizeClassNames[size],
               )}
             >
-              {children ?? state.value}
+              {labelInName ? <span id={`${name}-text`}>{children ?? state.value}</span> : (children ?? state.value)}
             </InlineEditDisplay>
           )}
           {editButton && !state.editing ? (
@@ -106,6 +115,11 @@ function InlineEdit({
           <span id={hint} hidden>
             {labels.hint}
           </span>
+          {labelInName ? (
+            <span id={`${name}-label`} hidden>
+              {label}
+            </span>
+          ) : null}
         </>
       )}
     </InlineEditRoot>
@@ -113,4 +127,4 @@ function InlineEdit({
 }
 
 export { InlineEdit, InlineEditDisplay, InlineEditInput, InlineEditRoot, InlineEditTrigger, inlineEditLabels }
-export type { InlineEditLabels, InlineEditOptions, InlineEditProps, InlineEditReason, InlineEditSize }
+export type { InlineEditLabels, InlineEditOptions, InlineEditProps, InlineEditReason }

@@ -1,13 +1,18 @@
 import { ValueType } from "../core/constants.ts"
 import { isRecord } from "../core/guards.ts"
 import type { CheckContext } from "../core/contracts.ts"
-import { RefusalSubject, refuse, refuseUnknown, type Allowed, type Refusal } from "../core/refusal.ts"
-import { packageText } from "../i18n/app-locale.ts"
+import { RefusalSubject, refuseUnknown } from "../core/refusal.ts"
+import { allowedDecision, type Decision, type Denial, isAllowed, isDecision, toDecision } from "../core/decision.ts"
+import { ownText } from "../i18n/current-locale.ts"
+import { paletteEn } from "../i18n/catalog-en-parts.ts"
 import { refusalIn, type Text, type TextRefusal } from "../i18n/locale.ts"
 import type { Session } from "../session/session.ts"
 import { keyHandler } from "./key-match.ts"
 import type { RouterAdapter } from "./router.ts"
 import { shortcutConflicts, warnShortcutConflict, type ShortcutConflict } from "./shortcuts.ts"
+import type { Shortcut } from "./shortcut-keys.ts"
+
+const english = { palette: paletteEn }
 
 /** No key press from the palette or an agent. */
 export type ShortcutContext = {
@@ -20,10 +25,10 @@ export type ShortcutDef = {
   /** Stable: conflicts and runs by id use it. */
   id: string
   /** `"n"`, `"mod+k"`, `"shift+?"` or a sequence `"g o"`; `mod` is ⌘ on Apple's platforms, Ctrl elsewhere. */
-  keys: string
+  keys: Shortcut
   run: (context: ShortcutContext) => void
   /** Checked on each press, with the session the manifest was attached or asked with. */
-  can?: (session: Session | undefined) => boolean | Refusal | TextRefusal
+  can?: (session: Session | undefined) => boolean | Denial | TextRefusal | Decision
   label: Text
   group?: Text
   /** Default true. */
@@ -34,8 +39,8 @@ export type Shortcuts = {
   readonly entries: readonly ShortcutDef[]
   find(id: string): ShortcutDef | undefined
   /** The entry's `can`, asked with `context.session`. */
-  check(id: string, context?: CheckContext): Allowed
-  run(id: string, context?: Partial<ShortcutContext>): Allowed
+  check(id: string, context?: CheckContext): Decision
+  run(id: string, context?: Partial<ShortcutContext>): Decision
   conflicts(): ShortcutConflict[]
   /** `more` comes after this manifest's entries. */
   with(more: Shortcuts | readonly ShortcutDef[]): Shortcuts
@@ -43,12 +48,10 @@ export type Shortcuts = {
   attach(options?: { target?: EventTarget; router?: RouterAdapter; session?: Session | undefined }): () => void
 }
 
-function allowedOf(def: ShortcutDef, context: CheckContext = {}): Allowed {
-  const answer = refusalIn(def.can?.(context.session)) ?? true
-  if (answer === true) return true
-  return answer === false
-    ? refuse(context.notAllowed ?? packageText("palette.shortcutRefused", { id: def.id }))
-    : answer
+function allowedOf(def: ShortcutDef, context: CheckContext = {}): Decision {
+  const raw = def.can?.(context.session)
+  const answer = isDecision(raw) ? raw : refusalIn(raw)
+  return toDecision(answer, context.notAllowed ?? ownText(english, "palette.shortcutRefused", { id: def.id }))
 }
 
 function isShortcuts(value: unknown): value is Shortcuts {
@@ -61,7 +64,7 @@ export function entriesOf(shortcuts: Shortcuts | readonly ShortcutDef[]): readon
 
 export function shortcutsOf(entries: readonly ShortcutDef[]): Shortcuts {
   const find = (id: string) => entries.find((entry) => entry.id === id)
-  const check = (id: string, context?: CheckContext): Allowed => {
+  const check = (id: string, context?: CheckContext): Decision => {
     const def = find(id)
     return def ? allowedOf(def, context) : refuseUnknown(RefusalSubject.shortcut, id)
   }
@@ -72,9 +75,9 @@ export function shortcutsOf(entries: readonly ShortcutDef[]): Shortcuts {
     check,
     run(id, context = {}) {
       const allowed = check(id, { session: context.session })
-      if (allowed !== true) return allowed
+      if (!isAllowed(allowed)) return allowed
       find(id)?.run({ router: context.router, event: context.event, session: context.session })
-      return true
+      return allowedDecision()
     },
     conflicts,
     with: (more) => shortcutsOf([...entries, ...entriesOf(more)]),
@@ -83,7 +86,7 @@ export function shortcutsOf(entries: readonly ShortcutDef[]): Shortcuts {
       if (!target) return () => undefined
       const handle = keyHandler(() =>
         entries
-          .filter((entry) => allowedOf(entry, { session: options.session }) === true)
+          .filter((entry) => isAllowed(allowedOf(entry, { session: options.session })))
           .map((entry) => ({
             keys: entry.keys,
             run: (event) => entry.run({ router: options.router, event, session: options.session }),

@@ -1,11 +1,5 @@
-import {
-  backendSession,
-  createBackendClient,
-  defineLocale,
-  definePermissions,
-  onSessionEnd,
-  type SignInInput,
-} from "@eskais/app-sdk"
+import { backendSession, createBackendClient, type SignInInput } from "@eskais/app-sdk/auth"
+import { defineApp, defineLocale, onSessionEnd } from "@eskais/app-sdk"
 import es from "@eskais/app-sdk/locales/es.json"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
@@ -18,6 +12,7 @@ import { ignoreAnnouncer, isAnnouncer, resetAnnouncer } from "@/lib/test-utils"
 
 import { avery, benchBackend, type BenchUser } from "../packages/app-sdk/test/backend/session-backend"
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
 
 let approve = false
 const agent = createAgent({ allow: (step) => !step.confirm || approve })
@@ -118,9 +113,7 @@ describe("NavSignIn", () => {
     const { session } = setup()
     const onSignedIn = vi.fn()
     render(<NavSignIn session={session} onSignedIn={onSignedIn} />, { wrapper: Layer })
-    const entries = agent
-      .snapshot()
-      .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+    const entries = agent.snapshot().filter(isOnPage)
     for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
     const names = entries.map((entry) => entry.label)
     expect(names).toContain("Correo electrónico")
@@ -156,16 +149,10 @@ describe("NavSignOut", () => {
   test("signs out under permissions that grant nothing else", async () => {
     const { server, session } = setup({ cookie: "sid=s1" })
     server.signInAs("s1")
-    const permissions = definePermissions({
-      operations: { read: "read" },
-      uses: {},
-      roles: () => "guest",
-      rules: { roles: {} },
-    })
-    const guest = permissions.session({ user: { name: "Ana" }, claims: {} })
+    const grantsNothing = defineApp({ permissions: { ordersRead: "orders.read" } })
     const onSignedOut = vi.fn()
     render(
-      <DataLayer locale={locale} session={guest}>
+      <DataLayer locale={locale} app={grantsNothing} user={{ name: "Ana", permissions: [] }}>
         <NavSignOut session={session} onSignedOut={onSignedOut} />
       </DataLayer>,
     )

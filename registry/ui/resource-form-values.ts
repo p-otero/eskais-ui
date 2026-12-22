@@ -1,15 +1,13 @@
 import {
   FieldKind,
-  permitted,
-  resolveMoney,
   resolveText,
   type FieldDef,
   type Locale,
   type ResolvedField,
   type Session,
   type StandardSchema,
-  withoutTransientSchema,
 } from "@eskais/app-sdk"
+import { withoutTransientSchema } from "@eskais/app-sdk/blocks"
 
 import { isRecord } from "@/lib/narrow"
 
@@ -38,16 +36,9 @@ function emptyValue<T>(field: ResolvedField<T>): unknown {
   }
 }
 
-const never = () => false
-
-function transientField<T>(key: string): ResolvedField<T> {
-  const field = { key, label: key, kind: FieldKind.text, required: false, multiple: false, colSpan: 1 } as const
-  return { ...field, readOnly: never, hidden: never, transient: true }
-}
-
 function pickFields<T>(
   all: readonly ResolvedField<T>[],
-  chosen: readonly (string | FieldDef<T>)[] | undefined,
+  chosen: readonly (string | FieldDef)[] | undefined,
   locale: Locale | undefined,
 ): readonly ResolvedField<T>[] {
   if (!chosen) return all
@@ -55,34 +46,16 @@ function pickFields<T>(
     const key = typeof entry === "string" ? entry : entry.key
     const base = all.find((field) => field.key === key)
     if (typeof entry === "string") return base ? [base] : []
-    const own = base ?? (entry.transient === true ? transientField<T>(key) : undefined)
-    if (!own) return []
-    const money = entry.minorUnits !== undefined || entry.currency !== undefined
+    if (!base) return []
     return [
       {
-        ...own,
+        ...base,
         ...(entry.label === undefined ? {} : { label: resolveText(entry.label, locale) }),
         ...(entry.description === undefined ? {} : { description: resolveText(entry.description, locale) }),
         ...(entry.placeholder === undefined ? {} : { placeholder: resolveText(entry.placeholder, locale) }),
-        ...(money ? resolveMoney([entry, own], locale?.currency) : {}),
-        ...(money && own.kind === FieldKind.number ? { kind: FieldKind.currency } : {}),
-        ...(entry.as === undefined ? {} : { kind: entry.as }),
-        ...(entry.transient === undefined ? {} : { transient: entry.transient }),
-        ...(entry.validate === undefined ? {} : { validate: entry.validate }),
       },
     ]
   })
-}
-
-/** The fields the session may see, and within a relation's, the children it may. */
-function permittedFields<T>(
-  fields: readonly ResolvedField<T>[],
-  session: Session | undefined,
-  resource: { readonly key: string },
-): ResolvedField<T>[] {
-  return permitted(fields, session, resource).map((field) =>
-    field.fields ? { ...field, fields: permitted(field.fields, session, field.relation?.target() ?? resource) } : field,
-  )
 }
 
 const passThrough: StandardSchema<Values, Values> = {
@@ -102,11 +75,7 @@ function withoutBlankObjects(
       ? Object.fromEntries(Object.entries(value).filter(([key, entry]) => !(keys.includes(key) && isBlank(entry))))
       : value
   return {
-    "~standard": {
-      version: 1,
-      vendor: "resource-form",
-      validate: (value) => schema["~standard"].validate(strip(value)),
-    },
+    "~standard": { ...schema["~standard"], validate: (value) => schema["~standard"].validate(strip(value)) },
   }
 }
 
@@ -164,7 +133,6 @@ export {
   formFieldsSchema,
   isBlank,
   passThrough,
-  permittedFields,
   pickFields,
   sameValue,
   sentValues,

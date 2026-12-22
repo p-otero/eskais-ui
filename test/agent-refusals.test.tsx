@@ -1,4 +1,6 @@
-import { AppActionRefusedError, dataLabelsEn, dataLabelsEs, unavailableError } from "@eskais/app-sdk"
+import { ActionRefusedError as AppActionRefusedError } from "@eskais/app-sdk"
+import { dataLabelsEn, dataLabelsEs } from "@eskais/app-sdk/testing"
+import { DecisionKind, RefusalKind, ResourceAction } from "@eskais/app-sdk"
 import { act, render, screen } from "@testing-library/react"
 import { mount } from "@ui-sdk/core/testing"
 import { createAgent } from "@ui-sdk/react/agent"
@@ -27,6 +29,7 @@ import { documentViewer } from "@/components/ui/document-viewer-primitive"
 import { formRoot } from "@/components/ui/form-primitive"
 import { gitTree, type GitTreeLookup } from "@/components/ui/git-tree-primitive"
 import { inlineEdit } from "@/components/ui/inline-edit-primitive"
+import { jsonViewer, jsonViewerRemoval } from "@/components/ui/json-viewer-primitive"
 import { killSwitch } from "@/components/ui/kill-switch-primitive"
 import { toolApproval } from "@/components/ui/tool-approval-primitive"
 import { ledMatrix } from "@/components/ui/led-matrix-primitive"
@@ -66,11 +69,13 @@ import { ActionRefusedError, parseActionRefusal } from "@/lib/action-refusal"
 import { isRecord } from "@/lib/narrow"
 
 import { sampleTasks } from "./fixtures/agent-tasks"
+import { ChangeSource } from "@/lib/change-reason"
+import { TaskStatus } from "@/lib/agent-task-types"
 
 const agent = createAgent()
 
 const refuseAgent = (_value: unknown, details: { source: string; cancel: () => void }) => {
-  if (details.source === "agent") details.cancel()
+  if (details.source === ChangeSource.agent) details.cancel()
 }
 
 const views: { unmount: () => void }[] = []
@@ -153,7 +158,7 @@ test("agent task board: a refused view, filter, selection, thread or link fails 
 })
 
 test("agent task moves and proposals: a refused move or decision fails the step", async () => {
-  const task = sampleTasks.find((each) => each.status === "todo") ?? sampleTasks[0]!
+  const task = sampleTasks.find((each) => each.status === TaskStatus.todo) ?? sampleTasks[0]!
   const onMoveTask = vi.fn(refuseAgent)
   mounted(
     mount(
@@ -165,7 +170,7 @@ test("agent task moves and proposals: a refused move or decision fails the step"
   await failsWith("Task moves", "moveTask", "moveTask was refused by the app.", [task.id, "done"])
   expect(onMoveTask).toHaveBeenCalledOnce()
 
-  const proposed = sampleTasks.find((each) => each.status === "proposed")!
+  const proposed = sampleTasks.find((each) => each.status === TaskStatus.proposed)!
   const onApproveProposal = vi.fn(refuseAgent)
   mounted(
     mount(
@@ -380,6 +385,45 @@ test("inline edit: a refused rename fails the step and keeps the text", async ()
   expect(view.state.value).toBe("Apollo")
 })
 
+test("json viewer: an edit the app refuses, a read-only or broken text, a taken key or nothing to undo fails the step", async () => {
+  const doc = { id: 7, tags: ["a", "b"], user: { name: "Ada", city: "Lugo" } }
+  const view = mounted(
+    mount(
+      jsonViewer,
+      { defaultValue: doc, readOnly: false, onValueChange: refuseAgent },
+      `<root aria-label="Doc"></root>`,
+    ),
+  )
+  await failsWith("Doc", "set", "set was refused by the app.", ["$.id", 8])
+  await failsWith("Doc", "insert", "insert was refused by the app.", ["$.tags", 0, "z"])
+  await failsWith("Doc", "rename", "rename was refused by the app.", ["$.user.name", "first"])
+  await failsWith("Doc", "convert", "convert was refused by the app.", ["$.id", "string"])
+  await failsWith("Doc", "move", "move was refused by the app.", ["$.tags[0]", 1])
+  await failsWith("Doc", "rename", 'rename can\'t use "city": the object already has it.', ["$.user.name", "city"])
+  await failsWith("Doc", "insert", "can't use index 5: the array has 2 items", ["$.tags", 5, "z"])
+  await failsWith("Doc", "set", 'found no path "$.nope"', ["$.nope", 1])
+  await failsWith("Doc", "undo", "undo has nothing to undo.")
+  await failsWith("Doc", "redo", "redo has nothing to redo.")
+  mounted(
+    mount(
+      jsonViewerRemoval,
+      { onRemove: (path: unknown) => view.api.remove(path) },
+      `<root aria-label="Removal"></root>`,
+    ),
+  )
+  await failsWith("Removal", "remove", "remove was refused by the app.", ["$.id"])
+  await failsWith("Removal", "remove", 'found no path "$.gone"', ["$.gone"])
+  expect(view.state.value).toBe(doc)
+  view.api.setMode("text")
+  view.api.setText("{")
+  await failsWith("Doc", "setMode", "can't show the tree: the text isn't JSON (line 1, column 2)", ["tree"])
+  await failsWith("Doc", "set", "isn't available while the text isn't JSON", ["$.id", 8])
+  const readOnly = mounted(mount(jsonViewer, { defaultValue: doc }, `<root aria-label="Read only"></root>`))
+  await failsWith("Read only", "insert", "insert isn't available: the JSON is read-only.", ["$.tags", 0, "z"])
+  await failsWith("Read only", "setMode", "can't show the text: the JSON is read-only", ["text"])
+  expect(readOnly.state.value).toBe(doc)
+})
+
 test("lightbox: stepping past the last image or a refused step fails the step", async () => {
   const view = mounted(
     mount(lightbox, { index: 2, count: 3, onIndexChange: refuseAgent }, `<root aria-label="Screens"></root>`),
@@ -569,17 +613,13 @@ test("mixer: a refused change, a locked channel, room the locks don't leave or a
 
 test("notification matrix: an unknown kind or column, a value that isn't on or off, or locked preferences fail the step", async () => {
   const set = vi.fn()
+  const mention = { value: "mention", label: "Mentions" }
+  const sound = { value: "sound", label: "Sound" }
   const handle = (locked: string | undefined): NotificationMatrixHandle => ({
-    kinds: [
-      { value: "mention", label: "Mentions" },
-      { value: "orderDue", label: "Order due" },
-    ],
-    columns: [
-      { value: "sound", label: "Sound" },
-      { value: "muted", label: "Muted" },
-    ],
+    kinds: [mention, { value: "orderDue", label: "Order due" }],
+    columns: [sound, { value: "muted", label: "Muted" }],
     rows: () => [],
-    isOn: (kind, column) => kind === "mention" && column === "sound",
+    isOn: (kind, column) => kind === mention.value && column === sound.value,
     locked: () => locked,
     set,
   })
@@ -1147,7 +1187,7 @@ test("device approval markers: an item with several confirmations needs which on
 test("App SDK resource: an action the resource's can refuses fails with why, and nothing runs", async () => {
   const listed = vi.fn(async () => [])
   const handle = {
-    gate: (action: string) => (action === "create" ? "Read only." : undefined),
+    gate: (action: string) => (action === ResourceAction.create ? "Read only." : undefined),
     list: listed,
     get: vi.fn(),
     create: vi.fn(),
@@ -1239,15 +1279,19 @@ test("App SDK action: a refusal is worded in the layer's language and carries it
 })
 
 test("App SDK refusals: the sentence comes from the given wording, and parseActionRefusal reads their fields", () => {
-  const spanish = unavailableError("orders.markPaid", "Tu rol solo puede consultar.", dataLabelsEs.refusal)
+  const spanish = new AppActionRefusedError(
+    "orders.markPaid",
+    { kind: DecisionKind.denied, code: RefusalKind.unavailable, reason: "Tu rol solo puede consultar." },
+    dataLabelsEs.refusal,
+  )
   expect(spanish).toBeInstanceOf(AppActionRefusedError)
   expect(spanish.message).toBe(
     "orders.markPaid no está disponible: Tu rol solo puede consultar. [unavailable:orders.markPaid]",
   )
-  expect(spanish.refusal).toEqual({
-    action: "orders.markPaid",
-    code: "unavailable",
-    reason: "Tu rol solo puede consultar",
+  expect(spanish.decision).toEqual({
+    kind: DecisionKind.denied,
+    code: RefusalKind.unavailable,
+    reason: "Tu rol solo puede consultar.",
   })
   expect(parseActionRefusal(spanish)).toEqual({
     action: "orders.markPaid",
@@ -1255,14 +1299,19 @@ test("App SDK refusals: the sentence comes from the given wording, and parseActi
     text: "orders.markPaid no está disponible: Tu rol solo puede consultar.",
     reason: "Tu rol solo puede consultar",
   })
-  expect(unavailableError("archive", "read only", dataLabelsEn.refusal).message).toBe(
-    "archive isn't available: read only. [unavailable:archive]",
-  )
+  expect(
+    new AppActionRefusedError(
+      "archive",
+      { kind: DecisionKind.denied, code: RefusalKind.unavailable, reason: "read only" },
+      dataLabelsEn.refusal,
+    ).message,
+  ).toBe("archive isn't available: read only. [unavailable:archive]")
 })
 
 test("App SDK list, draft and navigation: an unknown filter, a missing draft and a forbidden page fail with why", async () => {
+  const filterable = "status"
   const view = {
-    filter: (field: unknown) => (field === "status" ? undefined : `no filter named "${String(field)}"`),
+    filter: (field: unknown) => (field === filterable ? undefined : `no filter named "${String(field)}"`),
     search: () => undefined,
     sort: () => undefined,
     page: () => "there are 4 pages",

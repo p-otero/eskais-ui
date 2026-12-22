@@ -8,11 +8,12 @@ import { appliesAtOnce, FilterField, type FilterFieldLabels } from "@/components
 import { useFilterScope } from "@/components/ui/filter-scope"
 import { FilterSearch } from "@/components/ui/filter-search"
 import {
-  isActiveValue,
-  searchFieldOf,
   type FilterField as FilterFieldDefinition,
+  FilterFieldKind,
   type FilterSchema,
   type FilterValues,
+  isActiveValue,
+  searchFieldOf,
 } from "@/lib/filter-schema"
 import { assumeType } from "@/lib/narrow"
 import type { PageController } from "@/lib/page-controller"
@@ -115,7 +116,7 @@ function FilterFields<S extends FilterSchema>({
             apply(key, value)
           }}
           className={cn(
-            field.kind === "boolean" && field.checkbox === true ? "min-h-field-control" : fieldClassName,
+            field.kind === FilterFieldKind.boolean && field.checkbox === true ? "min-h-field-control" : fieldClassName,
             className,
           )}
         />

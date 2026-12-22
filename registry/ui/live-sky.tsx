@@ -14,7 +14,7 @@ import {
   liveSkyPhotoLabels,
   type LiveSkyPhotoLabels,
 } from "@/components/ui/live-sky-photo-controls"
-import { liveSky } from "@/components/ui/live-sky-primitive"
+import { GeolocationAccess, liveSky } from "@/components/ui/live-sky-primitive"
 import { LiveSkySearch } from "@/components/ui/live-sky-search"
 import {
   openMeteo,
@@ -28,10 +28,11 @@ import {
 import { Spinner } from "@/components/ui/spinner"
 import { Toggle } from "@/components/ui/toggle"
 import { useLiveSkyGeolocation } from "@/components/ui/use-live-sky-geolocation"
-import { useLiveSkyPhoto } from "@/components/ui/use-live-sky-photo"
+import { PhotoStatus, useLiveSkyPhoto } from "@/components/ui/use-live-sky-photo"
 import { useLiveSkyScene, useSkyTime } from "@/components/ui/use-live-sky-scene"
 import { useLiveSkyWeather } from "@/components/ui/use-live-sky-weather"
 import { cn, cssVars } from "@/lib/utils"
+import { WeatherStatus } from "@/components/ui/live-sky-feed"
 
 const { Root: LiveSkyRoot } = createParts(liveSky, { root: "div" })
 
@@ -44,7 +45,11 @@ type LiveSkySimulation = {
   location: SkyLocation
 }
 
-type LiveSkyState = { status: "idle" | "loading" | "ready" | "refreshing" | "error" | "simulated" }
+/** Where the sky's weather stands, or `simulated` while it shows set conditions instead. */
+export const LiveSkyStatus = { ...WeatherStatus, simulated: "simulated" } as const
+export type LiveSkyStatus = (typeof LiveSkyStatus)[keyof typeof LiveSkyStatus]
+
+type LiveSkyState = { status: LiveSkyStatus }
 
 type LiveSkyProps = {
   /** The accessible name of the sky as a whole; agents find it by this. */
@@ -85,6 +90,8 @@ type LiveSkyProps = {
   /** Called with each frame's drawing time in ms, for measuring. */
   onFrame?: (milliseconds: number) => void
 }
+
+const unlocatable = new Set<GeolocationAccess>([GeolocationAccess.denied, GeolocationAccess.unsupported])
 
 const defaultRefreshMs = 10 * 60_000
 
@@ -220,7 +227,7 @@ function LiveSky({
   const place = simulate?.location ?? picked ?? photoPlace
   const shownPlace = place ? roundedLocation(place) : placeFromClock()
   const [calibrating, setCalibrating] = useState<{ src: string; open: boolean } | null>(null)
-  const photoReady = photo !== undefined && photoScene.status === "ready"
+  const photoReady = photo !== undefined && photoScene.status === PhotoStatus.ready
   const calibrationOpen = photoReady && (calibrating?.src === photo.src ? calibrating.open : !photoScene.headingKnown)
 
   const { snapshot, refresh } = useLiveSkyWeather(
@@ -237,7 +244,7 @@ function LiveSky({
     glass,
     onFrame,
     photo: photoScene.shown,
-    awaitingPhoto: photoScene.status === "reading",
+    awaitingPhoto: photoScene.status === PhotoStatus.reading,
   })
 
   const geolocation = useLiveSkyGeolocation({
@@ -284,7 +291,7 @@ function LiveSky({
       ...(view.fov === undefined ? {} : { fov: view.fov }),
       ...(view.horizon === undefined ? {} : { horizon: view.horizon }),
     })
-  const status: LiveSkyState["status"] = simulate ? "simulated" : snapshot.status
+  const status: LiveSkyState["status"] = simulate ? LiveSkyStatus.simulated : snapshot.status
   const format = formatters(locale)
   const placeName = place ? (place.name ?? coordinates(place, locale)) : null
   const ready = weather !== null && place !== null
@@ -298,7 +305,7 @@ function LiveSky({
         place: placeName ?? "",
       })
     : place
-      ? status === "error"
+      ? status === LiveSkyStatus.error
         ? labels.failed
         : labels.loading
       : labels.noPlace
@@ -357,10 +364,10 @@ function LiveSky({
             onCalibrating={setCalibrating}
             labels={labels}
           />
-          {photoScene.status === "reading" || photoScene.status === "failed" ? (
+          {photoScene.status === PhotoStatus.reading || photoScene.status === PhotoStatus.failed ? (
             <span className="flex items-center gap-inline text-caption text-muted-foreground">
-              {photoScene.status === "reading" ? <Spinner size="sm" /> : null}
-              {photoScene.status === "reading" ? labels.readingPhoto : labels.photoFailed}
+              {photoScene.status === PhotoStatus.reading ? <Spinner size="sm" /> : null}
+              {photoScene.status === PhotoStatus.reading ? labels.readingPhoto : labels.photoFailed}
             </span>
           ) : null}
           {ready ? (
@@ -368,7 +375,7 @@ function LiveSky({
               <span className="text-display-sm tabular-nums">{temperature}</span>
               <span className="text-body text-muted-foreground">{conditionText}</span>
             </div>
-          ) : place && status === "error" ? (
+          ) : place && status === LiveSkyStatus.error ? (
             <div className="flex flex-wrap items-center gap-items">
               <span className="text-body-sm text-muted-foreground">{labels.failed}</span>
               <Button size="sm" variant="outline" onClick={() => refresh().catch(() => undefined)}>
@@ -410,7 +417,7 @@ function LiveSky({
                   size="icon"
                   variant="ghost"
                   aria-label={labels.refresh}
-                  loading={status === "refreshing" || status === "loading"}
+                  loading={status === LiveSkyStatus.refreshing || status === LiveSkyStatus.loading}
                   onClick={() => refresh().catch(() => undefined)}
                 >
                   <RefreshCwIcon />
@@ -422,7 +429,7 @@ function LiveSky({
                 <Button
                   variant="outline"
                   size="sm"
-                  disabled={geolocation.access === "denied" || geolocation.access === "unsupported"}
+                  disabled={unlocatable.has(geolocation.access)}
                   loading={locating}
                   onClick={() => locate().catch(() => undefined)}
                 >
@@ -431,7 +438,7 @@ function LiveSky({
                     {locating ? labels.locating : labels.geolocate}
                   </ButtonLabel>
                 </Button>
-                {geolocation.access === "denied" ? (
+                {geolocation.access === GeolocationAccess.denied ? (
                   <span className="text-caption text-muted-foreground">{labels.locationDenied}</span>
                 ) : locateFailed ? (
                   <span className="text-caption text-muted-foreground">{labels.locationFailed}</span>

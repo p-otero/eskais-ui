@@ -1,57 +1,51 @@
-export const valuesCode = `import { defineResource, defineValues, FilterKind } from "@eskais/app-sdk"
+export const valuesCode = `import { defineValues, Filter } from "@eskais/app-sdk"
+import { choice } from "@/components/ui/fields"
 import { Tone } from "@/lib/tone"
 
-export const OrderStatus = { pending: "pending", paid: "paid", shipped: "shipped", cancelled: "cancelled" } as const
-
-// Labels from resources.orders.values.status.<value>, tones for the pills, the order for selects and filters
-export const orderStatus = defineValues(OrderStatus, {
-  messages: "resources.orders.values.status",
-  tones: {
-    [OrderStatus.pending]: Tone.warning,
-    [OrderStatus.paid]: Tone.info,
-    [OrderStatus.shipped]: Tone.success,
-    [OrderStatus.cancelled]: Tone.neutral,
-  },
+// Each value once, in order, with what people read and its tone
+export const orderStatus = defineValues({
+  pending: { label: "Pending", tone: Tone.warning },
+  paid: { label: "Paid", tone: Tone.info },
+  shipped: { label: "Shipped", tone: Tone.success },
+  cancelled: "Cancelled",
 })
 
-export const orders = defineResource<Order>()({
-  key: "orders",
-  …
-  // The column's pill, the form's options and the filter's all come from the values
-  columns: [{ key: "number" }, { key: "status", values: orderStatus }],
-  filters: [{ key: "status", as: FilterKind.multiSelect }],
-})
+// In the resource's fields: the column's pill, the form's options and the filter's
+status: choice(orderStatus, { label: "Status", filter: Filter.multiple })
 
+orderStatus.values.paid // "paid", in code
 const status = useLocalized(orderStatus) // in the DataLayer's language
-status.label(OrderStatus.paid) // "Paid"
-status.options({ all: msg("orders.anyStatus"), except: [OrderStatus.cancelled] })
+status.label(orderStatus.values.paid) // "Paid"
+status.options({ all: "Any status", except: [orderStatus.values.cancelled] })
 status.parse(searchParams.get("status")) // "paid" | … | undefined`
 
-export const workflowCode = `import { ActionScope, defineWorkflow, msg } from "@eskais/app-sdk"
-import { z } from "zod"
+export const workflowCode = `import { defineWorkflow } from "@eskais/app-sdk/features"
+import { text } from "@/components/ui/fields"
+
+const { pending, paid, shipped, cancelled } = orderStatus.values
 
 export const orderWorkflow = defineWorkflow({
   resource: orders,
   field: "status",
-  states: orderStatus,
-  final: [OrderStatus.shipped, OrderStatus.cancelled],
+  final: [shipped, cancelled],
   transitions: {
     approve: {
-      from: [OrderStatus.pending],
-      to: OrderStatus.paid,
-      requires: Op.approve, // and the permissions' own rule: over the limit, an administrator
-      scope: [ActionScope.row, ActionScope.bulk],
-      confirm: { title: msg("orders.approveTitle") },
+      label: "Approve",
+      from: [pending],
+      to: paid,
+      bulk: true, // also on a selection, each order on its own
+      confirm: { title: "Approve this order?" },
+      can: ({ has }) => has(Permission.ordersApprove), // who may, from GET /me
     },
-    ship: { from: [OrderStatus.paid], to: OrderStatus.shipped, requires: Op.write },
+    ship: { label: "Mark as shipped", from: [paid], to: shipped },
     cancel: {
-      from: [OrderStatus.pending, OrderStatus.paid],
-      to: OrderStatus.cancelled,
-      requires: Op.write,
-      input: z.object({ reason: z.string().min(3) }), // asked in a dialog first
-      confirm: { tone: Tone.destructive, title: msg("orders.cancelTitle") },
+      label: "Cancel",
+      from: [pending, paid],
+      to: cancelled,
+      input: { reason: text({ label: "Reason", required: true, minLength: 3 }) }, // asked in a dialog first
+      confirm: { tone: Tone.destructive, title: "Cancel this order?" },
       run: (row, input, context) =>
-        orders.service.update(row.id, { status: OrderStatus.cancelled, cancelReason: input.reason }, context),
+        orders.service.update(row.id, { status: cancelled, cancelReason: input.reason }, context),
     },
   },
 })
@@ -60,7 +54,7 @@ export const orderWorkflow = defineWorkflow({
 // Declared in the resource's module, after it, the resource lists them: actions: () => orderWorkflow.all()`
 
 export const statusBlockCode = `import { ResourceStatus, StatusTransitions } from "@/components/ui/resource-status"
-import { useWorkflow } from "@eskais/app-sdk/react"
+import { useWorkflow } from "@eskais/app-sdk/features/react"
 
 // The state as a pill, then a button per transition leaving it: off with why, or behind its dialog
 <ResourceStatus workflow={orderWorkflow} row={order} />
@@ -77,8 +71,8 @@ export const boardCode = `import { Board, BoardColumn } from "@/components/ui/bo
 <Board
   aria-label={t("ordersByStatus")}
   value={lists}
-  accepts={(key, to) => orderWorkflow.checkMove(rowOf(key), to, { session }) === true}
-  onValueChange={(_lists, move) => void runAction(client, orderWorkflow.move, rowTarget(move.key), { to: move.to }, layer)}
+  accepts={(key, to) => orderWorkflow.checkMove(rowOf(key), to, { session }).kind === DecisionKind.allowed}
+  onValueChange={(_lists, move) => void runAction(client, orderWorkflow.move, { on: rowOf(move.key), input: { to: move.to } }, layer)}
 >
   {orderStatus.list.map((state) => (
     <BoardColumn key={state} value={state} title={status.label(state)}>
@@ -87,29 +81,31 @@ export const boardCode = `import { Board, BoardColumn } from "@/components/ui/bo
   ))}
 </Board>`
 
-export const assigneeCode = `import { defineAssignee, AssigneeToken } from "@eskais/app-sdk"
+export const assigneeCode = `import type { AnyResource, Row } from "@eskais/app-sdk"
+import { assigneeTokens, defineAssignee, unassigned } from "@eskais/app-sdk/features"
 
-export const orderAssignee = defineAssignee<Order>()({
-  resource: () => orders, // read when "Assign to me" runs
-  key: "assigneeId", // a user's id, or null
-  parse: Number,
-  requires: Op.write,
-})
-
-export const orders = defineResource<Order>()({
-  …
-  // "Unassigned" when cell gives nothing; a filter with Me, Unassigned and each member
-  columns: [orderAssignee.column({ cell: (row) => memberName(row.assigneeId) })],
-  filters: [orderAssignee.filter(teamOptions)],
+export const orders = defineResource("orders", {
+  // …
+  fields: {
+    // …
+    assignee: relation(() => members, {
+      label: "Assignee",
+      show: "name",
+      input: "assigneeId", // an id, or null
+      nullable: true,
+      column: { empty: unassigned }, // what nobody reads as
+      filter: { tokens: assigneeTokens }, // Me and Unassigned, before each member
+    }),
+  },
   actions: () => [orderAssignee.assignToMe], // refused when it's yours already, or nobody is signed in
 })
 
-// A select whose "Unassigned" is "" and is saved as null
-<NativeSelect
-  options={orderAssignee.fieldOptions(teamOptions, locale)}
-  value={String(order.assigneeId ?? "")}
-  onValueChange={(raw) => void update(order.id, { assigneeId: orderAssignee.value(raw) })}
-/>
+export const orderAssignee = defineAssignee<Row<typeof orders>>()({
+  resource: (): AnyResource => orders, // the two name each other
+  key: "assignee",
+  parse: Number,
+  can: ({ has }) => has(Permission.ordersAssign), // a permission name GET /me sends
+})
 
 // app/api/orders/[[...id]]/route.ts: the backend stores ids, so "me" and "none" become the user and null
 list: (query, context) =>

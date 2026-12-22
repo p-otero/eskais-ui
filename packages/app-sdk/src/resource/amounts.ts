@@ -1,21 +1,30 @@
-import { FormStage, ValueType } from "../core/constants.ts"
+import { ColumnKind, FormStage, ValueType } from "../core/constants.ts"
 import { isNumber, isRecord } from "../core/guards.ts"
-import { packageText } from "../i18n/app-locale.ts"
+import { ownText } from "../i18n/current-locale.ts"
+import { issuesEn } from "../i18n/catalog-en-parts.ts"
+import type { Formatter } from "../i18n/fmt.ts"
 import type { Locale } from "../i18n/locale.ts"
+import { amountText } from "../money/amount-text.ts"
+import { appMoney } from "../money/app-money.ts"
 import {
   currencyDigits,
   currencyOf,
   fromMinorUnits,
+  isCurrencyUnknown,
   maxMinorUnits,
   shownAmount,
   storedAmount,
   toMinorUnits,
+  typedAmount,
   type Amount,
 } from "../money/amount.ts"
 import { valueAt } from "../services/memory-query.ts"
 import type { AnyResource, ResolvedFilter } from "./resource-types.ts"
 import type { StandardIssue, StandardResult, StandardSchema } from "./schema.ts"
 import { issuePath } from "./schema.ts"
+import { namesRecord, valuesOver } from "./values-over.ts"
+
+const english = { issues: issuesEn }
 
 /** What `shownValues` and `storedValues` read of a field or a column: its key, its money and its children's. */
 export type AmountField = Amount & { readonly key: string; readonly fields?: readonly AmountField[] | undefined }
@@ -24,13 +33,20 @@ type Values = Readonly<Record<string, unknown>>
 
 type Change = (amount: Amount, value: unknown, row: unknown, record: unknown) => unknown
 
-/** The fields that hold amounts in minor units, theirs or their children's. */
-export const inMinorUnits = (fields: readonly AmountField[]): AmountField[] =>
+const amountsWhere = (fields: readonly AmountField[], holds: (field: AmountField) => boolean): AmountField[] =>
   fields.flatMap((field) => {
-    if (field.minorUnits === true) return [field]
-    const children = field.fields ? inMinorUnits(field.fields) : []
+    if (holds(field)) return [field]
+    const children = field.fields ? amountsWhere(field.fields, holds) : []
     return children.length > 0 ? [{ key: field.key, fields: children }] : []
   })
+
+/** The fields that hold amounts in minor units, theirs or their children's. */
+export const inMinorUnits = (fields: readonly AmountField[]): AmountField[] =>
+  amountsWhere(fields, (field) => field.minorUnits === true)
+
+/** The fields that hold money in either unit, theirs or their children's. */
+export const moneyIn = (fields: readonly AmountField[]): AmountField[] =>
+  amountsWhere(fields, (field) => field.minorUnits === true || field.currency !== undefined)
 
 function changeAt(row: Values, path: readonly string[], change: (value: unknown) => unknown): Values {
   const [head = "", ...rest] = path
@@ -56,25 +72,28 @@ function changed(
   }, values)
 }
 
-const baseOf = (values: unknown, record: unknown): unknown =>
-  isRecord(record) ? { ...record, ...(isRecord(values) ? values : {}) } : values
-
 /**
  * A copy of `values` with its amounts in minor units as people see them, in each `fields`' currency: what an agent
  * reads of a record. `record` is the saved record under values that are only part of it, for a currency they leave out.
  */
 export function shownValues(fields: readonly AmountField[], values: Values, record?: unknown): Values {
-  const base = baseOf(values, record)
+  const base = valuesOver(values, record)
   return changed(inMinorUnits(fields), values, base, base, shownAmount)
 }
 
-/** `shownValues` the other way round: amounts as people and agents give them, as the record stores them. */
+/** `storedValues` the other way round: what a person or a file wrote, whether or not its currency is known. */
+export function typedValues(fields: readonly AmountField[], values: Values, record?: unknown): Values {
+  const base = valuesOver(values, record)
+  return changed(inMinorUnits(fields), values, base, base, typedAmount)
+}
+
+/** Amounts as people and agents give them, as the record stores them. */
 export function storedValues(fields: readonly AmountField[], values: Values, record?: unknown): Values {
-  const base = baseOf(values, record)
+  const base = valuesOver(values, record)
   return changed(inMinorUnits(fields), values, base, base, storedAmount)
 }
 
-type AmountSource = Pick<AnyResource, "fields" | "columns" | "embeddedColumns" | "relations">
+type AmountSource = Pick<AnyResource, "formFields" | "columns" | "recordColumns" | "embeddedColumns" | "relations">
 
 const known = new WeakMap<AmountSource, readonly AmountField[]>()
 
@@ -96,10 +115,10 @@ export function amountFieldsOf(resource: AmountSource): readonly AmountField[] {
     })
   }
   for (const stage of [FormStage.edit, FormStage.create])
-    for (const field of inMinorUnits(resource.fields(stage))) add(field)
+    for (const field of inMinorUnits(resource.formFields(stage))) add(field)
   for (const name of Object.keys(resource.relations))
     for (const field of inMinorUnits([{ key: name, fields: resource.embeddedColumns(name) }])) add(field)
-  for (const column of inMinorUnits(resource.columns())) {
+  for (const column of inMinorUnits([...resource.columns(), ...resource.recordColumns()])) {
     const [head = "", ...rest] = column.key.split(".")
     const isChild = byKey.get(head)?.fields?.some((child) => child.key === rest.join(".")) === true
     if (!isChild) add(column)
@@ -147,7 +166,7 @@ export function shownField<Field extends ShownLimits>(
   }
 }
 
-type AmountIssue = StandardIssue & { readonly code?: unknown; readonly maximum?: number }
+type AmountIssue = StandardIssue & { readonly code?: unknown; readonly maximum?: number; readonly field?: string }
 
 const limits = [
   ["minimum", "issues.min", "min"],
@@ -189,8 +208,11 @@ function shownIssue(issue: StandardIssue, { amount, row, record }: Found, locale
     const shown = fromMinorUnits(limit, currency)
     given[key] = shown
     const kind = limitKind(given, text, param)
-    if (kind && shown !== limit && message.includes(String(limit)))
-      message = packageText(kind.text, { [kind.param]: shown }, locale)
+    if (kind === undefined || shown === limit) continue
+    // Spec: a library writes the limit in plain digits; App SDK's own sentence groups them, "1,000,000".
+    const own = ownText(english, kind.text, { [kind.param]: limit })
+    if (message.includes(String(limit)) || message === own)
+      message = ownText(english, kind.text, { [kind.param]: shown }, locale)
   }
   return { ...given, message, ...(issue.path === undefined ? {} : { path: issue.path }) }
 }
@@ -211,7 +233,14 @@ export type FoundAmount = {
   readonly path: readonly PropertyKey[]
   readonly value: unknown
   readonly currency: string | undefined
+  /** Where its currency should be, for one nothing says it of. */
+  readonly missing?: string
 }
+
+const missingOf = (field: AmountField, row: unknown, record: unknown) =>
+  isCurrencyUnknown(field, row, record) ? { missing: field.currencyField ?? "currency" } : {}
+
+type Money = FoundAmount & { readonly isMinor: boolean }
 
 function amountsUnder(
   fields: readonly AmountField[],
@@ -219,12 +248,21 @@ function amountsUnder(
   row: unknown,
   record: unknown,
   at: readonly PropertyKey[] = [],
-): FoundAmount[] {
-  return fields.flatMap((field): FoundAmount[] => {
+): Money[] {
+  return fields.flatMap((field): Money[] => {
     const value = valueAt(values, field.key)
     const path = [...at, ...field.key.split(".")]
     const children = field.fields
-    if (!children) return field.minorUnits === true ? [{ path, value, currency: currencyOf(field, row, record) }] : []
+    if (!children)
+      return [
+        {
+          path,
+          value,
+          currency: currencyOf(field, row, record),
+          isMinor: field.minorUnits === true,
+          ...missingOf(field, row, record),
+        },
+      ]
     if (!Array.isArray(value)) return isRecord(value) ? amountsUnder(children, value, value, row, path) : []
     return value.flatMap((line: unknown, index) => amountsUnder(children, line, line, row, [...path, index]))
   })
@@ -232,18 +270,39 @@ function amountsUnder(
 
 /** Every amount in minor units of `values`, its lines' too. `record` is the saved record under the values. */
 export function amountsIn(fields: readonly AmountField[], values: unknown, record?: unknown): FoundAmount[] {
-  const base = baseOf(values, record)
-  return amountsUnder(fields, values, base, base)
+  const base = valuesOver(values, record)
+  return amountsUnder(inMinorUnits(fields), values, base, base)
 }
 
-function amountIssue({ path, value, currency }: FoundAmount, locale: Locale | undefined): AmountIssue[] {
-  if (!isNumber(value) || (Number.isInteger(value) && Math.abs(value) <= maxMinorUnits)) return []
-  if (Number.isInteger(value)) {
+function savedAt(values: unknown, saved: unknown, [head, ...rest]: readonly PropertyKey[]): unknown {
+  if (head === undefined) return saved
+  if (Array.isArray(values)) {
+    const line: unknown = values[Number(head)]
+    const own: unknown = Array.isArray(saved)
+      ? saved.find((entry: unknown) => namesRecord(valueAt(line, "id"), entry))
+      : undefined
+    return savedAt(line, own, rest)
+  }
+  return savedAt(valueAt(values, String(head)), valueAt(saved, String(head)), rest)
+}
+
+type Wording = { locale: Locale | undefined; labelOf: ((path: string) => string | undefined) | undefined }
+
+function amountIssue({ path, value, currency, missing, isMinor }: Money, { locale, labelOf }: Wording): AmountIssue[] {
+  // Spec: zero is zero in any currency.
+  if (missing !== undefined && isNumber(value) && value !== 0) {
+    const field = labelOf?.(missing) ?? missing
+    return [{ code: "currency", field, path, message: ownText(english, "issues.currency", { field }, locale) }]
+  }
+  if (!isNumber(value)) return []
+  const isWhole = Number.isInteger(isMinor ? value : toMinorUnits(value, currency))
+  if (isWhole && (!isMinor || Math.abs(value) <= maxMinorUnits)) return []
+  if (isWhole) {
     const maximum = fromMinorUnits(maxMinorUnits, currency)
-    return [{ code: "too_big", maximum, path, message: packageText("issues.max", { max: maximum }, locale) }]
+    return [{ code: "too_big", maximum, path, message: ownText(english, "issues.max", { max: maximum }, locale) }]
   }
   const maximum = currencyDigits(currency)
-  return [{ code: "decimals", maximum, path, message: packageText("issues.decimals", { max: maximum }, locale) }]
+  return [{ code: "decimals", maximum, path, message: ownText(english, "issues.decimals", { max: maximum }, locale) }]
 }
 
 export type AmountsSchemaOptions = {
@@ -251,6 +310,10 @@ export type AmountsSchemaOptions = {
   record?: unknown
   /** For lines checked apart from it: the record they're in. */
   parent?: unknown
+  /** What an edit leaves as it was: an amount equal to its saved one passes in an unknown currency too. */
+  saved?: unknown
+  /** The label of the field that should say a currency, by its path. */
+  labelOf?: ((path: string) => string | undefined) | undefined
   locale?: Locale | undefined
 }
 
@@ -259,9 +322,10 @@ const anyValue: StandardSchema = {
 }
 
 /**
- * `schema` for values with amounts in minor units: it still checks what's sent, its limits are worded in the unit
- * people type, and an amount with more decimals than its currency has is an issue of its own rather than a rounding.
- * Without amounts in minor units it's `schema` itself; without a schema, only the amounts are checked.
+ * `schema` for values with money: it still checks what's sent, the limits of an amount in minor units are worded in
+ * the unit people type, and one with more decimals than its currency has is an issue of its own rather than a rounding.
+ * So is an amount whose currency isn't known, in either unit: nobody can say how many decimals it takes.
+ * Without money it's `schema` itself; without a schema, only the amounts are checked.
  */
 export function amountsSchema<Input, Output>(
   schema: StandardSchema<Input, Output>,
@@ -276,13 +340,17 @@ export function amountsSchema(
 export function amountsSchema(
   schema: StandardSchema = anyValue,
   fields: readonly AmountField[] = [],
-  { record, parent, locale }: AmountsSchemaOptions = {},
+  { record, parent, saved, labelOf, locale }: AmountsSchemaOptions = {},
 ): StandardSchema {
-  const amounts = inMinorUnits(fields)
+  const amounts = moneyIn(fields)
   if (amounts.length === 0) return schema
   const settle = (result: StandardResult<unknown>, values: unknown): StandardResult<unknown> => {
-    const base = baseOf(values, record)
-    const own = amountsUnder(amounts, values, base, parent ?? base).flatMap((amount) => amountIssue(amount, locale))
+    const base = valuesOver(values, record)
+    const own = amountsUnder(amounts, values, base, parent ?? base).flatMap((amount) =>
+      amount.missing !== undefined && savedAt(values, saved, amount.path) === amount.value
+        ? []
+        : amountIssue(amount, { locale, labelOf }),
+    )
     if (result.issues === undefined) return own.length === 0 ? result : { issues: own }
     const refused = new Set(own.map(issuePath))
     const others = result.issues.flatMap((issue) => {
@@ -305,6 +373,30 @@ export function amountsSchema(
   }
 }
 
+// Spec: one number is compared with rows in any currency, so a filter counts in its own or, for its decimals, the app's.
+const filterScale = (filter: Amount): string | undefined => currencyOf(filter, {}) ?? appMoney()?.currency
+
+/** How a filter's amount in minor units is typed and read, in its own currency or, over rows in several, the app's decimals. */
+export function filterAmount(fmt: Formatter, filter: ResolvedFilter) {
+  const currency = filterScale(filter)
+  return {
+    decimals: currencyDigits(currency),
+    shown: (stored: number) => fromMinorUnits(stored, currency),
+    stored: (typed: number) => toMinorUnits(typed, currency),
+    /** The stored amount in words: money in the filter's own currency, a number without one. */
+    text: (stored: number) => filterAmountText(fmt, filter, stored),
+  }
+}
+
+function filterAmountText(fmt: Formatter, filter: Amount & { readonly kind?: string }, value: number): string {
+  if (!isCurrencyUnknown(filter, {})) return amountText(fmt, filter, value)
+  return amountText(
+    fmt,
+    { minorUnits: filter.minorUnits, currency: filterScale(filter), kind: ColumnKind.number },
+    value,
+  )
+}
+
 const changeNumbers = (value: unknown, change: (value: number) => number): unknown => {
   if (isNumber(value)) return change(value)
   if (Array.isArray(value)) return value.map((entry: unknown) => changeNumbers(entry, change))
@@ -325,7 +417,7 @@ function changedFilter(
     Object.entries(filter).map(([key, value]) => {
       const amount = amounts.get(key)
       if (!amount) return [key, value]
-      const currency = currencyOf(amount, {})
+      const currency = filterScale(amount)
       return [key, changeNumbers(value, (number) => change(amount, number, currency))]
     }),
   )
@@ -333,7 +425,7 @@ function changedFilter(
 
 /**
  * A list's filter with its amounts in minor units as people see them. A filter over rows in several currencies reads
- * in its own `currency`, or the locale's.
+ * in its own `currency`, or with the decimals of the app's.
  */
 export function shownFilter(resource: AnyResource, filter: Values): Values {
   return changedFilter(resource, filter, (_entry, value, currency) => fromMinorUnits(value, currency))
@@ -347,7 +439,7 @@ export function storedFilter(resource: AnyResource, filter: Values): Values {
   return changedFilter(resource, filter, (entry, value, currency) => {
     const stored = toMinorUnits(value, currency)
     if (Number.isInteger(stored)) return stored
-    const problem = packageText("issues.decimals", { max: currencyDigits(currency) }, resource.locale)
+    const problem = ownText(english, "issues.decimals", { max: currencyDigits(currency) }, resource.locale)
     throw new RangeError(`${entry.label}: ${problem}`)
   })
 }

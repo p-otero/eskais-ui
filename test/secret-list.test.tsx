@@ -8,6 +8,7 @@ import { SecretList, type SecretListProps, type SecretListText, type StoredSecre
 import { secretList } from "@/components/ui/secret-list-primitive"
 
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
 
 const DAY = 86_400_000
 
@@ -176,9 +177,7 @@ test("loading, empty and error come through DataState", () => {
 
 test("agents see every control named, and the secrets as the list's items", () => {
   render(<Secrets />)
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const list = components.find((entry) => entry.component === "secret-list")
   expect(list?.label).toBe("API keys")

@@ -70,6 +70,9 @@ function useFormField() {
   return field
 }
 
+export const FormFieldBind = { value: "value", checked: "checked" } as const
+export type FormFieldBind = (typeof FormFieldBind)[keyof typeof FormFieldBind]
+
 type FormFieldProps<Values extends FieldValues = FieldValues> = {
   /** A path into the form's values, like `email` or `tags.0.label`; typed by `createForm<typeof schema>()`. */
   name: Path<Values>
@@ -93,7 +96,7 @@ type FormFieldProps<Values extends FieldValues = FieldValues> = {
   /** Messages for this field only; they win over the server's, the schema's and the form's. */
   messages?: FormMessages
   /** `"checked"` binds `checked`/`onCheckedChange`; an adapter binds any other prop pair. Read from the child by default. */
-  bind?: "value" | "checked" | FormControlAdapter
+  bind?: FormFieldBind | FormControlAdapter
   /**
    * A secret, like an API key, in an `Input` (made `sensitive`) or a `PasswordInput`: the control stays uncontrolled,
    * so its value never reaches a DOM attribute, and the form reads it only to validate and submit, then forgets it.
@@ -109,8 +112,8 @@ type FormFieldProps<Values extends FieldValues = FieldValues> = {
 }
 
 function adapterFor(child: ReactElement, bind: FormFieldProps["bind"]) {
-  if (bind === "checked") return checkedAdapter
-  if (bind === "value") return valueAdapter
+  if (bind === FormFieldBind.checked) return checkedAdapter
+  if (bind === FormFieldBind.value) return valueAdapter
   if (bind) return bind
   return formControlAdapters.get(child.type) ?? valueAdapter
 }

@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/day-schedule-time"
 
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 
@@ -205,9 +206,7 @@ test("an agent selects a slot, creates and opens bookings and moves between days
   render(<Schedule label="Room bookings" onCreate={onCreate} onOpen={onOpen} />)
   const entry = agent.snapshot().find((component) => component.label === "Room bookings")
   expect(entry?.actions).toEqual(["selectSlot", "book", "openBooking", "previousDay", "nextDay", "goToDay"])
-  for (const component of agent
-    .snapshot()
-    .filter((item) => !item.offPage && item.component !== "more" && item.component !== "closed")) {
+  for (const component of agent.snapshot().filter(isOnPage)) {
     expect(component.label, `${component.component} ${component.ref} has no name`).toBeTruthy()
   }
   const run = (action: string, ...args: unknown[]) =>

@@ -16,7 +16,23 @@ const entryModules = {
   "/next": "next/index.d.ts",
   "/next/server": "next/server/index.d.ts",
   "/openapi": "openapi/index.d.ts",
+  "/query": "query/index.d.ts",
   "/testing": "testing/index.d.ts",
+  "/appearance": "appearance/light.d.ts",
+  "/files": "entry/files.d.ts",
+  "/files/react": "react/entry/files.d.ts",
+  "/live": "entry/live.d.ts",
+  "/live/react": "react/entry/live.d.ts",
+  "/history": "entry/history.d.ts",
+  "/history/react": "react/entry/history.d.ts",
+  "/features": "entry/features.d.ts",
+  "/features/react": "react/entry/features.d.ts",
+  "/settings": "entry/settings.d.ts",
+  "/i18n": "entry/i18n.d.ts",
+  "/spring": "entry/spring.d.ts",
+  "/settings/react": "react/entry/settings.d.ts",
+  "/auth": "entry/auth.d.ts",
+  "/auth/react": "react/entry/auth.d.ts",
 } as const
 
 type Binding = { module: string; local: string }
@@ -194,7 +210,14 @@ function groupKey(entry: string, entryFile: string, binding: Binding, dist: stri
     .replaceAll("\\", "/")
     .replace(/\.d\.ts$/u, "")
   if (entry === ".") return `. ${path.split("/")[0]!}`
-  if (entry === "/react") return `/react ${path.replace(/^hooks\//u, "")}`
+  if (entry === "/react") return `/react ${path.split("/").pop()!}`
+  if (entry.endsWith("/react") && entryFile.includes("entry"))
+    return `${entry} ${relative(join(dist, "react"), binding.module)
+      .replaceAll("\\", "/")
+      .replace(/^hooks\//u, "")
+      .replace(/\.d\.ts$/u, "")}`
+  if (entryFile.includes("entry"))
+    return `${entry} ${relative(dist, binding.module).replaceAll("\\", "/").split("/")[0]!}`
   return `${entry} ${relative(dist, entryFile)
     .replaceAll("\\", "/")
     .replace(/\/index\.d\.ts$/u, "")}`
@@ -256,13 +279,24 @@ export function documentedBlocks(markdown: string): Map<string, string> {
   return new Map([...markdown.matchAll(blockPattern)].map((match) => [match[1]!, match[2]!]))
 }
 
-export type ReferenceProblems = { missing: string[]; unknown: string[]; stale: string[] }
+export type ReferenceProblems = {
+  missing: string[]
+  unknown: string[]
+  stale: string[]
+  duplicated: string[]
+  unplaced: boolean
+}
+
+const unplacedHeading = "## Unplaced reference"
 
 /** Compares docs/api.md's reference blocks with the code: blocks missing from it, blocks for no entry, and stale ones. */
 export function compareReference(markdown: string, blocks: readonly ReferenceBlock[]): ReferenceProblems {
   const documented = documentedBlocks(markdown)
   const expected = new Map(blocks.map((block) => [block.key, block]))
+  const keys = [...markdown.matchAll(blockPattern)].map((match) => match[1]!)
   return {
+    duplicated: [...new Set(keys.filter((key, index) => keys.indexOf(key) !== index))],
+    unplaced: markdown.includes(unplacedHeading),
     missing: blocks.filter((block) => !documented.has(block.key)).map((block) => block.key),
     unknown: [...documented.keys()].filter((key) => !expected.has(key)),
     stale: blocks
@@ -280,15 +314,17 @@ export function writeReference(markdown: string, blocks: readonly ReferenceBlock
   const expected = new Map(blocks.map((block) => [block.key, block.code]))
   const placed = new Set<string>()
   const updated = markdown.replace(blockPattern, (whole, key: string) => {
+    if (placed.has(key)) return ""
     const code = expected.get(key)
     if (code === undefined) return whole
     placed.add(key)
     return referenceText(key, code)
   })
   const unplaced = blocks.filter((block) => !placed.has(block.key))
-  if (unplaced.length === 0) return updated
+  const tidy = updated.replace(/\n{3,}/gu, "\n\n")
+  if (unplaced.length === 0) return tidy
   const appended = unplaced.map((block) => referenceText(block.key, block.code))
-  return `${updated.trimEnd()}\n\n## Unplaced reference\n\n${appended.join("\n\n")}\n`
+  return `${tidy.trimEnd()}\n\n${unplacedHeading}\n\n${appended.join("\n\n")}\n`
 }
 
 const platformNames = new Set([
@@ -303,6 +339,7 @@ const platformNames = new Set([
   "useEffectEvent",
   "useId",
   "useMemo",
+  "useMutation",
   "useParams",
   "usePathname",
   "useQuery",
@@ -311,6 +348,7 @@ const platformNames = new Set([
   "useRouter",
   "useSearchParams",
   "useState",
+  "useSuspenseQuery",
   "useSyncExternalStore",
   "useTransition",
   "useTranslations",
@@ -318,18 +356,39 @@ const platformNames = new Set([
 
 const registryRoot = resolve(packageRoot, "../../registry")
 
-/** Every name a registry file exports: the blocks docs/api.md describes beside the package. */
-export function registryNames(): Set<string> {
+function exportedNames(source: string): Set<string> {
   const names = new Set<string>()
-  const files = spawnSync("git", ["ls-files", "ui", "lib", "blocks"], { cwd: registryRoot, encoding: "utf8" }).stdout
-  for (const file of files.split("\n").filter((line) => /\.tsx?$/u.test(line))) {
-    const source = readFileSync(join(registryRoot, file), "utf8")
-    for (const match of source.matchAll(/^export (?:async )?(?:function|const|class|type|interface) (\w+)/gmu))
-      names.add(match[1]!)
-    for (const match of source.matchAll(/^export (?:type )?\{([^}]*)\}/gmu))
-      for (const [exported] of bindingsOf(match[1]!)) names.add(exported)
-  }
+  for (const match of source.matchAll(/^export (?:async )?(?:function|const|class|type|interface) (\w+)/gmu))
+    names.add(match[1]!)
+  for (const match of source.matchAll(/^export (?:type )?\{([^}]*)\}/gmu))
+    for (const [exported] of bindingsOf(match[1]!)) names.add(exported)
   return names
+}
+
+/**
+ * Whether a registry file exports a name: the blocks docs/api.md describes beside the package.
+ *
+ * Perf: the docs ask for a few names and the registry has over a thousand files, seconds to read on a busy machine, so
+ * it reads the files named like the name first, then the shared ones in `lib`, and stops at the one that exports it.
+ */
+export function registryLookup(): (name: string) => boolean {
+  const listed = spawnSync("git", ["ls-files", "ui", "lib", "blocks"], { cwd: registryRoot, encoding: "utf8" }).stdout
+  const files = listed
+    .split("\n")
+    .filter((line) => /\.tsx?$/u.test(line))
+    .map((path) => ({ path, words: new Set(path.split(/[^a-z\d]+/u)) }))
+  const read = new Map<string, Set<string>>()
+  const namesIn = (path: string) => {
+    const names = read.get(path) ?? exportedNames(readFileSync(join(registryRoot, path), "utf8"))
+    read.set(path, names)
+    return names
+  }
+  return (name) => {
+    const words = name.split(/(?=[A-Z])/u).map((word) => word.toLowerCase())
+    const likeness = (file: (typeof files)[number]) =>
+      words.filter((word) => file.words.has(word)).length + (file.words.has("lib") ? 0.5 : 0)
+    return files.toSorted((a, b) => likeness(b) - likeness(a)).some(({ path }) => namesIn(path).has(name))
+  }
 }
 
 function constantMembers(blocks: readonly ReferenceBlock[]): Map<string, Set<string>> {
@@ -347,7 +406,11 @@ const samplePattern = /```(?:ts|tsx|js|jsx)\n([\s\S]*?)\n```/gu
  * `define…`, `create…` or `use…` that nothing exports, a constant's member that doesn't exist, and duplicated section
  * numbers.
  */
-export function proseProblems(markdown: string, blocks: readonly ReferenceBlock[], registry: Set<string>): string[] {
+export function proseProblems(
+  markdown: string,
+  blocks: readonly ReferenceBlock[],
+  isInRegistry: (name: string) => boolean,
+): string[] {
   const problems: string[] = []
   const text = markdown.replace(blockPattern, "")
   const byEntry = new Map<string, Set<string>>()
@@ -367,7 +430,7 @@ export function proseProblems(markdown: string, blocks: readonly ReferenceBlock[
         for (const [name] of bindingsOf(match[1]!))
           if (!exported.has(name)) problems.push(`@eskais/app-sdk${entry === "." ? "" : entry} doesn't export ${name}`)
     }
-  const known = (name: string) => everything.has(name) || registry.has(name) || platformNames.has(name)
+  const known = (name: string) => everything.has(name) || platformNames.has(name) || isInRegistry(name)
   for (const match of text.matchAll(/\b(?:define|create|use)[A-Z]\w*/gu))
     if (!known(match[0])) problems.push(`nothing exports ${match[0]}`)
   const members = constantMembers(blocks)
@@ -390,10 +453,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (process.argv.includes("--write")) writeFileSync(apiPath, writeReference(readFileSync(apiPath, "utf8"), blocks))
     const markdown = readFileSync(apiPath, "utf8")
     print(JSON.stringify(compareReference(markdown, blocks), null, 2))
-    print(proseProblems(markdown, blocks, registryNames()).join("\n") || "No prose problems.")
+    print(proseProblems(markdown, blocks, registryLookup()).join("\n") || "No prose problems.")
   } else {
     const file = process.argv[prose + 1]
     if (file === undefined) throw new Error("--prose needs a Markdown file")
-    print(proseProblems(readFileSync(file, "utf8"), blocks, registryNames()).join("\n") || "No problems.")
+    print(proseProblems(readFileSync(file, "utf8"), blocks, registryLookup()).join("\n") || "No problems.")
   }
 }

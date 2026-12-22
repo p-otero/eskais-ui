@@ -9,6 +9,10 @@ import { Button } from "@/components/ui/button"
 import { ToastStack, createToaster } from "@/components/ui/toast"
 
 import { axeViolations, settle } from "./overlay-helpers"
+import { isOnPage } from "./agent-snapshot"
+
+const LOADING = "loading"
+const ERROR = "error"
 
 const agent = createAgent()
 
@@ -133,9 +137,7 @@ test("an agent sees every control named and the region stays hidden from it", as
   expect(result.ok, result.error?.message).toBe(true)
   expect(screen.getByRole("group")).toBeTruthy()
 
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }
@@ -264,9 +266,9 @@ test("each type shows a decorative icon in its tone, a spinner while loading and
     error: expect.stringContaining("destructive flex shrink-0 text-destructive"),
     loading: expect.stringContaining("loading flex shrink-0 text-muted-foreground"),
   })
-  const loading = screen.getAllByRole("group").find((item) => item.dataset.type === "loading")!
+  const loading = screen.getAllByRole("group").find((item) => item.dataset.type === LOADING)!
   expect(loading.querySelector("[data-slot=spinner]")).toBeTruthy()
-  const error = screen.getAllByRole("group").find((item) => item.dataset.type === "error")!
+  const error = screen.getAllByRole("group").find((item) => item.dataset.type === ERROR)!
   expect(within(error).getByText("Deploy failed")).toBeTruthy()
 })
 

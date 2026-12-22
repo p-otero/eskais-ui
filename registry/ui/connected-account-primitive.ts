@@ -15,7 +15,13 @@ const ConnectedAccountStatus = {
   disconnected: "disconnected",
 } as const satisfies { [name in ConnectedAccountStatus]: name }
 
-type ConnectedAccountAction = "connect" | "reconnect" | "disconnect" | "cancel"
+export const ConnectedAccountAction = {
+  connect: "connect",
+  reconnect: "reconnect",
+  disconnect: "disconnect",
+  cancel: "cancel",
+} as const
+export type ConnectedAccountAction = (typeof ConnectedAccountAction)[keyof typeof ConnectedAccountAction]
 
 type ConnectedAccountOptions = {
   status?: ConnectedAccountStatus
@@ -45,11 +51,12 @@ const offeredIn: Record<
   ConnectedAccountAction,
   (status: ConnectedAccountStatus, options: ConnectedAccountOptions) => boolean
 > = {
-  connect: (status) => status === "disconnected",
+  connect: (status) => status === ConnectedAccountStatus.disconnected,
   reconnect: (status, options) =>
-    status === "expired" || (status === "connected" && options.reconnectWhenConnected === true),
-  disconnect: (status) => status === "connected" || status === "expired",
-  cancel: (status) => status === "pending",
+    status === ConnectedAccountStatus.expired ||
+    (status === ConnectedAccountStatus.connected && options.reconnectWhenConnected === true),
+  disconnect: (status) => status === ConnectedAccountStatus.connected || status === ConnectedAccountStatus.expired,
+  cancel: (status) => status === ConnectedAccountStatus.pending,
 }
 
 const callbackName: Record<ConnectedAccountAction, string> = {
@@ -67,9 +74,9 @@ const statusPhrase: Record<ConnectedAccountStatus, string> = {
 }
 
 const callbackFor = (action: ConnectedAccountAction, options: ConnectedAccountOptions) => {
-  if (action === "connect") return options.onConnect
-  if (action === "reconnect") return options.onReconnect
-  if (action === "disconnect") return options.onDisconnect
+  if (action === ConnectedAccountAction.connect) return options.onConnect
+  if (action === ConnectedAccountAction.reconnect) return options.onReconnect
+  if (action === ConnectedAccountAction.disconnect) return options.onDisconnect
   return options.onCancel
 }
 
@@ -205,4 +212,4 @@ const connectedAccount = definePrimitive({
 })
 
 export { connectedAccount, ConnectedAccountStatus, connectedAccountStatuses }
-export type { ConnectedAccountAction, ConnectedAccountOptions, ConnectedAccountState }
+export type { ConnectedAccountOptions, ConnectedAccountState }

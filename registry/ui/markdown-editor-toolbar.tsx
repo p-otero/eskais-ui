@@ -27,13 +27,13 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
 } from "@/components/ui/dropdown-menu"
-import type { MarkdownFormat } from "@/components/ui/markdown-editor-commands"
+import { LineFormat, type MarkdownFormat } from "@/components/ui/markdown-editor-commands"
 import type { MarkdownEditorLabels } from "@/components/ui/markdown-editor-labels"
 import { ControlTooltip } from "@/components/ui/tooltip"
 import { useResizeObserver } from "@/components/ui/use-markdown-editor"
 import { isOneOf } from "@/lib/narrow"
 
-type ToolbarFormat = Exclude<MarkdownFormat, "heading">
+type ToolbarFormat = Exclude<MarkdownFormat, typeof LineFormat.heading>
 
 const ITEMS: { format: ToolbarFormat; glyph: ReactNode; group: number; shortcut?: string }[] = [
   { group: 0, format: "bold", glyph: <BoldIcon />, shortcut: "mod+b" },

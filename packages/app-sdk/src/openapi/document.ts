@@ -23,6 +23,7 @@ export function endpointsOf(
   const chosen = {
     actions: source.actions?.some(servedByActions) === true,
     tenants: source.tenant !== undefined,
+    me: Object.keys(source.permissions ?? {}).length > 0,
     ...source.endpoints,
     ...options.endpoints,
   }
@@ -61,7 +62,7 @@ function sharedIn(node: unknown, found: Map<string, JsonSchema>) {
 export function openApiDocument(source: OpenApiSource, options: OpenApiOptions = {}): OpenApiDocument {
   const builder = documentBuilder()
   const endpoints = endpointsOf(source, options)
-  const context: DocumentContext = { builder, source, approvals: endpoints.approvals !== undefined }
+  const context: DocumentContext = { builder, source }
   for (const resource of source.resources) resourcePaths(context, resource)
   requestPaths(context, source.actions ?? [])
   historyPaths(context)
@@ -73,12 +74,9 @@ export function openApiDocument(source: OpenApiSource, options: OpenApiOptions =
     else storePaths[endpoint](context, path)
   }
   const info = options.info ?? {}
-  const rules = contractRules(context, {
-    approvals: endpoints.approvals !== undefined,
-    audit: endpoints.audit !== undefined,
-  })
+  const rules = contractRules(context, { me: endpoints.me !== undefined, audit: endpoints.audit !== undefined })
   const used = new Map<string, JsonSchema>()
-  sharedIn([builder.paths, ref("Problem")], used)
+  sharedIn([builder.paths, [...builder.schemas.schemas.values()], ref("Problem")], used)
   return {
     openapi: "3.1.0",
     info: {

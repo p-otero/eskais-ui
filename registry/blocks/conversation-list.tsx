@@ -158,25 +158,25 @@ function TitleEditor({
   item: ConversationListItem
   label: string
   error: ReactNode
-  onSave: (title: string) => void
-  onCancel: () => void
+  onSave: (title: string, refocus: boolean) => void
+  onCancel: (refocus: boolean) => void
 }) {
   const errorId = useId()
   const done = useRef(false)
-  const finish = (save: boolean, value: string) => {
+  const finish = (save: boolean, value: string, refocus: boolean) => {
     if (done.current) return
     done.current = true
-    if (save && value.trim() !== "" && value.trim() !== item.title) onSave(value.trim())
-    else onCancel()
+    if (save && value.trim() !== "" && value.trim() !== item.title) onSave(value.trim(), refocus)
+    else onCancel(refocus)
   }
   const keys = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Escape") {
       event.preventDefault()
       event.stopPropagation()
-      finish(false, "")
+      finish(false, "", true)
     } else if (event.key === "Enter" && !isComposing(event)) {
       event.preventDefault()
-      finish(true, event.currentTarget.value)
+      finish(true, event.currentTarget.value, true)
     }
   }
   return (
@@ -189,7 +189,7 @@ function TitleEditor({
         defaultValue={item.title}
         onKeyDown={keys}
         onBlur={(event) => {
-          finish(true, event.currentTarget.value)
+          finish(true, event.currentTarget.value, false)
         }}
         className="h-control-sm"
       />
@@ -201,6 +201,9 @@ function TitleEditor({
     </div>
   )
 }
+
+export const ConversationRowPart = { primary: "primary", menu: "menu" } as const
+export type ConversationRowPart = (typeof ConversationRowPart)[keyof typeof ConversationRowPart]
 
 /**
  * A list of conversations: title, last change, a running mark and unread, the current one marked. A row's menu renames
@@ -228,28 +231,28 @@ function ConversationList({
   const deleted = conversations.find((item) => item.id === deleting)
   const rows = conversations.map((item) => ({ value: item.id, label: item.title }))
 
-  const focusRow = (id: string | null, part: "primary" | "menu") => {
+  const focusRow = (id: string | null, part: ConversationRowPart) => {
     const container = root.current
     if (!container) return
     const row = id === null ? null : container.querySelector(rowSelector(id))
     const target =
-      part === "menu"
+      part === ConversationRowPart.menu
         ? row?.querySelector<HTMLElement>("[data-slot=conversation-list-menu]")
         : row?.querySelector<HTMLElement>("[data-slot=list-item-primary]")
     const next = target ?? container
     next.focus()
   }
 
-  const rename = (id: string, title: string) => {
+  // Spec: the menu stays in the row while its title is edited, so focus moves there at once, before the field goes; a
+  // rename that a blur or an agent saved leaves focus where it is.
+  const rename = (id: string, title: string, refocus = false) => {
     setEditing((current) => (current?.id === id ? { id, error: null } : current))
     return new Promise<unknown>((resolve) => {
       resolve(onRename(id, title))
     }).then(
       () => {
         setEditing((current) => (current?.id === id ? null : current))
-        requestAnimationFrame(() => {
-          focusRow(id, "menu")
-        })
+        if (refocus) focusRow(id, "menu")
       },
       (error: unknown) => {
         setEditing({ id, error })
@@ -307,12 +310,10 @@ function ConversationList({
                       item={item}
                       label={labels.title(item.title)}
                       error={editing.error === null ? null : rejectionContent(editing.error, text.renameError)}
-                      onSave={(title) => void rename(item.id, title)}
-                      onCancel={() => {
+                      onSave={(title, refocus) => void rename(item.id, title, refocus)}
+                      onCancel={(refocus) => {
                         setEditing(null)
-                        requestAnimationFrame(() => {
-                          focusRow(item.id, "menu")
-                        })
+                        if (refocus) focusRow(item.id, "menu")
                       }}
                     />
                   ) : undefined

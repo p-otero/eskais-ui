@@ -49,10 +49,9 @@ function ActiveTestHarness({
 }
 
 /**
- * Wraps an app (under `<DataLayer>` or standalone in any `eskais-ui` app) to provide atomic reused-tab test resets
- * (`reset()` cancels and clears TanStack Query when present, clears dialogs and storage, resets live `Controller`s,
- * runs `onReset`, navigates and remounts the React tree) and deterministic `settled()` waiting (controllers,
- * queries/mutations, `onSettled` and finite UI SDK transitions).
+ * Reused-tab test resets and `settled()` for an app: wrap it around or inside its `<DataLayer>`, or alone. It observes
+ * every `DataLayer` in the page; `reset()` clears their caches, dialogs and controllers, storage and the React tree,
+ * and `settled()` waits for their work, `onSettled` and finite UI SDK transitions.
  */
 export function AppTestHarness({
   enabled = true,

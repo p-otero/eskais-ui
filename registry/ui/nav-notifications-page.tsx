@@ -1,7 +1,10 @@
 "use client"
 
-import { NotificationAct, NotificationBox, type NotificationFilter, type Notifications } from "@eskais/app-sdk"
-import { useDataLayer, useLocalized, useNotifications } from "@eskais/app-sdk/react"
+import { NotificationAct, type NotificationFilter, type Notifications } from "@eskais/app-sdk/live"
+import { NotificationBox } from "@eskais/app-sdk/blocks"
+import { notificationsScreenLabelsOf } from "@eskais/app-sdk"
+import { useDataLayer, useLabels, useLocalized } from "@eskais/app-sdk/react"
+import { useNotifications } from "@eskais/app-sdk/live/react"
 import { useState } from "react"
 
 import { Button } from "@/components/ui/button"
@@ -18,22 +21,39 @@ import { Select } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
 
+/** What the page's list can be narrowed by: only the unread ones, or one kind. */
+const NotificationsFilter = { unread: "unread", kind: "kind" } as const
+type NotificationsFilter = (typeof NotificationsFilter)[keyof typeof NotificationsFilter]
+
+const noFilters: readonly NotificationsFilter[] = []
+
 type NotificationsPageProps<Kind extends string> = {
   notifications: Notifications<Kind>
   /** How many it reads at a time. Default 20. */
   size?: number
+  /** The filters above the list: `[NotificationsFilter.unread, NotificationsFilter.kind]`. Default none. */
+  filters?: readonly NotificationsFilter[]
+  /** A checkbox per notification, to mark read, archive, move back to the inbox or delete several. Default false. */
+  selection?: boolean
   className?: string
 }
 
 /**
- * Every notification on a page of its own: Inbox and Archived, only unread ones, one kind, and a selection to mark
- * read, archive, move back to the inbox or delete together. What the backend can't do doesn't show.
+ * Every notification on a page of its own, in Inbox and Archived when the backend archives. `filters` narrow it and
+ * `selection` acts on several at once, each once declared. What the backend can't do doesn't show.
  * `NavNotifications`' `href` links to it.
  */
-function NotificationsPage<Kind extends string>({ notifications, size, className }: NotificationsPageProps<Kind>) {
-  const { labels, localeCode } = useDataLayer()
+function NotificationsPage<Kind extends string>({
+  notifications,
+  size,
+  filters = noFilters,
+  selection = false,
+  className,
+}: NotificationsPageProps<Kind>) {
+  const { localeCode } = useDataLayer()
+  const labels = useLabels(notificationsScreenLabelsOf)
   const definition = useLocalized(notifications)
-  const words = labels.notificationsScreen
+  const words = labels
   const [box, setBox] = useState<NotificationBox>(NotificationBox.inbox)
   const [unreadOnly, setUnreadOnly] = useState(false)
   const [kind, setKind] = useState<Kind | null>(null)
@@ -85,7 +105,7 @@ function NotificationsPage<Kind extends string>({ notifications, size, className
           <RemoveAllButton inbox={inbox} box={archived ? words.archived : words.inbox} />
         </div>
       </div>
-      <div data-slot="notifications-page-filters" className="flex flex-wrap items-center gap-items">
+      <div data-slot="notifications-page-filters" className="flex flex-wrap items-center gap-items empty:hidden">
         {archives ? (
           <SegmentedControl
             aria-label={definition.label}
@@ -102,22 +122,26 @@ function NotificationsPage<Kind extends string>({ notifications, size, className
             <SegmentedControlItem value={NotificationBox.archived}>{words.archived}</SegmentedControlItem>
           </SegmentedControl>
         ) : null}
-        <Label className="pointer-coarse:min-h-(--control-height-touch)">
-          <Switch checked={unreadOnly} onCheckedChange={setUnreadOnly} />
-          {words.unread}
-        </Label>
-        <Select
-          aria-label={words.kinds}
-          size="sm"
-          emptyOption={words.all}
-          placeholder={words.all}
-          options={definition.kinds.map((value) => ({ value, label: definition.kindLabel(value) }))}
-          value={kind}
-          onValueChange={(next) => {
-            setKind(definition.kinds.find((known) => known === next) ?? null)
-          }}
-          triggerProps={{ className: "w-48" }}
-        />
+        {filters.includes(NotificationsFilter.unread) ? (
+          <Label className="pointer-coarse:min-h-(--control-height-touch)">
+            <Switch checked={unreadOnly} onCheckedChange={setUnreadOnly} />
+            {words.unread}
+          </Label>
+        ) : null}
+        {filters.includes(NotificationsFilter.kind) ? (
+          <Select
+            aria-label={words.kinds}
+            size="sm"
+            emptyOption={words.all}
+            placeholder={words.all}
+            options={definition.kinds.map((value) => ({ value, label: definition.kindLabel(value) }))}
+            value={kind}
+            onValueChange={(next) => {
+              setKind(definition.kinds.find((known) => known === next) ?? null)
+            }}
+            triggerProps={{ className: "w-48" }}
+          />
+        ) : null}
       </div>
       {chosen.length === 0 ? null : (
         <div
@@ -168,11 +192,11 @@ function NotificationsPage<Kind extends string>({ notifications, size, className
         notifications={definition}
         inbox={inbox}
         empty={archived ? words.archivedEmpty : words.empty}
-        selection={{ selected, onChange: toggle }}
+        {...(selection ? { selection: { selected, onChange: toggle } } : {})}
       />
     </section>
   )
 }
 
-export { NotificationsPage }
+export { NotificationsFilter, NotificationsPage }
 export type { NotificationsPageProps }

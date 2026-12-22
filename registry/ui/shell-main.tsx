@@ -1,9 +1,10 @@
 "use client"
 
+import { ShellMain } from "@/components/ui/shell-routes"
 import { useState, type ReactNode } from "react"
 
 import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
-import type { ShellMain } from "@/components/ui/shell-routes"
+
 import { cn } from "@/lib/utils"
 
 type ShellMainColumnProps = {
@@ -21,7 +22,7 @@ function ShellMainColumn({ id, as: Main, layout, fills, hasMobileNav, children }
   const [scrolls, setScrolls] = useState(fills)
   if (fills && !scrolls) setScrolls(true)
 
-  const fill = layout === "fill"
+  const fill = layout === ShellMain.fill
   const mainClassName = cn(
     "flex min-w-0 flex-1 flex-col self-stretch focus:outline-none **:scroll-mt-(--shell-scroll-margin)",
     hasMobileNav &&

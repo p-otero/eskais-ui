@@ -8,17 +8,20 @@ import { AgentTaskBoard, agentTaskBoardLabelsEs, type AgentTaskBoardProps } from
 import { agentTaskBoard } from "@/components/ui/agent-task-board-primitive"
 import { Button } from "@/components/ui/button"
 import { NO_STAGE, backlogGroups, countByStage, filterTasks } from "@/lib/agent-task-board-model"
-import type { TaskView } from "@/lib/agent-task-types"
+import { TaskStatus, type TaskView } from "@/lib/agent-task-types"
 
 import { axeViolations } from "./axe"
 import { GENERATED_AT, generateTasks, sampleStages, sampleTasks } from "./fixtures/agent-tasks"
+import { isOnPage } from "./agent-snapshot"
+import { isComponent } from "./agent-snapshot"
+
+const APP_PROJECT = "app"
 
 let approve = false
 const agent = createAgent({ allow: (step) => !step.confirm || approve })
 const tick = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
 const user = () => userEvent.setup({ delay: null, pointerEventsCheck: 0 })
-const onPage = () =>
-  agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+const onPage = () => agent.snapshot().filter(isOnPage)
 const cardOf = (id: string) => document.querySelector<HTMLElement>(`[data-slot="task-card"][data-task-id="${id}"]`)
 const detail = () => document.querySelector<HTMLElement>("[data-task-detail], [data-slot='task-detail-panel']")
 const visibleIds = () =>
@@ -195,7 +198,7 @@ describe("card actions", () => {
     const copied = vi.fn()
     renderBoard({
       renderCardActions: (task) =>
-        task.status === "working" ? (
+        task.status === TaskStatus.working ? (
           <Button variant="outline" size="sm" onClick={() => copied(task.id)}>
             {`Copy command for ${task.id}`}
           </Button>
@@ -311,7 +314,7 @@ describe("filter controls", () => {
     expect(onFiltersChange).toHaveBeenLastCalledWith({ project: "app" })
     expect(visibleIds().toSorted()).toEqual(
       tasks
-        .filter((task) => task.project === "app")
+        .filter((task) => task.project === APP_PROJECT)
         .map((task) => task.id)
         .toSorted(),
     )
@@ -443,7 +446,7 @@ describe("agents", () => {
 
     const backlog = await agent.act({ steps: [{ ref: "Agent tasks", action: "setView", args: ["backlog"] }] })
     expect(backlog.ok, backlog.error?.message).toBe(true)
-    const list = onPage().find((entry) => entry.label === "Backlog" && entry.component === "list")
+    const list = onPage().find((entry) => entry.label === "Backlog" && isComponent("list")(entry))
     expect(list?.actions).toContain("select")
 
     const filtered = await agent.act({

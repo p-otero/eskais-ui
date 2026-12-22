@@ -14,7 +14,7 @@ import {
   type ItemHandle,
   type ListContextValue,
   type ListItemPosition,
-  type ListVariant,
+  ListVariant,
 } from "@/components/ui/list-context"
 import { ListGridProvider, ListGridRoot, useListGridInstance } from "@/components/ui/list-grid"
 import { list, type ListEntry, type ListOptions } from "@/components/ui/list-primitive"
@@ -27,7 +27,7 @@ import {
 import { RowNavigationProvider, useRowNavigation } from "@/components/ui/row-navigation"
 import { ListSortableRows, type ListSortableRowsProps } from "@/components/ui/list-sortable"
 import { useListRowActions } from "@/components/ui/use-list-row-actions"
-import { useVirtualRows, type Virtualize } from "@/components/ui/virtual-rows"
+import { SegmentType, useVirtualRows, type Virtualize } from "@/components/ui/virtual-rows"
 import {
   childId,
   childRowsOf,
@@ -151,7 +151,7 @@ function List<Item = unknown>({
   const [listbox] = useState(() => createListboxController())
 
   const childRows = useMemo(
-    () => (items === undefined && variant === "row" ? childRowsOf(children) : undefined),
+    () => (items === undefined && variant === ListVariant.row ? childRowsOf(children) : undefined),
     [items, variant, children],
   )
   const data: readonly unknown[] | undefined = items ?? childRows
@@ -181,7 +181,7 @@ function List<Item = unknown>({
   const { anchor, ...virtual } = useVirtualRows({
     count: data?.length ?? 0,
     findable: textAt,
-    virtualize: renderItem && variant === "row" && !sorting ? virtualize : false,
+    virtualize: renderItem && variant === ListVariant.row && !sorting ? virtualize : false,
     estimateSize,
     getKey: keyAt,
   })
@@ -283,7 +283,7 @@ function List<Item = unknown>({
     rows = (
       <ListSortableRows
         label={label}
-        grid={variant === "card"}
+        grid={variant === ListVariant.card}
         ids={ids}
         indexOf={indexOf}
         textAt={textAt}
@@ -302,7 +302,7 @@ function List<Item = unknown>({
   } else if (data && renderItem) {
     const GapTag = selectable || grid ? "div" : "li"
     rows = virtual.segments.map((segment) => {
-      if (segment.type === "gap") {
+      if (segment.type === SegmentType.gap) {
         return <GapTag key={segment.key} aria-hidden="true" data-slot="list-gap" style={{ height: segment.size }} />
       }
       const item = data[segment.index]
@@ -398,5 +398,5 @@ function List<Item = unknown>({
   )
 }
 
-export { containerClassNames, List, useListContext, useListItemPosition }
-export type { ItemHandle, ListItemPosition, ListProps, ListVariant }
+export { containerClassNames, List, ListVariant, useListContext, useListItemPosition }
+export type { ItemHandle, ListItemPosition, ListProps }

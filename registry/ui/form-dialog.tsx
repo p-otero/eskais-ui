@@ -32,6 +32,8 @@ import {
 import { assumeType, isRecord } from "@/lib/narrow"
 import { cn } from "@/lib/utils"
 import type { VariantProps } from "class-variance-authority"
+import { ChangeReason } from "@/lib/change-reason"
+import { Tone } from "@/lib/tone"
 
 /** What `prepare` may return: other values for the review and `onSubmit`, or an error in any shape `onSubmit` throws. */
 type ReviewPrepareResult<Values> = { values?: Values; error?: unknown }
@@ -47,6 +49,9 @@ type ReviewState<Values> = {
   error: unknown
   isPending: boolean
 }
+
+export const FormDialogStep = { form: "form", review: "review" } as const
+export type FormDialogStep = (typeof FormDialogStep)[keyof typeof FormDialogStep]
 
 type ReviewStep<Values, Input extends FieldValues = FieldValues> = {
   /** What the person checks before confirming, from the parsed (or prepared) values, sensitive ones masked. */
@@ -69,7 +74,7 @@ type ReviewStep<Values, Input extends FieldValues = FieldValues> = {
   /** `false` hides the edit button, for example once a delivery failed. `true` by default. */
   editable?: boolean | ((state: ReviewState<Values>) => boolean)
   /** The dialog's title while reviewing, or a function of the step for both. The dialog's `title` by default. */
-  title?: ReactNode | ((step: "form" | "review") => ReactNode)
+  title?: ReactNode | ((step: FormDialogStep) => ReactNode)
   /**
    * What the review gets in place of a sensitive field's value, at the field's name; `••••••••` by default. The
    * value itself stays in its control and reaches `onSubmit` on confirm.
@@ -84,7 +89,17 @@ const defaultMaskedValue = "••••••••"
  * `outside` (a press outside it), `dismiss` for any other dismissal (a back gesture, a swipe, a parent closing),
  * `trigger` when its trigger opened it, and `imperative` when the `open` prop changed it.
  */
-type FormDialogOpenChangeReason = "submit" | "cancel" | "dismiss" | "escape" | "outside" | "trigger" | "imperative"
+export const FormDialogOpenChangeReason = {
+  submit: "submit",
+  cancel: "cancel",
+  dismiss: "dismiss",
+  escape: "escape",
+  outside: "outside",
+  trigger: "trigger",
+} as const
+export type FormDialogOpenChangeReason =
+  | (typeof FormDialogOpenChangeReason)[keyof typeof FormDialogOpenChangeReason]
+  | typeof ChangeReason.imperative
 
 type FormDialogOpenChangeDetails = {
   reason: FormDialogOpenChangeReason
@@ -122,10 +137,10 @@ function withSecrets<Values>(reviewed: Values, submitted: unknown, names: readon
 }
 
 function toReason(open: boolean, reason: DialogOpenChangeReason): FormDialogOpenChangeReason {
-  if (open) return reason === "imperative" ? "imperative" : "trigger"
-  if (reason === "escape-key") return "escape"
-  if (reason === "outside-press") return "outside"
-  if (reason === "close-press") return "cancel"
+  if (open) return reason === ChangeReason.imperative ? "imperative" : "trigger"
+  if (reason === ChangeReason.escapeKey) return "escape"
+  if (reason === ChangeReason.outsidePress) return "outside"
+  if (reason === ChangeReason.closePress) return "cancel"
   return "dismiss"
 }
 
@@ -164,6 +179,8 @@ type FormDialogProps<Schema extends StandardSchemaV1> = Omit<
     /** Submit validates and shows a review; confirming it runs `onSubmit`. */
     reviewStep?: ReviewStep<StandardSchemaV1.InferOutput<Schema>, StandardSchemaV1.InferInput<Schema> & FieldValues>
     rootErrorTitle?: ReactNode
+    /** Keeps the dialog and what it holds out of agents' view, for something they may not do. */
+    agentHidden?: boolean
     className?: string
     children?: ReactNode
   }
@@ -184,6 +201,7 @@ function FormDialog<Schema extends StandardSchemaV1>({
   confirmDiscard,
   reviewStep,
   rootErrorTitle,
+  agentHidden = false,
   tone,
   confirm,
   submitDisabled,
@@ -311,7 +329,7 @@ function FormDialog<Schema extends StandardSchemaV1>({
 
   const actions = (
     <FormActions
-      {...(tone === "destructive" ? { tone, confirm: confirm! } : { confirm })}
+      {...(tone === Tone.destructive ? { tone, confirm: confirm! } : { confirm })}
       labels={{ submit: reviewing ? reviewStep!.labels.confirm : labels.submit, pending: labels.pending }}
       submitDisabled={submitDisabled}
       submitDisabledReason={submitDisabledReason}
@@ -346,7 +364,7 @@ function FormDialog<Schema extends StandardSchemaV1>({
       open={open}
       onOpenChange={(next, details) => {
         if (!next && pending) details.cancel()
-        else if (!next && guarded && details.reason === "close-press") {
+        else if (!next && guarded && details.reason === ChangeReason.closePress) {
           details.cancel()
           ask({ reason: "cancel", dialogReason: details.reason })
         } else setOpen(next, { reason: toReason(next, details.reason), dialogReason: details.reason })
@@ -371,6 +389,7 @@ function FormDialog<Schema extends StandardSchemaV1>({
         finalFocus={returnFocus}
         aria-busy={pending || undefined}
         className={cn("overflow-hidden", className)}
+        {...(agentHidden ? { "data-agent-hidden": "" } : {})}
       >
         <DialogHeader>
           <DialogTitle>{shownTitle}</DialogTitle>
@@ -427,7 +446,6 @@ export { FormDialog }
 export type {
   FormDialogLabels,
   FormDialogOpenChangeDetails,
-  FormDialogOpenChangeReason,
   FormDialogProps,
   ReviewPrepareContext,
   ReviewPrepareResult,

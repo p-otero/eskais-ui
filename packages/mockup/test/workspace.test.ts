@@ -54,14 +54,15 @@ function link(target: string, path: string) {
   symlinkSync(target, path, "junction")
 }
 
-type Layout = "npm-hoisted" | "npm-nested" | "bun" | "pnpm"
+const Layout = { npmHoisted: "npm-hoisted", npmNested: "npm-nested", bun: "bun", pnpm: "pnpm" } as const
+type Layout = (typeof Layout)[keyof typeof Layout]
 
 // A workspace whose components.json lives in packages/ui, while only apps/web (and apps/desktop, at another
 // version) installs Tailwind and React, laid out the way each package manager writes node_modules.
 function monorepo(layout: Layout): string {
   const root = tempDir()
   const globs = ["apps/*", "packages/*"]
-  if (layout === "pnpm") {
+  if (layout === Layout.pnpm) {
     json(join(root, "package.json"), { name: "workspace", private: true })
     write(
       join(root, "pnpm-workspace.yaml"),
@@ -71,7 +72,7 @@ function monorepo(layout: Layout): string {
     json(join(root, "package.json"), {
       name: "workspace",
       private: true,
-      workspaces: layout === "bun" ? { packages: globs } : globs,
+      workspaces: layout === Layout.bun ? { packages: globs } : globs,
     })
   }
   const ui = join(root, "packages", "ui")
@@ -91,16 +92,16 @@ function monorepo(layout: Layout): string {
     write(join(root, "apps", app, "src", "styles.css"), '@import "@workspace/ui/styles.css";\n')
   }
   for (const name of BUILD_PACKAGES) {
-    if (layout === "npm-hoisted") fakePackage(join(root, "node_modules", name), name, "4.9.0")
-    if (layout === "npm-nested") fakePackage(join(root, "apps", "web", "node_modules", name), name, "4.9.0")
-    if (layout === "bun" || layout === "pnpm") {
+    if (layout === Layout.npmHoisted) fakePackage(join(root, "node_modules", name), name, "4.9.0")
+    if (layout === Layout.npmNested) fakePackage(join(root, "apps", "web", "node_modules", name), name, "4.9.0")
+    if (layout === Layout.bun || layout === Layout.pnpm) {
       const entry = join(root, "node_modules", `.${layout}`, `${name.replace("/", "+")}@4.9.0`, "node_modules")
       fakePackage(join(entry, name), name, "4.9.0")
       // @tailwindcss/oxide is a dependency of @tailwindcss/node, linked beside it in the store, not in the app.
       if (name !== "@tailwindcss/oxide") link(join(entry, name), join(root, "apps", "web", "node_modules", name))
     }
   }
-  if (layout === "bun" || layout === "pnpm") {
+  if (layout === Layout.bun || layout === Layout.pnpm) {
     const store = join(root, "node_modules", `.${layout}`)
     link(
       join(store, "@tailwindcss+oxide@4.9.0", "node_modules", "@tailwindcss", "oxide"),
@@ -151,7 +152,7 @@ describe("workspaces", { timeout: 60_000 }, () => {
     expect(pnpmWorkspaceGlobs("packages: [apps/*, 'tools/cli']\n")).toEqual(["apps/*", "tools/cli"])
   })
 
-  test.each(["npm-hoisted", "bun", "pnpm"] as const)("finds the %s workspace and its packages", (layout) => {
+  test.each([Layout.npmHoisted, Layout.bun, Layout.pnpm])("finds the %s workspace and its packages", (layout) => {
     const root = monorepo(layout)
     expect(findWorkspace(join(root, "packages", "ui"))).toEqual({
       root,
@@ -178,24 +179,21 @@ describe("workspaces", { timeout: 60_000 }, () => {
 })
 
 describe("a components package in a workspace", { timeout: 60_000 }, () => {
-  test.each(["npm-hoisted", "npm-nested", "bun", "pnpm"] as const)(
-    "resolves Tailwind and React that only an app installs (%s)",
-    (layout) => {
-      const root = monorepo(layout)
-      const ui = join(root, "packages", "ui")
-      const project = findProject({ cwd: ui })
-      expect(project.root).toBe(ui)
-      expect(project.runtime.tailwindVersion).toBe("4.9.0")
-      expect(project.runtime.reactVersion).toBe("4.9.0")
-      expect(project.runtime.tailwindPackage).not.toBeNull()
-      // Hoisted, Tailwind's own resolver finds it from the stylesheet; otherwise the workspace's copy stands in.
-      const fromWorkspace = (file: string) =>
-        layout === "npm-hoisted" ? undefined : join(project.runtime.tailwindPackage ?? "", file)
-      expect(workspaceStylesheet(project, "tailwindcss", join(ui, "src"))).toBe(fromWorkspace("index.css"))
-      expect(workspaceStylesheet(project, "tailwindcss/theme.css", join(ui, "src"))).toBe(fromWorkspace("theme.css"))
-      expect(workspaceStylesheet(project, "./local.css", join(ui, "src"))).toBeUndefined()
-    },
-  )
+  test.each(Object.values(Layout))("resolves Tailwind and React that only an app installs (%s)", (layout) => {
+    const root = monorepo(layout)
+    const ui = join(root, "packages", "ui")
+    const project = findProject({ cwd: ui })
+    expect(project.root).toBe(ui)
+    expect(project.runtime.tailwindVersion).toBe("4.9.0")
+    expect(project.runtime.reactVersion).toBe("4.9.0")
+    expect(project.runtime.tailwindPackage).not.toBeNull()
+    // Hoisted, Tailwind's own resolver finds it from the stylesheet; otherwise the workspace's copy stands in.
+    const fromWorkspace = (file: string) =>
+      layout === Layout.npmHoisted ? undefined : join(project.runtime.tailwindPackage ?? "", file)
+    expect(workspaceStylesheet(project, "tailwindcss", join(ui, "src"))).toBe(fromWorkspace("index.css"))
+    expect(workspaceStylesheet(project, "tailwindcss/theme.css", join(ui, "src"))).toBe(fromWorkspace("theme.css"))
+    expect(workspaceStylesheet(project, "./local.css", join(ui, "src"))).toBeUndefined()
+  })
 
   test("--css chooses only the stylesheet: the tsconfig stays the project's", () => {
     const root = monorepo("npm-nested")

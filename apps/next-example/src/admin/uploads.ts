@@ -1,4 +1,5 @@
-import { defineUpload, problemDetailError, UploadTransportKind, type SignedTarget } from "@eskais/app-sdk"
+import { defineUpload, UploadTransportKind, type SignedTarget } from "@eskais/app-sdk/files"
+import { problemDetailError } from "@eskais/app-sdk"
 
 export const invoiceMaxSize = 10_000_000
 

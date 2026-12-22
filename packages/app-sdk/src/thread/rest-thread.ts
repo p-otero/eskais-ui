@@ -1,6 +1,7 @@
 import type { Page } from "../core/contracts.ts"
 import { ServiceErrorKind } from "../core/constants.ts"
 import { serviceError, ServiceFailure } from "../core/errors.ts"
+import { messageLists } from "../services/page-shapes.ts"
 import { feedPageOf, restFeed, type RestFeedOptions } from "../services/rest-json.ts"
 import { threadMessageOf, threadPostedOf, type ThreadMessage, type ThreadPost, type ThreadSource } from "./thread.ts"
 
@@ -11,7 +12,7 @@ export type RestThreadOptions<Id> = RestFeedOptions & {
   map?: (raw: unknown) => ThreadMessage | undefined
   /**
    * The answer's messages and paging. Default: an array, or `{ items | content | data | messages, total |
-   * totalElements, hasMore, nextCursor }`.
+   * totalElements | meta.total, hasMore, nextCursor }`.
    */
   read?: (raw: unknown) => Page<unknown>
   /** The body a post sends. Default `{ kind, body }`. */
@@ -26,7 +27,7 @@ export type RestThreadOptions<Id> = RestFeedOptions & {
  */
 export function restThread<P = unknown, Id = unknown>(options: RestThreadOptions<Id>): ThreadSource<P, Id> {
   const map = options.map ?? threadMessageOf
-  const read = options.read ?? ((raw: unknown) => feedPageOf(raw, ["messages"]))
+  const read = options.read ?? ((raw: unknown) => feedPageOf(raw, messageLists))
   const feed = restFeed(options)
   return {
     cursor: feed.cursor,

@@ -1,9 +1,12 @@
 import { WidgetType, type EditorView } from "@codemirror/view"
 
+export const PortalKind = { codeLanguage: "code-language", table: "table", embed: "embed" } as const
+export type PortalKind = (typeof PortalKind)[keyof typeof PortalKind]
+
 type PortalEntry =
-  | { kind: "code-language"; host: HTMLElement; view: EditorView; info: string }
-  | { kind: "table"; host: HTMLElement; view: EditorView; source: string }
-  | { kind: "embed"; host: HTMLElement; view: EditorView; target: string; alias: string | undefined }
+  | { kind: typeof PortalKind.codeLanguage; host: HTMLElement; view: EditorView; info: string }
+  | { kind: typeof PortalKind.table; host: HTMLElement; view: EditorView; source: string }
+  | { kind: typeof PortalKind.embed; host: HTMLElement; view: EditorView; target: string; alias: string | undefined }
 
 /** Widgets whose content React renders through portals, so their controls are UI SDK parts. */
 class PortalStore {

@@ -1,5 +1,6 @@
 "use client"
 
+import { Tone } from "@/lib/tone"
 import type { ChangeSource } from "@ui-sdk/core"
 import { usePart, usePrimitive, type PartProps } from "@ui-sdk/react/primitive"
 import { CheckIcon, MicIcon, MicOffIcon, XIcon } from "lucide-react"
@@ -12,13 +13,13 @@ import { useElapsedSeconds } from "@/components/ui/use-elapsed-seconds"
 import {
   voiceInput,
   type VoiceInputOptions,
-  type VoiceInputState,
+  VoiceInputState,
   type VoiceInputStateChangeReason,
   type VoiceInputStateDetails,
 } from "@/components/ui/voice-input-primitive"
 import { elapsedDateTime, formatElapsed } from "@/lib/audio-level"
 import { primeAudioContext } from "@/lib/audio-meter"
-import type { Tone } from "@/lib/tone"
+
 import { cn, cnState } from "@/lib/utils"
 
 type VoiceInputLabels = {
@@ -55,10 +56,11 @@ const voiceInputLabels: VoiceInputLabels = {
 
 /** The tone each state shows in: a failure is destructive, everything else neutral. */
 function voiceInputTone(state: VoiceInputState): Tone {
-  return state === "error" || state === "denied" ? "destructive" : "neutral"
+  return state === VoiceInputState.error || state === VoiceInputState.denied ? "destructive" : "neutral"
 }
 
-type VoiceInputVariant = "button" | "bar"
+export const VoiceInputVariant = { button: "button", bar: "bar" } as const
+export type VoiceInputVariant = (typeof VoiceInputVariant)[keyof typeof VoiceInputVariant]
 
 type VoiceInputRootState = { state: VoiceInputState; active: boolean; disabled: boolean }
 
@@ -101,15 +103,15 @@ function announcementsOf(labels: VoiceInputLabels): VoiceInputOptions["announcem
 }
 
 function toggleDescription(state: VoiceInputState, labels: VoiceInputLabels) {
-  if (state === "listening") return labels.finish
-  if (state === "idle") return undefined
+  if (state === VoiceInputState.listening) return labels.finish
+  if (state === VoiceInputState.idle) return undefined
   return labels[state]
 }
 
 function ToggleIcon({ state, variant }: { state: VoiceInputState; variant: VoiceInputVariant }) {
-  if (state === "requesting" || state === "processing") return <Spinner />
-  if (state === "error" || state === "denied") return <MicOffIcon />
-  if (state === "listening" && variant === "bar") return <CheckIcon />
+  if (state === VoiceInputState.requesting || state === VoiceInputState.processing) return <Spinner />
+  if (state === VoiceInputState.error || state === VoiceInputState.denied) return <MicOffIcon />
+  if (state === VoiceInputState.listening && variant === VoiceInputVariant.bar) return <CheckIcon />
   return <MicIcon />
 }
 
@@ -126,7 +128,7 @@ function VoiceToggle({
   labels: VoiceInputLabels
   onToggle: (event: Event | undefined, source: ChangeSource) => void
 }) {
-  const failed = voiceInputTone(state) === "destructive"
+  const failed = voiceInputTone(state) === Tone.destructive
   return (
     <Toggle
       data-voice-input-toggle=""
@@ -134,13 +136,13 @@ function VoiceToggle({
       size="icon"
       aria-label={labels.toggle}
       tooltip={toggleDescription(state, labels)}
-      pressed={state === "requesting" || state === "listening"}
+      pressed={state === VoiceInputState.requesting || state === VoiceInputState.listening}
       onPressedChange={(_pressed, details) => {
         onToggle(details.event, details.source)
       }}
-      disabled={disabled || state === "processing"}
+      disabled={disabled || state === VoiceInputState.processing}
       focusableWhenDisabled
-      aria-busy={state === "processing" || undefined}
+      aria-busy={state === VoiceInputState.processing || undefined}
       className={cn(
         "relative rounded-control data-disabled:opacity-100 data-disabled:[&_svg]:opacity-70",
         failed && failureClassName,
@@ -179,7 +181,7 @@ function Waveform({ count, state }: { count: number; state: VoiceInputState }) {
       data-slot="voice-input-waveform"
       className={cn(
         "flex h-6 min-w-0 flex-1 items-center justify-center gap-inline overflow-hidden",
-        state === "listening" ? "text-primary" : "text-muted-foreground",
+        state === VoiceInputState.listening ? "text-primary" : "text-muted-foreground",
       )}
     >
       {bars.map((name) => (
@@ -235,21 +237,24 @@ function VoiceInput({
     onStateChange: (next: VoiceInputState, details: VoiceInputStateDetails) => {
       onStateChange?.(next, details)
       if (details.canceled) return
-      if (next === "requesting") {
+      if (next === VoiceInputState.requesting) {
         primeAudioContext()
         onStart?.(details)
-      } else if (next === "processing") onConfirm?.(details)
-      else if (next === "idle") onCancel?.(details)
+      } else if (next === VoiceInputState.processing) onConfirm?.(details)
+      else if (next === VoiceInputState.idle) onCancel?.(details)
     },
   })
   const current = handle.state.state
   const meter = useAudioLevel(stream, {
     ...level,
-    active: current === "listening",
-    bars: variant === "bar" ? bars : 0,
+    active: current === VoiceInputState.listening,
+    bars: variant === VoiceInputVariant.bar ? bars : 0,
   })
-  const showsTime = variant === "bar" && (elapsed !== undefined || startedAt !== undefined)
-  const counted = useElapsedSeconds(showsTime && elapsed === undefined ? startedAt : undefined, current === "listening")
+  const showsTime = variant === VoiceInputVariant.bar && (elapsed !== undefined || startedAt !== undefined)
+  const counted = useElapsedSeconds(
+    showsTime && elapsed === undefined ? startedAt : undefined,
+    current === VoiceInputState.listening,
+  )
   const seconds = elapsed ?? counted
 
   const toggle = (
@@ -263,9 +268,11 @@ function VoiceInput({
   )
 
   const children =
-    variant === "bar" ? (
+    variant === VoiceInputVariant.bar ? (
       <>
-        {current === "requesting" || current === "listening" || current === "processing" ? (
+        {current === VoiceInputState.requesting ||
+        current === VoiceInputState.listening ||
+        current === VoiceInputState.processing ? (
           <Button
             variant="ghost"
             size="icon"
@@ -275,14 +282,17 @@ function VoiceInput({
             <XIcon />
           </Button>
         ) : null}
-        {current === "error" || current === "denied" ? (
+        {current === VoiceInputState.error || current === VoiceInputState.denied ? (
           <span data-slot="voice-input-message" className="min-w-0 flex-1 truncate px-inline text-body-sm">
             {labels[current]}
           </span>
         ) : (
           <Waveform count={bars} state={current} />
         )}
-        {showsTime && current !== "idle" && current !== "error" && current !== "denied" ? (
+        {showsTime &&
+        current !== VoiceInputState.idle &&
+        current !== VoiceInputState.error &&
+        current !== VoiceInputState.denied ? (
           <Timer seconds={seconds} label={labels.timer} />
         ) : null}
         {toggle}
@@ -306,10 +316,10 @@ function VoiceInput({
       className: cnState(
         cn(
           "group/voice-input",
-          variant === "bar"
+          variant === VoiceInputVariant.bar
             ? "flex w-full min-w-0 items-center gap-items rounded-control border border-input bg-background/(--glass-opacity) p-inline"
             : "relative inline-flex shrink-0",
-          variant === "bar" && voiceInputTone(current) === "destructive" && failureClassName,
+          variant === VoiceInputVariant.bar && voiceInputTone(current) === Tone.destructive && failureClassName,
         ),
         className,
       ),
@@ -318,6 +328,6 @@ function VoiceInput({
   )
 }
 
-export { VoiceInput, voiceInputLabels, voiceInputTone }
-export type { VoiceInputLabels, VoiceInputProps, VoiceInputVariant }
-export type { VoiceInputState, VoiceInputStateChangeReason, VoiceInputStateDetails }
+export { VoiceInput, voiceInputLabels, voiceInputTone, VoiceInputState }
+export type { VoiceInputLabels, VoiceInputProps }
+export type { VoiceInputStateChangeReason, VoiceInputStateDetails }

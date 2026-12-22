@@ -3,6 +3,8 @@ import { expect, test } from "vitest"
 
 import { eskaisLinter } from "./helpers/eskais-lint"
 
+const ERROR = "error"
+
 const { lint } = eskaisLinter("eskais-icons-rule-", "tooling/oxlint-plugin-eskais/index.js")
 const flaggedLines = (source: string) => {
   const diagnostics = lint({ "eskais/no-inline-icons": "error" }, source)
@@ -61,7 +63,7 @@ test("the repo's config runs it on the registry and on the apps", () => {
     overrides: { files: string[]; rules: Record<string, unknown> }[]
   }
   const covered = config.overrides
-    .filter((override) => override.rules["eskais/no-inline-icons"] === "error")
+    .filter((override) => override.rules["eskais/no-inline-icons"] === ERROR)
     .flatMap((override) => override.files)
   expect(covered).toEqual(expect.arrayContaining(["registry/**", "apps/**"]))
 })

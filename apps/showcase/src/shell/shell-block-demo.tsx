@@ -25,6 +25,9 @@ import { PageHeader } from "@/components/ui/page-header"
 import { PageLayout } from "@/components/ui/page-layout"
 import { SidebarBrand } from "@/components/ui/sidebar"
 import { toast, ToastStack } from "@/components/ui/toast"
+import { UrlParamPlace } from "@/lib/url-param"
+import { HeightMode } from "@/lib/height-mode"
+import { SidebarPlacement } from "@/lib/sidebar-placement"
 
 const pages: ShellRoute[] = [
   { id: "inbox", label: "Inbox", href: "/inbox", icon: InboxIcon, group: "work", mobile: true, badge: 3 },
@@ -53,12 +56,15 @@ function subscribeToHash(notify: () => void) {
 
 function ShellBlockDemo() {
   const params = new URLSearchParams(location.search)
-  const hashMode = params.get("router") === "hash"
-  const fillMode = params.get("main") === "fill"
+  const hashMode = params.get("router") === UrlParamPlace.hash
+  const fillMode = params.get("main") === HeightMode.fill
   const sidebarDensity = (["default", "compact"] as const).find((density) => density === params.get("sidebarDensity"))
   const sidebarGroupGap = params.get("groupGap") ?? undefined
   const sidebarGroupHeaderHeight = params.get("groupHeaderHeight") ?? undefined
-  const placement = params.get("sidebarPlacement") === "below-topbar" ? "below-topbar" : "full-height"
+  const placement =
+    params.get("sidebarPlacement") === SidebarPlacement.belowTopbar
+      ? SidebarPlacement.belowTopbar
+      : SidebarPlacement.fullHeight
   const planInFooter = params.get("footer") === "plan"
   const routes = hashMode ? hashRoutes : pages
 

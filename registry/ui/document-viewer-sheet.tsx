@@ -18,13 +18,14 @@ import {
 } from "@/components/ui/use-document-viewer-sheet"
 import { readSheetBook, type SheetBook, type SheetGrid } from "@/lib/sheet-reader"
 import { cn, cssVars } from "@/lib/utils"
+import { DocumentKind } from "@/components/ui/document-viewer-source"
 
 const books = new WeakMap<LoadedDocument, Promise<SheetBook | Error>>()
 
 function bookOf(document: LoadedDocument) {
   let book = books.get(document)
   if (!book) {
-    const format = document.kind === "xlsx" || document.kind === "xls" ? document.kind : "csv"
+    const format = document.kind === DocumentKind.xlsx || document.kind === DocumentKind.xls ? document.kind : "csv"
     book = readSheetBook(document.bytes, format).catch((error: unknown) =>
       error instanceof Error ? error : new Error(String(error)),
     )

@@ -1,6 +1,6 @@
 import { vi } from "vitest"
 
-import type { EventSourceLike } from "../../src/index.ts"
+import type { EventSourceLike } from "../../src/entry/live.ts"
 
 export class FakeSource implements EventSourceLike {
   readonly listeners = new Map<string, ((event: MessageEvent<unknown>) => void)[]>()

@@ -12,6 +12,7 @@ import { useTvPowerOff } from "@/components/ui/tv-power-off"
 import { parseActionRefusal } from "@/lib/action-refusal"
 
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 
@@ -104,9 +105,7 @@ test("it has no axe violations, on or off", async () => {
 
 test("an agent finds the set and its power button, and switches it off and on", async () => {
   render(<SalesMonitor />)
-  const entries = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const entries = agent.snapshot().filter(isOnPage)
   for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const tv = entries.find((entry) => entry.label === "Sales monitor")
   expect(tv?.actions).toEqual(expect.arrayContaining(["powerOn", "powerOff"]))

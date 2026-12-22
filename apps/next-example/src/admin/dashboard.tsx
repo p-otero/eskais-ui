@@ -1,69 +1,42 @@
 "use client"
 
-import { exportCsv, sessionHolds } from "@eskais/app-sdk"
-import { useDataLayer, useFormat, useResourceList, useSettings, useUrlState, useView } from "@eskais/app-sdk/react"
+import { ExportOutcomeKind, saveFile } from "@eskais/app-sdk/files"
+import { useAction, useFormat, useLocalized, useResourceList, useUrlState, useView } from "@eskais/app-sdk/react"
+import { useIdleHold } from "@eskais/app-sdk/auth/react"
+import { useSettings } from "@eskais/app-sdk/settings/react"
 import { useTranslations } from "next-intl"
-import { useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Select } from "@/components/ui/select"
-import { toast } from "@/components/ui/toast"
 
+import { exportDashboard } from "./dashboard-export"
 import { dashboardFilter, DashboardStatus } from "./dashboard-filter"
 import { preferences } from "./preferences"
 import { orders } from "./resources"
-import { OrderStatus } from "./schemas"
+import { orderStatus } from "./schemas"
 
 const statuses = Object.values(DashboardStatus)
 
-function download(name: string, text: string) {
-  const link = document.createElement("a")
-  link.href = URL.createObjectURL(new Blob([text], { type: "text/csv" }))
-  link.download = name
-  link.click()
-  URL.revokeObjectURL(link.href)
-}
-
-function ExportOrders({ status }: { status: string }) {
+function ExportOrders({ status }: { status: DashboardStatus }) {
   const t = useTranslations("app.dashboard")
-  const { labels, session } = useDataLayer()
-  const [exporting, setExporting] = useState(false)
-  const run = async () => {
-    setExporting(true)
-    const release = sessionHolds.hold("export")
-    try {
-      const csv = await exportCsv(
-        orders,
-        { filter: status === DashboardStatus.all ? {} : { status: [status] }, sort: orders.defaultSort },
-        {
-          columns: [
-            { key: "number", label: t("number") },
-            { key: "total", label: t("total") },
-            { key: "status", label: t("status") },
-            { key: "placedAt", label: t("placedAt") },
-          ],
-          context: { signal: new AbortController().signal, session },
-        },
-        labels.exportTooLarge,
-      )
-      if (typeof csv === "string") download("orders.csv", csv)
-      else toast.error(csv.reason)
-    } finally {
-      release()
-      setExporting(false)
-    }
-  }
+  const exporting = useAction(exportDashboard, {
+    input: { status },
+    onSuccess: ({ result: outcome }) => {
+      if (outcome.kind === ExportOutcomeKind.file) saveFile(outcome.file, outcome.filename)
+    },
+  })
+  useIdleHold("export", { enabled: exporting.isPending })
   return (
-    <Button variant="outline" disabled={exporting} onClick={() => void run()}>
-      {exporting ? t("exporting") : t("export")}
+    <Button variant="outline" {...exporting.props}>
+      {exporting.isPending ? t("exporting") : t("export")}
     </Button>
   )
 }
 
 export function Dashboard() {
   const t = useTranslations("app.dashboard")
-  const value = useTranslations("eskais.resources.orders.values.status")
-  const fmt = useFormat({ currency: "EUR" })
+  const statusWords = useLocalized(orderStatus)
+  const fmt = useFormat()
   const [filter, setFilter] = useUrlState(dashboardFilter)
   const { values } = useSettings(preferences)
   const { view } = useView(orders, undefined, { size: values.pageSize, url: false })
@@ -81,7 +54,7 @@ export function Dashboard() {
           value={filter.status}
           options={statuses.map((status) => ({
             value: status,
-            label: status === DashboardStatus.all ? t("all") : value(status),
+            label: status === DashboardStatus.all ? t("all") : statusWords.label(status),
           }))}
           onValueChange={(next) => {
             if (next !== null) setFilter({ status: next })
@@ -97,7 +70,8 @@ export function Dashboard() {
           <li key={row.id} className="flex flex-wrap items-baseline justify-between gap-inline">
             <span className="font-mono text-body">{row.number}</span>
             <span className="text-body-sm text-muted-foreground">
-              {row.status === OrderStatus.pending ? value(row.status) : null} {fmt.relative(row.placedAt)}
+              {row.status === orderStatus.values.pending ? statusWords.label(row.status) : null}{" "}
+              {fmt.relative(row.placedAt)}
             </span>
             <span className="text-body tabular-nums">{fmt.currency(row.total)}</span>
           </li>

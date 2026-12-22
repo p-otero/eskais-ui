@@ -12,6 +12,7 @@ import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from "@/components/
 import { categoryOf } from "../content/categories"
 import { clientOnlyExamples } from "../content/client-only"
 import { itemNotes } from "../content/items"
+import { alwaysInstalled, themeRole } from "../content/theme-items"
 import { usePackageManager } from "../hooks/use-package-manager"
 import { shadcnAdd, shadcnAddWithRegistry, type PackageManagerName } from "../package-manager"
 import { adaptersOf, findItem, type RegistryItem } from "../registry"
@@ -58,7 +59,9 @@ const installCommand = (names: readonly string[], manager: PackageManagerName) =
 function Preview({ item, preview }: { item: RegistryItem; preview: RefObject<HTMLDivElement | null> }) {
   return (
     <Tabs defaultValue="preview" className="flex flex-col gap-items">
-      <h2 className="sr-only">Example</h2>
+      <h2 id="example" data-toc="2" className="sr-only">
+        Example
+      </h2>
       <TabsList aria-label={`${item.title} example`} className="w-fit">
         <TabsIndicator />
         <TabsTab value="preview">Preview</TabsTab>
@@ -94,19 +97,26 @@ function Preview({ item, preview }: { item: RegistryItem; preview: RefObject<HTM
   )
 }
 
-function Usage({ modules }: Pick<ItemDetails, "modules">) {
-  const snippet = importSnippet(modules)
+function Usage({ modules, item }: Pick<ItemDetails, "modules"> & { item: string }) {
+  const snippet = importSnippet(modules, item)
   return snippet ? <CodeBlock code={snippet} language="tsx" title="Import" /> : null
 }
 
 function Dependencies({ details }: { details: ItemDetails }) {
-  const packages = details.dependencies.filter((dependency) => !dependency.startsWith("@ui-sdk/"))
+  const packages = details.install?.packages ?? details.dependencies
+  const themes = details.install?.themes ?? []
   const registryDependencies = details.registryDependencies
     .map((dependency) => dependency.replace("@eskais/", ""))
-    .filter((name) => !["utils", "theme"].includes(name))
-  if (packages.length === 0 && registryDependencies.length === 0) return null
+    .filter((name) => !alwaysInstalled.has(name) && !themes.includes(name))
+  if (packages.length === 0 && registryDependencies.length === 0 && themes.length === 0) return null
   return (
     <div className="flex flex-col gap-items text-body-sm">
+      {details.install && details.install.items > 1 && (
+        <p className="text-muted-foreground">
+          Installs {details.install.items} items and {details.install.files} files in all, counting every item it brings
+          along, among them the theme and utils.
+        </p>
+      )}
       {registryDependencies.length > 0 && (
         <div className="flex flex-wrap items-center gap-inline">
           <span className="text-muted-foreground">Brings along</span>
@@ -128,9 +138,22 @@ function Dependencies({ details }: { details: ItemDetails }) {
           })}
         </div>
       )}
+      {themes.length > 0 && (
+        <div className="flex flex-col gap-inline">
+          <span className="text-muted-foreground">Adds CSS to your stylesheet, merged in by shadcn</span>
+          <ul className="flex flex-col gap-inline">
+            {themes.map((name) => (
+              <li key={name}>
+                <Code className="text-caption">{name}</Code>{" "}
+                <span className="text-muted-foreground">{themeRole(name)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {packages.length > 0 && (
         <div className="flex flex-wrap items-center gap-inline">
-          <span className="text-muted-foreground">npm packages</span>
+          <span className="text-muted-foreground">npm packages, with those of the items it brings</span>
           {packages.map((name) => (
             <Code key={name} className="text-caption">
               {name}
@@ -142,13 +165,29 @@ function Dependencies({ details }: { details: ItemDetails }) {
   )
 }
 
-function ExampleAdapters({ names }: { names: readonly string[] }) {
+function ExampleNeeds({ items, packages }: { items: readonly string[]; packages: readonly string[] }) {
   const manager = usePackageManager()
-  if (names.length === 0) return null
+  if (items.length === 0 && packages.length === 0) return null
   return (
     <>
-      <P>The example also uses the {names.join(", ")} adapters:</P>
-      <CodeBlock code={installCommand(names, manager)} language="bash" title="Example adapters" />
+      {items.length > 0 && (
+        <>
+          <P>The example also uses {items.join(", ")}, which this item doesn&apos;t bring:</P>
+          <CodeBlock code={installCommand(items, manager)} language="bash" title="For the example" />
+        </>
+      )}
+      {packages.length > 0 && (
+        <P>
+          It also imports{" "}
+          {packages.map((name, index) => (
+            <span key={name}>
+              {index > 0 && ", "}
+              <Code>{name}</Code>
+            </span>
+          ))}
+          , which you install yourself.
+        </P>
+      )}
     </>
   )
 }
@@ -239,16 +278,19 @@ function ItemBody({ item }: { item: RegistryItem }) {
 
       <section className="flex flex-col gap-items" aria-labelledby="installation">
         <H2 id="installation">Installation</H2>
-        <InstallTabs command={(manager) => shadcnAddWithRegistry(manager.name, `@eskais/${item.name}`)} />
+        <InstallTabs wrap command={(manager) => shadcnAddWithRegistry(manager.name, `@eskais/${item.name}`)} />
         <Dependencies details={details} />
-        <ExampleAdapters names={notes?.exampleAdapters ?? []} />
+        <ExampleNeeds
+          items={[...new Set([...(notes?.exampleAdapters ?? []), ...(details.exampleNeeds?.items ?? [])])]}
+          packages={details.exampleNeeds?.packages ?? []}
+        />
       </section>
 
       <Adapters item={item} />
 
       <section className="flex flex-col gap-items" aria-labelledby="usage">
         <H2 id="usage">Usage</H2>
-        <Usage modules={details.modules} />
+        <Usage modules={details.modules} item={item.name} />
         {notes?.usage && <P>{notes.usage}</P>}
         {details.docs && <MarkdownView markdown={details.docs} className="max-w-prose" />}
       </section>

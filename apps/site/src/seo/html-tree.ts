@@ -4,6 +4,7 @@ type HtmlNode = HtmlElement | string
 
 const voidTags = new Set(["area", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"])
 const rawTextTags = new Set(["script", "style", "textarea", "title"])
+const decodedTextTags = new Set(["textarea", "title"])
 
 const entities: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " }
 
@@ -63,9 +64,7 @@ function parseHtml(html: string): HtmlElement {
     if (rawTextTags.has(tag)) {
       const closing = html.indexOf(`</${tag}`, index)
       const stop = closing === -1 ? html.length : closing
-      element.children.push(
-        tag === "textarea" || tag === "title" ? decode(html.slice(index, stop)) : html.slice(index, stop),
-      )
+      element.children.push(decodedTextTags.has(tag) ? decode(html.slice(index, stop)) : html.slice(index, stop))
       index = closing === -1 ? html.length : html.indexOf(">", closing) + 1
       continue
     }

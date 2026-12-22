@@ -1,32 +1,58 @@
-import { Align, ColumnKind, defineImport, defineResource, ImportMode, MobileSlot, SortDirection } from "@eskais/app-sdk"
+import { Align, defineResource, MobileSlot, SortDirection } from "@eskais/app-sdk"
+import { defineImport, ImportMode } from "@eskais/app-sdk/files"
 import { BoxIcon } from "lucide-react"
 
+import { datetime, file, money, number, text } from "@/components/ui/fields"
+
+import { writes } from "./permissions"
 import { product, type Product } from "./schemas"
 import { productService } from "./services"
 import { productPhoto } from "./uploads"
 
-export const products = defineResource<Product>()({
-  key: "products",
-  icon: BoxIcon,
+export const products = defineResource<Product>()("products", {
+  one: "Product",
+  other: "Products",
   schema: product,
   service: productService,
   title: (row) => row.name,
-  description: (row) => row.sku,
-  columns: [
-    { key: "name", sortable: true, mobile: MobileSlot.title },
-    { key: "sku", mobile: MobileSlot.description },
-    {
-      key: "price",
-      as: ColumnKind.currency,
-      align: Align.end,
+  fields: {
+    id: number(),
+    name: text({
+      label: "Product",
+      required: true,
+      maxLength: 80,
       sortable: true,
-      mobile: MobileSlot.meta,
-    },
-    { key: "stock", as: ColumnKind.number, align: Align.end, sortable: true },
-    { key: "updatedAt", as: ColumnKind.relativeTime },
-  ],
-  fields: [{ key: "name" }, { key: "sku" }, { key: "price" }, { key: "stock" }, { key: "image", upload: productPhoto }],
+      column: { mobile: MobileSlot.title },
+    }),
+    sku: text({
+      label: "SKU",
+      required: true,
+      minLength: 3,
+      maxLength: 20,
+      column: { mobile: MobileSlot.description },
+    }),
+    price: money({
+      label: "Price",
+      required: true,
+      min: 0,
+      sortable: true,
+      column: { align: Align.end, mobile: MobileSlot.meta },
+    }),
+    stock: number({
+      label: "In stock",
+      required: true,
+      integer: true,
+      min: 0,
+      sortable: true,
+      column: { align: Align.end },
+    }),
+    updatedAt: datetime({ label: "Updated", readOnly: true, relative: true }),
+    image: file({ label: "Photo", column: false, upload: productPhoto }),
+  },
+  can: { create: writes, update: writes, remove: writes, import: writes },
   defaultSort: [{ field: "name", direction: SortDirection.asc }],
+  icon: BoxIcon,
+  description: (row) => row.sku,
   audit: { updatedAt: "updatedAt" },
 })
 

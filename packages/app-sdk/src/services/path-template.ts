@@ -15,6 +15,11 @@ export function placeholdersOf(template: string): string[] {
   return [...template.matchAll(placeholder)].map((match) => match[1] ?? "")
 }
 
+/** Whether a request's path is about one record, so it can't run once for several. */
+export function namesRecord(request: { readonly path: string }): boolean {
+  return placeholdersOf(request.path).includes("id")
+}
+
 /** A path that stands on its own instead of going after a service's base. */
 export function isWholePath(path: string): boolean {
   return /^(?:\/|[a-z][a-z\d+.-]*:\/\/)/iu.test(path)

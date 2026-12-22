@@ -102,13 +102,15 @@ function sheetGrid(xml: string, cells: Cells): SheetGrid {
   return { rows: Array.from(rows, (row) => row ?? empty), columns }
 }
 
+const CURRENT_FOLDER = "."
+
 function partPath(from: string, target: string) {
   if (target.startsWith("/")) return target.slice(1)
   const folder = from.includes("/") ? from.slice(0, from.lastIndexOf("/") + 1) : ""
   const parts: string[] = []
   for (const part of `${folder}${target}`.split("/")) {
     if (part === "..") parts.pop()
-    else if (part !== "." && part !== "") parts.push(part)
+    else if (part !== CURRENT_FOLDER && part !== "") parts.push(part)
   }
   return parts.join("/")
 }

@@ -6,32 +6,30 @@ Two screens over a resource that aren't a list: a board, whose cards move betwee
 
 ```tsx
 // admin/task-board.ts
-import { defineBoard, defineResource, defineValues, restService } from "@eskais/app-sdk"
-import { z } from "zod"
+import { defineResource, defineValues, restService } from "@eskais/app-sdk"
+import { defineBoard } from "@eskais/app-sdk/features"
 
-export const TaskStage = { todo: "todo", doing: "doing", done: "done" } as const
+import { choice, date, number, text } from "@/components/ui/fields"
+import { Tone } from "@/lib/tone"
 
-export const taskStage = defineValues(TaskStage, {
-  labels: { todo: "To do", doing: "Doing", done: "Done" },
-  tones: { doing: "info", done: "success" },
+export const taskStage = defineValues({
+  todo: "To do",
+  doing: { label: "Doing", tone: Tone.info },
+  done: { label: "Done", tone: Tone.success },
 })
 
-const task = z.object({
-  id: z.number(),
-  title: z.string(),
-  stage: z.enum(TaskStage),
-  assignee: z.string(),
-  due: z.iso.date(),
-})
-type Task = z.infer<typeof task>
-
-export const tasks = defineResource<Task>()({
-  key: "tasks",
-  label: { one: "Task", other: "Tasks" },
-  schema: task,
-  service: restService<Task, number>("/api/tasks"),
+export const tasks = defineResource("tasks", {
+  one: "Task",
+  other: "Tasks",
+  service: restService("/api/tasks"),
   title: (row) => row.title,
-  columns: [{ key: "title" }, { key: "stage", values: taskStage }, { key: "assignee" }, { key: "due" }],
+  fields: {
+    id: number(),
+    title: text({ label: "Title", required: true }),
+    stage: choice(taskStage, { label: "Stage", filter: true }),
+    assignee: text({ label: "Assignee" }),
+    due: date({ label: "Due" }),
+  },
 })
 
 export const taskBoard = defineBoard(tasks, {
@@ -53,14 +51,14 @@ export function TaskBoardScreen() {
 ```
 
 - Moving a card is the record's update of `groupBy`: it shows at once, and a failed write puts the card back with a toast.
-- Columns come from `columns`, a workflow's states (`move: orderWorkflow`), the `values` of the `groupBy` column or field, or the schema's enum, worded by `resources.<key>.values` in the catalogs.
-- Who may move: the resource's `update` (`can` and the permissions) by default, or `move: { requires: Op.plan }`. A viewer sees the board with its handles off; an agent's `move` fails with the reason.
-- Where cards may go: `move: { allowed: { todo: ["doing"], done: [] } }`, or a `defineWorkflow` over the field for transitions with their own rules. A column `allowed` doesn't name goes anywhere.
-- A column that asks first: `move: { into: { lost: { input: z.object({ reason: z.string().min(3) }) } } }`. The board opens the form after a drop, a keyboard move or the card's menu, and closing it leaves the card where it was. The answer is saved with the column, in the same update. It takes a transition's `fields`, `defaults`, `confirm`, `label` and `when` too; with a `defineWorkflow`, its transitions' `input` does the same. Never open a dialog of your own from the board, or put the answer on the row.
+- Columns come from `columns`, a workflow's states (`move: orderWorkflow`), or the values of the `groupBy` field, with their labels and tones.
+- Who may move: the resource's `can` for `update` on the card by default, or `move: { can: ({ has }) => has(Permission.tasksPlan) }`, asked as a transition's `can` (with the card as `row`). A viewer sees the board with its handles off; an agent's `move` fails with the reason.
+- Where cards may go: `move: { allowed: { todo: ["doing"], done: [] } }`, or a `defineWorkflow` over the field for transitions with their own checks. A column `allowed` doesn't name goes anywhere.
+- A column that asks first: `move: { into: { lost: { input: { reason: text({ label: "Reason", required: true }) } } } }`. The board opens the form after a drop, a keyboard move or the card's menu, and closing it leaves the card where it was. The answer is saved with the column, in the same update. It takes a transition's `defaults`, `confirm`, `label` and `can` too; with a `defineWorkflow`, its transitions' `input` does the same. Never open a dialog of your own from the board, or put the answer on the row.
 - A move endpoint: `move: { request: { path: "{id}/move" } }` posts the column by `groupBy`'s name and the input. A `run` of your own gets the input as `context.input`.
-- `total: "amount"` adds each column's cards up under its title, as the field's column prints it (`ColumnKind.currency`); past the board's `limit` it says it adds only the loaded cards. `<ResourceBoard moveMenu>` gives each card a menu of columns.
+- `total: "amount"` adds each column's cards up under its title, as its field prints it; past the board's `limit` it says it adds only the loaded cards. `<ResourceBoard moveMenu>` gives each card a menu of columns.
 - `wipLimits` refuse a card into a full column, with "Doing is at its limit of 3".
-- The board has the table's toolbar: search, filters and saved views, kept in the URL like a list's. `toolbar={false}` takes it out and `filterUi` chooses how the filters show; `view` takes `defineView`'s options (`baseFilter`, `urlPrefix`).
+- The board is its columns until you declare more: `filterUi={ServerDataTableFilterUi.chips}` (from `@/components/ui/server-data-table`; also `search` or `bar`) shows the search and the filters its fields declare, `savedViews`, or a view with `presets`, the saved views, and `toolbar` controls of your own. They stay in the URL like a list's; `view` takes `defineView`'s options (`baseFilter`, `urlPrefix`).
 - It reads at most `limit` cards (500 by default) and says so when there are more.
 - Your own markup: `useBoard(board)` gives `lists` (each column's cards), `checkMove(row, to)`, `stepTo(row, to)` (its `asks` and `action`, for the form) and `move(row, to, { input })`.
 - Agents get the board's group: `cards` (each column's cards), `move` (a card's id, a column and what the column asks, by field) and `open`. A move behind a destructive confirmation is refused: a person makes it.
@@ -70,38 +68,31 @@ export function TaskBoardScreen() {
 
 ```tsx
 // admin/sales-dashboard.ts
-import {
-  Aggregate,
-  Compare,
-  defineDashboard,
-  defineMetric,
-  defineResource,
-  MetricFormat,
-  restService,
-  TimeBucket,
-} from "@eskais/app-sdk"
-import { z } from "zod"
+import { Aggregate, Compare, defineDashboard, defineMetric, MetricFormat, TimeBucket } from "@eskais/app-sdk/features"
+import { defineResource, defineValues, restService } from "@eskais/app-sdk"
 
-export const OrderStatus = { open: "open", paid: "paid" } as const
+import { choice, datetime, money, number } from "@/components/ui/fields"
 
-const order = z.object({ id: z.number(), status: z.enum(OrderStatus), total: z.number(), placedAt: z.iso.datetime() })
-type Order = z.infer<typeof order>
-type OrderFilter = { status?: (typeof OrderStatus)[keyof typeof OrderStatus] }
+export const orderState = defineValues({ open: "Open", paid: "Paid" })
 
-export const orders = defineResource<Order>()({
-  key: "orders",
-  label: { one: "Order", other: "Orders" },
-  schema: order,
-  service: restService<Order, number, OrderFilter>("/api/orders", { aggregate: true }),
-  columns: [{ key: "status" }, { key: "total" }, { key: "placedAt" }],
-  filters: [{ key: "status" }],
+export const orders = defineResource("orders", {
+  one: "Order",
+  other: "Orders",
+  service: restService("/api/orders", { aggregate: true }),
+  title: (row) => `#${String(row.id)}`,
+  fields: {
+    id: number(),
+    status: choice(orderState, { label: "Status", filter: true }),
+    total: money({ label: "Total" }),
+    placedAt: datetime({ label: "Placed" }),
+  },
 })
 
 export const revenue = defineMetric(orders, {
   id: "revenue",
   aggregate: Aggregate.sum,
   field: "total",
-  filter: { status: OrderStatus.paid },
+  filter: { status: orderState.values.paid },
   period: { field: "placedAt", days: 30 },
   compare: Compare.previousPeriod,
   format: MetricFormat.currency,
@@ -133,6 +124,7 @@ export function SalesScreen() {
 - `aggregate` is `Aggregate.count`, `sum`, `avg`, `min` or `max`; `field` is what's summed, and a count without one counts rows.
 - `groupBy` draws bars, `timeBucket` (`day`, `week`, `month`, needs `period`) a line, and anything else a stat tile. `layout: [{ metric: "perDay", kind: TileKind.line, span: 2 }]` places them.
 - `compare: Compare.previousPeriod` shows the change against the same days before; `invert: true` when lower is better. `target` shows the goal.
+- `limit` is a ceiling the value counts toward (seats, storage): a number, or read as the metric loads, `limit: ({ signal }) => plan.load({ signal }).then((data) => data.seats)`. The value gets `limit`, `usage` (its share) and `level`: `LimitLevel.near` from 80%, `LimitLevel.reached` at 100%; the tile shows it in a pill, warning and destructive. An action that must stop at the limit asks the server.
 - Each tile's title links to its list, filtered like the metric (`metric.url()`).
 - A metric needs the resource's `list` permission: a tile the session can't list isn't there.
 - Agents read each metric with `value` and open its list with `open`.
@@ -142,4 +134,4 @@ export function SalesScreen() {
 - In the browser by default: the metric reads the rows with `list` (up to 10,000) and aggregates them. Right for fixtures and in-memory services, and fine for small tables.
 - On the server for real data: `restService("/api/orders", { aggregate: true })`. It sends `GET /api/orders?status=paid&aggregate={…}` and reads `{ value, count, groups?, series? }`.
 - The backend answers it as the OpenAPI contract (`app-sdk openapi`) describes: after the `list` permission, within the tenant and the route's scope, and only over fields the resource shows (a 422 problem otherwise).
-- A backend service with its own `aggregate(query, context)` (a SQL `GROUP BY`) gets the filter with the tenant in it and must apply the resource's row rules itself.
+- A backend service with its own `aggregate(query, context)` (a SQL `GROUP BY`) gets the filter with the tenant in it and must leave out the rows the person can't list itself.

@@ -12,7 +12,7 @@ import {
   connectedAccount,
   ConnectedAccountStatus,
   connectedAccountStatuses,
-  type ConnectedAccountAction,
+  ConnectedAccountAction,
   type ConnectedAccountState,
 } from "@/components/ui/connected-account-primitive"
 import { DescriptionDetails, DescriptionItem, DescriptionList, DescriptionTerm } from "@/components/ui/description-list"
@@ -229,13 +229,15 @@ function ConnectedAccount(props: ConnectedAccountProps) {
       className: cn(cardVariants({ surface: "card" }), "@container min-w-0", className),
       children: (state: ConnectedAccountState) => {
         const busy = state.pending !== null
-        const offersReconnect = status === "expired" || (status === "connected" && reconnectWhenConnected)
+        const offersReconnect =
+          status === ConnectedAccountStatus.expired ||
+          (status === ConnectedAccountStatus.connected && reconnectWhenConnected)
         const buttons = (
           <>
-            {status === "disconnected" && onConnect ? (
+            {status === ConnectedAccountStatus.disconnected && onConnect ? (
               <Button
                 className="narrow:w-full"
-                loading={state.pending === "connect"}
+                loading={state.pending === ConnectedAccountAction.connect}
                 disabled={busy}
                 onClick={(event) => {
                   settle(api.connect(event.nativeEvent))
@@ -245,7 +247,8 @@ function ConnectedAccount(props: ConnectedAccountProps) {
                 {text.connect}
               </Button>
             ) : null}
-            {(status === "connected" || status === "expired") && onDisconnect ? (
+            {(status === ConnectedAccountStatus.connected || status === ConnectedAccountStatus.expired) &&
+            onDisconnect ? (
               <Button
                 variant="outline"
                 className="narrow:w-full"
@@ -258,9 +261,9 @@ function ConnectedAccount(props: ConnectedAccountProps) {
             ) : null}
             {offersReconnect && onReconnect ? (
               <Button
-                variant={status === "expired" ? "default" : "outline"}
+                variant={status === ConnectedAccountStatus.expired ? "default" : "outline"}
                 className="narrow:w-full"
-                loading={state.pending === "reconnect"}
+                loading={state.pending === ConnectedAccountAction.reconnect}
                 disabled={busy}
                 onClick={(event) => {
                   settle(api.reconnect(event.nativeEvent))
@@ -297,7 +300,7 @@ function ConnectedAccount(props: ConnectedAccountProps) {
                     data-slot="connected-account-status"
                     tone={statusTone[status]}
                     dot
-                    pulse={status === "pending"}
+                    pulse={status === ConnectedAccountStatus.pending}
                   >
                     {text.status[status]}
                   </StatusPill>
@@ -329,7 +332,7 @@ function ConnectedAccount(props: ConnectedAccountProps) {
                 </DescriptionList>
               </div>
             ) : null}
-            {status === "pending" && (hasContent(waitingContent) || builtInCancel) ? (
+            {status === ConnectedAccountStatus.pending && (hasContent(waitingContent) || builtInCancel) ? (
               <div data-slot="connected-account-waiting" className="flex min-w-0 flex-col gap-items px-inset-surface">
                 {waitingContent}
                 {builtInCancel ? (
@@ -337,7 +340,7 @@ function ConnectedAccount(props: ConnectedAccountProps) {
                     <Button
                       variant="outline"
                       className="narrow:w-full"
-                      loading={state.pending === "cancel"}
+                      loading={state.pending === ConnectedAccountAction.cancel}
                       disabled={busy}
                       onClick={(event) => {
                         controls.cancel(event)

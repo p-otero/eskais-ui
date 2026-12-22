@@ -1,46 +1,46 @@
 import en from "@eskais/app-sdk/locales/en.json"
+import { Aggregate, defineDashboard, defineMetric } from "@eskais/app-sdk/features"
 import {
-  ActionTargetKind,
-  Aggregate,
   createSession,
   defineAction,
-  defineAudit,
-  defineDashboard,
+  defineApp,
   defineErrors,
-  defineImport,
   defineLocale,
-  defineMetric,
   defineResource,
-  embeds,
+  defineValues,
+  Loaded,
   memoryRouter,
   memoryService,
+  MoneyUnits,
   quantityTimes,
-  RevisionKind,
-  type HistorySource,
-  type Revision,
 } from "@eskais/app-sdk"
+import { defineAudit, RevisionKind, type HistorySource, type Revision } from "@eskais/app-sdk/history"
+import { defineImport } from "@eskais/app-sdk/files"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import type { ReactNode } from "react"
 import { z } from "zod"
 
+import { choice, data, lines, money, number, text } from "@/components/ui/fields"
 import { ToastStack } from "@/components/ui/toast"
 
-const english = defineLocale("en", { base: en, currency: "EUR" })
+const english = defineLocale("en", { base: en })
+
+const app = defineApp({ money: { currency: "EUR", units: MoneyUnits.minor } })
 
 const line = z.object({
-  id: z.number(),
-  product: z.string().meta({ title: "Product" }),
-  price: z.int().min(0).meta({ title: "Price" }),
-  quantity: z.int().min(1).meta({ title: "Quantity" }),
+  id: z.number().optional(),
+  product: z.string(),
+  price: z.int().min(0),
+  quantity: z.int().min(1),
 })
 
 const order = z.object({
   id: z.number(),
-  number: z.string().min(1).meta({ title: "Number" }),
-  currency: z.enum(["EUR", "JPY", "BHD"]).meta({ title: "Currency" }),
-  total: z.int().meta({ title: "Total" }),
-  lines: z.array(line).optional().meta({ title: "Lines" }),
+  number: z.string().min(1),
+  currency: z.enum(["EUR", "JPY", "BHD"]),
+  total: z.int(),
+  lines: z.array(line).optional(),
 })
 type Order = z.infer<typeof order>
 
@@ -85,60 +85,50 @@ const history: HistorySource<Order, number> = {
 
 function amountShop() {
   const service = memoryService(order, { rows: orderRows, versioned: true })
-  const orders = defineResource<Order>()({
-    key: "amount-orders",
-    label: { one: "Order", other: "Orders" },
-    schema: order,
+  const orders = defineResource("amount-orders", {
+    one: "Order",
+    other: "Orders",
     service,
     title: (row) => row.number,
+    fields: {
+      id: data(z.number()),
+      number: text({ label: "Number", required: true }),
+      currency: choice(defineValues({ EUR: "EUR", JPY: "JPY", BHD: "BHD" }), {
+        label: "Currency",
+        required: true,
+        column: false,
+      }),
+      total: money({
+        label: "Total",
+        required: true,
+        currencyField: "currency",
+        sortable: true,
+        filter: true,
+        column: { editable: true },
+      }),
+      lines: lines(
+        {
+          id: data(z.number().optional()),
+          product: text({ label: "Product" }),
+          price: money({ label: "Price", required: true, currencyField: "currency", min: 0 }),
+          quantity: number({ label: "Quantity", required: true, integer: true, min: 1 }),
+        },
+        { label: "Lines", column: false, loaded: Loaded.detail, total: { amount: quantityTimes("price") } },
+      ),
+    },
+    filters: { currency: data(z.string()) },
     audit: { history },
-    relations: { lines: embeds(z.array(line)) },
-    columns: [
-      { key: "number" },
-      { key: "total", minorUnits: true, currency: (row) => row.currency, editable: true, sortable: true },
-    ],
-    fields: [
-      { key: "number" },
-      { key: "currency" },
-      { key: "total" },
-      {
-        key: "lines",
-        fields: [
-          { key: "product" },
-          { key: "price", minorUnits: true, currency: (_line, record) => String(record.currency) },
-          { key: "quantity" },
-        ],
-        total: { amount: quantityTimes("price") },
-      },
-    ],
-    filters: [{ key: "total" }],
   })
   const refunds: unknown[] = []
-  const refund = defineAction<Order, { total: number }, Order>({
+  const refund = defineAction(orders, {
     id: "orders.refund",
     label: "Refund",
-    resource: orders,
-    input: z.object({ total: z.int().min(100) }),
-    preview: (target, input) => {
-      const row = target.kind === ActionTargetKind.row ? target.row : undefined
-      return Promise.resolve({
-        summary: "Refunds part of the order",
-        records: row
-          ? [
-              {
-                id: String(row.id),
-                title: row.number,
-                record: row,
-                changes: [{ path: "total", before: row.total, after: row.total - input.total }],
-              },
-            ]
-          : [],
-      })
+    input: {
+      total: money({ currencyField: "currency", required: true, min: 100 }),
     },
-    run: (target, input, context) => {
-      if (target.kind !== ActionTargetKind.row) throw new TypeError("row only")
+    run: (row, input, context) => {
       refunds.push(input)
-      return service.update(target.row.id, { total: target.row.total - input.total }, context)
+      return service.update(row.id, { total: row.total - input.total }, context)
     },
   })
   const revenue = defineMetric(orders, {
@@ -172,7 +162,7 @@ function amountShop() {
   }
 }
 
-const clerk = createSession({ user: { id: "ana", name: "Ana" }, can: () => true })
+const clerk = createSession({ user: { id: "ana", name: "Ana" } })
 
 function AmountLayer({
   children,
@@ -190,7 +180,8 @@ function AmountLayer({
     <DataLayer
       client={client}
       router={router}
-      session={clerk}
+      app={app}
+      user={clerk.user}
       locale={english}
       errors={defineErrors({ retry: { attempts: 0 } })}
       {...(audit ? { audit } : {})}

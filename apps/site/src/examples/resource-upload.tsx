@@ -1,5 +1,4 @@
-import { defineUpload, UploadTransportKind, type UploadSendContext } from "@eskais/app-sdk"
-import { useState } from "react"
+import { defineUpload, UploadTransportKind, type UploadSendContext } from "@eskais/app-sdk/files"
 
 import { ResourceUpload } from "@/components/ui/resource-upload"
 
@@ -30,8 +29,7 @@ const invoices = defineUpload<string>({
 })
 
 function Invoices() {
-  const [value, setValue] = useState<unknown>([])
-  return <ResourceUpload upload={invoices} value={value} onValueChange={setValue} label="Invoices" multiple />
+  return <ResourceUpload upload={invoices} name="invoices" label="Invoices" multiple />
 }
 
 export default function ResourceUploadDemo() {

@@ -1,26 +1,37 @@
-import { defineSettings, localPreferences } from "@eskais/app-sdk"
-import { z } from "zod"
+import { defineValues, TextFormat } from "@eskais/app-sdk"
+import { defineSettings, localPreferences } from "@eskais/app-sdk/settings"
 
-export const Density = { comfortable: "default", compact: "compact" } as const
+import { choice, number, text } from "@/components/ui/fields"
 
-export const IdleMinutes = { one: "1", two: "2", five: "5" } as const
+export const density = defineValues({ default: "Comfortable", compact: "Compact" })
+
+export const idleMinutes = defineValues({ "1": "1 minute", "2": "2 minutes", "5": "5 minutes" })
 
 /**
- * Each person's preferences, in this browser: the screen is drawn from the schema, a change shows in the other tabs,
- * and a stored value the schema rejects takes its default. Their words live under `settings.preferences`.
+ * Each person's preferences, in this browser: the screen is drawn from the fields, a change shows in the other tabs,
+ * and a stored value a field rejects takes its default.
  */
 export const preferences = defineSettings({
   id: "preferences",
-  schema: z.object({
-    density: z.enum(Density),
-    pageSize: z.number().int().min(5).max(50),
-    idleMinutes: z.enum(IdleMinutes),
-    notificationEmail: z.email().or(z.literal("")),
-  }),
+  label: "Preferences",
+  fields: {
+    density: choice(density, { label: "Density", required: true }),
+    pageSize: number({ label: "Orders on the dashboard", required: true, integer: true, min: 5, max: 50 }),
+    idleMinutes: choice(idleMinutes, {
+      label: "Sign out after",
+      description: "Minutes without activity before the warning, short for the demo.",
+      required: true,
+    }),
+    notificationEmail: text({
+      label: "Notification email",
+      description: "Where alerts about new orders go. Leave it empty for none.",
+      format: TextFormat.email,
+    }),
+  },
   defaults: {
-    density: Density.comfortable,
+    density: density.values.default,
     pageSize: 8,
-    idleMinutes: IdleMinutes.two,
+    idleMinutes: idleMinutes.values["2"],
     notificationEmail: "",
   },
   storage: localPreferences("eskais-demo"),

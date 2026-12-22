@@ -1,21 +1,16 @@
 "use client"
 
-import {
-  AppearanceChoice,
-  AppearanceField,
-  lookup,
-  refusalReason,
-  SettingsScope,
-  type AppearanceSettings,
-  type AppearanceValues,
-  type Settings,
-} from "@eskais/app-sdk"
-import { useAppearance, useDataLayer, useErrorText, useSettings } from "@eskais/app-sdk/react"
+import { AppearanceChoice, AppearanceField, lookup } from "@eskais/app-sdk/blocks"
+import { actionLabelsOf, appearanceScreenLabelsOf, settingsScreenLabelsOf } from "@eskais/app-sdk"
+import { DecisionKind, type Decision } from "@eskais/app-sdk"
+import { SettingsScope, type Settings } from "@eskais/app-sdk/settings"
+import { type AppearanceSettings, type AppearanceValues } from "@eskais/app-sdk/appearance"
+import { useAppearance, useSettings } from "@eskais/app-sdk/settings/react"
+import { useDataLayer, useErrorText, useLabels } from "@eskais/app-sdk/react"
 import { createParts } from "@ui-sdk/react/primitive"
-import { useState, useSyncExternalStore, type ReactNode } from "react"
+import { useState, useSyncExternalStore } from "react"
 
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Appearance, createAppearance } from "@/components/ui/appearance"
 import { navAppearanceAgent, type NavAppearanceHandle } from "@/components/ui/nav-appearance-primitive"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
@@ -24,9 +19,15 @@ import { Radio, RadioGroup, RadioIndicator } from "@/components/ui/radio-group"
 import { ConflictAlert } from "@/components/ui/resource-conflict-alert"
 import { Select } from "@/components/ui/select"
 import { toast } from "@/components/ui/toast"
-import { useAppearanceTarget, useDroppedPreview } from "@/components/ui/use-nav-appearance"
+import { NavAppearanceProvider, type NavAppearanceProviderProps } from "@/components/ui/nav-appearance-provider"
+import { useDroppedPreview } from "@/components/ui/use-nav-appearance"
+import { AppearanceValue } from "@/lib/appearance-state"
 import { isRecord } from "@/lib/narrow"
 import { cn } from "@/lib/utils"
+
+function decisionReason(decision: Decision): string | undefined {
+  return decision.kind === DecisionKind.allowed ? undefined : decision.reason
+}
 
 const { Root: AppearanceRoot } = createParts(navAppearanceAgent, { root: "div" })
 
@@ -41,35 +42,6 @@ const allFields: readonly AppearanceField[] = [
 const selectFields = new Set<AppearanceField>([AppearanceField.theme, AppearanceField.radius])
 
 type Draft = Partial<Record<AppearanceField, string>>
-
-type NavAppearanceProviderProps<Theme extends string, Palette extends string> = {
-  appearance: AppearanceSettings<Theme, Palette>
-  children?: ReactNode
-}
-
-/**
- * Keeps `.dark`, `data-color-scheme`, `data-theme`, `data-palette`, `data-density` and `data-radius` on `<html>` set to
- * the look `defineAppearance` puts in effect, previews included. Render it once, near the app's root.
- */
-function NavAppearanceProvider<Theme extends string, Palette extends string>({
-  appearance,
-  children,
-}: NavAppearanceProviderProps<Theme, Palette>) {
-  const values = useAppearance(appearance)
-  const [look] = useState(() =>
-    createAppearance<Theme, Palette>({
-      ...values,
-      themes: appearance.choices.theme,
-      palettes: appearance.choices.palette,
-    }),
-  )
-  useAppearanceTarget(appearance, look)
-  return (
-    <Appearance appearance={look} script={false}>
-      {children}
-    </Appearance>
-  )
-}
 
 const valuesOf = (values: unknown): Record<string, unknown> => (isRecord(values) ? values : {})
 
@@ -93,10 +65,13 @@ function AppearanceLevel<Theme extends string, Palette extends string, Values ex
   inherited,
   fields,
 }: LevelProps<Theme, Palette, Values>) {
-  const { labels, locale, errors, session } = useDataLayer()
+  const { locale, errors, session } = useDataLayer()
+  const labels = useLabels(actionLabelsOf)
+  const appearanceScreenLabels = useLabels(appearanceScreenLabelsOf)
+  const settingsScreenLabels = useLabels(settingsScreenLabelsOf)
   const errorText = useErrorText()
   const state = useSettings(settings)
-  const words = labels.appearanceScreen
+  const words = appearanceScreenLabels
   const [draft, setDraft] = useState<Draft>({})
   useDroppedPreview(appearance, scope)
   const stored = valuesOf(state.values)
@@ -124,9 +99,9 @@ function AppearanceLevel<Theme extends string, Palette extends string, Values ex
   }
   const save = async () => {
     const done = await settings.apply(draft, { session, notAllowed: labels.notAllowed })
-    if (done !== true) return
+    if (done.kind !== DecisionKind.allowed) return
     drop()
-    toast.success(labels.settingsScreen.saved)
+    toast.success(settingsScreenLabels.saved)
   }
   const reload = async () => {
     await state.reload()
@@ -134,14 +109,14 @@ function AppearanceLevel<Theme extends string, Palette extends string, Values ex
   }
   const saveAnyway = async () => {
     const done = await state.saveAnyway()
-    if (done === true) {
+    if (done.kind === DecisionKind.allowed) {
       drop()
-      toast.success(labels.settingsScreen.saved)
+      toast.success(settingsScreenLabels.saved)
     } else toast.error(labels.failed, { description: done.reason })
   }
   const reset = async () => {
     const done = await state.reset()
-    if (done === true) drop()
+    if (done.kind === DecisionKind.allowed) drop()
   }
 
   const failure = state.error && !state.conflict ? errorText(errors.classify(state.error)) : undefined
@@ -154,7 +129,7 @@ function AppearanceLevel<Theme extends string, Palette extends string, Values ex
       </div>
       {state.conflict ? (
         <ConflictAlert
-          title={labels.settingsScreen.changed}
+          title={settingsScreenLabels.changed}
           onReload={() => void reload()}
           onSaveAnyway={saveAnyway}
           pending={state.isPending}
@@ -198,7 +173,7 @@ function AppearanceLevel<Theme extends string, Palette extends string, Values ex
                       <span
                         aria-hidden
                         data-slot="appearance-swatch"
-                        data-palette={option.value === "default" ? undefined : option.value}
+                        data-palette={option.value === AppearanceValue.leftOff ? undefined : option.value}
                         className="size-4 shrink-0 rounded-full border border-border bg-primary"
                       />
                     ) : null}
@@ -222,10 +197,10 @@ function AppearanceLevel<Theme extends string, Palette extends string, Values ex
         <Button
           type="button"
           variant="ghost"
-          data-agent-confirm={labels.settingsScreen.reset}
+          data-agent-confirm={settingsScreenLabels.reset}
           onClick={() => void reset()}
         >
-          {labels.settingsScreen.reset}
+          {settingsScreenLabels.reset}
         </Button>
       </div>
     </section>
@@ -254,8 +229,10 @@ function NavAppearance<Theme extends string, Palette extends string>({
   fields = allFields,
   className,
 }: NavAppearanceProps<Theme, Palette>) {
-  const { labels, session } = useDataLayer()
-  const words = labels.appearanceScreen
+  const { session } = useDataLayer()
+  const labels = useLabels(actionLabelsOf)
+  const appearanceScreenLabels = useLabels(appearanceScreenLabelsOf)
+  const words = appearanceScreenLabels
   const effective = useAppearance(appearance)
   const theirs = useSyncExternalStore(
     appearance.subscribe,
@@ -264,7 +241,7 @@ function NavAppearance<Theme extends string, Palette extends string>({
   )
   const { user, organization } = appearance
   const asking = { session, notAllowed: labels.notAllowed }
-  const denied = organization ? refusalReason(organization.check(asking)) : undefined
+  const denied = organization ? decisionReason(organization.check(asking)) : undefined
   const inherited = user && theirs ? appearance.resolve({ organization: theirs }) : undefined
 
   const levelOf = (level: unknown) => {
@@ -285,7 +262,7 @@ function NavAppearance<Theme extends string, Palette extends string>({
     set(input, level) {
       const settings = levelOf(level)
       if (!settings) return `there's no ${String(level)} appearance`
-      const why = refusalReason(settings.checkApply(input, asking))
+      const why = decisionReason(settings.checkApply(input, asking))
       if (why === undefined) void settings.apply(input, asking)
       return why
     },

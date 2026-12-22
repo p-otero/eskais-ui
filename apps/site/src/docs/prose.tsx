@@ -29,9 +29,9 @@ function H2({ id, children }: { id: string; children: ReactNode }) {
   )
 }
 
-function H3({ id, children }: { id: string; children: ReactNode }) {
+function H3({ id, toc = true, children }: { id: string; toc?: boolean; children: ReactNode }) {
   return (
-    <h3 id={id} data-toc="3" className="text-title-sm tracking-tight">
+    <h3 id={id} data-toc={toc ? "3" : undefined} className="text-title-sm tracking-tight">
       {children}
     </h3>
   )

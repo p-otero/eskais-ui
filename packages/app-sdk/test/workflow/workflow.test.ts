@@ -1,3 +1,4 @@
+import { runGoverned } from "../../src/action/governed.ts"
 import { describe, expect, test } from "vitest"
 import { z } from "zod"
 
@@ -5,20 +6,26 @@ import en from "../../locales/en.json"
 import es from "../../locales/es.json"
 import {
   ActionScope,
-  ActionTargetKind,
-  AppActionRefusedError,
+  choiceField,
   createSession,
+  data,
+  defineApp,
   defineLocale,
-  definePermissions,
   defineResource,
   defineValues,
-  defineWorkflow,
-  isRecord,
   memoryService,
   msg,
+  numberField,
   ServiceErrorKind,
+  TargetKind,
+  textField,
+  translate,
 } from "../../src/index.ts"
+import { ActionRefusedError } from "../../src/index.ts"
+import { checkAction, isRecord } from "../../src/entry/blocks.ts"
+import { defineWorkflow } from "../../src/entry/features.ts"
 import { failure } from "../fixtures.ts"
+import { allowed, denied } from "../decisions.ts"
 
 const OrderStatus = { draft: "draft", submitted: "submitted", received: "received", cancelled: "cancelled" } as const
 
@@ -31,18 +38,22 @@ const purchaseOrder = z.object({
 })
 type PurchaseOrder = z.infer<typeof purchaseOrder>
 
-const Op = { read: "read", write: "write", receive: "receive" } as const
-const permissions = definePermissions({
-  operations: Op,
-  uses: {},
-  roles: (claims: { role: string }) => claims.role,
-  rules: {
-    roles: {
-      manager: { read: true, write: true, receive: true },
-      clerk: { read: true, write: true, receive: () => ({ allowed: false, reason: "Managers receive orders." }) },
-    },
-  },
+const Op = { write: "purchase-orders.write", receive: "purchase-orders.receive" } as const
+
+const orderStatus = defineValues({
+  draft: { label: "draft", tone: "neutral" },
+  submitted: { label: "submitted", tone: "info" },
+  received: { label: "received", tone: "success" },
+  cancelled: { label: "cancelled", tone: "destructive" },
 })
+
+const orderFields = {
+  id: data(z.number()),
+  number: textField(),
+  status: choiceField(orderStatus, { required: true }),
+  ownerId: numberField({ required: true }),
+  reason: textField(),
+}
 
 const locale = defineLocale("es", {
   base: es,
@@ -56,36 +67,56 @@ const locale = defineLocale("es", {
       },
     },
   },
+  words: {
+    "purchase-orders": () =>
+      Promise.resolve({
+        default: [
+          translate(orderStatus, "es", {
+            draft: "Borrador",
+            submitted: "Enviado",
+            received: "Recibido",
+            cancelled: "Cancelado",
+          }),
+        ],
+      }),
+  },
 })
-
-const orderStatus = defineValues(OrderStatus, {
-  messages: "resources.purchase-orders.values.status",
-  tones: { draft: "neutral", submitted: "info", received: "success", cancelled: "destructive" },
-})
+await locale.scopes!.load()
 
 function setup(rows: PurchaseOrder[] = []) {
   const service = memoryService<PurchaseOrder, number>(purchaseOrder, { rows })
-  const orders = defineResource<PurchaseOrder>()({ key: "purchase-orders", schema: purchaseOrder, service })
+  const orders = defineResource<PurchaseOrder>()("purchase-orders", {
+    one: "Purchase order",
+    other: "Purchase orders",
+    schema: purchaseOrder,
+    service,
+    title: (row) => row.number,
+    fields: orderFields,
+  })
   const workflow = defineWorkflow({
     resource: orders,
     field: "status",
     states: orderStatus,
     final: [OrderStatus.received, OrderStatus.cancelled],
     transitions: {
-      submit: { from: [OrderStatus.draft], to: OrderStatus.submitted, requires: Op.write },
-      receive: { from: [OrderStatus.submitted], to: OrderStatus.received, requires: Op.receive },
+      submit: { from: [OrderStatus.draft], to: OrderStatus.submitted, can: ({ has }) => has(Op.write) },
+      receive: {
+        from: [OrderStatus.submitted],
+        to: OrderStatus.received,
+        can: ({ has }) => has(Op.receive) || { allowed: false, reason: "Managers receive orders." },
+      },
       cancel: {
         from: [OrderStatus.draft, OrderStatus.submitted],
         to: OrderStatus.cancelled,
-        requires: Op.write,
         confirm: { tone: "destructive" },
-        input: z.object({ reason: z.string().min(3) }),
-        when: (row, session) =>
-          row.status === OrderStatus.draft ||
-          (isRecord(session?.user) && session.user.id === row.ownerId) || {
-            allowed: false,
-            reason: msg("purchaseOrders.ownerOnly"),
-          },
+        input: { reason: textField({ required: true, minLength: 3 }) },
+        can: ({ has, user, row }) =>
+          has(Op.write) &&
+          (row.status === OrderStatus.draft ||
+            (isRecord(user) && user.id === row.ownerId) || {
+              allowed: false,
+              reason: msg("purchaseOrders.ownerOnly"),
+            }),
         run: (row, input, context) =>
           service.update(row.id, { status: OrderStatus.cancelled, reason: input.reason }, context),
       },
@@ -101,10 +132,16 @@ const order = (status: PurchaseOrder["status"], id = 1): PurchaseOrder => ({
   ownerId: 7,
 })
 
-const row = (value: PurchaseOrder) => ({ kind: ActionTargetKind.row, row: value }) as const
+const row = (value: PurchaseOrder) => ({ kind: TargetKind.row, row: value }) as const
 
-const manager = permissions.session({ user: { id: 7 }, claims: { role: "manager" } })
-const clerk = permissions.session({ user: { id: 8 }, claims: { role: "clerk" } })
+const defined = setup()
+const app = defineApp({
+  resources: [defined.orders],
+  actions: defined.workflow.all(),
+  permissions: Op,
+})
+const manager = app.as({ id: 7, permissions: [Op.write, Op.receive] })
+const clerk = app.as({ id: 8, permissions: [Op.write] })
 
 describe("defineWorkflow", () => {
   test("makes one real action per transition, named by the resource", () => {
@@ -112,7 +149,7 @@ describe("defineWorkflow", () => {
     expect(workflow.actions.submit.id).toBe("purchase-orders.submit")
     expect(workflow.actions.cancel.destructive).toBe(true)
     expect(workflow.actions.cancel.options.input).toBeDefined()
-    expect(workflow.actions.submit.scopes).toEqual([ActionScope.row])
+    expect(workflow.actions.submit.scope).toBe(ActionScope.row)
     expect(workflow.move.id).toBe("purchase-orders.setStatus")
     expect(workflow.all().map((action) => action.id)).toEqual([
       "purchase-orders.submit",
@@ -135,37 +172,32 @@ describe("defineWorkflow", () => {
   test("refuses a transition from the wrong state with the states' labels", () => {
     const { workflow } = setup()
     const local = workflow.in(locale)
-    expect(local.actions.receive.check(row(order(OrderStatus.draft)), { session: manager })).toEqual({
-      allowed: false,
-      reason: "Pasar a Recibido requiere Enviado y está en Borrador.",
-    })
-    expect(local.actions.cancel.check(row(order(OrderStatus.received)), { session: manager })).toEqual({
-      allowed: false,
-      reason: "Recibido es un estado final.",
-    })
+    expect(checkAction(local.actions.receive, row(order(OrderStatus.draft)), { session: manager })).toEqual(
+      denied("Pasar a Recibido requiere Enviado y está en Borrador."),
+    )
+    expect(checkAction(local.actions.cancel, row(order(OrderStatus.received)), { session: manager })).toEqual(
+      denied("Recibido es un estado final."),
+    )
     const english = workflow.in(defineLocale("en", { base: en }))
-    expect(english.actions.cancel.check(row(order(OrderStatus.received)), { session: manager })).toMatchObject({
+    expect(checkAction(english.actions.cancel, row(order(OrderStatus.received)), { session: manager })).toMatchObject({
       reason: "received is a final status.",
     })
-    expect(workflow.actions.submit.check(row(order(OrderStatus.submitted)), { session: manager })).toEqual({
-      allowed: false,
-      reason: "Move to submitted needs draft, and this is submitted.",
-    })
+    expect(checkAction(workflow.actions.submit, row(order(OrderStatus.submitted)), { session: manager })).toEqual(
+      denied("Move to submitted needs draft, and this is submitted."),
+    )
   })
 
-  test("asks the session for the transition's operation and the guard with the session", () => {
+  test("asks the transition's can with the person's permissions, the person and the row", () => {
     const { workflow } = setup()
     const submitted = order(OrderStatus.submitted)
-    expect(workflow.actions.receive.check(row(submitted), { session: clerk })).toEqual({
-      allowed: false,
-      reason: "Managers receive orders.",
-    })
-    expect(workflow.actions.receive.check(row(submitted), { session: manager })).toBe(true)
-    expect(workflow.actions.cancel.check(row(submitted), { session: clerk })).toEqual({
-      allowed: false,
-      reason: "purchaseOrders.ownerOnly",
-    })
-    expect(workflow.actions.cancel.check(row(order(OrderStatus.draft)), { session: clerk })).toBe(true)
+    expect(checkAction(workflow.actions.receive, row(submitted), { session: clerk })).toEqual(
+      denied("Managers receive orders."),
+    )
+    expect(checkAction(workflow.actions.receive, row(submitted), { session: manager })).toEqual(allowed)
+    expect(checkAction(workflow.actions.cancel, row(submitted), { session: clerk })).toEqual(
+      denied("purchaseOrders.ownerOnly", { rule: "purchase-orders.cancel:can" }),
+    )
+    expect(checkAction(workflow.actions.cancel, row(order(OrderStatus.draft)), { session: clerk })).toEqual(allowed)
   })
 
   test("steps lists the transitions leaving the state, each allowed or with why", () => {
@@ -185,9 +217,9 @@ describe("defineWorkflow", () => {
   test("runs the default write with the row's version, and its own run with the input", async () => {
     const { workflow, service } = setup([order(OrderStatus.draft, 1), order(OrderStatus.submitted, 2)])
     const [draft, submitted] = service.rows()
-    await workflow.actions.submit.execute(row(draft!), undefined, { session: manager })
+    await runGoverned(workflow.actions.submit, row(draft!), undefined, { session: manager })
     expect(service.rows()[0]!.status).toBe(OrderStatus.submitted)
-    await workflow.actions.cancel.execute(row(submitted!), { reason: "Duplicated" }, { session: manager })
+    await runGoverned(workflow.actions.cancel, row(submitted!), { reason: "Duplicated" }, { session: manager })
     expect(service.rows()[1]).toMatchObject({ status: OrderStatus.cancelled, reason: "Duplicated" })
     const error = await failure(workflow.actions.cancel.parseInput({ reason: "x" }))
     expect(error).toMatchObject({ kind: ServiceErrorKind.validation })
@@ -199,31 +231,33 @@ describe("defineWorkflow", () => {
   test("move finds the transition by its target, refuses an impossible one and validates its input", async () => {
     const { workflow, service } = setup([order(OrderStatus.submitted, 1)])
     const [submitted] = service.rows()
-    expect(workflow.checkMove(submitted!, OrderStatus.received, { session: manager })).toBe(true)
-    expect(workflow.checkMove(submitted!, OrderStatus.received, { session: clerk })).toEqual({
-      allowed: false,
-      reason: "Managers receive orders.",
-    })
-    expect(workflow.in(locale).checkMove(submitted!, OrderStatus.draft, { session: manager })).toEqual({
-      allowed: false,
-      reason: "No puede pasar de Enviado a Borrador.",
-    })
+    expect(workflow.checkMove(submitted!, OrderStatus.received, { session: manager })).toEqual(allowed)
+    expect(workflow.checkMove(submitted!, OrderStatus.received, { session: clerk })).toEqual(
+      denied("Managers receive orders."),
+    )
+    expect(workflow.in(locale).checkMove(submitted!, OrderStatus.draft, { session: manager })).toEqual(
+      denied("No puede pasar de Enviado a Borrador."),
+    )
     expect(workflow.checkMove(submitted!, OrderStatus.submitted, { session: manager })).toMatchObject({
       reason: "It's already submitted.",
     })
     expect(workflow.checkMove(submitted!, "lost", { session: manager })).toMatchObject({
       reason: "There's no status lost.",
     })
-    const refused = await workflow.move
-      .execute(row(submitted!), { to: OrderStatus.draft }, { session: manager })
-      .catch((error: unknown) => error)
-    expect(refused).toBeInstanceOf(AppActionRefusedError)
+    const refused = await runGoverned(
+      workflow.move,
+      row(submitted!),
+      { to: OrderStatus.draft },
+      { session: manager },
+    ).catch((error: unknown) => error)
+    expect(refused).toBeInstanceOf(ActionRefusedError)
     expect(String(refused)).toContain("[unavailable:purchase-orders.setStatus]")
     const invalid = await failure(
-      workflow.move.execute(row(submitted!), { to: OrderStatus.cancelled, reason: "" }, { session: manager }),
+      runGoverned(workflow.move, row(submitted!), { to: OrderStatus.cancelled, reason: "" }, { session: manager }),
     )
     expect(invalid).toMatchObject({ kind: ServiceErrorKind.validation })
-    await workflow.move.execute(
+    await runGoverned(
+      workflow.move,
       row(submitted!),
       { to: OrderStatus.cancelled, reason: "Wrong supplier" },
       {
@@ -231,33 +265,38 @@ describe("defineWorkflow", () => {
       },
     )
     expect(service.rows()[0]).toMatchObject({ status: OrderStatus.cancelled, reason: "Wrong supplier" })
-    expect(workflow.move.check(row(service.rows()[0]!), { session: manager })).toEqual({
-      allowed: false,
-      reason: "cancelled is a final status.",
-    })
+    expect(checkAction(workflow.move, row(service.rows()[0]!), { session: manager })).toEqual(
+      denied("cancelled is a final status."),
+    )
   })
 
   test("without transitions, every state goes to every other one, and final states to none", () => {
     const TaskStatus = { todo: "todo", doing: "doing", done: "done", archived: "archived" } as const
     const task = z.object({ id: z.number(), status: z.enum(TaskStatus) })
-    const tasks = defineResource<z.infer<typeof task>>()({
-      key: "tasks",
-      schema: task,
+    const taskStatus = defineValues({ todo: "Todo", doing: "Doing", done: "Done", archived: "Archived" })
+    const tasks = defineResource("tasks", {
+      one: "Task",
+      other: "Tasks",
       service: memoryService<z.infer<typeof task>, number>(task, { rows: [] }),
+      title: ({ id }) => String(id),
+      fields: {
+        id: data(z.number()),
+        status: choiceField(taskStatus, { required: true }),
+      },
     })
     const board = defineWorkflow({
       resource: tasks,
       field: "status",
-      states: defineValues(TaskStatus),
+      states: taskStatus,
       final: [TaskStatus.archived],
     })
     const doing = { id: 1, status: TaskStatus.doing }
     expect(board.steps(doing).map((step) => step.to)).toEqual([TaskStatus.todo, TaskStatus.done, TaskStatus.archived])
     expect(board.actions.done.id).toBe("tasks.done")
     expect(board.checkMove({ id: 2, status: TaskStatus.archived }, TaskStatus.todo)).toMatchObject({
-      reason: "archived is a final status.",
+      reason: "Archived is a final status.",
     })
-    expect(board.checkMove(doing, TaskStatus.done, { session: createSession({ user: null }) })).toBe(true)
+    expect(board.checkMove(doing, TaskStatus.done, { session: createSession({ user: null }) })).toEqual(allowed)
   })
 })
 
@@ -275,7 +314,14 @@ describe("a workflow's requests", () => {
       "{id}/receive": answer("receive", "received"),
     },
   })
-  const orders = defineResource<PurchaseOrder>()({ key: "purchase-orders", schema: purchaseOrder, service })
+  const orders = defineResource<PurchaseOrder>()("purchase-orders", {
+    one: "Purchase order",
+    other: "Purchase orders",
+    schema: purchaseOrder,
+    service,
+    title: ({ number }) => number,
+    fields: orderFields,
+  })
   const workflow = defineWorkflow({
     resource: orders,
     field: "status",
@@ -290,19 +336,21 @@ describe("a workflow's requests", () => {
       cancel: {
         from: ["draft", "submitted"],
         to: "cancelled",
-        input: z.object({ reason: z.string().min(3) }),
+        input: { reason: textField({ required: true, minLength: 3 }) },
         request: { path: "{id}/cancel", body: { notify: true } },
       },
     },
   })
-  const context = { signal: new AbortController().signal, session: createSession({ user: { id: 1 }, can: () => true }) }
+  const context = { signal: new AbortController().signal, session: createSession({ user: { id: 1 } }) }
 
   test("each transition sends its own, with its input, and `move` sends the one it reaches", async () => {
-    const target = () => ({ kind: ActionTargetKind.row, row: service.rows()[0]! }) as const
-    expect(await workflow.actions.submit.execute(target(), undefined, context)).toMatchObject({ status: "submitted" })
-    await workflow.move.execute(target(), { to: "received" }, context)
+    const target = () => ({ kind: TargetKind.row, row: service.rows()[0]! }) as const
+    expect(await runGoverned(workflow.actions.submit, target(), undefined, context)).toMatchObject({
+      status: "submitted",
+    })
+    await runGoverned(workflow.move, target(), { to: "received" }, context)
     service.reset()
-    await workflow.actions.cancel.execute(target(), { reason: "Too late" }, context)
+    await runGoverned(workflow.actions.cancel, target(), { reason: "Too late" }, context)
     expect(sent).toEqual([
       ["submit", {}],
       ["receive", { state: "received", order: "PO-1" }],
@@ -315,13 +363,26 @@ describe("a workflow's requests", () => {
       rows: [{ id: 1, number: "PO-1", status: "draft", ownerId: 1 }],
     })
     const held = defineWorkflow({
-      resource: defineResource<PurchaseOrder>()({ key: "purchase-orders", schema: purchaseOrder, service: plain }),
+      resource: defineResource<PurchaseOrder>()("purchase-orders", {
+        one: "Purchase order",
+        other: "Purchase orders",
+        schema: purchaseOrder,
+        service: plain,
+        title: ({ number }) => number,
+        fields: orderFields,
+      }),
       field: "status",
       states: orderStatus,
-      transitions: { cancel: { from: ["draft"], to: "cancelled", input: z.object({ reason: z.string() }) } },
+      transitions: {
+        cancel: {
+          from: ["draft"],
+          to: "cancelled",
+          input: { reason: textField() },
+        },
+      },
     })
-    const target = { kind: ActionTargetKind.row, row: plain.rows()[0]! } as const
-    await held.actions.cancel.execute(target, { reason: "Too late" }, context)
+    const target = { kind: TargetKind.row, row: plain.rows()[0]! } as const
+    await runGoverned(held.actions.cancel, target, { reason: "Too late" }, context)
     expect(plain.rows()[0]).toMatchObject({ status: "cancelled", reason: "Too late" })
   })
 
@@ -338,14 +399,31 @@ describe("the workflow's check context", () => {
     const submitted = order(OrderStatus.submitted)
     const local = workflow.in(locale)
     expect(local.steps(submitted, { session: clerk, notAllowed: "Sin permiso" })).toHaveLength(2)
-    expect(workflow.checkMove(submitted, OrderStatus.received, { session: clerk })).toEqual({
-      allowed: false,
-      reason: "Managers receive orders.",
-    })
-    expect(workflow.checkMove(submitted, OrderStatus.received, { session: manager })).toBe(true)
-    expect(local.checkMove(submitted, OrderStatus.draft)).toEqual({
-      allowed: false,
-      reason: "No puede pasar de Enviado a Borrador.",
-    })
+    expect(workflow.checkMove(submitted, OrderStatus.received, { session: clerk })).toEqual(
+      denied("Managers receive orders."),
+    )
+    expect(workflow.checkMove(submitted, OrderStatus.received, { session: manager })).toEqual(allowed)
+    expect(local.checkMove(submitted, OrderStatus.draft)).toEqual(denied("No puede pasar de Enviado a Borrador."))
+  })
+})
+
+const resourceWith = (status: typeof orderFields.status | ReturnType<typeof textField>) =>
+  defineResource("stated-orders", {
+    one: "Order",
+    other: "Orders",
+    service: memoryService<PurchaseOrder, number>(purchaseOrder, { rows: [] }),
+    title: ({ id }) => String(id),
+    fields: { id: data(z.number()), status },
+  })
+
+describe("a workflow's states", () => {
+  test("are its field's values", () => {
+    const workflow = defineWorkflow({ resource: resourceWith(orderFields.status), field: "status" })
+    expect(workflow.states).toBe(orderStatus)
+    expect(Object.keys(workflow.actions)).toEqual(["draft", "submitted", "received", "cancelled"])
+  })
+
+  test("are asked for where the field has none", () => {
+    expect(() => defineWorkflow({ resource: resourceWith(textField()), field: "status" })).toThrow("`choice`")
   })
 })

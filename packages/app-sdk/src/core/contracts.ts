@@ -1,6 +1,6 @@
 import type { RestWire } from "../services/rest-wire.ts"
 import type {
-  Operation,
+  ResourceAction,
   CursorDirection,
   ExportFormat,
   PagePositionKind,
@@ -8,10 +8,14 @@ import type {
   TargetKind,
   TotalKind,
 } from "./constants.ts"
+import { Operation } from "./constants.ts"
 import type { HttpMethod } from "../services/http-method.ts"
 import type { RouterAdapter } from "../navigation/router.ts"
 import type { Errors } from "../errors/define-errors.ts"
 import type { Session } from "../session/session.ts"
+import { untilKnown } from "../session/until-known.ts"
+import type { Relations } from "../resource/relations.ts"
+import type { StandardSchema } from "../resource/standard-schema.ts"
 import type { TenantTransport } from "../tenant/tenant.ts"
 import type { AggregateQuery, AggregateResult } from "../metric/aggregate.ts"
 
@@ -20,6 +24,8 @@ export type CallContext = {
   session?: Session | undefined
   /** The same on every retry of one submit, for an `Idempotency.key` write: send it as `Idempotency-Key`. */
   idempotencyKey?: string | undefined
+  /** The app's router when the run comes from its screens: what a command navigates with. */
+  router?: RouterAdapter | undefined
 }
 
 /** What a synchronous check asks with: the last argument of every `check*` method. */
@@ -38,18 +44,26 @@ export type RunOptions = {
   errors?: Errors | undefined
   /** A new one per run by default. */
   idempotencyKey?: string | undefined
+  /** The `DataLayer` passes its own: what a command navigates with. */
+  router?: RouterAdapter | undefined
 }
 
 /** Runs `call` with the run's signal (its own when none is given) and session, through `errors` when given. */
-export function callWith<R>(
+export async function callWith<R>(
   run: RunOptions,
   operation: Operation,
   call: (context: CallContext) => Promise<R>,
 ): Promise<R> {
   const signal = run.signal ?? new AbortController().signal
-  const { session, idempotencyKey } = run
-  if (run.errors) return run.errors.run(call, { operation, signal, session, idempotencyKey })
-  return call({ signal, session, ...(idempotencyKey === undefined ? {} : { idempotencyKey }) })
+  const { session, idempotencyKey, router } = run
+  if (run.errors) return run.errors.run(call, { operation, signal, session, idempotencyKey, router })
+  if (operation === Operation.query) await untilKnown(session, signal)
+  return call({
+    signal,
+    session,
+    ...(idempotencyKey === undefined ? {} : { idempotencyKey }),
+    ...(router === undefined ? {} : { router }),
+  })
 }
 
 /** A count of the rows the list shows for the same filter and `search`. */
@@ -124,22 +138,22 @@ export type ServiceRequest = {
   record: boolean
 }
 
-export interface ResourceService<
-  T,
-  Id = string,
-  F = Record<string, unknown>,
-  Create = Partial<T>,
-  Update = Partial<T>,
-> {
+/** What a service holds, as the resource it serves declares it: the record its fields say, and where its id is. */
+export type ServedRecord<T> = {
+  readonly schema: StandardSchema<unknown, T> | undefined
+  /** The field with the id; none for one a function makes of several. */
+  readonly idField: string | undefined
+  idOf(row: T): unknown
+  readonly relations: Relations
+}
+
+/** What a service reads, and where an action's `request` goes. */
+export interface ServiceReads<T, Id = string, F = Record<string, unknown>> {
   capabilities: ResourceCapabilities
   list(query: Query<F>, context: CallContext): Promise<Page<T>>
   count?(filter: F, context: CountContext): Promise<number>
   get(id: Id, context: CallContext): Promise<T>
   getMany?(ids: readonly Id[], context: CallContext): Promise<T[]>
-  create(input: Create, context: CallContext): Promise<T>
-  update(id: Id, patch: Update, context: CallContext & { version?: Version | undefined }): Promise<T>
-  /** `version` is given only when one record of a versioned resource is removed. */
-  remove(target: Target<Id, F>, context: CallContext & { version?: Version | undefined }): Promise<void>
   restore?(target: Target<Id, F>, context: CallContext): Promise<void>
   /** Where an action's `request` goes, with the headers, tenant, version and errors of every other call. */
   request?(call: ServiceRequest, context: CallContext & { version?: Version | undefined }): Promise<unknown>
@@ -161,7 +175,35 @@ export interface ResourceService<
   versionOf?(row: T): Version | undefined
   /** Set by `restService`: how it calls the backend, for `app-sdk openapi`. */
   readonly wire?: RestWire | undefined
+  /** Called by `defineResource` with what the service holds, so `memoryService({ rows })` needs no schema of its own. */
+  serves?(record: ServedRecord<T>): void
 }
+
+export interface ResourceService<
+  T,
+  Id = string,
+  F = Record<string, unknown>,
+  Create = Partial<T>,
+  Update = Partial<T>,
+> extends ServiceReads<T, Id, F> {
+  /** Without it the resource refuses `create`, as without `update` and `remove`: a block that writes doesn't compile. */
+  create?(input: Create, context: CallContext): Promise<T>
+  update?(id: Id, patch: Update, context: CallContext & { version?: Version | undefined }): Promise<T>
+  /** `version` is given only when one record of a versioned resource is removed. */
+  remove?(target: Target<Id, F>, context: CallContext & { version?: Version | undefined }): Promise<void>
+}
+
+/** The verbs a service writes with. */
+export type ServiceWrite = typeof ResourceAction.create | typeof ResourceAction.update | typeof ResourceAction.remove
+
+/** A service with every write: `restService`, `springService` and `memoryService` give one. */
+export type WritableService<
+  T,
+  Id = string,
+  F = Record<string, unknown>,
+  Create = Partial<T>,
+  Update = Partial<T>,
+> = ResourceService<T, Id, F, Create, Update> & Required<Pick<ResourceService<T, Id, F, Create, Update>, ServiceWrite>>
 
 // oxlint-disable-next-line typescript/no-explicit-any -- Spec: a service of any resource, as `AnyResource` holds one.
 export type AnyService = ResourceService<any, any, any, any, any>

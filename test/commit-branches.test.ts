@@ -4,6 +4,9 @@ import { createBranchModel, headTagOf, type CommitBranch } from "@/lib/commit-br
 import { createCommitGraph, visibleRows, type Commit } from "@/lib/commit-graph"
 import { createLaneLayout, type LaneRow } from "@/lib/commit-lanes"
 
+const X_BRANCH = "x"
+const Y_BRANCH = "y"
+
 const DAY = 24 * 60 * 60 * 1000
 const NOW = Date.parse("2026-11-18T12:00:00Z")
 
@@ -160,8 +163,8 @@ describe("branch lanes", () => {
     const { model, rows } = layout(commits, heads)
     expect(rows.m0?.lane).toBe(0)
     expect(rows.x2?.lane).not.toBe(rows.y2?.lane)
-    expect(rows.x2?.tag).toBe(model.all.find((info) => info.name === "x")?.tag)
-    expect(rows.y2?.tag).toBe(model.all.find((info) => info.name === "y")?.tag)
+    expect(rows.x2?.tag).toBe(model.all.find((info) => info.name === X_BRANCH)?.tag)
+    expect(rows.y2?.tag).toBe(model.all.find((info) => info.name === Y_BRANCH)?.tag)
     expect(rows.m1).toMatchObject({ lane: 0, out: [] })
   })
 

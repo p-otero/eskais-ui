@@ -1,7 +1,7 @@
-import type { SkyRenderer, SkyScene } from "@/components/ui/live-sky-backdrop"
+import { SkyBackgroundKind, type SkyRenderer, type SkyScene } from "@/components/ui/live-sky-backdrop"
 import { attributes, bindTextures, link, noiseTexture, texture, type GL } from "@/components/ui/live-sky-gl"
 import type { GlassDrop } from "@/components/ui/live-sky-glass"
-import { maxParticles, type Fall } from "@/components/ui/live-sky-precipitation"
+import { maxParticles, type Fall, FallKind } from "@/components/ui/live-sky-precipitation"
 import { createRelighter } from "@/components/ui/live-sky-relight"
 import type { Surface } from "@/components/ui/live-sky-surface"
 import {
@@ -131,7 +131,7 @@ function createWebGLRenderer(canvas: Surface, gl: GL): SkyRenderer {
     gl.uniform2f(u("u_size"), canvas.width, canvas.height)
     gl.uniform2f(u("u_screen"), canvas.width, canvas.height)
     gl.uniform1f(u("u_focal"), camera.focal * current.ratio)
-    gl.uniform1f(u("u_snow"), layer.kind === "snow" ? 1 : 0)
+    gl.uniform1f(u("u_snow"), layer.kind === FallKind.snow ? 1 : 0)
     gl.uniform3fv(u("u_colour"), layer.colour)
     gl.uniform1f(u("u_alpha"), layer.alpha)
     gl.uniform1f(u("u_bloom"), bloomOf(current))
@@ -180,7 +180,7 @@ function createWebGLRenderer(canvas: Surface, gl: GL): SkyRenderer {
       yield* relighter.relight(next, background)
       skies = [skies[1], skies[0]]
       scene = next
-      if (background) photoShown = background.kind === "photo"
+      if (background) photoShown = background.kind === SkyBackgroundKind.photo
       if (canvas.width !== next.sky.width) canvas.width = next.sky.width
       if (canvas.height !== next.sky.height) canvas.height = next.sky.height
     },

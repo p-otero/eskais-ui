@@ -1,4 +1,10 @@
-import type { DateRange, FilterField, FilterSchema, NumberFilter } from "@/lib/filter-schema"
+import {
+  type DateRange,
+  type FilterField,
+  FilterFieldKind,
+  type FilterSchema,
+  type NumberFilter,
+} from "@/lib/filter-schema"
 import { isOneOf, isRecord, stringOf } from "@/lib/narrow"
 
 const numberOps = ["eq", "neq", "lt", "lte", "gt", "gte"] as const
@@ -16,7 +22,7 @@ function fail(field: FilterField, expected: string, input: unknown): never {
   throw new RangeError(`${field.label} takes ${expected}; got ${shown(input)}.`)
 }
 
-function optionValue(field: FilterField & { kind: "options" }, input: unknown) {
+function optionValue(field: FilterField & { kind: typeof FilterFieldKind.options }, input: unknown) {
   const text = String(input).trim()
   const lower = text.toLocaleLowerCase()
   const match =
@@ -36,7 +42,10 @@ function list(input: unknown): unknown[] {
   return [input]
 }
 
-function inStoredUnit(field: FilterField & { kind: "number" }, filter: NumberFilter): NumberFilter {
+function inStoredUnit(
+  field: FilterField & { kind: typeof FilterFieldKind.number },
+  filter: NumberFilter,
+): NumberFilter {
   const { unit } = field
   if (!unit) return filter
   const stored = (typed: number) => {
@@ -93,7 +102,7 @@ function parseRange(field: FilterField, input: unknown): DateRange {
   return range
 }
 
-function parseBoolean(field: FilterField & { kind: "boolean" }, input: unknown): boolean {
+function parseBoolean(field: FilterField & { kind: typeof FilterFieldKind.boolean }, input: unknown): boolean {
   if (typeof input === "boolean") return input
   const text = String(input).trim().toLocaleLowerCase()
   if (["true", "yes", "on", "1", field.trueLabel?.toLocaleLowerCase()].includes(text)) return true

@@ -1,10 +1,13 @@
 import { ResourceAction } from "../core/constants.ts"
 import { isRecord, isString, isText } from "../core/guards.ts"
-import { refuse, type Refusal } from "../core/refusal.ts"
-import { packageText } from "../i18n/app-locale.ts"
+import { type Denial, denial } from "../core/decision.ts"
+import { ownText } from "../i18n/current-locale.ts"
+import { actorsEn } from "../i18n/catalog-en-parts.ts"
 import type { Locale } from "../i18n/locale.ts"
 import { userScope } from "./scope.ts"
-import type { PermissionSubject, Session } from "./session.ts"
+import type { Session } from "./session.ts"
+
+const english = { governance: actorsEn }
 
 /** Who did something: a person signed in, or an agent acting for one. */
 export const ActorKind = { person: "person", agent: "agent" } as const
@@ -83,16 +86,16 @@ export function actsAsAgent(session: ActorSource | undefined): boolean {
   return actorsOf(session)[0]?.kind === ActorKind.agent
 }
 
-export function actorName(actor: Actor): string {
+function actorName(actor: Actor): string {
   return actor.name ?? actor.id
 }
 
 /** How a chain reads in a log line or an approval: "Assistant for Ana Ruiz". */
 export function actorsName(actors: readonly Actor[], locale?: Locale): string {
   const [first, ...rest] = actors
-  if (first === undefined) return packageText("governance.someone", undefined, locale)
+  if (first === undefined) return ownText(english, "governance.someone", undefined, locale)
   return rest.reduce(
-    (line, actor) => packageText("governance.onBehalf", { agent: line, person: actorName(actor) }, locale),
+    (line, actor) => ownText(english, "governance.onBehalf", { agent: line, person: actorName(actor) }, locale),
     actorName(first),
   )
 }
@@ -103,26 +106,16 @@ export function attenuationAllows(
   use: string,
   agent: string,
   locale: Locale | undefined,
-): true | Refusal {
+): true | Denial {
   if (grant.allow?.includes(use) === true) return true
   if (grant.readOnly === true && readUses.has(use)) return true
-  if (grant.readOnly === true) return refuse(packageText("governance.readOnlyAgent", { agent }, locale))
-  if (grant.allow !== undefined) return refuse(packageText("governance.notGranted", { agent, use }, locale))
+  if (grant.readOnly === true) return denial(ownText(english, "governance.readOnlyAgent", { agent }, locale))
+  if (grant.allow !== undefined) return denial(ownText(english, "governance.notGranted", { agent, use }, locale))
   return true
 }
 
 /**
- * Only what the session's agent was granted: `true` for a person's session or a use the grant names. For a check
- * that doesn't ask the session (`requires: false`), which the attenuation still limits.
- */
-export function agentAllows(session: Session | undefined, use: string): true | Refusal {
-  const attenuation = session?.attenuation
-  if (attenuation === undefined) return true
-  return attenuation(use)
-}
-
-/**
- * `session` as `agent` acting for its user: every `can` asks the person's permissions first, then the agent's grant,
+ * `session` as `agent` acting for its user: every check asks the person's permissions first, then the agent's grant,
  * so the agent never gets more than the person. A refusal from the grant names the agent and the attenuation. Its
  * `actors` hold the chain, agent first, for the audit log and approval rules; acting again (an agent that hands work
  * to another) adds to it and narrows it further.
@@ -137,14 +130,9 @@ export function actAs<User>(session: Session<User>, agent: AgentIdentity, option
   }
   const actors = [actor, ...actorsOf(session)]
   const outer = session.attenuation
-  const attenuation = (use: string): true | Refusal => {
+  const attenuation = (use: string): true | Denial => {
     const before = outer?.(use) ?? true
     if (before !== true) return before
-    return attenuationAllows(grant, use, name, options.locale)
-  }
-  const can = (use: string, subject?: PermissionSubject): boolean | Refusal => {
-    const own = session.can(use, subject)
-    if (own !== true) return own
     return attenuationAllows(grant, use, name, options.locale)
   }
   const acting: Session<User> = {
@@ -152,7 +140,7 @@ export function actAs<User>(session: Session<User>, agent: AgentIdentity, option
     tenant: session.tenant,
     actors,
     attenuation,
-    can,
+    has: session.has,
     ...(session.token === undefined ? {} : { token: () => session.token?.() ?? Promise.resolve(undefined) }),
     ...(session.subscribe === undefined
       ? {}

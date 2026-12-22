@@ -1,6 +1,6 @@
 import { ErrorReason, ServiceErrorKind } from "../core/constants.ts"
-import { httpServiceError, type ServiceError } from "../core/errors.ts"
-import { isFunction, isRecord } from "../core/guards.ts"
+import { currentOf, httpServiceError, type ServiceError } from "../core/errors.ts"
+import { isFunction } from "../core/guards.ts"
 
 /**
  * How a backend writes its errors. `auto` reads RFC 9457 problems, Spring validation and JSON:API (the default);
@@ -59,7 +59,7 @@ const staleVersion = (error: ServiceError, code: string): ServiceError => ({
   code: error.code ?? code,
 })
 
-export const autoErrors: ErrorParser = ({ status, body, statusText, headers }) =>
+const autoErrors: ErrorParser = ({ status, body, statusText, headers }) =>
   httpServiceError(status, body, statusText, headers)
 
 /**
@@ -70,7 +70,7 @@ export const restErrors: ErrorParser = (failure) => {
   const error = withFormPaths(autoErrors(failure))
   if (failure.status === 428) return missingVersion(error)
   if (failure.status === 412) return staleVersion(error, HttpErrorCode.preconditionFailed)
-  const carriesRecord = isRecord(failure.body) && "current" in failure.body
+  const carriesRecord = currentOf(failure.body) !== undefined
   if (failure.status === 409 && (error.code === HttpErrorCode.versionConflict || carriesRecord))
     return staleVersion(error, HttpErrorCode.versionConflict)
   return error

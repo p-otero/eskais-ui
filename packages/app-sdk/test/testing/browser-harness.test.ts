@@ -1,8 +1,13 @@
 import type { Page } from "playwright"
 import { afterEach, describe, expect, test, vi } from "vitest"
 
-import { TEST_HARNESS_KEY } from "../../src/react/index.ts"
-import { browserHarness, CaptureFormat, type HarnessPage, type HarnessPageCall } from "../../src/testing/index.ts"
+import { TEST_HARNESS_KEY } from "../../src/controller/harness-types.ts"
+import {
+  browserHarness,
+  CaptureFormat,
+  type HarnessPage,
+  type HarnessPageCall,
+} from "../../src/testing/browser-harness.ts"
 
 afterEach(() => {
   Reflect.deleteProperty(globalThis, TEST_HARNESS_KEY)
@@ -39,6 +44,8 @@ describe("browserHarness", () => {
       settled,
       epoch: () => 3,
       activeControllers: () => 2,
+      layers: () => 1,
+      pending: () => [],
     })
 
     const { page, send, detach, newCDPSession } = mockPage()
@@ -50,7 +57,7 @@ describe("browserHarness", () => {
     await harness.settled({ timeoutMs: 2000 })
     expect(settled).toHaveBeenCalledWith({ timeoutMs: 2000 })
 
-    expect(await harness.status()).toEqual({ epoch: 3, activeControllers: 2 })
+    expect(await harness.status()).toEqual({ epoch: 3, activeControllers: 2, layers: 1, pending: [] })
 
     await harness.setAppearance({ theme: "glass", density: "compact", radius: "sm", elevation: "flat", dark: true })
     expect(document.documentElement.getAttribute("data-theme")).toBe("glass")

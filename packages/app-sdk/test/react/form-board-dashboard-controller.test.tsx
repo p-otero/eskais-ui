@@ -6,25 +6,29 @@ import { afterEach, describe, expect, test } from "vitest"
 import { z } from "zod"
 
 import {
-  Aggregate,
-  createControllerScope,
+  ActionScope,
+  choiceField,
   createSession,
+  data as dataField,
   defineAction,
-  defineBoard,
-  defineDashboard,
+  defineApp,
   defineErrors,
-  defineMetric,
   defineResource,
   defineValues,
   memoryService,
+  textField,
 } from "../../src/index.ts"
-import { DataLayer, metricQuery, useActionForm, useBoard, useDashboard } from "../../src/react/index.ts"
+import { Aggregate, defineBoard, defineDashboard, defineMetric } from "../../src/entry/features.ts"
+import { createControllerScope } from "../../src/controller/controller.ts"
+import { DataLayer, useActionForm } from "../../src/react/index.ts"
+import { metricQuery } from "../../src/react/dashboard-controller.ts"
+import { useBoard, useDashboard } from "../../src/react/entry/features.ts"
 
 const Stage = { todo: "todo", doing: "doing", done: "done" } as const
 const taskSchema = z.object({ id: z.number(), title: z.string(), stage: z.enum(Stage) })
 type Task = z.infer<typeof taskSchema>
 
-const stages = defineValues(Stage, { labels: { todo: "To do", doing: "Doing", done: "Done" } })
+const stages = defineValues({ todo: "To do", doing: "Doing", done: "Done" })
 
 function makeFixture() {
   const service = memoryService<Task, number>(taskSchema, {
@@ -34,21 +38,27 @@ function makeFixture() {
       { id: 3, title: "Ship", stage: "done" },
     ],
   })
-  const tasks = defineResource<Task>()({
-    key: "tasks",
-    schema: taskSchema,
+  const tasks = defineResource("tasks", {
+    one: "Task",
+    other: "Tasks",
     service,
     title: (row) => row.title,
-    columns: [{ key: "title" }, { key: "stage", values: stages }],
+    fields: {
+      id: dataField(z.number()),
+      title: textField(),
+      stage: choiceField(stages, { required: true }),
+    },
   })
   const board = defineBoard(tasks, { groupBy: "stage" })
   const count = defineMetric(tasks, { id: "total", aggregate: Aggregate.count })
   const dashboard = defineDashboard({ id: "tasks-dash", metrics: [count] })
-  const quickAdd = defineAction<unknown, { title: string }, Task>({
+  const quickAdd = defineAction(tasks, {
     id: "tasks.quick-add",
-    input: z.object({ title: z.string().min(1) }),
-    resource: tasks,
-    run: (_target, input, context) => service.create({ title: input.title, stage: "todo" }, { signal: context.signal }),
+    scope: ActionScope.global,
+    input: {
+      title: textField({ required: true }),
+    },
+    run: (input, context) => service.create({ title: input.title, stage: "todo" }, { signal: context.signal }),
     success: "Task added.",
   })
   return { tasks, board, dashboard, count, quickAdd }
@@ -62,7 +72,7 @@ describe("useActionForm, useBoard and useDashboard backed by defineController", 
   test("register in DataLayer.scope, survive StrictMode, settle and clean up observers on unmount", async () => {
     const { board, dashboard, quickAdd } = makeFixture()
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const session = createSession({ user: { id: 1 }, can: () => true })
+    const user = { id: 1 }
     const scope = createControllerScope()
     const fixedNow = Date.UTC(2026, 11, 12, 12)
 
@@ -84,7 +94,7 @@ describe("useActionForm, useBoard and useDashboard backed by defineController", 
 
     const rendered = render(
       <StrictMode>
-        <DataLayer client={client} session={session} scope={scope}>
+        <DataLayer client={client} app={defineApp()} user={user} scope={scope}>
           <Workspace />
         </DataLayer>
       </StrictMode>,
@@ -119,9 +129,11 @@ describe("useActionForm, useBoard and useDashboard backed by defineController", 
   test("useDashboard renders prefetched metrics on SSR with renderToString and leaks zero observers", async () => {
     const { dashboard, count } = makeFixture()
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const session = createSession({ user: { id: 1 }, can: () => true })
+    const user = { id: 1 }
     const fixedNow = Date.UTC(2026, 11, 12, 12)
-    await client.prefetchQuery(metricQuery(count, fixedNow, { session, errors: defineErrors() }))
+    await client.prefetchQuery(
+      metricQuery(count, fixedNow, { session: createSession({ user }), errors: defineErrors() }),
+    )
 
     function ServerDash() {
       const dash = useDashboard(dashboard, { now: fixedNow })
@@ -134,7 +146,7 @@ describe("useActionForm, useBoard and useDashboard backed by defineController", 
     }
 
     const html = renderToString(
-      <DataLayer client={client} session={session}>
+      <DataLayer client={client} app={defineApp()} user={user}>
         <ServerDash />
       </DataLayer>,
     )

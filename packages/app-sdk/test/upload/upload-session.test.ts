@@ -1,21 +1,19 @@
 import { afterEach, describe, expect, test, vi } from "vitest"
 
 import en from "../../locales/en.json"
+import { backendSession, createBackendClient } from "../../src/entry/auth.ts"
 import {
-  backendSession,
-  createBackendClient,
   createSession,
   defineErrors,
   defineLocale,
-  defineUpload,
   ErrorMessage,
   ErrorReason,
-  isRecord,
-  JobState,
   onSessionEnd,
   SessionEndReason,
-  UploadTransportKind,
 } from "../../src/index.ts"
+import { defineUpload, UploadTransportKind } from "../../src/entry/files.ts"
+import { isRecord } from "../../src/entry/blocks.ts"
+import { JobState } from "../../src/entry/live.ts"
 import { isText } from "../../src/core/guards.ts"
 import { fakeXhr, type FakeAnswer } from "./fake-xhr.ts"
 
@@ -29,7 +27,7 @@ const pdf = () => new File(["x"], "contract.pdf", { type: "application/pdf" })
 const english = defineLocale("en", { messages: en })
 
 let token = "old"
-const session = createSession({ user: { id: "u1" }, token: () => Promise.resolve(token) })
+const session = { ...createSession({ user: { id: "u1" } }), token: () => Promise.resolve(token) }
 
 const avatar = () =>
   defineUpload({
@@ -107,7 +105,7 @@ describe("an upload and the session", () => {
 
   test("words a failure with the app's errors, the server's message included", async () => {
     answering({ status: 413, body: { detail: "Avatars are at most 2 MB." } })
-    const catalog = avatar().open({ errors: defineErrors(), locale: english })
+    const catalog = avatar().open({ errors: defineErrors({ messageSource: ErrorMessage.catalog }), locale: english })
     catalog.add([pdf()])
     expect((await catalog.idle()).items[0]?.message).toBe(en.errors.server)
 

@@ -11,12 +11,12 @@ export type OpenApiParameterIn = (typeof OpenApiParameterIn)[keyof typeof OpenAp
 
 /**
  * What a backend may serve beside the resources, and where each is by default: `POST /api/actions/<id>` for a server's
- * actions without a `request` of their own, and the paths `restApprovals`, `restAuditSink`, `restViews`, `restNotifications`, `defineTenant`'s `list`
+ * actions without a `request` of their own, and the person's `GET /me` (`defineApp`'s `me`), the paths `restAuditSink`, `restViews`, `restNotifications`, `defineTenant`'s `list`
  * and `backendSession` call.
  */
 export const openApiEndpointPaths = {
   actions: "/api/actions",
-  approvals: "/api/approvals",
+  me: "/api/me",
   audit: "/api/audit",
   views: "/api/views",
   notifications: "/api/notifications",
@@ -30,7 +30,7 @@ export const endpointNames = keysOf(openApiEndpointPaths)
 
 /**
  * Which of them the backend serves: `true` at its default path (`/api/views`), or the path the store was given.
- * `actions` is on for an app with actions and `tenants` for one with a tenant; the others are off until named.
+ * `actions` is on for an app with actions, `tenants` for one with a tenant and `me` for one with permissions; the others are off until named.
  */
 export type OpenApiEndpoints = Partial<Readonly<Record<OpenApiEndpoint, boolean | string>>>
 
@@ -47,6 +47,8 @@ export type OpenApiSource = {
   readonly resources: readonly AnyResource[]
   readonly actions?: readonly AnyAction[] | undefined
   readonly tenant?: AnyTenant | undefined
+  /** The app's permission names: with them the document serves `GET /me`. */
+  readonly permissions?: Readonly<Record<string, string>> | undefined
   /** Whether requests for `resource` belong to the tenant: every one's by default. */
   tenantScoped?: ((resource: { readonly key: string }) => boolean) | undefined
   readonly endpoints?: OpenApiEndpoints | undefined
@@ -56,7 +58,7 @@ export type OpenApiSource = {
 export type OpenApiInfo = {
   title?: string | undefined
   version?: string | undefined
-  /** Before the contract's own rules: who checks permissions, tenants and approvals, and when. */
+  /** Before the contract's own rules: who checks permissions and tenants, and when. */
   description?: string | undefined
 }
 
@@ -89,9 +91,6 @@ export type OpenApiOperation = {
   parameters?: readonly OpenApiParameter[]
   requestBody?: JsonSchema
   responses: Record<string, JsonSchema>
-  /** What the app asks the session about before it calls: `session.can(use, { resource, row })`. */
-  /** Several uses at an endpoint that several actions share: the one the body is for. */
-  "x-permission"?: { use: string | readonly string[]; resource?: string }
 }
 
 /** A path's operations by method, with the path's own parameters, and its server when a service calls another origin. */

@@ -1,14 +1,24 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 
-import { auditPages, findBrowser, findingMessage } from "./agent-check"
+import { auditPages, findBrowser, FindingKind, findingMessage } from "./agent-check"
 import { buildMockup, mockupSourceFiles, type BuildOutcome, type BuildSettings, type MockupManifest } from "./build"
-import { importRule, partStyleProblems, sdkImportProblems, sourceProblems, type Problem } from "./checks"
+import {
+  importRule,
+  isWarning,
+  partStyleProblems,
+  sdkImportProblems,
+  Severity,
+  sourceProblems,
+  type Problem,
+} from "./checks"
 import { engine } from "./engine"
 import {
+  baseUrlSource,
   checkTsconfig,
   displayPath,
   EnvironmentError,
+  installedMajor,
   mockupDirectory,
   projectSourceFiles,
   sourceBasenames,
@@ -22,7 +32,9 @@ import { plural } from "./words"
 export type ValidateOutcome = {
   build: BuildOutcome
   builds: BuildOutcome[]
+  /** Errors, and warnings with `severity: "warning"`: see `failures`. */
   problems: Problem[]
+  /** What the run couldn't check or found odd, without a place in a file. */
   warnings: string[]
   /** What the agent check read, when it ran: "agent 3 components, 4 controls (2 pages)". */
   agent?: string
@@ -60,6 +72,13 @@ function sourceFiles(mockup: string): string[] {
 
 async function typecheck(project: MockupProject, mockup: string): Promise<Problem[]> {
   const config = existsSync(mockupTsconfigPath(mockup)) ? mockupTsconfigPath(mockup) : checkTsconfig(project.tsconfig)
+  const typescript = installedMajor(project, "typescript")
+  const withBaseUrl = typescript !== null && typescript >= 7 ? baseUrlSource(config) : null
+  if (withBaseUrl !== null) {
+    throw new EnvironmentError(
+      `${displayPath(withBaseUrl, process.cwd())} sets "baseUrl", which TypeScript ${typescript} removed (TS5102): delete it and keep "paths", whose targets resolve from that tsconfig's folder ("@/*": ["./src/*"]).`,
+    )
+  }
   const files = sourceFiles(mockup).map((file) => displayPath(file, project.root))
   const result = await engine().typecheck(project, mockup, config, files)
   if (result.ok) return []
@@ -158,6 +177,7 @@ async function agentCheck(
         column: 1,
         rule: "agent",
         message: `${findingMessage(finding)}${inState}`,
+        ...(finding.kind === FindingKind.possiblyUnconfirmed ? { severity: Severity.warning } : {}),
       }))
     })
     const most = (key: "components" | "controls") => Math.max(...audits.map((audit) => audit[key]))
@@ -201,8 +221,10 @@ export async function validateMockup(
     problems.push(...sourceProblems(shown, source, allowed))
     problems.push(...sdkImportProblems(shown, source, publicSpecifiers))
   }
-  for (const file of build.parts.files) {
-    problems.push(...partStyleProblems(displayPath(file, settings.cwd), readFileSync(file, "utf8")))
+  const partFiles = new Set(build.parts.files)
+  for (const file of sourceFiles(mockup)) {
+    const outsideParts = !partFiles.has(file)
+    problems.push(...partStyleProblems(displayPath(file, settings.cwd), readFileSync(file, "utf8"), outsideParts))
   }
   problems.push(...(await typecheck(project, mockup)))
   const rendered: Awaited<ReturnType<typeof smokeRender>>[] = []
@@ -233,6 +255,20 @@ export async function validateMockup(
     warnings,
     ...(checked.summary === undefined ? {} : { agent: checked.summary }),
   }
+}
+
+/**
+ * What fails the run: its errors, and with `strict` its warnings too, each as an error (a warning without a place
+ * in a file is put on the screen).
+ */
+export function failures(
+  outcome: Pick<ValidateOutcome, "problems" | "warnings">,
+  screen: string,
+  strict: boolean,
+): Problem[] {
+  if (!strict) return outcome.problems.filter((problem) => !isWarning(problem))
+  const located = outcome.warnings.map((message) => ({ file: screen, line: 1, column: 1, rule: "warning", message }))
+  return [...outcome.problems, ...located].map((problem) => ({ ...problem, severity: Severity.error }))
 }
 
 function dedupe(problems: Problem[]): Problem[] {

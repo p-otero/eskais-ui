@@ -21,9 +21,12 @@ import {
   CommandDialogShortcut,
   CommandDialogTrigger,
   createCommandDialogController,
+  type CommandDialogEscapeKey,
 } from "@/components/ui/command-dialog"
 
 import { axeViolations, settle } from "./overlay-helpers"
+import { isOnPage } from "./agent-snapshot"
+import { isComponent } from "./agent-snapshot"
 
 const agent = createAgent()
 
@@ -137,11 +140,9 @@ test("a second way in, like a narrow-screen icon, opens the same dialog and gets
 test("with a second way in, the dialog keeps its trigger's name as its agent label", async () => {
   render(<GlobalSearch onAction={vi.fn()} />)
   await settle()
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
-  expect(components.find((entry) => entry.component === "dialog")?.label).toBe("Search the workspace")
+  expect(components.find(isComponent("dialog"))?.label).toBe("Search the workspace")
   expect(components.map((entry) => entry.label)).not.toContain("Search")
 })
 
@@ -166,7 +167,7 @@ function Palette({
   open,
   onOpenChange,
 }: {
-  escapeKey?: "close" | "clear"
+  escapeKey?: CommandDialogEscapeKey
   dismissible?: boolean
   open?: boolean
   onOpenChange?: (open: boolean) => void

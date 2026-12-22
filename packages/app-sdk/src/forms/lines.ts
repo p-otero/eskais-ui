@@ -19,6 +19,8 @@ type LinesMoney = {
   fields?: readonly Amount[] | undefined
   /** The record they're in, for a currency read from it. */
   record?: unknown
+  /** The lines are a form's: an amount in an unknown currency reads as it was typed. */
+  typed?: boolean
   fmt: Formatter
 }
 
@@ -26,10 +28,10 @@ type LinesMoney = {
 export function linesTotalText(
   lines: readonly Readonly<Record<string, unknown>>[],
   total: LinesTotal,
-  { fields = [], record, fmt }: LinesMoney,
+  { fields = [], record, typed = false, fmt }: LinesMoney,
 ): string {
   const price = total.minorUnits === undefined ? fields.find((field) => field.minorUnits === true) : undefined
-  const { currency, minorUnits } = resolveMoney([total, price], undefined)
+  const { currency, minorUnits } = resolveMoney([total, price])
   if (currency === undefined) return amountText(fmt, { minorUnits, kind: "number" }, linesTotal(lines, total.amount))
   const money = { currency, minorUnits }
   const groups = new Map<string | undefined, Readonly<Record<string, unknown>>[]>()
@@ -38,9 +40,12 @@ export function linesTotalText(
     groups.set(code, [...(groups.get(code) ?? []), line])
   }
   if (groups.size === 0) groups.set(currencyOf(money, {}, record), [])
-  const sums = [...groups].map(([code, own]) =>
-    amountText(fmt, { currency: code, minorUnits }, linesTotal(own, total.amount)),
-  )
+  const sums = [...groups].map(([code, own]) => {
+    const sum = linesTotal(own, total.amount)
+    // Spec: a sum of zero is zero in any currency.
+    if (code === undefined && sum === 0) return amountText(fmt, { minorUnits, kind: "number" }, 0)
+    return amountText(fmt, { currency: () => code, minorUnits, typed }, sum)
+  })
   return fmt.list(sums)
 }
 

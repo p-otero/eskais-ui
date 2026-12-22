@@ -1,22 +1,19 @@
 import { afterEach, describe, expect, test } from "vitest"
 
+import { AppearanceChoice } from "../../src/entry/blocks.ts"
 import {
-  AppearanceChoice,
   AppearanceColorScheme,
   AppearanceDensity,
   AppearancePalette,
-  AppearanceRadius,
   AppearanceTheme,
-  cookiePreferences,
-  createSession,
   defineAppearance,
-  defineSettings,
-  memoryPreferences,
-  SettingsAction,
-  SettingsScope,
   type AppearanceTarget,
-} from "../../src/index.ts"
+} from "../../src/appearance/appearance.ts"
+import { cookiePreferences, defineSettings, memoryPreferences, SettingsScope } from "../../src/entry/settings.ts"
+import { AppearanceRadius } from "../../src/appearance/appearance-core.ts"
+import { choiceField, createSession, defineValues } from "../../src/index.ts"
 import { tabHub } from "../session/tab-hub.ts"
+import { allowed, denied } from "../decisions.ts"
 
 const Brand = { plain: "plain", night: "night" } as const
 
@@ -41,8 +38,11 @@ function recorder() {
   return { seen, target }
 }
 
-const admin = createSession({ user: {} })
-const member = createSession({ user: {}, can: () => ({ allowed: false, reason: "Administrators only." }) })
+const Permission = { appearanceUpdate: "appearance.update" } as const
+const admin = createSession({ user: {}, permissions: [Permission.appearanceUpdate] })
+const member = createSession({ user: {} })
+const onlyAdmins = ({ has }: { has: (permission: string) => boolean }) =>
+  has(Permission.appearanceUpdate) || { allowed: false, reason: "Administrators only." }
 
 describe("defineAppearance", () => {
   test("starts from the defaults, and a stored value the app doesn't ship takes its default", () => {
@@ -69,11 +69,10 @@ describe("defineAppearance", () => {
     })
     expect(appearance.defaults).toMatchObject({ theme: Brand.plain, palette: AppearancePalette.blue })
     expect(appearance.choices.theme).toEqual([Brand.plain, Brand.night])
-    expect(await appearance.user?.set({ theme: Brand.night })).toBe(true)
+    expect(await appearance.user?.set({ theme: Brand.night })).toEqual(allowed)
     expect(appearance.getSnapshot()).toMatchObject({ theme: Brand.night, colorScheme: AppearanceColorScheme.dark })
     const refused = await appearance.user?.apply({ theme: AppearanceTheme.glass })
-    expect(refused).toMatchObject({ allowed: false })
-    expect(refused === true ? "" : refused?.reason).toContain("glass")
+    expect(refused).toEqual(denied(expect.stringContaining("glass")))
     expect(appearance.getSnapshot().theme).toBe(Brand.night)
   })
 
@@ -84,44 +83,44 @@ describe("defineAppearance", () => {
         storage: memoryPreferences({
           "settings.appearance-organization": { ...defineAppearance().defaults, theme: AppearanceTheme.glass },
         }),
+        can: onlyAdmins,
       },
       crossTab: false,
     })
     expect(appearance.user?.getSnapshot().values.theme).toBe(AppearanceChoice.inherit)
     expect(appearance.getSnapshot().theme).toBe(AppearanceTheme.glass)
 
-    expect(await appearance.user?.set({ theme: AppearanceTheme.liquid })).toBe(true)
+    expect(await appearance.user?.set({ theme: AppearanceTheme.liquid })).toEqual(allowed)
     expect(appearance.getSnapshot().theme).toBe(AppearanceTheme.liquid)
 
-    expect(await appearance.organization?.set({ radius: AppearanceRadius.full }, { session: admin })).toBe(true)
+    expect(await appearance.organization?.set({ radius: AppearanceRadius.full }, { session: admin })).toEqual(allowed)
     expect(appearance.getSnapshot()).toMatchObject({ theme: AppearanceTheme.liquid, radius: AppearanceRadius.full })
 
-    expect(await appearance.user?.reset()).toBe(true)
+    expect(await appearance.user?.reset()).toEqual(allowed)
     expect(appearance.getSnapshot().theme).toBe(AppearanceTheme.glass)
   })
 
-  test("the organisation's look asks the session, and a person who may not can still change their own", async () => {
+  test("the organisation's look asks its can, and a person who may not can still change their own", async () => {
     const asked: unknown[] = []
-    const session = createSession({
-      user: {},
-      can: (action, target) => {
-        asked.push([action, target])
-        return { allowed: false, reason: "Administrators only." }
-      },
-    })
     const appearance = defineAppearance({
       storage: memoryPreferences(),
-      organization: { storage: memoryPreferences() },
+      organization: {
+        storage: memoryPreferences(),
+        can: (context) => {
+          asked.push(context.user)
+          return onlyAdmins(context)
+        },
+      },
       crossTab: false,
     })
-    expect(appearance.organization?.check({ session })).toEqual({ allowed: false, reason: "Administrators only." })
-    expect(asked).toEqual([[SettingsAction.update, { resource: "settings", row: "appearance-organization" }]])
-    expect(await appearance.organization?.set({ theme: AppearanceTheme.glass }, { session: member })).toMatchObject({
-      allowed: false,
-      reason: "Administrators only.",
-    })
-    expect(appearance.user?.check({ session: member })).toBe(true)
-    expect(await appearance.user?.set({ theme: AppearanceTheme.glass }, { session: member })).toBe(true)
+    expect(appearance.organization?.check({ session: member })).toEqual(denied("Administrators only."))
+    expect(asked).toEqual([member.user])
+    expect(appearance.organization?.check({ session: admin })).toEqual(allowed)
+    expect(await appearance.organization?.set({ theme: AppearanceTheme.glass }, { session: member })).toEqual(
+      denied("Administrators only."),
+    )
+    expect(appearance.user?.check({ session: member })).toEqual(allowed)
+    expect(await appearance.user?.set({ theme: AppearanceTheme.glass }, { session: member })).toEqual(allowed)
   })
 
   test("scope app makes the one look the organisation's", async () => {
@@ -129,11 +128,9 @@ describe("defineAppearance", () => {
     expect(appearance.user).toBeUndefined()
     expect(appearance.organization?.id).toBe("appearance")
     expect(appearance.organization?.scope).toBe(SettingsScope.app)
-    expect(
-      await appearance.organization?.set({ density: AppearanceDensity.compact }, { session: member }),
-    ).toMatchObject({
-      allowed: false,
-    })
+    expect(await appearance.organization?.set({ density: AppearanceDensity.compact }, { session: admin })).toEqual(
+      allowed,
+    )
     expect(() =>
       defineAppearance({ scope: SettingsScope.app, organization: { storage: memoryPreferences() } }),
     ).toThrow(TypeError)
@@ -178,7 +175,7 @@ describe("defineAppearance", () => {
     const appearance = defineAppearance({ storage: cookiePreferences(), crossTab: false })
     expect(
       await appearance.user?.set({ colorScheme: AppearanceColorScheme.dark, palette: AppearancePalette.green }),
-    ).toBe(true)
+    ).toEqual(allowed)
     const cookie = document.cookie.split("; ").find((part) => part.startsWith("app-sdk.settings.appearance="))
     const jar = new Map([["app-sdk.settings.appearance", { value: cookie?.split("=")[1] ?? "" }]])
     const values = appearance.fromCookies(jar)
@@ -198,7 +195,7 @@ describe("defineAppearance", () => {
     const two = defineAppearance({ storage, channel: hub() })
     const stop = two.attach()
     one.attach()
-    expect(await one.user?.set({ density: AppearanceDensity.compact })).toBe(true)
+    expect(await one.user?.set({ density: AppearanceDensity.compact })).toEqual(allowed)
     expect(two.getSnapshot().density).toBe(AppearanceDensity.compact)
     stop()
   })
@@ -208,10 +205,13 @@ describe("defineSettings attach", () => {
   test("attached twice, it reads the store once and stays attached until both detach", async () => {
     let reads = 0
     const hub = tabHub()
+    const fields = {
+      theme: choiceField(defineValues({ default: "Default", glass: "Glass", liquid: "Liquid" }), { required: true }),
+    }
     const settings = defineSettings({
       id: "twice",
-      schema: defineAppearance().user!.options.schema,
-      defaults: defineAppearance().defaults,
+      fields,
+      defaults: { theme: AppearanceTheme.default },
       storage: {
         get: () => {
           reads += 1
@@ -223,7 +223,7 @@ describe("defineSettings attach", () => {
     })
     const other = defineSettings({
       id: "twice",
-      schema: settings.options.schema,
+      fields,
       defaults: settings.options.defaults,
       storage: memoryPreferences(),
       channel: hub(),

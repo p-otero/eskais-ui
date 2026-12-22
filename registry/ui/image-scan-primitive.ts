@@ -18,14 +18,29 @@ import {
   type ImageScanSize,
 } from "@/lib/image-scan-geometry"
 import { isElementOf } from "@/lib/narrow"
+import { ChangeReason } from "@/lib/change-reason"
 
-type ImageScanStatus = "uploaded" | "scanning" | "result" | "error"
+export const ImageScanStatus = {
+  uploaded: "uploaded",
+  scanning: "scanning",
+  result: "result",
+  error: "error",
+} as const
+export type ImageScanStatus = (typeof ImageScanStatus)[keyof typeof ImageScanStatus]
 
 type ImageScanRegionItem = { value: string; label: string }
 
-type ImageScanSelectReason = "item-press" | "imperative"
+/** The callbacks an agent's actions run. */
+export const ImageScanCallbackName = {
+  onCancel: "onCancel",
+  onRetry: "onRetry",
+  onScan: "onScan",
+} as const
+export type ImageScanCallbackName = (typeof ImageScanCallbackName)[keyof typeof ImageScanCallbackName]
 
-type ImageScanActionReason = "trigger-press" | "imperative"
+type ImageScanSelectReason = typeof ChangeReason.itemPress | typeof ChangeReason.imperative
+
+type ImageScanActionReason = typeof ChangeReason.triggerPress | typeof ChangeReason.imperative
 
 type ImageScanAnnouncements = {
   scanning: string
@@ -110,7 +125,7 @@ const imageScan = definePrimitive({
   }),
   api: (context) => {
     const change = createChange(context)
-    const run = (name: "onCancel" | "onRetry" | "onScan", when: ImageScanStatus, event?: Event) => {
+    const run = (name: ImageScanCallbackName, when: ImageScanStatus, event?: Event) => {
       const action = name.slice(2).toLowerCase()
       const call = { reason: event ? "trigger-press" : "imperative", event } as const
       const { status } = context.store.get()
@@ -119,14 +134,14 @@ const imageScan = definePrimitive({
       return settled(!dispatch(context, name, null, call), action, call)
     }
     const api = {
-      cancel: (event?: Event) => run("onCancel", "scanning", event),
-      retry: (event?: Event) => run("onRetry", "error", event),
-      scan: (event?: Event) => run("onScan", "uploaded", event),
+      cancel: (event?: Event) => run(ImageScanCallbackName.onCancel, ImageScanStatus.scanning, event),
+      retry: (event?: Event) => run(ImageScanCallbackName.onRetry, ImageScanStatus.error, event),
+      scan: (event?: Event) => run(ImageScanCallbackName.onScan, ImageScanStatus.uploaded, event),
       /** Takes an id or label; `null` clears the selection. */
       selectRegion(valueOrLabel: string | null, event?: Event) {
         const { regions, status } = context.store.get()
         const call = { reason: event ? "item-press" : "imperative", event } as const
-        if (status !== "result")
+        if (status !== ImageScanStatus.result)
           return unavailable("selectRegion", `works only in the result (status: ${status})`, call)
         const match =
           valueOrLabel === null
@@ -161,7 +176,7 @@ const imageScan = definePrimitive({
         return {
           "data-status": state.status,
           "data-fit": state.fit,
-          "aria-busy": state.status === "scanning" ? "true" : undefined,
+          "aria-busy": state.status === ImageScanStatus.scanning ? "true" : undefined,
           style: css({
             "--image-scan-ratio": String(ratio),
             "--image-scan-frame-ratio": String(state.aspectRatio ?? ratio),
@@ -183,12 +198,12 @@ const imageScan = definePrimitive({
             lastStep = -1
             lastTime = -Infinity
             if (!messages) return
-            if (status === "scanning") announce(messages.scanning, { doc })
-            else if (status === "result") announce(messages.result(state.regions.length), { doc })
-            else if (status === "error") announce(messages.error, { doc, priority: "assertive" })
+            if (status === ImageScanStatus.scanning) announce(messages.scanning, { doc })
+            else if (status === ImageScanStatus.result) announce(messages.result(state.regions.length), { doc })
+            else if (status === ImageScanStatus.error) announce(messages.error, { doc, priority: "assertive" })
             return
           }
-          if (status !== "scanning" || state.progress === undefined || !messages) return
+          if (status !== ImageScanStatus.scanning || state.progress === undefined || !messages) return
           const percent = Math.round(clamp(state.progress) * 100)
           const step = Math.floor(percent / announcedProgressStepPercent)
           const now = Date.now()
@@ -222,7 +237,7 @@ const imageScan = definePrimitive({
       attrs: (state) => ({ "data-fit": state.fit, "data-status": state.status }),
     }),
     effect: slot({
-      present: (state) => state.status === "scanning",
+      present: (state) => state.status === ImageScanStatus.scanning,
       attrs: (state) => ({
         "aria-hidden": "true",
         "data-determinate": state.progress === undefined ? undefined : "",
@@ -230,7 +245,7 @@ const imageScan = definePrimitive({
     }),
     regions: slot<{ label?: string }>({
       props: { label: "string" },
-      present: (state) => state.status === "result" && state.regions.length > 0,
+      present: (state) => state.status === ImageScanStatus.result && state.regions.length > 0,
       attrs: (_state, part) => ({ "aria-label": part.props.label }),
     }),
     region: slot<{ value: string; box: ImageScanBox; tone?: string; index?: number }>({
@@ -273,7 +288,7 @@ const imageScan = definePrimitive({
       },
     }),
     legend: slot({
-      present: (state) => state.status === "result" && state.regions.length > 0,
+      present: (state) => state.status === ImageScanStatus.result && state.regions.length > 0,
       attrs: () => ({ "aria-hidden": "true" }),
     }),
     "legend-item": slot<{ value: string; tone?: string }>({
@@ -307,5 +322,4 @@ export type {
   ImageScanRegionItem,
   ImageScanSelectReason,
   ImageScanSize,
-  ImageScanStatus,
 }

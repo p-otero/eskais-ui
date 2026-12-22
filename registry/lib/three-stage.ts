@@ -1,5 +1,16 @@
-import type { FromRunner, RunnerEvents, RunnerFactory, StageRunner, ToRunner } from "@/lib/three-stage-runner"
+import {
+  RunnerMessage,
+  type FromRunner,
+  type RunnerEvents,
+  type RunnerFactory,
+  type StageRunner,
+  type ToRunner,
+} from "@/lib/three-stage-runner"
 import type { StageSize } from "@/lib/three-studio"
+
+/** What shows a 3D scene: nothing yet while the 3D one may still come, the 3D one, or the drawing without it. */
+const StageRenderer = { pending: "pending", threeD: "3d", drawn: "drawn" } as const
+type StageRenderer = (typeof StageRenderer)[keyof typeof StageRenderer]
 
 /** What the page knows that changes what a scene draws: whether the stage is on screen and motion is reduced. */
 type StageView = { inView: boolean; reducedMotion: boolean }
@@ -72,10 +83,10 @@ function workerLink<State>(
     worker.postMessage(message, transfer)
   }
   worker.addEventListener("message", (event: MessageEvent<FromRunner>) => {
-    if (event.data.type === "shown") {
+    if (event.data.type === RunnerMessage.shown) {
       shown = true
       events.shown()
-    } else if (event.data.type === "lost") events.lost()
+    } else if (event.data.type === RunnerMessage.lost) events.lost()
     else events.failed()
   })
   worker.addEventListener("error", () => {
@@ -312,5 +323,5 @@ function createThreeStage<State>(host: HTMLElement, options: ThreeStageOptions<S
   }
 }
 
-export { createThreeStage, supportsThreeStage }
+export { createThreeStage, StageRenderer, supportsThreeStage }
 export type { StageView, ThreeStage, ThreeStageOptions }

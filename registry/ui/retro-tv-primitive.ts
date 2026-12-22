@@ -17,6 +17,19 @@ function switchTo(options: RetroTvOptions, on: boolean, action: string, event: E
   return settled(options.power.setPressed(on, { reason: "imperative", event }), action, { event })
 }
 
+// Spec: registered as lengths, the screen's size computes to pixels on the picture, so a container inside it reads the
+// screen's size and not its own. An `@property` in the item's css would be appended again by every `shadcn add`.
+let screenSizeRegistered = false
+function registerScreenSize() {
+  if (screenSizeRegistered || typeof CSS === "undefined" || !("registerProperty" in CSS)) return
+  screenSizeRegistered = true
+  for (const name of ["--retro-tv-screen-width", "--retro-tv-screen-height"]) {
+    try {
+      CSS.registerProperty({ name, syntax: "<length>", inherits: true, initialValue: "0px" })
+    } catch {}
+  }
+}
+
 /** A retro TV's agent surface: the power button is UI SDK's toggle, pressed while the set is on. */
 const retroTv = definePrimitive({
   name: "retro-tv",
@@ -37,6 +50,10 @@ const retroTv = definePrimitive({
   slots: (slot) => ({
     root: slot({
       role: "group",
+      bind: () => {
+        registerScreenSize()
+        return undefined
+      },
       attrs: (state) => ({ "data-disabled": state.inert ? "" : undefined }),
     }),
   }),

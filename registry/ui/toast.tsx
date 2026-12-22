@@ -28,6 +28,7 @@ import { Spinner } from "@/components/ui/spinner"
 import type { Tone } from "@/lib/tone"
 import { cn, cnState } from "@/lib/utils"
 import { isOneOf, keysOf } from "@/lib/narrow"
+import { PointerType } from "@/lib/change-reason"
 
 const toastRegionClassName =
   // oxlint-disable-next-line p-otero/spacing-tokens -- the offset from the viewport edge pairs with w-[calc(100%-2rem)]
@@ -52,7 +53,7 @@ function delayHover(region: HTMLElement, delay: number) {
   let entered = false
   let replaying = false
   const enter = (event: PointerEvent) => {
-    if (replaying || event.target !== region || event.pointerType === "touch") return
+    if (replaying || event.target !== region || event.pointerType === PointerType.touch) return
     event.stopImmediatePropagation()
     clearTimeout(timer)
     timer = setTimeout(() => {
@@ -63,7 +64,7 @@ function delayHover(region: HTMLElement, delay: number) {
     }, delay)
   }
   const leave = (event: PointerEvent) => {
-    if (event.target !== region || event.pointerType === "touch") return
+    if (event.target !== region || event.pointerType === PointerType.touch) return
     clearTimeout(timer)
     if (!entered) event.stopImmediatePropagation()
     entered = false
@@ -114,7 +115,10 @@ const toastTypeTones = {
   error: "destructive",
 } satisfies Record<ToastType, Tone>
 
+const LOADING_TYPE = "loading" satisfies ToastType
+
 /** The tone a toast's UI SDK type (`toast.error`, `toast.success`…) maps to. */
+
 function toastTone(type: ToastType): Tone {
   return toastTypeTones[type]
 }
@@ -214,7 +218,7 @@ type ToastIconProps = Omit<ComponentProps<"span">, "children"> & {
 /** A decorative mark in the tone's colour. The toast's text still says what happened. */
 function ToastIcon({ type = "default", tone, className, ...props }: ToastIconProps) {
   const resolved = tone ?? toastTone(type)
-  const loading = type === "loading" && tone === undefined
+  const loading = type === LOADING_TYPE && tone === undefined
   const key = isOneOf(iconTones, resolved) ? resolved : undefined
   if (!loading && key === undefined) return null
   const Icon = key === undefined ? undefined : toneIcons[key]

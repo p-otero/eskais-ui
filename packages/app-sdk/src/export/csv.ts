@@ -1,8 +1,9 @@
 import type { Page, Query } from "../core/contracts.ts"
+import { pathsOf } from "../resource/column-paths.ts"
 import type { RelationContext } from "../resource/relations.ts"
 import { isBoolean, isNumber, isString } from "../core/guards.ts"
 import { valueAt } from "../services/memory-query.ts"
-import { isRefusal, refuse, type Refusal } from "../core/refusal.ts"
+import { deniedDecision, type DeniedDecision } from "../core/decision.ts"
 import type { Resource } from "../resource/resource.ts"
 
 export type CsvColumn<T> = {
@@ -83,11 +84,14 @@ export function exportPageSize(service: { capabilities: { maxPageSize?: number |
 export async function readExportRows<T, Id, F>(
   resource: Resource<T, Id, F>,
   query: ExportQuery<F>,
-  options: Omit<CsvExportOptions<T>, "columns"> & { columns: readonly { key: string }[]; limit?: number },
+  options: Omit<CsvExportOptions<T>, "columns"> & {
+    columns: readonly { key: string; reads?: readonly string[] }[]
+    limit?: number
+  },
   tooLarge: (count: number, limit: number) => string,
-): Promise<T[] | Refusal> {
+): Promise<T[] | DeniedDecision> {
   const limit = options.limit ?? resource.exportLimit
-  const paths = options.paths ?? options.columns.map((column) => column.key)
+  const paths = options.paths ?? pathsOf(options.columns)
   const rows: T[] = []
   const pages = exportPages(
     (page: Query<F>) => resource.listWith(page, options.context, paths),
@@ -95,10 +99,10 @@ export async function readExportRows<T, Id, F>(
     exportPageSize(resource.service, options.pageSize),
   )
   for await (const page of pages) {
-    if (page.total !== undefined && page.total > limit) return refuse(tooLarge(page.total, limit))
+    if (page.total !== undefined && page.total > limit) return deniedDecision(tooLarge(page.total, limit))
     rows.push(...page.items)
     options.onProgress?.(rows.length, page.total)
-    if (rows.length > limit) return refuse(tooLarge(rows.length, limit))
+    if (rows.length > limit) return deniedDecision(tooLarge(rows.length, limit))
   }
   return rows
 }
@@ -109,7 +113,7 @@ export async function exportCsv<T, Id, F>(
   query: ExportQuery<F>,
   options: CsvExportOptions<T>,
   tooLarge: (count: number, limit: number) => string,
-): Promise<string | Refusal> {
+): Promise<string | DeniedDecision> {
   const rows = await readExportRows(resource, query, options, tooLarge)
-  return isRefusal(rows) ? rows : toCsv(rows, options.columns)
+  return Array.isArray(rows) ? toCsv(rows, options.columns) : rows
 }

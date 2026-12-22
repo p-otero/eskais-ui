@@ -1,14 +1,4 @@
-import { definePermissions, msg, ResourceAction, SettingsAction } from "@eskais/app-sdk"
-
-import type { Order } from "./schemas"
-
-/** What the shop's roles do: read, write (create, edit and delete), approve big orders and configure the shop. */
-export const Op = {
-  read: "read",
-  write: "write",
-  approve: "approve",
-  configure: "configure",
-} as const
+import { msg, type CanAnswer, type CanContext } from "@eskais/app-sdk"
 
 export const Role = {
   admin: "admin",
@@ -20,58 +10,32 @@ export type Role = (typeof Role)[keyof typeof Role]
 
 export const roles: readonly Role[] = [Role.admin, Role.manager, Role.clerk, Role.viewer]
 
-export type User = { name: string; role: Role }
-export type Claims = { role: Role }
+/** What the shop's backend sends in `GET /me`, by name. */
+export const Permission = {
+  write: "shop.write",
+  approveOrders: "orders.approve",
+  approveAnyTotal: "orders.approveAnyTotal",
+} as const
 
-/** The largest order a manager approves; an administrator approves any. */
+const held: Readonly<Record<Role, readonly string[]>> = {
+  [Role.admin]: Object.values(Permission),
+  [Role.manager]: [Permission.write, Permission.approveOrders],
+  [Role.clerk]: [Permission.write],
+  [Role.viewer]: [],
+}
+
+export type User = { name: string; role: Role; permissions: readonly string[] }
+
+/** The person of `role`, with the permissions the backend would send for it. */
+export const userOf = (role: Role): User => ({ name: "Ana Ruiz", role, permissions: held[role] })
+
+/** The largest order a manager approves at once; a larger one waits for an administrator. */
 export const approvalLimit = 1_500
 
-const readOnly = {
-  allowed: false,
-  reason: msg("demo.permissions.readOnly"),
-} as const
-const adminOnly = {
-  allowed: false,
-  reason: msg("demo.permissions.adminOnly"),
-} as const
+export const readOnly = { allowed: false, reason: msg("demo.permissions.readOnly") }
 
-export const permissions = definePermissions({
-  operations: Op,
-  uses: {
-    [ResourceAction.list]: Op.read,
-    [ResourceAction.get]: Op.read,
-    [ResourceAction.export]: Op.read,
-    [ResourceAction.create]: Op.write,
-    [ResourceAction.update]: Op.write,
-    [ResourceAction.remove]: Op.write,
-    [ResourceAction.restore]: Op.write,
-    [ResourceAction.import]: Op.write,
-    [SettingsAction.update]: Op.configure,
-  },
-  roles: (claims: Claims) => claims.role,
-  rules: {
-    roles: {
-      [Role.admin]: { read: true, write: true, approve: true, configure: true },
-      [Role.manager]: {
-        read: true,
-        write: true,
-        approve: true,
-        configure: () => adminOnly,
-      },
-      [Role.clerk]: { read: true, write: true, configure: () => adminOnly },
-      [Role.viewer]: { read: true, configure: () => adminOnly },
-    },
-    otherwise: { [Role.viewer]: () => readOnly },
-    resources: {
-      orders: {
-        approve: (context, row?: Order) =>
-          row === undefined ||
-          context.roles.includes(Role.admin) ||
-          row.total <= approvalLimit || {
-            allowed: false,
-            reason: msg("demo.permissions.overLimit", { limit: approvalLimit }),
-          },
-      },
-    },
-  },
-})
+/** Everyone reads; clerks, managers and administrators also write. A viewer's refusal says the role can only look. */
+export const writes = ({ has }: CanContext): CanAnswer => has(Permission.write) || readOnly
+
+/** `first`, and `then` once it allows. */
+export const both = (first: CanAnswer, then: () => CanAnswer): CanAnswer => (first === true ? then() : first)

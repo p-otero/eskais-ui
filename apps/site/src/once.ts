@@ -1,17 +1,19 @@
 // Perf: React's `use` reads a promise carrying `status: "fulfilled"` and `value` without suspending, so a preloaded page
 // renders at once; a lazy() component would suspend once and React holds the fallback for about 300 ms.
-type Tracked<T> = Promise<T> & { status?: "pending" | "fulfilled" | "rejected"; value?: T; reason?: unknown }
+const PromiseStatus = { pending: "pending", fulfilled: "fulfilled", rejected: "rejected" } as const
+type PromiseStatus = (typeof PromiseStatus)[keyof typeof PromiseStatus]
+type Tracked<T> = Promise<T> & { status?: PromiseStatus; value?: T; reason?: unknown }
 
 function tracked<T>(loading: Promise<T>): Promise<T> {
   const promise: Tracked<T> = loading
-  promise.status = "pending"
+  promise.status = PromiseStatus.pending
   promise.then(
     (value) => {
-      promise.status = "fulfilled"
+      promise.status = PromiseStatus.fulfilled
       promise.value = value
     },
     (reason: unknown) => {
-      promise.status = "rejected"
+      promise.status = PromiseStatus.rejected
       promise.reason = reason
     },
   )

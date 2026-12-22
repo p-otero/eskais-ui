@@ -1,3 +1,4 @@
+import { Align } from "@/lib/align"
 const MATCH = "eskais-document-match"
 const CURRENT = "eskais-document-match-current"
 
@@ -35,13 +36,13 @@ function paintMatches(owner: object, all: readonly Range[], current: readonly Ra
 
 /** A range over `text`'s characters from `start` to `end`, across the text nodes that hold them in order. */
 function rangeOver(nodes: readonly { node: Text; start: number }[], start: number, end: number): Range | undefined {
-  const at = (offset: number, edge: "start" | "end") => {
+  const at = (offset: number, edge: Exclude<Align, typeof Align.center>) => {
     let low = 0
     let high = nodes.length - 1
     while (low < high) {
       const middle = (low + high + 1) >> 1
       const begins = nodes[middle]!.start
-      if (begins < offset || (edge === "start" && begins === offset)) low = middle
+      if (begins < offset || (edge === Align.start && begins === offset)) low = middle
       else high = middle - 1
     }
     const entry = nodes[low]

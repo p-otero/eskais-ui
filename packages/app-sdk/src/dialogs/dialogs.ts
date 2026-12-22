@@ -1,8 +1,10 @@
 import { isString } from "../core/guards.ts"
 import type { Text } from "../i18n/locale.ts"
 import type { ToneName } from "../resource/resource-types.ts"
+import type { AnyAction } from "../action/action.ts"
+import type { ActionOn } from "../action/action-on.ts"
 
-export const DialogKind = { confirm: "confirm", alert: "alert", prompt: "prompt" } as const
+export const DialogKind = { confirm: "confirm", alert: "alert", prompt: "prompt", action: "action" } as const
 export type DialogKind = (typeof DialogKind)[keyof typeof DialogKind]
 
 /** Each text may be a message (`msg("orders.approveTitle")`), worded in the `DataLayer`'s locale. */
@@ -16,9 +18,14 @@ export type DialogTexts = {
 export type ConfirmRequest = DialogTexts & {
   /** `destructive`: red, and the confirm button carries `data-agent-confirm`, so an agent asks a person first. */
   tone?: ToneName
-  /** The sentence an agent shows before confirming a destructive one: its description, or its title, by default. */
+  /**
+   * The sentence an agent shows its person before confirming: a destructive one's description, or its title, by default;
+   * given, any confirm's button carries it.
+   */
   agentConfirm?: Text
   cancelLabel?: Text
+  /** Kept out of agents' view: the confirmation of an action they may not run (`AgentPolicy.never`). */
+  agentHidden?: boolean
 }
 
 export type AlertRequest = DialogTexts
@@ -33,12 +40,16 @@ export type PromptRequest = DialogTexts & {
   cancelLabel?: Text
 }
 
+/** An action's form, opened by a `success` or `error` that runs it: what it runs on, and its input over the defaults. */
+export type ActionDialogRequest = { action: AnyAction; on?: ActionOn<unknown>; input?: unknown }
+
 export type DialogEntry =
   | { id: number; kind: typeof DialogKind.confirm; request: ConfirmRequest }
   | { id: number; kind: typeof DialogKind.alert; request: AlertRequest }
   | { id: number; kind: typeof DialogKind.prompt; request: PromptRequest }
+  | { id: number; kind: typeof DialogKind.action; request: ActionDialogRequest }
 
-/** What a dialog resolves with: `confirm` true or false, `prompt` the text or `null`, `alert` nothing. */
+/** What a dialog resolves with: `confirm` true or false, `prompt` the text or `null`, `alert` and `action` nothing. */
 export type DialogAnswer = boolean | string | null | undefined
 
 export type DialogsSnapshot = {
@@ -53,6 +64,8 @@ export type Dialogs = {
   confirm(request: ConfirmRequest): Promise<boolean>
   alert(request: AlertRequest): Promise<void>
   prompt(request: PromptRequest): Promise<string | null>
+  /** Opens an action's form, which runs it through its own checks and confirmation; resolves once it closes. */
+  action(request: ActionDialogRequest): Promise<void>
 }
 
 export type DialogQueue = Dialogs & {
@@ -68,7 +81,12 @@ export type DialogQueue = Dialogs & {
 
 type Waiting = { entry: DialogEntry; resolve: (answer: DialogAnswer) => void }
 
-const dismissed = { [DialogKind.confirm]: false, [DialogKind.alert]: undefined, [DialogKind.prompt]: null } as const
+const dismissed = {
+  [DialogKind.confirm]: false,
+  [DialogKind.alert]: undefined,
+  [DialogKind.prompt]: null,
+  [DialogKind.action]: undefined,
+} as const
 
 /** A request made while one is open waits for it. */
 export function createDialogQueue(): DialogQueue {
@@ -101,6 +119,7 @@ export function createDialogQueue(): DialogQueue {
     alert: (request) => open({ id: id(), kind: DialogKind.alert, request }).then(() => undefined),
     prompt: (request) =>
       open({ id: id(), kind: DialogKind.prompt, request }).then((answer) => (isString(answer) ? answer : null)),
+    action: (request) => open({ id: id(), kind: DialogKind.action, request }).then(() => undefined),
     getSnapshot: () => snapshot,
     subscribe(listener) {
       listeners.add(listener)

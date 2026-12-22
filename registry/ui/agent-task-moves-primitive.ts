@@ -1,12 +1,13 @@
 import { definePrimitive, dispatch, type ChangeDetails, type ChangeOptions } from "@ui-sdk/core"
 
 import { settled } from "@/lib/action-refusal"
-import { TASK_STATUSES, type TaskMove } from "@/lib/agent-task-board-model"
+import { TASK_STATUSES, type TaskMove, AgentApproval } from "@/lib/agent-task-board-model"
 import type { TaskStatus, TaskView } from "@/lib/agent-task-types"
-import type { AgentApproval } from "@/components/ui/agent-task-board-primitive"
-import { isOneOf } from "@/lib/narrow"
 
-type TaskMoveReason = "drag" | "move-key" | "imperative"
+import { isOneOf } from "@/lib/narrow"
+import { ChangeReason } from "@/lib/change-reason"
+
+type TaskMoveReason = typeof ChangeReason.drag | typeof ChangeReason.moveKey | typeof ChangeReason.imperative
 
 type AgentTaskMovesOptions = {
   /** The tasks the board shows, in their order. */
@@ -21,9 +22,9 @@ type AgentTaskMovesOptions = {
 }
 
 function stateOf(options: AgentTaskMovesOptions) {
-  const approval = options.agentApproval ?? "confirm"
-  const agentConfirm = approval === "confirm" ? options.agentConfirm || undefined : undefined
-  const askable = approval === "allow" || agentConfirm !== undefined
+  const approval = options.agentApproval ?? AgentApproval.confirm
+  const agentConfirm = approval === AgentApproval.confirm ? options.agentConfirm || undefined : undefined
+  const askable = approval === AgentApproval.allow || agentConfirm !== undefined
   return {
     available: askable && Boolean(options.onMoveTask) && (options.statuses?.length ?? 0) > 0,
     agentConfirm,

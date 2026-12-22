@@ -1,9 +1,11 @@
 import { isAbortFailure } from "../async/wait.ts"
+import { isAllowed } from "../core/decision.ts"
 import { ResourceAction } from "../core/constants.ts"
 import type { CheckContext, Page, RunOptions } from "../core/contracts.ts"
 import { isNumber, isRecord, isString } from "../core/guards.ts"
 import type { Locale } from "../i18n/locale.ts"
 import type { AnyResource } from "../resource/resource-types.ts"
+import { seenRecord } from "../resource/seen-record.ts"
 import { valueAt } from "../services/memory-query.ts"
 
 export type SearchSource = {
@@ -27,6 +29,7 @@ export type SearchHit = {
   path: string
   /** Higher ranks first: 1 for a field equal to the text, down to 0.2 for a match the server found elsewhere. */
   score: number
+  /** The record as the session sees it: without its `data` and what `can` hides. `rank` gets it whole. */
   row: unknown
 }
 
@@ -109,7 +112,7 @@ export function defineSearch(options: SearchOptions): Search {
   const all: SearchSource[] = options.resources.map((entry) => (isSource(entry) ? entry : { resource: entry }))
 
   const sources = (context: CheckContext = {}) =>
-    all.filter((source) => source.resource.check(ResourceAction.list, undefined, context) === true)
+    all.filter((source) => isAllowed(source.resource.check(ResourceAction.list, undefined, context)))
 
   async function fromSource(source: SearchSource, text: string, given: SearchQueryOptions, signal: AbortSignal) {
     const resource = source.resource.in(given.locale)
@@ -127,7 +130,7 @@ export function defineSearch(options: SearchOptions): Search {
     const wanted = foldText(text)
     const fields = source.fields ?? (resource.titleField === undefined ? [] : [resource.titleField])
     const hits = page.items
-      .filter((row) => resource.check(ResourceAction.get, row, { session: given.session }) === true)
+      .filter((row) => isAllowed(resource.check(ResourceAction.get, row, { session: given.session })))
       .map((row): SearchHit => {
         const title = resource.title(row)
         const best = Math.max(
@@ -144,7 +147,8 @@ export function defineSearch(options: SearchOptions): Search {
           score: Math.max(best, 0.2) * (source.weight ?? 1),
           row,
         }
-        return options.rank ? { ...hit, score: options.rank(hit, text) } : hit
+        const score = options.rank ? options.rank(hit, text) : hit.score
+        return { ...hit, score, row: seenRecord(resource, row, given.session) }
       })
       .toSorted((a, b) => b.score - a.score)
     return { resource: resource.key, label: resource.label(2), hits }

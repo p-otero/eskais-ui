@@ -1,12 +1,14 @@
-import { ActionTargetKind, ServiceErrorKind } from "../core/constants.ts"
+import { TargetKind, ServiceErrorKind } from "../core/constants.ts"
 import type { CallContext } from "../core/contracts.ts"
+import { UnreadableAnswerError } from "../core/decision.ts"
 import { ServiceFailure, serviceError } from "../core/errors.ts"
 import { isFunction, isRecord } from "../core/guards.ts"
 import type { AnyResource } from "../resource/resource-types.ts"
 import { isValidationFailure, issuePath, validate, type StandardSchema } from "../resource/schema.ts"
 import { HttpMethod } from "../services/http-method.ts"
-import { placeholdersOf } from "../services/path-template.ts"
+import { namesRecord, placeholdersOf } from "../services/path-template.ts"
 import type { ActionTarget } from "./action.ts"
+import { keepAnswered } from "./answered.ts"
 
 /** What a `request`'s `body` is written from, besides the input. */
 export type ActionRequestCall<T> = {
@@ -51,24 +53,6 @@ export const requestPerTarget: AnyActionRequest = { path: perTarget }
 
 export const isRequestPerTarget = (request: AnyActionRequest) => request.path === perTarget
 
-const answered = new WeakSet<object>()
-
-function isAnswered<T>(value: unknown): value is T & object {
-  return isRecord(value) && answered.has(value)
-}
-
-/** The records in an action's result that a `request` was answered with: the cache takes them as they are. */
-export function answeredRecords<T>(result: unknown): T[] {
-  if (isAnswered<T>(result)) return [result]
-  const list: unknown = isRecord(result) ? result.succeeded : result
-  return Array.isArray(list) ? list.filter(isAnswered<T>) : []
-}
-
-/** Whether a request's path is about one record, so it can't run once for several. */
-export function namesRecord(request: { readonly path: string }): boolean {
-  return placeholdersOf(request.path).includes("id")
-}
-
 // Spec: a wrapper that maps the rows `get` reads and passes `request` on answers the backend's row, not the app's.
 function answersUnmapped({ service }: AnyResource) {
   const own = service.wire?.own
@@ -82,7 +66,7 @@ function keepRecords(resource: AnyResource, answer: unknown, ids: readonly unkno
   const entries: readonly unknown[] = Array.isArray(answer) ? answer : [answer]
   for (const entry of entries) {
     if (!isRecord(entry) || !required.every((property) => property.key in entry)) continue
-    if (asked.has(resource.idKey(resource.idOf(entry)))) answered.add(entry)
+    if (asked.has(resource.idKey(resource.idOf(entry)))) keepAnswered(entry)
   }
 }
 
@@ -90,25 +74,30 @@ async function returned<R>(schema: StandardSchema<unknown, R>, answer: unknown, 
   const result = await validate(schema, answer)
   if (!isValidationFailure(result)) return result.value
   const issues = result.issues.map((issue) => `${issuePath(issue)}: ${issue.message}`).join("; ")
-  throw new ServiceFailure(
-    serviceError(ServiceErrorKind.server, `"${path}" didn't answer what the action's \`returns\` says: ${issues}`),
+  const paths = [...new Set(result.issues.map(issuePath).filter((each) => each !== ""))]
+  // Spec: the backend did the work, so this is no failure to send again: the rows are read again instead.
+  throw new UnreadableAnswerError(
+    `"${path}" ran, and its answer isn't what the action's \`returns\` says: ${issues}`,
+    paths,
   )
 }
 
 function bodyOf<T, I, R>(request: ActionRequest<T, I, R>, input: I, call: ActionRequestCall<T>): unknown {
   const { body, path } = request
   if (isFunction(body)) return body(input, call)
-  if (call.target.kind === ActionTargetKind.query)
+  if (call.target.kind === TargetKind.query)
     throw new ServiceFailure(
       serviceError(ServiceErrorKind.validation, `"${path}" takes the rows by id: every row that matches has no ids.`),
     )
-  if (input !== undefined && !isRecord(input)) return input
+  const byIds = call.target.kind !== TargetKind.none && !namesRecord(request)
+  const beside = { ...(byIds ? { ids: call.ids } : {}), ...body }
   const inPath = new Set(placeholdersOf(path))
   const sent = Object.entries(input ?? {}).filter(([key]) => !inPath.has(key))
-  const byIds = call.target.kind !== ActionTargetKind.none && !namesRecord(request)
   if (input === undefined && body === undefined && !byIds) return undefined
-  return { ...(byIds ? { ids: call.ids } : {}), ...body, ...Object.fromEntries(sent) }
+  return { ...beside, ...Object.fromEntries(sent) }
 }
+
+export type SendRequest = typeof sendRequest
 
 /** Sends an action's `request` through its resource's service. */
 export async function sendRequest<T, I, R>(
@@ -123,8 +112,8 @@ export async function sendRequest<T, I, R>(
     throw new ServiceFailure(
       serviceError(ServiceErrorKind.validation, `The service of "${resource.key}" has no \`request\` to send it with.`),
     )
-  const row = target.kind === ActionTargetKind.row ? target.row : undefined
-  const rows = row === undefined ? (target.kind === ActionTargetKind.rows ? target.rows : []) : [row]
+  const row = target.kind === TargetKind.row ? target.row : undefined
+  const rows = row === undefined ? (target.kind === TargetKind.rows ? target.rows : []) : [row]
   const ids = rows.map((entry): unknown => resource.idOf(entry))
   const values = {
     ...(isRecord(row) ? row : {}),

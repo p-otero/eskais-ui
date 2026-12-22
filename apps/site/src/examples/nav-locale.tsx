@@ -1,11 +1,11 @@
-import { defineLocale, defineLocales } from "@eskais/app-sdk"
+import { defineApp, defineLocale } from "@eskais/app-sdk"
 import en from "@eskais/app-sdk/locales/en.json"
 import es from "@eskais/app-sdk/locales/es.json"
 import { LocaleProvider, useFormat, useText } from "@eskais/app-sdk/react"
 
 import { NavLocale } from "@/components/ui/nav-locale"
 
-const appLocales = defineLocales({
+const { locales: appLocales } = defineApp({
   locales: [
     defineLocale("en", {
       base: en,
@@ -16,8 +16,7 @@ const appLocales = defineLocales({
       messages: { orders: { due: "{count, plural, one {# pedido pendiente} other {# pedidos pendientes}}" } },
     }),
   ],
-  default: "en",
-  detect: false,
+  localeChoice: { detect: false },
 })
 
 function Summary() {

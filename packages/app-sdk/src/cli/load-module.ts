@@ -4,6 +4,7 @@ import { stripVTControlCharacters } from "node:util"
 
 import { importBundled } from "./bundle-module.ts"
 import { importInNode, SourceNotReadable } from "./node-module.ts"
+import type { Beside, ModuleGroup, Settle } from "./module-group.ts"
 import { installCommand } from "./package-manager.ts"
 
 const readable = (error: unknown) =>
@@ -27,16 +28,19 @@ function projectBundler(project: string): string | undefined {
 
 /**
  * Imports a module of the project as its own build would: TypeScript, JSX, the `paths` of its tsconfig, JSON, styles
- * and images. It's bundled with the Rolldown the project has, Vite's included; without one Node loads it, with the
- * compiler of the project's Next.js for the JSX. Rejects with what the bundler, Node or the module says.
+ * and images, and the modules `beside` it. They're bundled with the Rolldown the project has, Vite's included; without
+ * one Node loads them, with the compiler of the project's Next.js for the JSX. Rejects with what the bundler, Node or
+ * the module says; one beside it that can't be imported is in `unread`.
  */
-export async function loadModule(cwd: string, path: string): Promise<unknown> {
+export async function loadModules(cwd: string, path: string, beside: Beside, settle: Settle): Promise<ModuleGroup> {
   const project = join(cwd, "package.json")
   const bundler = projectBundler(project)
   try {
-    return await (bundler === undefined
-      ? importInNode(cwd, path, resolvedFrom(project, "next/dist/build/swc"))
-      : importBundled(bundler, cwd, path))
+    if (bundler === undefined)
+      return await importInNode({ cwd, path, beside }, resolvedFrom(project, "next/dist/build/swc"), settle)
+    const group = await bundled(bundler, cwd, path, beside)
+    await settle(group)
+    return group
   } catch (error) {
     const said = readable(error)
     throw new Error(
@@ -45,5 +49,24 @@ export async function loadModule(cwd: string, path: string): Promise<unknown> {
         : said,
       { cause: error },
     )
+  }
+}
+
+/** `loadModules` for one alone. */
+export const loadModule = async (cwd: string, path: string): Promise<unknown> =>
+  (await loadModules(cwd, path, {}, () => Promise.resolve())).module
+
+// Spec: a source the bundler refuses stops the whole bundle, so the app is read again without the ones beside it.
+async function bundled(bundler: string, cwd: string, path: string, beside: Beside): Promise<ModuleGroup> {
+  try {
+    return await importBundled(bundler, cwd, path, beside)
+  } catch (error) {
+    if (Object.keys(beside).length === 0) throw error
+    const { module } = await importBundled(bundler, cwd, path, {})
+    return {
+      module,
+      beside: {},
+      unread: Object.fromEntries(Object.keys(beside).map((name) => [name, readable(error)])),
+    }
   }
 }

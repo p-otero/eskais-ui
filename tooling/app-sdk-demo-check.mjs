@@ -128,7 +128,7 @@ async function scenario(page, tools, via) {
   )
   check(
     `${via}: parseActionRefusal reads the refused step`,
-    parseActionRefusal(refused.error)?.kind === "unavailable",
+    parseActionRefusal(refused.error)?.kind === "refused",
     JSON.stringify(parseActionRefusal(refused.error)),
   )
   const kept = await statusOf(page, number)
@@ -218,7 +218,11 @@ async function runnerScenario(page, tools, width) {
 
   await runner.getByRole("button", { name: /approve SO-1158/ }).click()
   await approval.waitFor({ timeout: 30_000 })
-  check(`${via}: orders.approve waits for the person`, (await approval.innerText()).includes("approve order SO-1158"))
+  check(
+    `${via}: orders.approve waits for the person`,
+    (await approval.innerText()).includes("approve order SO-1158"),
+    await approval.innerText(),
+  )
   check(
     `${via}: the waiting step says so`,
     (await lastStep(runner).getAttribute("data-status")) === "waiting",
@@ -266,7 +270,7 @@ async function runnerScenario(page, tools, width) {
   const rechazado = await lastStep(runner).innerText()
   check(
     `${via}: in Spanish the refusal reads in Spanish`,
-    rechazado.includes("no está disponible: Tu rol solo puede consultar."),
+    rechazado.includes("Se ha rechazado orders.markPaid: Tu rol solo puede consultar."),
     rechazado,
   )
 

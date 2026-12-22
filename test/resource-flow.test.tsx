@@ -1,15 +1,7 @@
 import en from "@eskais/app-sdk/locales/en.json"
-import {
-  defineConsent,
-  defineFlow,
-  defineLocale,
-  memoryPreferences,
-  memoryRouter,
-  msg,
-  withConsents,
-  type ConsentRecord,
-  type PreferencesStore,
-} from "@eskais/app-sdk"
+import { defineConsent, defineFlow, withConsents, type ConsentRecord } from "@eskais/app-sdk/features"
+import { defineLocale, memoryRouter, msg } from "@eskais/app-sdk"
+import { memoryPreferences, type PreferencesStore } from "@eskais/app-sdk/settings"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react"

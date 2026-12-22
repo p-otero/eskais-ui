@@ -1,17 +1,20 @@
-import { useSkyPhoto } from "@/components/ui/use-sky-photo"
+import { useSkyPhoto, SkyPhotoStatus } from "@/components/ui/use-sky-photo"
 import { fovFromFocalLength35mm } from "@/lib/sky-photo-projection"
 
 import cebuSkyline from "../assets/cebu-skyline.jpg"
 
 export default function SkyPhotoDemo() {
   const sky = useSkyPhoto(cebuSkyline)
-  const analysis = sky?.status === "ready" ? sky.analysis : undefined
+  const analysis = sky?.status === SkyPhotoStatus.ready ? sky.analysis : undefined
   const fov = analysis?.exif.focalLength35mm
     ? fovFromFocalLength35mm(analysis.exif.focalLength35mm, analysis.aspect)
     : undefined
   return (
     <div className="flex w-full max-w-2xl flex-col gap-items">
-      <div className="relative overflow-hidden rounded-surface border" aria-busy={sky?.status === "reading"}>
+      <div
+        className="relative overflow-hidden rounded-surface border"
+        aria-busy={sky?.status === SkyPhotoStatus.reading}
+      >
         <img src={cebuSkyline} alt="Cebu City skyline" width={1440} height={1080} className="block h-auto w-full" />
         {analysis ? (
           <div

@@ -2,16 +2,19 @@ import { describe, expect, test } from "vitest"
 import { z } from "zod"
 
 import {
+  data,
   defineResource,
   ErrorReason,
   HttpMethod,
   ifMatchVersion,
-  isOneOf,
   memoryService,
-  ResourceAction,
+  numberField,
   restService,
+  textField,
   type ResourceService,
+  type WritableService,
 } from "../../src/index.ts"
+import { isOneOf } from "../../src/entry/blocks.ts"
 import { resourceHandler } from "../../src/next/server/handler.ts"
 import type { RouteParams } from "../../src/next/screen.ts"
 import { failure, signal } from "../fixtures.ts"
@@ -38,22 +41,32 @@ function workspace(rowRule = false) {
       { id: 12, projectId: 8, title: "Launch", ownerId: Owner.me, note: "d" },
     ],
   })
-  const projects = defineResource<Project>()({
-    key: "projects",
-    schema: project,
+  const projects = defineResource("projects", {
+    one: "Project",
+    other: "Projects",
     service: memoryService<Project, number>(project, { rows: [{ id: 7, name: "Site" }] }),
+    title: (row) => row.name,
+    fields: {
+      id: data(z.number()),
+      name: textField(),
+    },
   })
-  const tasks = defineResource<Task>()({
-    key: "tasks",
-    schema: task,
+  const ownsIt = ({ row }: { row: Task | undefined }) =>
+    !rowRule || row === undefined || row.ownerId === Owner.me || { allowed: false as const, reason: "Not yours." }
+  const tasks = defineResource("tasks", {
+    one: "Task",
+    other: "Tasks",
     service: backend,
-    columns: [{ key: "title" }],
-    fields: [{ key: "title" }],
+    title: (row) => row.title,
+    fields: {
+      id: data(z.number()),
+      title: textField(),
+      projectId: data(z.number()),
+      ownerId: data(z.string()),
+      note: data(z.string()),
+    },
+    can: { get: ownsIt, create: ownsIt, update: ownsIt, remove: ownsIt },
     scope: { parent: () => projects, key: "projectId" },
-    can: (action, row) =>
-      !rowRule || row === undefined || action === ResourceAction.list || row.ownerId === Owner.me
-        ? true
-        : { allowed: false, reason: "Not yours." },
   })
   const handler = resourceHandler(tasks, { service: backend })
   const call = async (method: HttpMethod, path: string, params: RouteParams, body?: unknown) => {
@@ -136,7 +149,7 @@ describe("resourceHandler's row checks", () => {
 const product = z.object({ id: z.string(), name: z.string(), stock: z.number() })
 type Product = z.infer<typeof product>
 
-function versioned(get?: (backend: ResourceService<Product, string>) => ResourceService<Product, string>["get"]) {
+function versioned(get?: (backend: WritableService<Product, string>) => ResourceService<Product, string>["get"]) {
   const backend = memoryService<Product, string>(product, {
     rows: [{ id: "chair", name: "Chair", stock: 3 }],
     versioned: true,
@@ -152,10 +165,17 @@ function versioned(get?: (backend: ResourceService<Product, string>) => Resource
       return handler[method](new Request(url, init), { params: Promise.resolve({ id }) })
     },
   })
-  const products = defineResource<Product>()({
-    key: "products",
+  const products = defineResource<Product>()("products", {
+    one: "Product",
+    other: "Products",
     schema: product,
     service: client,
+    title: (row) => row.name,
+    fields: {
+      id: data(z.string()),
+      name: textField(),
+      stock: numberField({ required: true }),
+    },
     ...(get ? { concurrency: { version: (row: Product) => String(row.stock) } } : {}),
   })
   const handler = resourceHandler(products, { service: get ? { ...backend, get: get(backend) } : backend })
@@ -170,7 +190,17 @@ describe("resourceHandler's ids and versions", () => {
         { id: "a b", name: "Space", stock: 1 },
       ],
     })
-    const products = defineResource<Product>()({ key: "products", schema: product, service: backend })
+    const products = defineResource("products", {
+      one: "Product",
+      other: "Products",
+      service: backend,
+      title: (row) => row.name,
+      fields: {
+        id: data(z.string()),
+        name: textField(),
+        stock: numberField({ required: true }),
+      },
+    })
     const handler = resourceHandler(products)
     const read = (id: string) =>
       handler.GET(new Request("http://app.test/api/products/x"), { params: Promise.resolve({ id: [id] }) })

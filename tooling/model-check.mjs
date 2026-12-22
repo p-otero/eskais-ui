@@ -462,6 +462,7 @@ await withShowcaseE2E(
 
           await page.evaluate(() => {
             Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" })
+            Object.defineProperty(document, "hidden", { configurable: true, get: () => true })
             document.dispatchEvent(new Event("visibilitychange"))
           })
           await untilStill(page)
@@ -469,6 +470,7 @@ await withShowcaseE2E(
           check("in a hidden tab, the canvas draws nothing", hidden.all === 0, JSON.stringify(hidden))
           await page.evaluate(() => {
             Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" })
+            Object.defineProperty(document, "hidden", { configurable: true, get: () => false })
             document.dispatchEvent(new Event("visibilitychange"))
           })
 

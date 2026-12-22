@@ -1,25 +1,19 @@
-import { JsonType, NewRows, RelationKind, ResourceAction, ResourceScreen, ResourceTab } from "../core/constants.ts"
+import { JsonType, NewRows, RelationKind, ResourceTab } from "../core/constants.ts"
 import { assumeType } from "../core/assume.ts"
+import type { GivenDefinition } from "../field/declared.ts"
 import type { CallContext, PageSourceLike, Query } from "../core/contracts.ts"
-import { isFunction, isRecord, isString, isText } from "../core/guards.ts"
+import { isFunction, isRecord, isString } from "../core/guards.ts"
 import { valueAt } from "../services/memory-query.ts"
-import { firstRefusal, refuse, toAllowed } from "../core/refusal.ts"
-import { defined, dependentsOf } from "./resource-relations.ts"
-import {
-  includeOf,
-  registerResource,
-  resolveRelations,
-  type RelationContext,
-  type RelationRows,
-  type Relations,
-} from "./relations.ts"
+import { isUnlisted } from "../services/read-only-service.ts"
+import { defined, dependentsOf } from "./dependents.ts"
+import { queryRoot, searchKey } from "./query-keys.ts"
+import type { RelationContext, Relations } from "./relations.ts"
+import { includeOf, relationsRead, resolveRelations } from "./relation-support.ts"
+import { registerResource } from "./registered.ts"
 import type {
-  DefineResourceOptions,
   Resource,
   RefreshPolicy,
   ResolvedRefresh,
-  ResourceInputs,
-  ResourceMatch,
   ResourceOptions,
   ResourceScreens,
   RoutedScreen,
@@ -29,28 +23,28 @@ import type {
 } from "./resource-types.ts"
 import { resourceTexts } from "./resource-texts.ts"
 import { boundResource, registerScoped, resolveScope } from "./scope.ts"
+import { resourceMatcher, segment } from "./resource-match.ts"
+import { resourceVerbs } from "./resource-verbs.ts"
 import { resourceWords } from "./resource-words.ts"
-import { listPage, type ResourceSummarized } from "./resource-summary.ts"
+import type { DefinedWords } from "../field/defined-words.ts"
+import type { FieldTexts } from "../field/field-words.ts"
+import type { Definition, DefinitionWords } from "../field/field-types.ts"
+import { resourcePlace } from "./resource-place.ts"
+import { listPage } from "./resource-summary.ts"
 import { zodIntrospect, type SchemaProperty } from "./schema.ts"
 import { sessionScope } from "../session/scope.ts"
+import { sendRequest } from "../action/action-request.ts"
+import { installRequestSender } from "../action/request-sender.ts"
 import type { Session } from "../session/session.ts"
-import { followAppLocale, packageText, perLocale } from "../i18n/app-locale.ts"
-import { refusalIn, type Locale } from "../i18n/locale.ts"
+import { followAppLocale, perLocale } from "../i18n/current-locale.ts"
+import type { Locale } from "../i18n/locale.ts"
+import { untilKnown } from "../session/until-known.ts"
 
 export type * from "./resource-types.ts"
+export type * from "./resource-capability.ts"
 export { dependentsOf }
 
-/** The first part of every key this package caches under: signing out or switching tenant drops what it finds. */
-export const queryRoot = "app-sdk"
-
-export const searchKey = "q"
-const writes = new Set<string>([
-  ResourceAction.create,
-  ResourceAction.update,
-  ResourceAction.remove,
-  ResourceAction.restore,
-  ResourceAction.import,
-])
+export { queryRoot, searchKey }
 
 /** A list's own policy wins over the resource's. */
 export function refreshPolicy(
@@ -67,33 +61,6 @@ export function refreshPolicy(
   }
 }
 
-function segment(value: string) {
-  return value.replace(/^\/+|\/+$/gu, "")
-}
-
-/**
- * Curried, `defineResource<Customer>()({ … })`, so `T` is given and the rest inferred. Columns, fields and filters left
- * out come from the schema. The create and update bodies are the service's: an order created with its lines takes
- * `restService<Order, number, F, OrderInput>(…)`.
- */
-export function defineResource<T>() {
-  return function define<
-    Id = string,
-    F = Record<string, unknown>,
-    const R extends Relations = {},
-    const Key extends string = string,
-    Create = Partial<T>,
-    Update = Partial<T>,
-    S = undefined,
-  >(
-    options: DefineResourceOptions<T, Id, F, R, Key, Create, Update, S>,
-  ): Resource<T & RelationRows<R>, Id, F, Key> & ResourceInputs<Create, Update> & ResourceSummarized<S> {
-    // Workaround: a row read with its relations is `T` with each relation's record added under its name; the
-    // options describe `T`, which every such row still is. The service's bodies are records like `Partial<T>`.
-    return createResource(assumeType<ResourceOptions<T & RelationRows<R>, Id, F, Key>>(options))
-  }
-}
-
 function routedSegment<Props>(route: RoutedScreen<Props> | undefined, fallback: string) {
   if (isString(route)) return route
   if (isRecord(route) && isString(route.segment)) return route.segment
@@ -106,25 +73,36 @@ function routedScreen<Props>(route: RoutedScreen<Props> | undefined): ScreenComp
   return undefined
 }
 
-function createResource<T, Id, F, Key extends string>(
+/** The parts a definition made from fields resolves by itself. */
+export type Defined<T> = {
+  readonly words: (texts: FieldTexts) => DefinedWords<T>
+  /** Its words in the source language. */
+  readonly source: () => DefinitionWords<Definition>
+  /** What `defineResource` was given; the package makes some of its own without it. */
+  readonly given?: GivenDefinition
+}
+
+export function createResource<T, Id, F, Key extends string>(
   options: ResourceOptions<T, Id, F, Key>,
+  definition: Definition,
+  made: Defined<T>,
 ): Resource<T, Id, F, Key> {
+  installRequestSender(sendRequest)
   let cachedProperties: readonly SchemaProperty[] | undefined
   const properties = () => {
     cachedProperties ??= options.schema ? ((options.introspect ?? zodIntrospect)(options.schema) ?? []) : []
     return cachedProperties
   }
+  const { id: named = "id" } = options
+  const idField = isFunction(named) ? undefined : named
   const idOf = (row: T): Id => {
-    if (options.id) return options.id(row)
-    // Workaround: without `id`, a row's id is its `id` property, whose type is the service's `Id`.
-    return assumeType<Id>(valueAt(row, "id"))
+    if (isFunction(named)) return named(row)
+    // Workaround: a row's id is the property that names it, whose type is the service's `Id`.
+    return assumeType<Id>(valueAt(row, named))
   }
-  const firstText = properties().find((property) => property.type === JsonType.string && property.key !== "id")
-  const title = (row: T) => {
-    if (options.title) return options.title(row)
-    const value = firstText ? valueAt(row, firstText.key) : undefined
-    return isText(value) ? value : String(idOf(row))
-  }
+  // Perf: read when asked for; a relation's type is its resource's, whose module may load later.
+  const firstText = () => properties().find((property) => property.type === JsonType.string && property.key !== idField)
+  const { title } = options
   const routes = {
     base: segment(options.routes?.base ?? options.key),
     create: segment(routedSegment(options.routes?.create, "new")),
@@ -140,22 +118,21 @@ function createResource<T, Id, F, Key extends string>(
   }
   const detailTabs = new Set((options.detail?.tabs ?? []).map((tab) => tab.id))
   const idKey = (id: Id) => String(id)
-  const numericIds = properties().find((property) => property.key === "id")
   const parseId = (raw: string): Id => {
-    const asNumber =
-      options.id === undefined && (numericIds?.type === JsonType.number || numericIds?.type === JsonType.integer)
-    // Workaround: an id read from a URL is text; the schema says whether the service's `Id` is a number, unless `id`
-    // reads another field.
+    const type = properties().find((property) => property.key === idField)?.type
+    const asNumber = type === JsonType.number || type === JsonType.integer
+    // Workaround: an id read from a URL is text; the schema says whether the service's `Id` is a number.
     return assumeType<Id>(asNumber && raw.trim() !== "" && !Number.isNaN(Number(raw)) ? Number(raw) : raw)
   }
-  const { history: _history, ...stamps } = options.audit ?? {}
-  const auditKeys = new Set<string>(Object.values(stamps).filter(isString))
   const relations: Relations = options.relations ?? {}
 
-  const words = resourceWords({ options, properties, relations, auditKeys, numericIds, title })
+  const words = resourceWords({ options, relations, title, fields: definition.fields, defined: made.words })
 
   // Workaround: a filter that crossed a boundary (URL, agent, table) is a record the service validates as its `F`.
   const filterOf = (value: unknown) => assumeType<F & { q?: string | undefined }>(isRecord(value) ? value : {})
+  // Workaround: as above; the values passed the resource's schema, or are a text in one of `T`'s text properties.
+  const inputOf = (value: unknown) => assumeType<Partial<T>>(isRecord(value) ? value : {})
+  options.service.serves?.({ schema: options.schema, idField, idOf, relations })
   const softDelete = options.softDelete ?? options.service.capabilities.restore === true
   const queryKey = [queryRoot, options.key] as const
   const sources = new WeakMap<Session, PageSourceLike<T, F & { q?: string | undefined }>>()
@@ -174,6 +151,17 @@ function createResource<T, Id, F, Key extends string>(
     return sourceOf(session, paths === undefined ? undefined : { paths, context })
   }
 
+  function queryOf(request: {
+    filter?: unknown
+    sort: Query<F>["sort"]
+    size: number
+    position: Query<F>["position"]
+  }) {
+    const { [searchKey]: search, ...rest } = isRecord(request.filter) ? request.filter : {}
+    const { sort, size, position } = request
+    return { filter: filterOf(rest), search: isString(search) ? search : undefined, sort, size, position }
+  }
+
   function sourceOf(
     session: Session | undefined,
     reading: SourceReading | undefined,
@@ -182,20 +170,10 @@ function createResource<T, Id, F, Key extends string>(
       const plain = sourceOf(session, undefined)
       return {
         ...plain,
-        key: [...queryKey, "with", includeOf(relations, reading.paths).toSorted().join(","), sessionScope(session)],
-        fetchPage(request, { signal }) {
-          const { [searchKey]: search, ...rest } = isRecord(request.filter) ? request.filter : {}
-          return listWith(
-            {
-              filter: filterOf(rest),
-              search: isString(search) ? search : undefined,
-              sort: request.sort,
-              size: request.size,
-              position: request.position,
-            },
-            { ...reading.context, signal, session },
-            reading.paths,
-          )
+        key: [...queryKey, "with", relationsRead(relations, reading.paths).join(","), sessionScope(session)],
+        async fetchPage(request, { signal }) {
+          await untilKnown(session, signal)
+          return listWith(queryOf(request), { ...reading.context, signal, session }, reading.paths)
         },
       }
     }
@@ -208,24 +186,14 @@ function createResource<T, Id, F, Key extends string>(
       key: session === undefined ? queryKey : [...queryKey, sessionScope(session)],
       getId: (row) => idKey(idOf(row)),
       capabilities: options.service.capabilities,
-      fetchPage(request, { signal }) {
-        const { [searchKey]: search, ...rest } = isRecord(request.filter) ? request.filter : {}
-        const filter = filterOf(rest)
-        return listPage(
-          resource,
-          {
-            filter,
-            search: isString(search) ? search : undefined,
-            sort: request.sort,
-            size: request.size,
-            position: request.position,
-          },
-          context(signal),
-        )
+      async fetchPage(request, { signal }) {
+        await untilKnown(session, signal)
+        return listPage(resource, queryOf(request), context(signal))
       },
       ...(options.service.count
         ? {
-            fetchTotal(filter: F & { q?: string | undefined }, { signal }: { signal: AbortSignal }) {
+            async fetchTotal(filter: F & { q?: string | undefined }, { signal }: { signal: AbortSignal }) {
+              await untilKnown(session, signal)
               const { [searchKey]: search, ...rest } = isRecord(filter) ? filter : {}
               return options.service.count!(filterOf(rest), {
                 ...context(signal),
@@ -241,20 +209,7 @@ function createResource<T, Id, F, Key extends string>(
 
   const base = words(resourceTexts(options.key, undefined))
   const wordsIn = perLocale((locale: Locale) => words(resourceTexts(options.key, locale)))
-  const checkIn =
-    (locale: Locale | undefined): Resource<T, Id, F, Key>["check"] =>
-    (action, row, { session, notAllowed = "" } = {}) => {
-      if (options.service.capabilities.readOnly === true && writes.has(action))
-        return refuse(packageText("refusals.readOnly", undefined, locale))
-      if (action === ResourceAction.restore && !softDelete)
-        return refuse(packageText("refusals.noSoftDelete", undefined, locale))
-      if (action === ResourceAction.history && options.audit?.history === undefined)
-        return refuse(packageText("refusals.noHistory", undefined, locale))
-      return firstRefusal(
-        toAllowed(refusalIn(options.can?.(action, row, session), locale), notAllowed),
-        toAllowed(session?.can(action, { resource: options.key, row }), notAllowed),
-      )
-    }
+  const { visibleFor, checkIn } = resourceVerbs(options, softDelete)
 
   const scope = resolveScope(options.scope)
   const bound = new WeakMap<object, Map<string, Resource<T, Id, F, Key>>>()
@@ -268,38 +223,20 @@ function createResource<T, Id, F, Key extends string>(
     const parentKey = String(parentId)
     const known = byParent.get(parentKey)
     if (known) return known
-    const made = boundResource(this, scope, routes, parentId)
-    byParent.set(parentKey, made)
-    return made
+    const under = boundResource(this, scope, routes, parentId)
+    byParent.set(parentKey, under)
+    return under
   }
 
-  function matchUnder(parts: readonly string[]): ResourceMatch | undefined {
-    const baseParts = routes.base.split("/").filter(Boolean)
-    if (baseParts.some((part, index) => parts[index] !== part)) return undefined
-    const [first, second, ...extra] = parts.slice(baseParts.length)
-    if (extra.length > 0) return undefined
-    if (first === undefined) return { screen: ResourceScreen.list }
-    if (first === routes.create && second === undefined) return { screen: ResourceScreen.create }
-    if (second === undefined) return { screen: ResourceScreen.detail, id: decodeURIComponent(first) }
-    if (second === routes.edit) return { screen: ResourceScreen.edit, id: decodeURIComponent(first) }
-    const tab = decodeURIComponent(second)
-    if (relations[tab]?.kind === RelationKind.hasMany || detailTabs.has(tab))
-      return { screen: ResourceScreen.detail, id: decodeURIComponent(first), tab }
-    if (tab === ResourceTab.history && options.audit?.history !== undefined)
-      return { screen: ResourceScreen.detail, id: decodeURIComponent(first), tab }
-    return undefined
-  }
-
-  function match(pathname: string): ResourceMatch | undefined {
-    const parts = segment(pathname).split("/").filter(Boolean)
-    if (!scope) return matchUnder(parts)
-    const parentParts = scope.parent().routes.base.split("/").filter(Boolean)
-    if (parentParts.some((part, index) => parts[index] !== part)) return undefined
-    const parentId = parts[parentParts.length]
-    if (parentId === undefined) return undefined
-    const found = matchUnder(parts.slice(parentParts.length + 1))
-    return found ? { ...found, parent: decodeURIComponent(parentId) } : undefined
-  }
+  const match = resourceMatcher({
+    routes,
+    scope,
+    single: isUnlisted(options.service),
+    hasTab: (tab) =>
+      relations[tab]?.kind === RelationKind.hasMany ||
+      detailTabs.has(tab) ||
+      (tab === ResourceTab.history && options.audit?.history !== undefined),
+  })
 
   const localized = new WeakMap<object, WeakMap<Locale, Resource<T, Id, F, Key>>>()
   const origins = new WeakMap<object, Resource<T, Id, F, Key>>()
@@ -310,19 +247,27 @@ function createResource<T, Id, F, Key extends string>(
     localized.set(from, byLocale)
     const known = byLocale.get(locale)
     if (known) return known
-    const made: Resource<T, Id, F, Key> = {
+    const localResource: Resource<T, Id, F, Key> = {
       ...from,
       ...words(resourceTexts(options.key, locale)),
       check: checkIn(locale),
       locale,
     }
-    origins.set(made, from)
-    byLocale.set(locale, made)
-    return made
+    origins.set(localResource, from)
+    byLocale.set(locale, localResource)
+    return localResource
   }
 
-  const resource: Resource<T, Id, F, Key> = {
+  // Workaround: `~types` carries types and never exists.
+  const resource: Resource<T, Id, F, Key> = assumeType<Resource<T, Id, F, Key>>({
     key: options.key,
+    fields: definition.fields,
+    filterFields: definition.filterFields,
+    "~catalog": resourcePlace(options.key),
+    get "~words"() {
+      return made.source()
+    },
+    "~given": made.given,
     options,
     locale: undefined,
     in: inLocale,
@@ -349,12 +294,20 @@ function createResource<T, Id, F, Key extends string>(
     createLabel: base.createLabel,
     submitLabel: base.submitLabel,
     successText: base.successText,
+    removedText: base.removedText,
+    conflictMessage: base.conflictMessage,
     title,
-    titleField: firstText?.key,
-    // Workaround: the title field is one of `T`'s text properties, so a text in it is part of a `T`.
-    inputFromText: (text) => (firstText ? assumeType<Partial<T>>({ [firstText.key]: text }) : undefined),
+    heading: base.heading,
+    get titleField() {
+      return firstText()?.key
+    },
+    inputFromText(text) {
+      const first = firstText()
+      return first ? inputOf({ [first.key]: text }) : undefined
+    },
     description: (row) => options.description?.(row),
     idOf,
+    idField,
     versionOf: (row) => (options.concurrency ? options.concurrency.version(row) : options.service.versionOf?.(row)),
     versioned: options.concurrency !== undefined || options.service.capabilities.versioned === true,
     idKey,
@@ -363,16 +316,17 @@ function createResource<T, Id, F, Key extends string>(
     sourceFor,
     listWith,
     columns: base.columns,
+    recordColumns: base.recordColumns,
     embeddedColumns: base.embeddedColumns,
     summary: base.summary,
     fieldLabel: base.fieldLabel,
-    fields: base.fields,
+    formFields: base.formFields,
     filters: base.filters,
     properties,
     filterOf,
-    // Workaround: as above, the values passed the resource's schema before they reach here.
-    inputOf: (value) => assumeType<Partial<T>>(isRecord(value) ? value : {}),
+    inputOf,
     check: checkIn(undefined),
+    visibleFor,
     routes,
     screens,
     detail: base.detail,
@@ -392,7 +346,7 @@ function createResource<T, Id, F, Key extends string>(
     match,
     actions: base.actions,
     audit: options.audit,
-  }
+  } satisfies Omit<Resource<T, Id, F, Key>, "~types">)
   followAppLocale(resource, ["gender", "createLabel", "detail"], wordsIn)
   if (Object.keys(relations).length > 0) defined.add(resource)
   registerResource(resource)

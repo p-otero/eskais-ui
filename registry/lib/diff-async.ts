@@ -2,13 +2,19 @@ import { createLineDiff, diffText } from "@/lib/diff-lines"
 import { createSequenceDiff } from "@/lib/diff-sequence"
 import type { DiffOptions, TextDiff } from "@/lib/diff-types"
 
+/** `auto` lets the text's size decide whether to diff in a Web Worker. */
+export const DiffWorker = {
+  auto: "auto",
+} as const
+export type DiffWorker = (typeof DiffWorker)[keyof typeof DiffWorker]
+
 type AsyncDiffOptions = DiffOptions & {
   signal?: AbortSignal
   /**
    * `"auto"` (default) diffs in a Web Worker when the two texts together pass `workerThreshold` characters,
    * `true` always does where workers exist, `false` never does.
    */
-  worker?: boolean | "auto"
+  worker?: boolean | typeof DiffWorker.auto
   /** @defaultValue 200000 */
   workerThreshold?: number
 }

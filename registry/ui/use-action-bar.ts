@@ -1,11 +1,12 @@
 "use client"
 
-import { useCallback, useEffect, useRef, type RefObject } from "react"
+import { useCallback, useEffect, useRef, type CSSProperties, type RefObject } from "react"
 
 import { layerOf, useVisualViewportBox } from "@/components/ui/use-dialog-viewport"
 import { useMobileNavHeight } from "@/components/ui/use-mobile-nav-height"
 
 const CLEARANCE_PX = 8
+const FIXED = "fixed" satisfies CSSProperties["position"]
 const px = (value: number) => `${String(Math.ceil(value))}px`
 
 function scrollerOf(element: Element) {
@@ -20,7 +21,7 @@ function revealAbove(panel: HTMLElement, field: Element) {
   const box = field.getBoundingClientRect()
   const below = Number.parseFloat(getComputedStyle(field).scrollMarginBottom) || 0
   const covered = box.bottom + Math.max(CLEARANCE_PX, below) - bar.top
-  if (covered <= 0 || getComputedStyle(panel).position !== "fixed") return
+  if (covered <= 0 || getComputedStyle(panel).position !== FIXED) return
   const room = Math.max(0, box.top - (window.visualViewport?.offsetTop ?? 0))
   scrollerOf(field)?.scrollBy({ top: Math.min(covered, room), behavior: "instant" })
 }
@@ -34,7 +35,7 @@ function useReservedSpace(panelRef: RefObject<HTMLElement | null>, spacerRef: Re
     const spacer = spacerRef.current
     if (!panel || !spacer) return
     const root = document.documentElement
-    const fixed = getComputedStyle(panel).position === "fixed"
+    const fixed = getComputedStyle(panel).position === FIXED
     spacer.style.setProperty("--action-bar-height", px(panelHeight.current))
     if (!fixed) {
       root.style.removeProperty("--bottom-bar-inset")

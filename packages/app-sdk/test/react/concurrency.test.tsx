@@ -4,38 +4,39 @@ import type { ReactNode } from "react"
 import { describe, expect, test } from "vitest"
 
 import {
-  ActionTargetKind,
-  createSession,
   defineAction,
+  defineApp,
   defineErrors,
   defineResource,
   ErrorReason,
   httpServiceError,
   isEditConflict,
   memoryRouter,
-  NewRows,
   ServiceFailure,
-  TargetKind,
   type ResourceService,
 } from "../../src/index.ts"
-import {
-  DataLayer,
-  resourceDetailKey,
-  useAction,
-  useResource,
-  useResourceList,
-  useResourceMutations,
-} from "../../src/react/index.ts"
+import { NewRows } from "../../src/core/constants.ts"
+import { TargetKind } from "../../src/index.ts"
+import { DataLayer, useAction, useResource, useResourceList, useResourceMutations } from "../../src/react/index.ts"
+import { resourceDetailKey } from "../../src/react/entry/blocks.ts"
+import { customerFields } from "../customer-fields.ts"
 import { backoffice, customer, CustomerStatus, signal, type Customer } from "../fixtures.ts"
 import { spanish } from "../fixtures/locales.ts"
 
 function layer() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const session = createSession({ user: { id: "ana" } })
+  const user = { id: "ana" }
   const errors = defineErrors({ retry: { attempts: 0 } })
   function wrapper({ children }: { children: ReactNode }) {
     return (
-      <DataLayer locale={spanish} client={client} session={session} router={memoryRouter("/customers")} errors={errors}>
+      <DataLayer
+        locale={spanish}
+        client={client}
+        app={defineApp()}
+        user={user}
+        router={memoryRouter("/customers")}
+        errors={errors}
+      >
         {children}
       </DataLayer>
     )
@@ -89,7 +90,14 @@ describe("edit conflicts in useResourceMutations", () => {
       ...customerService,
       update: () => Promise.reject(new ServiceFailure(httpServiceError(409, { detail: "The email is taken." }))),
     }
-    const customers = defineResource<Customer>()({ key: "taken", schema: customer, service: taken })
+    const customers = defineResource<Customer>()("taken", {
+      one: "Customer",
+      other: "Customers",
+      schema: customer,
+      service: taken,
+      title: (row) => row.name,
+      fields: customerFields,
+    })
     const { wrapper } = layer()
     const { result } = renderHook(() => useResourceMutations(customers), { wrapper })
     const rejected = await result.current.update(1, { email: "a@b.c" }, { version: 1 }).catch((error: unknown) => error)
@@ -107,7 +115,14 @@ describe("edit conflicts in useResourceMutations", () => {
         return customerService.update(id, patch, context)
       },
     }
-    const customers = defineResource<Customer>()({ key: "slow-customers", schema: customer, service: slow })
+    const customers = defineResource<Customer>()("slow-customers", {
+      one: "Customer",
+      other: "Customers",
+      schema: customer,
+      service: slow,
+      title: (row) => row.name,
+      fields: customerFields,
+    })
     const { wrapper, client } = layer()
     const { result } = renderHook(
       () => ({
@@ -137,13 +152,11 @@ describe("optimistic actions", () => {
   test("show in every cached copy, refresh after success and don't hold the reload's rows", async () => {
     const { customers, customerService } = backoffice()
     const gate = deferred()
-    const block = defineAction<Customer>({
+    const block = defineAction(customers, {
       id: "customers.block",
-      resource: customers,
-      run: async (target) => {
+      run: async (row) => {
         await gate.done
-        if (target.kind === ActionTargetKind.row)
-          await customerService.update(target.row.id, { status: CustomerStatus.blocked }, { signal: signal() })
+        await customerService.update(row.id, { status: CustomerStatus.blocked }, { signal: signal() })
       },
       optimistic: (row) => ({ ...row, status: CustomerStatus.blocked }),
     })
@@ -166,7 +179,7 @@ describe("optimistic actions", () => {
     )
     let running: Promise<unknown> = Promise.resolve()
     act(() => {
-      running = result.current.action.run(undefined, { target: { kind: ActionTargetKind.row, row } })
+      running = result.current.action.run(undefined, { on: row })
     })
     await waitFor(() => expect(result.current.record.row?.status).toBe(CustomerStatus.blocked))
     gate.settle(false)
@@ -179,9 +192,8 @@ describe("optimistic actions", () => {
   test("go back in the list and the record when the action fails", async () => {
     const { customers } = backoffice()
     const gate = deferred()
-    const block = defineAction<Customer>({
+    const block = defineAction(customers, {
       id: "customers.block",
-      resource: customers,
       run: () => gate.done,
       optimistic: (row) => ({ ...row, status: CustomerStatus.blocked }),
     })
@@ -195,9 +207,7 @@ describe("optimistic actions", () => {
     const status = row.status
     let running: Promise<unknown> = Promise.resolve()
     act(() => {
-      running = result.current.action
-        .run(undefined, { target: { kind: ActionTargetKind.row, row } })
-        .catch(() => undefined)
+      running = result.current.action.run(undefined, { on: row }).catch(() => undefined)
     })
     await waitFor(() => expect(result.current.record.row?.status).toBe(CustomerStatus.blocked))
     gate.settle(true)

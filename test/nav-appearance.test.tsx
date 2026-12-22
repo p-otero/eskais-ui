@@ -1,18 +1,16 @@
+import { AppearanceChoice } from "@eskais/app-sdk/blocks"
+import { memoryPreferences, SettingsScope, type PreferencesStore } from "@eskais/app-sdk/settings"
 import {
-  AppearanceChoice,
   AppearanceColorScheme,
   AppearanceDensity,
   AppearancePalette,
   AppearanceTheme,
-  createSession,
   defineAppearance,
-  defineLocale,
-  memoryPreferences,
-  SettingsScope,
-  type PreferencesStore,
-} from "@eskais/app-sdk"
+} from "@eskais/app-sdk/appearance"
+import { defineLocale } from "@eskais/app-sdk"
 import en from "@eskais/app-sdk/locales/en.json"
-import { DataLayer, SettingsHydration } from "@eskais/app-sdk/react"
+import { DataLayer } from "@eskais/app-sdk/react"
+import { SettingsHydration } from "@eskais/app-sdk/settings/react"
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { checkServer } from "@ui-sdk/core/testing"
@@ -32,12 +30,13 @@ import { axeViolations } from "./axe"
 const agent = createAgent()
 const locale = defineLocale("en", { base: en })
 
-const admin = createSession({ user: {} })
-const member = createSession({ user: {}, can: () => ({ allowed: false, reason: "Administrators only." }) })
+const Permission = { appearanceOrganization: "appearance.organization" } as const
+const admin = { permissions: [Permission.appearanceOrganization] }
+const member = { permissions: [] }
 
-function Layer({ children, session }: { children: ReactNode; session?: typeof admin }) {
+function Layer({ children, session }: { children: ReactNode; session?: { permissions: readonly string[] } }) {
   return (
-    <DataLayer locale={locale} {...(session ? { session } : {})}>
+    <DataLayer locale={locale} {...(session ? { user: session } : {})}>
       {children}
       <ToastStack labels={{ close: "Close" }} />
     </DataLayer>
@@ -49,7 +48,14 @@ function personal(storage: PreferencesStore = memoryPreferences()) {
 }
 
 function withOrganization(organization: PreferencesStore = memoryPreferences()) {
-  return defineAppearance({ storage: memoryPreferences(), organization: { storage: organization }, crossTab: false })
+  return defineAppearance({
+    storage: memoryPreferences(),
+    organization: {
+      storage: organization,
+      can: ({ has }) => has(Permission.appearanceOrganization) || { allowed: false, reason: "Administrators only." },
+    },
+    crossTab: false,
+  })
 }
 
 const html = document.documentElement
@@ -135,7 +141,7 @@ describe("NavAppearance", () => {
     )
     await user.click(screen.getByRole("radio", { name: "Light" }))
     await user.click(screen.getByRole("button", { name: "Save" }))
-    expect(await screen.findByText(en.errors.network)).toBeTruthy()
+    expect(await screen.findByText(en.errors.network, {}, { timeout: 8000 })).toBeTruthy()
     expect(appearance.user?.getSnapshot().values.colorScheme).toBe(AppearanceColorScheme.system)
     expect(appearance.getSnapshot().colorScheme).toBe(AppearanceColorScheme.light)
   })

@@ -4,7 +4,7 @@ import { useQuery, type QueryClient } from "@tanstack/react-query"
 import { useCallback } from "react"
 
 import { useDataClient, type DefaultServerError } from "@/components/ui/server-data"
-import { pausedRead } from "@/components/ui/server-data-cache"
+import { pausedRead, ServerQueryKind } from "@/components/ui/server-data-cache"
 import { isPollFetch, type PollOptions } from "@/components/ui/server-data-poll"
 import { readOptionsOf, type ReadOptions, type ServerStatus } from "@/components/ui/use-server-data"
 import { useServerPoll } from "@/components/ui/use-server-poll"
@@ -53,7 +53,7 @@ type ServerQueryState<T, TError = DefaultServerError> = {
   retry: () => void
 }
 
-const resourceMeta = { serverData: "resource" }
+const resourceMeta = { serverData: ServerQueryKind.resource }
 
 function writeSeeds(client: QueryClient, seeds: readonly ResourceSeed[], requestedAt: number) {
   for (const { key, data } of seeds) {

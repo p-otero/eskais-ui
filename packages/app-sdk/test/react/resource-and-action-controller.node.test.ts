@@ -1,14 +1,10 @@
 // Spec: @vitest-environment node
 
 import { QueryClient } from "@tanstack/react-query"
-import { describe, expect, test } from "vitest"
+import { describe, expect, test, vi } from "vitest"
 
 import {
-  ActionStatus,
-  ActionTargetKind,
-  AppActionRefusedError,
-  Concurrency,
-  createControllerScope,
+  ActionFailure,
   createSession,
   defineAction,
   defineErrors,
@@ -17,8 +13,13 @@ import {
   ServiceFailure,
   serviceError,
 } from "../../src/index.ts"
-import { createAction, createResource, createResourceList } from "../../src/react/index.ts"
+import { ActionStatus, Concurrency } from "../../src/core/constants.ts"
+import { createControllerScope } from "../../src/controller/controller.ts"
+import { createAction } from "../../src/react/action-controller.ts"
+import { createResource } from "../../src/react/resource-controller.ts"
+import { createResourceList } from "../../src/react/list-controller.ts"
 import { backoffice, CustomerStatus, type Customer } from "../fixtures.ts"
+import { allowed, denied } from "../decisions.ts"
 
 describe("createResource and createAction (pure Node, no DOM)", () => {
   test("createResource loads, switches ids, resolves relations, handles 404 and disposes cleanly", async () => {
@@ -82,15 +83,14 @@ describe("createResource and createAction (pure Node, no DOM)", () => {
     const seenKeys: (string | undefined)[] = []
     let releaseSecond: (() => void) | undefined
 
-    const block = defineAction<Customer>({
+    const block = defineAction(customers, {
       id: "customers.block",
       label: "Block",
-      resource: customers,
       concurrency: Concurrency.block,
       idempotency: Idempotency.key,
-      can: (row) => (row?.status === CustomerStatus.blocked ? { allowed: false, reason: "Already blocked" } : true),
+      can: ({ row }) => (row?.status === CustomerStatus.blocked ? { allowed: false, reason: "Already blocked" } : true),
       optimistic: (row) => ({ ...row, status: CustomerStatus.blocked }),
-      run: async (target, _input, context) => {
+      run: async (row, _input, context) => {
         seenKeys.push(context.idempotencyKey)
         if (shouldFail) {
           throw new ServiceFailure(serviceError(ServiceErrorKind.server, "Offline"))
@@ -103,34 +103,34 @@ describe("createResource and createAction (pure Node, no DOM)", () => {
             resolve()
           })
         }
-        const id = target.kind === ActionTargetKind.row ? target.row.id : 1
-        return customerService.update(id, { status: CustomerStatus.blocked }, { signal: context.signal })
+        return customerService.update(row.id, { status: CustomerStatus.blocked }, { signal: context.signal })
       },
     })
 
     const action = createAction(block, {
       client,
-      target: { kind: ActionTargetKind.row, row: row1 },
+      on: row1,
       session,
       errors,
       scope,
     })
 
-    expect(action.getState().allowed).toBe(true)
+    expect(action.getState().decision).toEqual(allowed)
 
-    await expect(action.run()).rejects.toBeInstanceOf(ServiceFailure)
+    expect(await action.run()).toMatchObject({ ok: false })
     expect(action.getState().status).toBe(ActionStatus.error)
     expect(detail.getState().row?.status).toBe(CustomerStatus.active)
     expect(list.getState().rows.find((row) => row.id === 1)?.status).toBe(CustomerStatus.active)
 
     shouldFail = false
     let gateResolve: (() => void) | undefined
-    const slowBlock = defineAction<Customer>({
+    let slowRuns = 0
+    const slowBlock = defineAction<Customer, { note: string }>(customers, {
       id: "customers.slow-block",
       label: "Slow block",
-      resource: customers,
       concurrency: Concurrency.block,
       run: async () => {
+        slowRuns++
         await new Promise<void>((resolve) => {
           gateResolve = resolve
         })
@@ -138,17 +138,19 @@ describe("createResource and createAction (pure Node, no DOM)", () => {
     })
     const slow = createAction(slowBlock, {
       client,
-      target: { kind: ActionTargetKind.row, row: row1 },
+      on: row1,
       session,
       errors,
       scope,
     })
     const p1 = slow.run({ note: "a" })
     const p2 = slow.run({ note: "a" })
-    expect(p2).toBe(p1)
-    await expect(slow.run({ note: "b" })).rejects.toBeInstanceOf(AppActionRefusedError)
+    expect(await slow.run({ note: "b" })).toMatchObject({ ok: false })
+    await vi.waitFor(() => expect(gateResolve).toBeDefined())
     gateResolve?.()
+    await Promise.all([p1, p2])
     await slow.settled()
+    expect(slowRuns).toBe(1)
 
     await action.run()
     await scope.settled()
@@ -162,13 +164,13 @@ describe("createResource and createAction (pure Node, no DOM)", () => {
     const blockedRow = detail.getState().row!
     const blockedAction = createAction(block, {
       client,
-      target: { kind: ActionTargetKind.row, row: blockedRow },
+      on: blockedRow,
       session,
       errors,
       scope,
     })
-    expect(blockedAction.getState().allowed).toEqual({ allowed: false, reason: "Already blocked" })
-    await expect(blockedAction.run()).rejects.toBeInstanceOf(AppActionRefusedError)
+    expect(blockedAction.getState().decision).toEqual(denied("Already blocked"))
+    expect(await blockedAction.run()).toMatchObject({ ok: false, reason: ActionFailure.denied })
     expect(blockedAction.getState().status).toBe(ActionStatus.error)
 
     scope.reset()

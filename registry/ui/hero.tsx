@@ -2,6 +2,10 @@ import { useId, type ComponentProps, type ReactNode } from "react"
 
 import { CodeBlock } from "@/components/ui/code-block"
 import { cn } from "@/lib/utils"
+import { Align } from "@/lib/align"
+
+export const HeroDecoration = { grid: "grid", glow: "glow", none: "none" } as const
+export type HeroDecoration = (typeof HeroDecoration)[keyof typeof HeroDecoration]
 
 type HeroProps = Omit<ComponentProps<"section">, "title"> & {
   /** Shown as a chip above the title. */
@@ -18,9 +22,9 @@ type HeroProps = Omit<ComponentProps<"section">, "title"> & {
   /** A shell command, shown in a copyable CodeBlock below the actions. */
   install?: string
   labels?: { /** Names the install command. */ install?: string }
-  align?: "start" | "center"
+  align?: Exclude<Align, typeof Align.end>
   /** `grid` draws faint grid lines that fade out behind the hero; `glow` adds a wash from the link colour. */
-  decoration?: "grid" | "glow" | "none"
+  decoration?: HeroDecoration
   headingLevel?: 1 | 2
 }
 
@@ -43,7 +47,7 @@ function Hero({
 }: HeroProps) {
   const titleId = useId()
   const Heading = `h${headingLevel}` as const
-  const centered = align === "center"
+  const centered = align === Align.center
   return (
     <section
       data-slot="hero"
@@ -52,9 +56,9 @@ function Hero({
       className={cn("@container relative isolate w-full", className)}
       {...props}
     >
-      {decoration !== "none" && (
+      {decoration !== HeroDecoration.none && (
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
-          {decoration === "glow" && <div className="absolute inset-0 bg-glow" />}
+          {decoration === HeroDecoration.glow && <div className="absolute inset-0 bg-glow" />}
           <div className="absolute inset-0 bg-grid-lines" />
         </div>
       )}

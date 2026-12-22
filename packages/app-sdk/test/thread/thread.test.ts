@@ -2,22 +2,25 @@ import { describe, expect, test, vi } from "vitest"
 import { z } from "zod"
 
 import {
-  AppActionRefusedError,
+  ActionRefusedError,
   createSession,
+  data,
   defineResource,
-  defineThread,
   HttpMethod,
   memoryService,
-  refuse,
-  ResourceAction,
+  textField,
+} from "../../src/index.ts"
+import {
+  defineThread,
   restThread,
   ThreadAuthorRole,
   ThreadMessageKind,
-  threadMessageOf,
-  threadPostedOf,
   type ThreadSource,
-} from "../../src/index.ts"
+} from "../../src/entry/features.ts"
+import { threadMessageOf, threadPostedOf } from "../../src/thread/thread.ts"
+import { allowed, denial, denied } from "../decisions.ts"
 
+const TicketStatus = { open: "open", closed: "closed" } as const
 const ticket = z.object({ id: z.number(), status: z.string() })
 
 const refusingFetch = () =>
@@ -29,10 +32,22 @@ const refusingFetch = () =>
 
 type Ticket = z.infer<typeof ticket>
 
-const tickets = defineResource<Ticket>()({
-  key: "threadTicketsCore",
-  schema: ticket,
+const Permission = { ticketsUpdate: "tickets.update" } as const
+const staff = createSession({ user: { id: "s" }, permissions: [Permission.ticketsUpdate] })
+
+const tickets = defineResource("threadTicketsCore", {
+  one: "Ticket",
+  other: "Tickets",
   service: memoryService(ticket, { rows: [{ id: 1, status: "open" }] }),
+  title: (row) => row.status,
+  fields: {
+    id: data(z.number()),
+    status: textField(),
+  },
+  can: {
+    get: ({ row }) => row?.status !== TicketStatus.closed || denial("closed"),
+    update: ({ row, has }) => (row?.status === TicketStatus.closed ? denial("closed") : has(Permission.ticketsUpdate)),
+  },
 })
 
 const source = (): ThreadSource<Ticket, number> & { post: ReturnType<typeof vi.fn> } => ({
@@ -49,35 +64,37 @@ describe("defineThread", () => {
     const thread = defineThread(tickets, {
       id: "messages",
       source: source(),
-      can: { note: (_row, session) => (session?.user === null ? refuse("staff only") : true) },
+      can: { note: (_row, session) => (session?.user === null ? denial("staff only") : true) },
     })
     expect(thread.kinds).toEqual([ThreadMessageKind.reply, ThreadMessageKind.note])
-    const reader = createSession({ user: { id: "c" }, can: (use) => use !== ResourceAction.update })
+    const reader = createSession({ user: { id: "c" } })
     expect(thread.check(ThreadMessageKind.reply, undefined, { session: reader, notAllowed: "no" })).toEqual(
-      refuse("no"),
+      denied("no"),
     )
-    expect(thread.checkRead(undefined, { session: reader })).toBe(true)
-    const guest = createSession({ user: null, can: () => true })
-    expect(thread.check(ThreadMessageKind.note, undefined, { session: guest })).toEqual(refuse("staff only"))
+    expect(thread.checkRead(undefined, { session: reader })).toEqual(allowed)
+    const guest = createSession({ user: null })
+    expect(thread.check(ThreadMessageKind.note, undefined, { session: guest })).toEqual(denied("staff only"))
     const replies = defineThread(tickets, { id: "replies", source: source(), kinds: [ThreadMessageKind.reply] })
-    expect(replies.check(ThreadMessageKind.note, undefined, { notAllowed: "not here" })).toEqual(refuse("not here"))
+    expect(replies.check(ThreadMessageKind.note, undefined, { notAllowed: "not here" })).toEqual(denied("not here"))
   })
 
   test("a post checks first, trims, and refuses an empty message without sending it", async () => {
     const given = source()
     const thread = defineThread(tickets, { id: "messages", source: given })
-    await expect(thread.post(1, { kind: ThreadMessageKind.reply, body: "  hi  " })).resolves.toMatchObject({
+    await expect(
+      thread.post(1, { kind: ThreadMessageKind.reply, body: "  hi  " }, { session: staff }),
+    ).resolves.toMatchObject({
       message: { body: "hi" },
     })
     expect(given.post).toHaveBeenCalledWith(1, { kind: "reply", body: "hi" }, expect.anything())
-    await expect(thread.post(1, { kind: ThreadMessageKind.reply, body: " " })).rejects.toThrow(
+    await expect(thread.post(1, { kind: ThreadMessageKind.reply, body: " " }, { session: staff })).rejects.toThrow(
       "reply isn't available: the text is empty. [unavailable:reply]",
     )
-    const refused = createSession({ user: null, can: () => refuse("closed") })
-    await expect(
-      thread.post(1, { kind: ThreadMessageKind.note, body: "x" }, { session: refused }),
-    ).rejects.toBeInstanceOf(AppActionRefusedError)
-    await expect(thread.read(1, { size: 10, position: { page: 1 } }, { session: refused })).rejects.toThrow(
+    const refused = { session: staff, row: { id: 1, status: "closed" } }
+    await expect(thread.post(1, { kind: ThreadMessageKind.note, body: "x" }, refused)).rejects.toBeInstanceOf(
+      ActionRefusedError,
+    )
+    await expect(thread.read(1, { size: 10, position: { page: 1 } }, refused)).rejects.toThrow(
       "get was refused: closed.",
     )
     expect(given.post).toHaveBeenCalledTimes(1)

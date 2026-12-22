@@ -1,4 +1,5 @@
-import { isAction, type AnyAction, type Resource, type ResourceAction, type Session } from "@eskais/app-sdk"
+import { DecisionKind, ResourceAction, type AnyAction, type Resource, type Session } from "@eskais/app-sdk"
+import { isAction } from "@eskais/app-sdk/blocks"
 import type { ReactNode } from "react"
 
 /** An action with its form's own parts: the input fields to show, or fields of its own as `FormField`s. */
@@ -14,6 +15,21 @@ type ActionWithForm = {
 
 /** What a list of actions takes: an action, or one with its form. */
 type ActionEntry = AnyAction | ActionWithForm
+
+/** What a row's menu takes: the app's actions, and the resource's own Edit, Delete and "View history" by their verb. */
+type RowActionEntry =
+  | ActionEntry
+  | typeof ResourceAction.update
+  | typeof ResourceAction.remove
+  | typeof ResourceAction.history
+
+/** What a selection's bar takes: the app's bulk actions, and the resource's own Delete by its verb. */
+type BulkActionEntry = ActionEntry | typeof ResourceAction.remove
+
+/** The app's actions of a list that may name the resource's own verbs. */
+function appActions(entries: readonly RowActionEntry[]): ActionEntry[] {
+  return entries.filter((entry): entry is ActionEntry => typeof entry !== "string")
+}
 
 function actionOf(entry: ActionEntry): AnyAction {
   return isAction(entry) ? entry : entry.action
@@ -36,8 +52,15 @@ function allowedOnRows<T, Id, F>(
   rows: readonly T[],
   session: Session | undefined,
 ) {
-  return [undefined, ...rows].some((row) => resource.check(action, row, { session }) === true)
+  return [undefined, ...rows].some((row) => resource.check(action, row, { session }).kind === DecisionKind.allowed)
 }
 
-export { actionOf, allowedOnRows, formOf }
-export type { ActionEntry, ActionWithForm }
+/**
+ * When a `ResourceTable`'s selection bar shows: `whenSelected` (default) while rows are selected, or `always`, with
+ * "0 selected" and its actions off while none are.
+ */
+const SelectionBarVisibility = { whenSelected: "whenSelected", always: "always" } as const
+type SelectionBarVisibility = (typeof SelectionBarVisibility)[keyof typeof SelectionBarVisibility]
+
+export { actionOf, allowedOnRows, appActions, formOf, SelectionBarVisibility }
+export type { ActionEntry, ActionWithForm, BulkActionEntry, RowActionEntry }

@@ -3,20 +3,13 @@ import { act, renderHook, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { afterEach, describe, expect, test, vi } from "vitest"
 
-import {
-  createSession,
-  defineNav,
-  defineTenant,
-  defineView,
-  navItem,
-  RouterKind,
-  TenantLanding,
-  TenantLocation,
-  type TenantPlace,
-} from "../../src/index.ts"
+import { createSession, defineApp, defineNav, defineView, navItem, RouterKind } from "../../src/index.ts"
+import { defineTenant, TenantLanding, TenantLocation, type TenantPlace } from "../../src/entry/settings.ts"
 import { useNextRouter } from "../../src/next/index.ts"
-import { DataLayer, useTenant } from "../../src/react/index.ts"
+import { DataLayer } from "../../src/react/index.ts"
+import { useTenant } from "../../src/react/entry/settings.ts"
 import { backoffice } from "../fixtures.ts"
+import { allowed } from "../decisions.ts"
 
 const next = vi.hoisted(() => ({
   pathname: "/admin/customers",
@@ -157,7 +150,7 @@ describe("useNextRouter in a path tenant", () => {
       function Wrapper({ children }: { children: ReactNode }) {
         const router = useNextRouter({ base: "/app", tenant })
         return (
-          <DataLayer client={client} session={session} router={router}>
+          <DataLayer client={client} app={defineApp()} user={session.user} tenant={session.tenant} router={router}>
             {children}
           </DataLayer>
         )
@@ -165,7 +158,7 @@ describe("useNextRouter in a path tenant", () => {
       const { result } = renderHook(() => useTenant(tenant), { wrapper: Wrapper })
       await waitFor(() => expect(result.current.tenants).toHaveLength(2))
       await act(async () => {
-        expect(await result.current.switchTo("globex")).toBe(true)
+        expect(await result.current.switchTo("globex")).toEqual(allowed)
       })
     }
     await run(undefined)

@@ -2,19 +2,16 @@ import { describe, expect, test, vi } from "vitest"
 import { z } from "zod"
 
 import {
+  data,
   defineApp,
   defineLocale,
-  defineLocales,
   defineNav,
-  definePermissions,
   defineResource,
-  defineTenant,
   memoryService,
   navItem,
-  ResourceAction,
-  TenantLocation,
-  type TenantRecord,
+  textField,
 } from "../../src/index.ts"
+import { defineTenant, TenantLocation, type TenantRecord } from "../../src/entry/settings.ts"
 import { navPage, resourceHandler } from "../../src/next/server/index.ts"
 
 vi.mock("next/navigation", () => ({
@@ -34,31 +31,39 @@ vi.mock("next/headers", () => ({
 const note = z.object({ id: z.number(), title: z.string() })
 
 function app() {
-  const notes = defineResource<z.infer<typeof note>>()({
-    key: "notes",
-    schema: note,
+  const notes = defineResource("notes", {
+    one: "Note",
+    other: "Notes",
     service: memoryService(note, { rows: [{ id: 1, title: "Browser" }] }),
+    title: (row) => row.title,
+    fields: {
+      id: data(z.number()),
+      title: textField(),
+    },
   })
-  const plans = defineResource<z.infer<typeof note>>()({
-    key: "plans",
-    schema: note,
+  const plans = defineResource("plans", {
+    one: "Plan",
+    other: "Plans",
     service: memoryService(note, { rows: [{ id: 1, title: "Free" }] }),
+    title: (row) => row.title,
+    fields: {
+      id: data(z.number()),
+      title: textField(),
+    },
   })
   const server = memoryService(note, { rows: [{ id: 7, title: "Database" }] })
-  const permissions = definePermissions({ operations: { read: "read" }, uses: { [ResourceAction.list]: "read" } })
+  const nav = defineNav({ items: [navItem(notes)] })
   const shop = defineApp({
     resources: [notes, plans],
-    nav: defineNav({ items: [navItem(notes)] }),
-    permissions,
     tenant: defineTenant({
       location: { kind: TenantLocation.session },
       list: () => Promise.resolve<TenantRecord[]>([]),
     }),
     shared: [plans],
     services: { plans: server },
-    i18n: defineLocales({ locales: [defineLocale("en")], default: "en" }),
+    locales: [defineLocale("en")],
   })
-  return { shop, notes, plans }
+  return { shop, nav, notes, plans }
 }
 
 const list = async (handler: ReturnType<typeof resourceHandler>) => {
@@ -68,9 +73,9 @@ const list = async (handler: ReturnType<typeof resourceHandler>) => {
 }
 
 describe("the Next.js helpers with the app", () => {
-  test("navPage reads the app's nav", async () => {
-    const { shop } = app()
-    const page = navPage(shop, { render: () => null })
+  test("navPage reads the nav it's given, and the app's tenant and services", async () => {
+    const { shop, nav } = app()
+    const page = navPage(nav, { app: shop, render: () => null })
     await expect(page.Page({ params: Promise.resolve({}), searchParams: Promise.resolve({}) })).rejects.toThrow(
       "NEXT_REDIRECT /notes",
     )

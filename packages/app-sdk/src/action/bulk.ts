@@ -1,8 +1,6 @@
-import { ActionTargetKind } from "../core/constants.ts"
 import type { ServiceError } from "../core/errors.ts"
 import { isRecord } from "../core/guards.ts"
 import type { ErrorReason } from "../core/constants.ts"
-import type { ActionTarget } from "./action.ts"
 
 export type BulkFailure<T> = { row: T; error: ServiceError & { reason: ErrorReason } }
 
@@ -13,12 +11,32 @@ export type BulkResult<T> = {
   idempotencyKey?: string | undefined
 }
 
+/**
+ * What a bulk action's `batch` answers. Each row of `failed` failed alone: its `error` is classified like a thrown one,
+ * and a string is the server's own sentence, a `conflict` with it as the `serverMessage`. `succeeded` is the other rows
+ * unless given, as the records the server sent back.
+ */
+export type BulkBatchAnswer<T> = {
+  succeeded?: readonly T[] | undefined
+  failed?: readonly { row: T; error: unknown }[] | undefined
+}
+
 export function isBulkResult(value: unknown): value is BulkResult<unknown> {
   return isRecord(value) && Array.isArray(value.succeeded) && Array.isArray(value.failed)
 }
 
-export function failedTarget<T>(result: BulkResult<T>): ActionTarget<T> {
-  return { kind: ActionTargetKind.rows, rows: result.failed.map((entry) => entry.row) }
+/** Whether a bulk endpoint's answer says which rows it changed or didn't; any other answer means every row. */
+export function isBulkBatchAnswer<T>(value: unknown): value is BulkBatchAnswer<T> {
+  return (
+    isRecord(value) &&
+    (Array.isArray(value.succeeded) || Array.isArray(value.failed)) &&
+    (value.succeeded === undefined || Array.isArray(value.succeeded)) &&
+    (value.failed === undefined || Array.isArray(value.failed))
+  )
+}
+
+export function failedRows<T>(result: BulkResult<T>): readonly T[] {
+  return result.failed.map((entry) => entry.row)
 }
 
 export async function mapLimited<Item, Value>(

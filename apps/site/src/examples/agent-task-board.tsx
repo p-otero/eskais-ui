@@ -3,7 +3,7 @@ import { useState } from "react"
 import { AgentTaskBoard } from "@/components/ui/agent-task-board"
 import type { TaskView } from "@/lib/agent-task-types"
 
-import { sampleStages, sampleTasks } from "./fixtures"
+import { GENERATED_AT, sampleStages, sampleTasks } from "./fixtures"
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -17,6 +17,7 @@ export default function AgentTaskBoardDemo() {
       mode="live"
       tasks={tasks}
       stages={sampleStages}
+      now={GENERATED_AT}
       locale="en"
       timeZone="UTC"
       detailPresentation="drawer"

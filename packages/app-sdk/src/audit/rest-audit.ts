@@ -1,5 +1,6 @@
 import type { Page } from "../core/contracts.ts"
 import { isOneOf, isRecord, isString, valuesOf } from "../core/guards.ts"
+import { auditLists } from "../services/page-shapes.ts"
 import { feedPageOf, restBase, restFeed, withQuery, type RestClientOptions } from "../services/rest-json.ts"
 import { AuditOutcome, type AuditEntry, type AuditQuery, type AuditSink } from "./audit.ts"
 
@@ -48,7 +49,7 @@ export function restAuditSink(base: string, options: RestAuditSinkOptions = {}):
           { size: query.size ?? 50, position: { page: query.page ?? 1 } },
           context,
         ),
-        ["entries"],
+        auditLists,
       )
       return { ...page, items: page.items.filter(isEntry) }
     },

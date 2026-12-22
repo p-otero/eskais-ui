@@ -4,10 +4,17 @@ import { Spinner } from "@/components/ui/spinner"
 
 import { guides } from "../guides/meta"
 import { findItem } from "../registry"
-import { docsHome } from "../paths"
+import { componentsIndexPath, docsHome } from "../paths"
 import { NotFound } from "../not-found"
-import { componentOf, guideOf, loadGuide, loadItemPage, pageModules, preloadPage } from "./docs-modules"
-import { ComponentsIndex } from "./components-index"
+import {
+  componentOf,
+  guideOf,
+  loadComponentsIndex,
+  loadGuide,
+  loadItemPage,
+  pageModules,
+  preloadPage,
+} from "./docs-modules"
 import { SiteDocsLayout, SiteDocsPager } from "./docs-layout"
 
 const guideSlugs = new Set(guides.map((guide) => guide.slug))
@@ -26,7 +33,7 @@ function Loading() {
 }
 
 function DocsPage({ route }: { route: string }) {
-  if (route === "/docs/components") return <ComponentsIndex />
+  if (route === componentsIndexPath) return createElement(use(loadComponentsIndex()).ComponentsIndex)
   const component = componentOf(route)
   if (component) {
     const item = findItem(component)

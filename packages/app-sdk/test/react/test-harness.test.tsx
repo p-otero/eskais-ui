@@ -1,18 +1,19 @@
-import { QueryClient } from "@tanstack/react-query"
+import { QueryClient, useQuery } from "@tanstack/react-query"
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react"
 import { StrictMode, useState } from "react"
 import { afterEach, describe, expect, test, vi } from "vitest"
 
-import { createSession, defineController, memoryRouter } from "../../src/index.ts"
+import { defineApp, defineController, memoryRouter } from "../../src/index.ts"
+import { SettledTimeoutError } from "../../src/controller/settle.ts"
 import {
   AppTestHarness,
   DataLayer,
-  TEST_HARNESS_KEY,
   useController,
   useDialogs,
   useResourceList,
   type AppTestHarnessHandle,
 } from "../../src/react/index.ts"
+import { TEST_HARNESS_KEY } from "../../src/controller/harness-types.ts"
 import { backoffice } from "../fixtures.ts"
 
 afterEach(() => {
@@ -32,11 +33,16 @@ function StandaloneScreen() {
   )
 }
 
+function Stuck() {
+  useQuery({ queryKey: ["stuck"], queryFn: () => new Promise<never>(() => undefined) })
+  return null
+}
+
 describe("AppTestHarness", () => {
   test("atomically resets React useState, controllers, QueryClient, dialogs, storage and route without reloading", async () => {
     const { customers } = backoffice({ count: 30 })
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const session = createSession({ user: { id: 1, name: "Ana" } })
+    const user = { id: 1, name: "Ana" }
     const router = memoryRouter("/customers")
     const onReset = vi.fn()
     let handle: AppTestHarnessHandle | undefined
@@ -81,7 +87,7 @@ describe("AppTestHarness", () => {
 
     const rendered = render(
       <StrictMode>
-        <DataLayer client={client} session={session} router={router}>
+        <DataLayer client={client} app={defineApp()} user={user} router={router}>
           <AppTestHarness onReset={onReset} onHandle={(next) => (handle = next)}>
             <CustomScreen />
           </AppTestHarness>
@@ -127,7 +133,7 @@ describe("AppTestHarness", () => {
 
   test("settled() waits for UI SDK transition attributes and tracked async controller work", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const session = createSession({ user: { id: 1, name: "Ana" } })
+    const user = { id: 1, name: "Ana" }
     let handle: AppTestHarnessHandle | undefined
     let finishWork: (() => void) | undefined
 
@@ -156,7 +162,7 @@ describe("AppTestHarness", () => {
     }
 
     render(
-      <DataLayer client={client} session={session}>
+      <DataLayer client={client} app={defineApp()} user={user}>
         <AppTestHarness expose={false} onHandle={(next) => (handle = next)}>
           <Screen />
         </AppTestHarness>
@@ -191,7 +197,7 @@ describe("AppTestHarness", () => {
   test("reset({ remount: false }) keeps mounted query observers alive and settles cleanly", async () => {
     const { customers } = backoffice({ count: 30 })
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const session = createSession({ user: { id: 1, name: "Ana" } })
+    const user = { id: 1, name: "Ana" }
     const router = memoryRouter("/customers")
     let handle: AppTestHarnessHandle | undefined
 
@@ -209,7 +215,7 @@ describe("AppTestHarness", () => {
     }
 
     render(
-      <DataLayer client={client} session={session} router={router}>
+      <DataLayer client={client} app={defineApp()} user={user} router={router}>
         <AppTestHarness onHandle={(next) => (handle = next)}>
           <ListScreen />
         </AppTestHarness>
@@ -254,6 +260,99 @@ describe("AppTestHarness", () => {
     expect(router.location().pathname).toBe("/docs/button")
     expect(localStorage.getItem("standalone-leak")).toBeNull()
     expect(screen.getByTestId("standalone-count").textContent).toBe("0")
+  })
+
+  test("observes a DataLayer mounted inside it, with its own client, scope and cache", async () => {
+    const { customers } = backoffice({ count: 30 })
+    const inner = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const user = { id: 1, name: "Ana" }
+    let handle: AppTestHarnessHandle | undefined
+
+    function InnerList() {
+      const list = useResourceList(customers)
+      return (
+        <div>
+          <span data-testid="inner-page">{list.state.page}</span>
+          <span data-testid="inner-rows">{list.rows.length}</span>
+          <button type="button" onClick={() => list.setState({ page: 2 })}>
+            Next
+          </button>
+        </div>
+      )
+    }
+
+    render(
+      <AppTestHarness onHandle={(next) => (handle = next)}>
+        <DataLayer client={inner} app={defineApp()} user={user} router={memoryRouter("/customers")}>
+          <InnerList />
+        </DataLayer>
+      </AppTestHarness>,
+    )
+
+    expect(handle?.layers()).toBe(1)
+    expect(handle?.activeControllers()).toBe(1)
+    await act(async () => {
+      await handle?.settled()
+    })
+    expect(screen.getByTestId("inner-rows").textContent).toBe("25")
+
+    act(() => screen.getByRole("button", { name: "Next" }).click())
+    await waitFor(() => expect(screen.getByTestId("inner-rows").textContent).toBe("5"))
+    await act(async () => {
+      await handle?.reset()
+    })
+
+    expect(handle?.layers()).toBe(1)
+    expect(screen.getByTestId("inner-page").textContent).toBe("1")
+    expect(screen.getByTestId("inner-rows").textContent).toBe("25")
+  })
+
+  test("settled() names the query it still waits for when it times out", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    let handle: AppTestHarnessHandle | undefined
+
+    render(
+      <DataLayer client={client}>
+        <AppTestHarness onHandle={(next) => (handle = next)}>
+          <Stuck />
+        </AppTestHarness>
+      </DataLayer>,
+    )
+
+    const failure: unknown = await handle?.settled({ timeoutMs: 100 }).catch((error: unknown) => error)
+
+    expect(failure).toBeInstanceOf(SettledTimeoutError)
+    expect(String(failure)).toContain('query: ["stuck"]')
+    expect(handle?.pending()).toEqual([{ controller: "query", resource: undefined, work: '["stuck"]' }])
+  })
+
+  test("observes a DataLayer mounted beside it", async () => {
+    const { customers } = backoffice({ count: 30 })
+    const beside = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    let handle: AppTestHarnessHandle | undefined
+
+    function BesideList() {
+      const list = useResourceList(customers)
+      return <span data-testid="beside-rows">{list.rows.length}</span>
+    }
+
+    render(
+      <>
+        <DataLayer client={beside} app={defineApp()} user={{ id: 1, name: "Ana" }}>
+          <BesideList />
+        </DataLayer>
+        <AppTestHarness onHandle={(next) => (handle = next)}>
+          <StandaloneScreen />
+        </AppTestHarness>
+      </>,
+    )
+
+    expect(handle?.layers()).toBe(1)
+    expect(handle?.activeControllers()).toBe(1)
+    await act(async () => {
+      await handle?.settled()
+    })
+    expect(screen.getByTestId("beside-rows").textContent).toBe("25")
   })
 
   test("does not mount harness or expose global handle when enabled is false", () => {

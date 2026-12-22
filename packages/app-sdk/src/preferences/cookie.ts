@@ -1,7 +1,7 @@
 import { ValueType } from "../core/constants.ts"
 import { isFunction } from "../core/guards.ts"
 import { parseJson } from "./json.ts"
-import type { PreferencesStore } from "./stores.ts"
+import { PreferencesPlace, type PreferencesStore } from "./stores.ts"
 
 export type CookieReader = { get(name: string): { value: string } | undefined }
 
@@ -50,6 +50,7 @@ export function cookiePreferences(options: CookiePreferencesOptions = {}): Cooki
   const cookieName = (key: string) => encodeURIComponent(`${prefix}.${key}`)
   return {
     cookieName,
+    location: { place: PreferencesPlace.cookie, name: cookieName },
     read: (cookies, key) => decode(cookies.get(cookieName(key))?.value),
     get(key) {
       const target = page()

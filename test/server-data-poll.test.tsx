@@ -10,8 +10,9 @@ import { ServerList } from "@/components/ui/server-list"
 import { useInvalidateSource, useServerInfinite, useServerPage } from "@/components/ui/use-server-data"
 import { useServerQuery, type ServerQueryState } from "@/components/ui/use-server-query"
 import type { PageRequest, PageSource } from "@/lib/page-source"
+import { CommitStatus } from "@/lib/commit-graph"
 
-type Login = { status: "pending" | "done"; read: number }
+type Login = { status: CommitStatus; read: number }
 type Row = { id: string; name: string }
 type Filter = Record<string, never>
 
@@ -93,7 +94,7 @@ describe("refetchInterval", () => {
     const { result } = renderHook(
       () =>
         useServerQuery<Login>(["login"], fetch("login"), {
-          refetchInterval: (state) => (state.data?.status === "pending" ? 2000 : false),
+          refetchInterval: (state) => (state.data?.status === CommitStatus.pending ? 2000 : false),
         }),
       { wrapper },
     )

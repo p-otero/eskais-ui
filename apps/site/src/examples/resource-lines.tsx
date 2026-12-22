@@ -1,59 +1,50 @@
-import { defineResource, embeds, memoryService, quantityTimes } from "@eskais/app-sdk"
-import { z } from "zod"
+import { defineResource, memoryService, quantityTimes } from "@eskais/app-sdk"
 
+import { lines, money, number, relation, text } from "@/components/ui/fields"
 import { ResourceForm } from "@/components/ui/resource-form"
 
 import { Backoffice } from "./app-sdk-backoffice"
 
-const product = z.object({ id: z.number(), name: z.string().meta({ title: "Name" }) })
+const productFields = { id: number(), name: text({ label: "Name" }) }
 
-const products = defineResource<z.infer<typeof product>>()({
-  key: "docs-line-products",
-  label: { one: "Product", other: "Products" },
-  schema: product,
-  service: memoryService(product, {
-    rows: [
-      { id: 1, name: "Wing nut M6" },
-      { id: 2, name: "Cardboard box S" },
-      { id: 3, name: "Packing tape" },
-    ],
-  }),
+const wingNut = { id: 1, name: "Wing nut M6" }
+const box = { id: 2, name: "Cardboard box S" }
+const tape = { id: 3, name: "Packing tape" }
+
+const products = defineResource("docs-line-products", {
+  one: "Product",
+  other: "Products",
+  service: memoryService({ rows: [wingNut, box, tape] }),
   title: (row) => row.name,
+  fields: productFields,
 })
 
-const line = z.object({
-  productId: z.number().meta({ title: "Product" }),
-  quantity: z.number().int().min(1).meta({ title: "Quantity" }),
-  unitCost: z.number().min(0).meta({ title: "Unit cost" }),
-})
-
-const purchaseOrder = z.object({
-  id: z.number(),
-  supplier: z.string().min(1).meta({ title: "Supplier" }),
-  lines: z.array(line).min(1).meta({ title: "Lines" }),
-})
-
-const purchaseOrders = defineResource<z.infer<typeof purchaseOrder>>()({
-  key: "docs-purchase-orders",
-  label: { one: "Purchase order", other: "Purchase orders" },
-  schema: purchaseOrder,
-  service: memoryService(purchaseOrder, { rows: [] }),
-  relations: { lines: embeds(z.array(line)) },
-  fields: [
-    { key: "supplier" },
+const fields = {
+  id: number(),
+  supplier: text({ label: "Supplier", required: true }),
+  lines: lines(
     {
-      key: "lines",
-      fields: [{ key: "productId", resource: () => products }],
-      total: { amount: quantityTimes("unitCost"), currency: "EUR" },
+      product: relation(() => products, { label: "Product", show: "name", input: "productId", required: true }),
+      quantity: number({ label: "Quantity", required: true, integer: true, min: 1 }),
+      unitCost: money({ label: "Unit cost", required: true, min: 0 }),
     },
-  ],
+    { label: "Lines", required: true, column: false, total: { amount: quantityTimes("unitCost") } },
+  ),
+}
+
+const purchaseOrders = defineResource("docs-purchase-orders", {
+  one: "Purchase order",
+  other: "Purchase orders",
+  service: memoryService({ rows: [] }),
+  title: (row) => row.supplier,
+  fields,
 })
 
 const defaults = {
   supplier: "Greenhill Wholesale",
   lines: [
-    { productId: 1, quantity: 300, unitCost: 0.18 },
-    { productId: 2, quantity: 50, unitCost: 0.3 },
+    { productId: wingNut.id, quantity: 300, unitCost: 0.18 },
+    { productId: box.id, quantity: 50, unitCost: 0.3 },
   ],
 }
 

@@ -106,7 +106,8 @@ function moonPhase(date: Date): MoonPhase {
 }
 
 /** Light from the sun's altitude, in degrees: night below -12°, twilight to 0°, golden hour to 8°, day above. */
-type Daylight = "night" | "twilight" | "golden" | "day"
+export const Daylight = { night: "night", twilight: "twilight", golden: "golden", day: "day" } as const
+export type Daylight = (typeof Daylight)[keyof typeof Daylight]
 
 function daylightAt(sunAltitudeDegrees: number): Daylight {
   if (sunAltitudeDegrees < -12) return "night"
@@ -116,4 +117,4 @@ function daylightAt(sunAltitudeDegrees: number): Daylight {
 }
 
 export { daylightAt, moonPhase, moonPosition, radiansPerDegree, sunPosition }
-export type { Daylight, MoonPhase, SkyPosition }
+export type { MoonPhase, SkyPosition }

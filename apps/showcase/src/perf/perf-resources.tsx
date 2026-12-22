@@ -1,10 +1,12 @@
-import { defineBoard, defineResource, memoryService } from "@eskais/app-sdk"
+import { defineBoard } from "@eskais/app-sdk/features"
+import { defineResource, defineValues, memoryService } from "@eskais/app-sdk"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { useState } from "react"
 import { z } from "zod"
 
 import { ResourceBoard } from "@/components/ui/resource-board"
 import { createDataClient } from "@/components/ui/server-data"
+import { choice, date, number, text } from "@/components/ui/fields"
 
 const Stage = { todo: "todo", doing: "doing", review: "review", done: "done" } as const
 const stages = Object.values(Stage)
@@ -19,10 +21,9 @@ const card = z.object({
 })
 type Card = z.infer<typeof card>
 
-const cards = defineResource<Card>()({
-  key: "perf-cards",
-  label: { one: "Card", other: "Cards" },
-  schema: card,
+const cards = defineResource("perf-cards", {
+  one: "Card",
+  other: "Cards",
   service: memoryService(card, {
     rows: Array.from({ length: 200 }, (_, index): Card => ({
       id: index + 1,
@@ -33,8 +34,16 @@ const cards = defineResource<Card>()({
     })),
   }),
   title: (row) => row.title,
-  columns: [{ key: "title" }, { key: "stage" }, { key: "owner" }, { key: "due" }],
-  filters: [{ key: "stage" }, { key: "owner" }],
+  fields: {
+    id: number(),
+    title: text(),
+    stage: choice(defineValues({ todo: "Todo", doing: "Doing", review: "Review", done: "Done" }), {
+      required: true,
+      filter: true,
+    }),
+    owner: choice(defineValues({ Ana: "Ana", Leo: "Leo", Mia: "Mia", Teo: "Teo" }), { required: true, filter: true }),
+    due: date({ required: true }),
+  },
 })
 
 const board = defineBoard(cards, { groupBy: "stage", card: ["owner", "due"] })

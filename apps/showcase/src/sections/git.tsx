@@ -3,7 +3,7 @@ import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { CommitHistory } from "@/components/ui/commit-history"
 import { GitTree } from "@/components/ui/git-tree"
-import type { Commit } from "@/lib/commit-graph"
+import { type Commit, CommitStatus } from "@/lib/commit-graph"
 import type { GitTreeFile } from "@/lib/git-status"
 
 import { Section } from "../section"
@@ -15,7 +15,7 @@ const trail = trailCommits(NOW)
 function CommitTrailDemo() {
   const [commits, setCommits] = useState<Commit[]>(() => [pendingCommit(NOW, trail[0]?.id ?? ""), ...trail])
   const [branch, setBranch] = useState("main")
-  const pending = commits[0]?.status === "pending"
+  const pending = commits[0]?.status === CommitStatus.pending
   return (
     <div className="flex w-full max-w-md flex-col gap-items">
       <CommitHistory

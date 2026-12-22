@@ -15,6 +15,7 @@ import { createContext, use, useMemo, useRef, type ComponentProps, type FocusEve
 import { buttonVariants, type ButtonLookProps } from "@/components/ui/button"
 import { ControlTooltip } from "@/components/ui/tooltip"
 import { cnState } from "@/lib/utils"
+import { ChangeReason } from "@/lib/change-reason"
 
 const floatingSurfaceClassName =
   "z-popover m-0 surface-floating outline-none origin-(--transform-origin) transition duration-micro ease-standard data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0 motion-reduce:transition-opacity motion-reduce:data-ending-style:scale-100 motion-reduce:data-starting-style:scale-100"
@@ -64,7 +65,7 @@ function Popover({ onOpenChange, ...props }: PopoverProps) {
           if (
             !open &&
             unfocused.current &&
-            details.reason === "focus-out" &&
+            details.reason === ChangeReason.focusOut &&
             hostsTrigger(details.event?.target, trigger.current)
           ) {
             details.cancel()

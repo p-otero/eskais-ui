@@ -1,16 +1,9 @@
 import { afterEach, describe, expect, test, vi } from "vitest"
 
-import {
-  dataLabelsOf,
-  defineLocale,
-  defineTenant,
-  OverrideError,
-  OverrideIssueCode,
-  tenantMessages,
-  TenantLocation,
-  type OverrideIssue,
-  type TenantCatalog,
-} from "../../src/index.ts"
+import { dataLabelsOf } from "../../src/index.ts"
+import { defineLocale, type OverrideIssue, type TenantCatalog } from "../../src/index.ts"
+import { defineTenant, TenantLocation } from "../../src/entry/settings.ts"
+import { OverrideError, OverrideIssueCode, tenantMessages } from "../../src/i18n/tenant-messages.ts"
 
 const en = (await import("../../locales/en.json")).default
 const es = (await import("../../locales/es.json")).default

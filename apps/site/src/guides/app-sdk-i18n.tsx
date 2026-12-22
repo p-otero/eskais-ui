@@ -8,7 +8,7 @@ export default function AppSdkI18nGuide() {
       <DocTitle
         eyebrow="App SDK"
         title="Languages and formatting"
-        description="The shipped catalogs, your own words over them, strict catalogs the compiler checks, and dates and money in one zone."
+        description="Each word where you declare what it names, translations the compiler checks, the package's own words in five languages, and dates and money in one zone."
       />
       <AppSdkDemoLink />
       <AppSdkI18n />

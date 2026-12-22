@@ -21,6 +21,7 @@ import { useVinylStage, type VinylRenderer } from "@/components/ui/use-vinyl-sta
 import { vinylScrubber } from "@/components/ui/vinyl-scrubber-primitive"
 import { recordPointAt, secondsPerTurn } from "@/components/ui/vinyl-scrubber-view"
 import { cn } from "@/lib/utils"
+import { StageRenderer } from "@/lib/three-stage"
 
 const { Root: VinylScrubberRoot } = createParts(vinylScrubber, { root: "div" })
 
@@ -344,7 +345,7 @@ function VinylScrubber({
           onPointerUp={endScratch}
           onPointerCancel={endScratch}
         >
-          {renderer === "drawn" ? <Drawing title={title} subtitle={subtitle} /> : null}
+          {renderer === StageRenderer.drawn ? <Drawing title={title} subtitle={subtitle} /> : null}
         </div>
         <div data-slot="vinyl-panel">
           <div data-slot="vinyl-time">

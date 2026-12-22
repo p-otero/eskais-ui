@@ -2,11 +2,12 @@
 
 import type { ModelScanMask, ModelScanPersonSource } from "@/components/ui/model-scan-mask"
 import { useModelScanIntro } from "@/components/ui/use-model-scan-intro"
+import type { ObjectFit } from "@/lib/object-fit"
 
 type ModelScanIntroProps = {
   src: string
   ratio: number
-  fit: "contain" | "cover"
+  fit: ObjectFit
   mask: ModelScanMask | null
   person: ModelScanPersonSource
   onHandOff: () => void

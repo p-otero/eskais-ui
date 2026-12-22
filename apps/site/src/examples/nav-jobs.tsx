@@ -1,5 +1,6 @@
-import { defineJob, JobState, memoryPreferences, type JobStatus } from "@eskais/app-sdk"
-import { useJob } from "@eskais/app-sdk/react"
+import { defineJob, JobState, type JobStatus } from "@eskais/app-sdk/live"
+import { memoryPreferences } from "@eskais/app-sdk/settings"
+import { useJob } from "@eskais/app-sdk/live/react"
 import { DownloadIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"

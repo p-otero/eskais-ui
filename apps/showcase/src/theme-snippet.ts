@@ -1,3 +1,5 @@
+import { LEFT_OFF } from "./appearance-values"
+
 type Seeds = { brand: string; linkBrand: string; neutralHue: number; neutralChroma: number; radius: number }
 
 type Attributes = {
@@ -15,8 +17,8 @@ function glassTokens(strength: number) {
 function themeSnippet(seeds: Seeds, attributes: Attributes = { density: "default", radius: "default" }) {
   const steps = [
     attributes.glass === undefined ? "" : 'data-theme="glass"',
-    attributes.density === "default" ? "" : `data-density="${attributes.density}"`,
-    attributes.radius === "default" || attributes.radius === null ? "" : `data-radius="${attributes.radius}"`,
+    attributes.density === LEFT_OFF ? "" : `data-density="${attributes.density}"`,
+    attributes.radius === LEFT_OFF || attributes.radius === null ? "" : `data-radius="${attributes.radius}"`,
   ].filter(Boolean)
   const lines = [
     ...(steps.length > 0 ? [`/* On <html>: ${steps.join(" ")} */`, ""] : []),
@@ -25,7 +27,7 @@ function themeSnippet(seeds: Seeds, attributes: Attributes = { density: "default
     `  --link-brand: ${seeds.linkBrand};`,
     `  --neutral-hue: ${String(seeds.neutralHue)};`,
     `  --neutral-chroma: ${String(seeds.neutralChroma)};`,
-    ...(attributes.radius === "default" ? [`  --radius: ${String(seeds.radius)}rem;`] : []),
+    ...(attributes.radius === LEFT_OFF ? [`  --radius: ${String(seeds.radius)}rem;`] : []),
     "}",
   ]
   if (attributes.glass !== undefined) {

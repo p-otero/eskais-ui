@@ -7,7 +7,7 @@ import { renderToString } from "react-dom/server"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 
 import { TimerBar, type TimerBarProps, type TimerBarText } from "@/components/ui/timer-bar"
-import { timerBar } from "@/components/ui/timer-bar-primitive"
+import { TimerChangeReason, timerBar } from "@/components/ui/timer-bar-primitive"
 import {
   adjustTimer,
   pauseTimer,
@@ -57,7 +57,7 @@ function Bar({
 
 const time = () => screen.getByRole("timer").textContent
 const advance = (ms: number) => act(() => vi.advanceTimersByTime(ms))
-const finishes = () => onTimerChange.mock.calls.filter(([, details]) => details.reason === "finish")
+const finishes = () => onTimerChange.mock.calls.filter(([, details]) => details.reason === TimerChangeReason.finish)
 
 const heard = () => document.body.textContent
 

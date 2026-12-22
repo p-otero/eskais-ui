@@ -3,23 +3,26 @@
 import { useMemo } from "react"
 
 import {
-  betterAuthSession,
+  betterAuthUser,
   type BetterAuthSessionData,
   type BetterAuthSessionOptions,
   type BetterAuthUser,
 } from "../../session/better-auth.ts"
-import type { Session } from "../../session/session.ts"
 
 export type BetterAuthSessionState<User = BetterAuthUser> = {
   data: BetterAuthSessionData<User> | undefined
   isPending?: boolean
 }
 
-/** A new `Session` comes on sign-in, sign-out, an organization switch, or a new `options` object: keep it stable. */
-export function useBetterAuthSession<User = BetterAuthUser>(
+/**
+ * `betterAuthUser` over `authClient.useSession()`, for `DataLayer`'s `user`. A new user comes on sign-in, sign-out, a
+ * role change or a new `options` object: keep it stable.
+ */
+export function useBetterAuthUser<User = BetterAuthUser>(
   state: BetterAuthSessionState<User>,
+  permissions: Readonly<Record<string, string>>,
   options?: BetterAuthSessionOptions<User>,
-): Session<User> {
+): (User & { readonly permissions: readonly string[] }) | null {
   const { data } = state
-  return useMemo(() => betterAuthSession(data, options), [data, options])
+  return useMemo(() => betterAuthUser(data, permissions, options), [data, permissions, options])
 }

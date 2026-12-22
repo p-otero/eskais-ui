@@ -4,29 +4,23 @@ import { QueryClient } from "@tanstack/react-query"
 import { describe, expect, test } from "vitest"
 import { z } from "zod"
 
+import { createControllerScope } from "../../src/controller/controller.ts"
+import { createSession, data, defineBulkAction, defineResource, memoryService, textField } from "../../src/index.ts"
 import {
-  ActionTargetKind,
-  createControllerScope,
-  createSession,
-  defineBulkAction,
-  defineResource,
   defineSearch,
   defineThread,
-  memoryService,
-  ResourceAction,
   ThreadMessageKind,
   type ThreadMessage,
   type ThreadSource,
-} from "../../src/index.ts"
-import {
-  createBulkAction,
-  createEditConflict,
-  createResource,
-  createResourceFeed,
-  createSearch,
-  createThread,
-} from "../../src/react/index.ts"
+} from "../../src/entry/features.ts"
+import { createBulkAction } from "../../src/react/bulk-action-controller.ts"
+import { createEditConflict } from "../../src/react/edit-conflict-controller.ts"
+import { createResource } from "../../src/react/resource-controller.ts"
+import { createResourceFeed } from "../../src/react/feed-controller.ts"
+import { createSearch } from "../../src/react/search-controller.ts"
+import { createThread } from "../../src/react/thread-controller.ts"
 import { backoffice, CustomerStatus, signal, type Customer } from "../fixtures.ts"
+import { denied } from "../decisions.ts"
 
 const ticketSchema = z.object({ id: z.number(), status: z.string() })
 type Ticket = z.infer<typeof ticketSchema>
@@ -41,9 +35,8 @@ describe("createBulkAction in pure Node", () => {
     const selectedHistory: (readonly string[])[] = []
     let failSecond = true
 
-    const archive = defineBulkAction<Customer>({
+    const archive = defineBulkAction(customers, {
       id: "customers.archive-node",
-      resource: customers,
       each: (row) => {
         if (row.id === rows[1]?.id && failSecond) return Promise.reject(new Error("locked"))
         return Promise.resolve()
@@ -56,16 +49,16 @@ describe("createBulkAction in pure Node", () => {
       selection: { select: (ids) => selectedHistory.push(ids) },
     })
 
-    const first = await bulk.run({ kind: ActionTargetKind.rows, rows })
-    expect(first?.succeeded).toHaveLength(2)
-    expect(first?.failed).toHaveLength(1)
+    const first = await bulk.run(rows)
+    expect(first.ok && first.value.succeeded).toHaveLength(2)
+    expect(first.ok && first.value.failed).toHaveLength(1)
     expect(bulk.getState().failed).toHaveLength(1)
     expect(selectedHistory).toEqual([[String(rows[1]?.id)]])
 
     failSecond = false
     const retried = await bulk.retryFailed()
-    expect(retried?.succeeded).toHaveLength(1)
-    expect(retried?.failed).toHaveLength(0)
+    expect(retried.ok && retried.value.succeeded).toHaveLength(1)
+    expect(retried.ok && retried.value.failed).toHaveLength(0)
     expect(bulk.getState().failed).toEqual([])
     expect(selectedHistory).toEqual([[String(rows[1]?.id)], []])
 
@@ -81,7 +74,7 @@ describe("createEditConflict in pure Node", () => {
     const { customers, customerService } = backoffice({ count: 2, versioned: true })
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const scope = createControllerScope()
-    const session = createSession({ user: { id: 1 }, can: () => true })
+    const session = createSession({ user: { id: 1 } })
     const reloaded: Customer[] = []
     const savedRows: Customer[] = []
 
@@ -126,7 +119,7 @@ describe("createResourceFeed in pure Node", () => {
     const { customers } = backoffice({ count: 12 })
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const scope = createControllerScope()
-    const session = createSession({ user: { id: 1 }, can: () => true })
+    const session = createSession({ user: { id: 1 } })
 
     const feed = createResourceFeed(customers, { client, size: 5, session, scope })
     await feed.settled()
@@ -187,7 +180,17 @@ describe("createThread in pure Node", () => {
   test("reads paginated messages oldest-first, posts with parent record cache update, and checks read refusal", async () => {
     expect(typeof document).toBe("undefined")
     const service = memoryService<Ticket, number>(ticketSchema, { rows: [{ id: 1, status: "open" }] })
-    const tickets = defineResource<Ticket>()({ key: "nodeTickets", schema: ticketSchema, service })
+    const tickets = defineResource("nodeTickets", {
+      one: "Ticket",
+      other: "Tickets",
+      service,
+      title: (row) => row.status,
+      fields: {
+        id: data(z.number()),
+        status: textField(),
+      },
+      can: { get: ({ has }) => has("tickets.read") },
+    })
     const pages: ThreadMessage[][] = [
       [
         { id: "m3", kind: ThreadMessageKind.reply, body: "Third", at: 300 },
@@ -209,8 +212,8 @@ describe("createThread in pure Node", () => {
     const thread = defineThread(tickets, { id: "messages", source: threadSource })
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const scope = createControllerScope()
-    const admin = createSession({ user: { id: 1 }, can: () => true })
-    const denied = createSession({ user: { id: 2 }, can: (op) => op !== ResourceAction.get })
+    const admin = createSession({ user: { id: 1 }, permissions: ["tickets.read"] })
+    const reader = createSession({ user: { id: 2 } })
 
     const detail = createResource(tickets, 1, { client, session: admin, scope })
     const ctrl = createThread(thread, 1, { client, size: 2, session: admin, scope })
@@ -228,8 +231,8 @@ describe("createThread in pure Node", () => {
     expect(ctrl.getState().messages.map((m) => m.id)).toEqual(["m1", "m2", "m3", "m4"])
     expect(detail.getState().row?.status).toBe("replied")
 
-    const blocked = createThread(thread, 1, { client, session: denied })
-    expect(blocked.getState().allowed).toMatchObject({ allowed: false })
+    const blocked = createThread(thread, 1, { client, session: reader })
+    expect(blocked.getState().decision).toEqual(denied())
     expect(blocked.getState().isLoading).toBe(false)
     blocked.dispose()
     scope.dispose()

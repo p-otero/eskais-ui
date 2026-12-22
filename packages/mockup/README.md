@@ -10,12 +10,12 @@ npx eskais-mockup inspect                   # or: pnpm exec, yarn, bunx
 npx eskais-mockup validate team
 ```
 
-`<version>` is an Eskais UI release (`npm view @eskais/mockup version` prints the latest). Install the package before running `npx eskais-mockup`: the command is its bin, and the unscoped name on npm isn't this package. It needs Node 22.12 or newer, and bundles with [Rolldown](https://rolldown.rs), its one dependency (a prebuilt binary, about 9 MB to download, with no install script). Tailwind, React and TypeScript are the project's own. Packages must be in `node_modules`: Yarn needs `nodeLinker: node-modules` or `pnpm`.
+`<version>` is an Eskais UI release (`npm view @eskais/mockup version` prints the latest). Install the package before running `npx eskais-mockup`: the command is its bin, and the unscoped `eskais-mockup` on npm is a placeholder of ours that only prints how to install `@eskais/mockup`. It needs Node 22.12 or newer, and bundles with [Rolldown](https://rolldown.rs), its one dependency (a prebuilt binary, about 9 MB to download, with no install script). Tailwind, React and TypeScript are the project's own; with TypeScript 7, `validate` stops on a tsconfig that still sets `baseUrl`, which that version removed. Packages must be in `node_modules`: Yarn needs `nodeLinker: node-modules` or `pnpm`.
 
 An Eskais UI project can copy the source instead, with no npm dependency, and run it with Bun 1.4 or newer. It's the same code:
 
 ```bash
-npx shadcn@latest add @eskais/eskais-mockup-cli
+npx shadcn@4.23.0 add @eskais/eskais-mockup-cli
 bun .agents/tools/eskais-mockup/cli.ts validate team
 ```
 
@@ -51,12 +51,14 @@ export default function Team() {
 | `build <name>`          | Bundles `.mockups/<name>/screen.tsx` into `out.html` (`out-<state>-<theme>.html` with `--state`), writes `manifest.json`.                  |
 | `validate <name>`       | Builds the page, checks the page and the sources, runs the agent check, then prints the install, proposed, sdkParts, gaps and screenshots. |
 | `gallery [dir]`         | Writes `<dir>/gallery.html` (`.mockups` by default) with every screenshot, and lists them.                                                 |
-| `clean [name]`          | Removes one mockup, or the whole `.mockups` folder.                                                                                        |
+| `clean [name]`          | Removes one mockup, or the whole `.mockups` folder. A name that would reach outside `.mockups` (`..`, `.`, a path) is refused with exit 2. |
 | `classes [paths…]`      | Compiles every class in the sources with the project's Tailwind and lists each one that generates no CSS, as `file:line:col`.              |
 
-Flags: `--project <dir>`, `--css <file>` (the stylesheet only), `--tsconfig <file>`, `--tailwind <dir>` (a workspace package that installs Tailwind), `--state <name>|all` (`build`, `validate`: a named state from `fixtures.ts`), `--theme <name>`, `--scheme light|dark|system`, `--out <file>`, `--max <n>`, `--allow <class,…>` (`classes`: names it accepts), `--json` (`inspect`, `gallery`, `classes`), `--gallery` (`build`, `validate`: write the gallery and print its path last) and `--no-agent` (`validate`: skip the agent check).
+Flags: `--project <dir>`, `--css <file>` (the stylesheet only), `--tsconfig <file>`, `--tailwind <dir>` (a workspace package that installs Tailwind), `--state <name>|all` (`build`, `validate`: a named state from `fixtures.ts`), `--theme <name>`, `--scheme light|dark|system`, `--out <file>`, `--max <n>`, `--allow <class,…>` (`classes`: names it accepts), `--json` (`inspect`, `validate`, `gallery`, `classes`), `--gallery` (`build`, `validate`: write the gallery and print its path last), `--no-agent` (`validate`: skip the agent check) and `--strict` (`build`, `validate`: every warning fails the run).
 
-The agent check opens each page in a headless Chrome, Chromium or Edge (`ESKAIS_MOCKUP_BROWSER` names one) with UI SDK's agent bridge, and reports, as `agent` problems, the controls no UI SDK component owns (an agent can't see them), the components and controls without an accessible name, and destructive controls (`data-variant="destructive"`, or a label like Delete, Remove or Discard) outside any `data-agent-confirm`. Without a browser, or without `@ui-sdk/react`, it's a warning. Exit codes: `0` fine, `1` problems to fix, `2` an environment or usage error.
+The agent check opens each page in a headless Chrome, Chromium or Edge (`ESKAIS_MOCKUP_BROWSER` names one) with UI SDK's agent bridge, and reports, as `agent` problems, the controls no UI SDK component owns (an agent can't see them), the components and controls without an accessible name, and destructive controls (`data-variant="destructive"`, or a label that starts with Delete, Remove or Discard) outside any `data-agent-confirm`; such a word later in the label, or a verb like Deactivate or Overwrite, is a warning. Without a browser, or without `@ui-sdk/react`, it's a warning. Nothing else in `validate` looks at the rendered page: it runs no axe or contrast check, renders at 1280×900 only, and checks dark only in a page built with `--scheme dark`, so look at every screenshot. Exit codes: `0` fine, `1` problems to fix, `2` an environment or usage error. A flag the command doesn't read, a value given to a switch or a second mockup name is a warning on stderr, with the exit code unchanged.
+
+Some rules are warnings, printed on stderr as `warning: file:line:col rule message` without changing the exit code: a `fetch` the network rule can't follow (`fetch?.()`, `window.fetch`, `const get = fetch`) and `navigator.sendBeacon`, a control made with `createElement("button")`, an `export … from` a module the project doesn't declare, a palette colour (`bg-red-500`) or another arbitrary value (`z-[5]`), the style rules in `screen.tsx` (in `parts/` they are errors) and a possibly destructive control. `--strict` makes every warning a problem with exit `1`, and a misused flag exit `2`; run with it, since a future minor release makes it the default. `validate --json` gives each problem its `severity`. The source rules are patterns over the code that skip comments, strings and JSX text, not a type checker. An unexpected error prints one line and exits `1`; `--debug` or `DEBUG=eskais-mockup` adds the stack.
 
 ## Present every screen
 

@@ -1,6 +1,10 @@
 import { createColorScheme, createPreference, type ColorSchemeValue, type ValueStorage } from "@ui-sdk/core"
 import { assumeType } from "@/lib/narrow"
 
+/** The value that leaves an appearance attribute off `<html>`, so the theme's own seeds and shape apply. */
+const AppearanceValue = { leftOff: "default" } as const
+const DARK_SCHEME = "dark" satisfies ColorSchemeValue
+
 const defaultThemes = ["default", "compact", "glass", "liquid"] as const
 const defaultPalettes = ["default", "neutral", "blue", "violet", "green", "orange"] as const
 const densities = ["default", "compact"] as const
@@ -35,7 +39,7 @@ type AppearanceOptions<Theme extends string, Palette extends string> = {
 }
 
 function setAttribute(html: HTMLElement, name: string, value: string) {
-  if (value === "default") html.removeAttribute(name)
+  if (value === AppearanceValue.leftOff) html.removeAttribute(name)
   else html.setAttribute(name, value)
 }
 
@@ -114,7 +118,7 @@ function createAppearance<
     if (typeof document === "undefined") return
     const html = document.documentElement
     const scheme = colorScheme.get()
-    html.classList.toggle("dark", scheme.resolved === "dark")
+    html.classList.toggle("dark", scheme.resolved === DARK_SCHEME)
     // Spec: the theme's no-JS dark fallback reads this, so an explicit light choice beats a dark system.
     html.setAttribute("data-color-scheme", scheme.value)
     setAttribute(html, "data-theme", theme.get().value)
@@ -125,7 +129,7 @@ function createAppearance<
 
   function look() {
     const scheme = colorScheme.get()
-    return [scheme.resolved === "dark", scheme.value, theme, palette, density, radius]
+    return [scheme.resolved === DARK_SCHEME, scheme.value, theme, palette, density, radius]
       .map((part) => (typeof part === "object" ? part.get().value : String(part)))
       .join(" ")
   }
@@ -173,7 +177,10 @@ function scriptLiteral(value: unknown) {
  * theme, palette or colour scheme doesn't change the page after it shows. A cookie storage is read too.
  */
 function appearanceScript(
-  appearance: Record<"colorScheme" | "theme" | "palette" | "density" | "radius", ScriptPreference>,
+  appearance: Record<
+    keyof Pick<Appearance, "colorScheme" | "theme" | "palette" | "density" | "radius">,
+    ScriptPreference
+  >,
 ) {
   const preferences: ScriptPreference[] = [
     appearance.colorScheme,
@@ -196,5 +203,14 @@ type Appearance<Theme extends string = string, Palette extends string = string> 
   typeof createAppearance<Theme, Palette>
 >
 
-export { appearanceScript, createAppearance, defaultPalettes, defaultThemes, densities, radii, withoutTransitions }
+export {
+  AppearanceValue,
+  appearanceScript,
+  createAppearance,
+  defaultPalettes,
+  defaultThemes,
+  densities,
+  radii,
+  withoutTransitions,
+}
 export type { Appearance, AppearanceOptions, Density, Radius }

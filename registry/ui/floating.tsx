@@ -1,10 +1,13 @@
 import type { ComponentProps } from "react"
 
 import { cn } from "@/lib/utils"
+import type { Align } from "@/lib/align"
 
-type FloatingSide = "top" | "bottom" | "start" | "end"
-type FloatingAlign = "start" | "center" | "end"
-type FloatingStrategy = "sticky" | "fixed" | "absolute"
+export const FloatingSide = { top: "top", bottom: "bottom", start: "start", end: "end" } as const
+export type FloatingSide = (typeof FloatingSide)[keyof typeof FloatingSide]
+export type FloatingAlign = Align
+export const FloatingStrategy = { sticky: "sticky", fixed: "fixed", absolute: "absolute" } as const
+export type FloatingStrategy = (typeof FloatingStrategy)[keyof typeof FloatingStrategy]
 
 // Spec: safe-area insets are physical, so the inline sides swap them under rtl.
 const sideClassName: Record<FloatingSide, string> = {
@@ -61,4 +64,4 @@ function FloatingContent({ className, ...props }: ComponentProps<"div">) {
 }
 
 export { Floating, FloatingContent }
-export type { FloatingAlign, FloatingProps, FloatingSide, FloatingStrategy }
+export type { FloatingProps }

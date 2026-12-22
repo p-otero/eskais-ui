@@ -11,6 +11,7 @@ import { prismPicker } from "@/components/ui/prism-picker-primitive"
 import { parseActionRefusal } from "@/lib/action-refusal"
 
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 
@@ -101,9 +102,7 @@ test("it has no axe violations", async () => {
 
 test("an agent finds the picker and its dial, and sets a wavelength or a hue", async () => {
   render(<PrismPicker label="Prism colour" />)
-  const entries = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const entries = agent.snapshot().filter(isOnPage)
   for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const picker = entries.find((entry) => entry.label === "Prism colour")
   expect(picker?.actions).toEqual(expect.arrayContaining(["setWavelength", "setHue"]))

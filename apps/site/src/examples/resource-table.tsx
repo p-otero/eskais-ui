@@ -1,20 +1,21 @@
-import { ColumnKind, type ColumnDef } from "@eskais/app-sdk"
-
 import { ResourceTable } from "@/components/ui/resource-table"
 
-import { Backoffice, blockCustomer, customers, type Customer } from "./app-sdk-backoffice"
+import { Backoffice, blockCustomer, customers } from "./app-sdk-backoffice"
 
-const columns: ColumnDef<Customer>[] = [
-  { key: "name", sortable: true, editable: true },
-  { key: "email", editable: true },
-  { key: "status", as: ColumnKind.status, tones: { active: "success", blocked: "destructive" } },
-  { key: "createdAt", label: "Created", as: ColumnKind.relativeTime, sortable: true },
-]
+const columns = [{ key: "name", editable: true }, { key: "email", editable: true }, "status", "createdAt"]
 
 export default function ResourceTableDemo() {
   return (
     <Backoffice>
-      {() => <ResourceTable resource={customers} columns={columns} actions={[blockCustomer]} className="w-full" />}
+      {() => (
+        <ResourceTable
+          resource={customers}
+          columns={columns}
+          rowActions={[blockCustomer]}
+          bulkActions={[blockCustomer]}
+          className="w-full"
+        />
+      )}
     </Backoffice>
   )
 }

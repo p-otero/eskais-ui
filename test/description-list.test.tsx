@@ -15,6 +15,7 @@ import { descriptionValue } from "@/components/ui/description-list-primitive"
 
 import { axeViolations } from "./axe"
 import { settle } from "./overlay-helpers"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 
@@ -121,9 +122,7 @@ test("agents copy a value by its term; the button stays out of their snapshot", 
   const writeText = stubClipboard()
   render(<Details />)
   await settle()
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   const value = components.find((entry) => entry.component === "description-value")
   expect(value?.label).toBe("Commit")
   expect(value?.actions).toEqual(["copy"])

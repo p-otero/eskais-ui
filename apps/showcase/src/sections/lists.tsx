@@ -5,14 +5,17 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { IconTile, List, ListGroup, ListItem } from "@/components/ui/list-item"
 import { StatusDot, StatusPill } from "@/components/ui/status-pill"
-import type { Tone } from "@/lib/tone"
+import { Tone } from "@/lib/tone"
 
 import { Section } from "../section"
+
+const IssueGroup = { proposed: "proposed", active: "active" } as const
+type IssueGroup = (typeof IssueGroup)[keyof typeof IssueGroup]
 
 type Issue = {
   id: string
   title: string
-  group: "proposed" | "active"
+  group: IssueGroup
   status: { label: string; tone: Tone }
   labels: string[]
   updated: string
@@ -146,7 +149,7 @@ function ListsSection() {
                       </>
                     }
                     actions={
-                      issue.group === "proposed" ? (
+                      issue.group === IssueGroup.proposed ? (
                         <Button size="sm" variant="outline" aria-label={`Approve ${issue.id}`}>
                           Approve
                         </Button>
@@ -173,7 +176,11 @@ function ListsSection() {
                 <StatusDot
                   tone={project.status}
                   label={
-                    project.status === "success" ? "Healthy" : project.status === "warning" ? "Degraded" : "Failing"
+                    project.status === Tone.success
+                      ? "Healthy"
+                      : project.status === Tone.warning
+                        ? "Degraded"
+                        : "Failing"
                   }
                 />
               }

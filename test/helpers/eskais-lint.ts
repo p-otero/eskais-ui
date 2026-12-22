@@ -60,6 +60,7 @@ export function eskaisLinter(prefix: string, plugin = "registry/rules/eskais-oxl
     return path
   }
 
+  // Perf: two oxlint processes that load the JS plugin, which take seconds to start on a loaded machine.
   beforeAll(async () => {
     const fixtures = [...linted, ...fixed]
     for (const { path, source, files } of fixtures) {
@@ -90,7 +91,7 @@ export function eskaisLinter(prefix: string, plugin = "registry/rules/eskais-oxl
     }
     for (const found of diagnostics.values()) found.sort((a, b) => (a.line ?? 0) - (b.line ?? 0))
     for (const { path } of fixed) output.set(path, readFileSync(join(dir, path), "utf8"))
-  })
+  }, 60_000)
   afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
   return {

@@ -1,0 +1,38 @@
+{
+  "id": "c-aggregate-rpc",
+  "title": "Projects over an aggregated, RPC backend",
+  "kind": "migration",
+  "summary": "A backend that isn't REST: one aggregated payload with an ETag, RPC calls that answer `{ error }` with a 200, drafts kept in `localStorage`, and a light/dark toggle painted before the first frame by a script in `index.html`.",
+  "steps": [
+    {
+      "id": "01-appearance",
+      "title": "The theme toggle on defineAppearance",
+      "piece": "defineAppearance + NavAppearanceProvider (nav-appearance)",
+      "doc": "session-and-app-state.md, Appearance: defineAppearance and Putting it on <html>",
+      "patterns": ["themeToggle"],
+      "remove": ["src/theme.ts"]
+    },
+    {
+      "id": "02-data-layer",
+      "title": "Mount the DataLayer once",
+      "piece": "DataLayer + createDataClient",
+      "doc": "forms-flows-drafts.md: useDraft needs the DataLayer; data-and-services.md, step 2",
+      "patterns": ["dataLayer"]
+    },
+    {
+      "id": "03-drafts",
+      "title": "The unsent updates as drafts",
+      "piece": "defineDraft through useDraft",
+      "doc": "forms-flows-drafts.md, Unsaved changes: drafts",
+      "patterns": ["localDraft"],
+      "remove": ["src/use-draft.ts"]
+    },
+    {
+      "id": "04-rpc-actions",
+      "title": "The RPC calls as actions",
+      "piece": "defineAction({ run }) + defineApp({ feedback: { error: { place: FeedbackPlace.page } } }) + useAction + FeedbackRegion",
+      "doc": "actions-and-errors.md, Defining actions and An action's own errors",
+      "patterns": ["handWrite", "errorBody"]
+    }
+  ]
+}

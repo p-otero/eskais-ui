@@ -6,7 +6,7 @@ import {
   type QueryClient,
   type QueryKey,
   type QueryObserverResult,
-} from "@tanstack/react-query"
+} from "@tanstack/query-core"
 
 import {
   defineController,
@@ -18,9 +18,10 @@ import { toServiceError, type ServiceError } from "../core/errors.ts"
 import { appLocale } from "../i18n/app-locale.ts"
 import type { Locale } from "../i18n/locale.ts"
 import type { Search, SearchResults } from "../palette/search.ts"
-import { queryRoot } from "../resource/resource.ts"
+import { queryRoot } from "../resource/query-keys.ts"
 import { sessionScope } from "../session/scope.ts"
 import type { Session } from "../session/session.ts"
+import { whenKnown } from "../session/until-known.ts"
 import { keptData } from "./kept-data.ts"
 
 export type SearchSnapshot = {
@@ -86,7 +87,7 @@ function makeSearchConfig(
   const queryKey: QueryKey = [...searchKey, settled]
   const defaulted = client.defaultQueryOptions<SearchResults, Error, SearchResults, SearchResults, QueryKey>({
     queryKey,
-    queryFn: ({ signal }) => search.query(settled, { signal, session, locale }),
+    queryFn: ({ signal }) => whenKnown(session, signal, () => search.query(settled, { signal, session, locale })),
     enabled: queryEnabled,
     placeholderData: keptData(searchKey),
     staleTime: 30_000,
@@ -182,12 +183,15 @@ export function createSearchBinding(initialSearch: Search, options: SearchContro
       ctrlCtx = ctx
       const batched = notifyManager.batchCalls(ctx.notify)
 
-      ctx.isBusy(() => {
-        const trimmed = rawText.trim()
-        const long = trimmed.length >= search.minLength
-        const typing = enabled && long && settledText !== trimmed
-        return typing || (current.queryEnabled && observer.getCurrentResult().isFetching)
-      })
+      ctx.isBusy(
+        () => {
+          const trimmed = rawText.trim()
+          const long = trimmed.length >= search.minLength
+          const typing = enabled && long && settledText !== trimmed
+          return typing || (current.queryEnabled && observer.getCurrentResult().isFetching)
+        },
+        () => observer.getCurrentQuery().queryHash,
+      )
 
       ctx.effect(() => {
         const stop = observer.subscribe(batched)
@@ -227,7 +231,7 @@ export function createSearchBinding(initialSearch: Search, options: SearchContro
         actions: { setText },
       }
     },
-    { autoStart: options.autoStart, equal: sameSnapshot, scope: options.scope },
+    { autoStart: options.autoStart, equal: sameSnapshot, scope: options.scope, name: "search" },
   )
 
   function sync(inputs: SearchBindingInputs): void {

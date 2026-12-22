@@ -5,13 +5,14 @@ import {
   negate,
   scalarText,
   valuesOf,
-  type DateFormat,
+  DateFormat,
   type FilterLeaf,
   type FilterNode,
-  type FilterOp,
+  FilterLeafType,
+  FilterOp,
   type FilterScalar,
 } from "@/lib/filter-ast"
-import type { FilterSchema, FilterValues } from "@/lib/filter-schema"
+import { FilterFieldKind, type FilterSchema, type FilterValues } from "@/lib/filter-schema"
 
 type SerializeOptions = {
   /** How dates are written. Default ISO 8601: `"iso"`. */
@@ -52,7 +53,19 @@ function andLeaves(node: FilterNode, format: string): FilterLeaf[] {
   return [node]
 }
 
-type QueryParamStyle = "dto" | "suffix" | "bracket"
+export const QueryParamStyle = {
+  dto: "dto",
+  suffix: "suffix",
+  bracket: "bracket",
+} as const
+export type QueryParamStyle = (typeof QueryParamStyle)[keyof typeof QueryParamStyle]
+
+/** How a field with several values goes in the query: `status=a&status=b`, or `status=a,b`. */
+export const QueryArrayStyle = {
+  repeat: "repeat",
+  comma: "comma",
+} as const
+export type QueryArrayStyle = (typeof QueryArrayStyle)[keyof typeof QueryArrayStyle]
 
 const dtoSuffix: Record<FilterOp, string> = {
   eq: "",
@@ -89,8 +102,8 @@ function camel(path: string) {
 }
 
 function paramName(field: string, op: FilterOp, style: QueryParamStyle) {
-  if (style === "dto") return camel(field) + dtoSuffix[op]
-  if (style === "suffix") return op === "eq" ? field : `${field}_${snakeOp[op]}`
+  if (style === QueryParamStyle.dto) return camel(field) + dtoSuffix[op]
+  if (style === QueryParamStyle.suffix) return op === FilterOp.eq ? field : `${field}_${snakeOp[op]}`
   return `${field}[${op}]`
 }
 
@@ -101,20 +114,20 @@ type QueryParamsOptions = SerializeOptions & {
    */
   style?: QueryParamStyle
   /** `"repeat"` (default) sends `status=a&status=b`; `"comma"` sends `status=a,b` and refuses a value with a comma. */
-  arrays?: "repeat" | "comma"
+  arrays?: QueryArrayStyle
   /** Names a param yourself; return `undefined` to use the style's name. */
   name?: (field: string, op: FilterOp) => string | undefined
 }
 
 /** Flat query params, `and` only: a backend DTO, json-server, Django filters or bracket params. */
 function queryParams(ast: FilterNode | null | undefined, options: QueryParamsOptions = {}): URLSearchParams {
-  const { style = "suffix", arrays = "repeat", dates } = options
+  const { style = QueryParamStyle.suffix, arrays = QueryArrayStyle.repeat, dates } = options
   const params = new URLSearchParams()
   if (!ast) return params
   for (const leaf of andLeaves(checked(ast, options.fields), "queryParams")) {
     const name = options.name?.(leaf.field, leaf.op) ?? paramName(leaf.field, leaf.op, style)
-    const texts = valuesOf(leaf).map((value) => scalarText(value, dates, leaf.type === "date"))
-    if (arrays === "comma" && texts.length > 1) {
+    const texts = valuesOf(leaf).map((value) => scalarText(value, dates, leaf.type === FilterLeafType.date))
+    if (arrays === QueryArrayStyle.comma && texts.length > 1) {
       if (texts.some((text) => text.includes(",")))
         throw new FilterSerializeError(`A value of "${leaf.field}" holds a comma; use arrays: "repeat".`)
       params.append(name, texts.join(","))
@@ -124,7 +137,7 @@ function queryParams(ast: FilterNode | null | undefined, options: QueryParamsOpt
 }
 
 type JsonScalar = string | number | boolean | null
-type JsonFilterLeaf = { field: string; op: FilterOp; value: JsonScalar | JsonScalar[]; type?: "date" }
+type JsonFilterLeaf = { field: string; op: FilterOp; value: JsonScalar | JsonScalar[]; type?: FilterLeafType }
 type JsonFilterNode = { and: JsonFilterNode[] } | { or: JsonFilterNode[] } | { not: JsonFilterNode } | JsonFilterLeaf
 
 function jsonScalar(value: FilterScalar, dates: DateFormat | undefined, isDate: boolean): JsonScalar {
@@ -134,14 +147,14 @@ function jsonScalar(value: FilterScalar, dates: DateFormat | undefined, isDate: 
     return value
   }
   const text = scalarText(value, dates, isDate)
-  return dates === "epoch-ms" && (isDate || typeof value !== "string") ? Number(text) : text
+  return dates === DateFormat.epochMs && (isDate || typeof value !== "string") ? Number(text) : text
 }
 
 function toJson(node: FilterNode, dates: DateFormat | undefined): JsonFilterNode {
   if ("and" in node) return { and: node.and.map((child) => toJson(child, dates)) }
   if ("or" in node) return { or: node.or.map((child) => toJson(child, dates)) }
   if ("not" in node) return { not: toJson(node.not, dates) }
-  const isDate = node.type === "date"
+  const isDate = node.type === FilterLeafType.date
   const value = Array.isArray(node.value)
     ? valuesOf(node).map((item) => jsonScalar(item, dates, isDate))
     : jsonScalar(node.value, dates, isDate)
@@ -163,7 +176,7 @@ function searchOnly<S extends FilterSchema>(
   const param = assertFieldName(options.param ?? "q")
   const words: string[] = []
   for (const [key, field] of Object.entries(schema)) {
-    if (field.kind !== "text") continue
+    if (field.kind !== FilterFieldKind.text) continue
     const value = (values as Record<string, unknown>)[key]
     if (typeof value === "string" && value.trim() !== "") words.push(value.trim())
   }
@@ -171,4 +184,4 @@ function searchOnly<S extends FilterSchema>(
 }
 
 export { andLeaves, checked, jsonAst, queryParams, searchOnly, walkLeaves }
-export type { JsonFilterLeaf, JsonFilterNode, JsonScalar, QueryParamsOptions, QueryParamStyle, SerializeOptions }
+export type { JsonFilterLeaf, JsonFilterNode, JsonScalar, QueryParamsOptions, SerializeOptions }

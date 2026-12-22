@@ -1,7 +1,9 @@
 // oxlint-disable max-lines -- fixture data: generated histories and the patches the git views show
 import type { Commit } from "@/lib/commit-graph"
+import { GitFileStatus } from "@/lib/git-status"
+import { Tone } from "@/lib/tone"
 
-type GitTreeFile = { path: string; status?: "added" | "modified" | "deleted" | "renamed"; from?: string }
+type GitTreeFile = { path: string; status?: GitFileStatus; from?: string }
 
 export const NOW = "2026-11-18T21:40:00Z"
 
@@ -260,8 +262,8 @@ export function generateHistory(size: number, seed: number, start: number, pool:
     .toReversed()
     .flat()
     .map((commit) => ({ ...commit, date: new Date(Date.parse(String(commit.date)) + shift).toISOString() }))
-  const tagged = new Map<number, { label: string; tone: "info" | "success" }>(
-    pool.tags.map(([index, label], order) => [index, { label, tone: order === 0 ? "info" : "success" }]),
+  const tagged = new Map<number, { label: string; tone: typeof Tone.info | typeof Tone.success }>(
+    pool.tags.map(([index, label], order) => [index, { label, tone: order === 0 ? Tone.info : Tone.success }]),
   )
   return {
     commits: commits.map((commit, index) => {
@@ -404,7 +406,7 @@ type Line = string
 
 export type PatchFile = {
   path: string
-  status: "added" | "modified" | "deleted" | "renamed"
+  status: GitFileStatus
   from?: string
   similarity?: number
   hunks: { oldStart: number; newStart: number; context?: string; lines: Line[] }[]
@@ -421,14 +423,15 @@ export function renderPatch(files: PatchFile[]): string {
   for (const file of files) {
     const before = file.from ?? file.path
     out.push(`diff --git a/${before} b/${file.path}`)
-    if (file.status === "added") out.push("new file mode 100644", `index 0000000..${shortHash(file.path)}`)
-    else if (file.status === "deleted") out.push("deleted file mode 100644", `index ${shortHash(file.path)}..0000000`)
-    else if (file.status === "renamed") {
+    if (file.status === GitFileStatus.added) out.push("new file mode 100644", `index 0000000..${shortHash(file.path)}`)
+    else if (file.status === GitFileStatus.deleted)
+      out.push("deleted file mode 100644", `index ${shortHash(file.path)}..0000000`)
+    else if (file.status === GitFileStatus.renamed) {
       out.push(`similarity index ${file.similarity ?? 90}%`, `rename from ${before}`, `rename to ${file.path}`)
       out.push(`index ${shortHash(before)}..${shortHash(file.path)} 100644`)
     } else out.push(`index ${shortHash(before)}..${shortHash(`${file.path}!`)} 100644`)
-    out.push(file.status === "added" ? "--- /dev/null" : `--- a/${before}`)
-    out.push(file.status === "deleted" ? "+++ /dev/null" : `+++ b/${file.path}`)
+    out.push(file.status === GitFileStatus.added ? "--- /dev/null" : `--- a/${before}`)
+    out.push(file.status === GitFileStatus.deleted ? "+++ /dev/null" : `+++ b/${file.path}`)
     for (const hunk of file.hunks) {
       const oldCount = hunk.lines.filter((line) => !line.startsWith("+")).length
       const newCount = hunk.lines.filter((line) => !line.startsWith("-")).length

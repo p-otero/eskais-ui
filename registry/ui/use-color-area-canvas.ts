@@ -2,7 +2,7 @@
 
 import { useEffect, type RefObject } from "react"
 
-import { paintArea, type AreaGamut } from "@/lib/oklch-gamut"
+import { paintArea, AreaGamut } from "@/lib/oklch-gamut"
 
 // Perf: half the CSS size, scaled up by the browser: every hue step repaints the area, and more pixels would cost
 // time on each step for no visible gain.
@@ -10,7 +10,7 @@ function paint(canvas: HTMLCanvasElement, hue: number, gamut: AreaGamut) {
   const width = Math.ceil(canvas.clientWidth / 2)
   const height = Math.ceil(canvas.clientHeight / 2)
   if (width < 2 || height < 2) return
-  const wide = gamut === "p3" && matchMedia("(color-gamut: p3)").matches
+  const wide = gamut === AreaGamut.p3 && matchMedia("(color-gamut: p3)").matches
   const context = canvas.getContext("2d", wide ? { colorSpace: "display-p3" } : undefined)
   if (!context) return
   if (canvas.width !== width) canvas.width = width

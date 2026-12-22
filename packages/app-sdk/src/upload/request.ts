@@ -1,3 +1,4 @@
+import { warnDroppedAuthorization } from "../core/development.ts"
 import type { Backend } from "../backend/backend.ts"
 import type { CallContext } from "../core/contracts.ts"
 import { HttpMethod } from "../services/rest-service.ts"
@@ -38,11 +39,22 @@ export type UploadRequestContext = CallContext & {
   onProgress?: (loaded: number, total?: number) => void
 }
 
-async function sessionHeaders(context: CallContext, own: Readonly<Record<string, string>>) {
-  const headers: Record<string, string> = { ...own }
-  const lower = new Set(Object.keys(headers).map((name) => name.toLowerCase()))
+const withoutAuthorization = (headers: Readonly<Record<string, string>>) =>
+  Object.fromEntries(Object.entries(headers).filter(([name]) => name.toLowerCase() !== "authorization"))
+
+// Security: the token has one place: a transport's own `Authorization` never goes, and the token's replaces the
+// backend client's, as it does for every other call to the backend.
+async function sessionHeaders(
+  context: CallContext,
+  backend: Readonly<Record<string, string>> | undefined,
+  own: Readonly<Record<string, string>>,
+) {
   const token = await context.session?.token?.()
-  if (token !== undefined && !lower.has("authorization")) headers.authorization = `Bearer ${token}`
+  if (Object.keys(own).some((name) => name.toLowerCase() === "authorization")) warnDroppedAuthorization("An upload")
+  const shared = token === undefined ? { ...backend } : withoutAuthorization({ ...backend })
+  const headers: Record<string, string> = { ...shared, ...withoutAuthorization(own) }
+  if (token !== undefined) headers.authorization = `Bearer ${token}`
+  const lower = new Set(Object.keys(headers).map((name) => name.toLowerCase()))
   if (context.idempotencyKey !== undefined && !lower.has("idempotency-key"))
     headers["idempotency-key"] = context.idempotencyKey
   return headers
@@ -87,7 +99,7 @@ export async function uploadRequest(request: UploadRequest, context: UploadReque
     method: request.method,
     url: backend !== undefined && !absoluteUrl.test(request.url) ? backend.url(request.url) : request.url,
     body: request.body,
-    headers: session ? await sessionHeaders(context, { ...(await backend?.headers?.()), ...own }) : own,
+    headers: session ? await sessionHeaders(context, await backend?.headers?.(), own) : own,
     signal: context.signal,
     onProgress: context.onProgress ?? (() => undefined),
     withCredentials: session && backend?.credentials === "include",

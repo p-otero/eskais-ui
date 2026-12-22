@@ -8,7 +8,7 @@ import {
   type InfiniteQueryObserverResult,
   type QueryClient,
   type QueryKey,
-} from "@tanstack/react-query"
+} from "@tanstack/query-core"
 
 import {
   defineController,
@@ -18,14 +18,14 @@ import {
 } from "../controller/controller.ts"
 import { ResourceAction } from "../core/constants.ts"
 import type { Page, PagePosition } from "../core/contracts.ts"
-import type { DataLabels } from "../core/data-labels.ts"
+import type { HistoryLabels } from "../core/history-labels.ts"
 import { toServiceError, type ServiceError } from "../core/errors.ts"
 import { firstPosition, nextPosition } from "../core/feed-position.ts"
-import type { Allowed } from "../core/refusal.ts"
+import { type Decision, isAllowed } from "../core/decision.ts"
 import { defineErrors, type Errors } from "../errors/define-errors.ts"
 import { historyEntries, readHistory, type HistoryEntry, type Revision } from "../history/history.ts"
 import { appLocale } from "../i18n/app-locale.ts"
-import { dataLabelsOf } from "../i18n/labels.ts"
+import { historyLabelsOf } from "../i18n/history-messages.ts"
 import type { Resource } from "../resource/resource-types.ts"
 import { sessionScope } from "../session/scope.ts"
 import type { Session } from "../session/session.ts"
@@ -37,7 +37,7 @@ export type ResourceHistorySnapshot<T> = {
   /** Newest first, each with its changes. */
   entries: HistoryEntry<T>[]
   /** `check(ResourceAction.history, row)`, its reason in the controller's locale; nothing is read while refused. */
-  allowed: Allowed
+  decision: Decision
   hasMore: boolean
   isLoading: boolean
   isLoadingMore: boolean
@@ -59,7 +59,7 @@ export type ResourceHistoryControllerOptions<T> = {
   enabled?: boolean | undefined
   session?: Session | undefined
   errors?: Errors | undefined
-  labels?: DataLabels | undefined
+  labels?: HistoryLabels | undefined
   autoStart?: boolean | undefined
   scope?: ControllerScope | undefined
 }
@@ -77,7 +77,7 @@ export type ResourceHistoryBindingInputs<T, Id, F> = {
   enabled: boolean
   session: Session | undefined
   errors: Errors
-  labels: DataLabels
+  labels: HistoryLabels
 }
 
 export type ResourceHistoryBinding<T, Id, F> = {
@@ -88,7 +88,7 @@ export type ResourceHistoryBinding<T, Id, F> = {
 
 type BuiltHistory<T> = {
   queryHash: string
-  allowed: Allowed
+  decision: Decision
   queryEnabled: boolean
   options: DefaultedInfiniteQueryObserverOptions<Page<Revision<T>>, Error, HistoryPages<T>, QueryKey, PagePosition>
 }
@@ -102,14 +102,14 @@ function makeHistoryConfig<T, Id, F>(
   enabled: boolean,
   session: Session | undefined,
   errors: Errors,
-  labels: DataLabels,
+  labels: HistoryLabels,
 ): BuiltHistory<T> {
   const cursor = resource.audit?.history?.cursor === true
   const allowed = resource.check(ResourceAction.history, row, {
     session,
-    notAllowed: labels.history.notAllowed,
+    notAllowed: labels.notAllowed,
   })
-  const queryEnabled = enabled && allowed === true
+  const queryEnabled = enabled && isAllowed(allowed)
   const queryKey: QueryKey = resourceHistoryKey(resource, resource.idKey(id), sessionScope(session), size)
   const infiniteOptions: InfiniteQueryObserverOptions<
     Page<Revision<T>>,
@@ -153,12 +153,12 @@ function makeHistoryConfig<T, Id, F>(
     throwOnError: baseDefaults.throwOnError,
     _optimisticResults: "optimistic",
   }
-  return { queryHash: hashKey(queryKey), allowed, queryEnabled, options: defaulted }
+  return { queryHash: hashKey(queryKey), decision: allowed, queryEnabled, options: defaulted }
 }
 
 function sameSnapshot<T>(a: ResourceHistorySnapshot<T>, b: ResourceHistorySnapshot<T>): boolean {
   const sameAllowed =
-    a.allowed === true || b.allowed === true ? a.allowed === b.allowed : a.allowed.reason === b.allowed.reason
+    isAllowed(a.decision) || isAllowed(b.decision) ? a.decision === b.decision : a.decision.reason === b.decision.reason
   return (
     Object.is(a.entries, b.entries) &&
     sameAllowed &&
@@ -182,7 +182,7 @@ export function createResourceHistoryBinding<T, Id, F>(
   let enabled = options.enabled !== false
   let session = options.session
   let errors = options.errors ?? defineErrors()
-  let labels = options.labels ?? dataLabelsOf(appLocale.get())
+  let labels = options.labels ?? historyLabelsOf(appLocale.get())
 
   let current = makeHistoryConfig(client, resource, id, row, size, enabled, session, errors, labels)
   const observer = new InfiniteQueryObserver<Page<Revision<T>>, Error, HistoryPages<T>, QueryKey, PagePosition>(
@@ -238,14 +238,14 @@ export function createResourceHistoryBinding<T, Id, F>(
 
   function buildSnapshot(
     targetResource: Resource<T, Id, F>,
-    allowed: Allowed,
+    allowed: Decision,
     queryEnabled: boolean,
     targetSession: Session | undefined,
     result: InfiniteQueryObserverResult<HistoryPages<T>, Error>,
   ): ResourceHistorySnapshot<T> {
     return {
       entries: entriesOf(targetResource, result.data?.pages, !result.hasNextPage, targetSession),
-      allowed,
+      decision: allowed,
       hasMore: result.hasNextPage,
       isLoading: queryEnabled && result.isPending,
       isLoadingMore: result.isFetchingNextPage,
@@ -258,7 +258,10 @@ export function createResourceHistoryBinding<T, Id, F>(
       ctrlCtx = ctx
       const batched = notifyManager.batchCalls(ctx.notify)
 
-      ctx.isBusy(() => observer.getCurrentResult().isFetching)
+      ctx.isBusy(
+        () => observer.getCurrentResult().isFetching,
+        () => observer.getCurrentQuery().queryHash,
+      )
 
       ctx.effect(() => {
         const stop = observer.subscribe(batched)
@@ -283,12 +286,12 @@ export function createResourceHistoryBinding<T, Id, F>(
       return {
         read: () => {
           const result = ctx.isActive() ? observer.getCurrentResult() : observer.getOptimisticResult(current.options)
-          return buildSnapshot(resource, current.allowed, current.queryEnabled, session, result)
+          return buildSnapshot(resource, current.decision, current.queryEnabled, session, result)
         },
         readServer: () =>
           buildSnapshot(
             resource,
-            current.allowed,
+            current.decision,
             current.queryEnabled,
             session,
             observer.getOptimisticResult(current.options),
@@ -296,7 +299,13 @@ export function createResourceHistoryBinding<T, Id, F>(
         actions: { loadMore, refetch },
       }
     },
-    { autoStart: options.autoStart, equal: sameSnapshot, scope: options.scope },
+    {
+      autoStart: options.autoStart,
+      equal: sameSnapshot,
+      scope: options.scope,
+      name: "history",
+      resource: initialResource.key,
+    },
   )
 
   function sync(inputs: ResourceHistoryBindingInputs<T, Id, F>): void {
@@ -365,7 +374,7 @@ export function createResourceHistoryBinding<T, Id, F>(
     if (matchesCommitted) return base.getState()
     return buildSnapshot(
       inputs.resource,
-      next.allowed,
+      next.decision,
       next.queryEnabled,
       inputs.session,
       observer.getOptimisticResult(next.options),

@@ -1,8 +1,8 @@
 import type { AnyAction } from "../action/action.ts"
-import { ApprovalStatus } from "../approval/approval-refusal.ts"
 import { AuditOutcome } from "../audit/audit.ts"
-import { Idempotency, JsonType, ResourceAction } from "../core/constants.ts"
+import { Idempotency, JsonType } from "../core/constants.ts"
 import { valuesOf } from "../core/guards.ts"
+import { auditLists, messageLists, revisionLists } from "../services/page-shapes.ts"
 import type { RestFeedWire } from "../services/rest-wire.ts"
 import { ActorKind } from "../session/actor.ts"
 import { answer, json, listOf, operationName, queryParam, ref, text } from "./builder.ts"
@@ -10,19 +10,11 @@ import { actionInputSchema, type JsonSchema } from "./json-schema.ts"
 import { notificationPaths } from "./notification-paths.ts"
 import { placeOf, templateOf } from "./place.ts"
 import { idempotencyParam, otherAnswers, tenantParams, type DocumentContext } from "./resource-paths.ts"
-import { flag, integer, object, pageOf } from "./store-schemas.ts"
+import { integer, object, pageOf } from "./store-schemas.ts"
 import { type OpenApiEndpoint, type OpenApiParameter, type OpenApiThread } from "./types.ts"
 
 const body = (schema: JsonSchema, required = true): JsonSchema => ({ required, content: json(schema) })
 const oneOf = (values: readonly string[]): JsonSchema => ({ type: JsonType.string, enum: values })
-
-function permissionOf(action: AnyAction) {
-  const { requires, resource } = action.options
-  if (requires === false) return {}
-  return {
-    "x-permission": { use: requires ?? action.id, ...(resource === undefined ? {} : { resource: resource.key }) },
-  }
-}
 
 export function actionPaths(context: DocumentContext, base: string, actions: readonly AnyAction[]) {
   const { builder, source } = context
@@ -35,53 +27,34 @@ export function actionPaths(context: DocumentContext, base: string, actions: rea
     const target: Record<string, JsonSchema> = action.options.resource
       ? { target: { oneOf: [one, object({ ids: listOf(id) }, ["ids"])] } }
       : {}
-    const preview = {
-      ...flag,
-      description: "Answers what it would change, as `preview`, and changes nothing.",
-    }
-    const sent = { ...target, ...(input === undefined ? {} : { input }), preview }
-    const previewed = object({ preview: ref("Preview") }, ["preview"])
+    const sent = { ...target, ...(input === undefined ? {} : { input }) }
     builder.add(`${base}/${encodeURIComponent(action.id)}`, "post", {
       operationId: name,
       summary: action.label,
       ...(action.description === undefined ? {} : { description: action.description }),
       tags: [action.options.resource?.key ?? "actions"],
-      ...permissionOf(action),
       parameters: [
         ...tenantParams(source.tenant?.send),
         ...(action.options.idempotency === Idempotency.key ? [idempotencyParam] : []),
       ],
       requestBody: body(object(sent, input === undefined ? [] : ["input"])),
       responses: {
-        "200": answer(action.label, { anyOf: [object({ result: {} }), previewed] }),
+        "200": answer(action.label, object({ result: {} })),
         ...otherAnswers(context, true),
       },
     })
   }
 }
 
-function approvalPaths(context: DocumentContext, base: string) {
-  const tags = ["approvals"]
-  const tenant = tenantParams(context.source.tenant?.send)
+function mePaths(context: DocumentContext, base: string) {
   context.builder.add(base, "get", {
-    operationId: "approvals_list",
-    summary: "The calls waiting for a person",
-    tags,
-    parameters: [...tenant, queryParam("status", listOf(oneOf(valuesOf(ApprovalStatus))))],
-    responses: { "200": answer("Newest first.", pageOf(ref("Approval"))), ...otherAnswers(context) },
-  })
-  context.builder.add(`${base}/{id}`, "post", {
-    operationId: "approvals_decide",
-    summary: "Approves or rejects a call",
+    operationId: "me",
+    summary: "The signed-in person and what they may do",
     description:
-      "Only a person decides, never an agent, nor whoever asked unless the rule lets them. Approving checks the requester's permission, the records' versions and `key` again, then runs the call once.",
-    tags,
-    parameters: tenant,
-    requestBody: body(ref("ApprovalDecision")),
-    responses: {
-      "200": answer("The approval as decided, with the `outcome` of its run.", ref("Approval")),
-      ...otherAnswers(context),
-    },
+      "`permissions` names what the person may do; the app hides and disables controls from it, and the backend still checks every call.",
+    tags: ["session"],
+    parameters: tenantParams(context.source.tenant?.send),
+    responses: { "200": answer("The person.", ref("Me")), ...otherAnswers(context) },
   })
 }
 
@@ -110,7 +83,10 @@ function auditPaths(context: DocumentContext, base: string) {
       queryParam("page", { ...integer, minimum: 1 }),
       queryParam("size", { ...integer, minimum: 1 }),
     ],
-    responses: { "200": answer("Newest first.", pageOf(ref("AuditEntry"))), ...otherAnswers(context) },
+    responses: {
+      "200": answer("Newest first.", pageOf(ref("AuditEntry"), { lists: auditLists })),
+      ...otherAnswers(context),
+    },
   })
 }
 
@@ -184,7 +160,7 @@ function sessionPaths(context: DocumentContext, base: string) {
 type StoreEndpoint = Exclude<OpenApiEndpoint, "actions">
 
 export const storePaths: Readonly<Record<StoreEndpoint, (context: DocumentContext, base: string) => void>> = {
-  approvals: approvalPaths,
+  me: mePaths,
   audit: auditPaths,
   views: viewPaths,
   notifications: notificationPaths,
@@ -218,9 +194,11 @@ export function historyPaths(context: DocumentContext) {
       operationId: `${operationName(resource.key)}_history`,
       summary: `${resource.label(1)}: its revisions`,
       tags: [resource.key],
-      "x-permission": { use: ResourceAction.history, resource: resource.key },
       parameters: feedParams(wire),
-      responses: { "200": answer("Newest first.", pageOf(ref("Revision"))), ...otherAnswers(context) },
+      responses: {
+        "200": answer("Newest first.", pageOf(ref("Revision"), { lists: revisionLists })),
+        ...otherAnswers(context),
+      },
     })
   }
 }
@@ -238,7 +216,10 @@ export function threadPaths(context: DocumentContext, threads: readonly OpenApiT
       summary: `${thread.resource.label(1)}: its messages`,
       tags,
       parameters: feedParams(wire),
-      responses: { "200": answer("Newest first.", pageOf(ref("Message"))), ...otherAnswers(context) },
+      responses: {
+        "200": answer("Newest first.", pageOf(ref("Message"), { lists: messageLists })),
+        ...otherAnswers(context),
+      },
     })
     context.builder.add(path, "post", {
       operationId: `${name}_post`,

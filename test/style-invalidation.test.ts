@@ -1,6 +1,9 @@
 import { readdirSync, readFileSync } from "node:fs"
 import { expect, test } from "vitest"
 
+const compoundStarts = new Set([".", "#", "&"])
+const CHILDREN = "*"
+
 // Perf: Chrome schedules a `:has()` that isn't in the styled element's own compound from the document root, keyed by
 // the features of that compound. With only an attribute name there (`[data-slot=…]`), any DOM change anywhere restyles
 // every element carrying it: on the showcase home page, 11,400 elements and 40 ms per text change. A class keeps the
@@ -18,6 +21,11 @@ const allowed = new Map([
     ':where(:root:has(#eskais-liquid-lens)) [data-material="liquid"]',
     "only MobileNav's glass layer carries data-material",
   ],
+  [
+    ':root:has([data-slot="page-assistant-panel"]) [data-assistant-room]',
+    "only the page's root carries data-assistant-room",
+  ],
+  [':root:has([data-slot="toast"]) [data-assistant-panel]', "only the assistant's panel carries data-assistant-panel"],
 ])
 
 const sourceFiles = readdirSync("registry", { recursive: true, encoding: "utf8" })
@@ -53,7 +61,7 @@ function classOrIdOf(compound: string) {
   for (const char of compound) {
     if (char === "(" || char === "[") depth++
     else if (char === ")" || char === "]") depth--
-    else if (depth === 0 && (char === "." || char === "#" || char === "&")) return true
+    else if (depth === 0 && compoundStarts.has(char)) return true
   }
   return false
 }
@@ -69,7 +77,7 @@ function tailwindSelector(token: string) {
       const has = `:has(${arbitrary[2]!.replaceAll("_", " ")})`
       selector += arbitrary[1] ? `:not(${has})` : has
     } else if (named) selector += named[1] ? ":not(:has(*))" : ":has(*)"
-    else if (variant === "*") selector += " > *"
+    else if (variant === CHILDREN) selector += " > *"
     else if (variant === "**") selector += " *"
     else if (variant.startsWith("[") && variant.includes("&"))
       selector = variant.slice(1, -1).replaceAll("_", " ").replaceAll("&", selector)

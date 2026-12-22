@@ -1,0 +1,7 @@
+{
+  "id": "d-back-office",
+  "title": "A back office built on App SDK",
+  "kind": "built",
+  "tailwind": true,
+  "summary": "Customers, orders and their approvals, built only with App SDK and its blocks: resources over REST, a status workflow, roles with a limit, the shell and an approvals screen."
+}

@@ -1,111 +1,108 @@
 import {
-  ActionScope,
-  ActionTargetKind,
-  belongsTo,
-  ColumnKind,
   defineAction,
-  defineCapability,
+  defineBulkAction,
   defineResource,
-  FilterKind,
   hasMany,
   MobileSlot,
   msg,
-  ResourceAction,
   SortDirection,
-  type ActionTarget,
+  TextFormat,
+  type CallContext,
 } from "@eskais/app-sdk"
 import { UsersIcon } from "lucide-react"
 
+import { choice, datetime, number, relation, text } from "@/components/ui/fields"
 import { Tone } from "@/lib/tone"
 
 import { countries } from "./countries"
 import { NewCustomerScreen } from "./onboarding"
-import { Op } from "./permissions"
-import { customer, CustomerStatus, type Customer } from "./schemas"
+import { both, writes } from "./permissions"
+import { customer, customerStatus, type Customer } from "./schemas"
 import { customerService } from "./services"
 
-export const customers = defineResource<Customer>()({
-  key: "customers",
-  icon: UsersIcon,
+export const customers = defineResource<Customer>()("customers", {
+  one: "Customer",
+  other: "Customers",
   schema: customer,
   service: customerService,
   title: (row) => row.name,
-  description: (row) => row.email,
-  relations: {
-    country: belongsTo(() => countries, { key: "countryId" }),
-    orders: hasMany("orders", { foreignKey: "customerId" }),
+  fields: {
+    id: number(),
+    name: text({ label: "Name", required: true, maxLength: 120, sortable: true, column: { mobile: MobileSlot.title } }),
+    email: text({
+      label: "Email",
+      required: true,
+      format: TextFormat.email,
+      column: { mobile: MobileSlot.description },
+    }),
+    countryId: relation(() => countries, {
+      label: "Country",
+      required: true,
+      show: "name",
+      load: true,
+      filter: true,
+      column: { mobile: MobileSlot.meta },
+    }),
+    taxId: text({ label: "Tax id", maxLength: 20, column: false }),
+    status: choice(customerStatus, { label: "Status", required: true, filter: true }),
+    createdAt: datetime({ label: "Joined", readOnly: true, relative: true, sortable: true }),
   },
-  columns: [
-    { key: "name", sortable: true, mobile: MobileSlot.title },
-    { key: "email", mobile: MobileSlot.description },
-    { key: "country.name", mobile: MobileSlot.meta },
-    {
-      key: "status",
-      as: ColumnKind.status,
-      tones: {
-        [CustomerStatus.active]: Tone.success,
-        [CustomerStatus.blocked]: Tone.destructive,
-      },
-    },
-    { key: "createdAt", as: ColumnKind.relativeTime, sortable: true },
-  ],
-  fields: [{ key: "name" }, { key: "email" }, { key: "country" }, { key: "taxId" }, { key: "status" }],
-  filters: [{ key: "status", as: FilterKind.select }, { key: "country" }],
-  routes: { create: NewCustomerScreen },
+  related: { orders: hasMany("orders", { foreignKey: "customerId" }) },
+  can: {
+    create: writes,
+    update: writes,
+    import: writes,
+    remove: (context) =>
+      both(writes(context), () =>
+        context.row?.status === customerStatus.values.active
+          ? { allowed: false, reason: msg("demo.customers.blockFirst") }
+          : true,
+      ),
+  },
   defaultSort: [{ field: "name", direction: SortDirection.asc }],
+  icon: UsersIcon,
+  description: (row) => row.email,
+  routes: { create: NewCustomerScreen },
   audit: { createdAt: "createdAt", updatedAt: "updatedAt" },
-  actions: (): readonly unknown[] => [issueInvoice, blockCustomer],
-  can: (action, row) =>
-    action === ResourceAction.remove && row?.status === CustomerStatus.active
-      ? { allowed: false, reason: msg("demo.customers.blockFirst") }
-      : true,
+  actions: () => [issueInvoice, blockCustomer],
 })
 
-function customerIds(target: ActionTarget<Customer>) {
-  if (target.kind === ActionTargetKind.row) return [target.row.id]
-  if (target.kind === ActionTargetKind.rows) return target.rows.map((row) => row.id)
-  return []
+const setStatus = (status: Customer["status"]) => async (rows: readonly Customer[], context: CallContext) => {
+  await Promise.all(rows.map((row) => customerService.update(row.id, { status }, context)))
 }
 
-const setStatus =
-  (status: Customer["status"]) =>
-  async (target: ActionTarget<Customer>, _input: unknown, context: { signal: AbortSignal }) => {
-    await Promise.all(customerIds(target).map((id) => customerService.update(id, { status }, context)))
-  }
-
-export const blockCustomer = defineAction<Customer>({
+export const blockCustomer = defineBulkAction(customers, {
   id: "customers.block",
-  resource: customers,
-  scope: [ActionScope.row, ActionScope.bulk],
-  requires: Op.write,
+  label: "Block",
   confirm: {
     tone: Tone.destructive,
     title: msg("demo.customers.blockTitle"),
     description: msg("demo.customers.blockDescription"),
   },
-  can: (row) =>
-    row?.status === CustomerStatus.blocked ? { allowed: false, reason: msg("demo.customers.alreadyBlocked") } : true,
-  run: setStatus(CustomerStatus.blocked),
-  optimistic: (row) => ({ ...row, status: CustomerStatus.blocked }),
-  undo: (target, _result, context) => setStatus(CustomerStatus.active)(target, undefined, context),
+  can: (context) =>
+    both(writes(context), () =>
+      context.row?.status === customerStatus.values.blocked
+        ? { allowed: false, reason: msg("demo.customers.alreadyBlocked") }
+        : true,
+    ),
+  batch: (rows, _input, context) => setStatus(customerStatus.values.blocked)(rows, context),
+  optimistic: (row) => ({ ...row, status: customerStatus.values.blocked }),
+  undo: (rows, _result, context) => setStatus(customerStatus.values.active)(rows, context),
   success: msg("demo.customers.blocked"),
-})
-
-/** Invoicing needs the customer's tax id: off with the reason until it's there, for people and agents alike. */
-export const invoiceable = defineCapability<Customer>({
-  id: "customers.invoiceable",
-  can: (row) => (row.taxId ?? "") !== "",
-  reason: msg("demo.customers.taxIdMissing"),
-  requires: Op.write,
 })
 
 let invoiceNumber = 2026_0100
 
-export const issueInvoice = defineAction<Customer, void, { number: string }>({
+/** Invoicing needs the customer's tax id: off with the reason until it's there, for people and agents alike. */
+export const issueInvoice = defineAction<Customer, void, { number: string }>(customers, {
   id: "customers.issueInvoice",
-  resource: customers,
-  capabilities: [invoiceable],
-  run: async (_target, _input, { signal }) => {
+  label: "Issue invoice",
+  can: (context) =>
+    both(
+      writes(context),
+      () => (context.row?.taxId ?? "") !== "" || { allowed: false, reason: msg("demo.customers.taxIdMissing") },
+    ),
+  run: async (_row, _input, { signal }) => {
     await new Promise((resolve) => setTimeout(resolve, 400))
     signal.throwIfAborted()
     invoiceNumber += 1

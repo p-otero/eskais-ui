@@ -1,4 +1,4 @@
-import { defineNotifications, memoryNotifications } from "@eskais/app-sdk"
+import { defineNotifications, memoryNotifications } from "@eskais/app-sdk/live"
 import { SendIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"

@@ -8,6 +8,7 @@ import { Appearance, createAppearance } from "@/components/ui/appearance"
 
 import { ThemeEditor } from "../apps/showcase/src/theme-editor"
 import { createThemeEditorStore, type ThemeEditorStore } from "../apps/showcase/src/theme-editor-store"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)))
@@ -95,9 +96,7 @@ test("the link hue slider steps --link-brand from the keyboard", async () => {
 test("an agent sets the link colour by its label", async () => {
   renderEditor()
   await settle()
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const result = await act(() =>
     agent.act({ steps: [{ ref: "Link colour", action: "setValue", args: ["oklch(0.5 0.1 140)"] }] }),

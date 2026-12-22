@@ -44,11 +44,13 @@ test("widths cap the content, and the workspace variant drops padding and cap", 
 })
 
 test("the workspace variant rejects a width at compile time", () => {
+  /* oxlint-disable p-otero/no-loose-semantic-literals -- the props as a consumer writes them, literals included */
   expectTypeOf<{ variant: "workspace"; width: "full" }>().not.toExtend<PageLayoutProps>()
   expectTypeOf<{ variant: typeof PageLayoutVariant.workspace; width: "full" }>().not.toExtend<PageLayoutProps>()
   expectTypeOf<{ variant: "workspace" }>().toExtend<PageLayoutProps>()
   expectTypeOf<{ variant: "default"; width: "full" }>().toExtend<PageLayoutProps>()
   expectTypeOf<{ width: "wide" }>().toExtend<PageLayoutProps>()
+  /* oxlint-enable p-otero/no-loose-semantic-literals */
   const ignored = (
     <PageLayout
       variant="workspace"

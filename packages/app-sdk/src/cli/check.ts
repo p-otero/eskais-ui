@@ -3,12 +3,16 @@ import { relative, resolve } from "node:path"
 import { parseArgs } from "node:util"
 
 import { AppProblemCode, checkApp, ProblemSeverity, type AppProblem } from "../app/check-app.ts"
+import { languagesOf, type WordModules } from "../app/word-modules.ts"
 import { isApp, type AnyApp } from "../app/define-app.ts"
-import { isRecord } from "../core/guards.ts"
+import { isFunction, isRecord } from "../core/guards.ts"
+import { wholeLocale } from "../i18n/locale-scopes.ts"
+import type { AnyNav } from "../navigation/nav.ts"
 import type { Problem } from "./i18n-check.ts"
 import { checkProject } from "./i18n.ts"
-import { loadModule } from "./load-module.ts"
-import { rawFetches } from "./source-scan.ts"
+import { loadModules } from "./load-module.ts"
+import type { ModuleGroup } from "./module-group.ts"
+import { rawFetches, wordSources } from "./source-scan.ts"
 import { counted } from "./words.ts"
 
 export const checkUsage = `app-sdk check [--app <module>] [--export <name>] [--src <dir>]… [--messages <dir>]… [--default <code>] [--strict] [--json]
@@ -17,7 +21,8 @@ Checks an app built on App SDK, offline: it loads, with its path aliases and JSX
 of app.ts, src/app.ts, lib/app.ts, src/lib/app.ts, admin/app.ts, src/admin/app.ts; its \`app\` export, its default one or the first app it exports) and
 reports resources nothing permits, action labels some language lacks, refusals without a reason, nav items for missing
 resources, destructive actions without a confirmation, field labels some language lacks, tenant resources whose
-service sends no tenant, actions whose request has nothing to send it or to fill its path; then every problem of i18n check, and fetch("/api…") by hand in the sources (--src, the
+service sends no tenant, actions whose request has nothing to send it or to fill its path, words some language lacks (settings, defineValues
+and defineWords in the sources included) or translates for nothing; then every problem of i18n check, and fetch("/api…") by hand in the sources (--src, the
 project by default). Exits 1 on an error, or on a warning with --strict.`
 
 const candidates = ["", "src/", "lib/", "src/lib/", "admin/", "src/admin/"].map((folder) => `${folder}app.ts`)
@@ -33,7 +38,9 @@ export type CheckReport = {
   problems: CheckProblem[]
 }
 
-type Loaded = { app: AnyApp; file: string } | { problem: AppProblem }
+type Loaded =
+  | { app: AnyApp; nav: AnyNav | undefined; file: string; words: Pick<ModuleGroup, "beside" | "unread"> }
+  | { problem: AppProblem }
 
 const failure = (message: string, suggestion: string, file?: string): Loaded => ({
   problem: {
@@ -55,18 +62,37 @@ function appOf(module: unknown, name: string | undefined): AnyApp | undefined {
   return [...preferred, ...Object.values(module)].find(isApp)
 }
 
-/** Bundles and imports the app's module: its `app` export, its default one or the first app it exports, or the one named. */
-export async function loadApp(cwd: string, given: string | undefined, name: string | undefined): Promise<Loaded> {
+const isNav = (value: unknown): value is AnyNav =>
+  isRecord(value) && isFunction(value.items) && isFunction(value.visibleItems) && isFunction(value.navigate)
+
+// Spec: the words a language loads with their screen are read too, or what it lacks would pass for not loaded yet.
+async function loadWords(app: AnyApp | undefined, modules: WordModules) {
+  if (app !== undefined) await Promise.all(languagesOf(app, modules).map(wholeLocale))
+}
+
+/** Bundles and imports the app's module: its `app` export, its default one or the first app it exports, or the one named.
+ * With `src`, the sources there that declare or translate words too, and every language's words.
+ */
+export async function loadApp(
+  cwd: string,
+  given: string | undefined,
+  name: string | undefined,
+  src: readonly string[] = [],
+): Promise<Loaded> {
   const path = given === undefined ? candidates.map((file) => resolve(cwd, file)).find(existsSync) : resolve(cwd, given)
   if (path === undefined)
     return failure(
       `no app module: none of ${candidates.join(", ")} exists`,
-      "export const app = defineApp({ resources, nav, permissions, i18n }) from one of them, or pass --app <module>",
+      "export const app = defineApp({ resources, locales }) from one of them, or pass --app <module>",
     )
   const file = relative(cwd, path).replaceAll("\\", "/")
-  let module: unknown
+  const named = (source: string) => relative(cwd, source).replaceAll("\\", "/")
+  const beside = Object.fromEntries(wordSources(src, cwd).map((source) => [named(source), source]))
+  let group: ModuleGroup
   try {
-    module = await loadModule(cwd, path)
+    group = await loadModules(cwd, path, beside, async (loaded) => {
+      if (src.length > 0) await loadWords(appOf(loaded.module, name), loaded.beside)
+    })
   } catch (error) {
     return failure(
       `${file} can't be imported: ${error instanceof Error ? error.message : String(error)}`,
@@ -74,6 +100,7 @@ export async function loadApp(cwd: string, given: string | undefined, name: stri
       file,
     )
   }
+  const { module, ...words } = group
   const app = appOf(module, name)
   if (app === undefined)
     return failure(
@@ -81,7 +108,8 @@ export async function loadApp(cwd: string, given: string | undefined, name: stri
       "export const app = defineApp({ … })",
       file,
     )
-  return { app, file }
+  const nav = isRecord(module) ? Object.values(module).find(isNav) : undefined
+  return { app, nav, file, words }
 }
 
 export type CheckArgs = {
@@ -93,10 +121,27 @@ export type CheckArgs = {
   strict?: boolean
 }
 
+function unreadWords(unread: ModuleGroup["unread"]): AppProblem[] {
+  const files = new Map<string, string[]>()
+  for (const [file, why] of Object.entries(unread)) files.set(why, [...(files.get(why) ?? []), file])
+  return [...files].map(([why, names]) => ({
+    severity: ProblemSeverity.warning,
+    code: AppProblemCode.wordModules,
+    message: `the words of ${names.join(", ")} aren't checked: ${why}`,
+    suggestion: "it runs in Node, without a browser or a server: keep the words in a module of their own",
+  }))
+}
+
 /** The app's definitions, its catalogs and its sources: every problem, in that order. */
 export async function checkAppProject(args: CheckArgs, cwd: string): Promise<CheckReport> {
-  const loaded = await loadApp(cwd, args.app, args.export)
-  const problems: CheckProblem[] = "problem" in loaded ? [loaded.problem] : checkApp(loaded.app)
+  const loaded = await loadApp(cwd, args.app, args.export, args.src ?? ["."])
+  const problems: CheckProblem[] =
+    "problem" in loaded
+      ? [loaded.problem]
+      : [
+          ...checkApp(loaded.app, { nav: loaded.nav, modules: loaded.words.beside }),
+          ...unreadWords(loaded.words.unread),
+        ]
   const catalogs = checkProject(
     {
       ...(args.messages === undefined ? {} : { messages: args.messages }),

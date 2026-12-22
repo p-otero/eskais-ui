@@ -4,7 +4,7 @@ import { DialogShortcut as DialogShortcutPrimitive, type DialogController } from
 import { createContext, use, useMemo, useState, type ComponentProps, type ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
-import { CommandHostContext } from "@/components/ui/command"
+import { CommandHostContext } from "@/components/ui/command-host"
 import {
   Dialog,
   DialogBackdrop,
@@ -18,13 +18,16 @@ import { cnState } from "@/lib/utils"
 
 type CommandDialogController = DialogController
 
+export const CommandDialogEscapeKey = { close: "close", clear: "clear" } as const
+export type CommandDialogEscapeKey = (typeof CommandDialogEscapeKey)[keyof typeof CommandDialogEscapeKey]
+
 type CommandDialogProps = ComponentProps<typeof Dialog> & {
   /**
    * What Escape does while focus is in the search field. `close` closes the dialog whatever the field holds, and
    * focus returns to the trigger. `clear` keeps UI SDK's Command order: the first Escape clears the search, the next
    * goes back a page, and only an empty first page lets Escape close the dialog.
    */
-  escapeKey?: "close" | "clear"
+  escapeKey?: CommandDialogEscapeKey
 }
 
 const CloseOnEscapeContext = createContext<((event: Event | undefined) => void) | undefined>(undefined)
@@ -35,7 +38,7 @@ function CommandDialog({ controller, escapeKey = "close", dismissible, ...props 
   // change is canceled, so the dialog closes on Escape through a controller.
   const [ownController] = useState(() => createCommandDialogController())
   const dialog = controller ?? ownController
-  const closes = escapeKey === "close" && dismissible !== false
+  const closes = escapeKey === CommandDialogEscapeKey.close && dismissible !== false
   const closeOnEscape = useMemo(
     () =>
       closes

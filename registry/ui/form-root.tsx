@@ -28,7 +28,7 @@ import {
   type ServerAnswers,
   type SubmitInterceptor,
 } from "@/components/ui/form-context"
-import { toFormErrors, type FormErrorInput, type FormMessages } from "@/components/ui/form-messages"
+import { FORM_ROOT, toFormErrors, type FormErrorInput, type FormMessages } from "@/components/ui/form-messages"
 import { formRoot } from "@/components/ui/form-primitive"
 import { useFocusRequest, useReportChange, useRestoreFocusAfterPending } from "@/components/ui/use-form-sync"
 import { assumeType } from "@/lib/narrow"
@@ -38,7 +38,7 @@ const { Root: FormRoot } = createParts(formRoot, { root: "form" })
 
 type FormSubmitHelpers<Values extends FieldValues> = {
   /** Shows an error on a field, or on the form with `"root"`: text, or `{ code, params }` for `messages`. */
-  setError: (name: Path<Values> | "root", error: FormErrorInput) => void
+  setError: (name: Path<Values> | typeof FORM_ROOT, error: FormErrorInput) => void
   form: UseFormReturn<Values>
   /** The names of the sensitive fields: their values in this submit were read from their controls, for it only. */
   sensitiveFields: readonly string[]
@@ -101,7 +101,7 @@ function focusTarget(form: HTMLFormElement, root: HTMLElement | null) {
 }
 
 function setFormError(form: UseFormReturn, name: string, error: FormErrorInput) {
-  form.setError(name === "root" ? "root.server" : name, toFieldError(error))
+  form.setError(name === FORM_ROOT ? `${FORM_ROOT}.server` : name, toFieldError(error))
 }
 
 type ErrorPlaces = {
@@ -113,7 +113,7 @@ type ErrorPlaces = {
 
 function setServerError({ form, secrets, answers }: ErrorPlaces, name: string, error: FormErrorInput) {
   setFormError(form, name, error)
-  if (name !== "root") rememberAnswer(answers, name, error, form.getValues(), secrets.has(name))
+  if (name !== FORM_ROOT) rememberAnswer(answers, name, error, form.getValues(), secrets.has(name))
 }
 
 function restoreAnswers(form: UseFormReturn, answers: ServerAnswers, errors: FieldErrors) {
@@ -126,7 +126,7 @@ function applyFormError(places: ErrorPlaces, error: unknown) {
   const { form, fields } = places
   const parsed = toFormErrors(error)
   if (!parsed) {
-    setFormError(form, "root", error instanceof Error ? error.message : String(error))
+    setFormError(form, FORM_ROOT, error instanceof Error ? error.message : String(error))
     return
   }
   const unmapped: string[] = []
@@ -134,8 +134,8 @@ function applyFormError(places: ErrorPlaces, error: unknown) {
     if (fields.has(name) || form.getValues(name) !== undefined) setServerError(places, name, fieldError)
     else unmapped.push(typeof fieldError === "string" ? fieldError : (fieldError.message ?? fieldError.code))
   }
-  if (parsed.message !== undefined) setFormError(form, "root", parsed.message)
-  else if (unmapped.length) setFormError(form, "root", unmapped.join("\n"))
+  if (parsed.message !== undefined) setFormError(form, FORM_ROOT, parsed.message)
+  else if (unmapped.length) setFormError(form, FORM_ROOT, unmapped.join("\n"))
 }
 
 // Workaround: React Compiler 1.0 can't compile a component that holds a try/finally.
@@ -173,6 +173,7 @@ function Form<Schema extends StandardSchemaV1>({
   const [pending, setPending] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const [blockedReason, setBlockedReason] = useState<string>()
+  const [waiting, setWaiting] = useState<string>()
   const [focusRequest, setFocusRequest] = useState(0)
   const element = useRef<HTMLFormElement>(null)
   const rootElement = useRef<HTMLElement | null>(null)
@@ -206,7 +207,7 @@ function Form<Schema extends StandardSchemaV1>({
   const handleSubmit = async (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault()
     event.stopPropagation()
-    if (running.current || blocked.current) return
+    if (running.current || blocked.current || waiting !== undefined) return
     const intercept = interceptor.current
     const beforeSubmit = intercept?.beforeSubmit
     if (beforeSubmit) {
@@ -291,6 +292,8 @@ function Form<Schema extends StandardSchemaV1>({
         blocked.current = next
       },
       setBlockedReason,
+      waiting,
+      setWaiting,
       setInterceptor: (next) => {
         interceptor.current = next
       },
@@ -301,7 +304,7 @@ function Form<Schema extends StandardSchemaV1>({
         setFocusRequest((count) => count + 1)
       },
     }),
-    [untyped, messages, labelPlacement, requiredLabel, requires, pending, disabled, places],
+    [untyped, messages, labelPlacement, requiredLabel, requires, pending, disabled, waiting, places],
   )
 
   return (
@@ -312,7 +315,7 @@ function Form<Schema extends StandardSchemaV1>({
         noValidate
         named={Boolean(label || labelledBy)}
         confirm={confirm}
-        blocked={blockedReason}
+        blocked={waiting ?? blockedReason}
         onResetRequest={reset}
         aria-label={label}
         aria-labelledby={labelledBy}

@@ -1,16 +1,18 @@
 import { describe, expect, test, vi } from "vitest"
+import { z } from "zod"
 
+import { defineImport, type ServerImport } from "../../src/entry/files.ts"
 import {
-  defineImport,
+  data,
   defineResource,
   httpServiceError,
   memoryService,
-  ServiceFailure,
+  numberField,
   serviceError,
   ServiceErrorKind,
-  type ServerImport,
+  ServiceFailure,
+  textField,
 } from "../../src/index.ts"
-import { z } from "zod"
 
 const product = z.object({
   id: z.number(),
@@ -20,10 +22,17 @@ const product = z.object({
 })
 type Product = z.infer<typeof product>
 
-const products = defineResource<Product>()({
-  key: "products",
-  schema: product,
+const products = defineResource("products", {
+  one: "Product",
+  other: "Products",
   service: memoryService(product, { rows: [] }),
+  title: (row) => row.sku,
+  fields: {
+    id: data(z.number()),
+    sku: textField({ required: true }),
+    name: textField({ required: true }),
+    unitPrice: numberField({ required: true, min: 0 }),
+  },
 })
 
 const signal = new AbortController().signal
@@ -94,7 +103,7 @@ describe("a server-validated import", () => {
     ])
     const progress = vi.fn()
     const summary = await importer.run(preview.valid, { signal, onProgress: progress })
-    expect(summary).toEqual({ total: 2, created: 2, updated: 0, failed: [], cancelled: false })
+    expect(summary).toEqual({ total: 2, created: 2, updated: 0, failed: [], cancelled: false, leftOut: [] })
     expect(server.calls).toHaveLength(1)
     expect(progress).toHaveBeenLastCalledWith(2, 2)
   })

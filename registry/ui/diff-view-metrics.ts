@@ -1,4 +1,4 @@
-import type { DiffRow } from "@/components/ui/diff-view-model"
+import { DiffRowKind, type DiffRow } from "@/components/ui/diff-view-model"
 
 /** Row heights in px. */
 type DiffMetrics = { line: number; gap: number; header: number; notice: number }
@@ -36,9 +36,9 @@ function sameMetrics(a: DiffMetrics, b: DiffMetrics) {
 }
 
 function rowHeight(metrics: DiffMetrics, row: DiffRow | undefined) {
-  if (row?.kind === "file") return metrics.header
-  if (row?.kind === "gap") return metrics.gap
-  if (row?.kind === "notice") return metrics.notice
+  if (row?.kind === DiffRowKind.file) return metrics.header
+  if (row?.kind === DiffRowKind.gap) return metrics.gap
+  if (row?.kind === DiffRowKind.notice) return metrics.notice
   return metrics.line
 }
 

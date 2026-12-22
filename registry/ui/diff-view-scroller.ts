@@ -1,6 +1,8 @@
 import type { Virtualizer } from "@ui-sdk/core"
 
 import { layersBesideViewport, windowScroller } from "@/components/ui/scroll-area-layers"
+import { SCROLLING_OVERFLOW } from "@/components/ui/scroll-area-model"
+import { HeightMode } from "@/lib/height-mode"
 
 /** In the scroller's pixels. */
 type DiffScroll = { top: () => number; height: () => number }
@@ -8,15 +10,15 @@ type DiffScroll = { top: () => number; height: () => number }
 function scrollingAncestor(el: HTMLElement) {
   for (let node = el.parentElement; node; node = node.parentElement) {
     const { overflowY } = getComputedStyle(node)
-    if (overflowY === "auto" || overflowY === "scroll") return node
+    if (SCROLLING_OVERFLOW.has(overflowY)) return node
   }
   return null
 }
 
 function scrollsWithAncestor(viewport: HTMLElement) {
-  if (viewport.dataset.height !== "auto") return false
+  if (viewport.dataset.height !== HeightMode.auto) return false
   const root = viewport.closest<HTMLElement>("[data-slot=diff-view]")
-  return !root || getComputedStyle(root).maxHeight === "none"
+  return !root || Number.isNaN(Number.parseFloat(getComputedStyle(root).maxHeight))
 }
 
 /**

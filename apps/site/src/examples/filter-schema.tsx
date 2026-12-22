@@ -30,7 +30,17 @@ const schema = defineFilters({
 })
 
 type Values = FilterValues<typeof schema>
-type Format = "url" | "params" | "rsql" | "odata" | "spring" | "graphql" | "json" | "q"
+export const Format = {
+  url: "url",
+  params: "params",
+  rsql: "rsql",
+  odata: "odata",
+  spring: "spring",
+  graphql: "graphql",
+  json: "json",
+  q: "q",
+} as const
+export type Format = (typeof Format)[keyof typeof Format]
 
 const formats: { value: Format; label: string }[] = [
   { value: "url", label: "URL" },
@@ -115,7 +125,7 @@ export default function FilterSchemaDemo() {
       </Field>
       <CodeBlock
         code={output}
-        language={format === "graphql" || format === "json" || format === "q" ? "json" : "bash"}
+        language={format === Format.graphql || format === Format.json || format === Format.q ? "json" : "bash"}
         title="Request"
         wrap
       />

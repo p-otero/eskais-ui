@@ -1,4 +1,4 @@
-import type { Axis } from "@/components/ui/scroll-area-model"
+import { Axis } from "@/lib/orientation"
 
 type SizeListener = (entries: readonly ResizeObserverEntry[]) => (() => void) | undefined
 type SharedObserver = { observer: ResizeObserver; listeners: WeakMap<Element, Set<SizeListener>> }
@@ -85,8 +85,8 @@ function createSizeWatch(resized: (viewport: boolean) => (() => void) | undefine
       }
       // Workaround: Safari before 15.4 has no `borderBoxSize`, which the DOM types always give.
       const box = (entry.borderBoxSize as readonly ResizeObserverSize[] | undefined)?.[0]
-      track[axis] = axis === "y" ? entry.contentRect.height : entry.contentRect.width
-      thickness[axis] = (axis === "y" ? box?.inlineSize : box?.blockSize) ?? 0
+      track[axis] = axis === Axis.y ? entry.contentRect.height : entry.contentRect.width
+      thickness[axis] = (axis === Axis.y ? box?.inlineSize : box?.blockSize) ?? 0
     }
     return resized(viewport)
   }

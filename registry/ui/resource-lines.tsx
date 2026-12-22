@@ -1,7 +1,8 @@
 "use client"
 
 import { amountText, FieldKind, LinesLayout, type Formatter, type LinesLabels, type LinesTotal } from "@eskais/app-sdk"
-import { useDataLayer, useFormat } from "@eskais/app-sdk/react"
+import { dataLabelsOf, linesLabelsOf } from "@eskais/app-sdk"
+import { useFormat, useLabels } from "@eskais/app-sdk/react"
 import { createParts } from "@ui-sdk/react/primitive"
 import { ArrowDownIcon, ArrowUpIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import { useId, useRef, useState, type ReactElement } from "react"
@@ -10,11 +11,13 @@ import { useFormState } from "react-hook-form"
 
 import { Button } from "@/components/ui/button"
 import { useFormFieldArray, useFormWatch } from "@/components/ui/form"
+import { FieldControlsGate } from "@/components/ui/field-controls-gate"
 import { errorAt, errorText, useFormContext } from "@/components/ui/form-context"
-import { isAmount, lineCell, type Column, type Line } from "@/components/ui/resource-line-cell"
+import { isAmount, LineCell, type Column, type Line } from "@/components/ui/resource-line-cell"
 import { resourceLines, type ResourceLinesHandle } from "@/components/ui/resource-lines-primitive"
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useLineMoney } from "@/components/ui/use-resource-line-money"
+import { useLineRules } from "@/components/ui/use-resource-line-rules"
 import { narrowQuery, useMediaQuery } from "@/components/ui/use-media-query"
 import { isRecord, stringOf } from "@/lib/narrow"
 import { cn } from "@/lib/utils"
@@ -82,7 +85,7 @@ function lineSummary(
   if (!isRecord(line)) return ""
   const shown = (column: Column, value: unknown) =>
     column.minorUnits === true && typeof value === "number"
-      ? amountText(fmt, { ...column, currency: currencyOf(column) }, value)
+      ? amountText(fmt, { ...column, currency: () => currencyOf(column), typed: true }, value)
       : stringOf(value)
   return columns
     .flatMap((column) => {
@@ -162,8 +165,9 @@ function ResourceLines({
   control,
   className,
 }: ResourceLinesProps) {
-  const { labels, session } = useDataLayer()
-  const text: LinesLabels = { ...labels.lines, ...ownLabels }
+  const labels = useLabels(dataLabelsOf)
+  const linesLabels = useLabels(linesLabelsOf)
+  const text: LinesLabels = { ...linesLabels, ...ownLabels }
   const fmt = useFormat()
   const form = useFormContext("ResourceLines")
   const { errors } = useFormState({ control: form.form.control, name })
@@ -175,7 +179,8 @@ function ResourceLines({
   const addButton = useRef<HTMLButtonElement>(null)
   const labelId = useId()
   const descriptionId = useId()
-  const shown = columns.filter((column) => !column.hidden({}, { row: undefined, values: {}, session }))
+  const rules = useLineRules({ name, columns, record })
+  const { shown } = rules
   const money = useLineMoney({ name, columns, total, record, fmt })
   const count = lines.fields.length
   const narrow = useMediaQuery(narrowQuery)
@@ -227,7 +232,8 @@ function ResourceLines({
     refusal: labels.refusal,
     entries: () =>
       lines.fields.map((_field, index) => {
-        const summary = lineSummary(shown, values[index], (column) => money.currencyAt(column, index), fmt)
+        const visible = shown.filter((column) => !rules.isHidden(column, index))
+        const summary = lineSummary(visible, values[index], (column) => money.currencyAt(column, index), fmt)
         return {
           value: String(index + 1),
           label: summary === "" ? text.line(index + 1) : `${text.line(index + 1)}: ${summary}`,
@@ -235,7 +241,8 @@ function ResourceLines({
       }),
     add(given) {
       if (readOnly) return text.readOnly
-      append(money.stored(picked(shown, given)), false)
+      const visible = columns.filter((column) => !rules.isHiddenIn(column, given))
+      append(money.stored(picked(visible, given)), false)
       return true
     },
     remove(line) {
@@ -265,21 +272,18 @@ function ResourceLines({
 
   const sumText = money.totalText(values)
 
-  const isReadOnly = (column: Column, index: number) => {
-    const line = values[index]
-    const asked = { row: undefined, values: isRecord(line) ? line : {}, session }
-    return readOnly || column.readOnly(undefined, asked)
-  }
-  const cell = (column: Column, index: number) =>
-    lineCell({
-      column,
-      name: `${name}.${String(index)}.${column.key}`,
-      label: grouped ? column.label : `${column.label} ${String(index + 1)}`,
-      headed: !grouped,
-      readOnly: isReadOnly(column, index),
-      currency: money.currencyAt(column, index),
-      control: control?.(column, index + 1),
-    })
+  const cell = (column: Column, index: number) => (
+    <LineCell
+      column={column}
+      name={`${name}.${String(index)}.${column.key}`}
+      label={grouped ? column.label : `${column.label} ${String(index + 1)}`}
+      headed={!grouped}
+      readOnly={readOnly || rules.isReadOnly(column, index)}
+      currency={money.currencyAt(column, index)}
+      record={record}
+      control={control?.(column, index + 1)}
+    />
+  )
   const buttons = (index: number) => (
     <LineButtons
       index={index}
@@ -312,89 +316,93 @@ function ResourceLines({
           {description}
         </span>
       )}
-      <div ref={body} className="flex min-w-0 flex-col gap-items">
-        {grouped ? (
-          <>
-            {count === 0 ? <p className="text-body-sm text-muted-foreground">{text.empty}</p> : null}
-            {lines.fields.map((field, index) => (
-              <fieldset
-                key={field.fieldKey}
-                data-slot="resource-lines-line"
-                data-line={index + 1}
-                className="flex min-w-0 flex-wrap items-end gap-items rounded-control border px-inset-item py-inset-item"
-              >
-                <legend className="sr-only">{text.line(index + 1)}</legend>
-                {shown.map((column) => (
-                  <div
-                    key={column.key}
-                    className={cn("flex min-w-0 flex-1", isAmount(column) ? "basis-28" : "basis-56")}
-                  >
-                    {cell(column, index)}
-                  </div>
-                ))}
-                <div className="ms-auto">{buttons(index)}</div>
-              </fieldset>
-            ))}
-            {sumText === undefined ? null : (
-              <p data-slot="resource-lines-total" className="text-end font-medium tabular-nums">
-                {text.total} <output aria-live="polite">{sumText}</output>
-              </p>
-            )}
-          </>
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                {shown.map((column) => (
-                  <TableHead key={column.key} className={cn(isAmount(column) && "text-end")}>
-                    {column.label}
-                  </TableHead>
-                ))}
-                <TableHead>
-                  <span className="sr-only">{labels.actions}</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {count === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={shown.length + 1} className="text-muted-foreground">
-                    {text.empty}
-                  </TableCell>
-                </TableRow>
-              ) : null}
+      <FieldControlsGate fields={shown}>
+        <div ref={body} className="flex min-w-0 flex-col gap-items">
+          {grouped ? (
+            <>
+              {count === 0 ? <p className="text-body-sm text-muted-foreground">{text.empty}</p> : null}
               {lines.fields.map((field, index) => (
-                <TableRow key={field.fieldKey} data-slot="resource-lines-line" data-line={index + 1}>
-                  {shown.map((column) => (
-                    <TableCell
-                      key={column.key}
-                      className={cn("align-top", isAmount(column) ? "w-32 min-w-28" : "min-w-48")}
-                    >
-                      {cell(column, index)}
-                    </TableCell>
-                  ))}
-                  <TableCell className="align-top">{buttons(index)}</TableCell>
-                </TableRow>
+                <fieldset
+                  key={field.fieldKey}
+                  data-slot="resource-lines-line"
+                  data-line={index + 1}
+                  className="flex min-w-0 flex-wrap items-end gap-items rounded-control border px-inset-item py-inset-item"
+                >
+                  <legend className="sr-only">{text.line(index + 1)}</legend>
+                  {shown
+                    .filter((column) => !rules.isHidden(column, index))
+                    .map((column) => (
+                      <div
+                        key={column.key}
+                        className={cn("flex min-w-0 flex-1", isAmount(column) ? "basis-28" : "basis-56")}
+                      >
+                        {cell(column, index)}
+                      </div>
+                    ))}
+                  <div className="ms-auto">{buttons(index)}</div>
+                </fieldset>
               ))}
-            </TableBody>
-            {sumText === undefined ? null : (
-              <TableFooter>
+              {sumText === undefined ? null : (
+                <p data-slot="resource-lines-total" className="text-end font-medium tabular-nums">
+                  {text.total} <output aria-live="polite">{sumText}</output>
+                </p>
+              )}
+            </>
+          ) : (
+            <Table>
+              <TableHeader>
                 <TableRow>
-                  <TableCell colSpan={shown.length} className="overflow-visible text-end font-medium">
-                    <span className="sticky end-(--item-padding-x) inline-block">
-                      {text.total}{" "}
-                      <output data-slot="resource-lines-total" aria-live="polite" className="ms-group tabular-nums">
-                        {sumText}
-                      </output>
-                    </span>
-                  </TableCell>
-                  <TableCell />
+                  {shown.map((column) => (
+                    <TableHead key={column.key} className={cn(isAmount(column) && "text-end")}>
+                      {column.label}
+                    </TableHead>
+                  ))}
+                  <TableHead>
+                    <span className="sr-only">{labels.actions}</span>
+                  </TableHead>
                 </TableRow>
-              </TableFooter>
-            )}
-          </Table>
-        )}
-      </div>
+              </TableHeader>
+              <TableBody>
+                {count === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={shown.length + 1} className="text-muted-foreground">
+                      {text.empty}
+                    </TableCell>
+                  </TableRow>
+                ) : null}
+                {lines.fields.map((field, index) => (
+                  <TableRow key={field.fieldKey} data-slot="resource-lines-line" data-line={index + 1}>
+                    {shown.map((column) => (
+                      <TableCell
+                        key={column.key}
+                        className={cn("align-top", isAmount(column) ? "w-32 min-w-28" : "min-w-48")}
+                      >
+                        {rules.isHidden(column, index) ? null : cell(column, index)}
+                      </TableCell>
+                    ))}
+                    <TableCell className="align-top">{buttons(index)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+              {sumText === undefined ? null : (
+                <TableFooter>
+                  <TableRow>
+                    <TableCell colSpan={shown.length} className="overflow-visible text-end font-medium">
+                      <span className="sticky end-(--item-padding-x) inline-block">
+                        {text.total}{" "}
+                        <output data-slot="resource-lines-total" aria-live="polite" className="ms-group tabular-nums">
+                          {sumText}
+                        </output>
+                      </span>
+                    </TableCell>
+                    <TableCell />
+                  </TableRow>
+                </TableFooter>
+              )}
+            </Table>
+          )}
+        </div>
+      </FieldControlsGate>
       {listMessage === undefined ? null : (
         <p role="alert" data-slot="resource-lines-error" className="text-body-sm text-destructive">
           {listMessage}

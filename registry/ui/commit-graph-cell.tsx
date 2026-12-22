@@ -4,7 +4,8 @@ import { memo } from "react"
 import type { LaneRow } from "@/lib/commit-lanes"
 import { cn, cssVars } from "@/lib/utils"
 
-type CommitNodeKind = "commit" | "branch" | "pending"
+export const CommitNodeKind = { commit: "commit", branch: "branch", pending: "pending" } as const
+export type CommitNodeKind = (typeof CommitNodeKind)[keyof typeof CommitNodeKind]
 
 type CommitGraphCellProps = {
   row: LaneRow
@@ -33,7 +34,13 @@ function outCurve(node: number, to: number) {
   return `M${a} ${String(MID)}C${a} ${String(MID * 1.6)} ${b} ${String(MID * 1.4)} ${b} ${String(LINE)}`
 }
 
-type Run = { lane: number; from: "top" | "middle" | "line"; to: "middle" | "bottom"; tag: number }
+export const RunEnd = { middle: "middle", bottom: "bottom" } as const
+export type RunEnd = (typeof RunEnd)[keyof typeof RunEnd]
+
+export const RunStart = { top: "top", middle: "middle", line: "line" } as const
+export type RunStart = (typeof RunStart)[keyof typeof RunStart]
+
+type Run = { lane: number; from: RunStart; to: RunEnd; tag: number }
 
 const runFrom = { top: "top-0", middle: "top-[calc(var(--commit-line)/2)]", line: "top-(--commit-line)" }
 const runTo = { middle: "bottom-[calc(100%-var(--commit-line)/2)]", bottom: "bottom-0" }
@@ -117,7 +124,7 @@ const CommitGraphCell = memo(function CommitGraphCell({ row, node, finished, dra
             runClassName,
             runFrom[run.from],
             runTo[run.to],
-            run.from === "line" && drawIn && drawInClassName,
+            run.from === RunStart.line && drawIn && drawInClassName,
           )}
         />
       ))}
@@ -171,7 +178,7 @@ const CommitGraphCell = memo(function CommitGraphCell({ row, node, finished, dra
             finished && "transition duration-panel ease-standard starting:scale-50 starting:opacity-0",
           )}
         >
-          {node === "commit" && <CheckIcon className="size-2.5" strokeWidth={3} />}
+          {node === CommitNodeKind.commit && <CheckIcon className="size-2.5" strokeWidth={3} />}
         </span>
       </span>
     </span>
@@ -179,4 +186,4 @@ const CommitGraphCell = memo(function CommitGraphCell({ row, node, finished, dra
 })
 
 export { CommitGraphCell, graphColumns, laneColor }
-export type { CommitGraphCellProps, CommitNodeKind }
+export type { CommitGraphCellProps }

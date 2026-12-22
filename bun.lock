@@ -23,6 +23,7 @@
         "@lezer/markdown": "1.8.1",
         "@react-three/fiber": "9.8.0",
         "@standard-schema/spec": "1.1.0",
+        "@tanstack/query-core": "5.107.1",
         "@tanstack/react-query": "5.107.1",
         "@tanstack/react-router": "1.170.46",
         "@ui-sdk/core": "0.1.0-beta.25",
@@ -48,7 +49,7 @@
         "@fontsource-variable/geist": "5.3.0",
         "@fontsource-variable/geist-mono": "5.3.0",
         "@fontsource-variable/tilt-neon": "5.3.0",
-        "@p-otero/oxlint-rules": "github:p-otero/oxlint-rules#835a22baa11bdd98e5e2d5818de71dc84e66849d",
+        "@p-otero/oxlint-rules": "github:p-otero/oxlint-rules#a179f8a2e21ad52d69172ff56e7510eb4fa1ee41",
         "@shadcn/lint": "0.2.5",
         "@testing-library/dom": "10.4.2",
         "@testing-library/react": "16.3.3",
@@ -85,6 +86,7 @@
         "@fontsource-variable/geist": "5.3.0",
         "@fontsource-variable/geist-mono": "5.3.0",
         "@standard-schema/spec": "1.1.0",
+        "@tanstack/query-core": "5.107.1",
         "@tanstack/react-query": "5.107.1",
         "@ui-sdk/core": "0.1.0-beta.25",
         "@ui-sdk/react": "0.1.0-beta.25",
@@ -126,6 +128,7 @@
         "@lezer/markdown": "1.8.1",
         "@react-three/fiber": "9.8.0",
         "@standard-schema/spec": "1.1.0",
+        "@tanstack/query-core": "5.107.1",
         "@tanstack/react-query": "5.107.1",
         "@tanstack/react-router": "1.170.46",
         "@ui-sdk/core": "0.1.0-beta.25",
@@ -198,7 +201,7 @@
     },
     "packages/app-sdk": {
       "name": "@eskais/app-sdk",
-      "version": "0.12.0",
+      "version": "0.13.0",
       "bin": {
         "app-sdk": "dist/cli/cli.js",
       },
@@ -207,6 +210,7 @@
       },
       "peerDependencies": {
         "@playwright/test": ">=1.40.0",
+        "@tanstack/query-core": "^5.0.0",
         "@tanstack/react-query": "^5.0.0",
         "@tanstack/react-router": "^1.0.0",
         "next": "^15.0.0 || ^16.0.0",
@@ -216,6 +220,7 @@
       },
       "optionalPeers": [
         "@playwright/test",
+        "@tanstack/query-core",
         "@tanstack/react-query",
         "@tanstack/react-router",
         "next",
@@ -232,6 +237,13 @@
       },
       "dependencies": {
         "rolldown": "1.2.19",
+      },
+    },
+    "packages/mockup-name": {
+      "name": "eskais-mockup",
+      "version": "0.0.1",
+      "bin": {
+        "eskais-mockup": "cli.js",
       },
     },
   },
@@ -701,7 +713,7 @@
 
     "@oxlint/plugins": ["@oxlint/plugins@1.92.0", "", {}, "sha512-+8wfampUIDYgvWX+QOd4RFk0fTLCquBnkCSdb9MiK+H0BaFQtgq445s+yJnb5/qjjyaWGfX4j7yJOdijXv79qg=="],
 
-    "@p-otero/oxlint-rules": ["@p-otero/oxlint-rules@github:p-otero/oxlint-rules#835a22b", { "dependencies": { "@oxlint/plugins": "1.92.0", "oxc-parser": "0.158.0" }, "peerDependencies": { "@effect/tsgo": ">=0.67.0" }, "optionalPeers": ["@effect/tsgo"] }, "p-otero-oxlint-rules-835a22b", "sha512-9dSNZB/IYQF++v/G+zpGhGaAa1UCliM8o2FqK36LADN7PPOBQqcTpIYIhqJoat+9r9Jk0FY0gXaCwOkwqOgiWQ=="],
+    "@p-otero/oxlint-rules": ["@eskais/oxlint-rules@github:p-otero/oxlint-rules#a179f8a", { "dependencies": { "@oxlint/plugins": "1.92.0", "oxc-parser": "0.158.0" }, "peerDependencies": { "@effect/tsgo": ">=0.67.0", "oxlint-tsgolint": ">=7.0.2005" }, "optionalPeers": ["@effect/tsgo", "oxlint-tsgolint"] }, "p-otero-oxlint-rules-a179f8a", "sha512-na5F6SMqF1IzccAuhjqOF93RDr2OVpQbPiO7IEMTorzOKIqjoDbnycoLA8BhcxVlqVbxrgxdDk2map7+HqboZQ=="],
 
     "@parcel/watcher": ["@parcel/watcher@2.6.0", "", { "dependencies": { "detect-libc": "^2.0.3", "is-glob": "^4.0.3", "node-addon-api": "^7.0.0", "picomatch": "^4.0.4" }, "optionalDependencies": { "@parcel/watcher-android-arm64": "2.6.0", "@parcel/watcher-darwin-arm64": "2.6.0", "@parcel/watcher-darwin-x64": "2.6.0", "@parcel/watcher-freebsd-x64": "2.6.0", "@parcel/watcher-linux-arm-glibc": "2.6.0", "@parcel/watcher-linux-arm-musl": "2.6.0", "@parcel/watcher-linux-arm64-glibc": "2.6.0", "@parcel/watcher-linux-arm64-musl": "2.6.0", "@parcel/watcher-linux-x64-glibc": "2.6.0", "@parcel/watcher-linux-x64-musl": "2.6.0", "@parcel/watcher-win32-arm64": "2.6.0", "@parcel/watcher-win32-x64": "2.6.0" }, "hasInstallScript": true }, "sha512-7FNeNl8NCE7aINx7WXiKQrPYZWC/hvrTsmk6zmxbI7LTXE7hVek/n8AfVgpe2y82zl3w0HvCHN0bVKMBoJcC0w=="],
 
@@ -1140,6 +1152,8 @@
     "es-toolkit": ["es-toolkit@1.53.2", "", {}, "sha512-iUqZ+NlwH4jUgRmXZUxFBsV/9762TQEa1O4IXLFBmDEjVHScBytKuseX23I0+v9ShZ5MYxEx6WKNzm6IPnex8g=="],
 
     "escalade": ["escalade@3.2.0", "", {}, "sha512-WUj2qlxaQtO4g6Pq5c29GTcWGDyd8itL8zTlipgECz3JesAiiOKotd8JU6otB3PACgG6xkJUyVhboMS+bje/jA=="],
+
+    "eskais-mockup": ["eskais-mockup@workspace:packages/mockup-name"],
 
     "esprima": ["esprima@4.0.1", "", { "bin": { "esparse": "./bin/esparse.js", "esvalidate": "./bin/esvalidate.js" } }, "sha512-eGuFFw7Upda+g4p+QHvnW0RyTX/SVeJBDM/gCtMARO0cLuT2HcEKnTPvhjV6aGeqrCB/sbNop0Kszm0jsaWU4A=="],
 

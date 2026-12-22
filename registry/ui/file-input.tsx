@@ -18,6 +18,7 @@ import { buttonVariants } from "@/components/ui/button"
 import { ControlTooltip, type ControlTooltipOption } from "@/components/ui/tooltip"
 import { useLocale } from "@/lib/locale"
 import { cn, cnState } from "@/lib/utils"
+import type { VariantProps } from "class-variance-authority"
 
 type FileLimits = { maxSize?: number; minSize?: number; maxFiles?: number }
 
@@ -50,9 +51,17 @@ function FileInput({ className, ...props }: ComponentProps<typeof FileInputPrimi
   return <FileInputPrimitive className={cnState("flex flex-col gap-items", className)} {...props} />
 }
 
+export const FileInputTriggerVariant = {
+  default: "default",
+  secondary: "secondary",
+  outline: "outline",
+  ghost: "ghost",
+} as const
+export type FileInputTriggerVariant = (typeof FileInputTriggerVariant)[keyof typeof FileInputTriggerVariant]
+
 type FileInputTriggerProps = ComponentProps<typeof FileInputTriggerPrimitive> & {
-  variant?: "default" | "secondary" | "outline" | "ghost"
-  size?: "sm" | "default" | "lg"
+  variant?: FileInputTriggerVariant
+  size?: NonNullable<Exclude<VariantProps<typeof buttonVariants>["size"], "icon">>
 }
 
 function FileInputTrigger({ className, variant = "outline", size = "sm", ...props }: FileInputTriggerProps) {

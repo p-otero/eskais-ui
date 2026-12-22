@@ -9,8 +9,9 @@ import { Button } from "@/components/ui/button"
 import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
 import { TaskDetailContent, TaskDetailMeta, type TaskDetailContentProps } from "@/components/ui/task-detail-content"
 import { insidePopup } from "@/components/ui/task-detail-parts"
+import { ChangeReason } from "@/lib/change-reason"
 
-type CloseReason = "close-press" | "escape-key" | "outside-press"
+type CloseReason = typeof ChangeReason.closePress | typeof ChangeReason.escapeKey | typeof ChangeReason.outsidePress
 
 type TaskDetailPanelProps = Omit<ComponentProps<"section">, "children"> &
   Omit<TaskDetailContentProps, "headingLevel" | "layout" | "showStatus"> & {

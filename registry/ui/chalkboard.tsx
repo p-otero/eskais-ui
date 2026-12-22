@@ -4,8 +4,9 @@ import { usePart, usePrimitive } from "@ui-sdk/react/primitive"
 import { type AnimationEvent, useState, useSyncExternalStore } from "react"
 
 import {
-  chalkboardBlocks,
   type ChalkboardBlock,
+  chalkboardBlocks,
+  ChalkboardBlockType,
   type ChalkboardContent,
   type ChalkboardMenuItem,
   type ChalkColor,
@@ -13,7 +14,8 @@ import {
 import { chalkboard, type ChalkboardOptions } from "@/components/ui/chalkboard-primitive"
 import { cn, cssVars } from "@/lib/utils"
 
-type ChalkboardSurface = "slate" | "green"
+export const ChalkboardSurface = { slate: "slate", green: "green" } as const
+export type ChalkboardSurface = (typeof ChalkboardSurface)[keyof typeof ChalkboardSurface]
 
 type ChalkboardState = { writing: boolean }
 
@@ -38,11 +40,11 @@ const tilts = [-0.6, 0.35, -0.2, 0.5, -0.4, 0.15, 0.45, -0.3]
 type Stroke = { at: number; for: number }
 
 const lineCount = (block: ChalkboardBlock) =>
-  block.type === "heading" || block.type === "text" ? 1 : block.items.length
+  block.type === ChalkboardBlockType.heading || block.type === ChalkboardBlockType.text ? 1 : block.items.length
 
 function lineLengths(block: ChalkboardBlock): number[] {
-  if (block.type === "heading" || block.type === "text") return [block.text.length]
-  if (block.type === "list") return block.items.map((item) => item.length + 2)
+  if (block.type === ChalkboardBlockType.heading || block.type === ChalkboardBlockType.text) return [block.text.length]
+  if (block.type === ChalkboardBlockType.list) return block.items.map((item) => item.length + 2)
   return block.items.map((item) => item.name.length + item.price.length + 8)
 }
 
@@ -91,21 +93,21 @@ function MenuItem({ item, lines, offset }: { item: ChalkboardMenuItem; lines: Li
 
 function Block({ block, lines }: { block: ChalkboardBlock; lines: Lines }) {
   const chalk = chalkOf(block.color)
-  if (block.type === "heading") {
+  if (block.type === ChalkboardBlockType.heading) {
     return (
       <h2 data-slot="chalkboard-heading" data-chalk={chalk} data-line="" style={lineStyle(lines)}>
         {block.text}
       </h2>
     )
   }
-  if (block.type === "text") {
+  if (block.type === ChalkboardBlockType.text) {
     return (
       <p data-slot="chalkboard-text" data-chalk={chalk} data-line="" style={lineStyle(lines)}>
         {block.text}
       </p>
     )
   }
-  if (block.type === "list") {
+  if (block.type === ChalkboardBlockType.list) {
     return (
       <ul data-slot="chalkboard-list" data-chalk={chalk}>
         {uniqueKeys(block.items).map((key, index) => (
@@ -218,12 +220,4 @@ function Chalkboard({
 }
 
 export { Chalkboard }
-export type {
-  ChalkboardBlock,
-  ChalkboardContent,
-  ChalkboardMenuItem,
-  ChalkboardProps,
-  ChalkboardState,
-  ChalkColor,
-  ChalkboardSurface,
-}
+export type { ChalkboardBlock, ChalkboardContent, ChalkboardMenuItem, ChalkboardProps, ChalkboardState, ChalkColor }

@@ -3,9 +3,12 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { parseArgs } from "node:util"
 
+import { adopt, adoptUsage } from "./adopt.ts"
 import { appCheck, checkUsage } from "./check.ts"
+import { appContract, contractUsage } from "./contract.ts"
 import { i18nCheck, i18nUsage } from "./i18n.ts"
 import { auditUsage, i18nAudit, i18nTranslate, translateUsage } from "./i18n-translate.ts"
+import { appMigrate, migrateUsage } from "./migrate.ts"
 import { appOpenApi, openApiUsage } from "./openapi.ts"
 import { parseResource, routeFiles } from "./routes.ts"
 
@@ -25,6 +28,9 @@ const i18nCommands = new Map<string, Command>([
 ])
 const commands = new Map<string, Command>([
   ["check", { usage: checkUsage, run: appCheck }],
+  ["adopt", { usage: adoptUsage, run: adopt }],
+  ["contract", { usage: contractUsage, run: appContract }],
+  ["migrate", { usage: migrateUsage, run: appMigrate }],
   ["openapi", { usage: openApiUsage, run: appOpenApi }],
   ["routes", { usage: routesUsage, run: writeRoutes }],
   ["i18n", { usage: usageOf(i18nCommands), run: (args, cwd, log) => dispatch(i18nCommands, args, cwd, log) }],

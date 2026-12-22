@@ -1,11 +1,13 @@
 import {
+  type FilterLeaf,
+  FilterLeafType,
+  type FilterNode,
+  FilterOp,
+  type FilterScalar,
   FilterSerializeError,
   negate,
   scalarText,
   valuesOf,
-  type FilterLeaf,
-  type FilterNode,
-  type FilterScalar,
 } from "@/lib/filter-ast"
 import { checked, type SerializeOptions } from "@/lib/filter-serializers"
 
@@ -24,24 +26,25 @@ function quote(text: string) {
 function argument(value: FilterScalar, leaf: FilterLeaf, options: RsqlOptions) {
   if (typeof value === "number" || typeof value === "boolean") return scalarText(value, options.dates, false)
   if (value === null) throw new FilterSerializeError(`Use isNull for a null "${leaf.field}" in RSQL.`)
-  return quote(scalarText(value, options.dates, leaf.type === "date"))
+  return quote(scalarText(value, options.dates, leaf.type === FilterLeafType.date))
 }
 
 function likePattern(leaf: FilterLeaf) {
   const text = String(leaf.value)
   if (text.includes("*"))
     throw new FilterSerializeError(`RSQL can't match a literal "*" in "${leaf.field}"; it is the wildcard.`)
-  if (leaf.op === "contains") return `*${text}*`
-  return leaf.op === "startsWith" ? `${text}*` : `*${text}`
+  if (leaf.op === FilterOp.contains) return `*${text}*`
+  return leaf.op === FilterOp.startsWith ? `${text}*` : `*${text}`
 }
 
 function leafText(leaf: FilterLeaf, options: RsqlOptions, negated: boolean): string {
   const { field } = leaf
-  if (leaf.op === "isNull") return `${field}${options.isNull ?? "=isnull="}${String((leaf.value === true) !== negated)}`
-  if (leaf.op === "contains" || leaf.op === "startsWith" || leaf.op === "endsWith")
+  if (leaf.op === FilterOp.isNull)
+    return `${field}${options.isNull ?? "=isnull="}${String((leaf.value === true) !== negated)}`
+  if (leaf.op === FilterOp.contains || leaf.op === FilterOp.startsWith || leaf.op === FilterOp.endsWith)
     return `${field}${negated ? "!=" : "=="}${quote(likePattern(leaf))}`
   if (negated) throw new FilterSerializeError(`RSQL can't negate "${leaf.op}".`)
-  if (leaf.op === "in" || leaf.op === "nin") {
+  if (leaf.op === FilterOp.in || leaf.op === FilterOp.nin) {
     const values = valuesOf(leaf)
     if (values.length === 0) throw new FilterSerializeError(`"${leaf.op}" on "${field}" needs at least one value.`)
     return `${field}${comparison[leaf.op]}(${values.map((value) => argument(value, leaf, options)).join(",")})`

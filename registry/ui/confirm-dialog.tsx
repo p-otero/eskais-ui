@@ -19,16 +19,18 @@ import { buttonVariants, withPendingSpinner } from "@/components/ui/button"
 import { DialogBody, backdropClassName, contentClassName, useFocusReturn } from "@/components/ui/dialog"
 import { Spinner } from "@/components/ui/spinner"
 import { ActionRefusedError, unavailable } from "@/lib/action-refusal"
-import type { Tone } from "@/lib/tone"
+import { Tone } from "@/lib/tone"
 import { cn } from "@/lib/utils"
+import { ChangeSource } from "@/lib/change-reason"
+import { ActionTone } from "@/lib/tone"
 
 type AlertDialogRootProps = ComponentProps<typeof AlertDialog>
 type ConfirmAction = NonNullable<ComponentProps<typeof AlertDialogClose>["action"]>
 
 type ConfirmTone =
-  | { tone?: "default"; agentConfirm?: string }
+  | { tone?: typeof ActionTone.default; agentConfirm?: string }
   | {
-      tone: "destructive"
+      tone: typeof Tone.destructive
       /** Sentence an agent must show a person before confirming, e.g. "Deletes the project and its files". */
       agentConfirm: string
     }
@@ -69,6 +71,8 @@ type ConfirmDialogProps = ConfirmTone & {
    */
   pending?: boolean
   renderError?: (error: unknown) => ReactNode
+  /** Keeps the dialog and what it holds out of agents' view, for something they may not do. */
+  agentHidden?: boolean
   className?: string
 } & Pick<
     AlertDialogRootProps,
@@ -117,10 +121,11 @@ function ConfirmDialog({
   triggerDisabled = false,
   pending,
   renderError = defaultRenderError,
+  agentHidden = false,
   className,
   ...root
 }: ConfirmDialogProps) {
-  const destructive = tone === "destructive"
+  const destructive = tone === Tone.destructive
   const variant = triggerVariant ?? (destructive ? "destructive" : "outline")
   const blocked = trigger !== undefined && (triggerDisabled || pending === true)
   const { attach, finalFocus: returnFocus, wrap } = useFocusReturn(undefined)
@@ -146,7 +151,7 @@ function ConfirmDialog({
           const why = pending
             ? "isn't available while the trigger is pending"
             : "isn't available while the trigger is disabled"
-          if (details.source === "agent" && details.event)
+          if (details.source === ChangeSource.agent && details.event)
             press.api.refuse(new ActionRefusedError("setOpen", "unavailable", `setOpen ${why}.`))
           unavailable("setOpen", why, details)
           return
@@ -168,7 +173,12 @@ function ConfirmDialog({
         </AlertDialogTrigger>
       )}
       <AlertDialogBackdrop className={backdropClassName} />
-      <AlertDialogContent ref={attach} className={cn(contentClassName, "max-w-md", className)} finalFocus={returnFocus}>
+      <AlertDialogContent
+        ref={attach}
+        className={cn(contentClassName, "max-w-md", className)}
+        finalFocus={returnFocus}
+        {...(agentHidden ? { "data-agent-hidden": "" } : {})}
+      >
         {wrap(
           <>
             <div className="flex min-h-0 flex-1 flex-col gap-inline">

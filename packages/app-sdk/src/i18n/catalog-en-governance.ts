@@ -1,35 +1,25 @@
-export const governanceEn = {
-  agent: "Agent",
-  someone: "Someone",
-  onBehalf: "{agent} for {person}",
-  readOnlyAgent: "{agent} acts for you read-only",
-  notGranted: "{agent} wasn't granted {use} for you",
-  noPreview: "it has no preview",
-  awaiting: "it's waiting for a person's approval",
-  rejected: "a person rejected it",
-  rejectedNote: "a person rejected it: {note}",
-  noApproval: "there's no approval {id}",
-  decided: "it was already {status, select, approved {approved} rejected {rejected} other {expired}}",
-  needsPerson: "only a person can decide an approval",
-  notApprover: "you can't decide this approval",
-  noRunner: "nothing here can run this approval",
-  approvals: "Approvals",
-  approvalsEmpty: "Nothing is waiting for approval.",
-  approve: "Approve",
-  reject: "Reject",
-  approveItem: "Approve {label}",
-  rejectItem: "Reject {label}",
-  requestedBy: "Asked by {actors}",
-  expires: "Expires",
-  status: "{status, select, pending {Waiting} approved {Approved} rejected {Rejected} other {Expired}}",
-  preview: "What it changes",
-  approvalReason: "Why: {reason}",
-  previewFailed: "The preview couldn't load.",
+import { icuEnglish } from "./icu-english.ts"
+
+const agent = "Agent"
+const someone = "Someone"
+const onBehalf = "{agent} for {person}"
+const readOnlyAgent = "{agent} acts for you read-only"
+const notGranted = "{agent} wasn't granted {use} for you"
+
+/** The part of `governanceEn` that names who acts, which a session words on its own. */
+export const actorsEn = { agent, someone, onBehalf, readOnlyAgent, notGranted }
+
+export const governanceEn = /* @__PURE__ */ icuEnglish({
+  agent,
+  someone,
+  onBehalf,
+  readOnlyAgent,
+  notGranted,
   auditLog: "Audit log",
   auditEmpty: "No activity recorded.",
   auditNotListed: "This log is kept elsewhere and can't be read here.",
   outcome:
-    "{outcome, select, done {Done} refused {Refused} failed {Failed} awaiting-approval {Waiting for approval} approved {Approved} other {Rejected}}",
+    "{outcome, select, done {Done} refused {Refused} failed {Failed} pending {Waiting for approval} other {Rejected}}",
   outcomeFilter: "Outcome",
   anyOutcome: "Any outcome",
   actorFilter: "Who",
@@ -40,10 +30,4 @@ export const governanceEn = {
   loadMore: "Load more",
   redacted: "Hidden",
   input: "Input",
-  running: "a person approved it and it's still running",
-  ownRequest: "you asked for it, so someone else decides",
-  changed: "the record changed since it was asked; it has to be asked again",
-  altered: "it isn't the request you read any more",
-  requesterUnknown: "the permissions of whoever asked can't be checked here",
-  requesterRefused: "whoever asked can't do it any more: {reason}",
-}
+})

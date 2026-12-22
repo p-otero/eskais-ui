@@ -1,8 +1,9 @@
 import { definePrimitive, dispatch, type ChangeDetails, type ChangeOptions } from "@ui-sdk/core"
 
 import { settled } from "@/lib/action-refusal"
+import { ChangeReason } from "@/lib/change-reason"
 
-type ListSelectReason = "item-press" | "imperative"
+type ListSelectReason = typeof ChangeReason.itemPress | typeof ChangeReason.imperative
 
 type ListEntry = { value: string; label: string }
 

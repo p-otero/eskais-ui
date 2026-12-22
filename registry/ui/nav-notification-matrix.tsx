@@ -1,7 +1,8 @@
 "use client"
 
 import type { Option, ResolvedField } from "@eskais/app-sdk"
-import { useDataLayer } from "@eskais/app-sdk/react"
+import { actionLabelsOf, notificationsScreenLabelsOf } from "@eskais/app-sdk"
+import { useLabels } from "@eskais/app-sdk/react"
 import { createParts } from "@ui-sdk/react/primitive"
 import type { ComponentProps } from "react"
 import { useFormState, useWatch } from "react-hook-form"
@@ -90,16 +91,17 @@ const headCell = "table-cell px-inset-item py-inset-item align-middle font-mediu
  * into its own group. Agents read `cells()` and `setCell(kind, column, on)`, by value or label.
  */
 function NavNotificationMatrix({ kinds, columns, locked, labels: own, className }: NavNotificationMatrixProps) {
-  const { labels: catalog } = useDataLayer()
+  const catalog = useLabels(actionLabelsOf)
+  const notificationsScreenLabels = useLabels(notificationsScreenLabelsOf)
   const form = useFormInstance()
   const { messages } = useFormContext("NavNotificationMatrix")
   const keys = columns.map((column) => column.key)
   const watched: readonly unknown[] = useWatch({ control: form.control, name: keys })
   const { errors } = useFormState({ control: form.control, name: keys })
   const chosen = new Map(columns.map((column, index) => [column.key, new Set(listOf(watched[index]))]))
-  const kindsLabel = own?.kinds ?? catalog.notificationsScreen.kinds
+  const kindsLabel = own?.kinds ?? notificationsScreenLabels.kinds
   const cellLabel = own?.cell ?? ((kind: string, channel: string) => `${kind} — ${channel}`)
-  const muteLabel = own?.mute ?? catalog.notificationsScreen.mute
+  const muteLabel = own?.mute ?? notificationsScreenLabels.mute
   const isOn = (kind: string, column: string) => chosen.get(column)?.has(kind) === true
 
   const set = (kind: string, column: string, on: boolean) => {

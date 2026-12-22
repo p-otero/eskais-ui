@@ -6,18 +6,18 @@ import { z } from "zod"
 
 import {
   defineJob,
-  defineResource,
   eventSourceHub,
   eventSourceJob,
-  isRecord,
   JobState,
-  memoryPreferences,
-  memoryService,
   type EventSourceHub,
   type EventSourceJobReader,
   type JobStatus,
-} from "../../src/index.ts"
-import { DataLayer, useJob } from "../../src/react/index.ts"
+} from "../../src/entry/live.ts"
+import { data as dataField, defineResource, memoryService } from "../../src/index.ts"
+import { isRecord } from "../../src/entry/blocks.ts"
+import { memoryPreferences } from "../../src/entry/settings.ts"
+import { DataLayer } from "../../src/react/index.ts"
+import { useJob } from "../../src/react/entry/live.ts"
 import { fakeSources } from "../live/fake-event-source.ts"
 
 type Export = { rows: number }
@@ -145,10 +145,14 @@ describe("defineJob with a stream", () => {
     const { sources, open } = fakeSources()
     const backend = server([{ state: JobState.running }])
     const row = z.object({ id: z.number() })
-    const orders = defineResource<z.infer<typeof row>>()({
-      key: "orders",
-      schema: row,
+    const orders = defineResource("orders", {
+      one: "Order",
+      other: "Orders",
       service: memoryService(row, { rows: [] }),
+      title: (record) => String(record.id),
+      fields: {
+        id: dataField(z.number()),
+      },
     })
     const job = defineJob<void, Export>({
       id: "orders.export",

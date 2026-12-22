@@ -1,17 +1,15 @@
 import es from "@eskais/app-sdk/locales/es.json"
+import { CursorDirection } from "@eskais/app-sdk"
+import { defineAction, defineLocale } from "@eskais/app-sdk"
 import {
-  ActionScope,
-  CursorDirection,
-  defineAction,
-  defineLocale,
   defineNotificationPreferences,
   defineNotifications,
   memoryNotifications,
-  memoryPreferences,
   NotificationAct,
   type Notification,
-  type TabChannel,
-} from "@eskais/app-sdk"
+} from "@eskais/app-sdk/live"
+import { memoryPreferences } from "@eskais/app-sdk/settings"
+import { type TabChannel } from "@eskais/app-sdk/auth"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react"
@@ -21,8 +19,9 @@ import { createAgent } from "@ui-sdk/react/agent"
 import type { ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 
+import { NavDialogs } from "@/components/ui/nav-dialogs"
 import { NavNotifications, type NavNotificationsArrival } from "@/components/ui/nav-notifications"
-import { NotificationsPage } from "@/components/ui/nav-notifications-page"
+import { NotificationsFilter, NotificationsPage } from "@/components/ui/nav-notifications-page"
 import { navNotifications } from "@/components/ui/nav-notifications-primitive"
 import { ToastStack } from "@/components/ui/toast"
 import { parseActionRefusal } from "@/lib/action-refusal"
@@ -30,6 +29,7 @@ import { queryToast } from "@/lib/test-utils"
 
 import { tabHub } from "../packages/app-sdk/test/session/tab-hub"
 import { backoffice, CustomerStatus } from "./fixtures/backoffice"
+import { isOnPage } from "./agent-snapshot"
 
 let approve = false
 const agent = createAgent({ allow: (step) => !step.confirm || approve })
@@ -75,12 +75,11 @@ async function setup(
     { signal: new AbortController().signal },
   )
   const active = page.items.find((row) => row.status === CustomerStatus.active)!
-  const remind = defineAction<(typeof page.items)[number]>({
+  const reminded = vi.fn(() => Promise.resolve())
+  const remind = defineAction(office.customers, {
     id: "customers.remind",
     label: "Recordar",
-    resource: office.customers,
-    scope: [ActionScope.row],
-    run: vi.fn(() => Promise.resolve()),
+    run: reminded,
     success: false,
   })
   const rows: Notification<NotificationKind>[] = [
@@ -125,15 +124,16 @@ async function setup(
     ...(preferences ? { preferences } : {}),
     ...(options.channel ? { channel: options.channel } : {}),
   })
-  return { ...office, backend, notifications, remind, active, preferences }
+  return { ...office, backend, notifications, remind, reminded, active, preferences }
 }
 
 type Office = Awaited<ReturnType<typeof setup>>
 
 function Layer({ office, children, toasts = true }: { office: Office; children: ReactNode; toasts?: boolean }) {
   return (
-    <DataLayer client={new QueryClient()} locale={locale} router={office.router} session={office.session}>
+    <DataLayer client={new QueryClient()} locale={locale} router={office.router} user={office.session.user}>
       {children}
+      <NavDialogs />
       {toasts ? <ToastStack /> : null}
     </DataLayer>
   )
@@ -243,9 +243,7 @@ describe("NavNotifications", () => {
       </Layer>,
     )
     await screen.findByRole("button", { name: "Notificaciones, 2 nuevas" })
-    const components = agent
-      .snapshot()
-      .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+    const components = agent.snapshot().filter(isOnPage)
     for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
     const inbox = components.find((entry) => entry.component === "nav-notifications")
     expect(inbox?.label).toBe("Notificaciones")
@@ -272,7 +270,7 @@ describe("NavNotifications", () => {
 
     const reminded = await step("runAction", "n3", "customers.remind")
     expect(reminded.ok, reminded.error?.message).toBe(true)
-    expect(office.remind.options.run).toHaveBeenCalledTimes(1)
+    expect(office.reminded).toHaveBeenCalledTimes(1)
     await waitFor(() => expect(office.backend.rows().find((row) => row.id === "n3")?.readAt).toBeTruthy())
     const read = await step("markRead", "n3")
     expect(read.ok, read.error?.message).toBe(true)
@@ -432,12 +430,26 @@ describe("NavNotifications", () => {
 })
 
 describe("NotificationsPage", () => {
+  test("is its boxes and its list until the app declares filters or a selection", async () => {
+    const office = await setup()
+    render(
+      <Layer office={office}>
+        <NotificationsPage notifications={office.notifications} />
+      </Layer>,
+    )
+    await screen.findByText("Resumen semanal")
+    expect(screen.getByRole("radiogroup")).toBeTruthy()
+    expect(screen.queryByRole("switch")).toBeNull()
+    expect(screen.queryByRole("combobox")).toBeNull()
+    expect(screen.queryByRole("checkbox")).toBeNull()
+  })
+
   test("deletes a selection behind a confirmation, and leaves out what the backend can't do", async () => {
     const user = userEvent.setup()
     const office = await setup({ supports: [NotificationAct.remove] })
     render(
       <Layer office={office}>
-        <NotificationsPage notifications={office.notifications} />
+        <NotificationsPage notifications={office.notifications} selection />
       </Layer>,
     )
     await screen.findByText("Resumen semanal")
@@ -459,7 +471,11 @@ describe("NotificationsPage", () => {
     const office = await setup()
     render(
       <Layer office={office}>
-        <NotificationsPage notifications={office.notifications} />
+        <NotificationsPage
+          notifications={office.notifications}
+          filters={[NotificationsFilter.unread, NotificationsFilter.kind]}
+          selection
+        />
       </Layer>,
     )
     expect(await screen.findByRole("heading", { name: "Notificaciones" })).toBeTruthy()

@@ -19,12 +19,12 @@ import {
 import { setTable } from "@/components/ui/set-table-primitive"
 import type { SetTableView } from "@/components/ui/set-table-state"
 import { setTableRemoval } from "@/components/ui/set-table-removal-primitive"
-import type {
-  SetTableChangeDetails,
+import {
   SetTableChangeReason,
-  SetTableOptions,
-  SetTableRowName,
-  SetTableText,
+  type SetTableChangeDetails,
+  type SetTableOptions,
+  type SetTableRowName,
+  type SetTableText,
 } from "@/components/ui/set-table-types"
 import { ControlTooltip } from "@/components/ui/tooltip"
 import { useTypingLocale } from "@/lib/locale"
@@ -391,10 +391,9 @@ function SetTable({
   return usePart(handle, "root", {}, { ...props, ...rootProps, children: body }, "div")
 }
 
-export { SetTable }
+export { SetTable, SetTableChangeReason }
 export type {
   SetTableChangeDetails,
-  SetTableChangeReason,
   SetTableColumn,
   SetTableProps,
   SetTableRowName,

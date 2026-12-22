@@ -22,6 +22,14 @@ import { mergeProps } from "@ui-sdk/react/primitive"
 import { createContext, memo, use, useCallback, useState, type ComponentProps, type ReactNode } from "react"
 import { SearchIcon } from "lucide-react"
 
+import {
+  commandFooterClassName,
+  commandGroupLabelClassName,
+  CommandHostContext,
+  commandInputClassName,
+  commandInputRowClassName,
+  type CommandHost,
+} from "@/components/ui/command-host"
 import { isHashRoute, useFastLink } from "@/components/ui/fast-link"
 import { Kbd } from "@/components/ui/kbd"
 import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
@@ -35,24 +43,15 @@ import {
   type CommandRowProps,
 } from "@/components/ui/use-command-rows"
 import { useHighlightFirstOnOpen } from "@/components/ui/use-command-reset"
-import type { Virtualize } from "@/components/ui/virtual-rows"
+import { SegmentType, type Virtualize } from "@/components/ui/virtual-rows"
 import { assumeType } from "@/lib/narrow"
 import { cn, cnState } from "@/lib/utils"
+import { ChangeReason } from "@/lib/change-reason"
 
 const HighlightContext = createContext<CommandHighlight | null>(null)
 
-type CommandHost = {
-  /** Whether the dialog around the command list is open. */
-  open: boolean
-  /** Set when Escape should close the dialog instead of clearing the search or going back a page. */
-  closeOnEscape?: (event: Event | undefined) => void
-}
-
-/** Set by CommandDialogContent, so a Command inside starts fresh on every open and Escape can close the dialog. */
-const CommandHostContext = createContext<CommandHost | null>(null)
-
 function escapeClosesHost(host: CommandHost | null, details: { reason: string; event?: Event; cancel: () => void }) {
-  if (details.reason !== "escape-key" || !host?.closeOnEscape) return false
+  if (details.reason !== ChangeReason.escapeKey || !host?.closeOnEscape) return false
   details.cancel()
   host.closeOnEscape(details.event)
   return true
@@ -145,15 +144,9 @@ function Command({
 
 function CommandInput({ className, ...props }: ComponentProps<typeof CommandInputPrimitive>) {
   return (
-    <div data-slot="command-input-wrapper" className="flex items-center gap-inline border-b px-control-x">
+    <div data-slot="command-input-wrapper" className={commandInputRowClassName}>
       <SearchIcon className="size-4 shrink-0 text-muted-foreground" />
-      <CommandInputPrimitive
-        className={cnState(
-          "h-control-lg w-full min-w-0 bg-transparent text-entry outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50",
-          className,
-        )}
-        {...props}
-      />
+      <CommandInputPrimitive className={cnState(commandInputClassName, className)} {...props} />
     </div>
   )
 }
@@ -200,7 +193,7 @@ function CommandGroup({ className, ...props }: ComponentProps<typeof CommandGrou
 }
 
 function CommandGroupLabel({ className, ...props }: ComponentProps<typeof CommandGroupLabelPrimitive>) {
-  return <CommandGroupLabelPrimitive className={cnState(groupLabelClass, className)} {...props} />
+  return <CommandGroupLabelPrimitive className={cnState(commandGroupLabelClassName, className)} {...props} />
 }
 
 const commandItemClassName =
@@ -296,8 +289,6 @@ function CommandLinkItem({
   )
 }
 
-const groupLabelClass = "px-inset-item py-inline text-xs font-medium text-muted-foreground"
-
 type CommandRowsProps<Item extends CommandDataItem> = {
   /** The commands to show: `CommandList`'s `state.items`, with `items` passed to `Command`. */
   items: CommandData
@@ -348,7 +339,7 @@ function CommandRows<Item extends CommandDataItem = CommandDataItem>({
   return (
     <div ref={anchor} role="presentation" data-slot="command-rows">
       {virtual.segments.map((segment) => {
-        if (segment.type === "gap")
+        if (segment.type === SegmentType.gap)
           return <div key={segment.key} aria-hidden="true" data-slot="command-gap" style={{ height: segment.size }} />
         const row = rows[segment.index]
         return row ? command(row, segment.index) : null
@@ -377,7 +368,7 @@ const MemoCommandRow = memo(function CommandRow<Item extends CommandDataItem>(pr
     return (
       <div ref={measure} data-index={at} role="presentation" className={row.first ? undefined : "pt-inline"}>
         {row.label && (
-          <div data-slot="command-group-label" className={groupLabelClass}>
+          <div data-slot="command-group-label" className={commandGroupLabelClassName}>
             {row.label}
           </div>
         )}
@@ -410,16 +401,7 @@ function CommandSeparator({ className, ...props }: ComponentProps<typeof Command
 
 /** A line under the list, for hints like the keys that move and close. Plain content, not a control. */
 function CommandFooter({ className, ...props }: ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="command-footer"
-      className={cn(
-        "flex flex-wrap items-center gap-x-group gap-y-inline border-t px-control-x py-inset-item text-caption text-muted-foreground",
-        className,
-      )}
-      {...props}
-    />
-  )
+  return <div data-slot="command-footer" className={cn(commandFooterClassName, className)} {...props} />
 }
 
 function CommandShortcut({ className, ...props }: ComponentProps<typeof CommandShortcutPrimitive>) {

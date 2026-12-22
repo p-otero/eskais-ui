@@ -7,7 +7,11 @@ import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } fro
 
 import cebuSkyline from "../assets/cebu-skyline.jpg"
 
-type Background = "street" | "photo"
+export const Background = {
+  street: "street",
+  photo: "photo",
+} as const
+export type Background = (typeof Background)[keyof typeof Background]
 
 const rain: LiveSkySimulation["weather"] = {
   weatherCode: 63,
@@ -50,12 +54,12 @@ export default function LiveSkyDemo() {
   const [background, setBackground] = useState<Background>("street")
   const [photo, setPhoto] = useState<LiveSkyPhoto>({ src: cebuSkyline, heading: 200 })
   const [photoPlace, setPhotoPlace] = useState(cebu)
-  const place = background === "photo" ? photoPlace : coruna
+  const place = background === Background.photo ? photoPlace : coruna
   return (
     <div className="flex w-full max-w-3xl flex-col gap-items">
       <div className="flex flex-wrap items-center gap-items">
         <BackgroundControl value={background} onChange={setBackground} />
-        {background === "photo" ? (
+        {background === Background.photo ? (
           <LiveSkyPhotoUpload
             label="Use your own photo"
             onPhoto={(next, location) => {
@@ -69,10 +73,10 @@ export default function LiveSkyDemo() {
         label={`Sky over ${place.name}`}
         locale="en"
         simulate={{ location: place, time: solarNoonOn25November(place.longitude), weather: rain }}
-        photo={background === "photo" ? photo : undefined}
+        photo={background === Background.photo ? photo : undefined}
         onPhotoChange={setPhoto}
       />
-      {background === "photo" ? (
+      {background === Background.photo ? (
         <p className="text-caption text-muted-foreground">
           Your photo is read on this device and never uploaded.
           {photo.src === cebuSkyline ? " Cebu City skyline by DisRaptor18, CC0, Wikimedia Commons." : null}

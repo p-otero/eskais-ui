@@ -15,6 +15,7 @@ import {
   TaskDetailDecision,
   TaskDetailDependencies,
   TaskDetailDetails,
+  DETAILS_SECTION,
   TaskDetailGoal,
   TaskDetailLinks,
   TaskDetailLocation,
@@ -22,18 +23,22 @@ import {
   taskDetailMainSections,
   taskDetailSideSections,
   type TaskDetailMainSection,
-  type TaskDetailRow,
+  TaskDetailRow,
   type TaskDetailSection,
   type TaskDetailSectionProps,
   type TaskDetailSideSection,
 } from "@/components/ui/task-detail-sections"
+
+/** One column, or the main sections beside the side ones. */
+export const TaskDetailLayout = { stack: "stack", split: "split" } as const
+export type TaskDetailLayout = (typeof TaskDetailLayout)[keyof typeof TaskDetailLayout]
 
 type TaskDetailContentProps = TaskDetailSectionProps & {
   /**
    * `"split"` sets the side column beside the main one once the content is 56rem wide, inside an
    * `@container/task-detail`; `"stack"` (default) keeps one column, the side after the main.
    */
-  layout?: "stack" | "split"
+  layout?: TaskDetailLayout
   /** Lists the status among the details; turn it off where a header already shows it. */
   showStatus?: boolean
   /**
@@ -50,7 +55,10 @@ type TaskDetailContentProps = TaskDetailSectionProps & {
 
 const nothingHidden: NonNullable<TaskDetailContentProps["hide"]> = []
 
-const sectionComponents: Record<Exclude<TaskDetailSection, "details">, ComponentType<TaskDetailSectionProps>> = {
+const sectionComponents: Record<
+  Exclude<TaskDetailSection, typeof DETAILS_SECTION>,
+  ComponentType<TaskDetailSectionProps>
+> = {
   goal: TaskDetailGoal,
   decision: TaskDetailDecision,
   acceptance: TaskDetailAcceptance,
@@ -88,12 +96,14 @@ function TaskDetailContent({
   labels = agentTaskBoardLabels,
   ...props
 }: TaskDetailContentProps) {
-  const split = layout === "split"
+  const split = layout === TaskDetailLayout.split
   const shown = <T extends TaskDetailSection>(order: readonly T[]) => order.filter((section) => !hide.includes(section))
-  const rows: TaskDetailRow[] = hide.filter((key): key is TaskDetailRow => key === "status" || key === "cost")
+  const rows: TaskDetailRow[] = hide.filter(
+    (key): key is TaskDetailRow => key === TaskDetailRow.status || key === TaskDetailRow.cost,
+  )
   if (!showStatus && !rows.includes("status")) rows.push("status")
   const section = (key: TaskDetailSection) => {
-    if (key === "details") return <TaskDetailDetails key={key} {...props} labels={labels} hide={rows} />
+    if (key === DETAILS_SECTION) return <TaskDetailDetails key={key} {...props} labels={labels} hide={rows} />
     const Section = sectionComponents[key]
     return <Section key={key} {...props} labels={labels} headingLevel={headingLevel} />
   }
@@ -127,6 +137,7 @@ export {
   TaskDetailDecision,
   TaskDetailDependencies,
   TaskDetailDetails,
+  DETAILS_SECTION,
   TaskDetailGoal,
   TaskDetailLinks,
   TaskDetailLocation,

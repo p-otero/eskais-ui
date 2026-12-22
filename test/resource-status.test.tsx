@@ -1,14 +1,13 @@
 import {
   ColumnKind,
-  createSession,
   defineLocale,
   defineResource,
   defineValues,
-  defineWorkflow,
   memoryRouter,
   memoryService,
-  type Session,
+  translate,
 } from "@eskais/app-sdk"
+import { defineWorkflow } from "@eskais/app-sdk/features"
 import es from "@eskais/app-sdk/locales/es.json"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
@@ -19,12 +18,16 @@ import type { ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, test } from "vitest"
 import { z } from "zod"
 
+import { choice, data, text } from "@/components/ui/fields"
+import { NavDialogs } from "@/components/ui/nav-dialogs"
 import { ResourceStatus, StatusTransitions, ValueBadge } from "@/components/ui/resource-status"
 import { ResourceTable } from "@/components/ui/resource-table"
 import { ToastStack } from "@/components/ui/toast"
 
 import { axeViolations } from "./axe"
 import { settle } from "./overlay-helpers"
+
+const Permission = { ordersReceive: "orders.receive" } as const
 
 let approve = false
 const agent = createAgent({ allow: (step) => !step.confirm || approve })
@@ -44,6 +47,13 @@ const purchaseOrder = z.object({
 })
 type PurchaseOrder = z.infer<typeof purchaseOrder>
 
+const orderStatus = defineValues({
+  draft: { label: "draft", tone: "neutral" },
+  submitted: { label: "submitted", tone: "info" },
+  received: { label: "received", tone: "success" },
+  cancelled: { label: "cancelled", tone: "destructive" },
+})
+
 const locale = defineLocale("es", {
   base: es,
   messages: {
@@ -59,22 +69,37 @@ const locale = defineLocale("es", {
       },
     },
   },
+  words: {
+    "purchase-orders": () =>
+      Promise.resolve({
+        default: [
+          translate(orderStatus, "es", {
+            draft: "Borrador",
+            submitted: "Enviado",
+            received: "Recibido",
+            cancelled: "Cancelado",
+          }),
+        ],
+      }),
+  },
 })
-
-const orderStatus = defineValues(OrderStatus, {
-  messages: "resources.purchase-orders.values.status",
-  tones: { draft: "neutral", submitted: "info", received: "success", cancelled: "destructive" },
-})
+await locale.scopes!.load()
 
 function office(rows: PurchaseOrder[]) {
   const service = memoryService<PurchaseOrder, number>(purchaseOrder, { rows })
-  const orders = defineResource<PurchaseOrder>()({
-    key: "purchase-orders",
+  const orders = defineResource<PurchaseOrder>()("purchase-orders", {
+    one: "Pedido",
+    other: "Pedidos",
     schema: purchaseOrder,
     service,
     title: (row) => row.number,
-    columns: [{ key: "number" }, { key: "status", values: orderStatus }],
-    actions: (): readonly unknown[] => workflow.all(),
+    fields: {
+      id: data(z.number()),
+      number: text({ label: "Número" }),
+      status: choice(orderStatus, { label: "Estado", required: true }),
+      reason: text({ label: "Motivo", column: false }),
+    },
+    actions: () => workflow.all(),
   })
   const workflow = defineWorkflow({
     resource: orders,
@@ -83,12 +108,22 @@ function office(rows: PurchaseOrder[]) {
     final: [OrderStatus.received, OrderStatus.cancelled],
     transitions: {
       submit: { from: [OrderStatus.draft], to: OrderStatus.submitted, success: "Pedido enviado" },
-      receive: { from: [OrderStatus.submitted], to: OrderStatus.received, requires: "receive" },
+      receive: {
+        from: [OrderStatus.submitted],
+        to: OrderStatus.received,
+        can: ({ has }) =>
+          has(Permission.ordersReceive) || { allowed: false, reason: "Solo un responsable recibe pedidos." },
+      },
       cancel: {
         from: [OrderStatus.draft, OrderStatus.submitted],
         to: OrderStatus.cancelled,
         confirm: { tone: "destructive", description: "Cancela el pedido" },
-        input: z.object({ reason: z.string().min(3) }),
+        input: {
+          reason: text({ label: "Motivo", required: true, minLength: 3 }),
+          code: text({ label: "Código", required: true }),
+        },
+        // Spec: `code` is optional in `run` and `reason` isn't; `ResourceStatus` takes a workflow with such a rule.
+        hidden: { code: (values) => values.reason !== "otro" },
         run: (row, input, context) =>
           service.update(row.id, { status: OrderStatus.cancelled, reason: input.reason }, context),
       },
@@ -97,16 +132,14 @@ function office(rows: PurchaseOrder[]) {
   return { service, orders, workflow }
 }
 
-const clerk = createSession({
-  user: { id: 3 },
-  can: (operation) => operation !== "receive" || { allowed: false, reason: "Solo un responsable recibe pedidos." },
-})
+const clerk = { id: 3 }
 
-function Layer({ children, session = clerk }: { children: ReactNode; session?: Session }) {
+function Layer({ children }: { children: ReactNode }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer client={client} router={memoryRouter("/purchase-orders")} session={session} locale={locale}>
+    <DataLayer client={client} router={memoryRouter("/purchase-orders")} user={clerk} locale={locale}>
       {children}
+      <NavDialogs />
       <ToastStack labels={{ close: "Cerrar" }} />
     </DataLayer>
   )
@@ -270,7 +303,7 @@ describe("a workflow's actions for agents", () => {
     service.update = (...args) => (down ? Promise.reject(new Error("El servidor no responde")) : update(...args))
     render(
       <Layer>
-        <ResourceTable resource={orders} actions={workflow.all()} />
+        <ResourceTable resource={orders} rowActions={workflow.all()} bulkActions={workflow.all()} />
       </Layer>,
     )
     const table = await screen.findByRole("table", { name: "Pedidos" })
@@ -296,7 +329,7 @@ describe("a workflow's actions for agents", () => {
     expect(orders.columns()[1]!.kind).toBe(ColumnKind.status)
     render(
       <Layer>
-        <ResourceTable resource={orders} actions={workflow.all()} />
+        <ResourceTable resource={orders} rowActions={workflow.all()} bulkActions={workflow.all()} />
       </Layer>,
     )
     const table = await screen.findByRole("table", { name: "Pedidos" })

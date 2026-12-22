@@ -1,7 +1,11 @@
 // Spec: matrices from Björn Ottosson's OKLab and CSS Color 4 (linear sRGB to and from linear Display P3); the
 // mapping is CSS Color 4's, which UI SDK's toGamut follows, over plain numbers so a whole area paints in a few ms.
 
-type AreaGamut = "srgb" | "p3"
+export const AreaGamut = {
+  srgb: "srgb",
+  p3: "p3",
+} as const
+export type AreaGamut = (typeof AreaGamut)[keyof typeof AreaGamut]
 type Oklch = { l: number; c: number; h: number }
 type Linear = [number, number, number]
 
@@ -18,7 +22,7 @@ function oklchToLinear(l: number, c: number, h: number, gamut: AreaGamut): Linea
   const red = 4.076_741_662_1 * long - 3.307_711_591_3 * medium + 0.230_969_929_2 * short
   const green = -1.268_438_004_6 * long + 2.609_757_401_1 * medium - 0.341_319_396_5 * short
   const blue = -0.004_196_086_3 * long - 0.703_418_614_7 * medium + 1.707_614_701 * short
-  if (gamut === "srgb") return [red, green, blue]
+  if (gamut === AreaGamut.srgb) return [red, green, blue]
   return [
     0.822_462_1 * red + 0.177_538 * green,
     0.033_194_1 * red + 0.966_805_8 * green,
@@ -28,7 +32,7 @@ function oklchToLinear(l: number, c: number, h: number, gamut: AreaGamut): Linea
 
 function linearToOklab([first, second, third]: Linear, gamut: AreaGamut): Linear {
   const [red, green, blue] =
-    gamut === "srgb"
+    gamut === AreaGamut.srgb
       ? [first, second, third]
       : [
           1.224_940_1 * first - 0.224_940_4 * second,
@@ -187,4 +191,4 @@ function paintArea(width: number, height: number, h: number, gamut: AreaGamut = 
 }
 
 export { areaChromaMax, areaColor, areaPoint, isOklchInGamut, mapToGamut, maxChroma, oklchToLinear, paintArea }
-export type { AreaGamut, Oklch }
+export type { Oklch }

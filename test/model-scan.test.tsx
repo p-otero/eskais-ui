@@ -25,6 +25,7 @@ import {
   type EngineEvent,
 } from "./fixtures/model/fake-engine"
 import { fakeScene } from "./fixtures/model/fake-scene"
+import { isOnPage } from "./agent-snapshot"
 
 const announced = vi.hoisted(() => [] as string[])
 
@@ -483,8 +484,7 @@ test("the fake engine emits the engine's events, and toModelScanProps maps them;
   const onRetry = vi.fn()
   const { rerender, unmount } = render(<Scan stage="detecting" onCancel={onCancel} onRetry={onRetry} />)
   await tick()
-  const entries = () =>
-    agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const entries = () => agent.snapshot().filter(isOnPage)
   for (const entry of entries()) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const scan = entries().find((entry) => entry.component === "model-scan")
   expect(scan?.actions).toEqual(expect.arrayContaining(["start", "cancel", "retry", "restart", "download"]))

@@ -10,6 +10,7 @@ import { ServerList } from "@/components/ui/server-list"
 import { hashUrlState } from "@/lib/url-state"
 
 import { serverTaskFilters, serverTasks, taskSource, type ServerTask } from "../../../../test/fixtures/server-tasks"
+import type { DataTableNavigation } from "@/components/ui/data-table-parts"
 
 const statusTone = { open: "info", in_progress: "violet", blocked: "warning", done: "success" } as const
 const statusLabel = { open: "Open", in_progress: "In progress", blocked: "Blocked", done: "Done" } as const
@@ -63,13 +64,15 @@ function ServerListInScrollArea({ source }: { source: ReturnType<typeof taskSour
   )
 }
 
+const ID_COLUMN = "id"
+const LIST_UI = "list"
 const pinnedColumns = columns.map((column) =>
-  column.id === "id"
+  column.id === ID_COLUMN
     ? { ...column, cellClassName: "sticky start-0 bg-background" }
     : { ...column, cellClassName: "min-w-60" },
 )
 
-function FocusTable({ navigation, pinned = false }: { navigation: "rows" | "cells"; pinned?: boolean }) {
+function FocusTable({ navigation, pinned = false }: { navigation: DataTableNavigation; pinned?: boolean }) {
   return (
     <div data-testid={`focus-${navigation}${pinned ? "-pinned" : ""}`} className={pinned ? "max-w-md" : undefined}>
       <DataTable
@@ -100,7 +103,7 @@ function FocusTables() {
 
 function ServerDataCheck() {
   const params = new URLSearchParams(location.search)
-  const list = params.get("ui") === "list"
+  const list = params.get("ui") === LIST_UI
   const ui = uis.find((name) => name === params.get("ui")) ?? "search"
   const delay = Number(params.get("delay") ?? "500")
   const [source] = useState(() => taskSource({ key: ["check", ui], delay }))

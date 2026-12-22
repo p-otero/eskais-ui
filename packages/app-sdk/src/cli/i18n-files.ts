@@ -1,16 +1,9 @@
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
-import { join, relative, resolve } from "node:path"
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
+import { join, relative } from "node:path"
 
 import { ProblemSeverity } from "../app/check-app.ts"
 import { isRecord, isString } from "../core/guards.ts"
-import {
-  ProblemCode,
-  type CatalogSet,
-  type KeyUse,
-  type LocaleCatalog,
-  type MachineMark,
-  type Problem,
-} from "./i18n-check.ts"
+import { ProblemCode, type CatalogSet, type LocaleCatalog, type MachineMark, type Problem } from "./i18n-check.ts"
 
 /** Folders a project keeps its catalogs in, each with one `<code>.json` per language. */
 export const catalogFolders: readonly string[] = ["messages", "locales", "locale", "i18n", "lang", "translations"]
@@ -28,9 +21,6 @@ export const skippedFolders = new Set([
   "public",
 ])
 const localeFile = /^([a-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})*)\.json$/u
-const sourceFile = /\.(?:[cm]?[jt]sx?)$/u
-const testFile = /\.(?:test|spec)\.[cm]?[jt]sx?$/u
-const keyCall = /(?<![\w$])(?:msg|t)\(\s*(["'`])([^"'`$\\\r\n]+)\1/gu
 
 function entries(dir: string) {
   try {
@@ -110,45 +100,6 @@ export function readCatalogSet(dir: string, cwd: string, problems: Problem[]): C
     locales.push({ code, file, messages: read.messages, ...(Object.keys(machine).length === 0 ? {} : { machine }) })
   }
   return { dir: relative(cwd, dir).replaceAll("\\", "/") || ".", locales }
-}
-
-function lineAt(source: string, index: number) {
-  let line = 1
-  for (let at = source.indexOf("\n"); at !== -1 && at < index; at = source.indexOf("\n", at + 1)) line += 1
-  return line
-}
-
-/** The literal keys of `msg("…")` and `t("…")` calls in a source text. */
-export function keysIn(source: string, file: string): KeyUse[] {
-  return [...source.matchAll(keyCall)].map((match) => ({
-    key: match[2] ?? "",
-    file,
-    line: lineAt(source, match.index),
-  }))
-}
-
-/** Every `msg`/`t` key in the sources under `dirs`, outside dependencies, builds and tests. */
-export function scanKeys(dirs: readonly string[], cwd: string): KeyUse[] {
-  const uses: KeyUse[] = []
-  const walk = (path: string) => {
-    let isDir = false
-    try {
-      isDir = statSync(path).isDirectory()
-    } catch {
-      return
-    }
-    if (!isDir) {
-      if (sourceFile.test(path) && !testFile.test(path))
-        uses.push(...keysIn(readFileSync(path, "utf8"), relative(cwd, path).replaceAll("\\", "/")))
-      return
-    }
-    for (const entry of entries(path)) {
-      if (skippedFolders.has(entry.name) || entry.name.startsWith(".")) continue
-      walk(join(path, entry.name))
-    }
-  }
-  for (const dir of dirs) walk(resolve(cwd, dir))
-  return uses
 }
 
 /** The package's own catalogs, beside `dist` and `src`. */

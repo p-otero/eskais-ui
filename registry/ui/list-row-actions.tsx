@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/list-row-action-primitive"
 import { useHandleEntry } from "@/components/ui/use-list-item"
 import { cn } from "@/lib/utils"
+import { Tone } from "@/lib/tone"
 
 /** An action a row offers, like "Copy URL". Rows that offer the same action give it the same `id`. */
 type ListRowAction = {
@@ -33,7 +34,7 @@ type ListRowAction = {
   /** An agent asks a person before it runs this action: the `data-agent-confirm` sentence. Use it for anything destructive. */
   confirm?: string
   /** `destructive` colours the button. */
-  tone?: "destructive"
+  tone?: typeof Tone.destructive
 }
 
 type ListRowActionLabels = {
@@ -49,7 +50,8 @@ const listRowActionLabels: ListRowActionLabels = {
 }
 
 /** When a row's actions show on a fine pointer: on hover, focus and selection, or always. Touch always shows them. */
-type ListRowActionsVisibility = "hover" | "always"
+export const ListRowActionsVisibility = { hover: "hover", always: "always" } as const
+export type ListRowActionsVisibility = (typeof ListRowActionsVisibility)[keyof typeof ListRowActionsVisibility]
 
 type ListRowActionHandle = PrimitiveHandle<typeof listRowAction>
 
@@ -187,7 +189,7 @@ function RowActionButton({
     "data-row-action": action.id,
     "data-tone": action.tone,
     tooltip: reason === undefined ? undefined : `${name} (${reason})`,
-    className: cn(action.tone === "destructive" && "text-destructive hover:text-destructive"),
+    className: cn(action.tone === Tone.destructive && "text-destructive hover:text-destructive"),
     onClick,
     render: action.href ? (
       // oxlint-disable-next-line jsx-a11y/anchor-has-content -- the Button renders its icon or label into it
@@ -278,11 +280,4 @@ export {
   RowActionsContext,
   useRowActions,
 }
-export type {
-  ListRowAction,
-  ListRowActionHandle,
-  ListRowActionLabels,
-  ListRowActionsVisibility,
-  RowActionKind,
-  RowActionsContextValue,
-}
+export type { ListRowAction, ListRowActionHandle, ListRowActionLabels, RowActionKind, RowActionsContextValue }

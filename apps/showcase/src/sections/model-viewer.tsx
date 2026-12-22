@@ -1,7 +1,7 @@
 import { useState } from "react"
 
 import { Field, FieldLabel } from "@/components/ui/field"
-import { ModelScan } from "@/components/ui/model-scan"
+import { ModelScan, ModelScanStage } from "@/components/ui/model-scan"
 import { ModelViewer } from "@/components/ui/model-viewer"
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { Slider, SliderControl, SliderIndicator, SliderThumb, SliderTrack, SliderValue } from "@/components/ui/slider"
@@ -24,10 +24,13 @@ const expressions = [
   { names: ["browInnerUp"], label: "Brows up" },
 ] as const
 
+const DemoFraming = { full: "full", face: "face" } as const
+type DemoFraming = (typeof DemoFraming)[keyof typeof DemoFraming]
+
 function ModelViewerSection() {
   const [values, setValues] = useState<Record<string, number>>({ Smile: 0.3 })
   const [style, setStyle] = useState<keyof typeof character>("soft")
-  const [framing, setFraming] = useState<"full" | "face">("full")
+  const [framing, setFraming] = useState<DemoFraming>(DemoFraming.full)
   const weights = Object.fromEntries(
     expressions.flatMap(({ names, label }) => names.map((name) => [name, values[label] ?? 0])),
   )
@@ -41,7 +44,7 @@ function ModelViewerSection() {
           model={character[style]}
           alt="A 3D character with a red bob, in a blue T-shirt and dark trousers"
           aspectRatio={3 / 4}
-          framing={framing === "face" ? characterFace : "full"}
+          framing={framing === DemoFraming.face ? characterFace : DemoFraming.full}
           expressions={weights}
           onModelLoad={restyle}
           summary="A standing character with dark skin and a red fringed bob, in a blue T-shirt, dark trousers and white socks. Clips: idle, wave."
@@ -59,7 +62,7 @@ function ModelViewerSection() {
           <SegmentedControl
             aria-label="Framing"
             value={framing}
-            onValueChange={(next) => next && setFraming(next as "full" | "face")}
+            onValueChange={(next) => next && setFraming(next as DemoFraming)}
           >
             <SegmentedControlIndicator />
             <SegmentedControlItem value="full">Full body</SegmentedControlItem>
@@ -110,7 +113,7 @@ function ModelScanSection() {
           width={photo.width}
           height={photo.height}
           {...props}
-          model={props.stage === "ready" ? { glb: character[style] } : props.model}
+          model={props.stage === ModelScanStage.ready ? { glb: character[style] } : props.model}
           modelAlt="A 3D character made from the photo"
           viewer={{
             onModelLoad: restyle,

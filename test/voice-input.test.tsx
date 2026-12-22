@@ -9,7 +9,7 @@ import {
   VoiceInput,
   voiceInputTone,
   type VoiceInputProps,
-  type VoiceInputState,
+  VoiceInputState,
   type VoiceInputStateDetails,
 } from "@/components/ui/voice-input"
 import { voiceInput } from "@/components/ui/voice-input-primitive"
@@ -18,6 +18,8 @@ import { readAnnouncements } from "@/lib/test-utils"
 
 import { axeViolations } from "./axe"
 import { audio, fakeStream, installFakeAudio, pendingFrames, stepFrames } from "./fake-audio"
+import { ChangeSource } from "@/lib/change-reason"
+import { AudioContextState } from "@/lib/audio-meter"
 
 const agent = createAgent()
 
@@ -37,7 +39,7 @@ function Harness({
   onRender?: () => void
 }) {
   const [state, setState] = useState<VoiceInputState>(initial)
-  const [stream, setStream] = useState<MediaStream | null>(initial === "listening" ? fakeStream() : null)
+  const [stream, setStream] = useState<MediaStream | null>(initial === VoiceInputState.listening ? fakeStream() : null)
   return (
     <Profiler id="voice" onRender={() => onRender?.()}>
       <VoiceInput
@@ -48,7 +50,7 @@ function Harness({
           props.onStart?.(details)
           setState("requesting")
           queueMicrotask(() => {
-            if (outcome === "listening") setStream(fakeStream())
+            if (outcome === VoiceInputState.listening) setStream(fakeStream())
             setState(outcome)
           })
         }}
@@ -143,7 +145,7 @@ test("the toggle starts listening, the ring follows the level and pressing it ag
   expect(dictate().getAttribute("aria-disabled")).toBe("true")
   expect(group().style.getPropertyValue("--voice-level")).toBe("")
   expect(pendingFrames()).toBe(0)
-  expect(audio.contexts.every((context) => context.state === "closed")).toBe(true)
+  expect(audio.contexts.every((context) => context.state === AudioContextState.closed)).toBe(true)
 })
 
 test("the level reaches the page without a React render per frame", async () => {
@@ -265,7 +267,7 @@ test("agent: finds the voice input by its label and starts, confirms and cancels
 })
 
 const refuse = (details: VoiceInputStateDetails) => {
-  if (details.source === "agent") details.cancel()
+  if (details.source === ChangeSource.agent) details.cancel()
 }
 
 test("agent: a start the app refuses fails the step and leaves the voice input idle", async () => {

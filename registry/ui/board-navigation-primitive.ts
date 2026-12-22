@@ -19,7 +19,7 @@ function columnsOf(items: RovingFocusMoveContext["items"]) {
 }
 
 function isActivator(el: HTMLElement) {
-  return el instanceof HTMLAnchorElement || el instanceof HTMLButtonElement || el.getAttribute("role") === "button"
+  return el instanceof HTMLAnchorElement || el instanceof HTMLButtonElement || el.matches("[role=button]")
 }
 
 function stepOf(event: KeyboardEvent, rtl: boolean) {

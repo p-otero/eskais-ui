@@ -8,19 +8,32 @@ import {
 } from "@ui-sdk/core"
 
 import { settled } from "@/lib/action-refusal"
-import { NO_STAGE, filterOptions, type TaskFilters } from "@/lib/agent-task-board-model"
+import {
+  AgentApproval,
+  BoardMode,
+  BoardView,
+  NO_STAGE,
+  filterOptions,
+  type TaskFilters,
+} from "@/lib/agent-task-board-model"
 import type { AttemptView, TaskLink, TaskView, ThreadRef } from "@/lib/agent-task-types"
 import { isOneOf, isRecord, isStringArray } from "@/lib/narrow"
+import { ChangeReason } from "@/lib/change-reason"
 
-type BoardView = "board" | "table" | "backlog"
-type BoardMode = "snapshot" | "live"
-type AgentApproval = "confirm" | "allow" | "deny"
-
-type ViewChangeReason = "item-press" | "imperative"
-type FiltersChangeReason = "item-press" | "input-change" | "clear-press" | "imperative"
-type SelectReason = "item-press" | "close-press" | "escape-key" | "outside-press" | "imperative"
-type OpenThreadReason = "item-press" | "link-press" | "imperative"
-type OpenLinkReason = "link-press" | "imperative"
+type ViewChangeReason = typeof ChangeReason.itemPress | typeof ChangeReason.imperative
+type FiltersChangeReason =
+  | typeof ChangeReason.itemPress
+  | typeof ChangeReason.inputChange
+  | typeof ChangeReason.clearPress
+  | typeof ChangeReason.imperative
+type SelectReason =
+  | typeof ChangeReason.itemPress
+  | typeof ChangeReason.closePress
+  | typeof ChangeReason.escapeKey
+  | typeof ChangeReason.outsidePress
+  | typeof ChangeReason.imperative
+type OpenThreadReason = typeof ChangeReason.itemPress | typeof ChangeReason.linkPress | typeof ChangeReason.imperative
+type OpenLinkReason = typeof ChangeReason.linkPress | typeof ChangeReason.imperative
 
 type AgentTaskBoardOptions = {
   tasks?: readonly TaskView[]
@@ -60,7 +73,7 @@ const CHOICE_KEYS = { project: "projects", profile: "profiles", model: "models" 
 
 function refusalReason<Reason extends string>(
   options: ChangeOptions<Reason> | undefined,
-): { reason: Reason | "imperative"; event?: Event } {
+): { reason: Reason | typeof ChangeReason.imperative; event?: Event } {
   // Spec: an agent's options arrive unchecked.
   if (!isRecord(options)) return { reason: "imperative" }
   const { reason = "imperative", event } = options
@@ -225,13 +238,5 @@ function createAgentTaskBoardController() {
   return createController<AgentTaskBoardController>()
 }
 
-export { agentTaskBoard, createAgentTaskBoardController }
-export type {
-  AgentApproval,
-  AgentTaskBoardController,
-  AgentTaskBoardOptions,
-  BoardMode,
-  BoardView,
-  FilterChange,
-  OpenLinkReason,
-}
+export { AgentApproval, agentTaskBoard, BoardMode, BoardView, createAgentTaskBoardController }
+export type { AgentTaskBoardController, AgentTaskBoardOptions, FilterChange, OpenLinkReason }

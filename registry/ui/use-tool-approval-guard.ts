@@ -3,6 +3,7 @@
 import { useEffect, useEffectEvent } from "react"
 
 const MOVED_PX = 1
+const OPEN_STATE = "open"
 const visibilityOptions: IntersectionObserverInit & { trackVisibility: boolean; delay: number } = {
   threshold: [0, 1],
   trackVisibility: true,
@@ -68,7 +69,7 @@ function useToolApprovalGuard(actions: HTMLElement | null, onShift: () => void) 
     const onToggle = (event: Event) => {
       const target = event.target
       if (!(target instanceof Element) || target.contains(actions)) return
-      const open = "newState" in event && event.newState === "open"
+      const open = "newState" in event && event.newState === OPEN_STATE
       if (open && overlaps(target.getBoundingClientRect(), actions.getBoundingClientRect())) covering.add(target)
       if (!open && covering.has(target)) {
         covering.delete(target)
@@ -87,7 +88,7 @@ function useToolApprovalGuard(actions: HTMLElement | null, onShift: () => void) 
       layer = next
     }
     const onVisible = () => {
-      if (doc.visibilityState === "visible") shift()
+      if (!doc.hidden) shift()
     }
 
     doc.addEventListener("scroll", onScroll, { capture: true, passive: true })

@@ -18,6 +18,7 @@ import {
 import type { LiveSkyLabels } from "@/components/ui/live-sky-labels"
 import type { PlaceSearcher, SkyPlace } from "@/components/ui/live-sky-weather"
 import { isRecord } from "@/lib/narrow"
+import { OptionsStatus, RequestStatus } from "@/lib/request-status"
 
 type PlaceOption = { value: string; label: string; detail: string }
 
@@ -71,7 +72,7 @@ function LiveSkySearch({ searchPlaces, onPlace, labels }: LiveSkySearchProps) {
       <ComboboxContent>
         <ComboboxStatus className="sr-only">
           {(state) =>
-            state.status === "error"
+            state.status === RequestStatus.error
               ? labels.searchFailed
               : state.loading
                 ? labels.searching
@@ -80,7 +81,7 @@ function LiveSkySearch({ searchPlaces, onPlace, labels }: LiveSkySearchProps) {
         </ComboboxStatus>
         <ComboboxEmpty>
           {(state) =>
-            places.status === "error"
+            places.status === OptionsStatus.error
               ? labels.searchFailed
               : state.empty && !state.loading && state.query.trim().length >= minimumQueryLength
                 ? labels.noPlaces(state.query)

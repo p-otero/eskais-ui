@@ -14,9 +14,9 @@ export function AppSdkWorkflows() {
       <Pre code={workflowCode} />
       <Ul>
         <li>
-          A transition runs only from its <Code>from</Code> states and never out of a <Code>final</Code> one; then the
-          session&apos;s <Code>requires</Code>, its <Code>when(row, session)</Code> and its capabilities decide. A wrong
-          state says so with the states&apos; labels: &ldquo;Mark as shipped needs Paid, and this is Pending.&rdquo;
+          A transition runs only from its <Code>from</Code> states and never out of a <Code>final</Code> one; then its{" "}
+          <Code>can</Code>, with the permissions the server sends and the row, decides. A wrong state says so with the
+          states&apos; labels: &ldquo;Mark as shipped needs Paid, and this is Pending.&rdquo;
         </li>
         <li>
           Without <Code>run</Code>, it writes the field with the row&apos;s version, and every list shows the new state
@@ -49,14 +49,13 @@ export function AppSdkValues() {
       <H2 id="values">Enum values</H2>
       <P>
         A status, a kind or a priority needs the same labels, tones and order in a column, a filter, a form, a badge and
-        a workflow. <Code>defineValues</Code> declares them once, from the <Code>as const</Code> object its type comes
-        from.
+        a workflow. <Code>defineValues</Code> declares them once, and the type comes from it.
       </P>
       <Pre code={valuesCode} />
       <Ul>
         <li>
-          A label is the value&apos;s own in <Code>labels</Code>, then <Code>{"<messages>.<value>"}</Code> in the
-          catalog, then the value. A column&apos;s <Code>tones</Code> and <Code>valueLabels</Code> still work, and win.
+          <Code>choice(orderStatus)</Code> takes its values, words, tones and order. Another language is{" "}
+          <Code>{'translate(orderStatus, "es", { … })'}</Code>.
         </li>
         <li>
           <Code>ValueBadge</Code> in the <Code>resource-status</Code> item shows one value as a pill.
@@ -65,18 +64,18 @@ export function AppSdkValues() {
 
       <H2 id="assignee">Assignment</H2>
       <P>
-        &ldquo;Assigned to&rdquo; is a user&apos;s id or nobody. <Code>defineAssignee</Code> gives the filter its Me and
-        Unassigned, the form its <Code>null</Code>, the cell its &ldquo;Unassigned&rdquo; and the record an
-        &ldquo;Assign to me&rdquo; action, with the current user from the session.
+        &ldquo;Assigned to&rdquo; is a <Code>relation</Code> to a person, or nobody. <Code>assigneeTokens</Code> puts Me
+        and Unassigned in its filter, <Code>unassigned</Code> words the empty cell, and <Code>defineAssignee</Code>{" "}
+        gives the record an &ldquo;Assign to me&rdquo; action, with the current user from the session.
       </P>
       <Pre code={assigneeCode} />
       <Ul>
         <li>
-          The filter writes <Code>me</Code> and <Code>none</Code>; <Code>param</Code> maps them to a backend&apos;s own
+          The filter sends <Code>me</Code> and <Code>none</Code>; <Code>param</Code> maps them to a backend&apos;s own
           tokens in a <Code>defineQueryCodec</Code>, and <Code>filterFor</Code> turns them into ids for one that
           doesn&apos;t know them.
         </li>
-        <li>The texts are the catalog&apos;s, in English and Spanish.</li>
+        <li>The words are the package&apos;s, in its five languages.</li>
       </Ul>
     </>
   )

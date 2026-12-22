@@ -1,4 +1,6 @@
-export const notificationsScreenEn = {
+import { icuEnglish } from "./icu-english.ts"
+
+export const notificationsScreenEn = /* @__PURE__ */ icuEnglish({
   title: "Notifications",
   bell: "Notifications, {count} new",
   overflow: "{count}+",
@@ -40,4 +42,4 @@ export const notificationsScreenEn = {
     notKinds: "Choose kinds from the list.",
     notBoolean: "Choose on or off.",
   },
-}
+})

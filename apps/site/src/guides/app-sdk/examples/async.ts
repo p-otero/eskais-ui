@@ -25,7 +25,7 @@ export const liveExamples: readonly Example[] = [
     signal.addEventListener("abort", () => source.close())
   },
   coalesce: 500, // events within half a second apply together
-  retry: (attempt) => Math.min(30_000, 1000 * 2 ** attempt),
+  retry: { delay: (attempt) => Math.min(30_000, 1000 * 2 ** attempt) },
 })`,
   },
   {
@@ -46,7 +46,7 @@ export const jobExamples: readonly Example[] = [
     lead: "A payroll report the server builds in a minute or two, with a download when it's done.",
     code: `export const payrollReport = defineJob<{ month: string }, { url: string }>({
   id: "reports.payroll",
-  label: msg("reports.payroll"),
+  label: "Payroll report",
   start: (input, { signal }) => api.post("/api/reports/payroll", input, { signal }), // { id }
   status: (id, { signal }) => api.get(\`/api/reports/payroll/\${id}\`, { signal }), // { state, progress } or { state: JobState.done, download }
   cancel: (id, { signal }) => api.delete(\`/api/reports/payroll/\${id}\`, { signal }),
@@ -57,7 +57,7 @@ export const jobExamples: readonly Example[] = [
     lead: "Re-indexing the product catalogue: polled every two seconds, and the product lists reload when it ends.",
     code: `export const reindex = defineJob({
   id: "catalogue.reindex",
-  label: msg("catalogue.reindex"),
+  label: "Re-index the catalogue",
   start: (_input, { signal }) => api.reindex({ signal }),
   status: (id, { signal }) => api.reindexStatus(id, { signal }),
   poll: { interval: 2000, backoff: 1 },
@@ -119,7 +119,7 @@ const mine = lease.status === LeaseStatus.held || lease.status === LeaseStatus.r
   start: ({ signal }) => api.claimLocation(location.id, { signal }),
   heartbeat: ({ token, signal }) => api.renewLocation(location.id, token, { signal }),
   end: ({ token }) => api.releaseLocation(location.id, token),
-  attempts: 5, // failed heartbeats before it's lost
+  retry: { attempts: 5 }, // failed heartbeats before it's lost
 })
 if (lease.status === LeaseStatus.lost) return <Alert tone={Tone.warning}>{lease.errorText}</Alert>`,
   },
@@ -148,10 +148,11 @@ export const cooldownExamples: readonly Example[] = [
   {
     title: "resend-invite.tsx",
     lead: "Resending an invitation once a minute, from the time the server returns.",
-    code: `const resend = useAction(resendInvite, { kind: ActionTargetKind.row, row: member })
+    code: `const resend = useAction(resendInvite, { on: member })
 const cooldown = useCooldown(resend.result?.nextAvailableAt)
+const work = useLabels(workLabelsOf)
 <Button disabled={!cooldown.ready} onClick={() => void resend.run()}>
-  {cooldown.ready ? t("resend") : labels.work.availableIn(Math.ceil((cooldown.remainingMs ?? 0) / 1000), locale)}
+  {cooldown.ready ? t("resend") : work.availableIn(Math.ceil((cooldown.remainingMs ?? 0) / 1000), locale)}
 </Button>`,
   },
   {

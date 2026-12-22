@@ -1,8 +1,9 @@
-import { ErrorReason, SettingsAction } from "@eskais/app-sdk"
+import { ErrorReason } from "@eskais/app-sdk"
 import { z } from "zod"
 
+import { Permission } from "../../../admin/permissions"
 import { getSession } from "../../../admin/session"
-import { storeHours, storeSettings } from "../../../admin/store-settings"
+import { storeHours } from "../../../admin/store-settings"
 import { problem } from "../../../admin/work-backend"
 
 declare global {
@@ -22,8 +23,7 @@ export function GET() {
 // Spec: the store's hours are one record with a version. A save that sends an older version gets a 409
 // `version_conflict` with the record as it is now in `current`.
 export async function PUT(request: Request) {
-  const session = await getSession()
-  if (session?.can(SettingsAction.update, { resource: "settings", row: storeSettings.id }) !== true)
+  if ((await getSession())?.has(Permission.settingsManage) !== true)
     return problem(403, "Forbidden", { reason: ErrorReason.forbidden })
   const parsed = versioned.safeParse(await request.json())
   if (!parsed.success) return problem(422, "Validation failed.", { code: "validation_failed" })

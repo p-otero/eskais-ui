@@ -1,5 +1,6 @@
-import { defineAppearance, memoryPreferences } from "@eskais/app-sdk"
-import { useAppearance } from "@eskais/app-sdk/react"
+import { memoryPreferences } from "@eskais/app-sdk/settings"
+import { defineAppearance } from "@eskais/app-sdk/appearance"
+import { useAppearance } from "@eskais/app-sdk/settings/react"
 import type { ReactNode } from "react"
 
 import { NavAppearance } from "@/components/ui/nav-appearance"

@@ -4,15 +4,30 @@
 
 ## Define it once
 
+```ts
+// admin/remind.ts
+import { defineAction } from "@eskais/app-sdk"
+
+import { orders, orderStatus } from "./resources"
+
+export const remindOrder = defineAction(orders, {
+  id: "orders.remind",
+  label: "Send a reminder",
+  can: ({ row }) => row?.status === orderStatus.values.pending || { allowed: false, reason: "Only a pending order." },
+  request: { path: "{id}/remind" },
+  success: "Reminder sent.",
+})
+```
+
 ```tsx
 // admin/notifications.tsx
+import { cookiePreferences } from "@eskais/app-sdk/settings"
 import {
-  cookiePreferences,
   defineNotificationPreferences,
   defineNotifications,
   restNotifications,
   type Notification,
-} from "@eskais/app-sdk"
+} from "@eskais/app-sdk/live"
 import { BellRingIcon } from "lucide-react"
 
 import { nav } from "./nav"
@@ -72,7 +87,7 @@ export function NotificationsShell({ children }: { children: ReactNode }) {
 }
 ```
 
-- `NotificationsPage` goes on `/notifications`. It has Inbox and Archived, an unread filter, a kind filter, and a selection to mark read, archive or delete together.
+- `NotificationsPage` goes on `/notifications`. It has Inbox, and Archived when the backend archives. `filters={[NotificationsFilter.unread, NotificationsFilter.kind]}` (exported beside it) adds the unread switch and the kind picker, and `selection` a checkbox per notification to mark read, archive or delete several.
 - `{ id: "notifications", label: "Notifications", to: "/notifications", badge: notifications.badge() }` puts the unread count on a nav item.
 - `NavSettings settings={notificationPreferences}` is the preferences screen: the toasts switch, and with `channels` a table of kinds by channel with Muted last (without channels, the muted kinds as one group).
 - Toasts come once across the app's tabs, in the visible one. They leave out muted kinds and kinds with `toast: false`.
@@ -97,11 +112,11 @@ Preferences with channels are a matrix of kinds by channel: `{ native: Kind[], s
 import {
   defineNotificationPreferences,
   defineNotifications,
-  localPreferences,
   NotificationAct,
   restNotifications,
   type Notification as InboxNotification,
-} from "@eskais/app-sdk"
+} from "@eskais/app-sdk/live"
+import { localPreferences } from "@eskais/app-sdk/settings"
 
 import { NavNotifications, type NavNotificationsArrival } from "@/components/ui/nav-notifications"
 import { NavSettings } from "@/components/ui/nav-settings"
@@ -182,7 +197,7 @@ In Next.js, serve the contract from `app/api/notifications/[[...path]]/route.ts`
 
 ```ts
 // app/api/notifications/[[...path]]/route.ts
-import { memoryNotifications } from "@eskais/app-sdk"
+import { memoryNotifications } from "@eskais/app-sdk/live"
 import { notificationsHandler } from "@eskais/app-sdk/next/server"
 
 import { getSession } from "@/admin/session"
@@ -204,6 +219,6 @@ The bell's `nav-notifications` group reads the notifications on show and acts on
 - `open`: a notification with no link, or a page the session can't open.
 - `markRead`, `markAllRead`, `archive`: `archive` fails when the backend lacks it.
 - `snooze(n, "tomorrow")`: a preset or an ISO time; fails when the backend lacks it.
-- Delete and Delete all are a person's: their confirmation carries `data-agent-confirm`, so an agent's press needs approval.
+- Delete and Delete all are a person's: their confirmation carries `data-agent-confirm`, so an agent's press needs its person's yes.
 - `runAction(n, "orders.remind")`: a destructive or confirmed kind action needs a person.
 - `mute(kind)`: refused without preferences, or for an unknown kind.

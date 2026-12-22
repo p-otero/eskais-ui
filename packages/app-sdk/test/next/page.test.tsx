@@ -3,22 +3,13 @@ import { isValidElement } from "react"
 import { renderToString } from "react-dom/server"
 import { describe, expect, test, vi } from "vitest"
 
-import {
-  createSession,
-  defineNav,
-  defineResource,
-  isRecord,
-  navItem,
-  ResourceAction,
-  ResourceScreen,
-  valueAt,
-  type NavPlace,
-} from "../../src/index.ts"
+import { createSession, defineNav, navItem, ScreenKind, type NavPlace } from "../../src/index.ts"
+import { isRecord, valueAt } from "../../src/entry/blocks.ts"
 import { navPage, nextSession, resourcePage } from "../../src/next/server/index.ts"
 import { ScreenHydration, type NextScreen } from "../../src/next/index.ts"
-import { resourceDetailKey } from "../../src/react/keys.ts"
+import { resourceDetailKey, resourceDetailWithKey } from "../../src/react/keys.ts"
 import { spanish } from "../fixtures/locales.ts"
-import { backoffice, customer, type Customer } from "../fixtures.ts"
+import { backoffice, type Customer } from "../fixtures.ts"
 
 vi.mock("next/navigation", () => ({
   notFound: () => {
@@ -62,10 +53,15 @@ function stateOf(node: unknown): DehydratedState {
 
 describe("navPage", () => {
   test("renders the path's screen with its query dehydrated", async () => {
-    const { page, rendered, customers } = setup()
+    const { page, rendered, customers, countries, customerService } = setup()
+    const row = await customerService.get(3, { signal: new AbortController().signal })
     const node = await page.Page(props(["customers", "3"]))
-    expect(rendered.at(-1)).toMatchObject({ resource: customers, screen: ResourceScreen.detail, id: 3 })
-    expect(stateOf(node).queries.map((query) => query.queryKey)).toEqual([resourceDetailKey(customers, "3")])
+    expect(rendered.at(-1)).toMatchObject({ resource: customers, screen: ScreenKind.detail, id: 3 })
+    expect(stateOf(node).queries.map((query) => query.queryKey)).toEqual([
+      resourceDetailKey(customers, "3"),
+      resourceDetailWithKey(customers, "3", ["country"]),
+      resourceDetailKey(countries, String(row.countryId)),
+    ])
   })
 
   test("titles each screen from the resource, the labels and the record", async () => {
@@ -131,7 +127,7 @@ function signInPages(user: { id: string } | null) {
     admin: navPage(nav, { ...options, base: "/admin" }),
     empty: navPage(defineNav({ items: [] }), options),
     resource: resourcePage(customers, options),
-    detail: resourcePage(customers, { ...options, screen: ResourceScreen.detail }),
+    detail: resourcePage(customers, { ...options, screen: ScreenKind.detail }),
   }
 }
 
@@ -174,15 +170,11 @@ describe("signIn", () => {
   })
 })
 
+const exceptTheThird = ({ row }: { row: Customer | undefined }) => row?.id !== 3
+
 function guarded() {
-  const { customerService } = backoffice()
-  const hidden = defineResource<Customer>()({
-    key: "customers",
-    label: { one: "Cliente", other: "Clientes" },
-    schema: customer,
-    service: customerService,
-    title: (row) => row.name,
-    can: (action, row) => row?.id !== 3 || action === ResourceAction.list,
+  const { customers: hidden } = backoffice({
+    can: { get: exceptTheThird, create: exceptTheThird, update: exceptTheThird, remove: exceptTheThird },
   })
   const page = resourcePage(hidden, { render: () => null, client: () => new QueryClient() })
   return { hidden, page }
@@ -213,18 +205,18 @@ describe("resourcePage", () => {
       params: Promise.resolve({ slug: ["3", "edit"] }),
       searchParams: Promise.resolve({}),
     })
-    await resourcePage(customers, { ...options, screen: ResourceScreen.detail }).Page({
+    await resourcePage(customers, { ...options, screen: ScreenKind.detail }).Page({
       params: Promise.resolve({ id: "4" }),
       searchParams: Promise.resolve({}),
     })
-    await resourcePage(customers, { ...options, screen: ResourceScreen.create }).Page({
+    await resourcePage(customers, { ...options, screen: ScreenKind.create }).Page({
       params: Promise.resolve({}),
       searchParams: Promise.resolve({}),
     })
     expect(seen.map((screen) => [screen.screen, screen.id])).toEqual([
-      [ResourceScreen.edit, 3],
-      [ResourceScreen.detail, 4],
-      [ResourceScreen.create, undefined],
+      [ScreenKind.edit, 3],
+      [ScreenKind.detail, 4],
+      [ScreenKind.create, undefined],
     ])
   })
 })

@@ -1,4 +1,5 @@
-import { ServiceErrorKind, toServiceError, type RouterAdapter, type Session } from "@eskais/app-sdk"
+import { ServiceErrorKind, type RouterAdapter, type Session } from "@eskais/app-sdk"
+import { toServiceError } from "@eskais/app-sdk/blocks"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
@@ -6,6 +7,7 @@ import { createAgent } from "@ui-sdk/react/agent"
 import type { ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 
+import { NavDialogs } from "@/components/ui/nav-dialogs"
 import { NavBreadcrumb } from "@/components/ui/nav-breadcrumb"
 import { ResourceCombobox } from "@/components/ui/resource-combobox"
 import { ResourceDetail } from "@/components/ui/resource-detail"
@@ -28,8 +30,9 @@ afterEach(cleanup)
 function Layer({ children, router, session }: { children: ReactNode; router: RouterAdapter; session?: Session }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer client={client} router={router} session={session} locale={spanish}>
+    <DataLayer client={client} router={router} user={session?.user} locale={spanish}>
       {children}
+      <NavDialogs />
     </DataLayer>
   )
 }
@@ -49,7 +52,12 @@ describe("ResourceTable", () => {
     const office = backoffice()
     render(
       <Layer router={office.router} session={office.session}>
-        <ResourceTable resource={office.customers} actions={[office.blockCustomer]} />
+        <ResourceTable
+          resource={office.customers}
+          rowActions={[office.blockCustomer]}
+          bulkActions={[office.blockCustomer]}
+          exporter
+        />
       </Layer>,
     )
     const table = await screen.findByRole("table", { name: "Clientes" })
@@ -162,7 +170,11 @@ describe("ResourceTable", () => {
     const office = backoffice()
     render(
       <Layer router={office.router} session={office.session}>
-        <ResourceTable resource={office.customers} actions={[office.blockCustomer]} />
+        <ResourceTable
+          resource={office.customers}
+          rowActions={[office.blockCustomer]}
+          bulkActions={[office.blockCustomer]}
+        />
       </Layer>,
     )
     await screen.findByRole("table", { name: "Clientes" })
@@ -185,7 +197,11 @@ describe("ResourceTable", () => {
     const office = backoffice()
     render(
       <Layer router={office.router} session={office.session}>
-        <ResourceTable resource={office.customers} actions={[office.blockCustomer]} />
+        <ResourceTable
+          resource={office.customers}
+          rowActions={[office.blockCustomer]}
+          bulkActions={[office.blockCustomer]}
+        />
       </Layer>,
     )
     await screen.findByRole("table", { name: "Clientes" })
@@ -219,7 +235,7 @@ describe("ResourceForm", () => {
       </Layer>,
     )
     const form = await screen.findByRole("form", { name: "Nuevo cliente" })
-    fireEvent.click(within(form).getByRole("button", { name: "Guardar" }))
+    fireEvent.click(within(form).getByRole("button", { name: "Crear cliente" }))
     await waitFor(() =>
       expect(within(form).getAllByText(/./u, { selector: '[data-slot="field-error"]' }).length).toBeGreaterThan(0),
     )

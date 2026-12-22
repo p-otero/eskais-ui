@@ -130,14 +130,16 @@ export function appSdkState(project: MockupProject, cwd: string): AppSdkState {
   }
 }
 
+/** What to do before a screen over data is done; nothing in a project without App SDK, where none of it applies. */
 export function appSdkWarnings(state: AppSdkState): string[] {
   const warnings: string[] = []
-  if (state.version !== null && state.resourceCount === 0) {
+  if (state.version === null) return warnings
+  if (state.resourceCount === 0) {
     warnings.push(
       "App SDK is installed but no resource is defined: define one with defineResource before you build or report a screen over data",
     )
   }
-  if (state.version !== null && state.dataLayer.length === 0) {
+  if (state.dataLayer.length === 0) {
     warnings.push("App SDK is installed but no DataLayer wraps the app: resources and nav blocks read it")
   }
   if (state.rawFetches.length > 0) {

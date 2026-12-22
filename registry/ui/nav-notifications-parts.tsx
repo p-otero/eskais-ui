@@ -1,16 +1,11 @@
 "use client"
 
-import {
-  ActionTargetKind,
-  NotificationAct,
-  NotificationBox,
-  refusalReason,
-  SnoozePreset,
-  type AnyAction,
-  type Notification,
-  type Notifications,
-} from "@eskais/app-sdk"
-import { useDataLayer, useFormat, useResource, type NotificationsState } from "@eskais/app-sdk/react"
+import { DecisionKind, type AnyAction } from "@eskais/app-sdk"
+import { NotificationAct, type Notification, type Notifications } from "@eskais/app-sdk/live"
+import { NotificationBox, SnoozePreset } from "@eskais/app-sdk/blocks"
+import { actionLabelsOf, notificationsScreenLabelsOf } from "@eskais/app-sdk"
+import { useDataLayer, useFormat, useLabels, useResource } from "@eskais/app-sdk/react"
+import { type NotificationsState } from "@eskais/app-sdk/live/react"
 import { BellIcon, EllipsisIcon, Trash2Icon } from "lucide-react"
 import { isValidElement, useState } from "react"
 
@@ -58,8 +53,9 @@ type RemoveConfirmProps = {
 
 /** The confirmation before a delete, which an agent can't pass without a person's approval. */
 function RemoveConfirm({ open, onOpenChange, title, onConfirm }: RemoveConfirmProps) {
-  const { labels } = useDataLayer()
-  const words = labels.notificationsScreen
+  const labels = useLabels(actionLabelsOf)
+  const notificationsScreenLabels = useLabels(notificationsScreenLabelsOf)
+  const words = notificationsScreenLabels
   return (
     <ConfirmDialog
       tone="destructive"
@@ -87,8 +83,8 @@ type RemoveAllProps<Kind extends string> = {
 
 /** Delete all, behind a confirmation; nothing when the backend can't. */
 function RemoveAllButton<Kind extends string>({ inbox, box, iconOnly = false, className }: RemoveAllProps<Kind>) {
-  const { labels } = useDataLayer()
-  const words = labels.notificationsScreen
+  const notificationsScreenLabels = useLabels(notificationsScreenLabelsOf)
+  const words = notificationsScreenLabels
   const [open, setOpen] = useState(false)
   if (!inbox.supports(NotificationAct.removeAll)) return null
   return (
@@ -148,8 +144,8 @@ function KindActions<Kind extends string>({
         <ResourceActionButton
           key={action.id}
           action={action}
-          target={{ kind: ActionTargetKind.row, row }}
-          onDone={() => {
+          on={row}
+          onSuccess={() => {
             if (readAfter) void pressed(() => inbox.markRead(notification.id))
           }}
         />
@@ -165,8 +161,8 @@ function RowMenu<Kind extends string>({
   title,
   onRemove,
 }: Pick<RowProps<Kind>, "notifications" | "inbox" | "notification" | "onRemove"> & { title: string }) {
-  const { labels } = useDataLayer()
-  const words = labels.notificationsScreen
+  const notificationsScreenLabels = useLabels(notificationsScreenLabelsOf)
+  const words = notificationsScreenLabels
   const id = notification.id
   const unread = notifications.isUnread(notification)
   const archived = notifications.isArchived(notification)
@@ -174,7 +170,7 @@ function RowMenu<Kind extends string>({
   const reads = unread || has(NotificationAct.markUnread)
   const files = has(archived ? NotificationAct.unarchive : NotificationAct.archive)
   const snoozes = !archived && has(NotificationAct.snooze)
-  const mutable = notifications.checkMute(notification.kind) === true
+  const mutable = notifications.checkMute(notification.kind).kind === DecisionKind.allowed
   const remove = has(NotificationAct.remove) ? onRemove : undefined
   if (!reads && !files && !snoozes && !mutable && !remove) return null
   return (
@@ -240,17 +236,17 @@ function NotificationRow<Kind extends string>({
   onOpened,
   onRemove,
 }: RowProps<Kind>) {
-  const { labels } = useDataLayer()
+  const notificationsScreenLabels = useLabels(notificationsScreenLabelsOf)
   const fmt = useFormat()
-  const words = labels.notificationsScreen
+  const words = notificationsScreenLabels
   const title = notifications.title(notification)
   const body = notifications.body(notification)
   const unread = notifications.isUnread(notification)
   const icon = notifications.icon(notification)
   const actions = notifications.actionsFor(notification)
   const linked = notifications.pathOf(notification) !== undefined
-  const allowed = linked ? inbox.checkOpen(notification) : true
-  const refusal = refusalReason(allowed)
+  const allowed = linked ? inbox.checkOpen(notification) : undefined
+  const refusal = allowed === undefined || allowed.kind === DecisionKind.allowed ? undefined : allowed.reason
   return (
     <li
       data-slot="nav-notifications-item"
@@ -329,7 +325,8 @@ type ListProps<Kind extends string> = Omit<RowProps<Kind>, "notification"> & {
  * so the confirmation outlives the row it takes away.
  */
 function NotificationList<Kind extends string>(props: ListProps<Kind>) {
-  const { labels, localeCode } = useDataLayer()
+  const { localeCode } = useDataLayer()
+  const notificationsScreenLabels = useLabels(notificationsScreenLabelsOf)
   const [removing, setRemoving] = useState<string | undefined>(undefined)
   const [confirming, setConfirming] = useState(false)
   const { inbox } = props
@@ -346,7 +343,7 @@ function NotificationList<Kind extends string>(props: ListProps<Kind>) {
         <RemoveConfirm
           open={confirming}
           onOpenChange={setConfirming}
-          title={labels.notificationsScreen.removeTitle(1, localeCode)}
+          title={notificationsScreenLabels.removeTitle(1, localeCode)}
           onConfirm={() => (removing === undefined ? Promise.resolve() : inbox.remove(removing))}
         />
       ) : null}
@@ -362,7 +359,7 @@ function ListRows<Kind extends string>({
   onOpened,
   onRemove,
 }: ListProps<Kind>) {
-  const { labels } = useDataLayer()
+  const notificationsScreenLabels = useLabels(notificationsScreenLabelsOf)
   if (inbox.rows.length === 0)
     return inbox.isLoading ? null : (
       <p className="px-inset-item py-inset-item text-body-sm text-muted-foreground">{empty}</p>
@@ -390,7 +387,7 @@ function ListRows<Kind extends string>({
             inbox.loadMore()
           }}
         >
-          {labels.notificationsScreen.loadMore}
+          {notificationsScreenLabels.loadMore}
         </Button>
       ) : null}
     </div>

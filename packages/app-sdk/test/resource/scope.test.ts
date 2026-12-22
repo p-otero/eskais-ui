@@ -3,24 +3,28 @@ import { z } from "zod"
 
 import {
   createSession,
+  data,
   defineLocale,
   defineNav,
   defineResource,
   defineView,
   memoryService,
   navItem,
-  parentFilter,
-  ResourceAction,
-  ResourceScreen,
+  numberField,
   restService,
-  scopedUnder,
+  ScreenKind,
   ServiceErrorKind,
   TargetKind,
+  textField,
+  type ResourceCan,
 } from "../../src/index.ts"
+import { parentFilter } from "../../src/entry/blocks.ts"
+import { scopedUnder } from "../../src/resource/scope.ts"
 import { navScreen } from "../../src/next/index.ts"
 import { resourceTableQuery } from "../../src/react/keys.ts"
 import { isRecord, isString } from "../../src/core/guards.ts"
 import { failure, signal } from "../fixtures.ts"
+import { allowed, denied } from "../decisions.ts"
 
 type Project = { id: number; name: string }
 type Task = { id: number; projectId: number; title: string }
@@ -43,16 +47,22 @@ function fakeFetch(answer: (call: Call) => unknown = () => ({ items: [], total: 
 const context = () => ({ signal: signal() })
 const page = { sort: [], size: 20, position: { page: 1 } }
 
-function workspace() {
+function workspace(can?: ResourceCan<Task>) {
   const projectSchema = z.object({ id: z.number(), name: z.string() })
   const taskSchema = z.object({ id: z.number(), projectId: z.number(), title: z.string() })
-  const projects = defineResource<Project>()({
-    key: "projects",
-    schema: projectSchema,
+  const projects = defineResource("projects", {
+    one: "Project",
+    other: "Projects",
     service: memoryService<Project, number>(projectSchema, { rows: [{ id: 7, name: "Launch" }] }),
+    title: (row) => row.name,
+    fields: {
+      id: data(z.number()),
+      name: textField(),
+    },
   })
-  const tasks = defineResource<Task>()({
-    key: "tasks",
+  const tasks = defineResource<Task>()("tasks", {
+    one: "Task",
+    other: "Tasks",
     schema: taskSchema,
     service: memoryService<Task, number>(taskSchema, {
       rows: [
@@ -60,7 +70,14 @@ function workspace() {
         { id: 2, projectId: 8, title: "Logo" },
       ],
     }),
+    title: (row) => row.title,
+    fields: {
+      id: data(z.number()),
+      projectId: numberField({ required: true }),
+      title: textField(),
+    },
     scope: { parent: () => projects, key: "projectId" },
+    ...(can === undefined ? {} : { can }),
   })
   return { projects, tasks }
 }
@@ -171,9 +188,9 @@ describe("restService path templates", () => {
 describe("a resource with a scope", () => {
   test("matches only under its parent's record, with the parent's id", () => {
     const { tasks } = workspace()
-    expect(tasks.match("/projects/7/tasks")).toEqual({ screen: ResourceScreen.list, parent: "7" })
-    expect(tasks.match("/projects/7/tasks/new")).toEqual({ screen: ResourceScreen.create, parent: "7" })
-    expect(tasks.match("/projects/7/tasks/1/edit")).toEqual({ screen: ResourceScreen.edit, id: "1", parent: "7" })
+    expect(tasks.match("/projects/7/tasks")).toEqual({ screen: ScreenKind.list, parent: "7" })
+    expect(tasks.match("/projects/7/tasks/new")).toEqual({ screen: ScreenKind.create, parent: "7" })
+    expect(tasks.match("/projects/7/tasks/1/edit")).toEqual({ screen: ScreenKind.edit, id: "1", parent: "7" })
     expect(tasks.match("/tasks")).toBeUndefined()
     expect(tasks.match("/projects/7")).toBeUndefined()
   })
@@ -193,7 +210,7 @@ describe("a resource with a scope", () => {
     expect(parentFilter(launch)).toEqual({ projectId: 7 })
     expect(parentFilter(tasks)).toEqual({})
     expect(launch.columns().map((column) => column.key)).not.toContain("projectId")
-    expect(launch.fields("create").map((field) => field.key)).toEqual(["title"])
+    expect(launch.formFields("create").map((field) => field.key)).toEqual(["title"])
     const listed = await launch.service.list({ filter: launch.filterOf({}), ...page }, context())
     expect(listed.items.map((task) => task.title)).toEqual(["Copy"])
   })
@@ -215,22 +232,18 @@ describe("a resource with a scope", () => {
   })
 
   test("the manifest serves its nested paths and guards them with its own permissions", () => {
-    const { projects, tasks } = workspace()
-    const session = createSession({
-      user: { name: "Ana" },
-      can: (action, target) =>
-        target?.resource === "tasks" && action === ResourceAction.create
-          ? { allowed: false, reason: "Viewers can't add tasks." }
-          : true,
+    const { projects, tasks } = workspace({
+      create: ({ has }) => has("tasks.create") || { allowed: false, reason: "Viewers can't add tasks." },
     })
+    const session = createSession({ user: { name: "Ana" } })
     const nav = defineNav({ items: [navItem(projects)] })
     nav.attach({ session })
     expect(scopedUnder(projects)).toContain(tasks)
     expect(nav.resources().map((resource) => resource.key)).toEqual(["tasks", "projects"])
-    expect(nav.checkPath("/projects/7/tasks")).toBe(true)
-    expect(nav.checkPath("/projects/7/tasks/new")).toEqual({ allowed: false, reason: "Viewers can't add tasks." })
+    expect(nav.checkPath("/projects/7/tasks")).toEqual(allowed)
+    expect(nav.checkPath("/projects/7/tasks/new")).toEqual(denied("Viewers can't add tasks."))
     const screen = navScreen(nav, "/projects/7/tasks/1")
-    expect(screen).toMatchObject({ screen: ResourceScreen.detail, id: 1 })
+    expect(screen).toMatchObject({ screen: ScreenKind.detail, id: 1 })
     expect(screen?.resource.parent?.id).toBe(7)
     expect(navScreen(nav, "/projects/7")).toMatchObject({ resource: projects, id: 7 })
   })

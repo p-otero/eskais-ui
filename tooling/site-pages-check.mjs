@@ -11,8 +11,10 @@ const dist = resolve(import.meta.dirname, "..", "apps", "site", "dist")
 const siteOrigin = "https://ui.eskais.com"
 const formerOrigin = "p-otero.github.io"
 const unlisted = ["/docs/", "/debug/viewport/"]
+const shadcn = `shadcn@${JSON.parse(readFileSync(resolve(import.meta.dirname, "..", "package.json"), "utf8")).devDependencies.shadcn}`
 
 const failures = []
+const cards = new Set()
 const fail = (scope, problem) => failures.push(`${scope}: ${problem}`)
 
 function files(folder) {
@@ -49,10 +51,15 @@ function checkHead(path, document) {
   if (!hidden && canonical !== siteOrigin + expected) fail(path, `canonical is ${canonical}`)
   if (hidden && canonical) fail(path, `has the canonical ${canonical}`)
   if (!hidden && content('meta[property="og:url"]') !== canonical) fail(path, "og:url isn't the canonical")
+  const ownCard = !hidden && expected !== "/"
+  const card = ownCard ? `${siteOrigin}/og${expected.slice(0, -1)}.png` : `${siteOrigin}/og.png`
+  if (ownCard) cards.add(card.slice(siteOrigin.length))
+  const article = !hidden && expected.startsWith("/docs/") && expected !== "/docs/components/"
   for (const [property, value] of [
+    ["og:type", article ? "article" : "website"],
     ["og:title", title],
     ["og:description", description],
-    ["og:image", `${siteOrigin}/og.png`],
+    ["og:image", card],
     ["og:image:width", "1200"],
     ["og:image:height", "630"],
   ]) {
@@ -60,6 +67,10 @@ function checkHead(path, document) {
   }
   if (!content('meta[property="og:image:alt"]')) fail(path, "og:image has no alt")
   if (content('meta[name="twitter:card"]') !== "summary_large_image") fail(path, "no large Twitter card")
+  if (content('meta[name="twitter:image"]') !== card) fail(path, "twitter:image isn't og:image")
+  if (document.head.querySelector('meta[name="twitter:site"], meta[name="twitter:creator"]')) {
+    fail(path, "names an X account")
+  }
   for (const media of ["light", "dark"]) {
     if (!content(`meta[name="theme-color"][media*="${media}"]`)) fail(path, `no ${media} theme-color`)
   }
@@ -116,7 +127,7 @@ function checkContent(path, document) {
   if (!root.querySelector('[data-slot="topbar"] a[href="/"]')) fail(path, "no header with a link home")
   const component = /^\/docs\/components\/(.+)\/$/.exec(path)?.[1]
   if (!component) return
-  if (!text.includes(`shadcn@latest add @eskais/${component}`)) fail(path, "no install command")
+  if (!text.includes(`${shadcn} add @eskais/${component}`)) fail(path, "no install command")
   for (const id of ["installation", "usage", "api", "agents"]) {
     if (!main.querySelector(`h2#${id}`)) fail(path, `no ${id} section`)
   }
@@ -182,6 +193,37 @@ function checkFiles() {
     fail("robots.txt", "no sitemap")
   }
   if (statSync(join(dist, "og.png")).size > 300_000) fail("og.png", "over 300 kB")
+  for (const card of cards) checkCard(card)
+  const drawn = [...published].filter((file) => file.startsWith("/og/"))
+  for (const file of drawn) if (!cards.has(file)) fail(file, "no page uses this social card")
+  checkLastModified()
+}
+
+function checkCard(card) {
+  if (!published.has(card)) {
+    fail(card, "the social card isn't published")
+    return
+  }
+  const file = readFileSync(join(dist, card))
+  const size = `${file.readUInt32BE(16)}x${file.readUInt32BE(20)}`
+  if (size !== "1200x630") fail(card, `is ${size}`)
+  if (file.byteLength > 120_000) fail(card, `${file.byteLength} bytes, over 120 kB`)
+}
+
+// Spec: a shallow clone builds the sitemap without lastmod; with it, every page has a past date in W3C format.
+function checkLastModified() {
+  const sitemap = readFileSync(join(dist, "sitemap.xml"), "utf8")
+  const dates = [...sitemap.matchAll(/<lastmod>([^<]+)<\/lastmod>/g)].map((match) => match[1])
+  if (dates.length === 0) {
+    console.log("sitemap.xml has no lastmod (a shallow clone)")
+    return
+  }
+  if (dates.length !== listed.length) fail("sitemap.xml", `${dates.length} of ${listed.length} pages have a lastmod`)
+  for (const date of dates) {
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(date) || Date.parse(date) > Date.now()) {
+      fail("sitemap.xml", `lastmod ${date}`)
+    }
+  }
 }
 
 const markdownOf = (path) => `${path.slice(0, -1)}.md`
@@ -225,7 +267,7 @@ function checkMarkdown() {
     checkMarkdownLinks(file, markdown)
     const component = /^\/docs\/components\/(.+)\/$/.exec(path)?.[1]
     if (!component) continue
-    if (!markdown.includes(`shadcn@latest add @eskais/${component}`)) fail(file, "no install command")
+    if (!markdown.includes(`${shadcn} add @eskais/${component}`)) fail(file, "no install command")
     for (const heading of ["## Installation", "## Usage", "## API reference", "## Agent actions"]) {
       if (!markdown.includes(`\n${heading}\n`)) fail(file, `no "${heading}"`)
     }

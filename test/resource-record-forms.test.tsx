@@ -1,11 +1,9 @@
 import {
-  ColumnKind,
-  createSession,
   defineResource,
-  embeds,
-  FieldKind,
   memoryRouter,
   memoryService,
+  MoneyUnits,
+  type CanContext,
   type RouterAdapter,
   type Session,
 } from "@eskais/app-sdk"
@@ -17,6 +15,7 @@ import type { ReactNode } from "react"
 import { afterEach, describe, expect, test } from "vitest"
 import { z } from "zod"
 
+import { data, date, flag, lines, money, number as numberField, text as textField } from "@/components/ui/fields"
 import { ResourceDetail } from "@/components/ui/resource-detail"
 import { ResourceForm } from "@/components/ui/resource-form"
 import { ToastStack } from "@/components/ui/toast"
@@ -24,20 +23,15 @@ import { spanish } from "../packages/app-sdk/test/fixtures/locales"
 
 afterEach(cleanup)
 
-const line = z.object({
-  product: z.string().meta({ title: "Producto" }),
-  quantity: z.number().meta({ title: "Cantidad" }),
-  price: z.number().meta({ title: "Precio" }),
-  shipped: z.string().meta({ title: "Enviado", format: "date" }),
-})
+const line = z.object({ product: z.string(), quantity: z.number(), price: z.number(), shipped: z.iso.date() })
 const invoice = z.object({
   id: z.number(),
-  number: z.string().meta({ title: "Número" }),
-  paid: z.boolean().meta({ title: "Pagada" }),
-  discount: z.boolean().meta({ title: "Descuento" }),
-  code: z.string().meta({ title: "Código" }),
-  note: z.string().meta({ title: "Nota interna" }),
-  lines: z.array(line).meta({ title: "Líneas" }),
+  number: z.string(),
+  paid: z.boolean(),
+  discount: z.boolean(),
+  code: z.string(),
+  note: z.string(),
+  lines: z.array(line),
 })
 type Invoice = z.infer<typeof invoice>
 
@@ -54,50 +48,60 @@ const rows: Invoice[] = [
   { id: 2, number: "F-2", paid: false, discount: false, code: "", note: "", lines: [] },
 ]
 
-const editor = createSession({ user: { id: "ana", role: "admin" }, can: () => true })
-const viewer = createSession({
-  user: { id: "eva", role: "viewer" },
-  can: (action) => (action === "update" || action === "remove" ? { allowed: false, reason: "Solo lectura." } : true),
-})
+const Permission = { invoicesWrite: "invoices.write" } as const
+const editor = { id: "ana", role: "admin", permissions: [Permission.invoicesWrite] }
+const clerk = { id: "leo", role: "clerk", permissions: [Permission.invoicesWrite] }
+const viewer = { id: "eva", role: "viewer" }
+
+const writes = ({ has }: CanContext) => has(Permission.invoicesWrite) || { allowed: false, reason: "Solo lectura." }
 
 const isAdmin = (session: Session | undefined) =>
   typeof session?.user === "object" && session.user !== null && "role" in session.user && session.user.role === "admin"
 
-function invoices(options: { editable?: boolean; columns?: boolean } = {}) {
-  return defineResource<Invoice>()({
-    key: `record-forms-${String(options.editable)}-${String(options.columns)}`,
-    label: { one: "Factura", other: "Facturas" },
-    schema: invoice,
+function invoices({ editable = false, few = false }: { editable?: boolean; few?: boolean } = {}) {
+  return defineResource("record-forms", {
+    one: "Factura",
+    other: "Facturas",
     service: memoryService(invoice, { rows: structuredClone(rows) }),
     title: (row) => row.number,
-    relations: {
-      lines: embeds(
-        z.array(line),
-        options.columns === true
-          ? { columns: [{ key: "product" }, { key: "price", as: ColumnKind.currency, currency: "USD" }] }
-          : {},
+    fields: {
+      id: data(z.number()),
+      number: textField({ label: "Número" }),
+      paid: data(z.boolean()),
+      discount: flag({ label: "Descuento", column: false }),
+      code: textField({
+        label: "Código",
+        column: false,
+        validate: (value) => (value === "" ? "Falta el código" : undefined),
+      }),
+      note: textField({ label: "Nota interna" }),
+      lines: lines(
+        {
+          product: textField({ label: "Producto" }),
+          quantity: numberField({ label: "Cantidad", required: true, column: !few }),
+          price: money({ label: "Precio", required: true, units: MoneyUnits.major, currency: few ? "USD" : "EUR" }),
+          shipped: date({ label: "Enviado", column: !few }),
+        },
+        { label: "Líneas", column: false },
       ),
     },
-    columns: [{ key: "number" }, { key: "note" }],
-    fields: [
-      { key: "number", readOnly: (row, { session }) => row !== undefined && !isAdmin(session) },
-      { key: "discount", as: FieldKind.switch },
-      {
-        key: "code",
-        hidden: (values) => values.discount !== true,
-        validate: (value) => (value === "" ? "Falta el código" : undefined),
-      },
-      { key: "note", hidden: (_values, { row, session }) => row?.paid === true && !isAdmin(session) },
-      { key: "lines", fields: [{ key: "price", as: FieldKind.currency }] },
-    ],
-    ...(options.editable === true ? { detail: { editable: true } } : {}),
+    hidden: {
+      code: (values) => values.discount !== true,
+      note: (_values, { row, session }) => row?.paid === true && !isAdmin(session),
+    },
+    locked: { number: (_values, { row, session }) => row !== undefined && !isAdmin(session) },
+    can: {
+      update: writes,
+      remove: writes,
+    },
+    detail: { editable },
   })
 }
 
-function Layer({ children, session, router }: { children: ReactNode; session?: Session; router?: RouterAdapter }) {
+function Layer({ children, user, router }: { children: ReactNode; user?: unknown; router?: RouterAdapter }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer client={client} router={router ?? memoryRouter("/")} session={session} locale={spanish}>
+    <DataLayer client={client} router={router ?? memoryRouter("/")} user={user} locale={spanish}>
       {children}
       <ToastStack labels={{ close: "Cerrar" }} />
     </DataLayer>
@@ -109,7 +113,7 @@ describe("a resource field's hidden and readOnly get the record and the session"
     const user = userEvent.setup()
     const resource = invoices()
     render(
-      <Layer session={editor}>
+      <Layer user={editor}>
         <ResourceForm resource={resource} id={1} draft={false} />
       </Layer>,
     )
@@ -120,7 +124,7 @@ describe("a resource field's hidden and readOnly get the record and the session"
     expect(await screen.findByRole("textbox", { name: "Código" })).toBeTruthy()
     cleanup()
     render(
-      <Layer session={createSession({ user: { id: "leo", role: "clerk" }, can: () => true })}>
+      <Layer user={clerk}>
         <ResourceForm resource={invoices()} id={1} draft={false} />
       </Layer>,
     )
@@ -131,7 +135,7 @@ describe("a resource field's hidden and readOnly get the record and the session"
 
   test("a create has no record: readOnly and hidden are asked with `row` undefined", async () => {
     render(
-      <Layer session={createSession({ user: { id: "leo", role: "clerk" }, can: () => true })}>
+      <Layer user={clerk}>
         <ResourceForm resource={invoices()} draft={false} />
       </Layer>,
     )
@@ -143,16 +147,16 @@ describe("a resource field's hidden and readOnly get the record and the session"
   test("a field hidden for the record isn't checked on submit", async () => {
     const user = userEvent.setup()
     render(
-      <Layer session={editor}>
+      <Layer user={editor}>
         <ResourceForm resource={invoices()} id={2} draft={false} />
       </Layer>,
     )
     await screen.findByRole("textbox", { name: "Número" })
     await user.click(screen.getByRole("switch", { name: "Descuento" }))
-    await user.click(screen.getByRole("button", { name: "Guardar" }))
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }))
     expect(await screen.findByText("Falta el código")).toBeTruthy()
     await user.click(screen.getByRole("switch", { name: "Descuento" }))
-    await user.click(screen.getByRole("button", { name: "Guardar" }))
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }))
     await waitFor(() => {
       expect(screen.queryByText("Falta el código")).toBeNull()
     })
@@ -160,7 +164,7 @@ describe("a resource field's hidden and readOnly get the record and the session"
 
   test("the read-only view leaves out a field hidden for the record and the session", async () => {
     render(
-      <Layer session={viewer}>
+      <Layer user={viewer}>
         <ResourceForm resource={invoices()} id={1} draft={false} />
       </Layer>,
     )
@@ -174,7 +178,7 @@ describe("a record page that is its own edit form", () => {
   test("`detail.editable` shows the form with delete around it, and no Edit button", async () => {
     const resource = invoices({ editable: true })
     const { container } = render(
-      <Layer session={editor}>
+      <Layer user={editor}>
         <ResourceDetail resource={resource} id={1} />
       </Layer>,
     )
@@ -185,27 +189,32 @@ describe("a record page that is its own edit form", () => {
     expect(container.querySelectorAll('[data-slot="resource-embedded"]')).toHaveLength(0)
   })
 
-  test("a session that can't update sees the record's values", async () => {
+  test("a session that can't update sees the record's values, and Edit off with why", async () => {
     const { container } = render(
-      <Layer session={viewer}>
+      <Layer user={viewer}>
         <ResourceDetail resource={invoices({ editable: true })} id={1} />
       </Layer>,
     )
     expect(await screen.findByText("Revisada")).toBeTruthy()
     expect(container.querySelector("form")).toBeNull()
-    expect(screen.queryByText("Solo lectura.")).toBeNull()
+    expect(screen.getByRole("button", { name: "Editar" }).getAttribute("aria-disabled")).toBe("true")
+    expect(
+      screen
+        .getAllByText("Solo lectura.")
+        .every((text) => text.getAttribute("role") === "tooltip" || text.dataset.slot === "button-reason"),
+    ).toBe(true)
   })
 
   test("`editable` on ResourceDetail overrides the resource", async () => {
     render(
-      <Layer session={editor}>
+      <Layer user={editor}>
         <ResourceDetail resource={invoices()} id={1} editable />
       </Layer>,
     )
     expect(await screen.findByRole("textbox", { name: "Número" })).toBeTruthy()
     cleanup()
     const { container } = render(
-      <Layer session={editor}>
+      <Layer user={editor}>
         <ResourceDetail resource={invoices({ editable: true })} id={1} editable={false} />
       </Layer>,
     )
@@ -217,13 +226,13 @@ describe("a record page that is its own edit form", () => {
     const user = userEvent.setup()
     const resource = invoices({ editable: true })
     render(
-      <Layer session={editor}>
+      <Layer user={editor}>
         <ResourceDetail resource={resource} id={2} />
       </Layer>,
     )
     const note = await screen.findByRole("textbox", { name: "Nota interna" })
     await user.type(note, "Llamar")
-    await user.click(screen.getByRole("button", { name: "Guardar" }))
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }))
     await waitFor(async () => {
       expect((await resource.service.get(2, { signal: new AbortController().signal })).note).toBe("Llamar")
     })
@@ -234,7 +243,7 @@ describe("a record page that is its own edit form", () => {
 describe("embedded lines on the record page", () => {
   test("format money, numbers and dates as a table's columns do", async () => {
     const { container } = render(
-      <Layer session={viewer}>
+      <Layer user={viewer}>
         <ResourceDetail resource={invoices()} id={1} />
       </Layer>,
     )
@@ -251,10 +260,10 @@ describe("embedded lines on the record page", () => {
     expect(container.querySelector('[data-slot="resource-embedded"]')).toBeTruthy()
   })
 
-  test("the relation's `columns` pick, order and word them", async () => {
+  test("a line's field with `column: false` stays out of the table, and its currency is its own", async () => {
     render(
-      <Layer session={viewer}>
-        <ResourceDetail resource={invoices({ columns: true })} id={1} />
+      <Layer user={viewer}>
+        <ResourceDetail resource={invoices({ few: true })} id={1} />
       </Layer>,
     )
     const table = await screen.findByRole("table", { name: "Líneas" })

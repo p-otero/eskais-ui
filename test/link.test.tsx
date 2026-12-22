@@ -9,6 +9,7 @@ import { Link } from "@/components/ui/link"
 import { link } from "@/components/ui/link-primitive"
 
 import { axeViolations } from "./axe"
+import { isComponent } from "./agent-snapshot"
 
 const agent = createAgent()
 
@@ -95,7 +96,7 @@ test("agents see and follow only links with onFollow", async () => {
       <Link href="/elsewhere">Elsewhere</Link>
     </nav>,
   )
-  const entries = agent.snapshot().filter((entry) => !entry.offPage && entry.component === "link")
+  const entries = agent.snapshot().filter((entry) => !entry.offPage && isComponent("link")(entry))
   expect(entries.map((entry) => [entry.label, entry.value, entry.actions])).toEqual([
     ["Documentation", "/docs", ["follow"]],
   ])

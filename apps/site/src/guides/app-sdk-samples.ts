@@ -1,63 +1,90 @@
 import { shadcnRegistryAdd } from "../package-manager"
+import { shadcn } from "../release"
 
 export const install = `echo "save-exact=true" >> .npmrc
 ${shadcnRegistryAdd("npm")}
-npx shadcn@latest add @eskais/resource-page @eskais/nav-shell @eskais/nav-breadcrumb
+npx ${shadcn} add @eskais/resource-page @eskais/nav-shell @eskais/nav-breadcrumb
 npm install zod`
 
-export const resource = `import { ColumnKind, defineResource, FilterKind, memoryService, MobileSlot, ResourceAction } from "@eskais/app-sdk"
-import { z } from "zod"
+export const resource = `import { data, defineResource, defineValues, restService, TextFormat } from "@eskais/app-sdk"
 
-export const CustomerStatus = { active: "active", blocked: "blocked" } as const
+import { choice, datetime, money, number, text } from "@/components/ui/fields"
+import { Tone } from "@/lib/tone"
 
-const customer = z.object({
-  id: z.number(),
-  name: z.string().min(1).max(120).meta({ title: "Name" }),
-  email: z.email().meta({ title: "Email" }),
-  status: z.enum(CustomerStatus),
-  createdAt: z.iso.datetime(),
+export const customerStatus = defineValues({
+  active: { label: "Active", tone: Tone.success },
+  blocked: { label: "Blocked", tone: Tone.destructive },
 })
 
-export const customers = defineResource<z.infer<typeof customer>>()({
-  key: "customers", // its name and field labels come from the locale's resources.customers
-  schema: customer,
-  service: import.meta.env.DEV ? memoryService(customer, { seed: 7, count: 300 }) : restService("/api/customers"),
-  title: (c) => c.name,
-  columns: [
-    { key: "name", sortable: true, mobile: MobileSlot.title },
-    { key: "status", as: ColumnKind.status, tones: { [CustomerStatus.active]: Tone.success, [CustomerStatus.blocked]: Tone.destructive } },
-  ],
-  filters: [{ key: "status", as: FilterKind.select }],
-  can: (action, row) =>
-    action === ResourceAction.remove && row?.status === CustomerStatus.active
-      ? { allowed: false, reason: "Block the customer first." }
-      : true,
+export const customers = defineResource("customers", {
+  one: "Customer",
+  other: "Customers",
+  service: restService("/api/customers"),
+  title: (row) => row.name,
+  fields: {
+    id: number(),
+    name: text({ label: "Name", required: true, maxLength: 120, sortable: true }),
+    email: text({ label: "Email", format: TextFormat.email, required: true }),
+    status: choice(customerStatus, { label: "Status", filter: true }),
+    balance: money({ label: "Balance", readOnly: true }),
+    createdAt: datetime({ label: "Since", relative: true, readOnly: true }),
+  },
+  can: {
+    remove: ({ row }) =>
+      row?.status !== customerStatus.values.active || { allowed: false, reason: "Block the customer first." },
+  },
 })`
 
+export const rowTypes = `import type { CreateInput, ListFilter, Row } from "@eskais/app-sdk"
+
+export type Customer = Row<typeof customers> // what the backend sends
+export const draft: CreateInput<typeof customers> = { name: "Ada", email: "ada@example.com" } // no balance: it's read-only
+export const blocked: ListFilter<typeof customers> = { status: customerStatus.values.blocked }`
+
+export const mistake = `filter={{ staus: "blocked" }}
+// Object literal may only specify known properties, and 'staus' does not exist in type 'FieldsFilter<…>'.
+
+status: choice(customerStatus, { label: "Status" }) … status: "vip"
+// Type '"vip"' is not assignable to type '"active" | "blocked"'.`
+
 export const screen = `import en from "@eskais/app-sdk/locales/en.json"
-import { defineLocale, hashRouter } from "@eskais/app-sdk"
+import { defineApp, defineLocale, hashRouter, MoneyUnits } from "@eskais/app-sdk"
 import { DataLayer } from "@eskais/app-sdk/react"
-import { createDataClient } from "@/components/ui/server-data"
 import { ResourcePage } from "@/components/ui/resource-page"
 
-const locale = defineLocale("en", { base: en, messages: { resources: { customers: { one: "Customer", other: "Customers" } } } })
+export const app = defineApp({
+  resources: [customers],
+  locales: [defineLocale("en", { base: en })],
+  money: { currency: "EUR", units: MoneyUnits.minor }, // the backend sends cents
+})
 
-<DataLayer client={createDataClient()} router={hashRouter()} locale={locale}>
+const router = hashRouter()
+
+<DataLayer app={app} router={router}>
   <ResourcePage resource={customers} />
 </DataLayer>`
 
-export const nav = `import { count, defineNav, localPreferences, navItem, tanstackRouter } from "@eskais/app-sdk"
+export const askFor = `<ResourcePage
+  resource={customers}
+  exporter // an Export button, in CSV
+  columnMenu // people choose the columns
+  savedViews // and keep a filter and a sort with a name
+  rowActions={[blockCustomer, ResourceAction.update]} // a menu in each row
+  bulkActions={[blockCustomer]} // checkboxes, and a bar over the selection
+/>`
+
+export const nav = `import { count, defineNav, navItem, tanstackRouter } from "@eskais/app-sdk"
+import { localPreferences } from "@eskais/app-sdk/settings"
 import { tanstackRoutes } from "@/components/ui/resource-routes"
 
 export const nav = defineNav({
   router: tanstackRouter(() => router), // the router is created from nav.routes() below
-  session,
   preferences: localPreferences("backoffice"),
   routes: tanstackRoutes({ parent: () => rootRoute, client }),
   items: [
     { group: "operations", label: "Operations", items: [
       navItem(customers, { shortcut: "g c" }),
-      navItem(orders, { badge: count(orders, { status: OrderStatus.pending }) }),
+      navItem(orders, { badge: count(orders, { status: orderStatus.values.pending }) }),
     ] },
   ],
 })
@@ -84,19 +111,19 @@ export default page.Page
 export const generateMetadata = page.generateMetadata`
 
 export const nextSessionCode = `// admin/session.ts
-import { createSession } from "@eskais/app-sdk"
 import { nextSession } from "@eskais/app-sdk/next/server"
 
 export const getSession = nextSession(async ({ cookies }) => {
-  const user = await verify(cookies.get("session")?.value) // your auth library
-  return user ? createSession({ user, can: canFor(user.role) }) : undefined
+  const user = await verify(cookies.get("session")?.value) // your auth library, with the user's permissions
+  return user ? app.as(user) : undefined
 })`
 
 export const nextProviders = `// admin/providers.tsx: app/(admin)/layout.tsx reads the session and renders it with the user
 "use client"
-import { createSession } from "@eskais/app-sdk"
 import { useNextRouter } from "@eskais/app-sdk/next"
 import { DataLayer, useRoutedNav } from "@eskais/app-sdk/react"
+
+import { app } from "./app" // the same app the server acts with
 
 function AdminShell({ children }) {
   const routed = useRoutedNav(nav) // the manifest over the DataLayer's router
@@ -110,10 +137,8 @@ function AdminShell({ children }) {
 
 export function AdminProviders({ user, children }) {
   const router = useNextRouter()
-  const [client] = useState(() => createDataClient())
-  const session = useMemo(() => createSession({ user, can: canFor(user.role) }), [user])
   return (
-    <DataLayer client={client} session={session} router={router} locale={locale}>
+    <DataLayer app={app} user={user} router={router} locale={locale}>
       <AdminShell>{children}</AdminShell>
     </DataLayer>
   )
@@ -130,20 +155,18 @@ export const { GET, POST, PATCH, PUT, DELETE } = resourceHandler(customers, {
 // customers.ts, shared: in the browser the resource calls that route
 service: restService("/api/customers")`
 
-export const action = `export const blockCustomer = defineAction<Customer>({
+export const action = `export const blockCustomer = defineBulkAction(customers, {
   id: "customers.block",
   label: "Block",
-  resource: customers,
-  scope: [ActionScope.row, ActionScope.bulk],
   confirm: { tone: Tone.destructive, description: "Blocks the customer" },
-  can: (c) => (c?.status === CustomerStatus.blocked ? { allowed: false, reason: "Already blocked." } : true),
-  run: (target, _input, { signal }) => api.block(idsOf(target), { signal }),
-  optimistic: (c) => ({ ...c, status: CustomerStatus.blocked }),
+  can: ({ row }) => row?.status !== customerStatus.values.blocked || { allowed: false, reason: "Already blocked." },
+  batch: (rows, _input, { signal }) => api.block(rows.map((c) => c.id), { signal }),
+  optimistic: (c) => ({ ...c, status: customerStatus.values.blocked }),
 })
 
 <ResourcePage resource={customers} rowActions={[blockCustomer]} bulkActions={[blockCustomer]} />`
 
-export const backends = `import { springService } from "@eskais/app-sdk"
+export const backends = `import { springService } from "@eskais/app-sdk/spring"
 
 // ?page=0&size=25&sort=name,asc&sort=id,desc; reads Page, PagedModel ({ page: { … } }) or Slice (slice: true)
 const service = springService<Customer, number>("/api/customers", {
@@ -156,35 +179,34 @@ export const contract = `npx app-sdk openapi --out openapi.json   # reads src/ap
 
 export const contractEndpoints = `export const app = defineApp({
   resources: [customers, orders],
-  nav,
-  permissions,
-  i18n: appLocales,
-  endpoints: { session: true, views: true, approvals: "/v1/approvals" }, // its default path, or yours
+  permissions: Permission, // documents GET /me
+  locales: [english, spanish],
+  endpoints: { session: true, views: true, audit: "/v1/audit" }, // its default path, or yours
 })`
 
-export const session = `import { betterAuthSession, betterAuthServerSession } from "@eskais/app-sdk"
-import { useBetterAuthSession } from "@eskais/app-sdk/react"
-import { admin, support } from "./permissions" // roles from Better Auth's access control
+export const session = `export const Permission = { customersBlock: "customers.block", ordersRefund: "orders.refund" } as const
 
-const options = { roles: { admin, support }, signedOut: "Sign in first." }
+// GET /me answers { id, name, permissions: ["customers.block"] }
+export const app = defineApp({ resources: [customers, orders], permissions: Permission, me: () => api.me() })
 
-function App() {
-  const session = useBetterAuthSession(authClient.useSession(), options)
-  return <DataLayer session={session} locale={locale}>…</DataLayer>
+declare module "@eskais/app-sdk" {
+  interface Register { permissions: typeof Permission; user: Me } // has() takes only these names
 }
 
-// on the server
-const session = await betterAuthServerSession(auth, request.headers, options)
-session.can("customers.block") // asks the roles for { customers: ["block"] }`
+<DataLayer app={app} locale={locale}>…</DataLayer> // reads me(), or takes user={user} from the server
 
-export const more = `export const customers = defineResource<Customer>()({
+// on the server, the same person
+app.as(user).has(Permission.customersBlock)`
+
+export const more = `export const customers = defineResource("customers", {
   // …
   shortcuts: { list: "g c", create: "n" }, // navItem(customers) goes with g c; n opens New on its page
-  fields: [
-    { key: "segmentId", resource: () => segments, create: true }, // "Create “x”" in the combobox
-    { key: "startsAt" }, // z.iso.datetime(): a date and time picker
-    { key: "color", as: FieldKind.color },
-  ],
+  fields: {
+    // …
+    segment: relation(() => segments, { label: "Segment", show: "name", input: "segmentId", create: true }), // "Create “x”"
+    startsAt: datetime({ label: "Starts" }), // a date and time picker
+    color: color({ label: "Colour" }),
+  },
 })
 
 export const customerImport = defineImport(customers, {
@@ -195,41 +217,66 @@ export const customerImport = defineImport(customers, {
 
 <ResourcePage resource={customers} importer={customerImport} />`
 
-export const relations = `export const orders = defineResource<Order>()({
-  key: "orders",
+export const relations = `export const orders = defineResource("orders", {
   // …
-  relations: {
-    customer: belongsTo(() => customers, { key: "customerId" }),
-    lines: hasMany(() => orderLines, { foreignKey: "orderId", mode: RowsMode.inline }),
-    tags: manyToMany(() => tags, { key: "tagIds" }),
-    shipping: embeds(address), // a subdocument stored in the record
+  fields: {
+    id: number(),
+    number: text({ label: "Number", readOnly: true }),
+    // the row carries { id, name }; a save sends customerId
+    customer: relation(() => customers, { label: "Customer", show: "name", input: "customerId", required: true }),
+    // the row carries the ids, and the list reads the names in one request
+    tagIds: relation(() => tags, { label: "Tags", show: "name", multiple: true, load: true }),
+    // records of the order's own, saved with it
+    lines: lines({ product: text({ label: "Product" }), units: number({ label: "Units", min: 1 }) }, { label: "Lines" }),
+    shipping: group({ street: text({ label: "Street" }), city: text({ label: "City" }) }, { label: "Shipping" }),
   },
-  columns: [{ key: "number" }, { key: "customer" }, { key: "customer.country.name" }, { key: "tags" }],
 })
 
-export const customers = defineResource<Customer>()({
+export const customers = defineResource("customers", {
   // …
-  relations: {
-    country: belongsTo(() => countries, { key: "countryId", snapshot: ["name"] }),
-    orders: hasMany("orders", { foreignKey: "customerId" }), // by key: the two point at each other
-  },
+  related: { orders: hasMany("orders", { foreignKey: "customerId" }) }, // a tab with their orders
 })`
+
+export const wordsCode = `import { defineWords } from "@eskais/app-sdk"
+import { useText } from "@eskais/app-sdk/react"
+
+const words = defineWords("late-orders", {
+  title: "Late orders",
+  count: "{count, plural, one {# order is late} other {# orders are late}}",
+})
+
+export function LateOrders({ count }: { count: number }) {
+  const t = useText()
+  return (
+    <section>
+      <h2>{t(words.title)}</h2>
+      <p>{t(words.count({ count }))}</p>
+    </section>
+  )
+}`
+
+export const translateCode = `// admin/es/orders.ts: the orders in Spanish
+import { translate } from "@eskais/app-sdk"
+
+export default [
+  translate(orders, "es", {
+    one: "Pedido",
+    other: "Pedidos",
+    fields: { number: "Número", customer: "Cliente", total: "Total", status: "Estado" },
+  }),
+  translate(orderStatus, "es", { pending: "Pendiente", paid: "Pagado", cancelled: "Cancelado" }),
+  translate(refundOrder, "es", { label: "Reembolsar", fields: { amount: "Importe", reason: "Motivo" } }),
+]
+
+// admin/locales.ts
+export const spanish = defineLocale("es", { base: es, words: { orders: () => import("./es/orders") } })`
 
 export const messagesJson = `{
   "resources": {
-    "orders": {
-      "one": "Pedido",
-      "other": "Pedidos",
-      "fields": { "number": "Número", "placedAt": "Fecha", "shipping": { "label": "Envío", "city": "Ciudad" } },
-      "values": { "status": { "pending": "Pendiente", "paid": "Pagado" } },
-      "actions": { "cancel": "Cancelar pedido" }
-    },
-    "order-lines": { "one": "Línea", "other": "Líneas", "gender": "f" }
+    "orders": { "notFound": "We couldn't find that order.", "create": "Place an order" },
+    "order-lines": { "gender": "f" }
   },
-  "orders": {
-    "onlyPending": "Solo se cancelan pedidos pendientes.",
-    "cancelled": "{count, plural, one {Pedido cancelado} other {# pedidos cancelados}}"
-  }
+  "errors": { "codes": { "card_declined": "The card was declined." } }
 }`
 
 export const shippedJson = `{
@@ -238,23 +285,13 @@ export const shippedJson = `{
   "controls": { "date": { "clear": "Borrar la fecha" } }
 }`
 
-export const plainLocale = `import es from "@eskais/app-sdk/locales/es.json"
-import { defineLocale, msg } from "@eskais/app-sdk"
+export const plainLocale = `import en from "@eskais/app-sdk/locales/en.json"
+import { defineLocale } from "@eskais/app-sdk"
 
-import mine from "./messages/es.json"
+import mine from "./messages/en.json"
 
 // A key you leave out comes from base: a new release's keys never break the app.
-export const locale = defineLocale("es", { base: es, messages: mine })
-
-export const cancelOrder = defineAction<Order>({
-  id: "orders.cancel", // its label: resources.orders.actions.cancel
-  resource: orders,
-  can: (o) => (o?.status === OrderStatus.pending ? true : { allowed: false, reason: msg("orders.onlyPending") }),
-  success: msg("orders.cancelled"), // given { count }
-  run: (target, _input, ctx) => api.cancel(target, ctx),
-})
-
-<DataLayer client={client} router={router} locale={locale}>…</DataLayer>`
+export const locale = defineLocale("en", { base: en, messages: mine })`
 
 export const nextIntl = `// i18n/request.ts: App SDK's catalog under the "eskais" namespace, yours over it
 import en from "@eskais/app-sdk/locales/en.json"
@@ -273,7 +310,7 @@ export default getRequestConfig(async () => {
 const t = useTranslations("eskais")
 const code = useLocale()
 const locale = useMemo(() => fromNextIntl(t, { locale: code }), [t, code])
-<DataLayer router={router} session={session} locale={locale}>…</DataLayer>
+<DataLayer router={router} app={app} user={user} locale={locale}>…</DataLayer>
 
 // app/(admin)/[[...path]]/page.tsx: the titles in the request's language
 const page = navPage(nav, {
@@ -282,18 +319,13 @@ const page = navPage(nav, {
   locale: async () => fromNextIntl(await getTranslations("eskais"), { locale: await getLocale() }),
 })`
 
-export const strictLocale = `// Every message, and each resource's name, fields and enum values, required by type
-export const locale = defineLocale.strict("es", {
-  resources: [orders, customers],
-  messages: { ...es, resources: { orders: { one: "Pedido", other: "Pedidos", fields: { … }, values: { … } } } },
-})`
-
-export const thirdPartyResource = `import { defineResource, readOnlyService, PagePositionKind } from "@eskais/app-sdk"
+export const thirdPartyResource = `import { data, defineResource, readOnlyService, PagePositionKind } from "@eskais/app-sdk"
 
 // A carrier's shipments as a resource: list and read, no writes. New, Edit and Delete don't
 // show, and an agent's create fails with "create isn't available: this resource is read-only."
-export const shipments = defineResource<Shipment>()({
-  key: "shipments",
+export const shipments = defineResource("shipments", {
+  one: "Shipment",
+  other: "Shipments",
   service: readOnlyService({
     capabilities: { position: PagePositionKind.cursor },
     async list(query, { signal }) {
@@ -303,23 +335,25 @@ export const shipments = defineResource<Shipment>()({
     get: (id, { signal }) => carrierApi.shipment(id, { signal }),
   }),
   title: (shipment) => shipment.trackingNumber,
+  fields: {
+    id: text(),
+    trackingNumber: text({ label: "Tracking number" }),
+    deliveredOn: date({ label: "Delivered", nullable: true }),
+  },
 })`
 
-export const thirdPartyAction = `export const createLabel = defineAction<Order>({
+export const thirdPartyAction = `export const createLabel = defineAction(orders, {
   id: "orders.createLabel",
-  resource: orders,
-  can: (order) => (order?.status === OrderStatus.paid ? true : { allowed: false, reason: msg("orders.notPaid") }),
-  run: async (target, _input, { signal }) => {
-    for (const order of rowsOf(target)) await carrierApi.createLabel(order.id, order.shipping, { signal })
-  },
+  label: "Create the label",
+  can: ({ row }) => row?.status === orderStatus.values.paid || { allowed: false, reason: "The order isn't paid." },
+  run: (order, _input, { signal }) => carrierApi.createLabel(order.id, order.shipping, { signal }),
   invalidates: () => [shipments], // the order refreshes, and the shipments list with it
 })`
 
-export const thirdPartyTab = `export const customers = defineResource<Customer>()({
-  key: "customers",
+export const thirdPartyTab = `export const customers = defineResource("customers", {
   // …
   detail: {
-    tabs: [{ id: "tickets", content: (customer) => <SupportTickets email={customer.email} /> }], // /customers/7/tickets
+    tabs: [{ id: "tickets", label: "Tickets", content: (customer) => <SupportTickets email={customer.email} /> }], // /customers/7/tickets
     sections: [{ id: "billing", content: (customer) => <BillingSummary customerId={customer.id} /> }],
     aside: (customer) => <CustomerHealth customer={customer} />,
   },
@@ -327,13 +361,13 @@ export const thirdPartyTab = `export const customers = defineResource<Customer>(
 
 function SupportTickets({ email }: { email: string }) {
   const { data } = useQuery({ queryKey: ["tickets", email], queryFn: ({ signal }) => helpdesk.search(email, { signal }) })
-  return <List items={data ?? []} />
+  return <List aria-label="Support tickets" items={data ?? []} />
 }`
 
 export const customPage = `export const nav = defineNav({
   items: [
     navItem(orders, { screens: { create: OrderWizard, detail: OrderPage } }),
-    { id: "today", label: msg("nav.today"), icon: SunIcon, to: "/today", can: "orders.list", screen: TodayPage },
+    { id: "today", label: "Today", icon: SunIcon, to: "/today", screen: TodayPage },
   ],
 })
 
@@ -341,7 +375,7 @@ export const customPage = `export const nav = defineNav({
 function OrderPage({ resource, id, row }: RecordScreenProps<Order>) {
   return (
     <PageLayout>
-      {row.status === OrderStatus.held ? <HeldNotice order={row} /> : null}
+      {row.status === orderStatus.values.held ? <HeldNotice order={row} /> : null}
       <ResourceDetail resource={resource} id={id} />
     </PageLayout>
   )

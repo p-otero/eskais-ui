@@ -24,14 +24,16 @@ export function AppSdkLists() {
         A <Code>{"{name}"}</Code> in a service&apos;s path comes from the list&apos;s filter or the create&apos;s body
         and leaves the query. A resource with a <Code>scope</Code> is listed under its parent: <Code>tasks.at(7)</Code>{" "}
         lists project 7&apos;s tasks, sends its id on create, drops the project&apos;s column, and its pages start at{" "}
-        <Code>/projects/7/tasks</Code>. A column with <Code>link</Code> links each row to its page.
+        <Code>/projects/7/tasks</Code>. The field that titles the record links each row to its page.
       </P>
       <Pre code={scopedResourceCode} />
       <H3 id="lists-filters">Filters and tables</H3>
       <P>
-        Besides selects and ranges, the blocks draw a checkbox filter, a filter&apos;s own &quot;All&quot; choice, and
-        tokens such as Me and Unassigned before a resource&apos;s rows. A resource with no page per record gets a table
-        whose rows don&apos;t open and whose actions sit in the row. A path no resource has shows a not-found page.
+        A field filters when it says <Code>filter</Code>: a choice as a select, a number, an amount or a date as a
+        range, a relation with its combobox and with tokens such as Me and Unassigned before the rows. What the backend
+        filters by and no field shows goes under <Code>filters</Code>. A resource with no page per record gets a table
+        whose rows don&apos;t open; <Code>rowActions</Code> puts its actions in the row. A path no resource has shows a
+        not-found page.
       </P>
       <Pre code={listFiltersCode} />
       <Pre code={noPageTableCode} />

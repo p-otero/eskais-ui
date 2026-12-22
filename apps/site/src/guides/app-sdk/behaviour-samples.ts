@@ -1,22 +1,22 @@
-export const errorsPolicy = `import { defineErrors, ErrorReason, Feedback, firebaseErrors, msg } from "@eskais/app-sdk"
+export const errorsPolicy = `import { defineErrors, ErrorReason, FeedbackPlace } from "@eskais/app-sdk"
+import { firebaseErrors } from "@eskais/app-sdk/auth"
 
 export const errors = defineErrors({
   adapters: [firebaseErrors], // HttpsError, Auth and Firestore codes; details.reason wins when it's a reason
   codes: {
     // the backend's own slug, classified and worded instead of shown raw
-    out_of_stock: { reason: ErrorReason.validation, message: msg("orders.outOfStock") },
+    out_of_stock: { reason: ErrorReason.validation, message: "Out of stock." },
   },
-  reasons: { [ErrorReason.conflict]: { feedback: Feedback.dialog } },
-  mutations: { success: Feedback.toast }, // an action's own feedback: { success, error } wins
+  reasons: { [ErrorReason.conflict]: { place: FeedbackPlace.dialog } },
 })
 
-<DataLayer locale={locale} session={session} errors={errors}>…</DataLayer>
+<DataLayer locale={locale} app={app} user={user} errors={errors}>…</DataLayer>
 
 // Anywhere: classify by reason, never by message text
 const error = errors.classify(thrown) // { reason: "session-expired", code, fields, … }
 errors.text(error) // the catalog's errors.session-expired, or the code's own message`
 
-export const reauth = `import { useReauthenticate } from "@eskais/app-sdk/react"
+export const reauth = `import { useReauthenticate } from "@eskais/app-sdk/auth/react"
 
 // A 401 or session-expired error pauses the call; every call that fails meanwhile waits for the same
 // sign-in, then runs again once. A network error never asks: it retries, and nobody is signed out.
@@ -43,25 +43,24 @@ function ReauthDialog({ email }: { email: string }) {
 
 export const idempotency = `import { defineAction, defineResource, Idempotency } from "@eskais/app-sdk"
 
-export const invoices = defineResource<Invoice>()({
-  key: "invoices",
+export const invoices = defineResource("invoices", {
   // create sends one Idempotency-Key per submit and retries on a network error with the same key
   idempotency: { create: Idempotency.key, update: Idempotency.idempotent },
   …
 })
 
-export const sendInvoice = defineAction<Invoice>({
+export const sendInvoice = defineAction(invoices, {
   id: "invoices.send",
-  resource: invoices,
+  label: "Send",
   idempotency: Idempotency.key, // never retried without it: a write runs once
-  run: (target, _input, { signal, idempotencyKey }) =>
-    api.sendInvoice(idOf(target), { signal, headers: { "Idempotency-Key": idempotencyKey! } }),
+  run: (invoice, _input, { signal, idempotencyKey }) =>
+    api.sendInvoice(invoice.id, { signal, headers: { "Idempotency-Key": idempotencyKey! } }),
 })`
 
 export const actionDialog = `import { useActionDialog } from "@eskais/app-sdk/react"
 
 function RefundDialog({ order }: { order: Order }) {
-  const refund = useActionDialog(refundOrder, { kind: ActionTargetKind.row, row: order })
+  const refund = useActionDialog(refundOrder, { on: order })
   return (
     <FormDialog
       open={refund.open}
@@ -78,9 +77,8 @@ function RefundDialog({ order }: { order: Order }) {
 export const bulkAction = `import { defineBulkAction, Idempotency } from "@eskais/app-sdk"
 import { useBulkAction } from "@eskais/app-sdk/react"
 
-export const refundOrders = defineBulkAction<Order>({
+export const refundOrders = defineBulkAction(orders, {
   id: "orders.refund",
-  resource: orders,
   idempotency: Idempotency.key, // each row keeps its key, also when retrying the failed ones
   parallel: 4,
   each: (order, _input, { signal, idempotencyKey }) => api.refund(order.id, { signal, idempotencyKey }),
@@ -88,92 +86,90 @@ export const refundOrders = defineBulkAction<Order>({
 
 // ResourcePage's selection bar does this: a toast with "3 done, 2 failed", each reason, and "Retry failed"
 const bulk = useBulkAction(refundOrders, { selection: view.selection })
-await bulk.run(view.selection.actionTarget(rows)) // the failed rows stay selected
+await bulk.run(view.selection.on(rows)) // the failed rows stay selected
 bulk.failed // [{ row, error: { reason: "validation", code: "already_refunded" } }]
 await bulk.retryFailed()`
 
-export const permissionsCode = `// permissions.ts: shared by the server and the browser
-import { definePermissions, msg, ResourceAction } from "@eskais/app-sdk"
+export const permissionsCode = `// app.ts: shared by the server and the browser. GET /api/me answers { id: 1, permissions: ["orders.write"] }
+import { type CanContext, defineApp, defineResource, restService } from "@eskais/app-sdk"
 
-export const Op = { read: "read", write: "write", approve: "approve", configure: "configure" } as const
-export const Role = { admin: "admin", manager: "manager", clerk: "clerk", viewer: "viewer" } as const
-type Claims = { userId: string; role: Role }
+export const Permission = {
+  ordersWrite: "orders.write",
+  ordersApprove: "orders.approve",
+  ordersExport: "orders.export",
+} as const
 
-export const permissions = definePermissions({
-  operations: Op,
-  // which operation each built-in use needs; get, restore and import follow list, remove and create
-  uses: {
-    [ResourceAction.list]: Op.read,
-    [ResourceAction.export]: Op.read,
-    [ResourceAction.create]: Op.write,
-    [ResourceAction.update]: Op.write,
-    [ResourceAction.remove]: Op.write,
-    "settings.read": Op.configure, // a nav item's can
-  },
-  roles: (claims: Claims) => claims.role,
-  rules: {
-    roles: {
-      [Role.admin]: { read: true, write: true, approve: true, configure: true },
-      [Role.manager]: { read: true, write: true, approve: true },
-      [Role.clerk]: { read: true, write: true },
-      [Role.viewer]: { read: true, write: () => ({ allowed: false, reason: msg("permissions.readOnly") }) },
-    },
-    // a resource's rules narrow what the roles grant, per row when given one
-    resources: {
-      orders: {
-        write: (ctx, row?: Order) => row === undefined || row.ownerId === ctx.claims.userId || ctx.roles.includes(Role.admin),
-        approve: (ctx, row?: Order) =>
-          row === undefined || row.total <= 5_000 || ctx.roles.includes(Role.admin) ||
-          { allowed: false, reason: msg("permissions.overLimit") },
-      },
-    },
-  },
-})
+type Me = { id: number; name: string; permissions: readonly string[] }
 
-// one line types every requires with your operations
 declare module "@eskais/app-sdk" {
-  interface Register {
-    permissions: typeof permissions
-  }
-}`
-
-export const approvalCode = `export const approveOrder = defineAction<Order>({
-  id: "orders.approve",
-  resource: orders,
-  scope: [ActionScope.row, ActionScope.bulk],
-  requires: Op.approve, // the session is asked for "approve", per row; Op.ship wouldn't compile
-  confirm: { title: msg("orders.approveTitle") },
-  can: (o) => (o && o.status !== OrderStatus.pending ? { allowed: false, reason: msg("orders.onlyPending") } : true),
-  run: (target, _input, { signal }) => api.approve(idsOf(target), { signal }),
-})
-
-// a column or field the session can't see isn't there: tables, lists, forms, the record page, agents' exports
-columns: [{ key: "number" }, { key: "margin", requires: Op.approve }]
-
-// your own controls ask the same way
-const allowed = usePermission(Op.approve, { resource: orders, row }) // true, or { allowed: false, reason }
-permissions.check(Op.approve, { claims, resource: orders, row }) // anywhere, with the claims`
-
-export const permissionsNext = `// admin/session.ts: the request's user and claims, once per request
-import { nextPermissionSession } from "@eskais/app-sdk/next/server"
-
-export const { getSession, payload } = nextPermissionSession(permissions, async ({ cookies }) => {
-  const user = await verify(cookies.get("session")?.value) // your auth library
-  return user ? { user, claims: { userId: user.id, role: user.role } } : undefined
-})
-
-// app/(admin)/layout.tsx: a server component hands the claims to the browser as JSON
-export default async function AdminLayout({ children }) {
-  const session = await payload()
-  return session ? <AdminProviders payload={session}>{children}</AdminProviders> : children
+  interface Register { permissions: typeof Permission; user: Me } // has() takes only these names
 }
 
-// admin/providers.tsx: the browser rebuilds the same session from the same rules
-const session = usePermissionSession(permissions, payload, locale)
-<DataLayer session={session} …>`
+const mayWrite = ({ has }: CanContext) => has(Permission.ordersWrite) || { allowed: false, reason: "You can only read orders." }
 
-export const refreshCode = `export const orders = defineResource<Order>()({
-  key: "orders",
+export const orders = defineResource("orders", {
+  service: restService("/api/orders"),
+  …,
+  // everyone reads; the rest needs the permission, and a refusal says why. Hidden would leave the button out
+  can: { create: mayWrite, update: mayWrite, remove: mayWrite },
+})
+
+export const app = defineApp({ resources: [orders, customers], permissions: Permission, me: () => api.me() })
+
+// main.tsx: the screens act as the signed-in person, from GET /me or the user you pass
+<DataLayer app={app} user={user} …>`
+
+export const canCode = `export const approveOrder = defineBulkAction(orders, {
+  id: "orders.approve",
+  label: "Approve",
+  confirm: { title: "Approve this order?" },
+  // without the permission it isn't there; with it, the row says whether it can go now
+  can: ({ has, row }) =>
+    has(Permission.ordersApprove)
+      ? row?.status !== orderStatus.values.paid || { allowed: false, reason: "Only pending orders are approved." }
+      : Hidden,
+  batch: (rows, _input, { signal }) => api.approve(rows.map((order) => order.id), { signal }),
+})
+
+// your own controls ask the same app
+const { decision } = useAction(approveOrder, { on: row }) // allowed, or denied with the reason
+const mayExport = usePermission(Permission.ordersExport) // true or false, from GET /me
+
+// anywhere else, a route handler, a test or a script, as someone
+app.as(user).check(approveOrder, { on: row }) // { kind: "denied", reason: "Only pending orders are approved." }
+app.as(user).check([ResourceAction.update, orders], { on: row })`
+
+export const pendingCode = `// The backend decides who approves what: a refund of €500 or more answers
+// 202 { reason: "A manager approves refunds of €500 or more." } and waits for one
+export const refund = defineAction(orders, {
+  id: "orders.refund",
+  label: "Refund",
+  input: { amount: money({ label: "Amount", required: true, min: 1 }) },
+  can: ({ has }) => has(Permission.ordersRefund),
+  request: { path: "{id}/refund" },
+})
+
+const result = await app.as(user).run(refund, { on: order, input: { amount: 800 } })
+// { ok: false, reason: ActionFailure.pending, message: "A manager approves refunds of €500 or more." }`
+
+export const permissionsNext = `// admin/session.ts: the request's user, once per request
+import { nextSession } from "@eskais/app-sdk/next/server"
+
+export const getSession = nextSession(async ({ cookies }) => {
+  const user = await verify(cookies.get("session")?.value) // your auth library
+  return user ? app.as(user) : undefined // the same can decides on the server
+})
+
+// app/(admin)/layout.tsx: a server component hands the user to the browser as JSON
+export default async function AdminLayout({ children }) {
+  const session = await getSession()
+  return session ? <AdminProviders user={session.user}>{children}</AdminProviders> : children
+}
+
+// admin/providers.tsx ("use client"): the browser decides with the same app
+<DataLayer app={app} user={user} …>`
+
+export const refreshCode = `export const orders = defineResource("orders", {
   // reload on focus and every 20 s while the list is shown; new orders wait behind "3 new rows"
   refresh: { onFocus: true, interval: 20_000, staleTime: 10_000, newRows: NewRows.hold },
   …
@@ -191,13 +187,29 @@ import { useDialogs } from "@eskais/app-sdk/react"
 function RefundButton({ order }) {
   const dialogs = useDialogs()
   const refund = async () => {
-    const reason = await dialogs.prompt({ title: msg("orders.refundReason"), required: true })
+    const reason = await dialogs.prompt({ title: "Why the refund?", required: true })
     if (reason === null) return // Cancel or Escape
-    const sure = await dialogs.confirm({ title: msg("orders.refundTitle"), tone: "destructive" }) // false on Escape
+    const sure = await dialogs.confirm({ title: "Refund this order?", tone: "destructive" }) // false on Escape
     if (sure) await api.refund(order.id, reason)
   }
-  return <Button onClick={refund}>{t("refund")}</Button>
+  return <Button onClick={refund}>Refund</Button>
 }
 
 // once under the DataLayer; NavShell already renders it
 <NavDialogs />`
+
+export const rowPermissionsCode = `// GET /api/orders answers [{ id: 7, state: "paid", can: { refund: { allowed: false, reason: "Refunded already." } } }]
+import { data, defineAction } from "@eskais/app-sdk"
+
+const capability = z.object({ allowed: z.boolean(), reason: z.optional(z.string()) })
+
+// In the resource's fields: read, never shown
+can: data(z.optional(z.object({ refund: capability }))),
+
+export const refund = defineAction(orders, {
+  id: "orders.refund",
+  label: "Refund",
+  can: ({ has, row }) => has(Permission.ordersRefund) && (row?.can?.refund ?? true),
+  request: { path: "{id}/refund" },
+})
+`

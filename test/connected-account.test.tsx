@@ -12,10 +12,11 @@ import {
   type ConnectedAccountProps,
   type ConnectedAccountText,
 } from "@/components/ui/connected-account"
-import { connectedAccount } from "@/components/ui/connected-account-primitive"
+import { ConnectedAccountAction, connectedAccount } from "@/components/ui/connected-account-primitive"
 import { DeviceCodePrompt } from "@/components/ui/device-code-prompt"
 
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
 
 let approve = false
 const agent = createAgent({ allow: (step) => !step.confirm || approve })
@@ -328,7 +329,7 @@ test("without text.cancel there is no built-in Cancel, and the waiting function'
           verificationUri="https://provider.example/device"
           text={{ instructions: (link) => <>Go to {link}</>, open: "Open" }}
           actions={
-            <Button variant="outline" loading={pending === "cancel"} onClick={cancel}>
+            <Button variant="outline" loading={pending === ConnectedAccountAction.cancel} onClick={cancel}>
               Stop
             </Button>
           }
@@ -422,9 +423,7 @@ test("the pending sign-in with a DeviceCodePrompt keeps the code from agents, an
       />
     </main>,
   )
-  const snapshot = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const snapshot = agent.snapshot().filter(isOnPage)
   const everything = JSON.stringify([snapshot, await agent.query({ text: "WDJB" })])
   expect(everything).not.toContain("WDJB")
   expect(everything).not.toContain("provider.example")

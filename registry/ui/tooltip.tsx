@@ -10,9 +10,10 @@ import {
   type TooltipContentProps,
   type TooltipOpenChangeReason,
 } from "@ui-sdk/react/tooltip"
-import type { ComponentProps, ReactElement, ReactNode } from "react"
+import { useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from "react"
 
 import { cnState } from "@/lib/utils"
+import { PointerType } from "@/lib/change-reason"
 
 const tooltipContentClassName =
   "z-popover m-0 max-w-xs overflow-visible rounded-control border-0 bg-primary px-inset-item py-inline text-xs text-balance text-primary-foreground shadow-floating origin-(--transform-origin) transition duration-micro ease-standard data-instant:transition-none data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0 motion-reduce:transition-opacity motion-reduce:data-ending-style:scale-100 motion-reduce:data-starting-style:scale-100"
@@ -61,6 +62,12 @@ type ControlTooltipProps = {
    */
   agentPressable?: boolean
   /**
+   * Why the control is off. It shows on hover, focus and a press, on a touch screen too, after the name of an
+   * icon-only control, and describes the control to screen readers. A control described by something else of its own
+   * keeps that description and still shows it.
+   */
+  reason?: string
+  /**
    * The control, rendered as the tooltip's trigger: it receives the trigger's props and ref. A natively `disabled`
    * one can't be focused, so it gets no tooltip; `focusableWhenDisabled` keeps it. One that is already labelled or
    * described by something else, like the `TooltipTrigger` it renders for, keeps that, and an `aria-hidden` one
@@ -77,15 +84,21 @@ type TriggerProps = {
   "aria-hidden"?: boolean | "true" | "false"
 }
 
+const hiddenTrigger = (props: TriggerProps) => props["aria-hidden"] === true || props["aria-hidden"] === "true"
+
 function skipsTooltip({ disabled, focusableWhenDisabled, ...props }: TriggerProps) {
   const wired = props["aria-describedby"] !== undefined || props["aria-labelledby"] !== undefined
-  const hidden = props["aria-hidden"] === true || props["aria-hidden"] === "true"
-  return wired || hidden || (disabled === true && focusableWhenDisabled !== true)
+  return wired || hiddenTrigger(props) || (disabled === true && focusableWhenDisabled !== true)
 }
 
 function ignoreTouch(open: boolean, details: { reason: TooltipOpenChangeReason; event?: Event; cancel: () => void }) {
   const event = details.event
-  if (open && typeof PointerEvent !== "undefined" && event instanceof PointerEvent && event.pointerType === "touch") {
+  if (
+    open &&
+    typeof PointerEvent !== "undefined" &&
+    event instanceof PointerEvent &&
+    event.pointerType === PointerType.touch
+  ) {
     details.cancel()
   }
 }
@@ -95,6 +108,51 @@ function tooltipText(label: string | undefined, tooltip: ControlTooltipOption | 
   if (typeof tooltip === "string") return tooltip
   if (typeof tooltip === "object" && tooltip.content !== undefined) return tooltip.content
   return iconOnly || tooltip === true ? label : undefined
+}
+
+type ReasonTooltipProps = Pick<
+  ControlTooltipProps,
+  "label" | "iconOnly" | "shortcut" | "agentPressable" | "children"
+> & {
+  placement: Exclude<ControlTooltipOption, boolean | string> | undefined
+  reason: string
+}
+
+// Spec: a press on a disabled control shows why it's off; the control refuses the press, so this listens in capture.
+// A mouse or pen click only opens it (a click after hover keeps it); a tap toggles it. A click with `detail` 0 (Enter
+// submitting a form through its default button) does nothing.
+function ReasonTooltip({ label, iconOnly, shortcut, agentPressable, placement, reason, children }: ReasonTooltipProps) {
+  const [controller] = useState(() => createTooltipController())
+  const pointer = useRef("")
+  return (
+    <Tooltip type="description" controller={controller}>
+      <TooltipTrigger
+        render={children}
+        onPointerDownCapture={(event) => {
+          pointer.current = event.pointerType
+        }}
+        onClickCapture={(event) => {
+          if (event.detail === 0) return
+          const open = pointer.current === PointerType.touch ? !controller.isOpen() : true
+          controller.setOpen(open, { reason: "trigger-press", event: event.nativeEvent })
+        }}
+      />
+      <TooltipContent
+        data-agent-hidden={agentPressable === true ? undefined : ""}
+        side={placement?.side}
+        align={placement?.align}
+        render={<span />}
+      >
+        {iconOnly === true && label !== undefined ? (
+          <span aria-hidden className="block font-medium">
+            {label}
+          </span>
+        ) : null}
+        {reason}
+        {shortcut === undefined ? null : <TooltipShortcut shortcut={shortcut} />}
+      </TooltipContent>
+    </Tooltip>
+  )
 }
 
 /**
@@ -107,11 +165,26 @@ function ControlTooltip({
   iconOnly = true,
   shortcut,
   agentPressable = false,
+  reason,
   children,
 }: ControlTooltipProps) {
+  const placement = typeof tooltip === "object" ? tooltip : undefined
+  if (reason !== undefined && reason !== "" && !hiddenTrigger(children.props)) {
+    return (
+      <ReasonTooltip
+        label={label}
+        iconOnly={iconOnly}
+        shortcut={shortcut}
+        agentPressable={agentPressable}
+        placement={placement}
+        reason={reason}
+      >
+        {children}
+      </ReasonTooltip>
+    )
+  }
   const text = tooltipText(label, tooltip, iconOnly)
   if (skipsTooltip(children.props) || text === undefined || text === null || text === "") return children
-  const placement = typeof tooltip === "object" ? tooltip : undefined
   return (
     <Tooltip type={text === label ? "label" : "description"} onOpenChange={ignoreTouch}>
       <TooltipTrigger render={children} />

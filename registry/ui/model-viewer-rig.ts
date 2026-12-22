@@ -20,10 +20,12 @@ import {
   dampInto,
   fitBoxDistance,
   fitSphereDistance,
-  writeTargets,
   type ModelViewerExpressions,
   type ModelViewerFraming,
+  ModelViewerMotion,
+  ModelViewerStatus,
   type ModelViewerWeights,
+  writeTargets,
 } from "@/components/ui/model-viewer-math"
 import {
   isMesh,
@@ -39,12 +41,14 @@ import {
 import type { ModelViewerFloor } from "@/components/ui/model-viewer-floor"
 import type { ModelViewerHandle } from "@/components/ui/model-viewer-primitive"
 import type { CameraState, Channels, ModelRig, RigSnapshot } from "@/components/ui/model-viewer-rig-types"
+import { FULL_FRAMING } from "@/components/ui/model-viewer-math"
 
 type LoadedModel = { scene: Object3D; animations: readonly AnimationClip[] }
 
 type Binding = { influences: number[]; index: number; scale: number }
 
-type ModelViewerMaterial = "standard" | "toon"
+export const ModelViewerMaterial = { standard: "standard", toon: "toon" } as const
+export type ModelViewerMaterial = (typeof ModelViewerMaterial)[keyof typeof ModelViewerMaterial]
 
 type RigInput = {
   handle: ModelViewerHandle
@@ -233,10 +237,10 @@ function createModelRig(model: LoadedModel, owned = true, cleanup?: () => void):
     setMaterial(next: ModelViewerMaterial) {
       if (next === material) return
       material = next
-      if (next === "toon") gradient ??= toonGradient()
+      if (next === ModelViewerMaterial.toon) gradient ??= toonGradient()
       for (const mesh of surfaces) {
         const original = originals.get(mesh) ?? mesh.material
-        if (next === "standard") {
+        if (next === ModelViewerMaterial.standard) {
           mesh.material = original
           continue
         }
@@ -261,7 +265,7 @@ function createModelRig(model: LoadedModel, owned = true, cleanup?: () => void):
     },
     reveal: () => fades.reveal,
     frame(framing: ModelViewerFraming, view: PerspectiveCamera) {
-      if (framing === "full") {
+      if (framing === FULL_FRAMING) {
         framed.center.copy(boxCenter)
         framed.distance = fitBoxDistance(boxSize, view.fov, view.aspect)
       } else {
@@ -276,7 +280,12 @@ function createModelRig(model: LoadedModel, owned = true, cleanup?: () => void):
       const jump = state.reducedMotion
       let moving = false
 
-      if (input.autoRotate !== 0 && !state.reducedMotion && !state.dragging && state.status === "ready") {
+      if (
+        input.autoRotate !== 0 &&
+        !state.reducedMotion &&
+        !state.dragging &&
+        state.status === ModelViewerStatus.ready
+      ) {
         handle.api.spin(input.autoRotate * dt)
         moving = true
       }
@@ -286,7 +295,7 @@ function createModelRig(model: LoadedModel, owned = true, cleanup?: () => void):
       stepping.dt = dt
       stepping.jump = jump
       if (!camera.ready || state.turn !== camera.turn) {
-        if (!camera.ready || state.motion === "jump") {
+        if (!camera.ready || state.motion === ModelViewerMotion.jump) {
           camera.yaw = state.yaw
           camera.pitch = state.pitch
           camera.zoom = state.zoom
@@ -411,4 +420,4 @@ type ModelViewerSceneState = {
 const ModelViewerSceneContext = createContext<ModelViewerSceneState | null>(null)
 
 export { createModelRig, ModelViewerSceneContext }
-export type { LoadedModel, ModelRig, ModelViewerMaterial, ModelViewerSceneState, RigInput }
+export type { LoadedModel, ModelRig, ModelViewerSceneState, RigInput }

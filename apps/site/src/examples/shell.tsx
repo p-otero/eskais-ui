@@ -25,7 +25,12 @@ import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/component
 import { SidebarBrand } from "@/components/ui/sidebar"
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@/components/ui/segmented-control"
 
-type Mode = "state" | "hash" | "links"
+export const Mode = {
+  state: "state",
+  hash: "hash",
+  links: "links",
+} as const
+export type Mode = (typeof Mode)[keyof typeof Mode]
 
 const pages: (Omit<ShellRoute, "href"> & { path: string })[] = [
   { id: "inbox", label: "Inbox", path: "/inbox", icon: InboxIcon, group: "work", mobile: true, badge: 3 },
@@ -48,12 +53,12 @@ const groups: ShellRouteGroup[] = [
 function readQuery(search: string) {
   const query = new URLSearchParams(search)
   const router = query.get("router")
-  const mode: Mode = router === "links" || router === "hash" ? router : "state"
+  const mode: Mode = router === Mode.links || router === Mode.hash ? router : "state"
   return { path: query.get("shell") ?? "/inbox", mode }
 }
 
 function hrefFor(mode: Mode, path: string) {
-  if (mode === "hash") return `#${path}`
+  if (mode === Mode.hash) return `#${path}`
   return `?shell=${path}&router=${mode}#shell-demo`
 }
 
@@ -85,7 +90,7 @@ export default function ShellDemo() {
   // A history router: `router.push(href)`; here the route lives in state.
   const onNavigate = useCallback((_href: string, route: (typeof routes)[number]) => setStatePath(route.path), [])
   const path =
-    mode === "state" ? (chosenPath ?? loaded.path) : mode === "hash" ? hash.slice(1) || "/inbox" : loaded.path
+    mode === Mode.state ? (chosenPath ?? loaded.path) : mode === Mode.hash ? hash.slice(1) || "/inbox" : loaded.path
   const current = pages.find((page) => page.path === path) ?? inbox
 
   return (
@@ -107,7 +112,7 @@ export default function ShellDemo() {
             routes={routes}
             groups={groups}
             currentHref={hrefFor(mode, current.path)}
-            onNavigate={mode === "state" ? onNavigate : undefined}
+            onNavigate={mode === Mode.state ? onNavigate : undefined}
             mainId="shell-demo-main"
             searchShortcut={false}
             brand={
@@ -168,7 +173,7 @@ export default function ShellDemo() {
               header={
                 <PageHeader
                   headingLevel={3}
-                  eyebrow={mode === "state" ? "onNavigate" : mode === "hash" ? "Hash router" : "Plain links"}
+                  eyebrow={mode === Mode.state ? "onNavigate" : mode === Mode.hash ? "Hash router" : "Plain links"}
                   title={current.label}
                   description={`Everything in ${current.label.toLowerCase()}, as of this morning.`}
                 />

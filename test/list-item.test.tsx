@@ -13,6 +13,10 @@ import { StatusPill } from "@/components/ui/status-pill"
 import { axeViolations } from "./axe"
 import { hoverPastDelay } from "./hover-tooltip"
 import { settle } from "./overlay-helpers"
+import { isOnPage } from "./agent-snapshot"
+import { isComponent } from "./agent-snapshot"
+
+const PROPOSED = "proposed"
 
 const agent = createAgent()
 
@@ -51,10 +55,10 @@ function Navigation({ onSelect }: { onSelect?: (id: string) => void }) {
   const [selected, setSelected] = useState("ENG-398")
   return (
     <List aria-label="Issues" onSelect={(id) => onSelect?.(id)}>
-      {["proposed", "active"].map((stage) => {
+      {[PROPOSED, "active"].map((stage) => {
         const rows = issues.filter((issue) => issue.stage === stage)
         return (
-          <ListGroup key={stage} label={stage === "proposed" ? "Proposed" : "Active"} count={rows.length}>
+          <ListGroup key={stage} label={stage === PROPOSED ? "Proposed" : "Active"} count={rows.length}>
             {rows.map((issue) => (
               <ListItem
                 key={issue.id}
@@ -214,11 +218,9 @@ test("an agent selects a row by id, in either kind of list", async () => {
   const { unmount } = render(<Navigation onSelect={onSelect} />)
   await settle()
 
-  let components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  let components = agent.snapshot().filter(isOnPage)
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
-  const issuesList = components.find((entry) => entry.component === "list")
+  const issuesList = components.find(isComponent("list"))
   expect(issuesList?.label).toBe("Issues")
   expect(issuesList?.actions).toContain("select")
 
@@ -230,9 +232,7 @@ test("an agent selects a row by id, in either kind of list", async () => {
 
   render(<Selectable />)
   await settle()
-  components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  components = agent.snapshot().filter(isOnPage)
   const named = components.filter((entry) => entry.label === "Triage queue")
   expect(named.map((entry) => entry.component).toSorted()).toEqual(["list", "listbox"])
   expect(named.filter((entry) => entry.actions.includes("select"))).toHaveLength(1)

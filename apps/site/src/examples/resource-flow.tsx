@@ -1,4 +1,4 @@
-import { defineConsent, defineFlow, type ConsentRecord } from "@eskais/app-sdk"
+import { defineConsent, defineFlow, type ConsentRecord } from "@eskais/app-sdk/features"
 import { z } from "zod"
 
 import { FormField } from "@/components/ui/form"

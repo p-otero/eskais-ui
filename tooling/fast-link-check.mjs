@@ -15,11 +15,13 @@ async function pressAndHold(page, name, role = "link") {
   await page.mouse.down()
 }
 
-async function openHome(page, origin) {
+const links = "?demo=navigation"
+
+async function openLinks(page, origin) {
   await page.mouse.up().catch(() => {})
   const current = new URL(page.url())
-  if (current.pathname !== "/" || current.search !== "" || current.hash !== "") {
-    await page.goto(`${origin}/`)
+  if (current.pathname !== "/" || current.search !== links || current.hash !== "") {
+    await page.goto(`${origin}/${links}`)
   }
   await page.getByTestId("fast-links").waitFor()
 }
@@ -30,7 +32,7 @@ await withShowcaseE2E(
       id: `down-${name}`,
       autoReset: false,
       async run({ page }) {
-        await openHome(page, origin)
+        await openLinks(page, origin)
         await pressAndHold(page, name)
         const navigated = await page
           .waitForURL((url) => url.search === search, { timeout: 3000 })
@@ -48,11 +50,15 @@ await withShowcaseE2E(
         id: "fast-false",
         autoReset: false,
         async run({ page }) {
-          await openHome(page, origin)
+          await openLinks(page, origin)
           await pressAndHold(page, "shell demo (follows on release)")
           // oxlint-disable-next-line eskais/no-fixed-wait -- negative assertion: confirms fast={false} does not navigate while pressed
           await page.waitForTimeout(250)
-          check("fast={false}: no navigation while the button is down", new URL(page.url()).search === "", page.url())
+          check(
+            "fast={false}: no navigation while the button is down",
+            new URL(page.url()).search === links,
+            page.url(),
+          )
           await page.mouse.up()
           const released = await page
             .waitForURL((url) => url.search === "?demo=shell", { timeout: 3000 })
@@ -65,7 +71,7 @@ await withShowcaseE2E(
         id: "hash-and-anchor-and-touch",
         autoReset: false,
         async run({ page }) {
-          await openHome(page, origin)
+          await openLinks(page, origin)
           await page.getByTestId("fast-links").getByRole("link", { name: "site demo" }).dispatchEvent("pointerdown", {
             pointerType: "touch",
             button: 0,
@@ -73,7 +79,7 @@ await withShowcaseE2E(
           })
           // oxlint-disable-next-line eskais/no-fixed-wait -- negative assertion: confirms touch pointerdown does not navigate before click
           await page.waitForTimeout(250)
-          check("touch press: no navigation before the click", new URL(page.url()).search === "", page.url())
+          check("touch press: no navigation before the click", new URL(page.url()).search === links, page.url())
 
           await pressAndHold(page, "in-page anchor")
           // oxlint-disable-next-line eskais/no-fixed-wait -- negative assertion: confirms in-page anchor does not jump on mousedown
@@ -86,7 +92,7 @@ await withShowcaseE2E(
             .catch(() => false)
           check("in-page anchor: jumps natively on release", jumped, page.url())
 
-          await page.evaluate(() => history.replaceState(null, "", "/"))
+          await page.evaluate(() => history.replaceState(null, "", "/?demo=navigation"))
           await pressAndHold(page, "hash route")
           const routed = await page
             .waitForURL((url) => url.hash === "#/demo/hash-route", { timeout: 3000 })
@@ -98,7 +104,9 @@ await withShowcaseE2E(
       },
     ])
   },
-  { home: true, lanes: 4, route: "/?harness=1&demo=blank" },
+  // Perf: the links' own page, not the home page: four flows rendering every section at once took 10 s, the locator's
+  // timeout, and 40 s on a quarter of the CPU.
+  { lanes: 4, route: "/?harness=1&demo=blank" },
 )
 
 if (failures.length > 0) {

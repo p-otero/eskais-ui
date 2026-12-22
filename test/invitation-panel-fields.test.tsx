@@ -16,6 +16,7 @@ import {
 import { ignoreAnnouncer, resetAnnouncer } from "@/lib/test-utils"
 
 import { axeViolations } from "./axe"
+import type { FieldLabelPlacement } from "@/components/ui/field"
 
 const SECRET = "https://app.example/join/5d1e-one-time-token-a77c"
 const SECRET_TOKEN = "5d1e-one-time-token-a77c"
@@ -69,7 +70,7 @@ function Invite({
 }: {
   onCreate: (request: Created) => InvitationLink | PromiseLike<InvitationLink>
   formLabel?: string
-  labelPlacement?: "top" | "in" | "on"
+  labelPlacement?: FieldLabelPlacement
 }) {
   return (
     <InvitationPanel

@@ -1,11 +1,19 @@
 import { definePrimitive, dispatch, type ChangeDetails, type ChangeOptions } from "@ui-sdk/core"
 
 import { settled } from "@/lib/action-refusal"
+import { ChangeReason } from "@/lib/change-reason"
+
+/** An image shows a preview; a file shows its name. */
+export const AttachmentKind = {
+  image: "image",
+  file: "file",
+} as const
+export type AttachmentKind = (typeof AttachmentKind)[keyof typeof AttachmentKind]
 
 type Attachment = {
   id: string
   name: string
-  kind: "image" | "file"
+  kind: AttachmentKind
   src: string
   srcDark?: string
   thumbnail?: string
@@ -17,7 +25,7 @@ type Attachment = {
   mimeType?: string
 }
 
-type AttachmentOpenReason = "item-press" | "imperative"
+type AttachmentOpenReason = typeof ChangeReason.itemPress | typeof ChangeReason.imperative
 
 type AttachmentsOptions = {
   attachments?: readonly Attachment[]

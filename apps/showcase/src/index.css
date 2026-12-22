@@ -6,6 +6,8 @@
 @import "../../../registry/styles/theme-compact.css";
 @import "../../../registry/styles/theme-glass.css";
 @import "../../../registry/styles/theme-liquid.css";
+@import "../../../registry/styles/page-assistant.css";
+@import "../../../registry/styles/page-copilot.css";
 @import "../../../registry/styles/palettes.css";
 
 @source "../../../registry";

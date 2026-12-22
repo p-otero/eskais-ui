@@ -1,11 +1,12 @@
 import { QueryClient, type DehydratedState } from "@tanstack/react-query"
 import { renderHook } from "@testing-library/react"
-import { isValidElement } from "react"
+import { isValidElement, type ReactNode } from "react"
 import { describe, expect, test, vi } from "vitest"
+import { z } from "zod"
 
-import { defineNav, definePermissions, navItem, ResourceAction } from "../../src/index.ts"
-import { navPage, nextPermissionSession } from "../../src/next/server/index.ts"
-import { usePermissionSession } from "../../src/react/index.ts"
+import { DecisionKind, defineApp, defineNav, memoryRouter, navItem, ResourceAction, type Has } from "../../src/index.ts"
+import { navPage, nextSession } from "../../src/next/server/index.ts"
+import { DataLayer, usePermission } from "../../src/react/index.ts"
 import { backoffice } from "../fixtures.ts"
 
 vi.mock("next/navigation", () => ({
@@ -22,22 +23,19 @@ vi.mock("next/headers", () => ({
   headers: () => Promise.resolve(new Headers()),
 }))
 
-const Op = { read: "read", write: "write" } as const
-type Claims = { role: string; grants: Readonly<Record<string, readonly (typeof Op)[keyof typeof Op][]>> }
+const Role = { admin: "admin", auditor: "auditor", guest: "guest" } as const
+type User = { name: string; permissions: string[] }
 
-const permissions = definePermissions({
-  operations: Op,
-  uses: { list: Op.read, create: Op.write, update: Op.write, remove: Op.write },
-  roles: (claims: Claims) => claims.role,
-  grants: (claims) => claims.grants,
-  rules: { roles: { admin: { read: true, write: true } } },
-})
+const reads = ({ has }: { has: Has }) => has("customers.read")
+const { customers, countries } = backoffice({ can: { list: reads, get: reads } })
 
-const server = nextPermissionSession(permissions, ({ cookies }) => {
-  const role = cookies.get("role")?.value ?? "guest"
-  const grants: Claims["grants"] = role === "auditor" ? { countries: [Op.read] } : {}
-  return { user: { name: "Ana" }, claims: { role, grants } }
-})
+const app = defineApp({ resources: [customers, countries] })
+
+const permissionsOf = (role: string) => (role === Role.admin ? ["customers.read"] : [])
+
+const getSession = nextSession(({ cookies }) =>
+  app.as({ name: "Ana", permissions: permissionsOf(cookies.get("role")?.value ?? Role.guest) }),
+)
 
 const props = (path: string[]) => ({ params: Promise.resolve({ path }), searchParams: Promise.resolve({}) })
 
@@ -47,23 +45,29 @@ function stateOf(node: unknown): DehydratedState {
 }
 
 describe("permissions on Next.js", () => {
-  test("the server's session comes from the request, and its payload hydrates the browser's", async () => {
-    const session = await server.getSession()
-    expect(session?.claims).toEqual({ role: "auditor", grants: { countries: [Op.read] } })
-    expect(session?.can(ResourceAction.list, { resource: "countries" })).toBe(true)
-    expect(session?.can(ResourceAction.list, { resource: "customers" })).toBe(false)
-    const sent = await server.payload()
-    expect(JSON.parse(JSON.stringify(sent))).toEqual(sent)
-    const payload = structuredClone(sent)
-    const { result } = renderHook(() => usePermissionSession(permissions, payload))
-    expect(result.current?.user).toEqual({ name: "Ana" })
-    expect(result.current?.can(ResourceAction.list, { resource: "countries" })).toBe(true)
-    expect(result.current?.can(ResourceAction.list, { resource: "customers" })).toBe(false)
-    expect(renderHook(() => usePermissionSession(permissions, null)).result.current).toBeUndefined()
+  test("the server acts as the user the request names, and the browser decides the same from the user it's sent", async () => {
+    const session = await getSession()
+    expect(session?.user).toEqual({ name: "Ana", permissions: [] })
+    const sent: User = z
+      .object({ name: z.string(), permissions: z.array(z.string()) })
+      .parse(JSON.parse(JSON.stringify(session?.user)))
+    for (const actor of [app.as(session?.user ?? null), app.as(sent)]) {
+      expect(actor.check([ResourceAction.list, countries]).kind).toBe(DecisionKind.allowed)
+      expect(actor.check([ResourceAction.list, customers]).kind).toBe(DecisionKind.denied)
+    }
+    const client = new QueryClient()
+    function Wrapper({ children }: { children: ReactNode }) {
+      return (
+        <DataLayer client={client} router={memoryRouter()} app={app} user={sent}>
+          {children}
+        </DataLayer>
+      )
+    }
+    const { result } = renderHook(() => usePermission("customers.read"), { wrapper: Wrapper })
+    expect(result.current).toBe(false)
   })
 
   test("navPage doesn't read a screen the session may not open, and renders it for the route guard", async () => {
-    const { customers, countries } = backoffice()
     const nav = defineNav({ items: [navItem(customers), navItem(countries)] })
     const client = new QueryClient()
     const rendered: string[] = []
@@ -72,7 +76,7 @@ describe("permissions on Next.js", () => {
         rendered.push(screen.resource?.key ?? screen.pathname)
         return null
       },
-      session: server.getSession,
+      session: getSession,
       client: () => client,
     })
     expect(stateOf(await page.Page(props(["customers"]))).queries).toEqual([])

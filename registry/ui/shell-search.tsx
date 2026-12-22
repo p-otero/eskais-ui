@@ -1,29 +1,33 @@
 "use client"
 
-import type { ReactNode } from "react"
+import { createContext, use, useMemo, useState, type ReactNode } from "react"
 
-import { RouteIcon, type NavigateTo } from "@/components/ui/shell-nav"
-import type { ShellRouteSection } from "@/components/ui/shell-routes"
-import { ShortcutHint } from "@/components/ui/shortcuts"
-import {
-  Command,
-  CommandEmpty,
-  CommandFooter,
-  CommandGroup,
-  CommandGroupLabel,
-  CommandInput,
-  CommandItem,
-  CommandItemIcon,
-  CommandList,
-  CommandStatus,
-  type CommandProps,
-} from "@/components/ui/command"
+import type { CommandProps } from "@/components/ui/command"
 import { CommandDialog, CommandDialogContent, type CommandDialogController } from "@/components/ui/command-dialog"
 import { frameProps, type DialogButtonsProps } from "@/components/ui/dialog-window"
+import { LazyRetry } from "@/components/ui/lazy-retry"
+import type { NavigateTo } from "@/components/ui/shell-nav"
+import type { ShellRouteSection } from "@/components/ui/shell-routes"
+import type { ShellSearchBodyProps } from "@/components/ui/shell-search-body"
+import { ShellSearchPending } from "@/components/ui/shell-search-pending"
+import { LazyStatus, LoadStart, lazyModule, useLazyModules, type LazyModule } from "@/components/ui/use-lazy-module"
 
-const goToPrefix = "shell:go-to:"
+// Perf: the palette's list loads once the page is idle, or when it first opens; its dialog and trigger are here.
+const bodyPart = lazyModule(() => import("@/components/ui/shell-search-body"), { start: LoadStart.idle })
+const noParts: readonly LazyModule<unknown>[] = []
 
-type ShellSearchLabels = { palette: string; search: string; searchPlaceholder?: string; empty: string; goTo: string }
+/** Modules a palette's command groups draw with, so its list shows whole once all are here. Keep the array stable. */
+const ShellSearchPartsContext = createContext(noParts)
+
+type ShellSearchLabels = {
+  palette: string
+  search: string
+  searchPlaceholder?: string
+  empty: string
+  goTo: string
+  failed: string
+  retry: string
+}
 
 /** Whether the commands a search fills in are loading or failed, and what says so under the input. */
 type ShellSearchStatus = { status: NonNullable<CommandProps["status"]>; text?: ReactNode }
@@ -45,6 +49,35 @@ type ShellSearchProps = {
   /** Under the list, like key hints. Nothing by default. */
   footer?: ReactNode
 } & DialogButtonsProps
+
+function ShellSearchList(props: Omit<ShellSearchBodyProps, "typed">) {
+  const { labels, sections, query, defaultQuery, footer } = props
+  const parts = use(ShellSearchPartsContext)
+  const modules = useMemo(() => [bodyPart, ...parts], [parts])
+  const status = useLazyModules(modules)
+  const [waited] = useState(status !== LazyStatus.ready)
+  const [typed, setTyped] = useState(query ?? defaultQuery ?? "")
+  const body = status === LazyStatus.ready ? bodyPart.loaded() : undefined
+  if (body) return <body.ShellSearchBody {...props} typed={waited ? typed : undefined} />
+  return (
+    <ShellSearchPending
+      labels={labels}
+      typed={typed}
+      onTyped={(text) => {
+        setTyped(text)
+      }}
+      rows={sections.reduce((count, section) => count + section.routes.length, 0)}
+      failure={
+        status === LazyStatus.failed ? (
+          <div className="p-inline">
+            <LazyRetry modules={modules} labels={labels} />
+          </div>
+        ) : null
+      }
+      footer={footer}
+    />
+  )
+}
 
 function ShellSearch({
   controller,
@@ -74,65 +107,23 @@ function ShellSearch({
   return (
     <CommandDialog controller={controller}>
       <CommandDialogContent title={labels.palette} {...frameProps({ closeButton, maximizable, dialogLabels })}>
-        <Command
-          onAction={run}
+        <ShellSearchList
+          run={run}
+          follow={follow}
+          sections={sections}
+          currentId={currentId}
+          labels={labels}
+          commandGroups={commandGroups}
           query={query}
           defaultQuery={defaultQuery}
           onQueryChange={onQueryChange}
-          status={status?.status}
-        >
-          <CommandInput aria-label={labels.search} placeholder={labels.searchPlaceholder} />
-          {status === undefined ? null : <CommandStatus>{status.text}</CommandStatus>}
-          <CommandEmpty>{status?.status === "loading" ? null : labels.empty}</CommandEmpty>
-          <CommandList>
-            <CommandGroup>
-              <CommandGroupLabel>{labels.goTo}</CommandGroupLabel>
-              {sections.flatMap((section) =>
-                section.routes.map((route) => {
-                  const current = route.id === currentId
-                  return (
-                    <CommandItem
-                      key={route.id}
-                      value={`${goToPrefix}${route.id}`}
-                      href={route.href}
-                      onFollow={() => {
-                        follow(route.id)
-                      }}
-                      label={route.label}
-                      keywords={[
-                        ...(route.keywords ?? []),
-                        ...(route.shortLabel === undefined ? [] : [route.shortLabel]),
-                        ...(section.label === undefined ? [] : [section.label]),
-                      ]}
-                      aria-current={current ? "page" : undefined}
-                      data-current={current ? "" : undefined}
-                      className="group/shell-command"
-                    >
-                      {route.icon && (
-                        <CommandItemIcon>
-                          <RouteIcon route={route} />
-                        </CommandItemIcon>
-                      )}
-                      <span className="min-w-0 flex-1 truncate">{route.label}</span>
-                      {route.shortcut === undefined ? null : <ShortcutHint keys={route.shortcut} />}
-                      <span
-                        aria-hidden="true"
-                        data-slot="shell-command-current"
-                        className="hidden size-1.5 shrink-0 rounded-full bg-primary group-data-current/shell-command:block in-data-highlighted:bg-current"
-                      />
-                    </CommandItem>
-                  )
-                }),
-              )}
-            </CommandGroup>
-            {commandGroups}
-          </CommandList>
-          {footer !== undefined && <CommandFooter>{footer}</CommandFooter>}
-        </Command>
+          status={status}
+          footer={footer}
+        />
       </CommandDialogContent>
     </CommandDialog>
   )
 }
 
-export { ShellSearch, goToPrefix }
+export { ShellSearch, ShellSearchPartsContext }
 export type { ShellSearchLabels, ShellSearchProps, ShellSearchStatus }

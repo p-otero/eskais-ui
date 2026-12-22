@@ -4,8 +4,10 @@ import { useResourceLayer } from "@eskais/app-sdk/react"
 import type { AnyResource } from "@eskais/app-sdk"
 import { useRef, useState, type ReactElement } from "react"
 
-import { FilterChips } from "@/components/ui/filter-chips"
-import { countActiveFilters, FilterPanel, FilterPanelTrigger } from "@/components/ui/filter-panel"
+import { LazyFilterChips } from "@/components/ui/filter-chips-lazy"
+import { LazyFilterPanel } from "@/components/ui/filter-panel-lazy"
+import { FilterPanelTrigger } from "@/components/ui/filter-panel-trigger"
+import { countActiveFilters } from "@/components/ui/filter-rules"
 import { useFilterScope } from "@/components/ui/filter-scope"
 import { FilterSearch } from "@/components/ui/filter-search"
 import { chipLabels, panelLabels } from "@/components/ui/resource-kit"
@@ -33,7 +35,7 @@ function ResourceListToolbar({ resource: resourceProp, views }: ResourceListTool
     return (
       <>
         {search}
-        {hasFilters ? <FilterChips labels={chipLabels(labels, other)} locale={locale} className="w-auto" /> : null}
+        {hasFilters ? <LazyFilterChips labels={chipLabels(labels, other)} locale={locale} className="w-auto" /> : null}
         {views !== undefined ? <div className="ms-auto flex items-center gap-items">{views}</div> : null}
       </>
     )
@@ -50,7 +52,7 @@ function ResourceListToolbar({ resource: resourceProp, views }: ResourceListTool
             onOpenChange={setOpen}
             count={countActiveFilters(schema, state.filter)}
           />
-          <FilterPanel
+          <LazyFilterPanel
             open={open}
             onOpenChange={setOpen}
             returnFocus={() => trigger.current}
@@ -58,7 +60,7 @@ function ResourceListToolbar({ resource: resourceProp, views }: ResourceListTool
             locale={locale}
           >
             {views !== undefined ? <div className="flex flex-wrap items-center gap-items">{views}</div> : null}
-          </FilterPanel>
+          </LazyFilterPanel>
         </>
       ) : null}
     </>

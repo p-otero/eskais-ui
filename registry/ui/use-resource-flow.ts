@@ -1,6 +1,6 @@
 "use client"
 
-import type { FlowRun } from "@eskais/app-sdk"
+import type { FlowRun } from "@eskais/app-sdk/features"
 import { useEffect } from "react"
 
 import { useFormInstance } from "@/components/ui/form"

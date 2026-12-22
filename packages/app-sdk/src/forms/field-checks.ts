@@ -1,9 +1,12 @@
 import { isRecord } from "../core/guards.ts"
-import { packageText } from "../i18n/app-locale.ts"
-import { isMessageRef, msg, type Locale, type MessageRef } from "../i18n/locale.ts"
-import type { StandardSchema } from "../resource/schema.ts"
+import { ownText } from "../i18n/current-locale.ts"
+import { issuesEn } from "../i18n/catalog-en-parts.ts"
+import { isMessageRef, resolveText, type Locale, type MessageRef } from "../i18n/locale.ts"
+import { issuePath, type StandardIssue, type StandardSchema } from "../resource/standard-schema.ts"
 import { valueAt } from "../services/memory-query.ts"
 import type { Session } from "../session/session.ts"
+
+const english = { issues: issuesEn }
 
 type Values = Readonly<Record<string, unknown>>
 
@@ -25,10 +28,8 @@ export type CheckedField = {
 /** The record a form edits (`undefined` in a create) and the session, for the fields' `hidden`. */
 export type FieldCheckContext = { row?: unknown; session?: Session | undefined }
 
-/** Equal to the value at `path`: a repeated password. The catalog's `issues.mismatch` by default. */
-export function matches(path: string, message?: string | MessageRef): FieldCheck {
-  return (value, values) => (value === valueAt(values, path) ? undefined : (message ?? msg("issues.mismatch")))
-}
+/** `FieldCheckContext` with what the whole form checks, whose own rules a field shows as it's left. */
+export type FieldLeftContext = FieldCheckContext & { schema?: StandardSchema | undefined }
 
 function isShown(field: CheckedField, values: Values, context: FieldCheckContext) {
   return field.hidden === undefined || !field.hidden(values, { row: context.row, values, session: context.session })
@@ -45,7 +46,21 @@ export function checkField(
   if (!field.validate || !isShown(field, all, context)) return undefined
   const found = field.validate(valueAt(all, field.key), all)
   if (found === undefined || found === "") return undefined
-  return isMessageRef(found) ? packageText(found.key, found.values, locale) : found
+  if (!isMessageRef(found)) return found
+  return found.source === undefined ? ownText(english, found.key, found.values, locale) : resolveText(found, locale)
+}
+
+/**
+ * What a field says as it's left: its own check, else what the app's rules over the form (`check`) say of it. What is
+ * still missing or half written waits for the submit, and so does a schema that answers later.
+ */
+export function leftFieldProblem(
+  field: CheckedField,
+  values: unknown,
+  locale: Locale | undefined,
+  { schema, ...context }: FieldLeftContext,
+): string | undefined {
+  return checkField(field, values, locale, context) ?? (schema && ruleProblems(schema, values)[field.key])
 }
 
 /** Every shown field's check that fails, by key. */
@@ -63,8 +78,23 @@ export function checkFields(
   return errors
 }
 
-/** The keys of the fields that are only in the form. */
-export function transientKeys(fields: readonly CheckedField[]): string[] {
+// Spec: Zod's code for a rule of the app's own, which a form tells from a missing or a malformed value.
+const ruleCode = "custom"
+
+/** The issue of a rule the app wrote (`validate`, `check`) at `path`. */
+export function ruleIssue(path: readonly PropertyKey[], message: string): StandardIssue {
+  const issue = { code: ruleCode, path, message }
+  return issue
+}
+
+function ruleProblems(schema: StandardSchema, values: unknown): Record<string, string> {
+  const result = schema["~standard"].validate(values)
+  if (result instanceof Promise) return {}
+  const own = (result.issues ?? []).filter((issue) => "code" in issue && issue.code === ruleCode)
+  return Object.fromEntries(own.map((issue) => [issuePath(issue), issue.message]))
+}
+
+function transientKeys(fields: readonly CheckedField[]): string[] {
   return fields.filter((field) => field.transient === true).map((field) => field.key)
 }
 
@@ -74,12 +104,24 @@ export function withoutTransient(fields: readonly CheckedField[], values: unknow
   return Object.fromEntries(Object.entries(isRecord(values) ? values : {}).filter(([key]) => !dropped.has(key)))
 }
 
-/** `schema` checking a form's values without its transient fields, which the schema doesn't know. */
+/** `schema` as one that takes a form's transient fields too, for a rule over them: a repeated password. */
+export function readingTransient<Input, Output>(schema: StandardSchema<Input, Output>): StandardSchema<Input, Output> {
+  const standard = { ...schema["~standard"], readsTransient: true }
+  return { "~standard": standard }
+}
+
+const readsTransient = ({ "~standard": standard }: { readonly "~standard": object }) =>
+  "readsTransient" in standard && standard.readsTransient === true
+
+/**
+ * `schema` checking a form's values without its transient fields, which the schema doesn't know, unless it's one that
+ * reads them.
+ */
 export function withoutTransientSchema<Input, Output>(
   schema: StandardSchema<Input, Output>,
   fields: readonly CheckedField[],
 ): StandardSchema<Input, Output> {
-  if (transientKeys(fields).length === 0) return schema
+  if (transientKeys(fields).length === 0 || readsTransient(schema)) return schema
   return {
     "~standard": {
       ...schema["~standard"],

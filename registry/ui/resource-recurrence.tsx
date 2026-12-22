@@ -1,24 +1,23 @@
 "use client"
 
 import {
-  RecurrenceEnd,
-  RecurrenceFrequency,
   recurrenceDates,
-  type Recurrence,
-  type ResolvedField,
-  type SeriesConflict,
-  type SeriesCreated,
+  RecurrenceEnd,
   seriesConflictsOf,
   seriesCreatedOf,
   skipConflicts,
-} from "@eskais/app-sdk"
-import { useDataLayer, useFormat } from "@eskais/app-sdk/react"
-import { useRef, useState, type ReactNode } from "react"
+} from "@eskais/app-sdk/blocks"
+import { dataLabelsOf, seriesLabelsOf } from "@eskais/app-sdk"
+import { RecurrenceFrequency } from "@eskais/app-sdk/features"
+import { type Recurrence, type SeriesConflict, type SeriesCreated } from "@eskais/app-sdk/features"
+import { type ResolvedField } from "@eskais/app-sdk"
+import { useDataLayer, useFormat, useLabels } from "@eskais/app-sdk/react"
+import { useRef, useState } from "react"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { DatePicker } from "@/components/ui/date-picker"
-import { FormServerError, useFormWatch, type FormFieldState } from "@/components/ui/form"
+import { FormServerError } from "@/components/ui/form"
 import { NumberInput, NumberInputControl, NumberInputGroup } from "@/components/ui/number-input"
 import { dateLabels } from "@/components/ui/resource-kit"
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@/components/ui/segmented-control"
@@ -55,9 +54,9 @@ type RecurrenceFieldProps = {
  * says how many dates that makes and the last one. The value is App SDK's `Recurrence`.
  */
 function RecurrenceField({ value, onValueChange, start, disabled = false, className }: RecurrenceFieldProps) {
-  const { labels } = useDataLayer()
+  const labels = useLabels(dataLabelsOf)
   const fmt = useFormat()
-  const text = labels.series
+  const text = useLabels(seriesLabelsOf)
   const draft = draftOf(value)
   const [chosenEnd, setEnd] = useState<RecurrenceEnd>(RecurrenceEnd.count)
   const end =
@@ -142,28 +141,6 @@ function RecurrenceField({ value, onValueChange, start, disabled = false, classN
   )
 }
 
-type RecurrenceControlProps<T> = { field: ResolvedField<T>; state: FormFieldState; readOnly: boolean }
-
-function WatchedStart({ name, render }: { name: string; render: (start: unknown) => ReactNode }) {
-  return render(useFormWatch(name))
-}
-
-/** A `FieldKind.recurrence` field in a resource form, its dates counted from the field its `series.start` names. */
-function RecurrenceControl<T>({ field, state, readOnly }: RecurrenceControlProps<T>) {
-  const control = (start: unknown) => (
-    <RecurrenceField
-      value={state.value}
-      onValueChange={(next) => {
-        state.onChange(next)
-      }}
-      start={start}
-      disabled={readOnly || state.disabled}
-    />
-  )
-  const start = field.series?.start
-  return start === undefined ? control(undefined) : <WatchedStart name={start} render={control} />
-}
-
 type SeriesConflictAlertProps = {
   conflicts: readonly SeriesConflict[]
   /** Runs as the skip button is pressed, before its form submits: the submit sends the series without these dates. */
@@ -174,11 +151,12 @@ type SeriesConflictAlertProps = {
 
 /** The dates a series create found taken, and a submit button that saves the free ones only. */
 function SeriesConflictAlert({ conflicts, onSkip, pending = false, className }: SeriesConflictAlertProps) {
-  const { labels, localeCode: locale } = useDataLayer()
+  const { localeCode: locale } = useDataLayer()
+  const labels = useLabels(seriesLabelsOf)
   const fmt = useFormat()
   return (
     <Alert tone="warning" live data-slot="series-conflict-alert" className={className}>
-      <AlertTitle>{labels.series.conflicts(conflicts.length, locale)}</AlertTitle>
+      <AlertTitle>{labels.conflicts(conflicts.length, locale)}</AlertTitle>
       <AlertDescription className="flex flex-col gap-items">
         <ul className="m-0 flex list-none flex-wrap gap-inline p-0">
           {conflicts.map((conflict) => (
@@ -190,7 +168,7 @@ function SeriesConflictAlert({ conflicts, onSkip, pending = false, className }: 
           ))}
         </ul>
         <Button type="submit" size="sm" className="self-start" loading={pending} onClick={onSkip}>
-          {labels.series.skip}
+          {labels.skip}
         </Button>
       </AlertDescription>
     </Alert>
@@ -233,5 +211,5 @@ function useSeriesCreate<T>(series: ResolvedField<T> | undefined) {
   }
 }
 
-export { RecurrenceControl, RecurrenceField, SeriesConflictAlert, useSeriesCreate }
+export { RecurrenceField, SeriesConflictAlert, useSeriesCreate }
 export type { RecurrenceFieldProps, SeriesConflictAlertProps }

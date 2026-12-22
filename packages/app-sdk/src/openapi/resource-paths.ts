@@ -1,5 +1,5 @@
 import { Idempotency, JsonType, ResourceAction, VersionRead, VersionSend } from "../core/constants.ts"
-import { isString } from "../core/guards.ts"
+import { isRecord, isString } from "../core/guards.ts"
 import { ErrorFormat } from "../errors/formats.ts"
 import { exportMediaType } from "../export/export-body.ts"
 import { englishLocale, localeOr } from "../i18n/app-locale.ts"
@@ -24,24 +24,20 @@ import { createSchema, rowSchema, schemaOrProperties, updateSchema, type JsonSch
 import { SchemaIo, zodIntrospect } from "../resource/schema.ts"
 import { filterParams, idsParam, listParams } from "./list-params.ts"
 import { recordTemplate, templateOf } from "./place.ts"
-import { integer, object, pageOf } from "./store-schemas.ts"
+import { countSchema, integer, object, pageOf, withSummary } from "./store-schemas.ts"
 import type { OpenApiParameter, OpenApiSource } from "./types.ts"
 
 export type DocumentContext = {
   builder: DocumentBuilder
   source: OpenApiSource
-  /** Whether a call may answer 202, held for a person's approval. */
-  approvals: boolean
 }
 
 const problem: JsonSchema = { $ref: "#/components/responses/Problem" }
 
-/** The answers every call may have beside its own: a problem, and 202 when a person has to approve it. */
-export function otherAnswers(context: DocumentContext, writes = false): Record<string, JsonSchema> {
+/** The answers every call may have beside its own: a problem, and for a write 202 when it waits and isn't done. */
+export function otherAnswers(_context: DocumentContext, writes = false): Record<string, JsonSchema> {
   return {
-    ...(writes && context.approvals
-      ? { "202": answer("It waits for a person's approval and changed nothing.", ref("AwaitingApproval")) }
-      : {}),
+    ...(writes ? { "202": answer("Accepted: it waits, and changed nothing yet.", ref("Pending")) } : {}),
     default: problem,
   }
 }
@@ -80,21 +76,21 @@ function titlesOf(resource: AnyResource) {
 function listSchema(wire: RestWire | undefined, row: JsonSchema, summary: JsonSchema | undefined): JsonSchema {
   if (wire?.spring) {
     const whole = { totalElements: integer, totalPages: integer }
-    return object(
+    const page = object(
       {
         content: listOf(row),
         number: integer,
         size: integer,
         last: { type: JsonType.boolean },
         ...(wire.spring.slice ? {} : whole),
-        ...(summary ? { summary } : {}),
       },
-      summary ? ["content", "summary"] : ["content"],
+      ["content"],
       wire.spring.slice ? "Spring Data's `Slice`." : "Spring Data's `Page`.",
     )
+    return summary === undefined ? page : withSummary(page, summary)
   }
   if (wire?.options.read) return { description: "The service's own `read` takes the rows out of it." }
-  return pageOf(row, "items", summary)
+  return pageOf(row, { summary })
 }
 
 function summarySchema(builder: DocumentBuilder, resource: AnyResource, key: string) {
@@ -102,7 +98,9 @@ function summarySchema(builder: DocumentBuilder, resource: AnyResource, key: str
   if (!summary) return undefined
   const introspect = resource.options.introspect ?? zodIntrospect
   const schema = schemaOrProperties(summary.schema, SchemaIo.output, () => introspect(summary.schema) ?? [])
-  return builder.component(`${key}_summary`, schema)
+  // Spec: a summary may sit beside the page's own members, which a closed object would refuse.
+  const { additionalProperties: _closed, ...open } = schema
+  return builder.component(`${key}_summary`, open)
 }
 
 export function bodyOf(schema: JsonSchema, wire: RestWire | undefined): JsonSchema {
@@ -161,7 +159,9 @@ export function withField(schema: JsonSchema, field: string | undefined): JsonSc
 }
 
 export function idSchema(resource: AnyResource): JsonSchema {
-  const type = resource.properties().find((property) => property.key === "id")?.type
+  const id = resource.properties().find((property) => property.key === resource.idField)
+  if (id !== undefined && id.type === undefined) return { type: [JsonType.string, JsonType.integer] }
+  const type = id?.type
   return { type: type === JsonType.integer || type === JsonType.number ? type : JsonType.string }
 }
 
@@ -170,12 +170,26 @@ const file: JsonSchema = {
   schema: { type: JsonType.string, contentMediaType: "application/octet-stream" },
 }
 
+const rowCan: JsonSchema = {
+  type: JsonType.object,
+  additionalProperties: ref("Capability"),
+  description: "Optional: whether the person may run each action on this row, by the action's key (`refund`).",
+}
+
+// Spec: a row of a resource with actions may say, by action, whether the person may run it: `row?.can?.refund`.
+function withCan(schema: JsonSchema, resource: AnyResource, source: OpenApiSource): JsonSchema {
+  const acted = source.actions?.some((action) => action.options.resource === resource) === true
+  const { properties } = schema
+  if (!acted || !isRecord(properties) || "can" in properties) return schema
+  return { ...schema, properties: { ...properties, can: rowCan } }
+}
+
 /** How the document describes a resource: where it is, and what its calls send and answer. */
 export function resourceScope(context: DocumentContext, resource: AnyResource) {
   const { builder, source } = context
   const wire = resource.service.wire
   const key = operationName(resource.key)
-  const row = builder.component(key, rowSchema(resource))
+  const row = builder.component(key, withCan(rowSchema(resource), resource, source))
   const versions = versionsOf(resource, wire, row)
   const titles = titlesOf(resource)
   const tenantSend =
@@ -200,7 +214,6 @@ export function resourceScope(context: DocumentContext, resource: AnyResource) {
       ...answer(titles.get, row),
       ...(versions.etag ? { headers: { ETag: { description: "Its version, for `If-Match`.", schema: text } } } : {}),
     },
-    permission: (action: ResourceAction) => ({ "x-permission": { use: action, resource: resource.key } }),
     sentOnce: (action: ResourceAction) =>
       resource.options.idempotency?.[action] === Idempotency.key ? [idempotencyParam] : [],
   }
@@ -223,7 +236,6 @@ function readPaths({
   tenant,
   id,
   name,
-  permission,
   rowAnswer,
 }: Scope) {
   const other = otherAnswers(context)
@@ -231,7 +243,6 @@ function readPaths({
   const answers = options?.aggregate === true ? { anyOf: [whole, ref("AggregateResult")] } : whole
   builder.add(templateOf(paths.list, base), "get", {
     operationId: name("list"),
-    ...permission(ResourceAction.list),
     summary: titles.list,
     tags,
     parameters: [...tenant, ...listParams(resource, wire)],
@@ -250,21 +261,18 @@ function readPaths({
   if (options?.batch !== undefined && options.batch !== false)
     builder.add(paths.getMany ?? base, "get", {
       operationId: name("get_many"),
-      ...permission(ResourceAction.list),
       summary: titles.list,
       tags,
       parameters: [...tenant, idsParam(wire)],
       responses: { "200": answer(titles.list, whole), ...other },
     })
   if (paths.count !== undefined) {
-    const counted = { oneOf: [integer, object({ count: integer }, ["count"])] }
     builder.add(templateOf(paths.count, base), "get", {
       operationId: name("count"),
-      ...permission(ResourceAction.list),
       summary: `${titles.list}: how many match`,
       tags,
       parameters: [...tenant, ...filterParams(resource, wire)],
-      responses: { "200": answer("How many match.", counted), ...other },
+      responses: { "200": answer("How many match.", countSchema), ...other },
     })
   }
   builder.add(
@@ -272,7 +280,6 @@ function readPaths({
     "get",
     {
       operationId: name("get"),
-      ...permission(ResourceAction.get),
       summary: titles.get,
       tags,
       parameters: tenant,
@@ -297,7 +304,6 @@ function writePaths({
   tenant,
   id,
   name,
-  permission,
   rowAnswer,
   sentOnce,
 }: Scope) {
@@ -305,7 +311,6 @@ function writePaths({
   const replaces = options?.updateMethod === HttpMethod.put
   builder.add(templateOf(paths.create, base), "post", {
     operationId: name("create"),
-    ...permission(ResourceAction.create),
     summary: titles.create,
     tags,
     parameters: [...tenant, ...sentOnce(ResourceAction.create)],
@@ -318,7 +323,6 @@ function writePaths({
     replaces ? "put" : "patch",
     {
       operationId: name("update"),
-      ...permission(ResourceAction.update),
       summary: titles.update,
       tags,
       parameters: [...tenant, ...versions.headers, ...sentOnce(ResourceAction.update)],
@@ -332,7 +336,6 @@ function writePaths({
     "delete",
     {
       operationId: name("delete"),
-      ...permission(ResourceAction.remove),
       summary: titles.remove,
       tags,
       parameters: [...tenant, ...versions.ifMatch, ...sentOnce(ResourceAction.remove)],
@@ -354,7 +357,6 @@ function bulkPaths({
   tags,
   tenant,
   name,
-  permission,
   sentOnce,
 }: Scope) {
   const other = otherAnswers(context, true)
@@ -367,7 +369,6 @@ function bulkPaths({
   if (byQuery)
     builder.add(isString(paths.remove) ? paths.remove : base, "delete", {
       operationId: name("delete_matching"),
-      ...permission(ResourceAction.remove),
       summary: titles.remove,
       tags,
       parameters: matching,
@@ -376,7 +377,6 @@ function bulkPaths({
   if (options ? options.restore === true : resource.softDelete)
     builder.add(paths.restore ?? `${base.replace(/\/$/u, "")}/restore`, "post", {
       operationId: name("restore"),
-      ...permission(ResourceAction.restore),
       summary: titles.restore,
       tags,
       parameters: [...(byQuery ? matching : tenant), ...sentOnce(ResourceAction.restore)],

@@ -1,8 +1,11 @@
-import type { DataLabels } from "../core/data-labels.ts"
-import type { MessageValues } from "./format.ts"
+import { defineLabels, type LabelsOf } from "./define-labels.ts"
+import { viewSharingEn } from "./catalog-en-views.ts"
+import type { ViewSharingLabels } from "../core/data-labels.ts"
 
-export function viewSharingLabelsOf(t: (key: string, values?: MessageValues) => string): DataLabels["viewSharing"] {
-  return {
+/** `ViewSharingLabels` in a locale; `useLabels(viewSharingLabelsOf)` reads it in the layer's. */
+export const viewSharingLabelsOf: LabelsOf<ViewSharingLabels> = /* @__PURE__ */ defineLabels(
+  { viewSharing: viewSharingEn },
+  ({ t }) => ({
     share: t("viewSharing.share"),
     shareView: (label) => t("viewSharing.shareView", { label }),
     audience: t("viewSharing.audience"),
@@ -18,5 +21,5 @@ export function viewSharingLabelsOf(t: (key: string, values?: MessageValues) => 
     signedOut: t("viewSharing.signedOut"),
     noView: (id) => t("viewSharing.noView", { id }),
     localOnly: t("viewSharing.localOnly"),
-  }
-}
+  }),
+)

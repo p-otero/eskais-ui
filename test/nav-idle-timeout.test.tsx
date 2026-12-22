@@ -1,4 +1,5 @@
-import { createSessionHolds, defineLocale, onSessionEnd } from "@eskais/app-sdk"
+import { createSessionHolds } from "@eskais/app-sdk/auth"
+import { defineLocale, onSessionEnd } from "@eskais/app-sdk"
 import es from "@eskais/app-sdk/locales/es.json"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { act, cleanup, render, screen } from "@testing-library/react"

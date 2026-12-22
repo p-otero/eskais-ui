@@ -1,7 +1,7 @@
 import { categories, slug } from "./content/categories"
 import { guideGroups, guides, type GuideGroup } from "./guides/meta"
 import { findItem } from "./registry"
-import { componentPath, docsHome, guidePath } from "./paths"
+import { componentPath, componentsIndexPath, docsHome, guidePath } from "./paths"
 
 type DocPage = {
   route: string
@@ -59,7 +59,7 @@ function pageOfItem(name: string): DocPage | undefined {
 }
 
 function crumbsFor(route: string): Crumb[] {
-  if (route === "/docs/components") {
+  if (route === componentsIndexPath) {
     return [
       { label: "Docs", route: docsHome },
       { label: "Components", route },

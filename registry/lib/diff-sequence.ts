@@ -1,4 +1,8 @@
-type SequenceAlgorithm = "histogram" | "myers"
+export const SequenceAlgorithm = {
+  histogram: "histogram",
+  myers: "myers",
+} as const
+export type SequenceAlgorithm = (typeof SequenceAlgorithm)[keyof typeof SequenceAlgorithm]
 
 type SequenceDiff = {
   /**
@@ -15,6 +19,7 @@ type SequenceDiff = {
  */
 function createSequenceDiff(): SequenceDiff {
   const FAR = 0x7f_ff_ff_ff
+  const Algorithm = { histogram: "histogram", myers: "myers" } as const satisfies typeof SequenceAlgorithm
   // Spec: git's histogram ignores lines this common as anchors.
   const MAX_CHAIN = 64
   const scratch = { fd: new Int32Array(0), bd: new Int32Array(0) }
@@ -241,10 +246,10 @@ function createSequenceDiff(): SequenceDiff {
   }
 
   return {
-    match(a, b, algorithm = "histogram", maxCost) {
+    match(a, b, algorithm = Algorithm.histogram, maxCost) {
       const out = new Int32Array(a.length).fill(-1)
       if (a.length === 0 || b.length === 0) return out
-      if (algorithm === "myers") myers(a, b, out, maxCost)
+      if (algorithm === Algorithm.myers) myers(a, b, out, maxCost)
       else histogram(a, b, out, maxCost)
       return out
     },
@@ -254,4 +259,4 @@ function createSequenceDiff(): SequenceDiff {
 const sequenceDiff = createSequenceDiff()
 
 export { createSequenceDiff, sequenceDiff }
-export type { SequenceAlgorithm, SequenceDiff }
+export type { SequenceDiff }

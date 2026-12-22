@@ -12,6 +12,9 @@ type FilterFieldLabels = {
   value: string
   comparison: string
   operators: Record<NumberOp | "between", string>
+  /** In place of a control that couldn't load, beside a button that says `retry`. */
+  failed: string
+  retry: string
 }
 
 const filterFieldLabels: FilterFieldLabels = {
@@ -33,6 +36,8 @@ const filterFieldLabels: FilterFieldLabels = {
     gte: "At least",
     between: "Between",
   },
+  failed: "This filter couldn't load.",
+  retry: "Try again",
 }
 
 export { filterFieldLabels }

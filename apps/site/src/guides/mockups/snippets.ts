@@ -1,9 +1,10 @@
 import { shadcnRegistryAdd } from "../../package-manager"
-import { version } from "../../release"
+import { shadcn, version } from "../../release"
 
-const quickstart = `npx shadcn@latest init -t vite -n app -b base -p nova --no-monorepo
+const quickstart = `npx ${shadcn} init -t vite -n app -b base -p nova --no-monorepo
 cd app && ${shadcnRegistryAdd("npm")}
-npx shadcn@latest add @eskais/theme @eskais/card @eskais/button --overwrite -y && npm install -D -E @eskais/mockup@${version}
+npx ${shadcn} add @eskais/theme @eskais/card @eskais/button --overwrite -y && npm install -D -E @eskais/mockup@${version}
+# put @layer ui-sdk; on the first line of src/index.css
 # write .mockups/hello/screen.tsx (below), then:
 npx eskais-mockup validate hello`
 
@@ -26,7 +27,7 @@ export default function Hello() {
   )
 }`
 
-const helloOutput = `ok .mockups/hello/out.html  460 kB (282 kB js, 177 kB css, 75 kB fonts)
+const helloOutput = `ok .mockups/hello/out.html  460 kB (282 kB js, 177 kB css with 100 kB of fonts)
 install none
 proposed none
 sdkParts none
@@ -43,7 +44,7 @@ npx eskais-mockup inspect
 npx eskais-mockup validate team`
 
 const sourceCommands = `${shadcnRegistryAdd("npm")}
-npx shadcn@latest add @eskais/eskais-mockup-cli
+npx ${shadcn} add @eskais/eskais-mockup-cli
 bun .agents/tools/eskais-mockup/cli.ts validate team`
 
 const checkoutCommands = `# from your project; <eskais-ui checkout> is the path to your checkout of eskais-ui
@@ -163,7 +164,7 @@ export default function Team({ members = sampleMembers }: { members?: Member[] }
 }`
 
 const validateOk = `$ npx eskais-mockup validate team
-ok .mockups/team/out.html  485 kB (305 kB js, 179 kB css, 75 kB fonts)
+ok .mockups/team/out.html  485 kB (305 kB js, 179 kB css with 100 kB of fonts)
 install 2: badge, tone
 proposed 2: AvatarDrop (0 props), MemberRow (2 props)
 sdkParts 1: AvatarDrop ← @ui-sdk/react/file-input

@@ -1,6 +1,7 @@
 import { Badge } from "@/components/ui/badge"
 import { Link } from "@/components/ui/link"
 
+import { itemNotes } from "../content/items"
 import type { ItemDetails } from "./item-details"
 import { Code, DocTable, H3, P } from "./prose"
 
@@ -12,20 +13,41 @@ function importPath(path: string) {
   return file
 }
 
-function importSnippet(modules: ItemDetails["modules"]) {
+const moduleName = (path: string) =>
+  path
+    .replace(/\.(tsx?|css)$/, "")
+    .split("/")
+    .at(-1)
+
+function importLine(path: string, names: readonly string[]) {
+  const list = names.join(", ")
+  return list.length > 70
+    ? `import {\n${names.map((name) => `  ${name},`).join("\n")}\n} from "${importPath(path)}"`
+    : `import { ${list} } from "${importPath(path)}"`
+}
+
+/**
+ * What to import: the module named like the item, or the modules its notes name, when they export anything, else each
+ * module's names that no earlier module already gave. The API reference lists the rest.
+ */
+function importSnippet(modules: ItemDetails["modules"], item?: string) {
+  const mainNames = (item === undefined ? undefined : itemNotes[item]?.imports) ?? [item]
+  const main = modules.filter((module) => mainNames.includes(moduleName(module.path)) && module.api.exports.length > 0)
+  if (main.length > 0) return main.map((module) => importLine(module.path, module.api.exports)).join("\n")
+  const seen = new Set<string>()
   return modules
-    .filter((module) => module.api.exports.length > 0)
     .map((module) => {
-      const names = module.api.exports
-      const list = names.join(", ")
-      return list.length > 70
-        ? `import {\n${names.map((name) => `  ${name},`).join("\n")}\n} from "${importPath(module.path)}"`
-        : `import { ${list} } from "${importPath(module.path)}"`
+      const names = module.api.exports.filter((name) => !seen.has(name))
+      for (const name of names) seen.add(name)
+      return names.length > 0 ? importLine(module.path, names) : ""
     })
+    .filter(Boolean)
     .join("\n")
 }
 
 const unique = (names: string[]) => [...new Set(names)]
+
+const tocParts = 3
 
 function ApiSection({ modules }: Pick<ItemDetails, "modules">) {
   const components = modules.flatMap((module) => module.api.components)
@@ -35,6 +57,7 @@ function ApiSection({ modules }: Pick<ItemDetails, "modules">) {
     ),
   )
   const types = unique(modules.flatMap((module) => module.api.types))
+  const inToc = components.length <= tocParts
   return (
     <div className="flex flex-col gap-group">
       {components.length === 0 && (
@@ -42,7 +65,9 @@ function ApiSection({ modules }: Pick<ItemDetails, "modules">) {
       )}
       {components.map((component) => (
         <div key={component.name} className="flex flex-col gap-items">
-          <H3 id={`api-${component.name.toLowerCase()}`}>{component.name}</H3>
+          <H3 id={`api-${component.name.toLowerCase()}`} toc={inToc}>
+            {component.name}
+          </H3>
           {component.props.length > 0 && (
             <DocTable
               label={`${component.name} props`}
@@ -98,7 +123,9 @@ function ApiSection({ modules }: Pick<ItemDetails, "modules">) {
       ))}
       {(otherExports.length > 0 || types.length > 0) && (
         <div className="flex flex-col gap-items">
-          <H3 id="api-exports">Other exports</H3>
+          <H3 id="api-exports" toc={inToc}>
+            Other exports
+          </H3>
           <div className="flex flex-wrap gap-inline">
             {otherExports.map((name) => (
               <Code key={name}>{name}</Code>

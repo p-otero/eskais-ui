@@ -1,6 +1,6 @@
 "use client"
 
-import type { Draft } from "@eskais/app-sdk"
+import type { Draft } from "@eskais/app-sdk/features"
 import { useEffect } from "react"
 
 import { useFormInstance } from "@/components/ui/form"

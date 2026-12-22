@@ -1,32 +1,38 @@
 "use client"
 
 import {
-  isCommand,
-  isNavCount,
-  queryRoot,
-  refusalReason,
+  DecisionKind,
   resolveText,
-  sessionScope,
-  type Command,
+  type Decision,
   type Locale,
   type Nav,
   type NavBadge,
   type NavCount,
   type NavItem,
-  type Search,
 } from "@eskais/app-sdk"
-import { useDataLayer, useDocumentTitle, useNav, useResourceCount } from "@eskais/app-sdk/react"
+import { isCommand, isNavCount, queryRoot, whenKnown } from "@eskais/app-sdk/blocks"
+import { dataLabelsOf } from "@eskais/app-sdk"
+import { sessionScope } from "@eskais/app-sdk"
+import { type Command, type Search } from "@eskais/app-sdk/features"
+import { useDataLayer, useDocumentTitle, useLabels, useNav, useResourceCount } from "@eskais/app-sdk/react"
 import { useQuery } from "@tanstack/react-query"
 import { createParts } from "@ui-sdk/react/primitive"
 import { useMemo, useState, type ComponentProps, type ReactNode } from "react"
 
 import { NavDialogs } from "@/components/ui/nav-dialogs"
-import { NavCommandGroups, NavShortcuts, useNavCommand } from "@/components/ui/nav-command"
+import type { NavCommandGroupsProps } from "@/components/ui/nav-command-groups"
+import { NavShortcuts, useNavCommand } from "@/components/ui/nav-command-run"
 import { navAgent, type NavHandle, type NavPage } from "@/components/ui/nav-primitive"
 import type { AnyAction } from "@/components/ui/resource-actions"
 import { isIcon } from "@/components/ui/resource-kit"
 import { Shell } from "@/components/ui/shell"
 import type { ShellRoute, ShellRouteGroup } from "@/components/ui/shell-routes"
+import { ShellSearchPartsContext } from "@/components/ui/shell-search"
+import { LoadStart, lazyModule, useLazyModule } from "@/components/ui/use-lazy-module"
+
+function decisionReason(decision: Decision): string | undefined {
+  return decision.kind === DecisionKind.allowed ? undefined : decision.reason
+}
 
 const { Root: NavRoot } = createParts(navAgent, { root: "span" })
 
@@ -58,7 +64,7 @@ function OwnCountBadge({
   const { session } = useDataLayer()
   const { data } = useQuery({
     queryKey: [queryRoot, "nav-badge", id, sessionScope(session)],
-    queryFn: () => count(),
+    queryFn: ({ signal }) => whenKnown(session, signal, count),
     ...(refresh === undefined ? {} : { refetchInterval: refresh }),
   })
   return formatCount(data, locale)
@@ -77,6 +83,15 @@ function pagesOf(items: readonly NavItem[], locale: Locale | undefined): NavPage
     to: item.to,
     ...(item.children ? { children: pagesOf(item.children, locale) } : {}),
   }))
+}
+
+// Perf: the palette's groups draw only inside the open palette, so they load with its list.
+const groupsPart = lazyModule(() => import("@/components/ui/nav-command-groups"), { start: LoadStart.idle })
+const paletteParts = [groupsPart]
+
+function NavCommandGroups<Route>(props: NavCommandGroupsProps<Route>) {
+  const loaded = useLazyModule(groupsPart, { inHtml: false })
+  return loaded ? <loaded.NavCommandGroups {...props} /> : null
 }
 
 type NavShellProps<Route> = Omit<
@@ -110,7 +125,8 @@ function NavShell<Route>({
   children,
   ...shell
 }: NavShellProps<Route>) {
-  const { labels: text, localeCode, locale } = useDataLayer()
+  const { localeCode, locale } = useDataLayer()
+  const text = useLabels(dataLabelsOf)
   const state = useNav(nav)
   useDocumentTitle(nav, state.location.pathname, { enabled: documentTitle })
   const [query, setQuery] = useState("")
@@ -160,52 +176,54 @@ function NavShell<Route>({
   const handle = useMemo<NavHandle>(
     () => ({
       refusal: text.refusal,
-      navigate: (id) => refusalReason(nav.navigate(id)),
-      pin: (id) => refusalReason(nav.pin(id)),
-      unpin: (id) => refusalReason(nav.unpin(id)),
+      navigate: (id) => decisionReason(nav.navigate(id)),
+      pin: (id) => decisionReason(nav.pin(id)),
+      unpin: (id) => decisionReason(nav.unpin(id)),
       pages: () => nav.visibleGroups().flatMap((group) => pagesOf(group.items, locale)),
     }),
     [nav, locale, text.refusal],
   )
   return (
-    <Shell
-      {...shell}
-      routes={routes}
-      groups={groups}
-      currentHref={(_href, entry) => entry.id === current || entry.id === `${favoritePrefix}${current ?? ""}`}
-      onNavigate={(_href, entry) =>
-        nav.navigate(entry.id.startsWith(favoritePrefix) ? entry.id.slice(favoritePrefix.length) : entry.id)
-      }
-      commandGroups={
-        <NavCommandGroups
-          nav={nav}
-          actions={ownActions}
-          commands={ownCommands}
-          results={command.searched.results}
-          query={query}
-          pages={false}
-        />
-      }
-      onSearchQueryChange={(next, details) => {
-        setQuery(next)
-        onSearchQueryChange?.(next, details)
-      }}
-      searchStatus={search === undefined ? undefined : { status: command.status, text: command.statusText }}
-      onCommand={(value, details) => command.run(value, details)}
-      actions={
-        <>
-          {actions}
-          {account}
-        </>
-      }
-      labels={{ goTo: text.goTo, ...labels }}
-    >
-      <NavRoot handle={handle} aria-label={text.pages} className="sr-only" />
-      {children}
-      {command.dialogs}
-      <NavDialogs />
-      <NavShortcuts nav={nav} actions={ownActions} commands={ownCommands} run={command.run} />
-    </Shell>
+    <ShellSearchPartsContext value={paletteParts}>
+      <Shell
+        {...shell}
+        routes={routes}
+        groups={groups}
+        currentHref={(_href, entry) => entry.id === current || entry.id === `${favoritePrefix}${current ?? ""}`}
+        onNavigate={(_href, entry) =>
+          nav.navigate(entry.id.startsWith(favoritePrefix) ? entry.id.slice(favoritePrefix.length) : entry.id)
+        }
+        commandGroups={
+          <NavCommandGroups
+            nav={nav}
+            actions={ownActions}
+            commands={ownCommands}
+            results={command.searched.results}
+            query={query}
+            pages={false}
+          />
+        }
+        onSearchQueryChange={(next, details) => {
+          setQuery(next)
+          onSearchQueryChange?.(next, details)
+        }}
+        searchStatus={search === undefined ? undefined : { status: command.status, text: command.statusText }}
+        onCommand={(value, details) => command.run(value, details)}
+        actions={
+          <>
+            {actions}
+            {account}
+          </>
+        }
+        labels={{ goTo: text.goTo, failed: text.failed, retry: text.retry, ...labels }}
+      >
+        <NavRoot handle={handle} aria-label={text.pages} className="sr-only" />
+        {children}
+        {command.dialogs}
+        <NavDialogs />
+        <NavShortcuts nav={nav} actions={ownActions} commands={ownCommands} run={command.run} />
+      </Shell>
+    </ShellSearchPartsContext>
   )
 }
 

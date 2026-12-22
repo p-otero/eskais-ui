@@ -15,6 +15,8 @@ import {
 } from "@/components/ui/use-server-data"
 import { useServerQuery } from "@/components/ui/use-server-query"
 import { HttpError, type PageRequest, type PageResult, type PageSource } from "@/lib/page-source"
+import { track } from "./track-promise"
+import { RequestStatus } from "@/lib/request-status"
 
 type Row = { id: string; name: string }
 type Filter = Record<string, never>
@@ -69,22 +71,7 @@ function renderDetail(wrapper: Wrapper, key: readonly unknown[] = detailKey, opt
 }
 
 function neverFailed(seen: Seen[]) {
-  expect(seen.some((state) => state.status === "error" || state.error !== null)).toBe(false)
-}
-
-function track<T>(promise: Promise<T>) {
-  const outcome: { state: "pending" | "resolved" | "rejected"; value?: T; error?: unknown } = { state: "pending" }
-  promise.then(
-    (value) => {
-      outcome.state = "resolved"
-      outcome.value = value
-    },
-    (error: unknown) => {
-      outcome.state = "rejected"
-      outcome.error = error
-    },
-  )
-  return outcome
+  expect(seen.some((state) => state.status === RequestStatus.error || state.error !== null)).toBe(false)
 }
 
 async function loaded(wrapper: Wrapper, options = {}) {

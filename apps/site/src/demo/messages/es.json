@@ -1,61 +1,5 @@
 {
   "breadcrumb": "Dónde estás en la tienda",
-  "resources": {
-    "countries": {
-      "one": "País",
-      "other": "Países",
-      "gender": "m"
-    },
-    "customers": {
-      "one": "Cliente",
-      "other": "Clientes",
-      "gender": "m",
-      "fields": {
-        "email": "Email",
-        "countryId": "País",
-        "country": { "name": "País" },
-        "taxId": "NIF",
-        "createdAt": "Alta"
-      },
-      "values": { "status": { "active": "Activo", "blocked": "Bloqueado" } },
-      "actions": { "block": "Bloquear", "issueInvoice": "Emitir factura" }
-    },
-    "orders": {
-      "one": "Pedido",
-      "other": "Pedidos",
-      "gender": "m",
-      "fields": {
-        "number": "Número",
-        "customerId": "Cliente",
-        "customer": { "country": { "name": "País" } },
-        "placedAt": "Fecha"
-      },
-      "values": {
-        "status": {
-          "pending": "Pendiente",
-          "paid": "Pagado",
-          "shipped": "Enviado",
-          "cancelled": "Cancelado"
-        }
-      },
-      "actions": {
-        "markPaid": "Marcar como pagado",
-        "approve": "Aprobar",
-        "cancel": "Cancelar pedido"
-      }
-    },
-    "products": {
-      "one": "Producto",
-      "other": "Productos",
-      "gender": "m",
-      "fields": {
-        "sku": "Referencia",
-        "name": "Producto",
-        "stock": "Existencias",
-        "image": "Foto"
-      }
-    }
-  },
   "flows": {
     "newCustomer": {
       "steps": {
@@ -70,33 +14,15 @@
       }
     }
   },
-  "consents": { "terms": "las condiciones del servicio" },
-  "settings": {
-    "preferences": {
-      "title": "Preferencias",
-      "fields": {
-        "density": "Densidad",
-        "pageSize": "Pedidos en el panel",
-        "idleMinutes": "Cerrar la sesión tras",
-        "notificationEmail": "Correo de avisos"
-      },
-      "descriptions": {
-        "idleMinutes": "Minutos sin actividad antes del aviso, cortos para la demo.",
-        "notificationEmail": "Adónde van los avisos de pedidos nuevos. Déjalo vacío para no recibirlos."
-      },
-      "values": {
-        "density": { "default": "Cómoda", "compact": "Compacta" },
-        "idleMinutes": { "1": "1 minuto", "2": "2 minutos", "5": "5 minutos" }
-      }
-    }
+  "consents": {
+    "terms": "las condiciones del servicio"
   },
   "demo": {
     "brand": "Roble y Hierro",
     "address": "Dirección",
     "permissions": {
       "readOnly": "Tu rol solo puede consultar.",
-      "adminOnly": "Solo para administración.",
-      "overLimit": "Los pedidos de más de {limit, number} € necesitan a administración."
+      "overLimit": "Los pedidos de más de {limit, number} € esperan la aprobación de administración."
     },
     "customers": {
       "blockFirst": "Bloquéalo antes de borrarlo.",
@@ -127,7 +53,6 @@
       "markedPaid": "{count, plural, one {Pedido marcado como pagado} other {# pedidos marcados como pagados}}",
       "exportJob": "Exportar pedidos",
       "exportStarted": "Exportación iniciada. Síguela en Tareas en segundo plano.",
-      "remind": "Recordar el pago",
       "onlyPendingReminder": "Solo los pedidos pendientes tienen un pago que recordar."
     },
     "order": {
@@ -171,13 +96,19 @@
       "paid": "Pagados",
       "blocked": "Bloqueados"
     },
-    "presets": { "bigOrders": "Los más grandes primero" },
+    "presets": {
+      "bigOrders": "Los más grandes primero"
+    },
     "dashboard": {
       "comparison": "respecto al periodo anterior",
       "viewAll": "Ver todos",
       "all": "Todos los estados",
       "period": "Periodo",
-      "periods": { "day": "Hoy", "week": "Esta semana", "month": "Este mes" },
+      "periods": {
+        "day": "Hoy",
+        "week": "Esta semana",
+        "month": "Este mes"
+      },
       "summary": "Resumen",
       "revenue": "Ingresos",
       "pending": "Pendientes de pago",

@@ -11,7 +11,5 @@ test("the site's App SDK demo passes `app-sdk i18n check`, words no field the pa
   expect(code).toBe(0)
   expect(report.problems.map((problem) => [problem.code, problem.key ?? problem.keys])).toEqual([
     ["standard-duplicate", "demo.address"],
-    ["repeated", ["resources.customers.one", "resources.orders.fields.customerId"]],
-    ["repeated", ["resources.products.one", "resources.products.fields.name"]],
   ])
 })

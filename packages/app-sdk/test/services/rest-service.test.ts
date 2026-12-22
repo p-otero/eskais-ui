@@ -1,16 +1,20 @@
 import { describe, expect, test, vi } from "vitest"
 import { z } from "zod"
 
+import { BodyEncoding } from "../../src/services/body-encoding.ts"
+import { feedPageOf, restClient } from "../../src/services/rest-json.ts"
+import { countOf } from "../../src/services/rest-read.ts"
 import {
-  BodyEncoding,
   createSession,
+  data as dataField,
   defineResource,
   memoryService,
   restService,
-  searchKey,
   ServiceErrorKind,
   ServiceFailure,
+  textField,
 } from "../../src/index.ts"
+import { searchKey } from "../../src/entry/blocks.ts"
 import { signal } from "../fixtures.ts"
 
 type Row = { id: number; name: string }
@@ -25,7 +29,7 @@ function recorded(body: unknown = { id: 1, name: "Uno" }) {
 }
 
 describe("restService headers", () => {
-  test("a capitalised Authorization from `headers` replaces the session's bearer token", async () => {
+  test("the app's token is the one Authorization: a service's `headers` never set it", async () => {
     const { fetch, sent } = recorded()
     const service = restService<Row, number>("/api/rows", {
       fetch,
@@ -33,7 +37,40 @@ describe("restService headers", () => {
     })
     const session = { ...createSession({ user: { id: "ana" } }), token: () => Promise.resolve("t") }
     await service.get(1, { signal: signal(), session })
-    expect(sent().headers.get("authorization")).toBe("Basic eA==")
+    expect(sent().headers.get("authorization")).toBe("Bearer t")
+    await service.get(1, { signal: signal(), session: createSession({ user: { id: "ana" } }) })
+    expect(sent().headers.get("authorization")).toBeNull()
+  })
+
+  test("the REST adapters' `headers` never set Authorization either: the token does", async () => {
+    const { fetch, sent } = recorded()
+    const call = restClient({ fetch, headers: () => ({ authorization: "Basic eA==", "x-office": "north" }) })
+    await call("GET", "/api/views", { signal: signal(), session: createSession({ user: { id: "ana" } }) })
+    expect(sent().headers.get("authorization")).toBeNull()
+    expect(sent().headers.get("x-office")).toBe("north")
+    const session = { ...createSession({ user: { id: "ana" } }), token: () => Promise.resolve("t") }
+    await call("GET", "/api/views", { signal: signal(), session })
+    expect(sent().headers.get("authorization")).toBe("Bearer t")
+  })
+
+  test("a service whose `headers` set Authorization hears once, in development, that it isn't sent", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      const { fetch } = recorded()
+      const service = restService<Row, number>("/api/dropped", {
+        fetch,
+        headers: () => ({ Authorization: "Basic eA==" }),
+      })
+      await service.get(1, { signal: signal() })
+      await service.get(2, { signal: signal() })
+      const said = warn.mock.calls
+        .map(([message]) => String(message))
+        .filter((message) => message.includes("/api/dropped"))
+      expect(said).toHaveLength(1)
+      expect(said[0]).toContain("defineApp({ token })")
+    } finally {
+      warn.mockRestore()
+    }
   })
 
   test("a capitalised Content-Type from `headers` replaces the JSON one", async () => {
@@ -119,7 +156,45 @@ describe("totals count what the search shows", () => {
   test("memoryService's count and a resource's source total count the search", async () => {
     const service = memoryService(row, { rows })
     expect(await service.count!({}, { signal: signal(), search: "acme" })).toBe(2)
-    const resource = defineResource<Row>()({ key: "count-search", schema: row, service })
+    const resource = defineResource("count-search", {
+      one: "Row",
+      other: "Rows",
+      service,
+      title: ({ name }) => name,
+      fields: {
+        id: dataField(z.number()),
+        name: textField(),
+      },
+    })
     expect(await resource.source.fetchTotal!({ [searchKey]: "acme" }, { signal: signal() })).toBe(2)
+  })
+})
+
+const pageOf = (body: unknown) =>
+  restService<Row, number>("/api/rows", { fetch: () => Promise.resolve(Response.json(body)) }).list(
+    { filter: {}, sort: [], size: 20, position: { page: 1 }, search: "" },
+    { signal: signal() },
+  )
+
+describe("the default page", () => {
+  test.each([
+    ["total", { items: [], total: 3 }],
+    ["totalElements", { content: [], totalElements: 3 }],
+    ["meta.total", { data: [], meta: { total: 3 } }],
+    ["total before meta's", { data: [], total: 3, meta: { total: 9 } }],
+  ])("counts its rows by %s", async (_name, body) => {
+    expect((await pageOf(body)).total).toBe(3)
+  })
+
+  test("a meta that is only the total is no summary; one with more stays whole", async () => {
+    expect(await pageOf({ data: [], meta: { total: 3 } })).toEqual({ items: [], total: 3 })
+    const meta = { total: 3, unpaid: 2 }
+    expect(await pageOf({ data: [], meta })).toEqual({ items: [], total: 3, summary: { meta } })
+    expect(await pageOf({ data: [], meta: { total: "3" } })).not.toHaveProperty("total")
+  })
+
+  test("a feed and a count read the same", () => {
+    expect(feedPageOf({ data: [], meta: { total: 3 } }, [])).toEqual({ items: [], total: 3 })
+    expect(countOf({ meta: { total: 3 } })).toBe(3)
   })
 })

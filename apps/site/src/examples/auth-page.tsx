@@ -2,14 +2,19 @@ import { CircleCheckIcon, KeyRoundIcon, ShieldCheckIcon } from "lucide-react"
 import { useState, useSyncExternalStore, type CSSProperties } from "react"
 
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { AuthPage, type AuthStatus } from "@/components/ui/auth-page"
+import { AuthPage, AuthStatus } from "@/components/ui/auth-page"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Link } from "@/components/ui/link"
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@/components/ui/segmented-control"
 
-type Flow = "sign-in" | "register" | "recover"
+export const Flow = {
+  signIn: "sign-in",
+  register: "register",
+  recover: "recover",
+} as const
+export type Flow = (typeof Flow)[keyof typeof Flow]
 
 const flows: Flow[] = ["sign-in", "register", "recover"]
 
@@ -125,7 +130,7 @@ function Register() {
       footer={footer}
       style={{ "--auth-page-height": "auto" } as CSSProperties}
     >
-      {ceremony.status === "success" ? null : (
+      {ceremony.status === AuthStatus.success ? null : (
         <Field>
           <FieldLabel>Your name</FieldLabel>
           <Input value={name} onValueChange={setName} autoComplete="name" />
@@ -163,7 +168,7 @@ function Recover({ onFlow }: { onFlow: (flow: Flow) => void }) {
       footer={footer}
       style={{ "--auth-page-height": "auto" } as CSSProperties}
     >
-      {ceremony.status === "success" ? null : (
+      {ceremony.status === AuthStatus.success ? null : (
         <Field>
           <FieldLabel>Recovery code</FieldLabel>
           <Input autoComplete="one-time-code" spellCheck={false} className="font-mono" />
@@ -192,9 +197,9 @@ export default function AuthPageDemo() {
         <SegmentedControlItem value="register">Register</SegmentedControlItem>
         <SegmentedControlItem value="recover">Recover</SegmentedControlItem>
       </SegmentedControl>
-      {flow === "sign-in" ? <SignIn key="sign-in" onFlow={setFlow} /> : null}
-      {flow === "register" ? <Register key="register" /> : null}
-      {flow === "recover" ? <Recover key="recover" onFlow={setFlow} /> : null}
+      {flow === Flow.signIn ? <SignIn key="sign-in" onFlow={setFlow} /> : null}
+      {flow === Flow.register ? <Register key="register" /> : null}
+      {flow === Flow.recover ? <Recover key="recover" onFlow={setFlow} /> : null}
     </div>
   )
 }

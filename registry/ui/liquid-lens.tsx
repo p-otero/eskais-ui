@@ -3,6 +3,7 @@
 import { useState, useSyncExternalStore } from "react"
 
 import { isRecord } from "@/lib/narrow"
+import { Axis } from "@/lib/orientation"
 
 const liquidLensId = "eskais-liquid-lens"
 
@@ -15,9 +16,9 @@ const edgeRamp = [
   [1, 0],
 ] as const
 
-function rampImage(axis: "x" | "y") {
-  const color = (value: number) => (axis === "x" ? `rgb(${String(value)},0,0)` : `rgb(0,${String(value)},0)`)
-  const direction = axis === "x" ? "x2='1' y2='0'" : "x2='0' y2='1'"
+function rampImage(axis: Axis) {
+  const color = (value: number) => (axis === Axis.x ? `rgb(${String(value)},0,0)` : `rgb(0,${String(value)},0)`)
+  const direction = axis === Axis.x ? "x2='1' y2='0'" : "x2='0' y2='1'"
   const stops = edgeRamp
     .map(([offset, value]) => `<stop offset='${String(offset)}' stop-color='${color(value)}'/>`)
     .join("")

@@ -135,6 +135,91 @@ function desktopSize(control, body) {
   return 14
 }
 
+async function checkNumberLimits(page, where) {
+  await page.goto(new URL("?demo=number-limits-check", page.url()).href)
+  await rendered(page)
+  const press = (locator) => (where === "phone" ? locator.tap() : locator.click())
+  const amount = page.getByRole("textbox", { name: "Amount" })
+  const share = page.getByRole("textbox", { name: "Share" })
+  const saved = page.getByLabel("Saved")
+  const held = page.getByLabel("Held")
+  const reads = async (label, locator, expected) => {
+    const read = () => locator.evaluate((element) => ("value" in element ? element.value : element.textContent))
+    const deadline = page.waitForFunction(
+      ([element, text]) => (element.value ?? element.textContent) === text,
+      [await locator.elementHandle(), expected],
+      { timeout: 3000 },
+    )
+    await deadline.catch(() => {})
+    const said = await read()
+    check(`${where}, number limits: ${label}`, said === expected, `"${said}"`)
+  }
+  const retype = async (locator, text) => {
+    await press(locator)
+    await locator.press("ControlOrMeta+a")
+    await page.keyboard.type(text)
+  }
+
+  await amount.waitFor()
+  await retype(amount, "0")
+  await press(share)
+  await reads("a typed 0 stays 0 once the field is left", amount, "0")
+  await press(page.getByRole("button", { name: "Refund" }))
+  await page
+    .getByText("Enter 0.01 or more.")
+    .waitFor({ timeout: 3000 })
+    .catch(() => {})
+  check(
+    `${where}, number limits: submitting it says the error`,
+    (await page.getByText("Enter 0.01 or more.").isVisible()) && (await amount.getAttribute("aria-invalid")) === "true",
+  )
+  await reads("nothing is sent", saved, "none")
+  await reads("the box still says 0", amount, "0")
+
+  await press(amount)
+  await amount.hover()
+  await page.mouse.wheel(0, -100)
+  await reads("a wheel over the form's box changes nothing", amount, "0")
+  await amount.press("ArrowUp")
+  await reads("an arrow from under the minimum goes to it", amount, "0.01")
+  await retype(amount, "12.34")
+  await press(page.getByRole("button", { name: "Refund" }))
+  await reads("an amount within the limits is sent in cents", saved, "1234")
+
+  await retype(share, "250")
+  await reads("a number past the maximum is held as it's typed", held, "250")
+  await press(amount)
+  await reads("and stays once the field is left", share, "250")
+  await press(share)
+  await share.press("ArrowDown")
+  await reads("an arrow from past the maximum goes to it", held, "100")
+  await share.press("ArrowUp")
+  await reads("an arrow stops at the maximum", held, "100")
+  check(
+    `${where}, number limits: the button to go past it is off`,
+    (await page.getByRole("button", { name: "More" }).getAttribute("data-disabled")) !== null,
+  )
+  await press(page.getByRole("button", { name: "Less" }))
+  await reads("the other button steps", held, "99")
+  await press(share)
+  await share.hover()
+  await page.mouse.wheel(0, 100)
+  await reads("the wheel steps", held, "98")
+  for (let turn = 0; turn < 4; turn += 1) await page.mouse.wheel(0, -100)
+  await reads("the wheel stops at the maximum", held, "100")
+  await retype(share, "-5")
+  await reads("a typed minus isn't dropped", held, "-5")
+
+  await page.evaluate(() => navigator.clipboard.writeText("1,250.5"))
+  await share.press("ControlOrMeta+a")
+  await share.press("ControlOrMeta+v")
+  await reads("a pasted number past the maximum is held", held, "1250.5")
+  await share.press("End")
+  await reads("End goes to the maximum", held, "100")
+  const inputMode = await amount.getAttribute("inputmode")
+  check(`${where}, number limits: the box asks for the decimal keypad`, inputMode === "decimal", inputMode ?? "none")
+}
+
 const kinds = [
   "input[input]",
   "textarea[textarea]",
@@ -164,7 +249,13 @@ await withShowcase(async (page) => {
     check(`desktop ${theme}: text-entry controls keep their size`, changed.length === 0, summary(changed))
   }
 
-  const context = await browser.newContext(phone)
+  const desktop = await browser.newContext({ permissions: ["clipboard-read", "clipboard-write"] })
+  const wide = await desktop.newPage()
+  await wide.goto(page.url())
+  await checkNumberLimits(wide, "desktop")
+  await desktop.close()
+
+  const context = await browser.newContext({ ...phone, permissions: ["clipboard-read", "clipboard-write"] })
   const touch = await context.newPage()
   await touch.goto(page.url())
   await rendered(touch)
@@ -202,6 +293,8 @@ await withShowcase(async (page) => {
   await touch.goto(new URL("?demo=dialog-matrix-check&content=short", page.url()).href)
   await rendered(touch)
   await checkDialogFields(touch, "dialogs", matrixTriggers)
+
+  await checkNumberLimits(touch, "phone")
 
   for (const width of [320, 390]) {
     await touch.setViewportSize({ width, height: 844 })

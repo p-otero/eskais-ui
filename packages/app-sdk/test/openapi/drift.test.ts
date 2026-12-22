@@ -1,30 +1,23 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 
+import { runGoverned } from "../../src/action/governed.ts"
 import {
-  ActionTargetKind,
-  Aggregate,
-  ApprovalDecision,
-  ApprovalStatus,
-  AuditOutcome,
-  backendSession,
-  CursorDirection,
-  ExportFormat,
-  NotificationAct,
-  restApprovals,
-  restAuditSink,
-  restNotifications,
+  TargetKind,
   restViews,
   SortDirection,
-  springNotifications,
-  TargetKind,
-  TimeBucket,
+  NumberOp,
   ViewAudience,
-  type AuditEntry,
   type CallContext,
   type Query,
   type Resource,
   type SavedView,
 } from "../../src/index.ts"
+import { Aggregate, TimeBucket } from "../../src/entry/features.ts"
+import { AuditOutcome, restAuditSink, type AuditEntry } from "../../src/entry/history.ts"
+import { backendSession } from "../../src/entry/auth.ts"
+import { CursorDirection } from "../../src/core/constants.ts"
+import { ExportFormat } from "../../src/entry/files.ts"
+import { NotificationAct, restNotifications, springNotifications } from "../../src/entry/live.ts"
 import { isRecord, isString } from "../../src/core/guards.ts"
 import { openApiDocument } from "../../src/openapi/index.ts"
 import {
@@ -65,7 +58,7 @@ afterEach(() => {
 
 const context: CallContext = {
   signal: new AbortController().signal,
-  session: { user: { id: "ana" }, tenant: "acme", can: () => true, token: () => Promise.resolve("secret") },
+  session: { user: { id: "ana" }, tenant: "acme", has: () => true, token: () => Promise.resolve("secret") },
 }
 
 async function recordRequests(...runs: (() => unknown)[]) {
@@ -136,11 +129,16 @@ async function callServices() {
   await callService(
     customers,
     7,
-    { status: "active", countryId: "ES", createdAt: period },
+    { status: ["active"], countryId: "ES", createdAt: period },
     { name: "Ana", email: "ana@example.com" },
   )
   await callService(orders, 7, { customerId: 1, number: "A-1" }, { customerId: 1, number: "A-1", total: 12 })
-  await callService(products, "p1", { name: "Pen", price: { min: 1, max: 2 } }, { name: "Pen", price: 1 })
+  await callService(
+    products,
+    "p1",
+    { name: "Pen", price: { op: NumberOp.between, min: 1, max: 2 } },
+    { name: "Pen", price: 1 },
+  )
   await recordRequests(() => customers.service.create?.({ name: "Ana" }, { ...context, idempotencyKey: "once" }))
 }
 
@@ -170,12 +168,8 @@ const entry: AuditEntry = {
 }
 
 async function callGovernance() {
-  const approvals = restApprovals("/api/approvals", { tenant })
   const audit = restAuditSink("/api/audit", { tenant })
-  const person = { signal: context.signal, session: { user: undefined, ...context.session, can: () => true } }
   await recordRequests(
-    () => approvals.list({ status: [ApprovalStatus.pending] }, context),
-    () => approvals.decide("a1", ApprovalDecision.approve, { ...person, key: "k1", note: "Fine" }),
     () => audit.append(entry, context),
     () =>
       audit.list?.(
@@ -212,8 +206,8 @@ async function callStores() {
     () => views.save(view, context),
     () => views.remove("v1", context),
     () => session.read(),
-    () => session.signIn.execute({ kind: ActionTargetKind.none }, { email: "ana@example.com", password: "secret" }),
-    () => session.signOut.execute({ kind: ActionTargetKind.none }),
+    () => runGoverned(session.signIn, { kind: TargetKind.none }, { email: "ana@example.com", password: "secret" }),
+    () => runGoverned(session.signOut, { kind: TargetKind.none }),
     () => tenant.options.list(context),
   )
 }
@@ -258,12 +252,12 @@ async function callActions() {
     countryId: "es",
     planId: "free",
   } as const
-  const target = { kind: ActionTargetKind.row, row: { ...row, createdAt: "2026-01-01", deletedAt: null } } as const
+  const target = { kind: TargetKind.row, row: { ...row, createdAt: "2026-01-01", deletedAt: null } } as const
   await recordRequests(
-    () => activate.execute(target, undefined, context),
-    () => changePlan.execute(target, { planId: "pro", from: "2026-01-01" }, { ...context, idempotencyKey: "k" }),
-    () => assign.execute({ kind: ActionTargetKind.rows, rows: [target.row] }, { ownerId: 1 }, context),
-    () => customerStatus.actions.suspend.execute(target, { reason: "Unpaid" }, context),
+    () => runGoverned(activate, target, undefined, context),
+    () => runGoverned(changePlan, target, { planId: "pro", from: "2026-01-01" }, { ...context, idempotencyKey: "k" }),
+    () => runGoverned(assign, { kind: TargetKind.rows, rows: [target.row] }, { ownerId: 1 }, context),
+    () => runGoverned(customerStatus.actions.suspend, target, { reason: "Unpaid" }, context),
   )
 }
 
@@ -271,7 +265,7 @@ describe("the document and the client", () => {
   test.each([
     ["restService and springService", callServices],
     ["restHistory and restThread", callFeeds],
-    ["restApprovals and restAuditSink", callGovernance],
+    ["restAuditSink", callGovernance],
     ["restViews, backendSession and the tenants", callStores],
     ["restNotifications", callNotifications],
     ["the actions' requests", callActions],
@@ -294,6 +288,7 @@ describe("the document and the client", () => {
       "plans_update",
       "plans_delete",
       "customers_block",
+      "me",
     ])
   })
 })

@@ -7,6 +7,8 @@ import { beforeEach, expect, expectTypeOf, test, vi } from "vitest"
 import { SecretList, type SecretListProps, type SecretListText, type StoredSecret } from "@/components/ui/secret-list"
 
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
+import { isComponent } from "./agent-snapshot"
 
 let approve = false
 const agent = createAgent({ allow: (step) => !step.confirm || approve })
@@ -199,10 +201,8 @@ test("an unknown name fails with why, and a list that isn't selectable refuses b
 
 test("the row checkboxes are left to the list's actions: agents see only named components", () => {
   render(<Secrets />)
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
-  expect(components.some((entry) => entry.component === "checkbox")).toBe(false)
+  const components = agent.snapshot().filter(isOnPage)
+  expect(components.some(isComponent("checkbox"))).toBe(false)
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
 })
 

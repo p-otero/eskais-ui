@@ -7,6 +7,7 @@ import {
   Children,
   createContext,
   isValidElement,
+  memo,
   use,
   useId,
   useState,
@@ -91,6 +92,48 @@ function Count({ value, className }: { value: ReactNode; className?: string }) {
   )
 }
 
+type ColumnBodyProps = {
+  titleId: string
+  empty: ReactNode
+  value: string | undefined
+  ids: string[] | undefined
+  inTransferBoard: boolean
+  children: BoardColumnProps["children"]
+}
+
+// Perf: while a card is carried, every column hears the new lists; one whose cards stayed keeps its array of ids, so
+// its scroll area and cards don't render again.
+const ColumnBody = memo(function ColumnBody({
+  titleId,
+  empty,
+  value,
+  ids,
+  inTransferBoard,
+  children,
+}: ColumnBodyProps) {
+  const cards = typeof children === "function" ? children(ids ?? []) : children
+  const isEmpty = ids ? ids.length === 0 : Children.toArray(cards).length === 0
+  return (
+    <ScrollArea className="flex min-h-0 flex-col">
+      <ScrollAreaViewport aria-labelledby={titleId} className="h-auto max-h-(--board-column-max-height)">
+        <ScrollAreaContent className="flex flex-col gap-items px-items pb-items content-auto">
+          {isEmpty && empty !== undefined && <Empty className="p-group">{empty}</Empty>}
+          {ids && value !== undefined ? (
+            <BoardList value={value} aria-labelledby={titleId}>
+              {cards}
+            </BoardList>
+          ) : (
+            !isEmpty && <StaticCardList inTransferBoard={inTransferBoard}>{cards}</StaticCardList>
+          )}
+        </ScrollAreaContent>
+      </ScrollAreaViewport>
+      <ScrollAreaScrollbar>
+        <ScrollAreaThumb />
+      </ScrollAreaScrollbar>
+    </ScrollArea>
+  )
+})
+
 type BoardColumnProps = Omit<ComponentProps<"li">, "title" | "children" | "value"> & {
   title: string
   /** The column's list in a board that moves cards; its `children` function renders the list's cards. */
@@ -141,9 +184,7 @@ function BoardColumn({
   const { collapse, expand, collapseTooltip, expandTooltip } = { ...boardColumnLabels, ...labels }
   const lists = useBoardLists()
   const ids = value === undefined ? undefined : lists?.[value]
-  const cards = typeof children === "function" ? children(ids ?? []) : children
   const shownCount = count === undefined && ids ? ids.length : count
-  const isEmpty = ids ? ids.length === 0 : Children.toArray(cards).length === 0
 
   const header = (
     <div
@@ -201,23 +242,9 @@ function BoardColumn({
     )
 
   const body = (
-    <ScrollArea className="flex min-h-0 flex-col">
-      <ScrollAreaViewport aria-labelledby={titleId} className="h-auto max-h-(--board-column-max-height)">
-        <ScrollAreaContent className="flex flex-col gap-items px-items pb-items content-auto">
-          {isEmpty && empty !== undefined && <Empty className="p-group">{empty}</Empty>}
-          {ids && value !== undefined ? (
-            <BoardList value={value} aria-labelledby={titleId}>
-              {cards}
-            </BoardList>
-          ) : (
-            !isEmpty && <StaticCardList inTransferBoard={lists !== null}>{cards}</StaticCardList>
-          )}
-        </ScrollAreaContent>
-      </ScrollAreaViewport>
-      <ScrollAreaScrollbar>
-        <ScrollAreaThumb />
-      </ScrollAreaScrollbar>
-    </ScrollArea>
+    <ColumnBody titleId={titleId} empty={empty} value={value} ids={ids} inTransferBoard={lists !== null}>
+      {children}
+    </ColumnBody>
   )
 
   const surface = cn(

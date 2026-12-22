@@ -5,11 +5,14 @@ import { useRef, type ComponentProps } from "react"
 import { useActionBar } from "@/components/ui/use-action-bar"
 import { cn } from "@/lib/utils"
 
+export const ActionBarWhileTyping = { above: "above", hide: "hide" } as const
+export type ActionBarWhileTyping = (typeof ActionBarWhileTyping)[keyof typeof ActionBarWhileTyping]
+
 type MobileActionBarProps = Omit<ComponentProps<"section">, "ref"> & {
   /** Names the bar's region. */
   label: string
   /** Over the software keyboard, or out of the way while a field outside the bar is being typed in. */
-  whileTyping?: "above" | "hide"
+  whileTyping?: ActionBarWhileTyping
   /** Fixed at every width; otherwise a plain block in the page above the narrow breakpoint. */
   always?: boolean
 }

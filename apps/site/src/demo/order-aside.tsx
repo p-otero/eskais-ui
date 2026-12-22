@@ -1,30 +1,39 @@
 import {
-  ActionTargetKind,
-  defineAction,
-  LeaseStatus,
-  msg,
-  PollStatus,
+  DecisionKind,
+  serviceError,
   ServiceErrorKind,
   ServiceFailure,
-  serviceError,
-  type LeaseContext,
+  workLabelsOf,
+  type Action,
 } from "@eskais/app-sdk"
-import { useAction, useCooldown, useDataLayer, useLease, usePollUntil } from "@eskais/app-sdk/react"
+import { LeaseStatus, PollStatus, type LeaseContext } from "@eskais/app-sdk/live"
+import { useAction, useDataLayer, useLabels, useLocalized, useText } from "@eskais/app-sdk/react"
+import { useCooldown, useLease, usePollUntil } from "@eskais/app-sdk/live/react"
 import { MailIcon } from "lucide-react"
-import { useMemo } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { StatusPill } from "@/components/ui/status-pill"
 import { Tone } from "@/lib/tone"
 
-import { Op } from "./permissions"
-import { OrderStatus, type Order } from "./schemas"
-import { useText } from "./use-text"
+import type { Order } from "./schemas"
 
 const leaseFor = 15_000
 const reminderEvery = 30_000
 const deliveryTakes = 2_500
+
+type Reminder = { sentAt: number; nextAvailableAt: number }
+
+const sentAt = new Map<number, number>()
+
+/** Emails the customer a reminder of the unpaid order: the next one waits 30 seconds. */
+export function sendReminder(id: number): Reminder {
+  const now = Date.now()
+  sentAt.set(id, now)
+  return { sentAt: now, nextAvailableAt: now + reminderEvery }
+}
+
+const delivered = (id: number) => Promise.resolve({ delivered: Date.now() - (sentAt.get(id) ?? 0) >= deliveryTakes })
 
 type Lock = { token: string; expiresAt: number }
 
@@ -72,35 +81,6 @@ function release(id: number, context: LeaseContext) {
   }
 }
 
-const sentAt = new Map<number, number>()
-
-/** Emails the customer a reminder of the unpaid order: once every 30 seconds per order. */
-export const remindOrder = defineAction<Order, void, { sentAt: number; nextAvailableAt: number }>({
-  id: "orders.remind",
-  label: msg("demo.orders.remind"),
-  requires: Op.write,
-  can: (row) =>
-    row && row.status !== OrderStatus.pending
-      ? { allowed: false, reason: msg("demo.orders.onlyPendingReminder") }
-      : true,
-  run: (target) => {
-    if (target.kind !== ActionTargetKind.row)
-      throw new ServiceFailure(serviceError(ServiceErrorKind.validation, "One order at a time."))
-    const now = Date.now()
-    sentAt.set(target.row.id, now)
-    return Promise.resolve({
-      sentAt: now,
-      nextAvailableAt: now + reminderEvery,
-    })
-  },
-  feedback: {},
-})
-
-const delivered = (id: number) =>
-  Promise.resolve({
-    delivered: Date.now() - (sentAt.get(id) ?? 0) >= deliveryTakes,
-  })
-
 function OrderLease({ order }: { order: Order }) {
   const text = useText()
   const lease = useLease({
@@ -126,11 +106,14 @@ function OrderLease({ order }: { order: Order }) {
   )
 }
 
-function OrderReminder({ order }: { order: Order }) {
+type ReminderProps = { order: Order; remind: Action<Order, void, Reminder> }
+
+function OrderReminder({ order, remind: given }: ReminderProps) {
   const text = useText()
-  const { labels, localeCode } = useDataLayer()
-  const target = useMemo(() => ({ kind: ActionTargetKind.row, row: order }), [order])
-  const remind = useAction(remindOrder, target)
+  const { localeCode } = useDataLayer()
+  const action = useLocalized(given)
+  const work = useLabels(workLabelsOf)
+  const remind = useAction(action, { on: order })
   const cooldown = useCooldown(remind.result?.nextAvailableAt)
   const sent = remind.result?.sentAt
   const delivery = usePollUntil(
@@ -139,7 +122,7 @@ function OrderReminder({ order }: { order: Order }) {
     { enabled: sent !== undefined, key: sent, interval: 500, timeout: 10_000 },
   )
   const waiting = !cooldown.ready && cooldown.remainingMs !== undefined
-  const refused = remind.allowed === true ? undefined : remind.allowed.reason
+  const refused = remind.decision.kind === DecisionKind.allowed ? undefined : remind.decision.reason
   const note =
     sent === undefined
       ? undefined
@@ -154,12 +137,10 @@ function OrderReminder({ order }: { order: Order }) {
         disabled={waiting || remind.isPending || refused !== undefined}
         focusableWhenDisabled
         tooltip={refused}
-        onClick={() => void remind.run().catch(() => undefined)}
+        onClick={() => void remind.run()}
       >
         <MailIcon />
-        {waiting
-          ? labels.work.availableIn(Math.ceil((cooldown.remainingMs ?? 0) / 1000), localeCode)
-          : text("demo.orders.remind")}
+        {waiting ? work.availableIn(Math.ceil((cooldown.remainingMs ?? 0) / 1000), localeCode) : action.label}
       </Button>
       {note === undefined ? null : (
         <p aria-live="polite" className="text-body-sm text-muted-foreground">
@@ -171,7 +152,7 @@ function OrderReminder({ order }: { order: Order }) {
 }
 
 /** The order page's side column: who's handling it, and the reminder with its cooldown and delivery. */
-export function OrderAside({ order }: { order: Order }) {
+export function OrderAside({ order, remind }: ReminderProps) {
   const text = useText()
   return (
     <Card>
@@ -180,7 +161,7 @@ export function OrderAside({ order }: { order: Order }) {
       </CardHeader>
       <CardContent className="flex flex-col gap-items">
         <OrderLease order={order} />
-        <OrderReminder order={order} />
+        <OrderReminder order={order} remind={remind} />
       </CardContent>
     </Card>
   )

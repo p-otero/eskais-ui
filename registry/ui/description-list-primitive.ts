@@ -1,8 +1,9 @@
 import { definePrimitive, dispatch, type ChangeDetails } from "@ui-sdk/core"
 
 import { unavailable } from "@/lib/action-refusal"
+import type { ChangeReason } from "@/lib/change-reason"
 
-type DescriptionCopyDetails = ChangeDetails<"copy">
+type DescriptionCopyDetails = ChangeDetails<typeof ChangeReason.copy>
 
 type DescriptionValueOptions = {
   /** The text `copy` writes to the clipboard. */

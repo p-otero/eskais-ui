@@ -12,7 +12,7 @@ import {
   formMessagesEs,
 } from "@/components/ui/form"
 import { DateTimePicker } from "@/components/ui/date-time-picker"
-import { FormDialog } from "@/components/ui/form-dialog"
+import { FormDialog, FormDialogStep } from "@/components/ui/form-dialog"
 import { Input } from "@/components/ui/input"
 import { NativeSelect } from "@/components/ui/native-select"
 import {
@@ -214,7 +214,7 @@ function DeploymentDialog() {
         }}
         confirmDiscard="¿Descartar el despliegue que estás preparando?"
         reviewStep={{
-          title: (step) => (step === "review" ? "Revisa el despliegue" : "Nuevo despliegue"),
+          title: (step) => (step === FormDialogStep.review ? "Revisa el despliegue" : "Nuevo despliegue"),
           render: (values) => <Review values={values} />,
           labels: { edit: "Editar", confirm: "Crear despliegue" },
         }}

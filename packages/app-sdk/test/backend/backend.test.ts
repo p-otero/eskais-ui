@@ -1,16 +1,9 @@
 import { describe, expect, test, vi } from "vitest"
 
-import {
-  backendRewrites,
-  createBackendClient,
-  defineErrors,
-  ErrorReason,
-  joinUrl,
-  safeNextPath,
-  ServiceErrorKind,
-  ServiceFailure,
-  signInHref,
-} from "../../src/index.ts"
+import { backendRewrites, createBackendClient, safeNextPath } from "../../src/entry/auth.ts"
+import { defineErrors, ErrorReason, ServiceErrorKind, ServiceFailure } from "../../src/index.ts"
+import { joinUrl } from "../../src/backend/backend.ts"
+import { signInHref } from "../../src/backend/next-path.ts"
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } })

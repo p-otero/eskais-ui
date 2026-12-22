@@ -29,10 +29,9 @@ function gated<Result>(action: string, gate: Gate, run: () => Result, wording?: 
 }
 
 const notReady = "isn't available: the resource isn't ready"
-const noPreview = "this action has no preview"
 
 // Security: the agent bridge passes arguments unchecked; each handle parses them and the service validates values.
-const resourceAgent = definePrimitive({
+const resourceAgent = /* @__PURE__ */ definePrimitive({
   name: "resource",
   options: { handle: "value", resourceKey: "string" },
   state: (options: { handle?: ResourceAgentHandle; resourceKey?: string }) => ({ key: options.resourceKey ?? "" }),
@@ -60,7 +59,7 @@ const resourceAgent = definePrimitive({
   agent: { actions: ["list", "get", "create", "update", "restore", "export", "openRelated"] },
 })
 
-const resourceRemove = definePrimitive({
+const resourceRemove = /* @__PURE__ */ definePrimitive({
   name: "resource-remove",
   options: { handle: "value" },
   state: (_options: { handle?: ResourceRemoveHandle }) => ({}),
@@ -107,7 +106,7 @@ function settle(action: string, gate: Gate, wording?: UnavailableWording) {
   return true
 }
 
-const resourceView = definePrimitive({
+const resourceView = /* @__PURE__ */ definePrimitive({
   name: "resource-view",
   options: { handle: "value" },
   state: (_options: { handle?: ResourceViewHandle }) => ({}),
@@ -200,7 +199,7 @@ type ResourceViewRemoveHandle = Worded & {
   removeView(id: unknown): Promise<unknown>
 }
 
-const resourceViewRemove = definePrimitive({
+const resourceViewRemove = /* @__PURE__ */ definePrimitive({
   name: "resource-view-remove",
   options: { handle: "value" },
   state: (_options: { handle?: ResourceViewRemoveHandle }) => ({}),
@@ -220,7 +219,7 @@ type ResourceQuickCreateHandle = Worded & {
   create(args: unknown): Promise<unknown>
 }
 
-const resourceQuickCreate = definePrimitive({
+const resourceQuickCreate = /* @__PURE__ */ definePrimitive({
   name: "resource-quick-create",
   options: { handle: "value" },
   state: (_options: { handle?: ResourceQuickCreateHandle }) => ({}),
@@ -239,9 +238,6 @@ type ResourceActionHandle = Worded & {
   /** Why the action can't run on this target (its shape, a missing row, a refusal), or nothing. */
   gate(target: unknown): Gate
   run(target: unknown, input: unknown): Promise<unknown>
-  /** Whether the action declares a `preview`. */
-  previews?: boolean
-  preview?: (target: unknown, input: unknown) => Promise<unknown>
 }
 
 const runArguments = new Set(["target", "input"])
@@ -255,17 +251,16 @@ function argumentsProblem(args: unknown): Gate {
   return `${unknown.map((key) => `"${key}"`).join(", ")} isn't an argument of run; ${example}`
 }
 
-const resourceAction = definePrimitive({
+const resourceAction = /* @__PURE__ */ definePrimitive({
   name: "resource-action",
   options: { handle: "value", actionId: "string" },
   state: (options: {
     handle?: ResourceActionHandle
     actionId?: string
-  }): { id: string; pending: boolean; error: unknown; preview: unknown } => ({
+  }): { id: string; pending: boolean; error: unknown } => ({
     id: options.actionId ?? "",
     pending: false,
     error: null,
-    preview: null,
   }),
   sync: (options) => ({ id: options.actionId ?? "" }),
   api: (context) => {
@@ -296,33 +291,10 @@ const resourceAction = definePrimitive({
         const input = isRecord(args) ? args.input : undefined
         return gated(id, handle.gate(target), () => track(handle.run(target, input)), handle.refusal)
       },
-      /** What `run` with the same arguments would change, without changing it: read it from the state's `preview`. */
-      preview(args?: unknown) {
-        const { handle } = context.options()
-        if (!handle) return unavailable("preview", notReady)
-        const problem = argumentsProblem(args)
-        if (problem !== undefined) return unavailableBecause("preview", problem, handle.refusal)
-        const { preview } = handle
-        if (handle.previews !== true || !preview) return unavailableBecause("preview", noPreview, handle.refusal)
-        const target = isRecord(args) ? args.target : undefined
-        const input = isRecord(args) ? args.input : undefined
-        return gated(
-          "preview",
-          handle.gate(target),
-          async () => {
-            context.store.set({ preview: null })
-            const result = await preview(target, input)
-            if (!destroyed) context.store.set({ preview: result })
-            return result
-          },
-          handle.refusal,
-        )
-      },
     }
   },
   slots: (slot) => ({ root: slot({ role: "group", attrs: (state) => ({ "data-action": state.id }) }) }),
-  controlled: ["preview"],
-  agent: { actions: ["run", "preview"] },
+  agent: { actions: ["run"] },
 })
 
 /**
@@ -331,7 +303,7 @@ const resourceAction = definePrimitive({
  * element, and a menu item is a part of its menu; this root, on the item's element, carries the run's state. Agents
  * don't see it as a component of its own: they press the item in its menu.
  */
-const resourceActionPress = definePrimitive({
+const resourceActionPress = /* @__PURE__ */ definePrimitive({
   name: "resource-action-press",
   options: {},
   state: (): { pending: boolean; error: unknown } => ({ pending: false, error: null }),
@@ -364,7 +336,7 @@ type ResourceDraftHandle = Worded & {
   restore(): Gate
 }
 
-const resourceDraft = definePrimitive({
+const resourceDraft = /* @__PURE__ */ definePrimitive({
   name: "resource-draft",
   options: { handle: "value" },
   state: (_options: { handle?: ResourceDraftHandle }) => ({}),

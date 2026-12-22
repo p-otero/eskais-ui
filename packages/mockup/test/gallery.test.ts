@@ -114,7 +114,8 @@ describe("parseVariant", () => {
   })
 })
 
-describe("gallery", () => {
+// Perf: the CLI tests start Bun, a process of their own, which takes seconds on a loaded machine.
+describe("gallery", { timeout: 60_000 }, () => {
   test("includes every screenshot exactly once, labelled and linked to its page", () => {
     const dir = fixtureOutput()
     const outcome = writeGallery(dir)

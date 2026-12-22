@@ -76,7 +76,7 @@ export async function commitOnServer<T>(
   server: ServerImport<T>,
   rows: readonly ImportRow<T>[],
   { onProgress, ...context }: CallContext & { onProgress?: ((done: number, total: number) => void) | undefined },
-): Promise<ImportSummary> {
+): Promise<Omit<ImportSummary, "leftOut">> {
   onProgress?.(0, rows.length)
   try {
     const saved = await server.commit(

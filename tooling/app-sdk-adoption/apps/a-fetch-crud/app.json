@@ -1,0 +1,38 @@
+{
+  "id": "a-fetch-crud",
+  "title": "Tickets on fetch and useState",
+  "kind": "migration",
+  "summary": "A REST list with its filters and page in the URL, a create form that shows the server's sentences, and an optimistic toggle, all on `fetch`, `useState` and `useEffect`. Moved the way `references/data-and-services.md` (\"Moving fetch + useState onto a resource\") says, one piece per step.",
+  "steps": [
+    {
+      "id": "01-data-layer",
+      "title": "Mount the DataLayer once",
+      "piece": "DataLayer + createDataClient + historyRouter",
+      "doc": "data-and-services.md, Moving fetch + useState onto a resource, step 2",
+      "patterns": ["dataLayer"]
+    },
+    {
+      "id": "02-resource-list",
+      "title": "The list on a resource, its filters in the view",
+      "piece": "defineResource + restService + useView + useResourceList",
+      "doc": "data-and-services.md, Moving fetch + useState onto a resource, steps 1, 3 and 5",
+      "patterns": ["fetchInEffect", "urlParams"],
+      "remove": ["src/use-url-filters.ts"]
+    },
+    {
+      "id": "03-create",
+      "title": "The create through the resource, the server's words through the error policy",
+      "piece": "useResourceMutations().create + defineErrors({ messageSource: server })",
+      "doc": "data-and-services.md, Moving fetch + useState onto a resource, step 4; actions-and-errors.md, The server's own message",
+      "patterns": ["handWrite", "errorBody"]
+    },
+    {
+      "id": "04-optimistic-toggle",
+      "title": "The toggle as an optimistic update",
+      "piece": "useResourceMutations().update(…, { optimistic: true })",
+      "doc": "data-and-services.md, Hooks",
+      "patterns": ["optimisticUpdate"],
+      "remove": ["src/api.ts"]
+    }
+  ]
+}

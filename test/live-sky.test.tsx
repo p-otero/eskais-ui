@@ -18,6 +18,7 @@ import { seededRandom } from "@/components/ui/live-sky-street"
 import { createOpenMeteo, parseForecast, type SkyWeather } from "@/components/ui/live-sky-weather"
 
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 
@@ -343,9 +344,7 @@ test("an agent reads the summary and moves the sky by coordinates or by name", a
   render(
     <LiveSky label="Sky" fetchWeather={fetchWeather} searchPlaces={searchPlaces} onLocationChange={onLocationChange} />,
   )
-  const entries = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const entries = agent.snapshot().filter(isOnPage)
   for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const sky = entries.find((entry) => entry.label === "Sky")
   expect(sky?.actions).toEqual(expect.arrayContaining(["setLocation", "geolocate", "refresh"]))

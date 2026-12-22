@@ -1,6 +1,7 @@
 import { abortedFailure, backoffDelay, sleep, untilAborted } from "../async/wait.ts"
-import { ErrorReason, Feedback, Idempotency, Operation } from "../core/constants.ts"
+import { ErrorReason, FeedbackPlace, Idempotency, Operation } from "../core/constants.ts"
 import type { CallContext } from "../core/contracts.ts"
+import type { RouterAdapter } from "../navigation/router.ts"
 import {
   isServiceError,
   reasonOf,
@@ -10,16 +11,20 @@ import {
   type ServiceFieldError,
 } from "../core/errors.ts"
 import { isFunction } from "../core/guards.ts"
-import { AppActionRefusedError } from "../core/refusal.ts"
+import { ActionRefusedError, PendingError, refusalText, tookTheCall, UnreadableAnswerError } from "../core/decision.ts"
+import { errorsEn, issuesEn } from "../i18n/catalog-en-parts.ts"
+import { ownLookup } from "../i18n/current-locale.ts"
 import { fieldErrorKey } from "../i18n/field-error-key.ts"
 import { lookup, resolveText, type Locale, type MessageValues, type Text } from "../i18n/locale.ts"
 import type { Session } from "../session/session.ts"
+import { untilKnown } from "../session/until-known.ts"
 import type { ErrorAdapter } from "./adapters.ts"
 import { formPath } from "./formats.ts"
 import { idempotencyKey } from "./idempotency.ts"
 
-/** Where the locale words a backend code: `errors.codes.unknown_email`. */
-export function errorCodeKey(code: string): string {
+const english = { errors: errorsEn, issues: issuesEn }
+
+function errorCodeKey(code: string): string {
   return `errors.codes.${code}`
 }
 
@@ -27,7 +32,7 @@ export function errorCodeKey(code: string): string {
 export type FieldLabel = (path: string) => string | undefined
 
 const issueText = (code: string | undefined, locale: Locale | undefined, values: MessageValues) =>
-  code === undefined ? undefined : lookup(locale, `issues.${code}`, values)
+  code === undefined ? undefined : ownLookup(english, locale, `issues.${code}`, values)
 
 export type FieldTextOptions = {
   /** A resource's key: its `resources.<key>.errors.<path>.<code>` words the code for that field first. */
@@ -36,7 +41,11 @@ export type FieldTextOptions = {
   values?: MessageValues | ((path: string, code: string) => MessageValues | undefined) | undefined
 }
 
-export type AppError = ServiceError & { reason: ErrorReason }
+export type AppError = ServiceError & {
+  reason: ErrorReason
+  /** The key of the action's own `error` it matched, `run`'s `reason`, with its words when they're a text. */
+  declared?: DeclaredError | undefined
+}
 
 /**
  * Whose words `errors.text` shows. `catalog` (the default) shows the app's: the code's, the reason's, the locale's.
@@ -48,7 +57,7 @@ export type ErrorMessage = (typeof ErrorMessage)[keyof typeof ErrorMessage]
 
 export type ReasonPolicy = {
   message?: Text
-  feedback?: Feedback
+  place?: FeedbackPlace
   retry?: boolean
   /** Over `messageSource` in the options, under a code's. */
   messageSource?: ErrorMessage
@@ -57,10 +66,13 @@ export type ReasonPolicy = {
 export type CodePolicy = {
   reason?: ErrorReason
   message?: Text
-  feedback?: Feedback
+  place?: FeedbackPlace
   /** Over the reason's `messageSource` and the options'. */
   messageSource?: ErrorMessage
 }
+
+/** The key of an action's own `error` that matched, `run`'s `reason`, and its words when they're a text. */
+export type DeclaredError = { readonly key: string | number; readonly message?: Text | undefined }
 
 /** `true` runs the failed call again; `false` or a rejection gives up. */
 export type Reauthenticate = (error: AppError) => Promise<boolean> | boolean
@@ -77,15 +89,17 @@ export type ErrorsOptions = {
   adapters?: readonly ErrorAdapter[]
   reasons?: Partial<Readonly<Record<ErrorReason, ReasonPolicy>>>
   codes?: Readonly<Record<string, CodePolicy>>
-  /** For writes whose action doesn't say; success as a toast and errors by reason by default. */
-  mutations?: { success?: Feedback; error?: Feedback }
   /**
    * 2 retries by default, each waiting exponentially from 300 ms with jitter, at most 5 s. A `Retry-After` (`retryAt`)
    * waits at least that long, and one further than 5 s isn't retried: the caller (a poll) asks again later.
    */
   retry?: RetryOptions
   reauthenticate?: Reauthenticate
-  /** Whose words `text` shows for every error, unless its code or reason says otherwise; `catalog` by default. */
+  /**
+   * Whose words `text` shows, unless a code or reason says otherwise. By default the app's own words for the code or
+   * reason, then the server's sentence wherever it gives one, then the catalog's; `server` puts the server's first and
+   * `catalog` never shows it.
+   */
   messageSource?: ErrorMessage
 }
 
@@ -99,9 +113,11 @@ export type CallOptions = {
   idempotencyKey?: string | undefined
   /** This call's tries over the policy's `retry`; `false` for none. Re-authentication still runs once. */
   retry?: RetryOptions | false | undefined
+  router?: RouterAdapter | undefined
 }
 
-export type FeedbackOptions = { operation?: Operation; feedback?: Feedback | undefined }
+/** A write's `place` is the app's `feedback.error.place`, under the code's and the reason's. */
+export type PlaceOptions = { operation?: Operation; place?: FeedbackPlace | undefined }
 
 export type Errors = {
   /** What `defineErrors` was given. */
@@ -110,8 +126,8 @@ export type Errors = {
   classify(raw: unknown): AppError
   /**
    * The code's message, `errors.codes.<code>` in the locale, the reason's, or `errors.<reason>` in the locale (or in
-   * `fallback`); never the transport's raw message. Where `messageSource` is `server`, the error's `serverMessage`
-   * comes first, and a refusal says its own reason. The locale is the app's unless given one.
+   * `fallback`); never the transport's raw message. The server's `serverMessage` comes before the catalog's words by
+   * default and first of all where `messageSource` is `server`; a refusal says its own reason. The locale is the app's unless given one.
    */
   text(error: AppError, locale?: Locale, fallback?: Readonly<Record<ErrorReason, string>>): string
   /** The code's own message, else `errors.codes.<code>` in the locale; `undefined` when neither words it. */
@@ -130,10 +146,8 @@ export type Errors = {
     label?: FieldLabel,
     options?: FieldTextOptions,
   ): Record<string, string>
-  /** The action's `feedback.error`, then the code's, the reason's and `mutations.error`. */
-  feedback(error: AppError, options?: FeedbackOptions): Feedback
-  /** The action's `feedback.success`, then `mutations.success`. */
-  successFeedback(feedback?: Feedback): Feedback
+  /** Where `error` shows: the code's `place`, the reason's, then a write's `place` (a toast by default). */
+  place(error: AppError, options?: PlaceOptions): FeedbackPlace
   /** `unauthorized` and `session-expired`, never a network error. */
   needsReauth(error: AppError): boolean
   /** Takes over from `reauthenticate` until removed. */
@@ -146,20 +160,24 @@ export type Errors = {
   run<R>(call: (context: CallContext) => Promise<R>, options: CallOptions): Promise<R>
 }
 
-const defaultFeedback: Readonly<Record<ErrorReason, Feedback>> = {
-  [ErrorReason.network]: Feedback.toast,
-  [ErrorReason.timeout]: Feedback.toast,
-  [ErrorReason.unauthorized]: Feedback.toast,
-  [ErrorReason.sessionExpired]: Feedback.toast,
-  [ErrorReason.forbidden]: Feedback.toast,
-  [ErrorReason.notFound]: Feedback.toast,
-  [ErrorReason.conflict]: Feedback.inline,
-  [ErrorReason.editConflict]: Feedback.dialog,
-  [ErrorReason.validation]: Feedback.inline,
-  [ErrorReason.rateLimited]: Feedback.toast,
-  [ErrorReason.server]: Feedback.toast,
-  [ErrorReason.unknown]: Feedback.toast,
-  [ErrorReason.aborted]: Feedback.silent,
+const defaultFeedback: Readonly<Record<ErrorReason, FeedbackPlace>> = {
+  [ErrorReason.network]: FeedbackPlace.toast,
+  [ErrorReason.timeout]: FeedbackPlace.toast,
+  [ErrorReason.unauthorized]: FeedbackPlace.toast,
+  [ErrorReason.sessionExpired]: FeedbackPlace.toast,
+  [ErrorReason.forbidden]: FeedbackPlace.toast,
+  [ErrorReason.notFound]: FeedbackPlace.toast,
+  [ErrorReason.conflict]: FeedbackPlace.inline,
+  [ErrorReason.editConflict]: FeedbackPlace.dialog,
+  [ErrorReason.validation]: FeedbackPlace.inline,
+  [ErrorReason.rateLimited]: FeedbackPlace.toast,
+  [ErrorReason.server]: FeedbackPlace.toast,
+  [ErrorReason.unknown]: FeedbackPlace.toast,
+  [ErrorReason.aborted]: FeedbackPlace.silent,
+}
+
+const mutationFeedback: Partial<Record<ErrorReason, FeedbackPlace>> = {
+  [ErrorReason.editConflict]: FeedbackPlace.dialog,
 }
 
 const retriedByDefault = new Set<ErrorReason>([ErrorReason.network, ErrorReason.timeout, ErrorReason.rateLimited])
@@ -198,13 +216,11 @@ export function defineErrors(options: ErrorsOptions = {}): Errors {
     return undefined
   }
 
-  const codeOf = (error: AppError) => (error.code === undefined ? undefined : options.codes?.[error.code])
+  const codeOf = (error: AppError): CodePolicy | undefined =>
+    error.code === undefined ? undefined : options.codes?.[error.code]
 
   const messageSourceOf = (error: AppError) =>
-    codeOf(error)?.messageSource ??
-    options.reasons?.[error.reason]?.messageSource ??
-    options.messageSource ??
-    ErrorMessage.catalog
+    codeOf(error)?.messageSource ?? options.reasons?.[error.reason]?.messageSource ?? options.messageSource
 
   function retries(error: AppError, operation: Operation, idempotent: boolean) {
     if (operation === Operation.mutation && !idempotent) return false
@@ -243,7 +259,9 @@ export function defineErrors(options: ErrorsOptions = {}): Errors {
       signal,
       ...(given.session === undefined ? {} : { session: given.session }),
       ...(keyed === undefined ? {} : { idempotencyKey: keyed }),
+      ...(given.router === undefined ? {} : { router: given.router }),
     }
+    if (given.operation === Operation.query) await untilKnown(given.session, signal)
     const attempt = async (tried: number, reauthed: boolean): Promise<R> => {
       if (signal.aborted) throw abortedFailure(signal)
       const startedAt = generation
@@ -251,6 +269,7 @@ export function defineErrors(options: ErrorsOptions = {}): Errors {
         return await call(context)
       } catch (raw) {
         if (signal.aborted) throw abortedFailure(signal)
+        if (tookTheCall(raw)) throw raw
         const error = classify(raw)
         if (error.reason === ErrorReason.aborted) throw new ServiceFailure(error)
         if (needsReauth(error) && !reauthed) {
@@ -298,15 +317,21 @@ export function defineErrors(options: ErrorsOptions = {}): Errors {
     options,
     classify,
     text(error, locale, fallback) {
-      if (error.cause instanceof AppActionRefusedError) return error.cause.reason ?? error.cause.text
-      if (error.serverMessage !== undefined && messageSourceOf(error) === ErrorMessage.server)
-        return error.serverMessage
+      if (error.cause instanceof ActionRefusedError) return error.cause.decision.reason || refusalText(error.cause)
+      if (error.cause instanceof PendingError && error.cause.message !== "") return error.cause.message
+      if (error.cause instanceof UnreadableAnswerError)
+        return ownLookup(english, locale, "errors.unreadable-answer", { fields: error.cause.paths.join(", ") }) ?? ""
+      const source = messageSourceOf(error)
+      if (error.serverMessage !== undefined && source === ErrorMessage.server) return error.serverMessage
+      const declared = error.declared?.message
+      if (declared !== undefined) return resolveText(declared, locale)
       const coded = codeText(error.code, locale)
       if (coded !== undefined) return coded
       const own = options.reasons?.[error.reason]?.message
       if (own !== undefined) return resolveText(own, locale)
+      if (error.serverMessage !== undefined && source === undefined) return error.serverMessage
       const key = `errors.${error.reason}`
-      return fallback?.[error.reason] ?? lookup(locale, key) ?? key
+      return fallback?.[error.reason] ?? ownLookup(english, locale, key) ?? key
     },
     codeText,
     fieldText,
@@ -315,18 +340,16 @@ export function defineErrors(options: ErrorsOptions = {}): Errors {
       for (const field of error.fields ?? []) texts[formPath(field.path)] ??= fieldText(field, locale, label, given)
       return texts
     },
-    feedback(error, { operation = Operation.query, feedback } = {}) {
+    place(error, { operation = Operation.query, place } = {}) {
       return (
-        feedback ??
-        codeOf(error)?.feedback ??
-        options.reasons?.[error.reason]?.feedback ??
+        codeOf(error)?.place ??
+        options.reasons?.[error.reason]?.place ??
         (operation === Operation.mutation && error.reason !== ErrorReason.aborted
-          ? options.mutations?.error
+          ? (mutationFeedback[error.reason] ?? place ?? FeedbackPlace.toast)
           : undefined) ??
         defaultFeedback[error.reason]
       )
     },
-    successFeedback: (feedback) => feedback ?? options.mutations?.success ?? Feedback.toast,
     needsReauth,
     onReauthenticate(handler) {
       handlers.push(handler)
@@ -337,10 +360,4 @@ export function defineErrors(options: ErrorsOptions = {}): Errors {
     },
     run,
   }
-}
-
-export function classifyError(raw: unknown, errors: Errors | undefined): AppError {
-  if (errors) return errors.classify(raw)
-  const error = toServiceError(raw)
-  return { ...error, reason: reasonOf(error) }
 }

@@ -1,11 +1,11 @@
 import {
-  ActionScope,
-  ColumnKind,
   defineAction,
   defineResource,
+  defineValues,
   FormStage,
   memoryRouter,
   memoryService,
+  MoneyUnits,
   type RouterAdapter,
 } from "@eskais/app-sdk"
 import { DataLayer } from "@eskais/app-sdk/react"
@@ -17,6 +17,8 @@ import type { ReactNode } from "react"
 import { afterEach, describe, expect, test, vi } from "vitest"
 import { z } from "zod"
 
+import { data, text, choice, money } from "@/components/ui/fields"
+import { NavDialogs } from "@/components/ui/nav-dialogs"
 import { ResourceDetail } from "@/components/ui/resource-detail"
 import { ResourceForm } from "@/components/ui/resource-form"
 import { ResourceList } from "@/components/ui/resource-list"
@@ -24,6 +26,8 @@ import { ResourcePage } from "@/components/ui/resource-page"
 import { Stat, StatGroup, StatGroupNarrow, StatLabel, StatValue } from "@/components/ui/stat"
 
 import { axeViolations } from "./axe"
+
+const TOTAL = "total"
 
 const agent = createAgent()
 
@@ -35,13 +39,11 @@ afterEach(() => {
 const Status = { pending: "pending", paid: "paid" } as const
 const order = z.object({
   id: z.number(),
-  number: z.string().meta({ title: "Number" }),
-  status: z.enum(Status).meta({ title: "Status" }),
-  total: z.number().meta({ title: "Total" }),
+  number: z.string(),
+  status: z.enum(Status),
+  total: z.number(),
 })
-type Order = z.infer<typeof order>
-
-function shop(primary?: string) {
+function shop() {
   const service = memoryService(order, {
     rows: [
       { id: 1, number: "SO-1", status: Status.pending, total: 120 },
@@ -49,43 +51,42 @@ function shop(primary?: string) {
       { id: 3, number: "SO-3", status: Status.pending, total: 45 },
     ],
   })
-  const orders = defineResource<Order>()({
-    key: "orders",
-    label: { one: "Order", other: "Orders" },
-    schema: order,
+  const orders = defineResource("orders", {
+    one: "Order",
+    other: "Orders",
     service,
     title: (row) => row.number,
-    columns: [
-      { key: "number" },
-      { key: "status", as: ColumnKind.status, valueLabels: { pending: "Pending", paid: "Paid" } },
-      { key: "total", as: ColumnKind.currency, currency: "USD" },
-    ],
-    filters: [{ key: "status" }],
-    ...(primary === undefined ? {} : { detail: { primary } }),
+    fields: {
+      id: data(z.number()),
+      number: text({ label: "Number" }),
+      status: choice(defineValues({ pending: "Pending", paid: "Paid" }), {
+        label: "Status",
+        required: true,
+        filter: true,
+      }),
+      total: money({ label: "Total", required: true, units: MoneyUnits.major, currency: "USD" }),
+    },
   })
-  const markPaid = defineAction<Order>({
+  const markPaid = defineAction(orders, {
     id: "orders.markPaid",
     label: "Mark as paid",
-    resource: orders,
-    scope: [ActionScope.row],
-    can: (row) => (row?.status === Status.paid ? { allowed: false, reason: "It's already paid." } : true),
+    can: ({ row }) => (row?.status === Status.paid ? { allowed: false, reason: "It's already paid." } : true),
     run: () => Promise.resolve(),
   })
-  const cancel = defineAction<Order>({
+  const cancel = defineAction(orders, {
     id: "orders.cancel",
     label: "Cancel order",
-    resource: orders,
-    scope: [ActionScope.row],
     confirm: { tone: "destructive", description: "Cancels it" },
     run: () => Promise.resolve(),
   })
-  return { orders, actions: [cancel, markPaid] }
+  return { orders, actions: [markPaid, cancel] }
 }
 
 function Layer({ children, router = memoryRouter("/") }: { children: ReactNode; router?: RouterAdapter }) {
   return (
     <DataLayer client={new QueryClient({ defaultOptions: { queries: { retry: false } } })} router={router}>
       {children}
+      <NavDialogs />
     </DataLayer>
   )
 }
@@ -116,9 +117,9 @@ describe("a resource's pages by default", () => {
     await waitFor(() => expect(router.location().pathname).toBe("/orders/3"))
   })
 
-  test("`detail.primary` is the record's main button, the rest go in a menu with the destructive ones last", async () => {
+  test("the first action is the record's main button, and past three the rest go in a menu with the destructive ones last", async () => {
     const user = userEvent.setup({ delay: null })
-    const { orders, actions } = shop("orders.markPaid")
+    const { orders, actions } = shop()
     render(
       <Layer>
         <ResourceDetail resource={orders} id={1} actions={actions} />
@@ -131,7 +132,7 @@ describe("a resource's pages by default", () => {
   })
 
   test("a primary action that can't run gives its place to Edit, and the menu refuses an agent with why", async () => {
-    const { orders, actions } = shop("orders.markPaid")
+    const { orders, actions } = shop()
     render(
       <Layer>
         <ResourceDetail resource={orders} id={2} actions={actions} />
@@ -152,7 +153,7 @@ describe("a resource's pages by default", () => {
 
   test("a field whose column is an amount asks for it in the column's currency", async () => {
     const { orders } = shop()
-    expect(orders.fields(FormStage.create).find((field) => field.key === "total")).toMatchObject({
+    expect(orders.formFields(FormStage.create).find((field) => field.key === TOTAL)).toMatchObject({
       kind: "currency",
       currency: "USD",
     })

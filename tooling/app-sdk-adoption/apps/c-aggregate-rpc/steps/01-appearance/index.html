@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Projects</title>
+    <script id="first-paint">
+      ;(() => {
+        let stored
+        try {
+          stored = JSON.parse(localStorage.getItem("projects:settings.appearance") ?? "null")?.colorScheme
+        } catch {}
+        const choice = stored === "light" || stored === "dark" ? stored : "system"
+        const dark = choice === "system" ? matchMedia("(prefers-color-scheme: dark)").matches : choice === "dark"
+        document.documentElement.classList.toggle("dark", dark)
+        document.documentElement.style.colorScheme = dark ? "dark" : "light"
+      })()
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

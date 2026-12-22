@@ -1,17 +1,14 @@
 "use client"
 
-import {
-  refusalReason,
-  RefusalSubject,
-  refuseUnknown,
-  TileKind,
-  unavailableError,
-  type AnyMetric,
-  type Dashboard,
-  type DashboardLabels,
-  type MetricValue,
-} from "@eskais/app-sdk"
-import { useAgentSession, useDashboard, useDataLayer, type DashboardTileState } from "@eskais/app-sdk/react"
+import { ActionRefusedError } from "@eskais/app-sdk"
+import { RefusalSubject, refuseUnknown } from "@eskais/app-sdk/blocks"
+import { dashboardLabelsOf, dataLabelsOf } from "@eskais/app-sdk"
+import { LimitLevel, TileKind } from "@eskais/app-sdk/features"
+import { DecisionKind, RefusalKind, type DashboardLabels } from "@eskais/app-sdk"
+import { type AnyMetric, type Dashboard, type MetricValue } from "@eskais/app-sdk/features"
+import { useAgentSession, useLabels } from "@eskais/app-sdk/react"
+import { useDashboard } from "@eskais/app-sdk/features/react"
+import { useDataLayer, type DashboardTileState } from "@eskais/app-sdk/react"
 import { createParts } from "@ui-sdk/react/primitive"
 import type { ReactNode } from "react"
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceLine, XAxis, YAxis } from "recharts"
@@ -27,6 +24,7 @@ import {
 import { Link } from "@/components/ui/link"
 import { resourceDashboard, type ResourceDashboardHandle } from "@/components/ui/resource-dashboard-primitive"
 import { StatDelta } from "@/components/ui/stat"
+import { StatusPill, type StatusTone } from "@/components/ui/status-pill"
 import { cn } from "@/lib/utils"
 
 const { Root: AgentRoot } = createParts(resourceDashboard, { root: "span" })
@@ -120,6 +118,12 @@ function TileChart({ tile, value, locale }: { tile: DashboardTileState; value: M
   )
 }
 
+const limitTones = {
+  [LimitLevel.under]: "success",
+  [LimitLevel.near]: "warning",
+  [LimitLevel.reached]: "destructive",
+} as const satisfies Record<LimitLevel, StatusTone>
+
 /**
  * A `defineDashboard` as stat tiles and chart cards, each titled by a link to the list it counts, filtered as it
  * counts. Changes against the period before read with their direction in words; a target shows under the value and
@@ -135,9 +139,12 @@ function ResourceDashboard({
 }: ResourceDashboardProps) {
   const state = useDashboard(given, now === undefined ? {} : { now })
   const { dashboard, tiles } = state
-  const { router, localeCode, errors, locale, labels: data } = useDataLayer()
+  const { router, localeCode, errors, locale } = useDataLayer()
+  const data = useLabels(dataLabelsOf)
+  const dashboardLabels = useLabels(dashboardLabelsOf)
   const agentSession = useAgentSession()
-  const labels = { ...data.dashboard, ...labelsProp }
+  const labels = { ...dashboardLabels, ...labelsProp }
+  const percent = new Intl.NumberFormat(localeCode, { style: "percent", maximumFractionDigits: 0 })
   const name = label ?? dashboard.label ?? dashboard.id
   const stats = tiles.filter((tile) => tile.kind === TileKind.stat)
   const charts = tiles.filter((tile) => tile.kind !== TileKind.stat)
@@ -166,7 +173,15 @@ function ResourceDashboard({
     )
     if (found) return found
     const known = tiles.map((tile) => tile.metric.label)
-    throw unavailableError(action, refuseUnknown(RefusalSubject.metric, text, locale, known).reason, data.refusal)
+    throw new ActionRefusedError(
+      action,
+      {
+        kind: DecisionKind.denied,
+        code: RefusalKind.unavailable,
+        reason: refuseUnknown(RefusalSubject.metric, text, locale, known).reason,
+      },
+      data.refusal,
+    )
   }
 
   const handle: ResourceDashboardHandle = {
@@ -174,13 +189,13 @@ function ResourceDashboard({
     check: (raw) => {
       const tile = tileOf("value", raw)
       const allowed = dashboard.checkMetric(tile.metric.id, { session: agentSession })
-      if (allowed !== true) return allowed.reason
+      if (allowed.kind !== DecisionKind.allowed) return allowed.reason
       if (tile.error) return errors.text(errors.classify(tile.error), locale, data.errors)
       return tile.value === undefined ? data.refusals.stillLoading : undefined
     },
     checkOpen: (raw) => {
       const allowed = dashboard.checkMetric(tileOf("open", raw).metric.id, { session: agentSession })
-      return refusalReason(allowed)
+      return allowed.kind === DecisionKind.allowed ? undefined : allowed.reason
     },
     value(raw) {
       const { metric, value } = tileOf("value", raw)
@@ -197,6 +212,7 @@ function ResourceDashboard({
         formatted: value.formatted,
         ...(value.previous === undefined ? {} : { previous: shown(value.previous), change: value.change }),
         ...(value.target === undefined ? {} : { target: shown(value.target), progress: value.progress }),
+        ...(value.limit === undefined ? {} : { limit: shown(value.limit), usage: value.usage, level: value.level }),
         ...(value.groups === undefined ? {} : { groups: value.groups.map(shownPoint) }),
         ...(value.series === undefined ? {} : { series: value.series.map(shownPoint) }),
         list: new URL(metric.url({ now: state.now, router }), document.baseURI).href,
@@ -239,7 +255,15 @@ function ResourceDashboard({
                         />
                       )
                     }
-                    hint={value?.target === undefined ? undefined : labels.target(metric.format(value.target))}
+                    hint={
+                      value?.limit !== undefined ? (
+                        <StatusPill tone={limitTones[value.level ?? LimitLevel.under]}>
+                          {labels.limit(metric.format(value.limit), percent.format(value.usage ?? 0))}
+                        </StatusPill>
+                      ) : value?.target === undefined ? undefined : (
+                        labels.target(metric.format(value.target))
+                      )
+                    }
                   >
                     {tile.error
                       ? errors.text(errors.classify(tile.error), locale, data.errors)

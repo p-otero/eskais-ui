@@ -5,34 +5,33 @@ import { describe, expect, test, vi } from "vitest"
 import { z } from "zod"
 
 import {
-  belongsTo,
-  createSession,
+  data,
+  defineApp,
   defineErrors,
   defineResource,
   httpServiceError,
-  isPagePosition,
-  isRecord,
-  ValueType,
   memoryService,
-  Operation,
   PagePositionKind,
+  relationField,
   ServiceFailure,
-  TargetKind,
-  TotalKind,
+  textField,
   type CallContext,
   type Errors,
   type ResourceService,
   type Session,
 } from "../../src/index.ts"
+import { isPagePosition, isRecord } from "../../src/entry/blocks.ts"
+import { Operation, TargetKind } from "../../src/index.ts"
+import { ValueType, TotalKind } from "../../src/core/constants.ts"
 import {
   DataLayer,
-  useReauthenticate,
   useResource,
   useResourceCount,
-  useResourceFeed,
   useResourceList,
   useResourceMutations,
 } from "../../src/react/index.ts"
+import { useReauthenticate } from "../../src/react/entry/auth.ts"
+import { useResourceFeed } from "../../src/react/entry/live.ts"
 import { spanish } from "../fixtures/locales.ts"
 
 type Note = { id: string; owner: string; text: string }
@@ -43,20 +42,20 @@ const userOf = (session: Session | undefined) =>
 
 const unused = () => Promise.reject(new Error("unused"))
 
-function signedIn(id: string): Session {
-  return { ...createSession({ user: { id } }), token: () => Promise.resolve(`token-${id}`) }
-}
+type User = { id: string }
+
+const signedIn = (id: string): User => ({ id })
 
 function layer(options: { errors?: Errors } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  function wrapperFor(session: () => Session | undefined) {
+  function wrapperFor(user: () => User | null) {
     return function wrapper({ children }: { children: ReactNode }) {
-      const current = session()
       return (
         <DataLayer
           locale={spanish}
           client={client}
-          {...(current === undefined ? {} : { session: current })}
+          app={defineApp()}
+          user={user()}
           {...(options.errors === undefined ? {} : { errors: options.errors })}
         >
           {children}
@@ -84,8 +83,8 @@ describe("switching session", () => {
   test("a record and a count are read again with the new session only, never shown to the other user", async () => {
     const calls: string[] = []
     const record = async (operation: string, context: CallContext) => {
-      const token = (await context.session?.token?.()) ?? ""
-      calls.push(`${userOf(context.session)}:${token}:${operation}`)
+      await Promise.resolve()
+      calls.push(`${userOf(context.session)}:${operation}`)
     }
     const service: ResourceService<Note, string> = {
       capabilities: { position: PagePositionKind.page, total: TotalKind.exact },
@@ -102,34 +101,44 @@ describe("switching session", () => {
       update: unused,
       remove: unused,
     }
-    const notes = defineResource<Note>()({ key: "switch-notes", schema: note, service })
+    const notes = defineResource("switch-notes", {
+      one: "Note",
+      other: "Notes",
+      service,
+      title: (row) => row.owner,
+      fields: {
+        id: data(z.string()),
+        owner: textField(),
+        text: textField(),
+      },
+    })
     const { wrapperFor } = layer()
-    let session: Session | undefined = signedIn("ana")
+    let user: User | null = signedIn("ana")
     const seen: string[] = []
     const { result, rerender } = renderHook(
       () => {
         const shown = { record: useResource(notes, "1"), count: useResourceCount(notes, {}) }
-        if (shown.record.row) seen.push(`${userOf(session)}:${shown.record.row.owner}`)
+        if (shown.record.row) seen.push(`${user?.id ?? "nobody"}:${shown.record.row.owner}`)
         return shown
       },
-      { wrapper: wrapperFor(() => session) },
+      { wrapper: wrapperFor(() => user) },
     )
     await waitFor(() => expect(result.current.record.row?.owner).toBe("ana"))
     await waitFor(() => expect(result.current.count.count).toBe(3))
 
     const before = calls.length
-    session = signedIn("luis")
+    user = signedIn("luis")
     rerender()
     await waitFor(() => expect(result.current.record.row?.owner).toBe("luis"))
     await waitFor(() => expect(result.current.count.count).toBe(4))
-    expect(calls.slice(before).toSorted()).toEqual(["luis:token-luis:count", "luis:token-luis:get"])
+    expect(calls.slice(before).toSorted()).toEqual(["luis:count", "luis:get"])
     expect(seen.filter((entry) => entry.split(":")[0] !== entry.split(":")[1])).toEqual([])
 
     const signedOut = calls.length
-    session = undefined
+    user = null
     rerender()
     await waitFor(() => expect(result.current.record.row?.owner).toBe("nobody"))
-    expect(calls.slice(signedOut).every((entry) => entry.startsWith("nobody::"))).toBe(true)
+    expect(calls.slice(signedOut).every((entry) => entry.startsWith("nobody:"))).toBe(true)
   })
 })
 
@@ -137,29 +146,42 @@ describe("useResource with related records", () => {
   test("a caller that leaves doesn't cancel the record another caller still reads", async () => {
     const country = z.object({ id: z.number(), name: z.string() })
     const order = z.object({ id: z.number(), customerId: z.number(), countryId: z.number() })
-    const countries = defineResource<z.infer<typeof country>>()({
-      key: "share-countries",
-      schema: country,
+    const countries = defineResource("share-countries", {
+      one: "Country",
+      other: "Countries",
       service: memoryService(country, { rows: [{ id: 34, name: "España" }] }),
+      title: (row) => row.name,
+      fields: {
+        id: data(z.number()),
+        name: textField(),
+      },
     })
-    const customers = defineResource<z.infer<typeof country>>()({
-      key: "share-customers",
-      schema: country,
+    const customers = defineResource("share-customers", {
+      one: "Customer",
+      other: "Customers",
       service: memoryService(country, { rows: [{ id: 7, name: "Ana" }] }),
+      title: (row) => row.name,
+      fields: {
+        id: data(z.number()),
+        name: textField(),
+      },
     })
     const orderService = memoryService(order, { rows: [{ id: 1, customerId: 7, countryId: 34 }] })
     const release = gate()
-    const orders = defineResource<z.infer<typeof order>>()({
-      key: "share-orders",
-      schema: order,
-      service: {
-        ...orderService,
-        get: (id, context) =>
-          Promise.race([release.opened.then(() => orderService.get(id, context)), aborted(context.signal)]),
-      },
-      relations: {
-        customer: belongsTo(() => customers, { key: "customerId" }),
-        country: belongsTo(() => countries, { key: "countryId" }),
+    const slow: typeof orderService = {
+      ...orderService,
+      get: (id, context) =>
+        Promise.race([release.opened.then(() => orderService.get(id, context)), aborted(context.signal)]),
+    }
+    const orders = defineResource("share-orders", {
+      one: "Order",
+      other: "Orders",
+      service: slow,
+      title: (row) => String(row.id),
+      fields: {
+        id: data(z.number()),
+        customerId: relationField(() => customers, { required: true, show: "name", load: true }),
+        countryId: relationField(() => countries, { required: true, show: "name", load: true }),
       },
     })
     const { wrapperFor } = layer()
@@ -180,9 +202,9 @@ describe("writes", () => {
       rows: ["a", "b", "c"].map((id) => ({ id, owner: "ana", text: id })),
     })
     const remove = service.remove.bind(service)
-    const notes = defineResource<Note>()({
-      key: "partial-notes",
-      schema: note,
+    const notes = defineResource("partial-notes", {
+      one: "Note",
+      other: "Notes",
       service: {
         ...service,
         remove: async (target, context) => {
@@ -190,6 +212,12 @@ describe("writes", () => {
           await remove({ kind: TargetKind.ids, ids: target.ids.slice(0, 1) }, context)
           throw new ServiceFailure(httpServiceError(403, {}))
         },
+      },
+      title: (row) => row.owner,
+      fields: {
+        id: data(z.string()),
+        owner: textField(),
+        text: textField(),
       },
     })
     const { wrapperFor } = layer({ errors: defineErrors({ retry: { attempts: 0 } }) })
@@ -209,24 +237,31 @@ describe("writes", () => {
     const second = gate()
     const update = service.update.bind(service)
     let lists = 0
-    const notes = defineResource<Note>()({
-      key: "optimistic-notes",
-      schema: note,
-      service: {
-        ...service,
-        list: async (query, context) => {
-          lists += 1
-          if (lists > 1) await second.opened
-          return service.list(query, context)
-        },
-        update: async (id, patch, context) => {
-          if (id === "a") {
-            await first.opened
-            throw new ServiceFailure(httpServiceError(500, {}))
-          }
-          await second.opened
-          return update(id, patch, context)
-        },
+    const slow: typeof service = {
+      ...service,
+      list: async (query, context) => {
+        lists += 1
+        if (lists > 1) await second.opened
+        return service.list(query, context)
+      },
+      update: async (id, patch, context) => {
+        if (id === "a") {
+          await first.opened
+          throw new ServiceFailure(httpServiceError(500, {}))
+        }
+        await second.opened
+        return update(id, patch, context)
+      },
+    }
+    const notes = defineResource("optimistic-notes", {
+      one: "Note",
+      other: "Notes",
+      service: slow,
+      title: (row) => row.owner,
+      fields: {
+        id: data(z.string()),
+        owner: textField(),
+        text: textField(),
       },
     })
     const { wrapperFor } = layer({ errors: defineErrors({ retry: { attempts: 0 } }) })
@@ -257,9 +292,9 @@ describe("writes", () => {
   test("a failed optimistic update while a list loads for the first time lets it load", async () => {
     const service = memoryService(note, { rows: [{ id: "a", owner: "ana", text: "a" }] })
     let lists = 0
-    const notes = defineResource<Note>()({
-      key: "first-load-notes",
-      schema: note,
+    const notes = defineResource("first-load-notes", {
+      one: "Note",
+      other: "Notes",
       service: {
         ...service,
         list: (query, context) => {
@@ -267,6 +302,12 @@ describe("writes", () => {
           return lists === 1 ? aborted(context.signal) : service.list(query, context)
         },
         update: () => Promise.reject(new ServiceFailure(httpServiceError(500, {}))),
+      },
+      title: (row) => row.owner,
+      fields: {
+        id: data(z.string()),
+        owner: textField(),
+        text: textField(),
       },
     })
     const { wrapperFor } = layer({ errors: defineErrors({ retry: { attempts: 0 } }) })
@@ -286,7 +327,17 @@ describe("useResourceCount", () => {
       rows: ["Acme", "Acme Iberia", "Globex"].map((text, index) => ({ id: String(index), owner: "ana", text })),
     })
     const count = vi.spyOn(service, "count")
-    const notes = defineResource<Note>()({ key: "searched-notes", schema: note, service })
+    const notes = defineResource("searched-notes", {
+      one: "Note",
+      other: "Notes",
+      service,
+      title: (row) => row.owner,
+      fields: {
+        id: data(z.string()),
+        owner: textField(),
+        text: textField(),
+      },
+    })
     const { wrapperFor } = layer()
     const { result } = renderHook(() => useResourceCount(notes, {}, { search: "acme", refresh: { interval: 20 } }), {
       wrapper: wrapperFor(() => signedIn("ana")),
@@ -341,7 +392,17 @@ describe("useResourceFeed polling", () => {
       update: unused,
       remove: unused,
     }
-    const notes = defineResource<Note>()({ key: "polled-feed", schema: note, service })
+    const notes = defineResource("polled-feed", {
+      one: "Note",
+      other: "Notes",
+      service,
+      title: (row) => row.owner,
+      fields: {
+        id: data(z.string()),
+        owner: textField(),
+        text: textField(),
+      },
+    })
     const { wrapperFor } = layer()
     const { result } = renderHook(() => useResourceFeed(notes, { size: 4, refresh: { interval: 20 } }), {
       wrapper: wrapperFor(() => signedIn("ana")),

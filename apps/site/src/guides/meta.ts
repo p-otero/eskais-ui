@@ -1,4 +1,4 @@
-const guideGroups = ["Get started", "Theming", "Guides", "App SDK"] as const
+const guideGroups = ["Get started", "Theming", "Guides", "App SDK guides"] as const
 
 type GuideGroup = (typeof guideGroups)[number]
 
@@ -29,6 +29,16 @@ const guides: GuideMeta[] = [
       "lint-rules",
       "test-utils",
       "narrow",
+      "change-reason",
+      "orientation",
+      "object-fit",
+      "sort-direction",
+      "size",
+      "align",
+      "request-status",
+      "composer",
+      "sidebar-placement",
+      "height-mode",
       "duration-text",
       "number-text",
       "visual-viewport",
@@ -109,24 +119,27 @@ const guides: GuideMeta[] = [
   },
   {
     slug: "app-sdk",
-    group: "App SDK",
+    group: "App SDK guides",
     title: "App SDK",
     metaTitle: "App SDK: React screens from your data",
     description:
       "Declare resources, actions and navigation once; get tables, forms, records, a shell and agent tools in React, over any backend.",
     covers: [
+      "fields",
       "resource-kit",
       "resource-actions",
       "resource-conflict",
       "resource-routes",
       "resource-screen",
+      "resource-own-screen",
+      "resource-related-list",
       "nav-command",
       "app-next-backend",
     ],
   },
   {
     slug: "app-sdk-demo",
-    group: "App SDK",
+    group: "App SDK guides",
     title: "Demo app",
     metaTitle: "App SDK demo: a live shop back office",
     description:
@@ -134,7 +147,7 @@ const guides: GuideMeta[] = [
   },
   {
     slug: "app-sdk-data",
-    group: "App SDK",
+    group: "App SDK guides",
     title: "Data and views",
     metaTitle: "App SDK data: resources, views and feeds",
     description:
@@ -142,7 +155,7 @@ const guides: GuideMeta[] = [
   },
   {
     slug: "app-sdk-actions",
-    group: "App SDK",
+    group: "App SDK guides",
     title: "Actions and errors",
     metaTitle: "App SDK actions, bulk actions and errors",
     description:
@@ -151,15 +164,15 @@ const guides: GuideMeta[] = [
   },
   {
     slug: "app-sdk-permissions",
-    group: "App SDK",
+    group: "App SDK guides",
     title: "Permissions and navigation",
     metaTitle: "App SDK permissions, navigation and shortcuts",
     description:
-      "Roles and operations in your own words, one nav manifest for sidebar, palette and breadcrumbs, and keyboard shortcuts.",
+      "Permissions the backend sends, one nav manifest for sidebar, palette and breadcrumbs, and keyboard shortcuts.",
   },
   {
     slug: "app-sdk-forms",
-    group: "App SDK",
+    group: "App SDK guides",
     title: "Forms and flows",
     metaTitle: "App SDK forms: actions, conflicts, drafts and flows",
     description:
@@ -167,15 +180,23 @@ const guides: GuideMeta[] = [
   },
   {
     slug: "app-sdk-files",
-    group: "App SDK",
+    group: "App SDK guides",
     title: "Files",
     metaTitle: "App SDK uploads, imports and Excel export",
     description:
       "Uploads with progress and retries over signed URLs or your own transport, CSV and Excel import, and workbook export.",
   },
   {
+    slug: "app-sdk-adopt",
+    group: "App SDK guides",
+    title: "Adopting it in an app that works",
+    metaTitle: "Adopt App SDK in an existing React app",
+    description:
+      "What App SDK can replace in an app on fetch, TanStack Query or its own backend, what each step costs, and which tests leave the browser.",
+  },
+  {
     slug: "app-sdk-async",
-    group: "App SDK",
+    group: "App SDK guides",
     title: "Async and live",
     metaTitle: "App SDK live data, jobs, polling and locks",
     description:
@@ -183,7 +204,7 @@ const guides: GuideMeta[] = [
   },
   {
     slug: "app-sdk-session",
-    group: "App SDK",
+    group: "App SDK guides",
     title: "Session and app state",
     metaTitle: "App SDK sign-in, idle timeout, settings and URL state",
     description:
@@ -191,11 +212,11 @@ const guides: GuideMeta[] = [
   },
   {
     slug: "app-sdk-i18n",
-    group: "App SDK",
+    group: "App SDK guides",
     title: "Languages and formatting",
     metaTitle: "App SDK languages, locales and formatting",
     description:
-      "Shipped ICU catalogs in English and Spanish, strict locales for your resources, and dates, money and sizes in one time zone.",
+      "Words beside what they name, translations the compiler checks, and dates, money and sizes in one time zone.",
   },
   {
     slug: "git-views",

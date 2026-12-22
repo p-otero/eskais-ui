@@ -1,13 +1,16 @@
+import es from "@eskais/app-sdk/locales/es.json"
 import {
   Align,
-  belongsTo,
   ColumnKind,
+  defineLocale,
   defineResource,
+  defineValues,
   defineView,
-  embeds,
   FormStage,
   memoryRouter,
+  MobileSlot,
   memoryService,
+  MoneyUnits,
   type RouterAdapter,
 } from "@eskais/app-sdk"
 import { DataLayer } from "@eskais/app-sdk/react"
@@ -22,36 +25,45 @@ import { ResourceDetail } from "@/components/ui/resource-detail"
 import { ResourceForm } from "@/components/ui/resource-form"
 import { ResourceList } from "@/components/ui/resource-list"
 import { ResourceTable } from "@/components/ui/resource-table"
-import { spanish } from "../packages/app-sdk/test/fixtures/locales"
+import { data, text, money, number, relation, choice, group, lines } from "@/components/ui/fields"
+
+const spanish = defineLocale("es", {
+  base: es,
+  messages: { resources: { "review-orders": { create: "Nueva línea" } } },
+})
+
+const STATUS = "status"
 
 afterEach(cleanup)
 
 const Status = { pending: "pending", paid: "paid" } as const
-const product = z.object({ id: z.number(), name: z.string().meta({ title: "Producto" }), price: z.number() })
-const address = z.object({ street: z.string().meta({ title: "Calle" }), city: z.string().meta({ title: "Ciudad" }) })
-const parcel = z.object({ code: z.string().meta({ title: "Código" }), weight: z.number().meta({ title: "Peso" }) })
+const product = z.object({ id: z.number(), name: z.string(), price: z.number() })
+const address = z.object({ street: z.string(), city: z.string() })
+const parcel = z.object({ code: z.string(), weight: z.number() })
 const order = z.object({
   id: z.number(),
-  number: z.string().meta({ title: "Número" }),
-  productId: z.number().meta({ title: "Producto" }),
-  status: z.enum(Status).meta({ title: "Estado" }),
-  shipping: address.meta({ title: "Envío" }),
-  parcels: z.array(parcel).meta({ title: "Bultos" }),
+  number: z.string(),
+  productId: z.number(),
+  status: z.enum(Status),
+  shipping: address,
+  parcels: z.array(parcel),
 })
 
 function store() {
-  const products = defineResource<z.infer<typeof product>>()({
-    key: "review-products",
-    label: { one: "Producto", other: "Productos" },
-    schema: product,
+  const products = defineResource("review-products", {
+    one: "Producto",
+    other: "Productos",
     service: memoryService(product, { rows: [{ id: 1, name: "Silla", price: 89 }] }),
     title: (row) => row.name,
-    columns: [{ key: "name" }, { key: "price", as: ColumnKind.currency, align: Align.end }],
+    fields: {
+      id: data(z.number()),
+      name: text({ label: "Producto" }),
+      price: money({ required: true, units: MoneyUnits.major, currency: "EUR", column: { align: Align.end } }),
+    },
   })
-  const orders = defineResource<z.infer<typeof order>>()({
-    key: "review-orders",
-    label: { one: "Línea", other: "Líneas", create: "Nueva línea" },
-    schema: order,
+  const orders = defineResource("review-orders", {
+    one: "Línea",
+    other: "Líneas",
     service: memoryService(order, {
       rows: Array.from({ length: 30 }, (_, index) => ({
         id: index + 1,
@@ -63,16 +75,32 @@ function store() {
       })),
     }),
     title: (row) => row.number,
-    relations: {
-      product: belongsTo(() => products, { key: "productId" }),
-      shipping: embeds(address),
-      parcels: embeds(z.array(parcel)),
+    fields: {
+      id: data(z.number()),
+      number: text({ label: "Número" }),
+      productId: relation(() => products, {
+        label: "Producto",
+        required: true,
+        show: "name",
+        load: true,
+        column: false,
+      }),
+      status: choice(defineValues({ pending: "Pendiente", paid: "Pagado" }), { label: "Estado", required: true }),
+      shipping: group(
+        {
+          street: text({ label: "Calle" }),
+          city: text({ label: "Ciudad" }),
+        },
+        { label: "Envío", required: true, column: false },
+      ),
+      parcels: lines(
+        {
+          code: text({ label: "Código" }),
+          weight: number({ label: "Peso", required: true }),
+        },
+        { label: "Bultos", column: false },
+      ),
     },
-    columns: [
-      { key: "number" },
-      { key: "product.price", label: "Precio", mobile: "meta" },
-      { key: "status", as: ColumnKind.status, valueLabels: { pending: "Pendiente", paid: "Pagado" } },
-    ],
   })
   return { orders, products }
 }
@@ -89,15 +117,18 @@ function Layer({ children, router }: { children: ReactNode; router?: RouterAdapt
 describe("review fixes", () => {
   test("a column through a relation keeps the related field's format, and values show their labels", async () => {
     const { orders } = store()
-    const columns = Object.fromEntries(orders.columns().map((column) => [column.key, column]))
+    const price = { key: "product.price", label: "Precio", mobile: MobileSlot.meta } as const
+    const columns = Object.fromEntries(
+      orders.columns(["number", price, "status"]).map((column) => [column.key, column]),
+    )
     expect(columns["product.price"]).toMatchObject({ kind: ColumnKind.currency, align: Align.end })
-    expect(orders.fields(FormStage.create).find((field) => field.key === "status")?.options).toEqual([
+    expect(orders.formFields(FormStage.create).find((field) => field.key === STATUS)?.options).toEqual([
       { value: "pending", label: "Pendiente" },
       { value: "paid", label: "Pagado" },
     ])
     render(
       <Layer>
-        <ResourceTable resource={orders} pageSize={10} />
+        <ResourceTable resource={orders} columns={["number", price, "status"]} pageSize={10} />
       </Layer>,
     )
     const table = await screen.findByRole("table", { name: "Líneas" })

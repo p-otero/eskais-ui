@@ -156,14 +156,69 @@ async function measure(page, selector) {
   return { contrast, required: text.large ? 3 : 4.5 }
 }
 
-async function check(page, scope, context) {
-  const result = await within(
-    `${scope} axe`,
-    page.evaluate(
-      (include) => window.axe.run(include, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] }),
-      context,
+const wcag = ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]
+const wholeRun = [{ name: "axe", options: { runOnly: wcag } }]
+// Perf: one axe run over the whole showcase (13,000 elements) took 37 s at a quarter of the CPU and went past the 60 s
+// limit on a loaded machine. The page runs below check the same rules over the same elements, a share at a time:
+// color-contrast alone takes as long as every other rule together, and its time follows the elements it checks.
+const slowRules = ["scrollable-region-focusable", "link-in-text-block", "target-size", "select-name"]
+
+async function pageRuns(page) {
+  const half = await page.evaluate(() => {
+    const sections = [...(document.querySelector("main")?.children ?? [])]
+    const sizes = sections.map((section) => section.querySelectorAll("*").length + 1)
+    const total = sizes.reduce((sum, size) => sum + size, 0)
+    let count = 0
+    for (let reached = 0; count < sizes.length && reached < total / 2; count++) reached += sizes[count] ?? 0
+    return `main > :nth-child(-n + ${String(count)})`
+  })
+  const colorContrast = { runOnly: { type: "rule", values: ["color-contrast"] } }
+  return [
+    { name: "axe color-contrast, first half of main", context: { include: [[half]] }, options: colorContrast },
+    {
+      name: "axe color-contrast, rest of the page",
+      context: { include: [["body"]], exclude: [[half]] },
+      options: colorContrast,
+    },
+    { name: "axe slow rules", options: { runOnly: { type: "rule", values: slowRules } } },
+    {
+      name: "axe other rules",
+      options: {
+        runOnly: wcag,
+        rules: Object.fromEntries(["color-contrast", ...slowRules].map((rule) => [rule, { enabled: false }])),
+      },
+    },
+  ]
+}
+
+async function axeRuns(page, scope, context, runs) {
+  const results = []
+  for (const run of runs) {
+    const started = performance.now()
+    results.push(
+      await within(
+        `${scope} ${run.name}`,
+        page.evaluate(({ include, options }) => window.axe.run(include, options), {
+          include: run.context ?? context,
+          options: run.options,
+        }),
+      ),
+    )
+    console.log(`${scope} ${run.name}: ${String(Math.round(performance.now() - started))} ms`)
+  }
+  return {
+    ran: new Set(
+      results.flatMap((result) =>
+        [result.passes, result.violations, result.incomplete, result.inapplicable].flat().map((rule) => rule.id),
+      ),
     ),
-  )
+    violations: results.flatMap((result) => result.violations),
+    incomplete: results.flatMap((result) => result.incomplete),
+  }
+}
+
+async function check(page, scope, context, runs = wholeRun) {
+  const result = await axeRuns(page, scope, context, runs)
   for (const violation of result.violations) {
     for (const node of violation.nodes)
       failures.push(`${scope} ${violation.id} ${node.target.join(" ")}: ${node.failureSummary}`)
@@ -180,6 +235,7 @@ async function check(page, scope, context) {
     }
   }
   console.log(`${scope}: ${result.violations.length} axe violations, ${measured} measured in pixels`)
+  return result.ran
 }
 
 const tokenPairs = [
@@ -362,11 +418,13 @@ await withShowcaseE2E(
           }
           const scope = palette ? `${palette} ${theme}/${mode}` : `${theme}/${mode}`
           await checkTokens(page, scope)
-          await check(page, scope, "body")
+          const pageRan = await check(page, scope, "body", await pageRuns(page))
           await page.getByRole("button", { name: "Show toast types" }).click()
           await page.locator('[data-slot="toast"][data-type="error"]').waitFor()
           await flushFrames(page)
-          await check(page, `${scope} toasts`, '[data-slot="toast-region"]')
+          const wholeRan = await check(page, `${scope} toasts`, '[data-slot="toast-region"]')
+          const skipped = [...wholeRan].filter((rule) => !pageRan.has(rule))
+          if (skipped.length > 0) failures.push(`${scope}: the page runs skipped ${skipped.join(", ")}`)
           await page.evaluate(() => {
             for (const close of document.querySelectorAll('[data-slot="toast"] [aria-label="Dismiss"]')) close.click()
           })

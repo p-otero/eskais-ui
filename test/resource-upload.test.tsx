@@ -1,15 +1,6 @@
 import en from "@eskais/app-sdk/locales/en.json"
-import {
-  defineLocale,
-  defineResource,
-  defineUpload,
-  FieldKind,
-  memoryRouter,
-  memoryService,
-  msg,
-  UploadTransportKind,
-  type UploadSendContext,
-} from "@eskais/app-sdk"
+import { defineLocale, defineResource, memoryRouter, memoryService, msg } from "@eskais/app-sdk"
+import { defineUpload, UploadTransportKind, type UploadSendContext } from "@eskais/app-sdk/files"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
@@ -19,6 +10,7 @@ import { useState, type ReactNode } from "react"
 import { afterEach, describe, expect, test } from "vitest"
 import { z } from "zod"
 
+import { data, text, file as fileField, image as imageField } from "@/components/ui/fields"
 import { ResourceForm } from "@/components/ui/resource-form"
 import { ResourceUpload } from "@/components/ui/resource-upload"
 import { ToastStack } from "@/components/ui/toast"
@@ -41,11 +33,9 @@ function Layer({ children }: { children: ReactNode }) {
 
 const invoice = z.object({
   id: z.number(),
-  number: z.string().min(1).meta({ title: "Número" }),
-  document: z.string().meta({ title: "Factura en PDF" }),
+  number: z.string().min(1),
+  document: z.string(),
 })
-type Invoice = z.infer<typeof invoice>
-
 const pdfGroup = () => within(screen.getByRole("form")).getByRole("group", { name: "Subidas de Factura en PDF" })
 
 const stored = (file: File) => `https://files.test/${encodeURIComponent(file.name)}`
@@ -80,13 +70,16 @@ describe("ResourceUpload", () => {
       maxFiles: 1,
       transport: { kind: UploadTransportKind.custom, send: async (file) => stored(file) },
     })
-    const invoices = defineResource<Invoice>()({
-      key: "invoices",
-      label: { one: "Factura", other: "Facturas" },
-      schema: invoice,
+    const invoices = defineResource("invoices", {
+      one: "Factura",
+      other: "Facturas",
       service,
       title: (row) => row.number,
-      fields: [{ key: "number" }, { key: "document", upload: pdfUpload }],
+      fields: {
+        id: data(z.number()),
+        number: text({ label: "Número", required: true }),
+        document: fileField({ label: "Factura en PDF", required: true, upload: pdfUpload }),
+      },
     })
     render(
       <Layer>
@@ -102,9 +95,60 @@ describe("ResourceUpload", () => {
     const link = await within(group).findByRole("link", { name: /F-2026-001\.pdf/u })
     expect(link.getAttribute("href")).toBe("https://files.test/F-2026-001.pdf")
     await user.type(within(form).getByRole("textbox", { name: /Número/u }), "F-2026-001")
-    await user.click(within(form).getByRole("button", { name: "Guardar" }))
+    await user.click(within(form).getByRole("button", { name: "Crear factura" }))
     await waitFor(() => expect(service.rows()).toHaveLength(1))
     expect(service.rows()[0]).toMatchObject({ number: "F-2026-001", document: "https://files.test/F-2026-001.pdf" })
+  })
+
+  test("on its own it holds the stored file, sends it with a form by name and reports it", async () => {
+    const user = userEvent.setup({ delay: null, pointerEventsCheck: 0, applyAccept: false })
+    const upload = defineUpload<string>({
+      accept: [".pdf", "application/pdf"],
+      maxFiles: 1,
+      transport: { kind: UploadTransportKind.custom, send: async (file) => stored(file) },
+    })
+    const changes: unknown[] = []
+    render(
+      <Layer>
+        <form aria-label="Envío">
+          <ResourceUpload
+            upload={upload}
+            label="Factura"
+            name="document"
+            defaultValue="https://files.test/old.pdf"
+            onValueChange={(next) => changes.push(next)}
+          />
+        </form>
+      </Layer>,
+    )
+    const form = screen.getByRole<HTMLFormElement>("form", { name: "Envío" })
+    expect(new FormData(form).getAll("document")).toEqual(["https://files.test/old.pdf"])
+    const input = form.querySelector<HTMLInputElement>('input[type="file"]')!
+    await user.upload(input, new File(["%PDF-1.7"], "F-2026-002.pdf", { type: "application/pdf" }))
+    await within(form).findByRole("link", { name: /F-2026-002\.pdf/u })
+    expect(new FormData(form).getAll("document")).toEqual(["https://files.test/F-2026-002.pdf"])
+    expect(changes).toEqual(["https://files.test/F-2026-002.pdf"])
+  })
+
+  test("a value left undefined is its own, as a UI SDK field's is", async () => {
+    const user = userEvent.setup({ delay: null, pointerEventsCheck: 0, applyAccept: false })
+    const upload = defineUpload<string>({
+      accept: [".pdf", "application/pdf"],
+      maxFiles: 1,
+      transport: { kind: UploadTransportKind.custom, send: async (file) => stored(file) },
+    })
+    render(
+      <Layer>
+        <form aria-label="Envío">
+          <ResourceUpload upload={upload} label="Factura" name="document" value={undefined} />
+        </form>
+      </Layer>,
+    )
+    const form = screen.getByRole<HTMLFormElement>("form", { name: "Envío" })
+    const input = form.querySelector<HTMLInputElement>('input[type="file"]')!
+    await user.upload(input, new File(["%PDF-1.7"], "F-2026-003.pdf", { type: "application/pdf" }))
+    await within(form).findByRole("link", { name: /F-2026-003\.pdf/u })
+    expect(new FormData(form).getAll("document")).toEqual(["https://files.test/F-2026-003.pdf"])
   })
 
   test("an edit form gives the upload its record's id and holds Save until the file is stored", async () => {
@@ -122,13 +166,16 @@ describe("ResourceUpload", () => {
         },
       },
     })
-    const invoices = defineResource<Invoice>()({
-      key: "invoices",
-      label: { one: "Factura", other: "Facturas" },
-      schema: invoice,
+    const invoices = defineResource("invoices", {
+      one: "Factura",
+      other: "Facturas",
       service,
       title: (row) => row.number,
-      fields: [{ key: "number" }, { key: "document", upload: pdfUpload }],
+      fields: {
+        id: data(z.number()),
+        number: text({ label: "Número", required: true }),
+        document: fileField({ label: "Factura en PDF", required: true, upload: pdfUpload }),
+      },
     })
     render(
       <Layer>
@@ -141,7 +188,7 @@ describe("ResourceUpload", () => {
     const input = group.querySelector<HTMLInputElement>('input[type="file"]')!
     await user.upload(input, new File(["%PDF"], "F-7.pdf", { type: "application/pdf" }))
     await waitFor(() => expect(targets).toEqual([7]))
-    const save = within(form).getByRole("button", { name: "Guardar" })
+    const save = within(form).getByRole("button", { name: "Guardar cambios" })
     const reason = "Espera a que terminen de subirse los archivos."
     await waitFor(() => expect(save.hasAttribute("disabled")).toBe(true))
     expect(within(form).getByText(reason)).toBeTruthy()
@@ -246,11 +293,10 @@ describe("ResourceUpload", () => {
     })
     const product = z.object({
       id: z.number(),
-      name: z.string().meta({ title: "Name" }),
-      imageAlt: z.string().meta({ title: "Image description" }),
-      image: z.string().meta({ title: "Image" }),
+      name: z.string(),
+      imageAlt: z.string(),
+      image: z.string(),
     })
-    type Product = z.infer<typeof product>
     const productImage = defineUpload<string>({
       accept: ["image/png"],
       maxFiles: 1,
@@ -258,18 +304,19 @@ describe("ResourceUpload", () => {
       alt: (file) => `Photo ${file.name}`,
       transport: { kind: UploadTransportKind.custom, send: () => Promise.reject(new Error("offline")) },
     })
-    const products = defineResource<Product>()({
-      key: "products",
-      schema: product,
+    const products = defineResource("products", {
+      one: "product",
+      other: "products",
       service: memoryService(product, {
         rows: [{ id: 1, name: "Wing nut", imageAlt: "Wing nut M6", image: "https://files.test/wing.png" }],
       }),
       title: (row) => row.name,
-      fields: [
-        { key: "name" },
-        { key: "imageAlt" },
-        { key: "image", as: FieldKind.image, upload: productImage, altField: "imageAlt" },
-      ],
+      fields: {
+        id: data(z.number()),
+        name: text({ label: "Name" }),
+        imageAlt: text({ label: "Image description" }),
+        image: imageField({ label: "Image", required: true, upload: productImage, altField: "imageAlt" }),
+      },
     })
     render(
       <DataLayer client={new QueryClient()} router={memoryRouter("/products/1/edit")} locale={english}>
@@ -311,13 +358,16 @@ describe("ResourceUpload", () => {
         },
       },
     })
-    const invoices = defineResource<Invoice>()({
-      key: "invoices",
-      label: { one: "Factura", other: "Facturas" },
-      schema: invoice,
+    const invoices = defineResource("invoices", {
+      one: "Factura",
+      other: "Facturas",
       service,
       title: (row) => row.number,
-      fields: [{ key: "number" }, { key: "document", upload: pdfUpload }],
+      fields: {
+        id: data(z.number()),
+        number: text({ label: "Número", required: true }),
+        document: fileField({ label: "Factura en PDF", required: true, upload: pdfUpload }),
+      },
     })
     const view = render(
       <Layer>
@@ -341,7 +391,7 @@ describe("ResourceUpload", () => {
 
     await user.upload(input(), new File(["c"], "c.pdf", { type: "application/pdf" }))
     await within(pdfGroup()).findByRole("link", { name: /c\.pdf/u })
-    await user.click(within(screen.getByRole("form")).getByRole("button", { name: "Guardar" }))
+    await user.click(within(screen.getByRole("form")).getByRole("button", { name: "Guardar cambios" }))
     await waitFor(() => expect(service.rows()[0]?.document).toBe("https://files.test/c.pdf"))
 
     await user.upload(input(), new File(["d"], "d.pdf", { type: "application/pdf" }))

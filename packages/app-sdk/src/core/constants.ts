@@ -21,11 +21,9 @@ export const ServiceErrorKind = {
 } as const
 export type ServiceErrorKind = (typeof ServiceErrorKind)[keyof typeof ServiceErrorKind]
 
-export const TargetKind = { ids: "ids", query: "query" } as const
+/** What a call acts on: nothing, a row, rows, rows by id (a service's write), or every row a query matches. */
+export const TargetKind = { none: "none", row: "row", rows: "rows", ids: "ids", query: "query" } as const
 export type TargetKind = (typeof TargetKind)[keyof typeof TargetKind]
-
-export const ActionTargetKind = { none: "none", row: "row", rows: "rows", query: "query" } as const
-export type ActionTargetKind = (typeof ActionTargetKind)[keyof typeof ActionTargetKind]
 
 export const ResourceAction = {
   list: "list",
@@ -104,7 +102,7 @@ export type MobileSlot = (typeof MobileSlot)[keyof typeof MobileSlot]
 export const FormStage = { create: "create", edit: "edit" } as const
 export type FormStage = (typeof FormStage)[keyof typeof FormStage]
 
-export const ActionScope = { row: "row", bulk: "bulk", global: "global" } as const
+export const ActionScope = { row: "row", global: "global" } as const
 export type ActionScope = (typeof ActionScope)[keyof typeof ActionScope]
 
 export const Concurrency = { block: "block", switch: "switch", queue: "queue" } as const
@@ -119,8 +117,8 @@ export type SelectionKind = (typeof SelectionKind)[keyof typeof SelectionKind]
 export const DraftPersist = { memory: "memory", local: "local" } as const
 export type DraftPersist = (typeof DraftPersist)[keyof typeof DraftPersist]
 
-export const FlowPersist = { url: "url", local: "local" } as const
-export type FlowPersist = (typeof FlowPersist)[keyof typeof FlowPersist]
+const FlowPersist = { url: "url", local: "local" } as const
+type FlowPersist = (typeof FlowPersist)[keyof typeof FlowPersist]
 
 export const FileFormat = { csv: "csv", xlsx: "xlsx" } as const
 export type FileFormat = (typeof FileFormat)[keyof typeof FileFormat]
@@ -193,8 +191,12 @@ export type RowsMode = (typeof RowsMode)[keyof typeof RowsMode]
 export const CreateMode = { text: "text", form: "form" } as const
 export type CreateMode = (typeof CreateMode)[keyof typeof CreateMode]
 
-export const ResourceScreen = { list: "list", create: "create", detail: "detail", edit: "edit" } as const
-export type ResourceScreen = (typeof ResourceScreen)[keyof typeof ResourceScreen]
+/** How a list's changes reach the browser's history: pushed, so Back undoes a page, a filter or a sort. */
+export const ListHistory = { push: "push", replace: "replace" } as const
+export type ListHistory = (typeof ListHistory)[keyof typeof ListHistory]
+
+export const ScreenKind = { list: "list", create: "create", detail: "detail", edit: "edit" } as const
+export type ScreenKind = (typeof ScreenKind)[keyof typeof ScreenKind]
 
 /** The record page's own tabs, each on its own path: `/contracts/7/history` for a resource with `audit.history`. */
 export const ResourceTab = { history: "history" } as const
@@ -235,8 +237,36 @@ export const JsonFormat = {
 } as const
 export type JsonFormat = (typeof JsonFormat)[keyof typeof JsonFormat]
 
-export const RefusalKind = { refused: "refused", unavailable: "unavailable" } as const
+/**
+ * Why a decision denies: a rule, a `can` or the server (`refused`), the state now (`unavailable`), a person's no
+ * (`declined`), or nothing known yet to decide by (`unknown`: who's signed in is loading, or no record is chosen).
+ */
+export const RefusalKind = {
+  refused: "refused",
+  unavailable: "unavailable",
+  declined: "declined",
+  unknown: "unknown",
+} as const
 export type RefusalKind = (typeof RefusalKind)[keyof typeof RefusalKind]
+
+/** Whether who's signed in is known: the app's `me()` answered (`answered`), hasn't yet (`loading`) or failed. */
+export const SessionStatus = { answered: "answered", loading: "loading", failed: "failed" } as const
+export type SessionStatus = (typeof SessionStatus)[keyof typeof SessionStatus]
+
+/** What a check answers: it may run, it may not, or someone must approve it first. */
+export const DecisionKind = { allowed: "allowed", denied: "denied", needsApproval: "needs-approval" } as const
+export type DecisionKind = (typeof DecisionKind)[keyof typeof DecisionKind]
+
+/** What a `needs-approval` decision waits for: its person's yes, `confirm`. */
+export const Oversight = { confirm: "confirm" } as const
+export type Oversight = (typeof Oversight)[keyof typeof Oversight]
+
+/**
+ * What an agent may do with an action: `ask` its person first (a person's press opens no dialog for it), or `never`
+ * (left out of the agent's tools, and refused). An action with `confirm` asks unless it says otherwise.
+ */
+export const AgentPolicy = { ask: "ask", never: "never" } as const
+export type AgentPolicy = (typeof AgentPolicy)[keyof typeof AgentPolicy]
 
 export const ErrorReason = {
   network: "network",
@@ -255,8 +285,18 @@ export const ErrorReason = {
 } as const
 export type ErrorReason = (typeof ErrorReason)[keyof typeof ErrorReason]
 
-export const Feedback = { toast: "toast", inline: "inline", dialog: "dialog", silent: "silent" } as const
-export type Feedback = (typeof Feedback)[keyof typeof Feedback]
+/**
+ * Where an action's outcome shows: `inline` beside the control that ran it (an action's error by default), `toast`
+ * (its success by default), `page` in the page's `FeedbackRegion`, `dialog` for an edit conflict, `silent` nowhere.
+ */
+export const FeedbackPlace = {
+  inline: "inline",
+  toast: "toast",
+  page: "page",
+  dialog: "dialog",
+  silent: "silent",
+} as const
+export type FeedbackPlace = (typeof FeedbackPlace)[keyof typeof FeedbackPlace]
 
 /** A read retries on its own; a write only when repeating it can't do it twice. */
 export const Operation = { query: "query", mutation: "mutation" } as const

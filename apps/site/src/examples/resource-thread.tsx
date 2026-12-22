@@ -1,34 +1,40 @@
+import { defineResource, defineValues, memoryService } from "@eskais/app-sdk"
 import {
-  defineResource,
   defineThread,
-  isPagePosition,
-  memoryService,
   ThreadAuthorRole,
   ThreadMessageKind,
   type ThreadMessage,
   type ThreadSource,
-} from "@eskais/app-sdk"
+} from "@eskais/app-sdk/features"
+import { isPagePosition } from "@eskais/app-sdk/blocks"
 import { z } from "zod"
 
+import { choice, number, text } from "@/components/ui/fields"
 import { ResourceThread } from "@/components/ui/resource-thread"
 
 import { Backoffice } from "./app-sdk-backoffice"
 
+const statuses = defineValues({ open: "Open", pending: "Pending" })
+
 const ticket = z.object({
   id: z.number(),
-  subject: z.string().meta({ title: "Subject" }),
-  status: z.enum(["open", "pending"]),
+  subject: z.string(),
+  status: z.enum(statuses.values),
 })
 type Ticket = z.infer<typeof ticket>
 
 const current: Ticket = { id: 1, subject: "Can't export invoices", status: "pending" }
 
-const tickets = defineResource<Ticket>()({
-  key: "docs-thread-tickets",
-  label: { one: "Ticket", other: "Tickets" },
-  schema: ticket,
+const tickets = defineResource("docs-thread-tickets", {
+  one: "Ticket",
+  other: "Tickets",
   service: memoryService(ticket, { rows: [current] }),
   title: (row) => row.subject,
+  fields: {
+    id: number(),
+    subject: text({ label: "Subject", required: true }),
+    status: choice(statuses, { label: "Status", required: true }),
+  },
 })
 
 const messages: ThreadMessage[] = [

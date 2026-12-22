@@ -1,0 +1,14 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "change-reason",
+  "title": "Change reason",
+  "description": "ChangeReason: why a component's state changed, in UI SDK's words (item-press, trigger-press, escape-key, list-navigation…), with imperative for a call with no press behind it, as one constant for every primitive's change details.",
+  "files": [
+    {
+      "path": "registry/lib/change-reason.ts",
+      "content": "/**\n * Why a component's state changed, in UI SDK's words: what the person did (`item-press`, `escape-key`…), or\n * `imperative` for a call with no press behind it (an agent's step, a controller, app code).\n */\nexport const ChangeReason = {\n  copy: \"copy\",\n  submit: \"submit\",\n  paste: \"paste\",\n  drop: \"drop\",\n  pinch: \"pinch\",\n  imperative: \"imperative\",\n  press: \"press\",\n  itemPress: \"item-press\",\n  triggerPress: \"trigger-press\",\n  closePress: \"close-press\",\n  clearPress: \"clear-press\",\n  linkPress: \"link-press\",\n  togglePress: \"toggle-press\",\n  outsidePress: \"outside-press\",\n  firstPress: \"first-press\",\n  previousPress: \"previous-press\",\n  nextPress: \"next-press\",\n  lastPress: \"last-press\",\n  fastextPress: \"fastext-press\",\n  selectAll: \"select-all\",\n  escapeKey: \"escape-key\",\n  moveKey: \"move-key\",\n  digitKey: \"digit-key\",\n  keyboard: \"keyboard\",\n  listNavigation: \"list-navigation\",\n  inputChange: \"input-change\",\n  inputCommit: \"input-commit\",\n  input: \"input\",\n  drag: \"drag\",\n  scroll: \"scroll\",\n  focusIn: \"focus-in\",\n  focusOut: \"focus-out\",\n  findInPage: \"find-in-page\",\n  hold: \"hold\",\n  timeout: \"timeout\",\n  confirm: \"confirm\",\n  reset: \"reset\",\n  restore: \"restore\",\n} as const\nexport type ChangeReason = (typeof ChangeReason)[keyof typeof ChangeReason]\n\n/** The kind of pointer behind a pointer event, as `PointerEvent.pointerType` names it. */\nexport const PointerType = {\n  mouse: \"mouse\",\n  pen: \"pen\",\n  touch: \"touch\",\n} as const\nexport type PointerType = (typeof PointerType)[keyof typeof PointerType]\n\n/** Who or what made a change, in UI SDK's words: the pointer or key a person used, app code, or an agent. */\nexport const ChangeSource = {\n  ...PointerType,\n  keyboard: \"keyboard\",\n  virtual: \"virtual\",\n  programmatic: \"programmatic\",\n  agent: \"agent\",\n} as const\nexport type ChangeSource = (typeof ChangeSource)[keyof typeof ChangeSource]\n",
+      "type": "registry:lib"
+    }
+  ],
+  "type": "registry:lib"
+}

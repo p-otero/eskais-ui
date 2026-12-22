@@ -1,6 +1,8 @@
 import { notifyManager, type Query, type QueryClient, type QueryKey } from "@tanstack/react-query"
 
 import {
+  FetchStatus,
+  PatchInFlight,
   holds,
   isPaused,
   knowsHolds,
@@ -30,7 +32,8 @@ type SourceHold<T, Data = unknown> = {
 }
 
 function runAgain(client: QueryClient, query: Query) {
-  if (client.getQueryCache().get(query.queryHash) !== query || query.state.fetchStatus !== "idle") return false
+  if (client.getQueryCache().get(query.queryHash) !== query || query.state.fetchStatus !== FetchStatus.idle)
+    return false
   query.fetch().catch(() => undefined)
   return true
 }
@@ -82,7 +85,7 @@ function holdSource<T, Data = unknown>(client: QueryClient, source: { key: reado
     patch: (changes, options = {}) => {
       const paused = client.getQueryCache().findAll({ queryKey: key, fetchStatus: "fetching" }).filter(isPaused)
       const held = close()
-      return runPatch(client, key, changes, { ...options, inFlight: "cancel" }, (written) => {
+      return runPatch(client, key, changes, { ...options, inFlight: PatchInFlight.cancel }, (written) => {
         if (!held) return []
         const resumed = paused.filter((query) => !written.has(query))
         if (options.refetch !== true) {

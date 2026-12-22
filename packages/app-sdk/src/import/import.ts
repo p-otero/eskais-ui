@@ -4,25 +4,27 @@ import {
   FormStage,
   ImportMode,
   JsonType,
-  RelationKind,
   ResourceAction,
   ServiceErrorKind,
 } from "../core/constants.ts"
 import type { Audit } from "../audit/audit.ts"
+import { askedValues } from "../field/asked-values.ts"
 import { audited } from "../audit/audited.ts"
 import type { CallContext } from "../core/contracts.ts"
-import { packageText } from "../i18n/app-locale.ts"
+import { ownText } from "../i18n/current-locale.ts"
+import { refusalsEn } from "../i18n/catalog-en-parts.ts"
 import type { Locale } from "../i18n/locale.ts"
 import { toServiceError, type ServiceError } from "../core/errors.ts"
-import { isFunction, isNumber, isRecord, isString } from "../core/guards.ts"
+import { isFunction, isRecord } from "../core/guards.ts"
 import { FileReadError } from "../files/bytes.ts"
-import { refuse, type Allowed } from "../core/refusal.ts"
+import { allowedDecision, type Decision, deniedDecision } from "../core/decision.ts"
 import { errorsCsv } from "./errors-csv.ts"
-import { storedValues } from "../resource/amounts.ts"
+import { amountRecordsOf } from "../resource/amount-records.ts"
+import { storedValues, typedValues } from "../resource/amounts.ts"
 import { formSchemaOf } from "../resource/form-schema.ts"
 import type { ResolvedField, Resource } from "../resource/resource.ts"
 import { issuePath, validate, type StandardIssue } from "../resource/schema.ts"
-import { resolveRelations, type RelationContext } from "../resource/relations.ts"
+import { type RelationContext } from "../resource/relations.ts"
 import { valueAt } from "../services/memory-query.ts"
 import { parseCsv, type CsvTable } from "./csv-parse.ts"
 import { fileFormatOf, readImportFile, type ImportFile, type ReadFileOptions } from "./xlsx.ts"
@@ -33,6 +35,11 @@ import {
   type ImportRowAction,
   type ServerImport,
 } from "./server-import.ts"
+import { writesOf } from "../core/service-writes.ts"
+import { withRelated } from "./import-related.ts"
+import { leftOutOf } from "./left-out.ts"
+
+const english = { refusals: refusalsEn }
 
 const Saved = { created: "created", updated: "updated" } as const
 type Saved = (typeof Saved)[keyof typeof Saved]
@@ -73,15 +80,25 @@ export type ImportRow<T> = {
   values: Partial<T>
   issues: readonly ImportIssue[]
   titles?: Readonly<Record<string, string>>
+  /** The related records its amounts are in the currency of, by their relation: `{ invoice }`. */
+  related?: Readonly<Record<string, unknown>>
   /** What the server's dry run said saving the row would do. */
   action?: ImportRowAction
+  /** The fields that came with a value and aren't saved, since a `hidden` rule leaves them out of this row. */
+  leftOut?: readonly string[]
 }
+
+/** The values of one field an import didn't save, since a `hidden` rule leaves it out of their rows. */
+export type ImportLeftOut = { field: string; count: number; lines: readonly number[] }
 
 export type ImportCheckOptions = {
   /** The schema's own message by default. */
   describe?: (issue: StandardIssue, values: unknown) => string
   missing?: (id: string) => string
-  /** One `getMany` per relation; without it, relation ids aren't checked. */
+  /**
+   * One `getMany` per relation; without it, relation ids aren't checked, and an amount in a related record's currency
+   * is taken in the app's.
+   */
   context?: RelationContext
 }
 
@@ -98,6 +115,8 @@ export type ImportSummary = {
   failed: readonly { line: number; error: ServiceError }[]
   /** The rows after the batch that was running weren't sent. */
   cancelled: boolean
+  /** What the rows it saved came with and it didn't save, by field; empty when it saved every value. */
+  leftOut: readonly ImportLeftOut[]
 }
 
 /** A call's context with its own signal when none is given. */
@@ -119,7 +138,7 @@ export type Import<T, Id = unknown, F = unknown> = {
   readonly options: ImportOptions<T>
   readonly formats: readonly FileFormat[]
   readonly mode: ImportMode
-  checkFormat(format: FileFormat): Allowed
+  checkFormat(format: FileFormat): Decision
   /** In the app's language unless given a `locale`. */
   fields(locale?: Locale): ResolvedField<T>[]
   read(text: string): CsvTable
@@ -164,6 +183,7 @@ const optionValue = <T>(field: ResolvedField<T>, text: string) => {
 }
 
 function convert<T>(field: ResolvedField<T>, text: string): unknown {
+  if (field.trim === false) return text === "" ? undefined : text
   const value = text.trim()
   if (value === "") return undefined
   const list = field.multiple || field.kind === FieldKind.tags || field.valueType === JsonType.array
@@ -216,13 +236,13 @@ export function invalidRowsText(invalid: readonly ImportRow<unknown>[]) {
 
 export function defineImport<T, Id, F>(resource: Resource<T, Id, F>, options: ImportOptions<T> = {}): Import<T, Id, F> {
   const formats = options.formats ?? [FileFormat.csv, FileFormat.xlsx]
-  const wrongFormat = () => packageText("refusals.importFormats", { formats: formats.join(", ") })
+  const wrongFormat = () => ownText(english, "refusals.importFormats", { formats: formats.join(", ") })
   const mode = options.mode ?? ImportMode.create
   const chunk = Math.max(1, options.chunk ?? 100)
   const fields = (locale?: Locale) => {
     const all = resource
       .in(locale)
-      .fields(FormStage.create)
+      .formFields(FormStage.create)
       .filter((field) => !field.readOnly(undefined))
     return options.fields ? all.filter((field) => options.fields?.includes(field.key) === true) : all
   }
@@ -242,7 +262,7 @@ export function defineImport<T, Id, F>(resource: Resource<T, Id, F>, options: Im
         )
         const existing = found.items[0]
         if (existing !== undefined) {
-          await resource.service.update(resource.idOf(existing), row.values, {
+          await writesOf(resource.service).update(resource.idOf(existing), row.values, {
             ...context,
             version: resource.service.versionOf?.(existing),
           })
@@ -250,14 +270,14 @@ export function defineImport<T, Id, F>(resource: Resource<T, Id, F>, options: Im
         }
       }
     }
-    await resource.service.create(row.values, context)
+    await writesOf(resource.service).create(row.values, context)
     return Saved.created
   }
 
   const save = async (
     rows: readonly ImportRow<T>[],
     { onProgress, ...given }: Omit<ImportRunOptions, "audit">,
-  ): Promise<ImportSummary> => {
+  ): Promise<Omit<ImportSummary, "leftOut">> => {
     const context = callContextOf(given)
     if (options.server) return commitOnServer(options.server, rows, { ...context, onProgress })
     const failed: { line: number; error: ServiceError }[] = []
@@ -296,13 +316,29 @@ export function defineImport<T, Id, F>(resource: Resource<T, Id, F>, options: Im
     return { ...summary, cancelled: context.signal.aborted && done < rows.length }
   }
 
+  const saveAll = async (
+    rows: readonly ImportRow<T>[],
+    given: Omit<ImportRunOptions, "audit">,
+  ): Promise<ImportSummary> => {
+    let sent = 0
+    const summary = await save(rows, {
+      ...given,
+      onProgress: (done, total) => {
+        sent = done
+        given.onProgress?.(done, total)
+      },
+    })
+    const failed = new Set(summary.failed.map((failure) => failure.line))
+    return { ...summary, leftOut: leftOutOf(rows.slice(0, sent).filter((row) => !failed.has(row.line))) }
+  }
+
   return {
     resource,
     options,
     formats,
     mode,
     checkFormat(format) {
-      return formats.includes(format) ? true : refuse(wrongFormat())
+      return formats.includes(format) ? allowedDecision() : deniedDecision(wrongFormat())
     },
     fields,
     read: (text) => parseCsv(text),
@@ -348,24 +384,35 @@ export function defineImport<T, Id, F>(resource: Resource<T, Id, F>, options: Im
     async check(records, firstLine = 2, checking = {}) {
       const known = fields()
       const describe = checking.describe ?? ((issue: StandardIssue) => issue.message)
-      const schema =
+      const keys = known.map((field) => field.key)
+      const session = checking.context?.session
+      const schemaWith = (record?: unknown) =>
         options.localCheck === false
           ? undefined
-          : formSchemaOf(
-              resource,
-              FormStage.create,
-              known.map((field) => field.key),
-              { fields: known },
-            )
+          : formSchemaOf(resource, FormStage.create, keys, { fields: known, record, session })
+      const rowSchema = schemaWith()
+      const related = checking.context ? await amountRecordsOf(resource, records, undefined, checking.context) : []
       const checked = await Promise.all(
-        records.map(async (record, index): Promise<ImportRow<T>> => {
+        records.map(async (given, index): Promise<ImportRow<T>> => {
           const line = index + firstLine
-          if (!isRecord(record)) return { line, values: {}, issues: [{ field: "", message: "not a record" }] }
-          if (!schema) return { line, values: resource.inputOf(record), issues: [] }
+          if (!isRecord(given)) return { line, values: {}, issues: [{ field: "", message: "not a record" }] }
+          const own = related[index] ?? {}
+          const isRelated = Object.keys(own).length > 0
+          // Spec: `recordsOf` can't read a related record, so it stored these amounts with two decimals.
+          const record = isRelated ? storedValues(known, typedValues(known, given), own) : given
+          const schema = isRelated ? schemaWith(own) : rowSchema
+          const { values, refused } = askedValues(known, record, { record: own, session })
+          const extra = {
+            ...(isRelated ? { related: own } : {}),
+            ...(refused.length > 0 ? { leftOut: refused } : {}),
+          }
+          if (!schema) {
+            return { line, values: resource.inputOf(values), issues: [], ...extra }
+          }
           const result = await validate(schema, record)
-          if (result.issues === undefined) return { line, values: resource.inputOf(result.value), issues: [] }
+          if (result.issues === undefined) return { line, values: resource.inputOf(result.value), issues: [], ...extra }
           const issues = result.issues.map((issue) => ({ field: issuePath(issue), message: describe(issue, record) }))
-          return { line, values: resource.inputOf(record), issues }
+          return { line, values: resource.inputOf(record), issues, ...extra }
         }),
       )
       const rows = checking.context
@@ -386,55 +433,8 @@ export function defineImport<T, Id, F>(resource: Resource<T, Id, F>, options: Im
         operation: ResourceAction.import,
         input: { rows: rows.length },
       }
-      return audited(audit, entry, () => save(rows, given), { wait: false })
+      return audited(audit, entry, () => saveAll(rows, given), { wait: false })
     },
     errorsCsv: (invalid, errorColumn, lineColumn) => errorsCsv(fields(), invalid, { errorColumn, lineColumn }),
   }
-}
-
-async function withRelated<T>(
-  fields: readonly ResolvedField<T>[],
-  rows: readonly ImportRow<T>[],
-  context: RelationContext,
-  missing: (id: string) => string,
-): Promise<ImportRow<T>[]> {
-  const related = fields.flatMap((field) => {
-    const pointer = field.kind === FieldKind.resource ? (field.relation?.target ?? field.resource) : undefined
-    const target = pointer?.()
-    return target ? [{ key: field.key, target }] : []
-  })
-  const found = await Promise.all(
-    related.map(async ({ key, target }) => {
-      const ids = [...new Set(rows.flatMap((row) => idsAt(row.values, key)))]
-      if (ids.length === 0) return { key, target, records: new Map<string, unknown>() }
-      const records = await resolveRelations(
-        { relations: { related: { kind: RelationKind.manyToMany, target: () => target, key } } },
-        [{ [key]: ids }],
-        ["related"],
-        context,
-      )
-      const list: unknown = isRecord(records[0]) ? records[0].related : undefined
-      const byId = new Map<string, unknown>()
-      for (const record of Array.isArray(list) ? list : []) byId.set(target.idKey(target.idOf(record)), record)
-      return { key, target, records: byId }
-    }),
-  )
-  return rows.map((row) => {
-    const issues = [...row.issues]
-    const titles: Record<string, string> = {}
-    for (const { key, target, records } of found) {
-      for (const id of idsAt(row.values, key)) {
-        const record = records.get(id)
-        if (record === undefined) issues.push({ field: key, message: missing(id) })
-        else titles[key] = titles[key] === undefined ? target.title(record) : `${titles[key]}, ${target.title(record)}`
-      }
-    }
-    return { ...row, issues, ...(Object.keys(titles).length > 0 ? { titles } : {}) }
-  })
-}
-
-function idsAt(values: unknown, key: string): string[] {
-  const raw = valueAt(values, key)
-  const list: readonly unknown[] = Array.isArray(raw) ? raw : [raw]
-  return list.flatMap((entry) => (isString(entry) || isNumber(entry) ? [String(entry)] : []))
 }

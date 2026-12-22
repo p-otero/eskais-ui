@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button"
 import { errorText, useFormContext, type ErrorLike } from "@/components/ui/form-context"
 import { useFormFlag, useFormReason } from "@/components/ui/use-form-sync"
 import { cn } from "@/lib/utils"
+import { ActionTone, Tone } from "@/lib/tone"
 
 type FormRootErrorProps = {
   title?: ReactNode
@@ -52,9 +53,9 @@ function FormRootError({ title, className }: FormRootErrorProps) {
 }
 
 type FormActionsTone =
-  | { tone?: "default"; confirm?: string }
+  | { tone?: typeof ActionTone.default; confirm?: string }
   | {
-      tone: "destructive"
+      tone: typeof Tone.destructive
       /** Sentence an agent must show a person before submitting, e.g. "Deletes the project and its files". */
       confirm: string
     }
@@ -101,7 +102,7 @@ function FormActions({
 }: FormActionsProps) {
   const context = useFormContext("FormActions")
   const reasonId = useId()
-  const destructive = tone === "destructive"
+  const destructive = tone === ActionTone.destructive
   const { setConfirm, setBlocked, setBlockedReason } = context
   useFormFlag(setConfirm, destructive)
   const blocked = disabled || submitDisabled || forcedPending
@@ -133,7 +134,7 @@ function FormActions({
         type="submit"
         variant={destructive ? "destructive" : "default"}
         loading={pending}
-        disabled={(disabled || submitDisabled) && !pending}
+        disabled={(disabled || submitDisabled || context.waiting !== undefined) && !pending}
         pendingAnnouncement={labels.pending}
         aria-describedby={reason === undefined ? undefined : reasonId}
         data-agent-confirm={confirm}

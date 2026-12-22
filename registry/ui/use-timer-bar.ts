@@ -55,9 +55,10 @@ function useTimerFinish(
   }, [endsAt, over, id])
 }
 
-type Phase = "counting" | "final" | "over"
+export const TimerBarPhase = { counting: "counting", final: "final", over: "over" } as const
+export type TimerBarPhase = (typeof TimerBarPhase)[keyof typeof TimerBarPhase]
 
-function phaseOf(seconds: number): Phase {
+function phaseOf(seconds: number): TimerBarPhase {
   if (seconds > FINAL_STRETCH_S) return "counting"
   return seconds > 0 ? "final" : "over"
 }
@@ -69,16 +70,17 @@ function useTimerAnnouncements(
   text: { remaining: (seconds: number) => string; finished: string },
 ) {
   const phase = endsAt === undefined ? undefined : phaseOf(seconds)
-  const previous = useRef<Phase | undefined>(undefined)
-  const say = useEffectEvent((message: "final" | "over") => {
-    announce(message === "final" ? text.remaining(seconds) : text.finished)
+  const previous = useRef<TimerBarPhase | undefined>(undefined)
+  const say = useEffectEvent((message: typeof TimerBarPhase.final | typeof TimerBarPhase.over) => {
+    announce(message === TimerBarPhase.final ? text.remaining(seconds) : text.finished)
   })
 
   useEffect(() => {
     const before = previous.current
     previous.current = phase
-    if (phase === "final" && before === "counting") say("final")
-    if (phase === "over" && (before === "counting" || before === "final")) say("over")
+    if (phase === TimerBarPhase.final && before === TimerBarPhase.counting) say("final")
+    if (phase === TimerBarPhase.over && (before === TimerBarPhase.counting || before === TimerBarPhase.final))
+      say("over")
   }, [phase])
 }
 

@@ -254,3 +254,42 @@ test("an uncontrolled value whose label arrives later shows it, and takes anothe
   expect(onValueChange).toHaveBeenLastCalledWith("p3", { labels: { p3: "Alan 3" } })
   expect(ownerInput().value).toBe("Alan 3")
 })
+
+test("opened again after a choice, however long ago, the list offers every option", async () => {
+  const user = userEvent.setup({ delay: null })
+  const source = peopleSource()
+  const searches: (string | undefined)[] = []
+  const fetchPage = vi.fn<typeof source.fetchPage>((query, context) => {
+    searches.push(query.filter.q)
+    return source.fetchPage(query, context)
+  })
+  render(<Single source={{ ...source, fetchPage }} />)
+  await user.click(ownerInput())
+  const everyone = await waitFor(() => {
+    expect(optionNames()).toHaveLength(10)
+    return optionNames()
+  })
+  await user.click(screen.getByRole("option", { name: "Grace 2" }))
+  await act(() => new Promise((done) => setTimeout(done, 80)))
+  expect(ownerInput().value).toBe("Grace 2")
+  expect(searches).toEqual([undefined])
+  await user.click(ownerInput())
+  expect(optionNames()).toEqual(everyone)
+})
+
+test("a choice made by searching, or a search left without one, leaves every option for the next time", async () => {
+  const user = userEvent.setup({ delay: null })
+  render(<Single source={peopleSource()} />)
+  await user.type(ownerInput(), "Grace 27")
+  await waitFor(() => expect(optionNames()).toEqual(["Grace 27"]))
+  await user.click(screen.getByRole("option", { name: "Grace 27" }))
+  expect(ownerInput().value).toBe("Grace 27")
+  await user.click(ownerInput())
+  await waitFor(() => expect(optionNames()).toHaveLength(10))
+  await user.clear(ownerInput())
+  await user.type(ownerInput(), "Alan 3")
+  await waitFor(() => expect(optionNames()).not.toContain("Ada 1"))
+  await user.tab()
+  await user.click(ownerInput())
+  await waitFor(() => expect(optionNames()).toContain("Ada 1"))
+})

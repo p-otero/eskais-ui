@@ -1,5 +1,8 @@
-import { belongsTo, dataLabelsEs, defineResource, memoryRouter, memoryService, sessionScope } from "@eskais/app-sdk"
-import { DataLayer, resourceDetailKey } from "@eskais/app-sdk/react"
+import { defineResource, memoryRouter, memoryService } from "@eskais/app-sdk"
+import { dataLabelsEs } from "@eskais/app-sdk/testing"
+import { sessionScope } from "@eskais/app-sdk"
+import { DataLayer } from "@eskais/app-sdk/react"
+import { resourceDetailKey } from "@eskais/app-sdk/blocks/react"
 import { QueryClient } from "@tanstack/react-query"
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
@@ -8,6 +11,7 @@ import { useState, type ReactNode } from "react"
 import { afterEach, describe, expect, test } from "vitest"
 import { z } from "zod"
 
+import { data, text, relation } from "@/components/ui/fields"
 import { ResourceCombobox } from "@/components/ui/resource-combobox"
 import { ResourceForm } from "@/components/ui/resource-form"
 import { spanish } from "../packages/app-sdk/test/fixtures/locales"
@@ -16,9 +20,7 @@ const agent = createAgent()
 
 afterEach(cleanup)
 
-const customer = z.object({ id: z.number(), name: z.string().meta({ title: "Nombre" }) })
-type Customer = z.infer<typeof customer>
-
+const customer = z.object({ id: z.number(), name: z.string() })
 function deferred<V>() {
   return Promise.withResolvers<V>()
 }
@@ -43,12 +45,15 @@ function setup() {
     },
     getMany: undefined,
   }
-  const customers = defineResource<Customer>()({
-    key: "customers",
-    label: { one: "Cliente", other: "Clientes" },
-    schema: customer,
+  const customers = defineResource("customers", {
+    one: "Cliente",
+    other: "Clientes",
     service,
     title: (row) => row.name,
+    fields: {
+      id: data(z.number()),
+      name: text({ label: "Nombre" }),
+    },
   })
   return {
     customers,
@@ -176,11 +181,38 @@ describe("ResourceCombobox's chosen label", () => {
     expectChosen()
   })
 
+  test("on its own it holds the choice, sends it with a form by name and reports it", async () => {
+    const user = userEvent.setup({ delay: null })
+    const { customers, release } = setup()
+    release()
+    const changes: unknown[] = []
+    render(
+      <Layer client={newClient()}>
+        <form aria-label="Pedido">
+          <ResourceCombobox
+            resource={customers}
+            name="customerId"
+            defaultValue={null}
+            onValueChange={(next) => changes.push(next)}
+            aria-label="Cliente"
+          />
+        </form>
+      </Layer>,
+    )
+    const form = screen.getByRole<HTMLFormElement>("form", { name: "Pedido" })
+    await user.click(field())
+    await user.keyboard("{ArrowDown}")
+    await user.click(await screen.findByRole("option", { name: "Prisma Lince S.A." }))
+    await waitFor(() => expect(field().value).toBe("Prisma Lince S.A."))
+    expect(new FormData(form).get("customerId")).toBe("29")
+    expect(changes).toEqual([29])
+  })
+
   test("editing a record in a ResourceForm, the related title shows from the row, or after its read, never the id", async () => {
     const { customers, release, reads } = setup()
     const order = z.object({
       id: z.number(),
-      number: z.string().meta({ title: "Número" }),
+      number: z.string(),
       customerId: z.number(),
       customer: z.object({ name: z.string() }).optional(),
     })
@@ -189,13 +221,16 @@ describe("ResourceCombobox's chosen label", () => {
       { id: 1, number: "SO-1158", customerId: 29 },
       { id: 2, number: "SO-1159", customerId: 29, customer: { name: "Prisma Lince S.A." } },
     ]
-    const orders = defineResource<Order>()({
-      key: "orders",
-      label: { one: "Pedido", other: "Pedidos" },
-      schema: order,
+    const orders = defineResource("orders", {
+      one: "Pedido",
+      other: "Pedidos",
       service: memoryService(order, { rows }),
-      relations: { customer: belongsTo(() => customers, { key: "customerId", snapshot: ["name"] }) },
-      fields: [{ key: "number" }, { key: "customer", label: "Cliente" }],
+      title: (row) => row.number,
+      fields: {
+        id: data(z.number()),
+        number: text({ label: "Número" }),
+        customerId: relation(() => customers, { label: "Cliente", required: true, show: "name", load: true }),
+      },
     })
     const embedded = render(
       <Layer client={newClient()}>

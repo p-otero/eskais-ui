@@ -1,19 +1,22 @@
 import { EditorSelection } from "@codemirror/state"
-import { EditorView } from "@codemirror/view"
+import type { EditorView } from "@codemirror/view"
 import { act, fireEvent, render, screen } from "@testing-library/react"
 import { beforeAll, expect, test, vi } from "vitest"
 
 import { MarkdownEditor } from "@/components/ui/markdown-editor"
+
+import { editorView, parsed, settle } from "./helpers/codemirror"
 
 beforeAll(() => {
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList
   Range.prototype.getBoundingClientRect = () => new DOMRect()
 })
 
-const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
-const editorView = () => EditorView.findFromDOM(document.querySelector(".cm-editor") as HTMLElement)!
 const lines = (view: EditorView) => [...view.contentDOM.querySelectorAll<HTMLElement>(".cm-line")]
-const caret = (view: EditorView, pos: number) => act(() => view.dispatch({ selection: EditorSelection.cursor(pos) }))
+const caret = (view: EditorView, pos: number) => {
+  act(() => view.dispatch({ selection: EditorSelection.cursor(pos) }))
+  parsed(view)
+}
 
 const renderEmbed = (target: string, alias?: string) => <span data-testid="preview">{`${target}:${alias ?? ""}`}</span>
 

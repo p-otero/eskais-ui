@@ -5,7 +5,18 @@ import { basename, dirname, join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 
 import type { Engine } from "./engine"
-import { bareName, EnvironmentError, installedAbove, locatePackage, type MockupProject } from "./project"
+import {
+  bareName,
+  bundleFailure,
+  EnvironmentError,
+  installedAbove,
+  locatePackage,
+  matchPaths,
+  readTsconfigPaths,
+  sourceFileAt,
+  type MockupProject,
+  type TsconfigPaths,
+} from "./project"
 import { cachedFile, missingCachedFile, type RegistryCache } from "./registry"
 
 const remoteImports: MockupBuildPlugin = {
@@ -29,15 +40,37 @@ function cachedImports(cache: RegistryCache[]): MockupBuildPlugin {
   }
 }
 
+// Spec: Bun reads a tsconfig's paths through relative extends only; what it can't resolve goes through the paths
+// TypeScript reads (a package or an array in extends, every target), so what Bun resolved stays as it was.
+function aliasedFile(paths: TsconfigPaths, specifier: string, from: string | undefined): string | undefined {
+  if (from !== undefined) {
+    try {
+      Bun.resolveSync(specifier, from)
+      return undefined
+    } catch {
+      // Spec: Bun doesn't resolve it; the paths below may.
+    }
+  }
+  for (const candidate of matchPaths(paths, specifier)) {
+    const file = sourceFileAt(candidate)
+    if (file !== undefined) return file
+  }
+  return undefined
+}
+
 function workspacePackages(project: MockupProject): MockupBuildPlugin {
+  const paths = readTsconfigPaths(project.tsconfig)
   return {
     name: "mockup-workspace-packages",
     setup(build) {
       build.onResolve({ filter: /^[^./#]/ }, (args) => {
         if (args.path.startsWith("@registry/")) return undefined
-        if (project.pathPrefixes.some((prefix) => args.path.startsWith(prefix))) return undefined
-        const name = bareName(args.path)
         const from = args.resolveDir ?? (args.importer === undefined ? undefined : dirname(args.importer))
+        if (project.pathPrefixes.some((prefix) => args.path.startsWith(prefix))) {
+          const file = aliasedFile(paths, args.path, from)
+          return file === undefined ? undefined : { path: file }
+        }
+        const name = bareName(args.path)
         if (name === null || from === undefined || installedAbove(from, name)) return undefined
         const located = locatePackage(project.resolution, name)
         if (located === null) return undefined
@@ -79,7 +112,7 @@ async function bundle(
   })
   if (!result.success) {
     const logs = result.logs.map((log) => `${log.level}: ${log.message}`).join("\n")
-    throw new EnvironmentError(`the mockup bundle failed:\n${logs}`)
+    throw bundleFailure(project, logs)
   }
   const js = result.outputs.find((output) => output.kind === "entry-point")
   const map = result.outputs.find((output) => output.kind === "sourcemap")

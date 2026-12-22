@@ -14,6 +14,7 @@ import { PageLayout } from "@/components/ui/page-layout"
 import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
 import { cn, cssVars } from "@/lib/utils"
 import { DocsToc, useTocItems, type DocsTocItem, type DocsTocProps } from "@/components/ui/docs-toc"
+import { SidebarPlacement } from "@/lib/sidebar-placement"
 
 type DocsLayoutProps = ComponentProps<"div"> & {
   /**
@@ -31,7 +32,7 @@ type DocsLayoutProps = ComponentProps<"div"> & {
    * `full-height` (default): the sidebar spans the page's height at the inline start, and the topbar sits over the
    * main column. `below-topbar`: the topbar spans the width and the sidebar sticks under it (the layout before 0.2.24).
    */
-  sidebarPlacement?: "full-height" | "below-topbar"
+  sidebarPlacement?: SidebarPlacement
   /** Usually a DocsToc; sticky beside the content on extra-wide screens. */
   toc?: ReactNode
   /** Above the page in the main column, like a DocsBreadcrumb. It scrolls with the page. */
@@ -69,7 +70,7 @@ function DocsLayout({
   ...props
 }: DocsLayoutProps) {
   const top = topbar === undefined ? "0px" : "var(--topbar-height)"
-  const fullHeight = sidebarPlacement === "full-height"
+  const fullHeight = sidebarPlacement === SidebarPlacement.fullHeight
   const content = (
     <div
       data-slot="docs-layout-columns"
@@ -168,11 +169,6 @@ type DocsPagerProps = Omit<ComponentProps<"nav">, "children"> & {
 const pagerCard =
   "group flex min-w-0 flex-1 flex-col gap-inline rounded-surface border bg-card px-inset-item py-inset-item outline-none transition-colors duration-micro ease-standard hover:border-input-strong focus-visible:ring-2 focus-visible:ring-ring"
 
-function Arrow({ direction }: { direction: "previous" | "next" }) {
-  const Icon = direction === "previous" ? ArrowLeftIcon : ArrowRightIcon
-  return <Icon className="size-3.5 rtl:-scale-x-100" />
-}
-
 function DocsPager({ previous, next, labels: overrides, className, ...props }: DocsPagerProps) {
   const labels = { navigation: "Previous and next pages", previous: "Previous", next: "Next", ...overrides }
   return (
@@ -185,7 +181,7 @@ function DocsPager({ previous, next, labels: overrides, className, ...props }: D
       {previous ? (
         <Link variant="plain" className={pagerCard} {...previous} title={undefined}>
           <span className="flex items-center gap-inline text-caption text-muted-foreground">
-            <Arrow direction="previous" />
+            <ArrowLeftIcon className="size-3.5 rtl:-scale-x-100" />
             {labels.previous}
           </span>
           <span className="truncate text-title-sm">{previous.title}</span>
@@ -197,7 +193,7 @@ function DocsPager({ previous, next, labels: overrides, className, ...props }: D
         <Link variant="plain" className={cn(pagerCard, "items-end text-end")} {...next} title={undefined}>
           <span className="flex items-center gap-inline text-caption text-muted-foreground">
             {labels.next}
-            <Arrow direction="next" />
+            <ArrowRightIcon className="size-3.5 rtl:-scale-x-100" />
           </span>
           <span className="max-w-full truncate text-title-sm">{next.title}</span>
         </Link>

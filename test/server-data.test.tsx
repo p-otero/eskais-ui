@@ -15,6 +15,8 @@ import { arraySource } from "@/lib/array-source"
 import { HttpError, type PageRequest, type PageResult, type PageSource } from "@/lib/page-source"
 import { memoryUrlState } from "@/lib/url-state"
 
+const PAGE = "page"
+
 type Row = { id: string; name: string }
 type Filter = { q?: string }
 
@@ -300,7 +302,7 @@ test("usePageController follows the URL while mounted", async () => {
   const codec = {
     decode: (params: URLSearchParams) => ({ filter: {}, sort: [], page: Number(params.get("page") ?? 1), size: 25 }),
     merge: (_current: URLSearchParams, state: { page: number }) => new URLSearchParams(`page=${String(state.page)}`),
-    owns: (name: string) => name === "page",
+    owns: (name: string) => name === PAGE,
   }
   const { result, unmount } = renderHook(() => usePageController(source, { url: { adapter, codec } }))
   expect(result.current.state.page).toBe(3)

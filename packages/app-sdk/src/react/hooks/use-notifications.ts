@@ -1,14 +1,17 @@
 "use client"
 
+import { runGoverned } from "../../action/governed.ts"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useMemo, useState } from "react"
 
 import type { Action } from "../../action/action.ts"
+import type { BulkResult } from "../../action/bulk.ts"
 import { Granularity, LiveStatus } from "../../async/constants.ts"
-import { ActionTargetKind } from "../../core/constants.ts"
+import { TargetKind } from "../../core/constants.ts"
 import { isFunction, isString } from "../../core/guards.ts"
 import { toServiceError, type ServiceError } from "../../core/errors.ts"
-import { isRefusal, RefusalSubject, refuseUnknown, unavailableError, type Allowed } from "../../core/refusal.ts"
+import { RefusalSubject, refuseUnknown } from "../../core/refusal.ts"
+import { type Decision, isAllowed, unavailableError } from "../../core/decision.ts"
 import { defineLive } from "../../live/live.ts"
 import {
   NotificationSyncType,
@@ -29,6 +32,7 @@ import { useNotificationArrivals } from "./use-notification-arrivals.ts"
 import { useNow } from "./use-now.ts"
 import { invalidateResource } from "../resource-cache.ts"
 import { useResourceFeed } from "./use-resource-feed.ts"
+import { actionLabelsOf } from "../../i18n/labels.ts"
 
 export type UseNotificationsOptions<Kind extends string> = {
   enabled?: boolean | undefined
@@ -83,14 +87,14 @@ export type NotificationsState<Kind extends string> = {
   unarchive(ids: NotificationIdsInput): Promise<true>
   /** Until a time (ISO text, a `Date`) or a `SnoozePreset`. */
   snooze(ids: NotificationIdsInput, until: string | Date | SnoozePreset): Promise<true>
-  checkOpen(notification: Notification<Kind>): Allowed
+  checkOpen(notification: Notification<Kind>): Decision
   /**
    * Marks it read and goes to its path with the `DataLayer`'s router, or through the definition's `open`; rejects with
    * why `checkOpen` refuses, and with the error of a failed `open`.
    */
   open(notification: Notification<Kind>): Promise<true>
   pathOf(notification: Notification<Kind>): string | undefined
-  refetch(): void
+  refetch: () => void
 }
 
 const inbox = { archived: false } as const
@@ -119,7 +123,8 @@ export function useNotifications<Kind extends string>(
   options: UseNotificationsOptions<Kind> = {},
 ): NotificationsState<Kind> {
   const layer = useDataLayer()
-  const { session, errors, labels, locale } = layer
+  const { session, errors, locale } = layer
+  const labels = actionLabelsOf(locale)
   const client = useQueryClient()
   const definition = useMemo(() => notifications.in(locale), [notifications, locale])
   const { resource, actions } = definition
@@ -209,7 +214,7 @@ export function useNotifications<Kind extends string>(
 
   function offered(act: NotificationAct) {
     const allowed = definition.checkAct(act)
-    if (isRefusal(allowed)) throw unavailableError(act, allowed.reason)
+    if (!isAllowed(allowed)) throw unavailableError(act, allowed.reason)
   }
 
   function find(action: string, ids: NotificationIdsInput) {
@@ -225,7 +230,7 @@ export function useNotifications<Kind extends string>(
 
   function rowAct(
     act: NotificationAct,
-    action: Action<Notification<Kind>, void, void>,
+    action: Action<Notification<Kind>, void, BulkResult<Notification<Kind>>>,
     pending: (row: Notification<Kind>) => boolean,
     direction: 1 | -1,
   ) {
@@ -240,7 +245,7 @@ export function useNotifications<Kind extends string>(
         targets,
         (row) => optimistic?.(row) ?? row,
         (current) => ({ unread: clamp(current.unread + shift), unseen: clamp(current.unseen + unseenShift) }),
-        () => action.execute({ kind: ActionTargetKind.rows, rows: targets }, undefined, run),
+        () => runGoverned(action, { kind: TargetKind.rows, rows: targets }, undefined, run),
       )
     }
   }
@@ -300,7 +305,7 @@ export function useNotifications<Kind extends string>(
         targets,
         patch,
         (current) => ({ unseen: clamp(current.unseen - unseen), unread: clamp(current.unread - unread) }),
-        () => action.execute({ kind: ActionTargetKind.none }, { until }, run),
+        () => runGoverned(action, { kind: TargetKind.none }, { until }, run),
       )
     }
   }
@@ -334,7 +339,7 @@ export function useNotifications<Kind extends string>(
       const targets = find(actions.remove.id, ids)
       if (targets.length === 0) return Promise.resolve(true)
       return removing(targets, () =>
-        actions.remove.execute({ kind: ActionTargetKind.rows, rows: targets }, undefined, run),
+        runGoverned(actions.remove, { kind: TargetKind.rows, rows: targets }, undefined, run),
       )
     },
     removeAll() {
@@ -344,7 +349,7 @@ export function useNotifications<Kind extends string>(
       const targets = rows.filter((row) => row.at <= until)
       const archived = filter.archived === true
       return removing(targets, () =>
-        actions.removeAll.execute({ kind: ActionTargetKind.none }, { until, ...(archived ? { archived } : {}) }, run),
+        runGoverned(actions.removeAll, { kind: TargetKind.none }, { until, ...(archived ? { archived } : {}) }, run),
       )
     },
     supports: (act) => definition.supports(act),
@@ -360,18 +365,18 @@ export function useNotifications<Kind extends string>(
           unread: clamp(current.unread - unreadOf(targets)),
           unseen: clamp(current.unseen - unseenOf(targets)),
         }),
-        () => actions.snooze.execute({ kind: ActionTargetKind.rows, rows: targets }, { until }, run),
+        () => runGoverned(actions.snooze, { kind: TargetKind.rows, rows: targets }, { until }, run),
       )
     },
     checkOpen: (notification) => definition.checkOpen(notification, { session, notAllowed: labels.notAllowed }),
     async open(notification) {
       const allowed = definition.checkOpen(notification, { session, notAllowed: labels.notAllowed })
-      if (allowed !== true) throw unavailableError("open", allowed.reason)
+      if (!isAllowed(allowed)) throw unavailableError("open", allowed.reason)
       const path = definition.pathOf(notification) ?? ""
       if (definition.isUnread(notification) && feed.rows.some((row) => row.id === notification.id))
         await markRead(notification.id)
       else if (definition.isUnread(notification))
-        await actions.markRead.execute({ kind: ActionTargetKind.row, row: notification }, undefined, run)
+        await runGoverned(actions.markRead, { kind: TargetKind.row, row: notification }, undefined, run)
       const given = notifications.options.nav
       const nav = isFunction(given) ? given() : given
       await definition.goTo(notification, { router: layer.router ?? nav?.router, nav, path })

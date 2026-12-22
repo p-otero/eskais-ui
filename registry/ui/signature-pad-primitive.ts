@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/signature-pad-strokes"
 import { settled, unavailable, type ActionCall } from "@/lib/action-refusal"
 import { isElementOf, stringOf } from "@/lib/narrow"
+import { PointerType } from "@/lib/change-reason"
 
 /**
  * Why the signature or its mode changed: a stroke ended, Undo, Clear, the typed name, the mode's switch, or a call
@@ -255,7 +256,7 @@ const signaturePad = definePrimitive({
         }
 
         const down = (event: PointerEvent) => {
-          if (drawing || !drawable() || (event.pointerType === "mouse" && event.button !== 0)) return
+          if (drawing || !drawable() || (event.pointerType === PointerType.mouse && event.button !== 0)) return
           event.preventDefault()
           const bounds = canvas.getBoundingClientRect()
           rect = { left: bounds.left, top: bounds.top, width: bounds.width || 1, height: bounds.height || 1 }

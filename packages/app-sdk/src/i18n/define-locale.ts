@@ -1,4 +1,7 @@
 import { isFunction, isRecord, isString } from "../core/guards.ts"
+import { flattenInto } from "./catalog.ts"
+import { notifyLocale, packageEnglish } from "./current-locale.ts"
+import { createScopes, type LocaleScopes, type ScopeLoader } from "./locale-scopes.ts"
 import { checkMessage, formatMessage, type MessageValues } from "./format.ts"
 import type { Messages, MessagesInput, StrictMessages } from "./messages.ts"
 import type { AnyResource } from "../resource/resource-types.ts"
@@ -16,24 +19,14 @@ export type Locale = {
   readonly source?: ((key: string) => string | undefined) | undefined
   /** `UTC` when left out. */
   readonly timeZone?: string | undefined
-  /** The ISO 4217 code money shows in when a column or a call names none: `USD`. */
-  readonly currency?: string | undefined
+  /** The words that load with what shows them; `undefined` for a language that has them all from the start. */
+  readonly scopes?: LocaleScopes | undefined
 }
 
 export type Catalog = { readonly [key: string]: string | Catalog }
 
-function flatten(catalog: unknown, prefix: string, into: Map<string, string>) {
-  if (!isRecord(catalog)) return into
-  for (const [key, value] of Object.entries(catalog)) {
-    const path = prefix === "" ? key : `${prefix}.${key}`
-    if (isString(value)) into.set(path, value)
-    else flatten(value, path, into)
-  }
-  return into
-}
-
 export function flattenCatalog(catalog: Catalog, prefix = ""): Record<string, string> {
-  return Object.fromEntries(flatten(catalog, prefix, new Map()))
+  return Object.fromEntries(flattenInto(catalog, prefix, new Map()))
 }
 
 function isLocale(value: unknown): value is Locale {
@@ -46,37 +39,66 @@ export type LocaleOptions = {
   messages?: MessagesInput
   /** `UTC` when neither this nor `base` has one. */
   timeZone?: string
-  /** The ISO 4217 code money shows in (`ColumnKind.currency`, `useFormat().currency`); `base`'s when left out. */
-  currency?: string
+  /**
+   * The translations of each scope (a resource's key, a `defineWords`' name), loaded when something of it first shows,
+   * so a screen's words come with the screen: `{ customers: () => import("./es/customers.ts") }`.
+   */
+  words?: Readonly<Record<string, ScopeLoader>>
 }
 
-type Where = { timeZone?: string | undefined; currency?: string | undefined }
+type Where = { timeZone?: string | undefined }
 
-function createLocale(code: string, messages: unknown, from: Locale | Catalog | undefined, where: Where): Locale {
-  const own = flatten(messages, "", new Map())
+function createLocale(
+  code: string,
+  messages: unknown,
+  from: Locale | Catalog | undefined,
+  where: Where,
+  loaders: Readonly<Record<string, ScopeLoader>> = {},
+): Locale {
+  const own = flattenInto(messages, "", new Map())
   for (const message of own.values()) checkMessage(message)
   const base = from === undefined ? undefined : isLocale(from) ? from : createLocale(code, from, undefined, where)
   const timeZone = where.timeZone ?? base?.timeZone
-  const currency = where.currency ?? base?.currency
-  const has = (key: string) => own.has(key) || base?.has(key) === true
-  const source = (key: string): string | undefined => own.get(key) ?? base?.source?.(key)
+  const translated = new Map<string, string>()
+  const wordsOf = (key: string) => own.get(key) ?? translated.get(key)
+  const has = (key: string) => wordsOf(key) !== undefined || base?.has(key) === true
+  const source = (key: string): string | undefined => wordsOf(key) ?? base?.source?.(key)
   const t: Translate = (key, values) => {
-    const message = own.get(key)
+    const message = wordsOf(key)
     if (message !== undefined) return formatMessage(message, values, code, timeZone)
-    return base ? base.t(key, values) : key
+    // Spec: a language with no `base` words the package's own keys (`std`) in the package's English.
+    return (base ?? packageEnglish).t(key, values)
   }
-  return Object.freeze({
-    code,
-    t,
-    has,
-    source,
-    ...(timeZone === undefined ? {} : { timeZone }),
-    ...(currency === undefined ? {} : { currency }),
-  })
+  const view = (): Locale =>
+    Object.freeze({
+      code,
+      t,
+      has,
+      source,
+      ...(timeZone === undefined ? {} : { timeZone }),
+      ...(scopes === undefined ? {} : { scopes }),
+    })
+  const scopes: LocaleScopes | undefined =
+    base?.scopes === undefined && Object.keys(loaders).length === 0
+      ? undefined
+      : createScopes({
+          code,
+          loaders,
+          base: base?.scopes,
+          add(words) {
+            for (const [key, message] of words) {
+              checkMessage(message)
+              translated.set(key, message)
+            }
+          },
+          view,
+          changed: notifyLocale,
+        })
+  return scopes?.latest() ?? view()
 }
 
 function defineLocaleLoose(code: string, options: LocaleOptions = {}): Locale {
-  return createLocale(code, options.messages, options.base, options)
+  return createLocale(code, options.messages, options.base, options, options.words)
 }
 
 function defineLocaleStrict<const Resources extends readonly AnyResource[]>(
@@ -86,7 +108,6 @@ function defineLocaleStrict<const Resources extends readonly AnyResource[]>(
     messages: StrictMessages<Resources>
     base?: Locale | Catalog
     timeZone?: string
-    currency?: string
   },
 ): Locale {
   return createLocale(code, options.messages, options.base, options)

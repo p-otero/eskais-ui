@@ -31,7 +31,7 @@ export type ResourceCountState = {
   count: number | undefined
   error: ServiceError | undefined
   isFetching: boolean
-  refetch(): void
+  refetch: () => void
 }
 
 /**

@@ -1,0 +1,7 @@
+{
+  "id": "e-saas-billing",
+  "title": "A SaaS workspace's plan, quotas and billing on App SDK",
+  "kind": "built",
+  "tailwind": true,
+  "summary": "A workspace's plan with its seat and project quotas, members and projects, invoices with a failed payment to retry, built only with App SDK and its blocks over a fake backend."
+}

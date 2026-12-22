@@ -22,8 +22,16 @@ interface ProposalLabels {
 }
 
 /** What a card's move is, for announcements: picked up, moved, dropped or put back. */
+export const TaskMoveStep = {
+  grab: "grab",
+  move: "move",
+  drop: "drop",
+  cancel: "cancel",
+} as const
+export type TaskMoveStep = (typeof TaskMoveStep)[keyof typeof TaskMoveStep]
+
 interface TaskMoveMessage {
-  type: "grab" | "move" | "drop" | "cancel"
+  type: TaskMoveStep
   label: string
   list: string
   position: number
@@ -106,7 +114,17 @@ interface PanelLabels {
   no: string
 }
 
-type TableColumn = "id" | "title" | "status" | "profile" | "agent" | "attempts" | "cost" | "updatedAt"
+export const TableColumn = {
+  id: "id",
+  title: "title",
+  status: "status",
+  profile: "profile",
+  agent: "agent",
+  attempts: "attempts",
+  cost: "cost",
+  updatedAt: "updatedAt",
+} as const
+export type TableColumn = (typeof TableColumn)[keyof typeof TableColumn]
 
 interface TableLabels {
   name: string
@@ -214,9 +232,11 @@ const agentTaskBoardLabels: AgentTaskBoardLabels = {
     instructions:
       "Press Space to pick up. Use Up and Down to move within a column, Left and Right to change columns, Space to drop, Escape to cancel.",
     message: ({ type, label, list, position, total }) => {
-      if (type === "grab") return `Picked up ${label}. ${list}, position ${String(position)} of ${String(total)}.`
-      if (type === "move") return `${label}: ${list}, position ${String(position)} of ${String(total)}.`
-      if (type === "drop") return `Dropped ${label} in ${list}, position ${String(position)} of ${String(total)}.`
+      if (type === TaskMoveStep.grab)
+        return `Picked up ${label}. ${list}, position ${String(position)} of ${String(total)}.`
+      if (type === TaskMoveStep.move) return `${label}: ${list}, position ${String(position)} of ${String(total)}.`
+      if (type === TaskMoveStep.drop)
+        return `Dropped ${label} in ${list}, position ${String(position)} of ${String(total)}.`
       return `Move canceled. ${label} is back in ${list}.`
     },
     agentConfirm: "Moves a task to another column, which changes its status",
@@ -360,9 +380,11 @@ const agentTaskBoardLabelsEs: AgentTaskBoardLabels = {
     instructions:
       "Pulsa Espacio para levantarla. Usa Arriba y Abajo para moverla en la columna, Izquierda y Derecha para cambiar de columna, Espacio para soltarla y Escape para cancelar.",
     message: ({ type, label, list, position, total }) => {
-      if (type === "grab") return `${label} levantada. ${list}, posición ${String(position)} de ${String(total)}.`
-      if (type === "move") return `${label}: ${list}, posición ${String(position)} de ${String(total)}.`
-      if (type === "drop") return `${label} soltada en ${list}, posición ${String(position)} de ${String(total)}.`
+      if (type === TaskMoveStep.grab)
+        return `${label} levantada. ${list}, posición ${String(position)} de ${String(total)}.`
+      if (type === TaskMoveStep.move) return `${label}: ${list}, posición ${String(position)} de ${String(total)}.`
+      if (type === TaskMoveStep.drop)
+        return `${label} soltada en ${list}, posición ${String(position)} de ${String(total)}.`
       return `Movimiento cancelado. ${label} vuelve a ${list}.`
     },
     agentConfirm: "Mueve una tarea a otra columna, lo que cambia su estado",
@@ -502,6 +524,5 @@ export type {
   LinkLabels,
   PanelLabels,
   ProposalLabels,
-  TableColumn,
   TableLabels,
 }

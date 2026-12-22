@@ -1,18 +1,22 @@
+import { appMoney } from "./app-money.ts"
 import { assumeType } from "../core/assume.ts"
 import { isFunction, isNumber, isRecord } from "../core/guards.ts"
+import { amountsEn } from "../i18n/catalog-en-parts.ts"
+import { ownText } from "../i18n/current-locale.ts"
+import type { Locale } from "../i18n/locale.ts"
 
 type Values = Record<string, unknown>
 
 /**
  * The currency money is in: an ISO 4217 code (`USD`) or a function of the record, for rows in different currencies:
- * `(order) => order.currency`. For a line, the second argument is the record it's in. Answering nothing gives the
- * locale's.
+ * `(order) => order.currency`. For a line, the second argument is the record it's in. Answering nothing leaves the
+ * amount in an unknown currency, which every surface says.
  */
 export type Currency<T = Values> = string | ((row: Partial<T>, record: Readonly<Values>) => string | null | undefined)
 
 /** How a column, a field, a filter, a metric or a total says its number is money. */
 export type MoneyDef<T = Values> = {
-  /** The ISO 4217 code, or a function of the record; the locale's `currency` by default. */
+  /** The ISO 4217 code, or a function of the record; the app's (`defineApp({ money })`) by default. */
   currency?: Currency<T>
   /**
    * The value is whole minor units, as many backends store money: 1234 is 12.34 €, and 1234 ¥. People and agents see
@@ -25,6 +29,8 @@ export type MoneyDef<T = Values> = {
 export type Amount = {
   readonly currency?: string | ((row: unknown, record?: unknown) => string | undefined) | undefined
   readonly minorUnits?: boolean | undefined
+  /** The path its currency is read at, to say which one is missing: `invoice.currency`. */
+  readonly currencyField?: string | undefined
 }
 
 // Spec: ISO 4217's minor units. `Intl` follows CLDR, which writes some currencies (IQD, RSD) without the decimals the
@@ -77,8 +83,29 @@ export function currencyOf({ currency }: Amount, row?: unknown, record: unknown 
   return isFunction(currency) ? currency(row, record) : currency
 }
 
-/** A stored value as people see it: 1234 as 12.34 for an amount in minor units, any other as it is. */
+/**
+ * Whether an amount's currency is in the record and the record doesn't say it: a part of it, or a related record that
+ * can't be read. Nothing stands in for it, neither the app's currency nor the locale's.
+ */
+export function isCurrencyUnknown(amount: Amount, row?: unknown, record?: unknown): boolean {
+  return isFunction(amount.currency) && currencyOf(amount, row, record) === undefined
+}
+
+/**
+ * A stored value as people see it: 1234 as 12.34 for an amount in minor units, any other as it is. In an unknown
+ * currency its decimals are unknown too, so it's the stored number, in words that say so.
+ */
 export function shownAmount(amount: Amount, value: unknown, row?: unknown, record?: unknown): unknown {
+  if (amount.minorUnits === true && isNumber(value) && isCurrencyUnknown(amount, row, record))
+    return unknownAmount(value, true)
+  return typedAmount(amount, value, row, record)
+}
+
+/**
+ * `storedAmount` the other way round: what was typed. Until its currency is known, both count two decimals, and
+ * `amountsSchema` refuses to send it.
+ */
+export function typedAmount(amount: Amount, value: unknown, row?: unknown, record?: unknown): unknown {
   return amount.minorUnits === true && isNumber(value) ? fromMinorUnits(value, currencyOf(amount, row, record)) : value
 }
 
@@ -87,28 +114,44 @@ export function storedAmount(amount: Amount, value: unknown, row?: unknown, reco
   return amount.minorUnits === true && isNumber(value) ? toMinorUnits(value, currencyOf(amount, row, record)) : value
 }
 
+/** A number whose currency the record doesn't say, in words: a stored one in minor units says that it is. */
+export function unknownAmount(value: number | string, minorUnits: boolean, locale?: Locale): string {
+  return ownText(amountsEn, minorUnits ? "unknownMinorUnits" : "unknownCurrency", { amount: value }, locale)
+}
+
+// Workaround: a function type takes no narrower parameter, a method does, so a definition's own row type fits: its records are what it's asked with.
+type AnyCurrency = string | { of(row: unknown, record: Readonly<Values>): string | null | undefined }["of"]
+
 type Declared =
-  | { readonly currency?: Currency<never> | Amount["currency"]; readonly minorUnits?: boolean | undefined }
+  | {
+      readonly currency?: AnyCurrency | undefined
+      readonly minorUnits?: boolean | undefined
+      readonly currencyField?: string | undefined
+    }
   | undefined
 
 const recordOf = (value: unknown): Values => (isRecord(value) ? value : {})
 
 /**
  * The money a column, field, filter or metric declares, the first of `declared` that says each part winning, with the
- * locale's currency where none does.
+ * app's currency where none does.
  */
-export function resolveMoney(
-  declared: readonly Declared[],
-  fallback: string | undefined,
-): { currency?: string | ((row: unknown, record?: unknown) => string | undefined); minorUnits?: true } {
-  const currency = declared.find((entry) => entry?.currency !== undefined)?.currency ?? fallback
+export function resolveMoney(declared: readonly Declared[]): Pick<Amount, "currencyField"> & {
+  currency?: string | ((row: unknown, record?: unknown) => string | undefined)
+  minorUnits?: true
+} {
+  const everywhere = appMoney()?.currency
+  const own = declared.find((entry) => entry?.currency !== undefined)
+  const currency = own?.currency ?? everywhere
   const minorUnits = declared.find((entry) => entry?.minorUnits !== undefined)?.minorUnits === true
   const asked = isFunction(currency)
-    ? (row: unknown, record: unknown = row) =>
-        // Workaround: a definition's row type is erased here; its own records are what it's asked with.
-        currency(assumeType<never>(recordOf(row)), recordOf(record)) ?? fallback
+    ? (row: unknown, record: unknown = row) => currency(recordOf(row), recordOf(record)) ?? undefined
     : currency
-  return { ...(asked === undefined ? {} : { currency: asked }), ...(minorUnits ? { minorUnits } : {}) }
+  return {
+    ...(asked === undefined ? {} : { currency: asked }),
+    ...(minorUnits ? { minorUnits } : {}),
+    ...(own?.currencyField === undefined ? {} : { currencyField: own.currencyField }),
+  }
 }
 
 /** Whether a declaration says its value is money, so it needs no `as: currency`. */

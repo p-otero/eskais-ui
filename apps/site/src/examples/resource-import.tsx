@@ -1,4 +1,4 @@
-import { defineImport } from "@eskais/app-sdk"
+import { defineImport } from "@eskais/app-sdk/files"
 
 import { ResourceImport } from "@/components/ui/resource-import"
 

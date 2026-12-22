@@ -34,6 +34,14 @@ import {
 
 const character = join(import.meta.dirname, "fixtures", "model", "character")
 const recording = JSON.parse(readFileSync(join(character, "scan-replay.json"), "utf8")) as ScanRecording
+const DONE = "done"
+const LANDMARKS = "landmarks"
+
+function doneEvent() {
+  const done = recording.events.find((event) => event.type === DONE)
+  if (done?.type !== DONE) throw new Error("The recording has no done event.")
+  return done
+}
 
 async function loadCharacter(file = "character-soft-toon.glb") {
   const bytes = readFileSync(join(character, file))
@@ -129,8 +137,7 @@ describe("the demo character", () => {
     expect(rig.clipNames).toEqual(["idle", "wave"])
     const body = soft.scene.getObjectByName("body") as SkinnedMesh & { morphTargetInfluences: number[] }
     expect(body.userData.targetScales).toEqual(recording.targetScales)
-    const done = recording.events.find((event) => event.type === "done")
-    if (done?.type !== "done") throw new Error("The recording has no done event.")
+    const done = doneEvent()
     for (const [i, weight] of done.character.weights.entries())
       expect(body.morphTargetInfluences[i]).toBeCloseTo(weight, 5)
     expect(shape(createModelRig(cel).signature)).toBe(shape(rig.signature))
@@ -142,8 +149,7 @@ describe("the demo character", () => {
   test("the recording's last weights, sent as scaledWeights, land on the mesh as recorded", async () => {
     const model = await loadCharacter()
     const rig = createModelRig(model)
-    const done = recording.events.find((event) => event.type === "done")
-    if (done?.type !== "done") throw new Error("The recording has no done event.")
+    const done = doneEvent()
     const body = model.scene.getObjectByName("body") as SkinnedMesh & { morphTargetInfluences: number[] }
     body.morphTargetInfluences.fill(0)
     rig.setWeights(Float32Array.from(done.character.weights), { mouthSmileLeft: 1 }, true, true)
@@ -334,8 +340,7 @@ describe("the scan replay", () => {
     vi.useRealTimers()
     expect(stages).toEqual(["detecting", "building", "refining", "ready"])
     const props = toModelScanProps(state)
-    const done = recording.events.find((event) => event.type === "done")
-    if (done?.type !== "done") throw new Error("The recording has no done event.")
+    const done = doneEvent()
     expect(props).toMatchObject({
       stage: "ready",
       model: { glb: "/assets/character-soft-toon.glb" },
@@ -362,7 +367,7 @@ describe("the scan replay", () => {
 
   test("the face's landmarks land on the body photo, within 3 px of the body's own at the shared features", () => {
     const groups = recording.events.flatMap((event) =>
-      event.type === "landmarks"
+      event.type === LANDMARKS
         ? [{ type: event.type, source: event.source, aspect: event.aspect, points: Float32Array.from(event.points) }]
         : [],
     )

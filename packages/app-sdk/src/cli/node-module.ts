@@ -4,6 +4,7 @@ import { dirname, extname, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
 import { isFunction, isRecord } from "../core/guards.ts"
+import type { Beside, ModuleGroup, Settle } from "./module-group.ts"
 import { assetExtensions, stylesheet, viteEnv } from "./module-sources.ts"
 import { aliasesOf } from "./tsconfig-paths.ts"
 
@@ -79,8 +80,33 @@ function refusedSource(error: unknown): string | undefined {
   return at.startsWith("file:") ? `${at}: ${error.message}` : error.message
 }
 
-/** Imports the module in Node itself: its type stripping, or the compiler of the project's Next.js, at `next`. */
-export async function importInNode(cwd: string, path: string, next: string | undefined): Promise<unknown> {
+const importFile = async (path: string): Promise<unknown> => import(/* @vite-ignore */ pathToFileURL(path).href)
+
+async function importGroup(path: string, besides: Beside): Promise<ModuleGroup> {
+  const module = await importFile(path)
+  const beside: Record<string, unknown> = {}
+  const unread: Record<string, string> = {}
+  await Promise.all(
+    Object.entries(besides).map(async ([name, file]) => {
+      try {
+        beside[name] = await importFile(file)
+      } catch (error) {
+        unread[name] = refusedSource(error) ?? (error instanceof Error ? error.message : String(error))
+      }
+    }),
+  )
+  return { module, beside, unread }
+}
+
+/**
+ * Imports the module and the ones beside it in Node itself: its type stripping, or the compiler of the project's
+ * Next.js, at `next`.
+ */
+export async function importInNode(
+  { cwd, path, beside }: { cwd: string; path: string; beside: Beside },
+  next: string | undefined,
+  settle: Settle,
+): Promise<ModuleGroup> {
   // Spec: Node has `registerHooks` since 22.15, and Bun has none.
   if (!isFunction(nodeModule.registerHooks))
     throw new SourceNotReadable("This runtime can't load TypeScript with the project's path aliases.")
@@ -129,7 +155,9 @@ export async function importInNode(cwd: string, path: string, next: string | und
     },
   })
   try {
-    return await import(/* @vite-ignore */ pathToFileURL(path).href)
+    const group = await importGroup(path, beside)
+    await settle(group)
+    return group
   } catch (error) {
     const refused = refusedSource(error)
     throw refused === undefined ? error : new SourceNotReadable(refused, { cause: error })

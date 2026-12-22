@@ -13,6 +13,7 @@ import { deviceCodePrompt } from "@/components/ui/device-code-prompt-primitive"
 import { readAnnouncements } from "@/lib/test-utils"
 
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 
@@ -228,9 +229,7 @@ test("every control is named, and there are no axe violations", async () => {
       <Prompt copyLink expiresAt={Date.now() + 600_000} agentHidden={false} />
     </main>,
   )
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   expect(await axeViolations(container)).toEqual([])
 })

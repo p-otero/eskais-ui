@@ -11,3 +11,7 @@ screenshots
 .cache/
 tooling/.webkit26/
 apps/next-example/.skill-samples-*/
+apps/next-example/.guide-samples-*/
+packages/app-sdk/test/fixtures/.migrate-*/
+apps/showcase/.mockup-*/
+tooling/app-sdk-adoption/.work/

@@ -24,12 +24,37 @@ export const DESTRUCTIVE_WORDS = [
   "desinstalar",
 ]
 
+/** Verbs that are destructive often enough to ask about, anywhere in a label: a warning, not an error. */
+export const POSSIBLY_DESTRUCTIVE_WORDS = [
+  ...DESTRUCTIVE_WORDS,
+  "trash",
+  "terminate",
+  "deactivate",
+  "unpublish",
+  "overwrite",
+  "unsubscribe",
+  "desactivar",
+  "despublicar",
+  "sobrescribir",
+  "papelera",
+]
+
 /** The variable the agent page keeps its bridge in. */
 export const AGENT_GLOBAL = "__eskaisMockupAgent"
 
+export const FindingKind = {
+  unbound: "unbound",
+  unnamed: "unnamed",
+  unconfirmed: "unconfirmed",
+  possiblyUnconfirmed: "possibly-unconfirmed",
+} as const
+export type FindingKind = (typeof FindingKind)[keyof typeof FindingKind]
+
 export type AgentFinding = {
-  kind: "unbound" | "unnamed" | "unconfirmed"
+  kind: FindingKind
   control: string
+  /** For possibly-unconfirmed, the word that made it look destructive. */
+  word?: string
 }
 
 export type AgentAudit = {
@@ -100,10 +125,68 @@ export function agentEntrySource(hasWrapper: boolean, state?: string): string {
   ].join("\n")
 }
 
+/* oxlint-disable unicorn/consistent-function-scoping -- they run in the page from their own source, so their helpers stay inside them */
+/**
+ * A control's accessible name as a browser computes it: aria-labelledby (hidden targets too), aria-label, its
+ * labels, an input button's value, then its content without aria-hidden, hidden or display: none parts, then title
+ * and placeholder.
+ */
+export function accessibleName(el: Element): string {
+  const clean = (value: string | null | undefined) => (value ?? "").replaceAll(/\s+/g, " ").trim()
+  const hidden = (node: Element) => {
+    if (node.getAttribute("aria-hidden") === "true" || node.hasAttribute("hidden")) return true
+    const style = getComputedStyle(node)
+    return style.display === "none" || style.visibility === "hidden"
+  }
+  const content = (node: Node, skipHidden: boolean): string => {
+    if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? ""
+    if (!(node instanceof Element) || (skipHidden && hidden(node))) return ""
+    const label = clean(node.getAttribute("aria-label"))
+    if (label !== "" && node !== el) return label
+    if (node instanceof HTMLImageElement) return node.alt
+    if (node instanceof HTMLInputElement || node instanceof HTMLSelectElement || node instanceof HTMLTextAreaElement) {
+      return node !== el && node instanceof HTMLInputElement && ["button", "submit", "reset"].includes(node.type)
+        ? node.value
+        : ""
+    }
+    return [...node.childNodes].map((child) => content(child, skipHidden)).join(" ")
+  }
+  const labelledBy = (el.getAttribute("aria-labelledby") ?? "").split(/\s+/).filter(Boolean)
+  const byIds = clean(
+    labelledBy
+      .map((id) => document.getElementById(id))
+      .map((target) => (target === null ? "" : clean(target.getAttribute("aria-label")) || content(target, false)))
+      .join(" "),
+  )
+  if (byIds !== "") return byIds
+  const label = clean(el.getAttribute("aria-label"))
+  if (label !== "") return label
+  const labels = clean(
+    ("labels" in el && el.labels instanceof NodeList ? [...el.labels] : [])
+      .map((node) => content(node, true))
+      .join(" "),
+  )
+  if (labels !== "") return labels
+  if (el instanceof HTMLInputElement && ["button", "submit", "reset"].includes(el.type)) return clean(el.value)
+  if (el instanceof HTMLInputElement && el.type === "image") return clean(el.alt)
+  const typed =
+    el instanceof HTMLInputElement ||
+    el instanceof HTMLSelectElement ||
+    el instanceof HTMLTextAreaElement ||
+    el.matches("[role=textbox],[contenteditable]:not([contenteditable=false])")
+  const fromContent = typed ? "" : clean(content(el, true))
+  return fromContent || clean(el.getAttribute("title")) || clean(el.getAttribute("placeholder"))
+}
+
 // Spec: the bridge leaves out of its snapshot every component with a part inside data-agent-hidden, so a control is
-// in the agent tree when hiding it takes a component out.
-/* oxlint-disable unicorn/consistent-function-scoping -- it runs in the page from its own source, so its helpers stay inside it */
-async function auditPage(global: string, words: string[]): Promise<PageAudit> {
+// in the agent tree when hiding it takes a component out. Its snapshot ends with two entries that aren't components:
+// "more" (how many it left out) and "closed" (the names of closed tabs and sections).
+async function auditPage(
+  global: string,
+  words: string[],
+  possibly: string[],
+  name: (el: Element) => string,
+): Promise<PageAudit> {
   type Snapshot = {
     ref: string
     component: string
@@ -115,8 +198,9 @@ async function auditPage(global: string, words: string[]): Promise<PageAudit> {
   if (agent === undefined) return { error: "the page created no agent bridge" }
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
   const pause = () => new Promise((resolve) => setTimeout(resolve, 25))
-  const live = () => agent.snapshot().filter((entry) => entry.offPage !== true)
+  const live = () => agent.snapshot().filter((entry) => entry.offPage !== true && entry.component !== "closed")
   const size = () => live().reduce((total, entry) => total + (entry.component === "more" ? (entry.more ?? 0) : 1), 0)
+  const present = (ref: string) => live().some((entry) => entry.ref === ref)
   const operable = [
     "button",
     "input:not([type=hidden])",
@@ -143,29 +227,6 @@ async function auditPage(global: string, words: string[]): Promise<PageAudit> {
   const away = "[data-agent-hidden],[aria-hidden=true],[inert]"
   const shown = (el: Element) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden"
   const disabled = (el: Element) => el.matches(":disabled") || el.closest("[aria-disabled=true]") !== null
-  const text = (el: Element) => (el.textContent ?? "").replaceAll(/\s+/g, " ").trim()
-  const name = (el: Element) => {
-    const labelledBy = el.getAttribute("aria-labelledby")
-    if (labelledBy !== null) {
-      const joined = labelledBy
-        .split(/\s+/)
-        .map((id) => document.getElementById(id))
-        .map((label) => (label === null ? "" : text(label)))
-        .join(" ")
-        .trim()
-      if (joined !== "") return joined
-    }
-    const label = el.getAttribute("aria-label")?.trim()
-    if (label) return label
-    if (el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement) {
-      const labels = [...(el.labels ?? [])].map(text).join(" ").trim()
-      if (labels !== "") return labels
-      if (el instanceof HTMLInputElement && ["button", "submit", "reset"].includes(el.type)) return el.value
-      return el.getAttribute("title")?.trim() ?? el.getAttribute("placeholder")?.trim() ?? ""
-    }
-    const own = text(el) || [...el.querySelectorAll("img[alt]")].map((img) => img.getAttribute("alt")).join(" ")
-    return own.trim() || el.getAttribute("title")?.trim() || ""
-  }
   const describe = (el: Element) => {
     const role = el.getAttribute("role")
     const slot = el.getAttribute("data-slot")
@@ -201,24 +262,44 @@ async function auditPage(global: string, words: string[]): Promise<PageAudit> {
     const bound = await owned(el)
     if (!bound) findings.push({ kind: "unbound", control: describe(el) })
     if (name(el) === "" && !bound) findings.push({ kind: "unnamed", control: describe(el) })
-    const verb = name(el)
+    const labelWords = name(el)
       .split(/[^\p{L}]+/u)
-      .find(Boolean)
-      ?.toLowerCase()
+      .filter(Boolean)
+      .map((word) => word.toLowerCase())
+    const verb = labelWords[0]
     const destructive =
       el.getAttribute("data-variant") === "destructive" || (verb !== undefined && words.includes(verb))
-    const opensSomething = el.hasAttribute("aria-haspopup")
-    if (destructive && !opensSomething && el.closest("[data-agent-confirm]") === null) {
-      findings.push({ kind: "unconfirmed", control: describe(el) })
+    const unconfirmed = !el.hasAttribute("aria-haspopup") && el.closest("[data-agent-confirm]") === null
+    const possibleWord = labelWords.find((word) => possibly.includes(word))
+    if (destructive && unconfirmed) findings.push({ kind: "unconfirmed", control: describe(el) })
+    else if (possibleWord !== undefined && unconfirmed) {
+      findings.push({ kind: "possibly-unconfirmed", control: describe(el), word: possibleWord })
     }
   }
-  for (const entry of live()) {
-    if (entry.component !== "more" && (entry.label ?? "").trim() === "") {
-      findings.push({
-        kind: "unnamed",
-        control: `The ${entry.component} ${entry.ref}`,
-      })
+  // Spec: the innermost element whose hiding takes the component out of the snapshot holds it; a descendant comes
+  // after its ancestors in document order, so the reverse order meets it first.
+  const locate = async (ref: string) => {
+    const candidates = [...document.querySelectorAll("[data-slot],[role]")].filter((el) => el.closest(away) === null)
+    for (const el of candidates.toReversed()) {
+      el.setAttribute("data-agent-hidden", "")
+      // oxlint-disable-next-line no-await-in-loop -- each probe hides one element and reads the snapshot
+      await settle()
+      const holds = !present(ref)
+      el.removeAttribute("data-agent-hidden")
+      // oxlint-disable-next-line no-await-in-loop -- the next probe reads the page with this element back
+      await settle()
+      if (holds) return el
     }
+    return null
+  }
+  for (const entry of live()) {
+    if (entry.component === "more" || (entry.label ?? "").trim() !== "") continue
+    // oxlint-disable-next-line no-await-in-loop -- each probe changes the page the next one reads
+    const el = await locate(entry.ref)
+    findings.push({
+      kind: "unnamed",
+      control: el === null ? `The ${entry.component} (ref ${entry.ref})` : `The ${entry.component} ${describe(el)}`,
+    })
   }
   return { findings, components: size(), controls: controls.length }
 }
@@ -413,7 +494,7 @@ async function auditOne(cdp: Cdp, page: string): Promise<AgentAudit> {
     const loaded = cdp.once("Page.loadEventFired")
     await cdp.send("Page.navigate", { url: pathToFileURL(page).href }, sessionId)
     await loaded
-    const expression = `(${auditPage.toString()})(${JSON.stringify(AGENT_GLOBAL)}, ${JSON.stringify(DESTRUCTIVE_WORDS)})`
+    const expression = `(${auditPage.toString()})(${JSON.stringify(AGENT_GLOBAL)}, ${JSON.stringify(DESTRUCTIVE_WORDS)}, ${JSON.stringify(POSSIBLY_DESTRUCTIVE_WORDS)}, ${accessibleName.toString()})`
     const evaluated = await cdp.send<{
       result: { value?: PageAudit }
       exceptionDetails?: { text: string }
@@ -430,11 +511,14 @@ async function auditOne(cdp: Cdp, page: string): Promise<AgentAudit> {
 }
 
 export function findingMessage(finding: AgentFinding): string {
-  if (finding.kind === "unbound") {
+  if (finding.kind === FindingKind.unbound) {
     return `${finding.control} isn't in the agent tree: agents can't see or operate it. Use the registry component (Button, Input, Select, Textarea, Checkbox…)`
   }
-  if (finding.kind === "unnamed") {
+  if (finding.kind === FindingKind.unnamed) {
     return `${finding.control} has no accessible name, so an agent can't find it: give it a label, aria-label or text`
+  }
+  if (finding.kind === FindingKind.possiblyUnconfirmed) {
+    return `${finding.control} may be destructive ("${finding.word ?? ""}" in its name) and has no data-agent-confirm: if it destroys something, add data-agent-confirm="<what it does>", or use ConfirmDialog or ConfirmButton`
   }
   return `${finding.control} is destructive and has no data-agent-confirm, so an agent runs it without asking: add data-agent-confirm="<what it does>", or use ConfirmDialog or ConfirmButton`
 }

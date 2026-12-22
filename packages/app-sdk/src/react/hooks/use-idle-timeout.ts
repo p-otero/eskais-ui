@@ -4,7 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from "react"
 
 import { nowOf, subscribeNow } from "../../async/clock.ts"
 import { Granularity } from "../../async/constants.ts"
-import type { Allowed } from "../../core/refusal.ts"
+import type { Decision } from "../../core/decision.ts"
 import { sessionHolds, type SessionHolds } from "../../session/holds.ts"
 import {
   createIdleTimeout,
@@ -19,7 +19,7 @@ import type { SessionEndReason } from "../../session/session-end.ts"
 export type IdleTimeoutState = IdleSnapshot & {
   /** Whole seconds left of the warning; 0 outside it. */
   secondsLeft: number
-  stay(): Allowed
+  stay(): Decision
   end(reason?: SessionEndReason): Promise<void>
   hold(name: string): () => void
   timeout: IdleTimeout

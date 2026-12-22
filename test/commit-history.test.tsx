@@ -5,6 +5,7 @@ import { afterEach, describe, expect, test, vi } from "vitest"
 
 import { CommitHistory } from "@/components/ui/commit-history"
 import type { Commit } from "@/lib/commit-graph"
+import { isComponent } from "./agent-snapshot"
 
 const NOW = Date.parse("2026-11-18T12:00:00Z")
 const ago = (minutes: number) => NOW - minutes * 60_000
@@ -202,7 +203,7 @@ describe("agents", () => {
     expect(history?.actions).toEqual(
       expect.arrayContaining(["expandDetails", "collapseDetails", "expand", "collapse", "copyHash", "selectBranch"]),
     )
-    expect(agent.snapshot().some((entry) => entry.component === "tree")).toBe(false)
+    expect(agent.snapshot().some(isComponent("tree"))).toBe(false)
 
     const found = await agent.query({ within: "History", text: "invoice" })
     expect(Array.isArray(found) && found[0]?.items).toContainEqual({

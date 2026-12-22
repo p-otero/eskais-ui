@@ -1,15 +1,20 @@
 "use client"
 
-import { useState, type SyntheticEvent, type ReactNode, type Ref } from "react"
-import { SlidersHorizontalIcon } from "lucide-react"
+import { useState, type SyntheticEvent, type ReactNode } from "react"
 
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { FilterField, type FilterFieldLabels } from "@/components/ui/filter-field"
+import { FilterField, loadFilterControls, type FilterFieldLabels } from "@/components/ui/filter-field"
+import {
+  filterPanelTitle,
+  FilterPanelTrigger,
+  type FilterPanelTriggerProps,
+} from "@/components/ui/filter-panel-trigger"
+import { countActiveFilters } from "@/components/ui/filter-rules"
 import { useFilterScope } from "@/components/ui/filter-scope"
 import { SidePanel } from "@/components/ui/side-panel"
+import { useFilterControls } from "@/components/ui/use-filter-controls"
 import { narrowQuery, useMediaQuery } from "@/components/ui/use-media-query"
-import { activeFilterKeys, searchFieldOf, type FilterSchema, type FilterValues } from "@/lib/filter-schema"
+import { searchFieldOf, type FilterSchema, type FilterValues } from "@/lib/filter-schema"
 import { assumeType } from "@/lib/narrow"
 import type { PageController } from "@/lib/page-controller"
 
@@ -23,7 +28,7 @@ type FilterPanelLabels = {
 }
 
 const filterPanelLabels: FilterPanelLabels = {
-  title: "Filters",
+  title: filterPanelTitle,
   apply: "Apply filters",
   reset: "Reset",
   close: "Close",
@@ -112,6 +117,7 @@ function FilterPanel<S extends FilterSchema>({
   ...props
 }: FilterPanelProps<S>) {
   const { schema, controller, state } = useFilterScope(props)
+  useFilterControls(loadFilterControls, schema)
   const labels = { ...filterPanelLabels, ...labelOverrides }
   const narrow = useMediaQuery(narrowQuery)
   const searchKey = searchFieldOf(schema)
@@ -157,75 +163,6 @@ function FilterPanel<S extends FilterSchema>({
       </div>
     </SidePanel>
   )
-}
-
-type FilterPanelTriggerProps = {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  /** How many filters apply, shown beside the label. */
-  count?: number
-  ref?: Ref<HTMLButtonElement>
-  /** Shows only the icon, with this name, and a mark while a filter applies: for a row with no room for the text. */
-  iconLabel?: string
-  children?: ReactNode
-  className?: string
-}
-
-function FilterPanelTrigger({
-  open,
-  onOpenChange,
-  count = 0,
-  ref,
-  iconLabel,
-  children,
-  className,
-}: FilterPanelTriggerProps) {
-  if (iconLabel !== undefined)
-    return (
-      <Button
-        ref={ref}
-        variant="outline"
-        size="icon"
-        aria-label={count > 0 ? `${iconLabel} (${String(count)})` : iconLabel}
-        aria-expanded={open}
-        render={(part) => <button {...part} data-slot="filter-panel-trigger" />}
-        onClick={() => {
-          onOpenChange(!open)
-        }}
-        className={className}
-      >
-        <SlidersHorizontalIcon />
-        {/* oxlint-disable-next-line p-otero/spacing-tokens -- a mark inside the icon button's corner */}
-        {count > 0 && <span aria-hidden="true" className="absolute end-1 top-1 size-2 rounded-full bg-primary" />}
-      </Button>
-    )
-  return (
-    <Button
-      ref={ref}
-      variant="outline"
-      aria-expanded={open}
-      render={(part) => <button {...part} data-slot="filter-panel-trigger" />}
-      onClick={() => {
-        onOpenChange(!open)
-      }}
-      className={className}
-    >
-      <SlidersHorizontalIcon />
-      {children ?? filterPanelLabels.title}
-      {count > 0 && " "}
-      {count > 0 && (
-        <Badge variant="secondary" className="tabular-nums">
-          {count}
-        </Badge>
-      )}
-    </Button>
-  )
-}
-
-/** Leaves out the search field, as `FilterPanelTrigger count` expects. */
-function countActiveFilters<S extends FilterSchema>(schema: S, values: FilterValues<S>) {
-  const searchKey = searchFieldOf(schema)
-  return activeFilterKeys(schema, values).filter((key) => key !== searchKey).length
 }
 
 export { countActiveFilters, FilterPanel, filterPanelLabels, FilterPanelTrigger }

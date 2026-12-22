@@ -25,6 +25,7 @@ import { prismPicker } from "@/components/ui/prism-picker-primitive"
 import { ringRadius, stageCentre } from "@/components/ui/prism-picker-scene"
 import { usePrismPickerScene } from "@/components/ui/use-prism-picker-scene"
 import { cn, cssVars } from "@/lib/utils"
+import { ChangeReason } from "@/lib/change-reason"
 
 const { Root: PrismPickerRoot } = createParts(prismPicker, { root: "div" })
 
@@ -230,7 +231,7 @@ function PrismPicker({
   const onChange = (next: number, details: SliderValueChangeDetails) => {
     onValueChange?.(next, details)
     if (details.canceled) return
-    setInstant(details.reason === "drag")
+    setInstant(details.reason === ChangeReason.drag)
     setOwnValue(next)
     onColorChange?.(prismColor(next), details)
   }

@@ -30,9 +30,11 @@ const fromValue = Annotation.define<boolean>()
 
 type CodeLanguages = readonly LanguageDescription[]
 /** `"readonly"` keeps a leading YAML block as it is: edits inside it, or that would break its fences, are dropped. */
-type FrontmatterEditing = "editable" | "readonly"
+export const FrontmatterEditing = { editable: "editable", readonly: "readonly" } as const
+export type FrontmatterEditing = (typeof FrontmatterEditing)[keyof typeof FrontmatterEditing]
 /** Where the caret starts: after a leading YAML block (on the line below its closing fence), or at the very start. */
-type InitialCaret = "afterFrontmatter" | "start"
+export const InitialCaret = { afterFrontmatter: "afterFrontmatter", start: "start" } as const
+export type InitialCaret = (typeof InitialCaret)[keyof typeof InitialCaret]
 type EditorSettings = {
   label: string
   frontmatter?: FrontmatterEditing
@@ -108,7 +110,7 @@ const bodyAfterFence = EditorState.transactionFilter.of((transaction) => {
 })
 
 const frontmatterExtension = (editing: FrontmatterEditing = "editable") =>
-  editing === "readonly" ? [protectFrontmatter, bodyAfterFence] : []
+  editing === FrontmatterEditing.readonly ? [protectFrontmatter, bodyAfterFence] : []
 
 const readOnlyExtension = (readOnly: boolean) => EditorState.readOnly.of(readOnly)
 const attributesExtension = ({ label, describedBy, readOnly }: EditorSettings) =>
@@ -275,7 +277,7 @@ function createEditorState(
       hooks.bridge,
     ],
   })
-  const end = caret === "afterFrontmatter" ? frontmatterEnd(state) : -1
+  const end = caret === InitialCaret.afterFrontmatter ? frontmatterEnd(state) : -1
   if (end < 0) return state
   return state.update({ selection: { anchor: Math.min(end + 1, state.doc.length) } }).state
 }
@@ -294,4 +296,4 @@ function reconfigure(view: EditorView, settings: EditorSettings) {
 }
 
 export { caretStaysInView, createEditorState, fromValue, reconfigure, toggleTaskOnLine, wikilinkAt }
-export type { CodeLanguages, EditorHooks, EditorSettings, FrontmatterEditing, InitialCaret }
+export type { CodeLanguages, EditorHooks, EditorSettings }

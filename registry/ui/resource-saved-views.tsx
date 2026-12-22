@@ -1,7 +1,9 @@
 "use client"
 
-import { isSharedView, type SavedView, type View, type ViewAudienceEntry, type ViewSnapshot } from "@eskais/app-sdk"
-import { useDataLayer } from "@eskais/app-sdk/react"
+import { DecisionKind, type SavedView, type View, type ViewAudienceEntry, type ViewSnapshot } from "@eskais/app-sdk"
+import { isSharedView } from "@eskais/app-sdk/blocks"
+import { dataLabelsOf, viewLabelsOf, viewSharingLabelsOf } from "@eskais/app-sdk"
+import { useDataLayer, useLabels } from "@eskais/app-sdk/react"
 import { MoreHorizontalIcon } from "lucide-react"
 import { useRef, useState } from "react"
 
@@ -46,7 +48,10 @@ type ResourceSavedViewsProps<T, Id, F> = {
  * allows) renames or deletes it.
  */
 function ResourceSavedViews<T, Id, F>({ view, snapshot }: ResourceSavedViewsProps<T, Id, F>) {
-  const { labels, session } = useDataLayer()
+  const { session } = useDataLayer()
+  const labels = useLabels(dataLabelsOf)
+  const viewLabels = useLabels(viewLabelsOf)
+  const viewSharingLabels = useLabels(viewSharingLabelsOf)
   const [dialog, setDialog] = useState<{ kind: ViewDialog; view: SavedView<F> } | null>(null)
   const [saving, setSaving] = useState(false)
   const root = useRef<HTMLDivElement>(null)
@@ -56,8 +61,8 @@ function ResourceSavedViews<T, Id, F>({ view, snapshot }: ResourceSavedViewsProp
   const modified = view.views.modified()
   const fail = (error: unknown) =>
     toast.error(labels.failed, { description: error instanceof Error ? error.message : undefined })
-  const words = labels.viewSharing
-  const editable = saved !== undefined && view.views.checkEdit(saved.id, { session }) === true
+  const words = viewSharingLabels
+  const editable = saved !== undefined && view.views.checkEdit(saved.id, { session }).kind === DecisionKind.allowed
   const audiences = saved === undefined || saved.local === true ? [] : view.views.audiences({ session })
   const audience: readonly ViewAudienceEntry[] = saved?.audience ?? []
   const sharedWith =
@@ -75,7 +80,7 @@ function ResourceSavedViews<T, Id, F>({ view, snapshot }: ResourceSavedViewsProp
     else if (value === defaultValue)
       view.views.setDefault(saved.isDefault === true ? undefined : saved.id, context()).catch(fail)
   }
-  const saveTrigger = view.views.unsaved() ? labels.saveView : undefined
+  const saveTrigger = view.views.unsaved() ? viewLabels.saveView : undefined
   return (
     <div ref={root} data-slot="resource-saved-views" className="contents">
       {sharedWith === undefined ? null : (
@@ -85,14 +90,14 @@ function ResourceSavedViews<T, Id, F>({ view, snapshot }: ResourceSavedViewsProp
       )}
       {saved && modified && editable ? (
         <Button variant="ghost" onClick={() => view.views.update(saved.id, context()).catch(fail)}>
-          {labels.saveViewChanges}
+          {viewLabels.saveViewChanges}
         </Button>
       ) : null}
       <LazyPart module={nameDialog} trigger={saveTrigger} triggerVariant="ghost" open={saving} onOpenChange={setSaving}>
         {({ ViewNameDialog }, opened) => (
           <ViewNameDialog
             {...opened}
-            title={labels.saveView}
+            title={viewLabels.saveView}
             trigger={saveTrigger}
             returnFocus={() =>
               root.current?.querySelector<HTMLElement>("[data-slot=dialog-trigger], [role=combobox]") ?? null
@@ -109,15 +114,15 @@ function ResourceSavedViews<T, Id, F>({ view, snapshot }: ResourceSavedViewsProp
               select(value)
             }}
           >
-            <DropdownMenuTrigger variant="ghost" size="icon" aria-label={labels.viewOptions(saved.label)}>
+            <DropdownMenuTrigger variant="ghost" size="icon" aria-label={viewLabels.viewOptions(saved.label)}>
               <MoreHorizontalIcon />
             </DropdownMenuTrigger>
             <DropdownMenuContent>
               <DropdownMenuItem value={renameValue} disabled={!editable}>
-                {labels.renameView}
+                {viewLabels.renameView}
               </DropdownMenuItem>
               <DropdownMenuItem value={defaultValue} disabled={!editable}>
-                {saved.isDefault === true ? labels.unsetDefaultView : labels.setDefaultView}
+                {saved.isDefault === true ? viewLabels.unsetDefaultView : viewLabels.setDefaultView}
               </DropdownMenuItem>
               {audiences.length === 0 ? null : (
                 <DropdownMenuSub>
@@ -131,7 +136,7 @@ function ResourceSavedViews<T, Id, F>({ view, snapshot }: ResourceSavedViewsProp
                           key={`${entry.kind}:${entry.id}`}
                           value={`${entry.kind}:${entry.id}`}
                           checked={on}
-                          disabled={view.views.checkShare(saved.id, next, { session }) !== true}
+                          disabled={view.views.checkShare(saved.id, next, { session }).kind !== DecisionKind.allowed}
                           onCheckedChange={(checked) => {
                             share(entry, checked)
                           }}
@@ -164,7 +169,7 @@ function ResourceSavedViews<T, Id, F>({ view, snapshot }: ResourceSavedViewsProp
           {({ ViewNameDialog }, opened) => (
             <ViewNameDialog
               {...opened}
-              title={labels.renameView}
+              title={viewLabels.renameView}
               name={dialog.view.label}
               onSave={(name) => view.views.rename(dialog.view.id, name, context())}
             />
@@ -174,8 +179,8 @@ function ResourceSavedViews<T, Id, F>({ view, snapshot }: ResourceSavedViewsProp
       {dialog?.kind === ViewDialog.remove ? (
         <ConfirmDialog
           tone="destructive"
-          agentConfirm={labels.removeView(dialog.view.label)}
-          title={labels.confirmRemoveView(dialog.view.label)}
+          agentConfirm={viewLabels.removeView(dialog.view.label)}
+          title={viewLabels.confirmRemoveView(dialog.view.label)}
           labels={{ confirm: labels.remove, cancel: labels.cancel }}
           open
           onOpenChange={(open) => {

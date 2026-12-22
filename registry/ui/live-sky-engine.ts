@@ -3,12 +3,13 @@ import { readPalette, type SkyPalette } from "@/components/ui/live-sky-palette"
 import type { LiveSkyPhotoView, PhotoLayers } from "@/components/ui/live-sky-photo"
 import {
   createSkyRunner,
-  type EngineMode,
+  EngineMode,
   type FromRunner,
   type RunnerEvents,
   type RunnerView,
   type SkyRunner,
   type ToRunner,
+  SkyRunnerEvent,
 } from "@/components/ui/live-sky-runner"
 import type { Surface } from "@/components/ui/live-sky-surface"
 import type { SkyLocation } from "@/components/ui/live-sky-weather"
@@ -72,13 +73,13 @@ function workerLink(
   let ready = false
   worker.addEventListener("message", (event: MessageEvent<FromRunner>) => {
     const message = event.data
-    if (message.type === "ready") {
+    if (message.type === SkyRunnerEvent.ready) {
       ready = true
       events.ready(message.renderer)
-    } else if (message.type === "unsupported") failed()
-    else if (message.type === "frame") events.frame(message.milliseconds)
-    else if (message.type === "painted") events.painted(message.paint)
-    else if (message.type === "mode") events.mode(message.mode)
+    } else if (message.type === EngineMode.unsupported) failed()
+    else if (message.type === SkyRunnerEvent.frame) events.frame(message.milliseconds)
+    else if (message.type === SkyRunnerEvent.painted) events.painted(message.paint)
+    else if (message.type === SkyRunnerEvent.mode) events.mode(message.mode)
     else events.still(message.bitmap)
   })
   worker.addEventListener("error", () => {
@@ -107,6 +108,9 @@ function workerLink(
   }
 }
 
+export const LiveSkyThread = { worker: "worker", page: "page" } as const
+export type LiveSkyThread = (typeof LiveSkyThread)[keyof typeof LiveSkyThread]
+
 /**
  * Draws a live sky into a stage element: one frame loop while it's visible and motion is welcome, stills otherwise. It
  * draws in a worker where the browser can (an OffscreenCanvas with WebGL or 2D there), so no frame of the sky holds the
@@ -125,7 +129,7 @@ function createSkyEngine(stage: HTMLElement): SkyEngine {
   let size = { width: 0, height: 0 }
   let inView = typeof IntersectionObserver !== "function"
   let front: 0 | 1 = 0
-  let drawsIn: "worker" | "page" = "worker"
+  let drawsIn: LiveSkyThread = "worker"
   let lastNoted = Number.NEGATIVE_INFINITY
 
   const showStill = (image: Surface | ImageBitmap) => {
@@ -161,7 +165,7 @@ function createSkyEngine(stage: HTMLElement): SkyEngine {
   const currentView = (): RunnerView => ({
     ...size,
     pixelRatio: devicePixelRatio || 1,
-    visible: inView && document.visibilityState !== "hidden",
+    visible: inView && !document.hidden,
     reduced: motion?.matches ?? false,
   })
 

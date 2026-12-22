@@ -22,7 +22,10 @@ import {
 import { prepareRegistry, type InstallEntry, type RegistryCache } from "./registry"
 import { stateOutName } from "./states"
 
-export type Scheme = "light" | "dark" | "system"
+export const Scheme = { light: "light", dark: "dark", system: "system" } as const
+export type Scheme = (typeof Scheme)[keyof typeof Scheme]
+
+export const isScheme = (value: string): value is Scheme => Object.values<string>(Scheme).includes(value)
 
 export type BuildSettings = {
   name: string
@@ -129,9 +132,10 @@ function inlineAssets(css: string, base: string): { css: string; fonts: number }
     if (!existsSync(file)) return match
     const bytes = readFileSync(file)
     const extension = extname(file).toLowerCase()
-    if (FONT_EXTENSIONS.has(extension)) fonts += bytes.length
     const type = DATA_URL_TYPES[extension] ?? "application/octet-stream"
-    return `url("data:${type};base64,${bytes.toString("base64")}")`
+    const url = `url("data:${type};base64,${bytes.toString("base64")}")`
+    if (FONT_EXTENSIONS.has(extension)) fonts += url.length
+    return url
   })
   return { css: inlined, fonts }
 }
@@ -252,7 +256,7 @@ function escapeAttribute(value: string): string {
 function htmlAttributes(settings: BuildSettings): string {
   const attributes = [`data-color-scheme="${settings.scheme}"`]
   if (settings.theme !== undefined) attributes.unshift(`data-theme="${escapeAttribute(settings.theme)}"`)
-  if (settings.scheme !== "system") attributes.push(`class="${settings.scheme}"`)
+  if (settings.scheme !== Scheme.system) attributes.push(`class="${settings.scheme}"`)
   return attributes.join(" ")
 }
 
@@ -439,6 +443,6 @@ export async function buildMockup(project: MockupProject, settings: BuildSetting
 }
 
 export function summary(outcome: BuildOutcome, cwd: string): string {
-  const split = `(${formatSize(outcome.js)} js, ${formatSize(outcome.css)} css, ${formatSize(outcome.fonts)} fonts)`
+  const split = `(${formatSize(outcome.js)} js, ${formatSize(outcome.css)} css with ${formatSize(outcome.fonts)} of fonts)`
   return `${displayPath(outcome.outPath, cwd)}  ${formatSize(outcome.total)} ${split}`
 }

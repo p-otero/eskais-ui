@@ -4,19 +4,13 @@ import type { ReactNode } from "react"
 import { describe, expect, test, vi } from "vitest"
 import { z } from "zod"
 
-import {
-  createSession,
-  defineResource,
-  isPagePosition,
-  memoryService,
-  refuse,
-  ResourceAction,
-  type HistoryQuery,
-  type HistorySource,
-  type Session,
-} from "../../src/index.ts"
-import { DataLayer, useResourceHistory } from "../../src/react/index.ts"
+import { data, defineApp, defineResource, memoryService, textField } from "../../src/index.ts"
+import { isPagePosition } from "../../src/entry/blocks.ts"
+import { type HistoryQuery, type HistorySource } from "../../src/entry/history.ts"
+import { DataLayer } from "../../src/react/index.ts"
+import { useResourceHistory } from "../../src/react/entry/history.ts"
 import { spanish } from "../fixtures/locales.ts"
+import { allowed, denial, denied } from "../decisions.ts"
 
 const note = z.object({ id: z.number(), text: z.string() })
 type Note = z.infer<typeof note>
@@ -35,19 +29,27 @@ const source: HistorySource<Note, number> = {
 }
 
 function notesWith(history?: HistorySource<Note, number>) {
-  return defineResource<Note>()({
-    key: `history-notes-${String(Math.random())}`,
-    schema: note,
+  return defineResource(`history-notes-${String(Math.random())}`, {
+    one: "Note",
+    other: "Notes",
     service: memoryService(note, { rows: [{ id: 1, text: "v5" }] }),
+    title: (row) => row.text,
+    fields: {
+      id: data(z.number()),
+      text: textField(),
+    },
+    can: { history: ({ has }) => has("notes.audit") || denial("solo auditores") },
     audit: history ? { history } : {},
   })
 }
 
-function wrapperFor(session: Session) {
+const auditor = { id: 1, permissions: ["notes.audit"] }
+
+function wrapperFor(user: unknown) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return function wrapper({ children }: { children: ReactNode }) {
     return (
-      <DataLayer locale={spanish} client={client} session={session}>
+      <DataLayer locale={spanish} client={client} app={defineApp()} user={user}>
         {children}
       </DataLayer>
     )
@@ -58,10 +60,10 @@ describe("useResourceHistory", () => {
   test("reads page after page; the oldest snapshot of a page waits for the next one to diff against", async () => {
     const notes = notesWith(source)
     const { result } = renderHook(() => useResourceHistory(notes, 1, { size: 2 }), {
-      wrapper: wrapperFor(createSession({ user: null })),
+      wrapper: wrapperFor(auditor),
     })
     await waitFor(() => expect(result.current.entries.map((entry) => entry.id)).toEqual(["5"]))
-    expect(result.current.allowed).toBe(true)
+    expect(result.current.decision).toEqual(allowed)
     expect(result.current.entries[0]?.changes).toEqual([{ path: "text", before: "v4", after: "v5", hidden: false }])
     act(() => result.current.loadMore())
     await waitFor(() => expect(result.current.entries.map((entry) => entry.id)).toEqual(["5", "4", "3"]))
@@ -79,17 +81,13 @@ describe("useResourceHistory", () => {
   test("a refused session reads nothing and gets the reason; no history is refused too", () => {
     const list = vi.fn(source.list)
     const notes = notesWith({ list })
-    const session = createSession({
-      user: null,
-      can: (use) => (use === ResourceAction.history ? refuse("solo auditores") : true),
-    })
-    const { result } = renderHook(() => useResourceHistory(notes, 1), { wrapper: wrapperFor(session) })
-    expect(result.current.allowed).toEqual({ allowed: false, reason: "solo auditores" })
+    const { result } = renderHook(() => useResourceHistory(notes, 1), { wrapper: wrapperFor({ id: 2 }) })
+    expect(result.current.decision).toEqual(denied("solo auditores"))
     expect(result.current.isLoading).toBe(false)
     expect(list).not.toHaveBeenCalled()
     const bare = renderHook(() => useResourceHistory(notesWith(), 1), {
-      wrapper: wrapperFor(createSession({ user: null })),
+      wrapper: wrapperFor(auditor),
     })
-    expect(bare.result.current.allowed).toEqual({ allowed: false, reason: "este recurso no guarda historial" })
+    expect(bare.result.current.decision).toEqual(denied("este recurso no guarda historial"))
   })
 })

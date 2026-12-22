@@ -22,22 +22,24 @@ import {
   type BranchRef,
   type Worktree,
 } from "../git-workspace-fixtures"
-import { CleanStatus, CommitPane, WorkingTreePane } from "./panes"
+import { CleanStatus, CommitPane, WorkingTreePane, type WorktreeLayout } from "./panes"
 import { repositoriesOf } from "./selects"
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 type Checkout = { branches: readonly BranchRef[]; history: (branch: string) => Commit[]; worktree?: Worktree }
 
+const APP_REPO = "app"
+
 function checkoutOf(id: string, dirty: boolean): Checkout {
-  if (id === "app")
+  if (id === APP_REPO)
     return { branches: appBranches, history: () => appCommits, worktree: dirty ? appWorktree : undefined }
   return { branches: apiBranches, history: commitsFor }
 }
 
 type GitMasterDemoProps = {
   initialRepo?: string
-  worktreeLayout?: "toggle" | "groups"
+  worktreeLayout?: WorktreeLayout
   wide?: boolean
 }
 

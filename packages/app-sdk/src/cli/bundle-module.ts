@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url"
 import type { Plugin } from "rolldown"
 
 import { isFunction, isRecord } from "../core/guards.ts"
+import type { Beside, ModuleGroup } from "./module-group.ts"
 import { assetExtensions, stylesheet, viteEnv } from "./module-sources.ts"
 
 const inPackages = (path: string) => /[\\/]node_modules[\\/]/u.test(path)
@@ -24,14 +25,38 @@ const stylesheets: Plugin = {
   },
 }
 
+const entryId = "app-sdk-entry"
+
+const importOf = (path: string) => `await import(${JSON.stringify(path)})`
+
+// Spec: one bundle for them all, or each would have its own copy of what they share. What a module beside throws stays
+// its own.
+const entryOf = (path: string, beside: Beside): Plugin => ({
+  name: entryId,
+  resolveId: { filter: { id: new RegExp(`^${entryId}$`, "u") }, handler: () => `\0${entryId}` },
+  load: {
+    filter: { id: new RegExp(`^\0${entryId}$`, "u") },
+    handler: () =>
+      [
+        `export const module = ${importOf(path)}`,
+        "export const beside = {}",
+        "export const unread = {}",
+        ...Object.entries(beside).map(([name, file]) => {
+          const key = JSON.stringify(name)
+          return `try { beside[${key}] = ${importOf(file)} } catch (error) { unread[${key}] = String(error?.message ?? error) }`
+        }),
+      ].join("\n"),
+  },
+})
+
 type Rolldown = Pick<typeof import("rolldown"), "rolldown">
 
 const isRolldown = (value: unknown): value is Rolldown => isRecord(value) && isFunction(value.rolldown)
 
-async function bundle({ rolldown }: Rolldown, cwd: string, entry: string): Promise<string> {
+async function bundle({ rolldown }: Rolldown, cwd: string, path: string, beside: Beside): Promise<string> {
   const unresolved: string[] = []
   const build = await rolldown({
-    input: entry,
+    input: entryId,
     cwd,
     platform: "node",
     tsconfig: true,
@@ -46,7 +71,7 @@ async function bundle({ rolldown }: Rolldown, cwd: string, entry: string): Promi
       ...Object.fromEntries(assetExtensions.map((extension) => [extension, "dataurl" as const])),
     },
     transform: { jsx: { runtime: "automatic", development: false }, define: { "import.meta.env": viteEnv } },
-    plugins: [markers, stylesheets],
+    plugins: [entryOf(path, beside), markers, stylesheets],
   })
   try {
     const { output } = await build.generate({ format: "esm", codeSplitting: false })
@@ -75,11 +100,14 @@ function removeIfEmpty(folder: string) {
   }
 }
 
-/** Bundles the module with the project's Rolldown, at `bundler`, and imports the result. */
-export async function importBundled(bundler: string, cwd: string, path: string): Promise<unknown> {
+const isGroup = (value: unknown): value is ModuleGroup =>
+  isRecord(value) && "module" in value && isRecord(value.beside) && isRecord(value.unread)
+
+/** Bundles the module and the ones beside it with the project's Rolldown, at `bundler`, and imports the result. */
+export async function importBundled(bundler: string, cwd: string, path: string, beside: Beside): Promise<ModuleGroup> {
   const rolldown: unknown = await import(/* @vite-ignore */ pathToFileURL(bundler).href)
   if (!isRolldown(rolldown)) throw new Error(`${bundler} isn't a version of Rolldown this command knows`)
-  const code = await bundle(rolldown, cwd, path)
+  const code = await bundle(rolldown, cwd, path, beside)
   const folder = cacheFolder(cwd)
   const file = join(folder, `${randomUUID()}.mjs`)
   mkdirSync(folder, { recursive: true })
@@ -91,7 +119,8 @@ export async function importBundled(bundler: string, cwd: string, path: string):
       mkdirSync(folder, { recursive: true })
       writeFileSync(file, code)
     }
-    return await import(/* @vite-ignore */ pathToFileURL(file).href)
+    const group: unknown = await import(/* @vite-ignore */ pathToFileURL(file).href)
+    return isGroup(group) ? group : { module: group, beside: {}, unread: {} }
   } finally {
     rmSync(file, { force: true })
     removeIfEmpty(folder)

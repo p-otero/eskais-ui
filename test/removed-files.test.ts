@@ -4,6 +4,8 @@ import { expect, test } from "vitest"
 
 import { formatRemovedFiles, installedTarget, itemsAt, removedFiles } from "../tooling/removed-files.mjs"
 
+const DIALOG = "dialog"
+
 const ui = (name: string) => ({ path: `registry/ui/${name}`, type: "registry:ui" })
 const lib = (name: string) => ({ path: `registry/lib/${name}`, type: "registry:lib" })
 
@@ -91,8 +93,6 @@ test("reads every item of public/r at a git ref", () => {
   const head = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim()
   const items = itemsAt(head)
   expect(items.length).toBeGreaterThan(100)
-  expect(items.find((item) => item.name === "dialog")?.files?.map(installedTarget)).toContain(
-    "components/ui/dialog.tsx",
-  )
+  expect(items.find((item) => item.name === DIALOG)?.files?.map(installedTarget)).toContain("components/ui/dialog.tsx")
   expect(removedFiles(items, items)).toEqual([])
 })

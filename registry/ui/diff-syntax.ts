@@ -7,13 +7,12 @@ import {
   parserFor,
   syntaxHighlighter,
   syntaxToneOf,
-  type CodeLanguage,
+  CodeLanguage,
   type SyntaxTone,
 } from "@/components/ui/code-highlight"
 import type { DiffLine } from "@/lib/diff-types"
 import type { DiffViewFile } from "@/components/ui/diff-view-model"
-
-type DiffSide = "old" | "new"
+import { DiffSide } from "@/components/ui/diff-view-selection"
 
 /** A syntax tone over `[from, to)` of one line. */
 type SyntaxSpan = { from: number; to: number; tone: SyntaxTone }
@@ -33,7 +32,7 @@ const SLICE_MS = 8
 const MAX_LINE = 2000
 
 function sourceOf(file: DiffViewFile, side: DiffSide): SideSource {
-  const full = side === "old" ? file.oldLines : file.newLines
+  const full = side === DiffSide.old ? file.oldLines : file.newLines
   const offsetByLineNumber = new Map<number, number>()
   const parts: string[] = []
   let offset = 0
@@ -53,8 +52,8 @@ function sourceOf(file: DiffViewFile, side: DiffSide): SideSource {
 function forEachHunkLineOfSide(file: DiffViewFile, side: DiffSide, add: (number: number, text: string) => void) {
   for (const hunk of file.diff.hunks) {
     for (const line of hunk.lines) {
-      const number = side === "old" ? line.oldLine : line.newLine
-      if (number !== undefined && line.kind !== (side === "old" ? "added" : "removed")) add(number, line.text)
+      const number = side === DiffSide.old ? line.oldLine : line.newLine
+      if (number !== undefined && line.kind !== (side === DiffSide.old ? "added" : "removed")) add(number, line.text)
     }
   }
 }
@@ -141,9 +140,15 @@ function createDiffSyntax(onReady: () => void): DiffSyntax {
 
   function spans(file: DiffViewFile, line: DiffLine, side: DiffSide): readonly SyntaxSpan[] | null {
     const language = languageOf(file)
-    if (language === "plaintext" || language === "diff" || language === "bash" || language === "sh") return []
+    if (
+      language === CodeLanguage.plaintext ||
+      language === CodeLanguage.diff ||
+      language === CodeLanguage.bash ||
+      language === CodeLanguage.sh
+    )
+      return []
     if (line.text.length > MAX_LINE) return []
-    const number = side === "old" ? line.oldLine : line.newLine
+    const number = side === DiffSide.old ? line.oldLine : line.newLine
     if (number === undefined) return []
     const entry = source(file, side)
     const cached = entry.spans.get(number)

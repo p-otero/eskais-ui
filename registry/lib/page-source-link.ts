@@ -3,14 +3,15 @@ import {
   cursorPositionOf,
   HttpError,
   pageNumberOf,
-  restCallOf,
-  writeSort,
   type PageResult,
   type PageSource,
   type ParamsInit,
   type RestCall,
+  restCallOf,
   type SortStyle,
   type SortWriteOptions,
+  SourcePosition,
+  writeSort,
 } from "@/lib/page-source"
 import { assumeType } from "@/lib/narrow"
 
@@ -86,7 +87,7 @@ type LinkHeaderSourceOptions<T, F> = SortWriteOptions & {
   /** Default `sort`, and `sortField` with `SortStyle.pair`. */
   sortParam?: string
   /** `"page"` (default) sends page numbers and reads them back from the links; `"cursor"` follows the links. */
-  position?: "page" | "cursor"
+  position?: typeof SourcePosition.page | typeof SourcePosition.cursor
   pageParam?: string
   sizeParam?: string
   base?: 0 | 1
@@ -118,14 +119,18 @@ function linkHeaderSource<T, F = unknown>(options: LinkHeaderSourceOptions<T, F>
   return {
     key: options.key,
     getId: options.getId,
-    capabilities: { position, total: position === "page" ? "estimate" : "none", maxPageSize: options.maxPageSize },
+    capabilities: {
+      position,
+      total: position === SourcePosition.page ? "estimate" : "none",
+      maxPageSize: options.maxPageSize,
+    },
     async fetchPage(request, context) {
       const params = appendParams(new URLSearchParams(), options.params?.(request.filter))
       writeSort(params, request.sort, options.sortStyle, options.sortParam, options)
       params.set(sizeParam, String(request.size))
       let url: string | null = null
       let page = 1
-      if (position === "page") {
+      if (position === SourcePosition.page) {
         page = pageNumberOf(request)
         params.set(pageParam, String(page - 1 + base))
       } else url = cursorPositionOf(request).cursor
@@ -140,7 +145,7 @@ function linkHeaderSource<T, F = unknown>(options: LinkHeaderSourceOptions<T, F>
         hasMore: links.next !== undefined,
         hasPrevious: links.prev !== undefined || links.previous !== undefined,
       }
-      if (position === "cursor")
+      if (position === SourcePosition.cursor)
         return { ...result, nextCursor: links.next ?? null, prevCursor: links.prev ?? links.previous ?? null }
       const lastPage = pageInLink(links.last, pageParam)
       if (links.next === undefined) return { ...result, total: (page - 1) * request.size + items.length }

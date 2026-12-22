@@ -4,10 +4,12 @@ import { StrictMode } from "react"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, test } from "vitest"
 
-import { ActionTargetKind, createControllerScope, createSession, defineAction } from "../../src/index.ts"
-import { DataLayer, resourceDetailKey, useAction, useResource } from "../../src/react/index.ts"
+import { createControllerScope } from "../../src/controller/controller.ts"
+import { createSession, defineAction, defineApp } from "../../src/index.ts"
+import { DataLayer, useAction, useResource } from "../../src/react/index.ts"
+import { resourceDetailKey } from "../../src/react/entry/blocks.ts"
 import { sessionScope } from "../../src/session/scope.ts"
-import { backoffice, CustomerStatus, type Customer } from "../fixtures.ts"
+import { backoffice, CustomerStatus } from "../fixtures.ts"
 
 afterEach(() => {
   cleanup()
@@ -17,21 +19,18 @@ describe("useResource and useAction backed by defineController", () => {
   test("register in DataLayer.scope, survive StrictMode, and leave zero observers on unmount", async () => {
     const { customers, customerService } = backoffice({ count: 3 })
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const session = createSession({ user: { id: 1, name: "Ana" } })
+    const user = { id: 1, name: "Ana" }
     const scope = createControllerScope()
-    const block = defineAction<Customer>({
+    const block = defineAction(customers, {
       id: "customers.block-ui",
       label: "Block",
-      resource: customers,
-      run: async (target, _input, context) => {
-        const id = target.kind === ActionTargetKind.row ? target.row.id : 1
-        return customerService.update(id, { status: CustomerStatus.blocked }, { signal: context.signal })
-      },
+      run: (row, _input, context) =>
+        customerService.update(row.id, { status: CustomerStatus.blocked }, { signal: context.signal }),
     })
 
     function CustomerCard() {
       const detail = useResource(customers, 1)
-      const action = useAction(block, detail.row ? { kind: ActionTargetKind.row, row: detail.row } : undefined)
+      const action = useAction(block, { on: detail.row })
       return (
         <div>
           <span data-testid="name">{detail.row?.name ?? "loading"}</span>
@@ -45,7 +44,7 @@ describe("useResource and useAction backed by defineController", () => {
 
     const rendered = render(
       <StrictMode>
-        <DataLayer client={client} session={session} scope={scope}>
+        <DataLayer client={client} app={defineApp()} user={user} scope={scope}>
           <CustomerCard />
         </DataLayer>
       </StrictMode>,
@@ -81,7 +80,8 @@ describe("useResource and useAction backed by defineController", () => {
       },
     }
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const session = createSession({ user: { id: 1, name: "Ana" } })
+    const user = { id: 1, name: "Ana" }
+    const session = createSession({ user })
     await client.prefetchQuery({
       queryKey: resourceDetailKey(tracked, "1", sessionScope(session)),
       queryFn: ({ signal }) => tracked.service.get(1, { signal, session }),
@@ -99,7 +99,7 @@ describe("useResource and useAction backed by defineController", () => {
     }
 
     const html = renderToString(
-      <DataLayer client={client} session={session}>
+      <DataLayer client={client} app={defineApp()} user={user}>
         <ServerDetail />
       </DataLayer>,
     )

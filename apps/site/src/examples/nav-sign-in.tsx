@@ -1,4 +1,5 @@
-import { backendSession, createBackendClient, defineLocale } from "@eskais/app-sdk"
+import { backendSession, createBackendClient } from "@eskais/app-sdk/auth"
+import { defineLocale } from "@eskais/app-sdk"
 import en from "@eskais/app-sdk/locales/en.json"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { useState } from "react"

@@ -46,13 +46,20 @@ const pages: Record<string, Page> = {
   "dialog-matrix-check": () => import("./checks/dialog-matrix-check").then((module) => module.DialogMatrixCheck),
   "dialog-body-check": () => import("./checks/dialog-body-check").then((module) => module.DialogBodyCheck),
   "sortable-check": () => import("./checks/sortable-check").then((module) => module.SortableCheck),
+  "event-calendar-check": () => import("./checks/event-calendar-check").then((module) => module.EventCalendarCheck),
+  "node-canvas-check": () => import("./checks/node-canvas-check").then((module) => module.NodeCanvasCheck),
+  "node-canvas": () => import("./sections/node-canvas-demo").then((module) => module.NodeCanvasDemo),
+  "recurrence-check": () => import("./checks/recurrence-check").then((module) => module.RecurrenceCheck),
   "schedule-gantt-check": () => import("./checks/schedule-gantt-check").then((module) => module.ScheduleGanttCheck),
+  "json-editor-check": () => import("./checks/json-editor-check").then((module) => module.JsonEditorCheck),
   "tree-focus-check": () => import("./checks/tree-focus-check").then((module) => module.TreeFocusCheck),
   "git-view-check": () => import("./checks/git-view-check").then((module) => module.GitViewCheck),
   "voice-input-check": () => import("./checks/voice-input-check").then((module) => module.VoiceInputCheck),
   "agent-bridge-check": () => import("./checks/agent-bridge-check").then((module) => module.AgentBridgeCheck),
   "card-header-check": () => import("./checks/card-header-check").then((module) => module.CardHeaderCheck),
+  "appearance-menu-check": () => import("./checks/appearance-menu-check").then((module) => module.AppearanceMenuCheck),
   "palette-reopen-check": () => import("./checks/palette-reopen-check").then((module) => module.PaletteReopenCheck),
+  "number-limits-check": () => import("./checks/number-limits-check").then((module) => module.NumberLimitsCheck),
   "field-placement-check": () => import("./checks/field-placement-check").then((module) => module.FieldPlacementCheck),
   "markdown-stream-bench": () => import("./checks/markdown-stream-bench").then((module) => module.MarkdownStreamBench),
   "agent-chat": () => import("./sections/agent-chat/agent-chat").then((module) => module.AgentChatDemo),
@@ -68,6 +75,16 @@ const pages: Record<string, Page> = {
         return (
           <main className="p-inset-surface">
             <MarkdownSection />
+          </main>
+        )
+      }
+    }),
+  navigation: () =>
+    import("./sections/navigation").then(({ NavigationSection }) => {
+      return function NavigationPage() {
+        return (
+          <main className="p-inset-surface">
+            <NavigationSection />
           </main>
         )
       }
@@ -196,6 +213,9 @@ const pages: Record<string, Page> = {
       }
     }),
   perf: loadPerfPage,
+  "process-recorder": () => import("./assistants/process-recorder-demo").then((module) => module.ProcessRecorderDemo),
+  "page-guide": () => import("./assistants/page-guide-demo").then((module) => module.PageGuideDemo),
+  "page-copilot": () => import("./assistants/page-copilot-demo").then((module) => module.PageCopilotDemo),
   "prism-picker": () => import("./prism/prism-picker-demo").then((module) => module.PrismPickerDemo),
   "sun-arc": () => import("./instruments/sun-arc-demo").then((module) => module.SunArcDemo),
   mixer: () => import("./instruments/mixer-demo").then((module) => module.MixerDemo),
@@ -226,9 +246,11 @@ const pages: Record<string, Page> = {
 
 const loadApp: Page = () => import("./app").then((module) => module.App)
 
+const DemoPage = { page: "page", taskDialog: "task-dialog" } as const
+
 function resolvePage(query: URLSearchParams): () => Promise<ComponentType> {
   const name = query.get("demo")
-  if (name === "page") {
+  if (name === DemoPage.page) {
     return () =>
       Promise.all([import("./sections/page"), import("@/components/ui/skip-link")]).then(
         ([{ demoStatuses, PageDemo }, { SkipLink }]) => {
@@ -244,7 +266,7 @@ function resolvePage(query: URLSearchParams): () => Promise<ComponentType> {
         },
       )
   }
-  if (name === "task-dialog") {
+  if (name === DemoPage.taskDialog) {
     return () =>
       import("./sections/task-dialog").then(({ TaskDialogPage }) => {
         return function TaskDialog() {

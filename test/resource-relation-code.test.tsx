@@ -1,5 +1,4 @@
 import {
-  belongsTo,
   defineResource,
   FieldKind,
   FormStage,
@@ -15,18 +14,15 @@ import type { ReactNode } from "react"
 import { afterEach, describe, expect, test } from "vitest"
 import { z } from "zod"
 
+import { data, text, relation } from "@/components/ui/fields"
 import { ResourceForm } from "@/components/ui/resource-form"
 import { ResourceTable } from "@/components/ui/resource-table"
 import { spanish } from "../packages/app-sdk/test/fixtures/locales"
 
 afterEach(cleanup)
 
-const role = z.object({ code: z.string().meta({ title: "Código" }), name: z.string().meta({ title: "Nombre" }) })
-const user = z.object({
-  id: z.number(),
-  name: z.string().meta({ title: "Nombre" }),
-  roleCode: z.string().meta({ title: "Rol" }),
-})
+const role = z.object({ code: z.string(), name: z.string() })
+const user = z.object({ id: z.number(), name: z.string(), roleCode: z.string() })
 
 function store() {
   const requested: unknown[][] = []
@@ -45,13 +41,16 @@ function store() {
       return roleService.getMany!(ids, context)
     },
   }
-  const roles = defineResource<z.infer<typeof role>>()({
-    key: "code-roles",
-    label: { one: "Rol", other: "Roles" },
-    schema: role,
+  const roles = defineResource("code-roles", {
+    one: "Rol",
+    other: "Roles",
+    id: "code",
     service: counted,
-    id: (row) => row.code,
     title: (row) => row.name,
+    fields: {
+      code: text({ label: "Código", required: true }),
+      name: text({ label: "Nombre", required: true }),
+    },
   })
   const userService = memoryService(user, {
     rows: [
@@ -60,14 +59,16 @@ function store() {
       { id: 3, name: "Marta", roleCode: "007" },
     ],
   })
-  const users = defineResource<z.infer<typeof user>>()({
-    key: "code-users",
-    label: { one: "Usuario", other: "Usuarios" },
-    schema: user,
+  const users = defineResource("code-users", {
+    one: "Usuario",
+    other: "Usuarios",
     service: userService,
     title: (row) => row.name,
-    relations: { role: belongsTo(() => roles, { key: "roleCode" }) },
-    columns: [{ key: "name" }, { key: "role" }],
+    fields: {
+      id: data(z.number()),
+      name: text({ label: "Nombre" }),
+      roleCode: relation(() => roles, { label: "Rol", required: true, show: "name", load: true }),
+    },
   })
   return { roles, users, userService, requested }
 }
@@ -86,13 +87,13 @@ describe("a relation keyed by a code", () => {
     const { roles } = store()
     expect(roles.parseId("007")).toBe("007")
     expect(roles.idKey(roles.parseId("ADMIN"))).toBe("ADMIN")
-    const numbered = z.object({ id: z.number(), code: z.string(), name: z.string() })
-    const keyedByCode = defineResource<z.infer<typeof numbered>>()({
-      key: "code-numbered-roles",
-      label: { one: "Rol", other: "Roles" },
-      schema: numbered,
-      service: memoryService<z.infer<typeof numbered>, string>(numbered, { idField: "code", rows: [] }),
-      id: (row) => row.code,
+    const keyedByCode = defineResource("code-numbered-roles", {
+      one: "Rol",
+      other: "Roles",
+      id: "code",
+      service: memoryService({ rows: [] }),
+      title: (row) => row.name,
+      fields: { id: data(z.number()), code: text({ required: true }), name: text({ required: true }) },
     })
     expect(keyedByCode.parseId("007")).toBe("007")
   })
@@ -114,7 +115,7 @@ describe("a relation keyed by a code", () => {
   test("the form picks the code with a combobox and saves it", async () => {
     const press = userEvent.setup({ delay: null })
     const { users, userService } = store()
-    expect(users.fields(FormStage.edit).find((field) => field.key === "roleCode")?.kind).toBe(FieldKind.resource)
+    expect(users.formFields(FormStage.edit).find((field) => field.key === "roleCode")?.kind).toBe(FieldKind.resource)
     render(
       <Layer>
         <ResourceForm resource={users} id={1} />
@@ -126,7 +127,7 @@ describe("a relation keyed by a code", () => {
     await press.clear(combobox)
     await press.type(combobox, "Edi")
     await press.click(await screen.findByRole("option", { name: "Edición" }))
-    await press.click(within(form).getByRole("button", { name: "Guardar" }))
+    await press.click(within(form).getByRole("button", { name: "Guardar cambios" }))
     await waitFor(() => expect(userService.rows().find((row) => row.id === 1)?.roleCode).toBe("EDITOR"))
   })
 })

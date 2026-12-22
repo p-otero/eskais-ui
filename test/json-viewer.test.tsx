@@ -7,6 +7,8 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { JsonViewer } from "@/components/ui/json-viewer"
 import { findJson, indexJson, resolvePath } from "@/components/ui/json-viewer-model"
 import { jsonViewer } from "@/components/ui/json-viewer-primitive"
+import { isComponent } from "./agent-snapshot"
+import { SnapshotTail } from "@/lib/page-step-agent"
 
 const agent = createAgent()
 const writeText = vi.fn((_text: string) => Promise.resolve())
@@ -24,7 +26,10 @@ const order = {
 
 beforeEach(() => {
   writeText.mockClear()
-  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true })
+  Object.defineProperty(navigator, "clipboard", {
+    value: { writeText },
+    configurable: true,
+  })
 })
 
 afterEach(() => {
@@ -46,8 +51,8 @@ test("the model names paths like JSONPath and finds keys and values, accents asi
 })
 
 test("the primitive renders on the server and refuses paths it doesn't have", () => {
-  checkServer(jsonViewer, { index: indexJson(order) }, "<root>rows</root>")
-  const viewer = mount(jsonViewer, { index: indexJson(order) }, `<root aria-label="Order"></root>`)
+  checkServer(jsonViewer, { defaultValue: order }, "<root>rows</root>")
+  const viewer = mount(jsonViewer, { defaultValue: order, expandDepth: 0 }, `<root aria-label="Order"></root>`)
   try {
     expect(viewer.api.expand("customer")).toBe(true)
     expect(viewer.api.expandedPaths()).toEqual(["$.customer"])
@@ -93,7 +98,10 @@ test("Copy path and Copy value write the selected node", async () => {
   const onCopy = vi.fn()
   render(<JsonViewer aria-label="Order" value={order} defaultSelected="$.customer" onCopy={onCopy} />)
   const user = userEvent.setup({ delay: null })
-  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true })
+  Object.defineProperty(navigator, "clipboard", {
+    value: { writeText },
+    configurable: true,
+  })
   await user.click(screen.getByRole("button", { name: "Copy path" }))
   await settle()
   expect(writeText).toHaveBeenLastCalledWith("$.customer")
@@ -113,11 +121,11 @@ test("a large array renders only the rows in view", () => {
 test("an agent expands, finds, selects and copies by path, and hears why when it can't", async () => {
   render(<JsonViewer aria-label="Order" value={order} defaultExpanded={[]} />)
   await settle()
-  const entries = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const entries = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== SnapshotTail.more)
   for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const viewer = entries.find((entry) => entry.component === "json-viewer")
   expect(viewer?.actions).toEqual(expect.arrayContaining(["expand", "collapse", "select", "find", "copy"]))
-  expect(entries.some((entry) => entry.component === "tree")).toBe(false)
+  expect(entries.some(isComponent("tree"))).toBe(false)
 
   const step = (action: string, ...args: unknown[]) => act(() => agent.act({ steps: [{ ref: "Order", action, args }] }))
 

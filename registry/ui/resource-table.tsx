@@ -3,41 +3,35 @@
 import {
   ActionScope,
   Align,
-  parentFilter,
-  permitted,
-  RelationDenied,
   ResourceAction,
-  SelectionMode,
-  refreshPolicy,
-  shownRecord,
+  TargetKind,
   type ColumnDef,
   type RefreshPolicy,
-  type Resource,
   type View,
+  type ListableResource,
 } from "@eskais/app-sdk"
-import {
-  useAgentSession,
-  useHeldSource,
-  useNewRows,
-  useNewRowsCount,
-  useResourceLayer,
-  useView,
-} from "@eskais/app-sdk/react"
+import { parentFilter, pathsOf, refreshPolicy, seenRecord } from "@eskais/app-sdk/blocks"
+import { SelectionMode } from "@eskais/app-sdk"
+import { RelationDenied } from "@eskais/app-sdk"
+import { useAgentSession } from "@eskais/app-sdk/react"
+import { useHeldSource, useNewRows, useNewRowsCount, type ActionOverrides } from "@eskais/app-sdk/blocks/react"
+import { useResourceLayer, useView } from "@eskais/app-sdk/react"
 import { notifyManager, useQueryClient } from "@tanstack/react-query"
 import { useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } from "react"
 
-import { Button } from "@/components/ui/button"
 import type { DataTableColumn } from "@/components/ui/data-table"
-import { actionOf, allowedOnRows, type ActionEntry } from "@/components/ui/resource-action-entry"
-import { ResourceActionAgent } from "@/components/ui/resource-action-agent"
-import { ResourceAgent } from "@/components/ui/resource-agent"
-import { renderCell } from "@/components/ui/resource-cell"
-import { editableCell } from "@/components/ui/resource-cell-edit"
 import {
-  chipLabels,
-  pageOfLabel,
-  panelLabels,
-  rangeLabel,
+  actionOf,
+  allowedOnRows,
+  appActions,
+  SelectionBarVisibility,
+  type BulkActionEntry,
+  type RowActionEntry,
+} from "@/components/ui/resource-action-entry"
+import { ResourceAgent } from "@/components/ui/resource-agent"
+import { columnValue, renderCell } from "@/components/ui/resource-cell"
+import {
+  permitted,
   recordOwner,
   titleColumnKey,
   useCanRead,
@@ -47,12 +41,20 @@ import {
   viewPageController,
 } from "@/components/ui/resource-kit"
 import { useFilterSchema } from "@/components/ui/resource-filter-schema"
-import { ResourceRowActions, type ResourceRowActionsProps } from "@/components/ui/resource-row-actions"
-import { countedTarget, ResourceSelectionBar, SelectionBarVisibility } from "@/components/ui/resource-selection-bar"
-import { ResourceTableToolbar } from "@/components/ui/resource-table-toolbar"
+import { cellPlace, sortValueOf } from "@/components/ui/resource-table-cells"
+import { ResourceNewRows } from "@/components/ui/resource-new-rows"
 import type { ExporterOption } from "@/components/ui/resource-export"
 import { ResourceViewAgent } from "@/components/ui/resource-view-agent"
 import { ResourceSummary, resourceTotals } from "@/components/ui/resource-summary"
+import {
+  offersOnRows,
+  ResourceTableActions,
+  rowActionsCell,
+  TableSelectionBar,
+} from "@/components/ui/resource-table-actions"
+import { preloadTable } from "@/components/ui/resource-table-preload"
+import { tableLabels } from "@/components/ui/resource-table-labels"
+import { ResourceTableTools } from "@/components/ui/resource-table-tools"
 import {
   ServerDataTable,
   ServerDataTableFilterUi,
@@ -60,26 +62,33 @@ import {
   type ServerDataTableLabels,
 } from "@/components/ui/server-data-table"
 import { useNow } from "@/components/ui/use-now"
-import { cellsForAgents, useResourceCellEdit } from "@/components/ui/resource-cell-editor"
+import { LazyRetry } from "@/components/ui/lazy-retry"
+import { agentCellsOnArrival, cellEditParts, useResourceCellEdit } from "@/components/ui/use-resource-cell-edit"
 import { pageKey } from "@/components/ui/use-server-data"
-import { isRecord } from "@/lib/narrow"
 import { type PageResult } from "@/lib/page-source"
 import { cn } from "@/lib/utils"
 
-const noActions: readonly ActionEntry[] = []
+const noActions: readonly never[] = []
 const noRows: readonly never[] = []
 
-function rowActionsCell<T, Id, F>(props: ResourceRowActionsProps<T, Id, F>) {
-  return <ResourceRowActions {...props} />
-}
+const noTarget = { kind: TargetKind.none } as const
 
 type ResourceTableProps<T, Id, F> = {
-  resource: Resource<T, Id, F>
+  resource: ListableResource<T, Id, F>
   view?: View<T, F, Id>
   filter?: Partial<F>
   columns?: readonly (string | ColumnDef<T>)[]
-  /** Each an action, or `{ action, fields, form }` to open its input form with those fields. */
-  actions?: readonly ActionEntry[] | false
+  /**
+   * Each row's menu: the app's actions, or `{ action, fields, form }` to open an input form with those fields. The
+   * resource's own are listed by their verb: `ResourceAction.update`, `ResourceAction.remove`, `ResourceAction.history`.
+   * Rows with no page of their own, where those would be, have them without listing. `false` leaves out the menu.
+   */
+  rowActions?: readonly RowActionEntry[] | false
+  /**
+   * What the selected rows can do: the app's bulk actions, and `ResourceAction.remove` for Delete. Rows are selected only
+   * while the session sees one of these.
+   */
+  bulkActions?: readonly BulkActionEntry[]
   selection?: SelectionMode
   /**
    * Opening a row (a press on it, or Enter): the record's page by default, which the title's column links to; `false`
@@ -89,15 +98,16 @@ type ResourceTableProps<T, Id, F> = {
   onRowEdit?: (row: T) => void
   /** Each row's actions as buttons in the row, not behind a menu: for a resource with no page per record. */
   inlineActions?: boolean
-  /** Each row's "View history", for a resource with `audit.history`. Default true. */
+  /** "View history" among a row's own actions, for a resource with `audit.history`. Default true. */
   history?: boolean
-  /** Each row's "Edit", to the record's edit page or `onRowEdit`. Default true; `false` leaves it out. */
+  /** "Edit" among a row's own actions, to the record's edit page or `onRowEdit`. Default true; `false` leaves it out. */
   edit?: boolean
-  /**
-   * The views, columns and export at the end of the filters' row: `true` (default) shows them, `false` doesn't, and a
-   * node of your own goes above the table in their place.
-   */
+  /** A bar of your own, above the table. */
   toolbar?: ReactNode
+  /** The menu that shows and hides columns, at the end of the filters' row. Default false. */
+  columnMenu?: boolean
+  /** The picker of saved views and presets, with "Save view": by default when the view declares `presets`. */
+  savedViews?: boolean
   /** The last control of the filters' row, like a New button in a list inside a record's page. */
   createButton?: ReactNode
   /**
@@ -113,8 +123,8 @@ type ResourceTableProps<T, Id, F> = {
    */
   selectionBar?: SelectionBarVisibility
   /**
-   * Shows "Export CSV" (`true`, the default), a menu of `formats` (`{ formats: [ExportFormat.csv, ExportFormat.xlsx] }`),
-   * or a `defineExport` of the resource; the view's filter, search, sort and shown columns go with it.
+   * Shows "Export CSV" (`true`), a menu of `formats` (`{ formats: [ExportFormat.csv, ExportFormat.xlsx] }`), or a
+   * `defineExport` of the resource; the view's filter, search, sort and shown columns go with it. Default none.
    */
   exporter?: ExporterOption<T, Id, F>
   pageSize?: number
@@ -127,19 +137,7 @@ type ResourceTableProps<T, Id, F> = {
    */
   refresh?: RefreshPolicy
   className?: string
-}
-
-function ResourceNewRows({ count, label, onShow }: { count: number; label: string; onShow: () => void }) {
-  return (
-    <div data-slot="resource-new-rows" aria-live="polite" className="flex justify-center empty:hidden">
-      {count > 0 ? (
-        <Button variant="secondary" size="sm" onClick={onShow}>
-          {label}
-        </Button>
-      ) : null}
-    </div>
-  )
-}
+} & ActionOverrides
 
 /**
  * A resource's `ServerDataTable`. Its state lives in a view, in the URL; bulk actions can reach every row that
@@ -150,24 +148,28 @@ function ResourceTable<T, Id, F>({
   view: viewProp,
   filter,
   columns: chosen,
-  actions = noActions,
+  rowActions = noActions,
+  bulkActions = noActions,
   selection: selectionProp,
   onRowOpen,
   onRowEdit,
   inlineActions = false,
   history = true,
   edit = true,
-  toolbar = true,
+  toolbar,
+  columnMenu = false,
+  savedViews: savedViewsProp,
   createButton,
   filterUi,
   filterToolbar,
   selectionBar,
-  exporter = true,
+  exporter = false,
   pageSize,
   footer,
   labels: labelOverrides,
   refresh,
   className,
+  ...overrides
 }: ResourceTableProps<T, Id, F>) {
   const { labels, localeCode, session, router, resource, locale } = useResourceLayer(resourceProp)
   const agentSession = useAgentSession()
@@ -188,19 +190,35 @@ function ResourceTable<T, Id, F>({
   const record = useRecordLink(resource)
   const all = useMemo(
     () =>
-      permitted(resource.columns(chosen), session, resource).filter(
+      permitted(resource.columns(chosen), session).filter(
         (column) => !(column.relation?.denied === RelationDenied.hide && !canRead(column.relation.target())),
       ),
     [resource, chosen, canRead, session],
   )
   const visible = snapshot.state.columns ?? all.filter((column) => !column.hidden).map((column) => column.key)
-  const editor = useResourceCellEdit(resource, all)
+  // Spec: an agent reads the amounts of the columns left out too, in their currency, which a path names.
+  const shownPaths = [
+    ...pathsOf(visible.map((name) => all.find((column) => column.key === name) ?? { key: name })),
+    ...all.flatMap((column) => column.reads ?? []).filter((path) => path.includes(".")),
+  ]
   const policy = refreshPolicy(resource, refresh)
-  const source = useHeldSource(resource, useResourceSource(resource, fixed, visible), policy.newRows)
+  const source = useHeldSource(resource, useResourceSource(resource, fixed, shownPaths), policy.newRows)
   const schema = useFilterSchema(resource, fixedKeys)
   const [controller] = useState(() => viewPageController(view, source))
   const controllerState = useSyncExternalStore(controller.subscribe, controller.getState, controller.getState)
   const client = useQueryClient()
+  const savedViews = savedViewsProp ?? view.presets.length > 0
+  const exports = exporter !== false && resource.visibleFor(ResourceAction.export, undefined, { session })
+  const filtersAs =
+    filterUi ?? (Object.keys(schema).length > 1 ? ServerDataTableFilterUi.chips : ServerDataTableFilterUi.search)
+  const preload = {
+    client,
+    source,
+    request: controllerState.request,
+    tools: { savedViews, columnMenu, exports },
+    ...(filterToolbar === undefined ? { filterUi: filtersAs } : {}),
+  }
+  const { cells, chosen: choosing, cellsOnArrival, failed: editFailed } = useResourceCellEdit(resource, all)
   const key = pageKey(source, controllerState.request)
   const held = useNewRows(key)
   const counted = useNewRowsCount(resource, key, {
@@ -224,7 +242,7 @@ function ResourceTable<T, Id, F>({
     return { update: on(ResourceAction.update), remove: on(ResourceAction.remove), history: on(ResourceAction.history) }
   }, [resource, rows, session])
   const now = useNow()
-  const rowActions = actions === false ? [] : actions
+  const rowEntries = rowActions === false ? noActions : rowActions
   const openRow =
     onRowOpen === false
       ? undefined
@@ -241,9 +259,13 @@ function ResourceTable<T, Id, F>({
     : undefined
   const editRow = edit ? (onRowEdit ?? toEdit) : undefined
   const mode = selectionProp ?? view.selectionMode
-  const removable =
-    resource.check(ResourceAction.remove, undefined, { session, notAllowed: labels.notAllowed }) === true
-  const selectable = mode !== SelectionMode.none && (selectionProp !== undefined || removable || rowActions.length > 0)
+  const bulkApp = appActions(bulkActions)
+  const selectable =
+    mode !== SelectionMode.none &&
+    (selectionProp !== undefined ||
+      bulkApp.some((entry) => actionOf(entry).visibleFor(noTarget, { session })) ||
+      (bulkActions.includes(ResourceAction.remove) &&
+        resource.visibleFor(ResourceAction.remove, undefined, { session })))
 
   const titleKey = onRowOpen === undefined ? titleColumnKey(resource, all, rows[0]) : undefined
   const tableColumns: DataTableColumn<T>[] = all
@@ -251,30 +273,39 @@ function ResourceTable<T, Id, F>({
     .map((column) => ({
       id: column.key,
       header: column.label,
-      cell: (row: T) =>
-        editableCell({ editor, column, row, title: resource.title(row), hint: labels.editCell }, (links) =>
+      cell: (row: T) => {
+        const atRest = (links: boolean) =>
           renderCell(column.key === titleKey ? { ...column, link: true } : column, row, {
             labels,
+            reader: { session, locale },
             locale: localeCode,
             now,
             canRead,
             ...(links ? { link, record } : {}),
-          }),
-        ),
+          })
+        if (cells === undefined) return choosing.has(column.key) ? cellPlace(atRest(true)) : atRest(true)
+        const cell = { editor: cells.editor, column, row, title: resource.title(row), hint: labels.editCell }
+        return cells.editableCell(cell, atRest)
+      },
       ...(column.sortField === undefined ? {} : { sortField: column.sortField }),
+      ...(column.sortsLoaded !== true ? {} : { sortValue: (row: T) => sortValueOf(columnValue(column, row)) }),
       ...(column.align === Align.end ? { align: "end" as const } : {}),
     }))
-  const opensFromTitle =
-    onRowOpen === undefined &&
-    (rows.length === 0 ||
-      all.some((column) => visible.includes(column.key) && (column.link === true || column.key === titleKey)))
+  const rowApp = appActions(rowEntries).filter((entry) => actionOf(entry).scope === ActionScope.row)
+  const opensRecord = openRow !== undefined && openRow !== editRow
+  // Spec: a record's own actions are on its page; a row that opens none has them in its menu.
+  const lists = (verb: RowActionEntry) => !opensRecord || rowEntries.includes(verb)
+  const own = {
+    edit: editRow !== undefined && lists(ResourceAction.update),
+    remove: lists(ResourceAction.remove),
+    history: history && lists(ResourceAction.history),
+  }
   const hasRowActions =
-    rowActions.some((entry) => actionOf(entry).scopes.includes(ActionScope.row)) ||
-    (openRow !== undefined && !inlineActions && !opensFromTitle) ||
-    (editRow !== undefined && allowed.update) ||
-    allowed.remove ||
-    (history && allowed.history)
-  if (actions !== false && hasRowActions)
+    (own.edit && allowed.update) ||
+    (own.remove && allowed.remove) ||
+    (own.history && allowed.history) ||
+    offersOnRows(rowApp, rows, session)
+  if (rowActions !== false && hasRowActions)
     tableColumns.push({
       id: "$actions",
       header: <span className="sr-only">{labels.actions}</span>,
@@ -282,11 +313,12 @@ function ResourceTable<T, Id, F>({
         rowActionsCell({
           resource,
           row,
-          actions: rowActions,
-          onOpen: openRow,
-          onEdit: editRow,
+          actions: rowApp,
+          onEdit: own.edit ? editRow : undefined,
           inline: inlineActions,
-          history,
+          history: own.history,
+          remove: own.remove,
+          ...overrides,
         }),
       align: "end",
     })
@@ -294,20 +326,36 @@ function ResourceTable<T, Id, F>({
   const pageIds = rows.map((row) => resource.idKey(resource.idOf(row)))
   const selected = pageIds.filter((id) => view.selection.has(id))
   const pageCount = total === undefined ? undefined : Math.max(1, Math.ceil(total / snapshot.state.size))
-  const bulkTarget = () => countedTarget(view.selection.actionTarget(rows), view.selection.count(total))
+  const bulkTarget = () => view.selection.on(rows, total)
 
   const keepsBar = selectable && selectionBar === SelectionBarVisibility.always
   const hasCreateButton = createButton !== undefined && createButton !== null
+  const hasTools = columnMenu || savedViews || exports
+  const agentActions = [...new Map([...rowApp, ...bulkApp].map(actionOf).map((action) => [action.id, action])).values()]
+  const withMenu = rowActions !== false && hasRowActions
+  if (page === undefined) {
+    const actions = { menu: withMenu, selection: selectable, agents: agentActions.length > 0 }
+    preloadTable({ ...preload, actions })
+  }
+  const agentCells = ({ editor, cellsForAgents }: Pick<NonNullable<typeof cells>, "editor" | "cellsForAgents">) =>
+    cellsForAgents(editor, rows, (row) => resource.idKey(resource.idOf(row)), {
+      labels,
+      locale,
+      session: agentSession,
+      shown: (row) => seenRecord(resource, row, agentSession),
+    })
   const toolbarEnd = (
     <>
-      {toolbar === true ? (
-        <ResourceTableToolbar
+      {hasTools ? (
+        <ResourceTableTools
           resource={resource}
           view={view}
           snapshot={snapshot}
           columns={all}
           visible={visible}
-          exporter={exporter}
+          savedViews={savedViews}
+          columnMenu={columnMenu}
+          exporter={exports ? exporter : false}
         />
       ) : null}
       {createButton}
@@ -315,14 +363,14 @@ function ResourceTable<T, Id, F>({
   )
   const selectionToolbar =
     keepsBar || view.selection.count(total) !== 0 ? (
-      <ResourceSelectionBar
+      <TableSelectionBar
         resource={resource}
         view={view}
-        snapshot={snapshot}
         rows={rows}
         total={total}
-        actions={rowActions}
+        actions={bulkActions}
         {...(selectionBar === undefined ? {} : { visibility: selectionBar })}
+        {...overrides}
       />
     ) : undefined
 
@@ -333,19 +381,21 @@ function ResourceTable<T, Id, F>({
         pageCount={pageCount}
         sortable={all.flatMap((column) => (column.sortField === undefined ? [] : [column.sortField]))}
         cells={
-          editor &&
-          cellsForAgents(editor, rows, (row) => resource.idKey(resource.idOf(row)), {
-            labels,
-            locale,
-            session: agentSession,
-            shown: (row) => (isRecord(row) ? shownRecord(resource, row) : row),
-          })
+          cells
+            ? agentCells(cells)
+            : cellsOnArrival &&
+              agentCellsOnArrival(async () => agentCells(await cellsOnArrival()), all, { labels, locale })
         }
       />
-      {rowActions.map(actionOf).map((action) => (
-        <ResourceActionAgent key={action.id} action={action} resource={resource} selection={bulkTarget} />
-      ))}
-      {toolbar === true || toolbar === false ? null : toolbar}
+      <ResourceTableActions
+        hasRowActions={withMenu}
+        selectable={selectable}
+        actions={agentActions}
+        resource={resource}
+        selection={bulkTarget}
+      />
+      {editFailed ? <LazyRetry modules={cellEditParts} labels={labels} /> : null}
+      {toolbar}
       {keepsBar ? selectionToolbar : null}
       <ResourceNewRows
         count={newRows}
@@ -361,17 +411,15 @@ function ResourceTable<T, Id, F>({
         staleTime={policy.staleTime}
         columns={tableColumns}
         filters={schema}
-        filterUi={
-          filterUi ?? (Object.keys(schema).length > 1 ? ServerDataTableFilterUi.chips : ServerDataTableFilterUi.search)
-        }
+        filterUi={filtersAs}
         {...(filterToolbar === undefined ? {} : { toolbar: filterToolbar })}
-        toolbarEnd={toolbar === true || hasCreateButton ? toolbarEnd : undefined}
+        toolbarEnd={hasTools || hasCreateButton ? toolbarEnd : undefined}
         selectionToolbar={keepsBar ? undefined : selectionToolbar}
         footer={footer}
         renderSummary={(shown) => (
           <ResourceSummary resource={resource} summary={shown?.summary} loading={shown === undefined} />
         )}
-        totals={resourceTotals(resource, all, { labels, locale: localeCode })}
+        totals={resourceTotals(resource, all, { labels, reader: { session, locale }, locale: localeCode })}
         controller={controller}
         getRowLabel={(row) => resource.title(row)}
         onRowOpen={openRow}
@@ -389,27 +437,7 @@ function ResourceTable<T, Id, F>({
             }
           : {})}
         labels={{
-          errorTitle: labels.errorTitle(other),
-          retry: labels.retry,
-          emptyTitle: labels.empty(other),
-          range: rangeLabel(labels),
-          pageOf: pageOfLabel(labels),
-          noResults: labels.noResults,
-          loading: labels.loading,
-          refreshing: labels.controls.refreshing,
-          pageSize: labels.pageSize,
-          pagination: () => labels.pagination(other),
-          previousPage: labels.previousPage,
-          nextPage: labels.nextPage,
-          page: labels.page,
-          loadMore: labels.loadMore,
-          filters: () => labels.filters(other),
-          searchPlaceholder: () => `${labels.search(other)}…`,
-          chips: chipLabels(labels, other),
-          panel: panelLabels(labels, other),
-          selectRow: labels.selectRow,
-          selectAll: labels.selectPage,
-          totals: labels.lines.total,
+          ...tableLabels(labels, other),
           ...labelOverrides,
         }}
       />

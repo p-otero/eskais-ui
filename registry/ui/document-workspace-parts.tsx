@@ -1,7 +1,11 @@
 "use client"
 
 import { Button } from "@/components/ui/button"
-import { useDocumentWorkspace, type DocumentHeading } from "@/components/ui/document-workspace-context"
+import {
+  type DocumentHeading,
+  DocumentWorkspaceMode,
+  useDocumentWorkspace,
+} from "@/components/ui/document-workspace-context"
 import { cn } from "@/lib/utils"
 
 type DocumentOutlineProps = {
@@ -27,7 +31,7 @@ function DocumentOutline({ headings: own, label = "Outline", maxLevel = 6, class
     const heading = headings[index]
     if (!heading) return
     const editor = workspace.editorRef?.current
-    if (workspace.mode === "edit" && editor) {
+    if (workspace.mode === DocumentWorkspaceMode.edit && editor) {
       editor.setSelection(heading.textFrom)
       editor.scrollToLine(heading.line)
       editor.focus()

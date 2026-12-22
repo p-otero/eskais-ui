@@ -8,6 +8,7 @@ import { DataTable, type DataTableColumn } from "@/components/ui/data-table"
 
 import { axeViolations } from "./axe"
 import { settle } from "./overlay-helpers"
+import type { DataTableNavigation } from "@/components/ui/data-table-parts"
 
 type Invoice = { id: string; customer: string; amount: number }
 
@@ -46,7 +47,7 @@ function Invoices({
 }: {
   count?: number
   onOpen?: (invoice: Invoice) => void
-  navigation?: "rows" | "cells"
+  navigation?: DataTableNavigation
 }) {
   const [selection, setSelection] = useState<string[]>([])
   return (

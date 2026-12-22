@@ -1,14 +1,8 @@
 "use client"
 
-import {
-  ActionTargetKind,
-  isRefusal,
-  refusalReason,
-  type ActionTarget,
-  type AnyAction,
-  type BoardColumn,
-} from "@eskais/app-sdk"
-import type { BoardState } from "@eskais/app-sdk/react"
+import { DecisionKind, type AnyAction, type Decision } from "@eskais/app-sdk"
+import { type BoardColumn } from "@eskais/app-sdk/features"
+import type { BoardState } from "@eskais/app-sdk/features/react"
 import { ArrowRightLeftIcon } from "lucide-react"
 import { lazy, Suspense } from "react"
 
@@ -19,7 +13,12 @@ import {
   DropdownMenuGroupLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { agentInput } from "@/components/ui/resource-action-input"
 import { ResourceActionMenuItem } from "@/components/ui/resource-action-menu-item"
+
+function decisionReason(decision: Decision): string | undefined {
+  return decision.kind === DecisionKind.allowed ? undefined : decision.reason
+}
 
 const loadQuestion = () => import("@/components/ui/resource-actions")
 
@@ -37,14 +36,22 @@ const preloadHandlers = { onPointerEnter: preloadQuestion, onFocus: preloadQuest
 const questionPreload = (actions: readonly AnyAction[]) => (actions.some(asksFirst) ? preloadHandlers : undefined)
 
 /** The transition a move has to ask about before it runs, with the card it's for. */
-type BoardQuestion = { action: AnyAction; target: ActionTarget<unknown> }
+type BoardQuestion = { action: AnyAction; row: unknown }
 
 /** What a move to the column asks first, its input or a confirmation; `undefined` for one that runs at once. */
 function questionOf<T, F, Id>(state: BoardState<T, F, Id>, row: T, to: string): BoardQuestion | undefined {
   const step = state.stepTo(row, to)
-  if (step === undefined || isRefusal(step.allowed) || !asksFirst(step.action)) return undefined
-  return { action: step.action, target: { kind: ActionTargetKind.row, row } }
+  if (step === undefined || step.decision.kind !== DecisionKind.allowed || !asksFirst(step.action)) return undefined
+  return { action: step.action, row }
 }
+
+/** What an agent answers to a move that asks, as it's stored. */
+const movedInput = <T, F, Id>(
+  step: ReturnType<BoardState<T, F, Id>["stepTo"]>,
+  row: T,
+  answer: unknown,
+  asked: Omit<Parameters<typeof agentInput>[2], "row">,
+) => (step?.asks === true ? agentInput(step.action, answer, { row, ...asked }) : Promise.resolve(answer))
 
 /** The dialog of a move that asks first. The card stays where it was until it's done, so closing it changes nothing. */
 function BoardQuestionDialog({ question, onClose }: { question: BoardQuestion; onClose: () => void }) {
@@ -52,7 +59,7 @@ function BoardQuestionDialog({ question, onClose }: { question: BoardQuestion; o
     <Suspense fallback={null}>
       <ResourceActionButton
         action={question.action}
-        target={question.target}
+        on={question.row}
         hideTrigger
         open
         onOpenChange={(open) => {
@@ -82,7 +89,7 @@ function MoveItems<T, F, Id>({ state, row, move, ask }: Omit<BoardMoveMenuProps<
       <ResourceActionMenuItem
         key={column.value}
         value={column.value}
-        reason={refusalReason(state.checkMove(row, column.value))}
+        reason={decisionReason(state.checkMove(row, column.value))}
         {...(question
           ? {
               onSelect: () => {
@@ -115,5 +122,5 @@ function BoardMoveMenu<T, F, Id>({ label, heading, ...items }: BoardMoveMenuProp
   )
 }
 
-export { BoardMoveMenu, BoardQuestionDialog, questionOf, questionPreload }
+export { BoardMoveMenu, BoardQuestionDialog, movedInput, questionOf, questionPreload }
 export type { BoardQuestion }

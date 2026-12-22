@@ -7,6 +7,7 @@ import {
   defineResource,
   memoryRouter,
   memoryService,
+  MoneyUnits,
   ServiceErrorKind,
   ServiceFailure,
   type ServiceError,
@@ -21,6 +22,7 @@ import { z } from "zod"
 
 import { ResourceTable } from "@/components/ui/resource-table"
 import { ToastStack } from "@/components/ui/toast"
+import { data, money, number, text as textField } from "@/components/ui/fields"
 
 afterEach(cleanup)
 
@@ -28,10 +30,9 @@ const product = z.object({
   id: z.number(),
   name: z.string(),
   price: z.number().nullable(),
+  fee: z.number(),
   cents: z.int(),
 })
-type Product = z.infer<typeof product>
-
 const catalogs = { en, es, fr }
 const agent = createAgent()
 
@@ -39,12 +40,13 @@ async function open(
   code: keyof typeof catalogs,
   options: { price?: number; refusal?: Partial<ServiceError>; messages?: Record<string, unknown> } = {},
 ) {
-  const service = memoryService(product, { rows: [{ id: 1, name: "Nut", price: options.price ?? 80, cents: 123_450 }] })
+  const service = memoryService(product, {
+    rows: [{ id: 1, name: "Nut", price: options.price ?? 80, fee: 10, cents: 123_450 }],
+  })
   const { refusal } = options
-  const products = defineResource<Product>()({
-    key: "cell-products",
-    label: { one: "Product", other: "Products" },
-    schema: product,
+  const products = defineResource("cell-products", {
+    one: "Product",
+    other: "Products",
     service: refusal
       ? {
           ...service,
@@ -60,20 +62,34 @@ async function open(
         }
       : service,
     title: (row) => row.name,
-    columns: [
-      { key: "name" },
-      { key: "price", label: "Price", currency: "EUR", editable: true },
-      { key: "cents", label: "Cents", currency: "EUR", minorUnits: true, editable: true },
-    ],
+    fields: {
+      id: data(z.number()),
+      name: textField(),
+      price: number({ label: "Price", required: true, column: { editable: true }, nullable: true }),
+      fee: money({
+        label: "Fee",
+        required: true,
+        units: MoneyUnits.major,
+        currency: "EUR",
+        column: { editable: true },
+      }),
+      cents: money({
+        label: "Cents",
+        required: true,
+        units: MoneyUnits.minor,
+        currency: "EUR",
+        column: { editable: true },
+      }),
+    },
   })
   render(
     <DataLayer
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
       router={memoryRouter("/products")}
-      locale={defineLocale(code, { base: catalogs[code], currency: "EUR", messages: options.messages ?? {} })}
+      locale={defineLocale(code, { base: catalogs[code], messages: options.messages ?? {} })}
       errors={defineErrors({ retry: { attempts: 0 } })}
     >
-      <ResourceTable resource={products} actions={false} />
+      <ResourceTable resource={products} rowActions={false} />
       <ToastStack labels={{ close: "Close" }} />
     </DataLayer>,
   )
@@ -143,6 +159,16 @@ describe("a number typed in a cell", () => {
     expect(box.value).toBe("1234,567")
     await person.type(box, "8{Enter}")
     await waitFor(() => expect(stored().price).toBe(1234.5678))
+  })
+
+  test("an amount in major units takes the decimals its currency has", async () => {
+    const { person, stored } = await open("en")
+    await type(person, "1.234", "Fee, Nut")
+    expect((await screen.findAllByText("Use at most 2 decimals.")).length).toBeGreaterThan(0)
+    expect(stored().fee).toBe(10)
+    expect(await editCell(1.234, "fee")).toContain("Use at most 2 decimals.")
+    expect(await editCell(1.23, "fee")).toBeUndefined()
+    await waitFor(() => expect(stored().fee).toBe(1.23))
   })
 
   test("an amount in minor units reads in the locale too", async () => {

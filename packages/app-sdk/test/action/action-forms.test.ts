@@ -1,33 +1,49 @@
-import { describe, expect, test } from "vitest"
+import { describe, expect, expectTypeOf, test } from "vitest"
 import { z } from "zod"
 
 import esCatalog from "../../locales/es.json"
 import { isFunction } from "../../src/core/guards.ts"
 import {
   actionFields,
-  ActionScope,
-  ActionTargetKind,
+  actionFormSchema,
+  checkAction,
   checkFields,
+  issuePath,
+  leftFieldProblem,
+  schemaFields,
+  validate,
+  withoutTransientSchema,
+} from "../../src/entry/blocks.ts"
+import {
+  choiceField,
   createSession,
+  data,
   defineAction,
+  defineBulkAction,
   defineLocale,
+  defineResource,
   defineValues,
   FieldKind,
+  flagField,
+  Hidden,
   JsonFormat,
-  matches,
+  memoryService,
   msg,
   resolveText,
-  schemaFields,
-  withoutTransient,
-  withoutTransientSchema,
+  TargetKind,
+  textField,
+  TextFormat,
   type ActionTarget,
+  type MessageRef,
   type Text,
 } from "../../src/index.ts"
+import { withoutTransient } from "../../src/forms/field-checks.ts"
 import { backoffice, CustomerStatus, type Customer } from "../fixtures.ts"
+import { allowed, denied } from "../decisions.ts"
 
-const none: ActionTarget<Customer> = { kind: ActionTargetKind.none }
+const none: ActionTarget<Customer> = { kind: TargetKind.none }
 const asText: Text = (t) => t("members.activate")
-const rowOf = (row: Customer): ActionTarget<Customer> => ({ kind: ActionTargetKind.row, row })
+const rowOf = (row: Customer): ActionTarget<Customer> => ({ kind: TargetKind.row, row })
 
 const es = defineLocale("es", {
   base: esCatalog,
@@ -37,12 +53,6 @@ const es = defineLocale("es", {
 })
 
 const Role = { admin: "admin", member: "member" } as const
-
-const inviteInput = z.object({
-  email: z.email(),
-  role: z.string(),
-  password: z.string().min(8),
-})
 
 describe("password fields", () => {
   test("a password format maps to a masked field, in resource and action forms alike", () => {
@@ -54,19 +64,20 @@ describe("password fields", () => {
 describe("an action's fields", () => {
   test("merge over the input schema's, with options, a masked input and a transient field after its source", async () => {
     const roles = [{ value: Role.admin, label: "Administración" }]
-    const invite = defineAction<unknown, z.infer<typeof inviteInput>>({
+    const invite = defineAction({
       id: "members.invite",
-      input: inviteInput,
-      fields: {
-        role: { label: "Rol", options: () => Promise.resolve(roles) },
-        password: { as: FieldKind.password, placeholder: "Ocho caracteres" },
-        repeat: {
-          label: "Repite la contraseña",
-          as: FieldKind.password,
-          transient: true,
-          validate: matches("password"),
-        },
+      input: {
+        email: textField({ required: true, format: TextFormat.email }),
+        role: choiceField(() => Promise.resolve(roles), { label: "Rol", required: true }),
+        password: textField({
+          placeholder: "Ocho caracteres",
+          required: true,
+          format: TextFormat.password,
+          minLength: 8,
+        }),
+        repeat: textField({ label: "Repite la contraseña", format: TextFormat.password, transient: true }),
       },
+      check: (values) => ({ repeat: values.repeat === values.password ? undefined : msg("issues.mismatch") }),
       run: async () => {},
     })
     const fields = actionFields(invite)
@@ -82,13 +93,12 @@ describe("an action's fields", () => {
   })
 
   test("static options and values word their labels in the action's language", () => {
-    const roleValues = defineValues(Role, { labels: { admin: "Admin", member: "Miembro" } })
-    const pick = defineAction<unknown, { role: string; level: string }>({
+    const roleValues = defineValues({ admin: "Admin", member: "Miembro" })
+    const pick = defineAction({
       id: "members.pick",
-      input: z.object({ role: z.string(), level: z.string() }),
-      fields: {
-        role: { values: roleValues },
-        level: { options: [{ value: "1", label: msg("members.activate") }] },
+      input: {
+        role: choiceField(roleValues, { required: true }),
+        level: choiceField([{ value: "1", label: msg("members.activate") }], { required: true }),
       },
       run: async () => {},
     })
@@ -104,13 +114,27 @@ describe("an action's fields", () => {
   })
 
   test("hidden is asked with the values, the row the form acts on and the session", () => {
-    type Booking = { id: number; paid: boolean }
-    const cancel = defineAction<Booking, { reason: string; refund: boolean }>({
-      id: "bookings.cancel",
-      input: z.object({ reason: z.string(), refund: z.boolean() }),
+    const booking = z.object({ id: z.number(), paid: z.boolean() })
+    type Booking = z.infer<typeof booking>
+    const bookings = defineResource("bookings", {
+      one: "Booking",
+      other: "Bookings",
+      service: memoryService(booking),
+      title: (row) => String(row.id),
       fields: {
-        refund: { hidden: (values, { row, session }) => row?.paid !== true || session?.user === undefined },
-        reason: { hidden: (values) => values.refund === true },
+        id: data(z.number()),
+        paid: flagField(),
+      },
+    })
+    const cancel = defineAction(bookings, {
+      id: "bookings.cancel",
+      input: {
+        reason: textField(),
+        refund: flagField(),
+      },
+      hidden: {
+        reason: (values) => values.refund === true,
+        refund: (values, { row, session }) => row?.paid !== true || session?.user === undefined,
       },
       run: async () => {},
     })
@@ -132,12 +156,17 @@ describe("an action's fields", () => {
   })
 })
 
+const samePassword =
+  (message: string | MessageRef = msg("issues.mismatch")) =>
+  (value: unknown, values: Readonly<Record<string, unknown>>) =>
+    value === values.password ? undefined : message
+
 describe("form checks", () => {
-  test("matches compares with another field and words its default in the app's language", () => {
+  test("a rule over another field is worded in the app's language", () => {
     const fields = [
       { key: "password" },
-      { key: "repeat", transient: true, validate: matches("password") },
-      { key: "own", validate: matches("password", msg("members.repeat")) },
+      { key: "repeat", transient: true, validate: samePassword() },
+      { key: "own", validate: samePassword(msg("members.repeat")) },
     ]
     expect(checkFields(fields, { password: "abcdefgh", repeat: "abcdefgh", own: "abcdefgh" })).toEqual({})
     expect(checkFields(fields, { password: "abcdefgh", repeat: "x", own: "x" }, es)).toEqual({
@@ -153,7 +182,7 @@ describe("form checks", () => {
       {
         key: "repeat",
         transient: true,
-        validate: matches("password"),
+        validate: samePassword(),
         hidden: (values: Record<string, unknown>) => values.password === "",
       },
     ]
@@ -165,15 +194,37 @@ describe("form checks", () => {
 })
 
 describe("row-dependent actions", () => {
+  test("a row action's confirmation gets its row, and waits for one", () => {
+    const { customers, customerService } = backoffice()
+    const [row] = customerService.rows()
+    const block = defineAction(customers, {
+      id: "customers.block",
+      confirm: { title: (customer) => `Block ${customer.name}?` },
+      run: async () => {},
+    })
+    expect(block.confirmFor(rowOf(row!))?.title).toBe(`Block ${row!.name}?`)
+    expect(block.confirm).toEqual({})
+    expect(block.confirmFor(none)).toEqual({})
+    defineBulkAction(customers, {
+      id: "customers.archive",
+      confirm: {
+        title: (customer) => {
+          expectTypeOf(customer).toEqualTypeOf<Customer | undefined>()
+          return customer === undefined ? "Archive them?" : `Archive ${customer.name}?`
+        },
+      },
+      batch: async () => {},
+    })
+  })
+
   test("label and confirm may be functions of the row, and Text functions still work", () => {
     const { customers, customerService } = backoffice()
     const [row] = customerService.rows()
-    const toggle = defineAction<Customer>({
+    const toggle = defineAction(customers, {
       id: "customers.toggle",
-      resource: customers,
       label: (customer) =>
         customer?.status === CustomerStatus.active ? msg("members.deactivate") : msg("members.activate"),
-      confirm: { title: (customer) => msg("members.sure", { name: customer?.name ?? "" }), confirmLabel: "Sí" },
+      confirm: { title: (customer) => msg("members.sure", { name: customer.name }), confirmLabel: "Sí" },
       run: async () => {},
     }).in(es)
     expect(toggle.labelFor({ ...row!, status: CustomerStatus.active })).toBe("Desactivar")
@@ -190,42 +241,77 @@ describe("row-dependent actions", () => {
     expect(worded.labelFor(undefined)).toBe("Activar")
   })
 
-  test("visible hides it for a row and refuses that row with the catalog's reason, unlike can", () => {
+  test("can answering Hidden hides it for a row and refuses that row with the catalog's reason", () => {
     const { customers, customerService } = backoffice()
     const rows = customerService.rows()
     const active = rows.find((row) => row.status === CustomerStatus.active)!
     const blocked = rows.find((row) => row.status === CustomerStatus.blocked)!
     const session = createSession({ user: { id: "ana" } })
-    const unblock = defineAction<Customer>({
+    const unblock = defineBulkAction(customers, {
       id: "customers.unblock",
-      resource: customers,
-      scope: [ActionScope.row, ActionScope.bulk],
-      visible: (row) => row?.status === CustomerStatus.blocked,
-      run: async () => {},
+      can: ({ row }) => row === undefined || row.status === CustomerStatus.blocked || Hidden,
+      batch: async () => {},
     })
     expect(unblock.visibleFor(rowOf(blocked), { session })).toBe(true)
     expect(unblock.visibleFor(rowOf(active), { session })).toBe(false)
-    expect(unblock.visibleFor({ kind: ActionTargetKind.rows, rows: [active, blocked] })).toBe(true)
-    expect(unblock.visibleFor({ kind: ActionTargetKind.query, filter: {}, except: [] })).toBe(true)
-    expect(unblock.check(rowOf(blocked), { session })).toBe(true)
-    expect(unblock.check(rowOf(active), { session })).toEqual({
-      allowed: false,
-      reason: "This action doesn't apply to this record",
-    })
-    expect(unblock.in(es).check({ kind: ActionTargetKind.rows, rows: [active, blocked] }, { session })).toEqual({
-      allowed: false,
-      reason: "Esta acción no se aplica a este registro",
-    })
-    expect(unblock.check(none, { session })).toBe(true)
+    expect(unblock.visibleFor({ kind: TargetKind.rows, rows: [active, blocked] })).toBe(true)
+    expect(unblock.visibleFor({ kind: TargetKind.query, filter: {}, except: [] })).toBe(true)
+    expect(checkAction(unblock, rowOf(blocked), { session })).toEqual(allowed)
+    expect(checkAction(unblock, rowOf(active), { session })).toEqual(denied("This action doesn't apply to this record"))
+    expect(checkAction(unblock.in(es), { kind: TargetKind.rows, rows: [active, blocked] }, { session })).toEqual(
+      denied("Esta acción no se aplica a este registro"),
+    )
+    expect(checkAction(unblock, none, { session })).toEqual(allowed)
   })
 
-  test("a global action asks visible with no row", () => {
+  test("a global action asks can with no row", () => {
     let shown = false
-    const report = defineAction({ id: "reports.export", visible: () => shown, run: async () => {} })
+    const report = defineAction({ id: "reports.export", can: () => shown || Hidden, run: async () => {} })
     expect(report.visibleFor(none)).toBe(false)
-    expect(report.check(none)).toMatchObject({ allowed: false })
+    expect(checkAction(report, none)).toEqual(denied())
     shown = true
     expect(report.visibleFor(none)).toBe(true)
-    expect(report.check(none)).toBe(true)
+    expect(checkAction(report, none)).toEqual(allowed)
+  })
+})
+
+describe("what a form for an action checks", () => {
+  const change = defineAction({
+    id: "members.password",
+    input: {
+      password: textField({ required: true, format: TextFormat.password, minLength: 8 }),
+      repeat: textField({ format: TextFormat.password, transient: true }),
+      reason: textField({ required: true }),
+    },
+    hidden: { reason: (values) => values.password !== "from-admin" },
+    check: (values) => ({ repeat: values.repeat === values.password ? undefined : "Repeat it." }),
+    run: async () => {},
+  })
+  const asked = { row: undefined, session: undefined, locale: es }
+  const fields = actionFields(change)
+  const schema = actionFormSchema(change, fields, asked)!
+  const left = (key: string, values: unknown) =>
+    leftFieldProblem(
+      fields.find((field) => field.key === key)!,
+      values,
+      es,
+      { schema },
+    )
+  const pathsFailing = async (values: unknown) => (await validate(schema, values)).issues?.map(issuePath)
+
+  test("the fields first, then the action's check at the field it names, and nothing of a hidden one", async () => {
+    expect(await pathsFailing({ password: "short", repeat: "other" })).toEqual(["password"])
+    expect(await pathsFailing({ password: "long enough", repeat: "other" })).toEqual(["repeat"])
+    expect(await pathsFailing({ password: "from-admin", repeat: "from-admin" })).toEqual(["reason"])
+    expect(await pathsFailing({ password: "long enough", repeat: "long enough" })).toBeUndefined()
+  })
+
+  test("a field left says what the check says of it, not what is still missing", () => {
+    expect(left("repeat", { password: "long enough", repeat: "other" })).toBe("Repeat it.")
+    expect(left("password", { password: "", repeat: "" })).toBeUndefined()
+  })
+
+  test("an action that asks nothing has none", () => {
+    expect(actionFormSchema(defineAction({ id: "members.sync", run: async () => {} }), [], asked)).toBeUndefined()
   })
 })

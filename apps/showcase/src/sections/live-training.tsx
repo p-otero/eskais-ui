@@ -1,14 +1,20 @@
 import { useState } from "react"
 import { ChartColumnIcon, HouseIcon, RocketIcon } from "lucide-react"
 
-import { MobileActionBar } from "@/components/ui/action-bar"
+import { ActionBarWhileTyping, MobileActionBar } from "@/components/ui/action-bar"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { DurationInput } from "@/components/ui/duration-input"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { MobileNav, type MobileNavItem } from "@/components/ui/mobile-nav"
 import { NumberInput, NumberInputControl, NumberInputGroup, NumberInputUnit } from "@/components/ui/number-input"
-import { SetTable, type SetTableColumn, type SetTableSet, type SetTableText } from "@/components/ui/set-table"
+import {
+  SetTable,
+  SetTableChangeReason,
+  type SetTableColumn,
+  type SetTableSet,
+  type SetTableText,
+} from "@/components/ui/set-table"
 import { Textarea } from "@/components/ui/textarea"
 import { TimerBar, type TimerBarText } from "@/components/ui/timer-bar"
 import { toast, ToastStack } from "@/components/ui/toast"
@@ -169,7 +175,8 @@ function LiveTrainingDemo() {
             onSetsChange={(next, { reason, id }) => {
               record(`${reason}:${id}`)
               setSets(next)
-              if (reason === "done" && next.find((set) => set.id === id)?.done) setTimer(startTimer(REST_MS))
+              if (reason === SetTableChangeReason.done && next.find((set) => set.id === id)?.done)
+                setTimer(startTimer(REST_MS))
             }}
           />
         </section>
@@ -181,7 +188,11 @@ function LiveTrainingDemo() {
           <MobileActionBar
             label="Session"
             always={params.has("always")}
-            whileTyping={params.get("typing") === "hide" ? "hide" : "above"}
+            whileTyping={
+              params.get("typing") === ActionBarWhileTyping.hide
+                ? ActionBarWhileTyping.hide
+                : ActionBarWhileTyping.above
+            }
           >
             <TimerBar
               timer={timer}

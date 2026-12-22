@@ -45,10 +45,13 @@ type SceneMotion = { falls: Fall[]; atmosphere: Atmosphere }
 /** The street itself, which only a new size or place changes: its traced G-buffer and both rooflines. */
 type StreetFacades = { gbuffer: GBuffer; skyline: Skyline; halfWidth: number }
 
+export const SkyBackgroundKind = { street: "street", photo: "photo" } as const
+export type SkyBackgroundKind = (typeof SkyBackgroundKind)[keyof typeof SkyBackgroundKind]
+
 /** What stands in front of the sky: the traced street, or a photo of the place with where its horizon falls. */
 type SkyBackground =
-  | ({ kind: "street" } & StreetFacades)
-  | { kind: "photo"; layers: PhotoLayers; horizon: number; width: number; height: number }
+  | ({ kind: typeof SkyBackgroundKind.street } & StreetFacades)
+  | { kind: typeof SkyBackgroundKind.photo; layers: PhotoLayers; horizon: number; width: number; height: number }
 
 /** Draws a scene: the WebGL renderer, or the 2D canvas one where WebGL is missing. */
 type SkyRenderer = {

@@ -1,13 +1,8 @@
 import { describe, expect, test } from "vitest"
 
-import {
-  ServiceErrorKind,
-  SortDirection,
-  springFilter,
-  springParams,
-  springService,
-  TotalKind,
-} from "../../src/index.ts"
+import { ServiceErrorKind, SortDirection } from "../../src/index.ts"
+import { springFilter, springParams, springService } from "../../src/entry/spring.ts"
+import { TotalKind } from "../../src/core/constants.ts"
 import { failure, signal } from "../fixtures.ts"
 
 type Row = { id: number; name: string }

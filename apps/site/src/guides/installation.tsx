@@ -1,7 +1,8 @@
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 
 import { A, Article, Code, DocTitle, H2, H3, Ol, P, Pre, Ul } from "../docs/prose"
-import { registryUrl, releaseTag, skillsCliVersion } from "../release"
+import { docTerms } from "../content/doc-terms"
+import { lucideFloor, registryUrl, releaseTag, shadcn, shadcnVersion, skillsCliVersion } from "../release"
 
 const componentsJson = `{
   "$schema": "https://ui.shadcn.com/schema.json",
@@ -24,7 +25,6 @@ const tsconfig = `{
   "files": [],
   "references": [{ "path": "./tsconfig.app.json" }],
   "compilerOptions": {
-    "baseUrl": ".",
     "paths": { "@/*": ["./src/*"] }
   }
 }`
@@ -70,14 +70,72 @@ export default function Installation() {
         description="Eskais UI is a shadcn registry: components arrive in your project as source you own, with their UI SDK, Tailwind and token dependencies."
       />
 
+      <H2 id="terms">Words these docs use</H2>
+      <Ul>
+        {docTerms.map((term) => (
+          <li key={term.word}>
+            <strong>{term.word}</strong>: {term.meaning} See <A to={term.guide}>{term.link}</A>.
+          </li>
+        ))}
+      </Ul>
+
       <H2 id="requirements">Requirements</H2>
       <Ul>
         <li>React 19 and React DOM 19 or newer.</li>
         <li>Tailwind CSS v4.</li>
         <li>
-          A <Code>components.json</Code> from <Code>npx shadcn@latest init -b base -p nova</Code> (the flags skip its
+          A <Code>components.json</Code> from <Code>npx {shadcn} init -b base -p nova</Code> (the flags skip its
           questions). Registry code runs in the browser and in any Node project, with npm, pnpm or Bun: it imports
           nothing from Bun or Node.
+        </li>
+        <li>
+          Node 22.12 or newer for shadcn and the mockup CLI, 22.18 or newer for <Code>@eskais/app-sdk</Code>, which the
+          App SDK items install.
+        </li>
+        <li>
+          <Code>lucide-react</Code> {lucideFloor} or newer, the oldest release with every icon the items import. They
+          list it without a version, so they use the one your project already has; a new project gets the newest.
+        </li>
+      </Ul>
+      <H3 id="exact-pins">Exact pins</H3>
+      <P>
+        Before anything else, tell the package manager to save exact versions. Each item pins its npm dependencies;
+        without this, npm saves them as <Code>^</Code> ranges, also over an exact pin the project already had, and pnpm
+        and Bun save <Code>lucide-react</Code>, which items list without a version, as a range. A later UI SDK beta can
+        break, so keep them exact:
+      </P>
+      <Ul>
+        <li>
+          npm: <Code>save-exact=true</Code> in <Code>.npmrc</Code>;
+        </li>
+        <li>
+          pnpm: <Code>saveExact: true</Code> in <Code>pnpm-workspace.yaml</Code> (pnpm 12 ignores the{" "}
+          <Code>.npmrc</Code> line);
+        </li>
+        <li>
+          Bun: <Code>exact = true</Code> under <Code>[install]</Code> in <Code>bunfig.toml</Code>, or the{" "}
+          <Code>.npmrc</Code> line.
+        </li>
+      </Ul>
+      <P>
+        Checked with shadcn 4.23, npm 11, pnpm 12 and Bun 1.4. If you added items before setting it, set the UI SDK
+        packages in <Code>package.json</Code> back to their exact version and install again.
+      </P>
+
+      <H3 id="ui-sdk-beta">While UI SDK is in beta</H3>
+      <Ul>
+        <li>
+          pnpm 11+ refuses packages younger than <Code>minimumReleaseAge</Code>, and so does Bun when{" "}
+          <Code>bunfig.toml</Code> sets one. Every other dependency the registry pins is at least 7 days old, but UI
+          SDK's first release is from 2026-11-12: until its pinned beta is old enough, add <Code>@ui-sdk/core</Code> and{" "}
+          <Code>@ui-sdk/react</Code> to <Code>minimumReleaseAgeExclude</Code> in <Code>pnpm-workspace.yaml</Code> or to{" "}
+          <Code>minimumReleaseAgeExcludes</Code> under <Code>[install]</Code> in <Code>bunfig.toml</Code>.
+        </li>
+        <li>
+          Eskais UI's own packages, <Code>@eskais/mockup</Code> and <Code>@eskais/app-sdk</Code> (which every App SDK
+          block pins), are published with provenance on release day, so a hold stops both, one after the other. Exclude
+          them together: <Code>"@eskais/*"</Code> in <Code>minimumReleaseAgeExclude</Code> (pnpm takes a pattern), or
+          both names in <Code>minimumReleaseAgeExcludes</Code> (Bun).
         </li>
       </Ul>
 
@@ -105,6 +163,11 @@ export default function Installation() {
         </AlertDescription>
       </Alert>
       <Pre code={tsconfig} language="json" title="tsconfig.json" />
+      <P>
+        Leave <Code>baseUrl</Code> out: TypeScript 7 removed it (TS5102), and since TypeScript 4.1 <Code>paths</Code>{" "}
+        resolve from the tsconfig's own folder without it. Remove it from <Code>tsconfig.app.json</Code> too if a guide
+        added it there.
+      </P>
 
       <H3 id="subpath-imports">Subpath imports instead of paths</H3>
       <P>
@@ -147,14 +210,24 @@ export default function Installation() {
       <Pre code={stylesheet} language="css" title="src/index.css" />
 
       <H2 id="add">4. Add components</H2>
-      <Pre code="npx shadcn@latest add @eskais/theme @eskais/font-geist @eskais/button" language="bash" />
-      <P>Dependencies come along: a component brings the parts it's built from, the theme and utils.</P>
+      <Pre
+        code={`npx ${shadcn} add @eskais/theme @eskais/font-geist @eskais/appearance @eskais/button`}
+        language="bash"
+      />
+      <P>
+        Dependencies come along: a component brings the parts it's built from, the theme and utils. The files are yours
+        to edit under the MIT licence; keep its notice (the repository's{" "}
+        <A href="https://github.com/p-otero/eskais-ui/blob/main/LICENSE">LICENSE</A>) with them if you publish them.
+      </P>
       <Ul>
         <li>
           <Code>theme</Code> brings <Code>utils</Code>, whose <Code>cn</Code> knows the theme's utilities. Merge classes
           with it: a plain tailwind-merge drops <Code>text-meta</Code> from{" "}
           <Code>cn("text-meta", "text-muted-foreground")</Code>. If <Code>shadcn init</Code> already wrote{" "}
           <Code>lib/utils.ts</Code>, add with <Code>--overwrite</Code>.
+        </li>
+        <li>
+          <Code>appearance</Code> keeps dark mode, density, radius and palette on <Code>&lt;html&gt;</Code> (step 5).
         </li>
         <li>
           <Code>font-geist</Code> bundles Geist and Geist Mono from npm (no font CDN). Without it the theme falls back
@@ -165,9 +238,15 @@ export default function Installation() {
       <H3 id="running-shadcn">Running shadcn</H3>
       <Ul>
         <li>
-          <strong>Runner.</strong> Every command here uses <Code>npx shadcn@latest</Code>. With pnpm, run{" "}
-          <Code>pnpm dlx shadcn@latest</Code>; with Bun, <Code>bunx --bun shadcn@latest</Code>. Component pages show all
-          three.
+          <strong>Runner.</strong> Every command here uses <Code>npx {shadcn}</Code>. With pnpm, run{" "}
+          <Code>pnpm dlx {shadcn}</Code>; with Bun, <Code>bunx --bun {shadcn}</Code>. Component pages show all three.
+          Commands pin shadcn {shadcnVersion}, the release each Eskais UI release is checked with, so a later shadcn
+          can't write the files differently; it will usually work too.
+        </li>
+        <li>
+          <strong>Monorepo.</strong> Run shadcn in the package that holds <Code>components.json</Code>, or point it
+          there with <Code>-c &lt;folder&gt;</Code>; the registry, aliases and stylesheet are that package's. The
+          install checks cover single-package apps, not a workspace.
         </li>
         <li>
           <strong>Package manager.</strong> shadcn installs dependencies with the manager it finds from your lockfile,
@@ -183,45 +262,6 @@ export default function Installation() {
         </li>
       </Ul>
 
-      <H3 id="exact-pins">Exact pins</H3>
-      <P>
-        Before the first <Code>shadcn add</Code>, tell the package manager to save exact versions. Each item pins its
-        npm dependencies; without this, npm saves them as <Code>^</Code> ranges, also over an exact pin the project
-        already had, and pnpm and Bun save <Code>lucide-react</Code>, which items list without a version, as a range. A
-        later UI SDK beta can break, so keep them exact:
-      </P>
-      <Ul>
-        <li>
-          npm: <Code>save-exact=true</Code> in <Code>.npmrc</Code>;
-        </li>
-        <li>
-          pnpm: <Code>saveExact: true</Code> in <Code>pnpm-workspace.yaml</Code> (pnpm 12 ignores the{" "}
-          <Code>.npmrc</Code> line);
-        </li>
-        <li>
-          Bun: <Code>exact = true</Code> under <Code>[install]</Code> in <Code>bunfig.toml</Code>, or the{" "}
-          <Code>.npmrc</Code> line.
-        </li>
-      </Ul>
-      <P>Checked with shadcn 4.23, npm 11, pnpm 12 and Bun 1.4.</P>
-
-      <H3 id="ui-sdk-beta">While UI SDK is in beta</H3>
-      <Ul>
-        <li>
-          pnpm 11+ refuses packages younger than <Code>minimumReleaseAge</Code>, and so does Bun when{" "}
-          <Code>bunfig.toml</Code> sets one. Every other dependency the registry pins is at least 7 days old, but UI
-          SDK's first release is from 2026-11-12: until its pinned beta is old enough, add <Code>@ui-sdk/core</Code> and{" "}
-          <Code>@ui-sdk/react</Code> to <Code>minimumReleaseAgeExclude</Code> in <Code>pnpm-workspace.yaml</Code> or to{" "}
-          <Code>minimumReleaseAgeExcludes</Code> under <Code>[install]</Code> in <Code>bunfig.toml</Code>.
-        </li>
-        <li>
-          Eskais UI's own packages, <Code>@eskais/mockup</Code> and <Code>@eskais/app-sdk</Code> (which every App SDK
-          block pins), are published with provenance on release day, so a hold stops both, one after the other. Exclude
-          them together: <Code>"@eskais/*"</Code> in <Code>minimumReleaseAgeExclude</Code> (pnpm takes a pattern), or
-          both names in <Code>minimumReleaseAgeExcludes</Code> (Bun).
-        </li>
-      </Ul>
-
       <H2 id="appearance">5. Connect the appearance</H2>
       <P>
         Dark mode, density and palettes are attributes on <Code>&lt;html&gt;</Code>. Create the appearance once, apply
@@ -230,12 +270,16 @@ export default function Installation() {
       </P>
       <Pre
         title="src/main.tsx"
-        code={`import { Appearance, createAppearance } from "@/components/ui/appearance"
+        code={`import { createRoot } from "react-dom/client"
+
+import { Appearance, createAppearance } from "@/components/ui/appearance"
+
+import { App } from "./app"
 
 const appearance = createAppearance({ colorScheme: "system" })
 appearance.apply()
 
-createRoot(root).render(
+createRoot(document.getElementById("root")!).render(
   <Appearance appearance={appearance}>
     <App />
   </Appearance>,
@@ -244,7 +288,7 @@ createRoot(root).render(
 
       <H2 id="lint">Optional: lint rules</H2>
       <P>
-        <Code>npx shadcn@latest add @eskais/lint-rules</Code> adds an oxlint config with the <Code>react</Code> and{" "}
+        <Code>npx {shadcn} add @eskais/lint-rules</Code> adds an oxlint config with the <Code>react</Code> and{" "}
         <Code>ui-tailwind</Code> presets of <Code>@p-otero/oxlint-rules</Code> (hook and React Compiler checks, spacing
         role tokens) and the <Code>@shadcn/lint</Code> design-system rules (<Code>no-restyle</Code>,{" "}
         <Code>no-raw-colors</Code>, <Code>no-arbitrary-values</Code>…), plus <Code>eskais/icon-button-needs-label</Code>
@@ -284,17 +328,19 @@ createRoot(root).render(
 
       <H2 id="testing">Optional: test helpers</H2>
       <P>
-        <Code>npx shadcn@latest add @eskais/test-utils</Code> adds Testing Library queries that skip UI SDK's live
-        regions: <Code>getToast</Code>, <Code>queryToasts</Code>, <Code>queryAlerts</Code>, <Code>ignoreAnnouncer</Code>{" "}
-        and <Code>resetAnnouncer</Code> for your test setup.
+        <Code>npx {shadcn} add @eskais/test-utils</Code> adds Testing Library queries that skip UI SDK's live regions:{" "}
+        <Code>getToast</Code>, <Code>queryToasts</Code>, <Code>queryAlerts</Code>, <Code>ignoreAnnouncer</Code> and{" "}
+        <Code>resetAnnouncer</Code> for your test setup.
       </P>
 
       <H2 id="upgrading">Upgrading</H2>
       <P>
-        Change the tag in <Code>components.json</Code>, then add your items again with <Code>--overwrite</Code>. Each
-        release's notes in the changelog list what changed and the files an item no longer installs. A version that
-        breaks something has a table of old and new names there, and in the <Code>eskais-ui-skill</Code> and{" "}
-        <Code>eskais-app-sdk-skill</Code> items (<Code>references/migrating-0.3.md</Code>), for an agent to follow.
+        Change the tag in <Code>components.json</Code>, then add your items again with <Code>--overwrite</Code>.{" "}
+        <Code>--overwrite</Code> replaces each file with the release's, your own edits included: commit first and review
+        the diff before you keep it. Each release's notes in the changelog list what changed and the files an item no
+        longer installs. A version that breaks something has a table of old and new names there, and in the{" "}
+        <Code>eskais-ui-skill</Code> and <Code>eskais-app-sdk-skill</Code> items (
+        <Code>references/migrating-0.3.md</Code> and <Code>references/migrating-0.5.md</Code>), for an agent to follow.
       </P>
 
       <H3 id="behaviour-changes-0-2-24">Behaviour changes in 0.2.24</H3>
@@ -327,13 +373,13 @@ createRoot(root).render(
       <Pre code={serveRegistry} language="bash" />
       <Pre code={localComponentsJson} language="json" title="components.json" />
       <P>
-        Then add as usual: <Code>npx shadcn@latest add @eskais/command</Code>. Switch the URL back to the release when
-        you're done.
+        Then add as usual: <Code>npx {shadcn} add @eskais/command</Code>. Switch the URL back to the release when you're
+        done.
       </P>
       <Ul>
         <li>
           One item can also come from a file, by a relative path:{" "}
-          <Code>npx shadcn@latest add ../eskais-ui/public/r/command.json</Code>. Its <Code>@eskais/*</Code> dependencies
+          <Code>npx {shadcn} add ../eskais-ui/public/r/command.json</Code>. Its <Code>@eskais/*</Code> dependencies
           still come from the <Code>@eskais</Code> URL in <Code>components.json</Code>, so with the release URL there
           they pull the released versions back over the branch's. Serve the folder to test a set of items together.
         </li>

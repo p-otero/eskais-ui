@@ -1,10 +1,9 @@
-import type { ActionFieldDef } from "../action/action-fields.ts"
 import { assumeType } from "../core/assume.ts"
-import { FieldKind, ServiceErrorKind } from "../core/constants.ts"
+import { ServiceErrorKind } from "../core/constants.ts"
 import { toServiceError } from "../core/errors.ts"
 import { isFunction, isNumber, isOneOf, isRecord, isString, valuesOf } from "../core/guards.ts"
 import { plainDate, type PlainDate } from "../i18n/plain-date.ts"
-import { defineValues } from "../values/values.ts"
+import { catalogValues } from "../values/values.ts"
 
 /** How often a series repeats. */
 export const RecurrenceFrequency = { daily: "daily", weekly: "weekly" } as const
@@ -26,8 +25,8 @@ export type Recurrence = {
   count?: number | undefined
 }
 
-/** A series reads at most this many dates. */
-export const recurrenceLimit = 366
+// Spec: a series reads at most this many dates.
+const recurrenceLimit = 366
 
 const frequencies = valuesOf(RecurrenceFrequency)
 const positive = (value: unknown): value is number => isNumber(value) && Number.isInteger(value) && value > 0
@@ -126,24 +125,4 @@ export const SeriesScope = { single: "single", following: "following", all: "all
 export type SeriesScope = (typeof SeriesScope)[keyof typeof SeriesScope]
 
 /** The scopes worded from the catalog's `series.scope.*`. */
-export const seriesScopes = defineValues(SeriesScope, { messages: "series.scope" })
-
-export type SeriesScopeFieldOptions<T> = {
-  /** Shown only for a record that belongs to a series. */
-  inSeries: (row: T) => boolean
-  /** The scopes offered, in their order. Default `single` and `following`. */
-  scopes?: readonly SeriesScope[]
-}
-
-/**
- * An action's input field that asks how far an act on one record of a series reaches ("This one only", "This and
- * following"), as radios, left out for a record not in a series: `fields: { scope: seriesScopeField({ inSeries }) }`.
- */
-export function seriesScopeField<T>(options: SeriesScopeFieldOptions<T>): ActionFieldDef<T> {
-  const scopes = options.scopes ?? [SeriesScope.single, SeriesScope.following]
-  return {
-    as: FieldKind.radio,
-    values: defineValues(SeriesScope, { messages: "series.scope", order: scopes }),
-    hidden: (_values, { row }) => row === undefined || !options.inSeries(row),
-  }
-}
+export const seriesScopes = catalogValues("series.scope", valuesOf(SeriesScope))

@@ -7,6 +7,7 @@ import type { ReactNode } from "react"
 import { afterEach, expect, test } from "vitest"
 import { z } from "zod"
 
+import { data, text } from "@/components/ui/fields"
 import { ResourceTable } from "@/components/ui/resource-table"
 import { createDataClient, DataProvider } from "@/components/ui/server-data"
 import { ServerDataTable, ServerDataTableFooter } from "@/components/ui/server-data-table"
@@ -29,7 +30,7 @@ function status() {
   return document.querySelector("[data-slot=server-data-table-footer] output")?.textContent
 }
 
-function renderTickets(footer?: "range" | "page", pageOf?: typeof pageStatusLabels.pageOf, locale?: string) {
+function renderTickets(footer?: ServerDataTableFooter, pageOf?: typeof pageStatusLabels.pageOf, locale?: string) {
   const client = createDataClient({ retryDelay: 0 })
   return render(
     <DataProvider client={client}>
@@ -71,17 +72,20 @@ test("pageOf takes the page's language, and says the page alone without an exact
   ).toBe("Page 2 of 1,200")
 })
 
-const row = z.object({ id: z.number(), subject: z.string().meta({ title: "Asunto" }) })
+const row = z.object({ id: z.number(), subject: z.string() })
 
 test("ResourceTable footer=page says the page in the data layer's language", async () => {
-  const resource = defineResource<z.infer<typeof row>>()({
-    key: "footer-tickets",
-    label: { one: "Ticket", other: "Tickets" },
-    schema: row,
+  const resource = defineResource("footer-tickets", {
+    one: "Ticket",
+    other: "Tickets",
     service: memoryService(row, {
       rows: Array.from({ length: 21 }, (_, index) => ({ id: index + 1, subject: `Ticket ${String(index + 1)}` })),
     }),
     title: (ticket) => ticket.subject,
+    fields: {
+      id: data(z.number()),
+      subject: text({ label: "Asunto" }),
+    },
   })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const Layer = ({ children }: { children: ReactNode }) => (
@@ -98,11 +102,15 @@ test("ResourceTable footer=page says the page in the data layer's language", asy
 })
 
 test("a resource's list with no rows says its empty sentence once, and 0 results in the status", async () => {
-  const empty = defineResource<z.infer<typeof row>>()({
-    key: "tickets",
-    label: { one: "Ticket", other: "Tickets" },
-    schema: row,
+  const empty = defineResource("tickets", {
+    one: "Ticket",
+    other: "Tickets",
     service: memoryService(row, { rows: [] }),
+    title: (ticket) => ticket.subject,
+    fields: {
+      id: data(z.number()),
+      subject: text({ label: "Asunto" }),
+    },
   })
   render(
     <DataLayer client={createDataClient()} router={memoryRouter("/tickets")}>

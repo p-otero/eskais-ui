@@ -22,6 +22,7 @@ import { Fragment, memo, useRef, useState, type KeyboardEvent, type PointerEvent
 import { digitsPer, safeDial } from "@/components/ui/safe-dial-primitive"
 import { useSafeDialTurn } from "@/components/ui/use-safe-dial-turn"
 import { cn, cssVars } from "@/lib/utils"
+import { ChangeReason } from "@/lib/change-reason"
 
 const { Root: SafeDialRoot } = createParts(safeDial, { root: "div" })
 
@@ -149,7 +150,8 @@ function SafeDial({
 
   const onDial = (next: number, details: SliderValueChangeDetails) => {
     if (details.canceled) return
-    if (details.reason !== "drag") turnTo(turn.current + (shortest(dialed, next, numbers) * fullTurn) / numbers, true)
+    if (details.reason !== ChangeReason.drag)
+      turnTo(turn.current + (shortest(dialed, next, numbers) * fullTurn) / numbers, true)
     setDialed(next)
   }
 

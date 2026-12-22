@@ -25,7 +25,7 @@ const handRolled = {
   effectFetch: "useEffect with fetch: data loading a resource or hook would do",
   loadingState: "useState for a loading flag",
   directToast: "a toast called by hand, outside an action's success or failure",
-  roleCheck: "a role compared by hand, outside definePermissions",
+  roleCheck: "a role compared by hand, outside the app's roles and rules",
 }
 
 function aliasDirectory(components, alias, fallback) {
@@ -109,7 +109,7 @@ function findings(text) {
     ),
   )
   add("directToast", matchesOf(text, /\btoast(?:\.(?:success|error|info|warning|message|promise))?\s*\(/g))
-  if (!/\bdefinePermissions\s*\(/.test(text))
+  if (!/\bdefineApp\s*\(/.test(text))
     add(
       "roleCheck",
       matchesOf(

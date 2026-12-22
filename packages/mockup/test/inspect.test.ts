@@ -3,6 +3,7 @@ import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { afterAll, describe, expect, test } from "vitest"
 
+import { appSdkLines, appSdkState, appSdkWarnings } from "../src/app-sdk-state"
 import { componentDetail, detailText, extractCva, extractType, indexJson, indexText, readExports } from "../src/inspect"
 import type { MockupProject } from "../src/project"
 
@@ -257,6 +258,14 @@ describe("App SDK state", () => {
     expect(index.join("\n")).not.toContain("route.ts")
   })
 
+  test("without App SDK installed, nothing about it is a warning", () => {
+    const without = { ...appSdkState(project, root), version: null }
+    expect(without.rawFetches.length).toBeGreaterThan(0)
+    expect(without.queryClients.length).toBeGreaterThan(0)
+    expect(appSdkWarnings(without)).toEqual([])
+    expect(appSdkLines(without)).toEqual(["app-sdk none"])
+  })
+
   test("a server component's fetch of the backend and a fetch through a URL constant are raw fetches too", () => {
     const json = indexJson(project, root)
     expect(json.appSdk.rawFetches).toEqual(
@@ -275,7 +284,7 @@ describe("App SDK state", () => {
   test("a resource clears the warning and is listed by name", () => {
     write(
       "src/lib/resources.ts",
-      'import { defineResource } from "@eskais/app-sdk"\n\nexport const tasks = defineResource<Task>()({ key: "tasks" })\n',
+      'import { defineResource } from "@eskais/app-sdk"\n\nexport const tasks = defineResource("tasks", { fields: {} })\n',
     )
     const json = indexJson(project, root)
     expect(json.appSdk.resources).toEqual(["tasks"])

@@ -19,11 +19,7 @@ import {
 } from "@/components/ui/device-approval-items"
 import type { DeviceApprovalItemsChangeReason } from "@/components/ui/device-approval-items-primitive"
 import { ApproveButton, PermissionSection, type DevicePermission } from "@/components/ui/device-approval-parts"
-import {
-  deviceApproval,
-  type DeviceApprovalState,
-  type DeviceDecision,
-} from "@/components/ui/device-approval-primitive"
+import { deviceApproval, type DeviceApprovalState, DeviceDecision } from "@/components/ui/device-approval-primitive"
 import { ExpiryCountdown } from "@/components/ui/expiry-countdown"
 import {
   PairingCode,
@@ -34,6 +30,8 @@ import {
 import { useExpiry } from "@/components/ui/use-expiry"
 import { rejectionContent, type RejectionFallback } from "@/lib/rejection-content"
 import { cn, hasContent } from "@/lib/utils"
+import { PairingCodeCompare } from "@/components/ui/pairing-code-primitive"
+import { DevicePermissionList } from "@/components/ui/device-approval-parts"
 
 /** The device asking for access. */
 type DeviceInfo = {
@@ -45,8 +43,6 @@ type DeviceInfo = {
   /** A line under the name, like where and when it asked. */
   detail?: ReactNode
 }
-
-type DevicePermissionList = "granted" | "withheld"
 
 type DevicePermissionHeadings = {
   /** The heading over what the device gets. */
@@ -149,8 +145,16 @@ type DeviceApprovalBaseProps = {
 
 type DeviceApprovalCompareProps =
   | { compare?: undefined; compareText?: undefined }
-  | { compare: "confirm"; compareText: PairingCodeConfirmText; onConfirm?: (matches: boolean) => unknown }
-  | { compare: "enter"; compareText: PairingCodeEnterText; onMatchChange?: (matches: boolean) => void }
+  | {
+      compare: typeof PairingCodeCompare.confirm
+      compareText: PairingCodeConfirmText
+      onConfirm?: (matches: boolean) => unknown
+    }
+  | {
+      compare: typeof PairingCodeCompare.enter
+      compareText: PairingCodeEnterText
+      onMatchChange?: (matches: boolean) => void
+    }
 
 type DeviceApprovalActionProps =
   | {
@@ -176,8 +180,8 @@ type DeviceApprovalPermissionProps<List extends DevicePermissionList> =
 type DeviceApprovalProps = DeviceApprovalBaseProps &
   DeviceApprovalCompareProps &
   DeviceApprovalActionProps &
-  DeviceApprovalPermissionProps<"granted"> &
-  DeviceApprovalPermissionProps<"withheld">
+  DeviceApprovalPermissionProps<typeof DevicePermissionList.granted> &
+  DeviceApprovalPermissionProps<typeof DevicePermissionList.withheld>
 
 const rootAttributes: Record<`data-${string}`, string> = { "data-slot": "device-approval" }
 
@@ -188,13 +192,16 @@ const ignoreRefusal = () => undefined
 const appBlockedFallback = "the app doesn't allow approving this request"
 
 function compareBlockedReason(compare: DeviceApprovalProps["compare"], codesMatch: boolean | null) {
-  if (compare === "confirm" && codesMatch !== true) return "the person hasn't confirmed that the codes match"
-  if (compare === "enter" && codesMatch !== true) return "the typed code doesn't match the device's code"
+  if (compare === PairingCodeCompare.confirm && codesMatch !== true)
+    return "the person hasn't confirmed that the codes match"
+  if (compare === PairingCodeCompare.enter && codesMatch !== true)
+    return "the typed code doesn't match the device's code"
   return null
 }
 
 function lockedReason(state: DeviceApprovalState): string | null {
-  if (state.decided !== null) return `the device was already ${state.decided === "approve" ? "approved" : "denied"}`
+  if (state.decided !== null)
+    return `the device was already ${state.decided === DeviceDecision.approve ? "approved" : "denied"}`
   if (state.pending !== null) return "a decision is being sent"
   return state.expired ? "the request has expired" : null
 }
@@ -253,7 +260,7 @@ function DeviceApproval(props: DeviceApprovalProps) {
   const pairing = (() => {
     if (code === undefined) return null
     const shared = { code, label: text.code ?? labels.code, groupSize, separator, agentHidden, labels: codeLabels }
-    if (props.compare === "confirm") {
+    if (props.compare === PairingCodeCompare.confirm) {
       return (
         <PairingCode
           {...shared}
@@ -266,7 +273,7 @@ function DeviceApproval(props: DeviceApprovalProps) {
         />
       )
     }
-    if (props.compare === "enter") {
+    if (props.compare === PairingCodeCompare.enter) {
       return (
         <PairingCode
           {...shared}
@@ -283,8 +290,8 @@ function DeviceApproval(props: DeviceApprovalProps) {
   })()
 
   const decidedText = (decided: DeviceDecision | null) => {
-    if (decided === "approve") return text.approved
-    if (decided === "deny") return text.denied
+    if (decided === DeviceDecision.approve) return text.approved
+    if (decided === DeviceDecision.deny) return text.denied
     return undefined
   }
 
@@ -382,7 +389,7 @@ function DeviceApproval(props: DeviceApprovalProps) {
             {hasContent(decidedMessage) ? (
               <Alert
                 data-slot="device-approval-decided"
-                tone={state.decided === "approve" ? "success" : "neutral"}
+                tone={state.decided === DeviceDecision.approve ? "success" : "neutral"}
                 live
               >
                 <AlertDescription>{decidedMessage}</AlertDescription>
@@ -407,8 +414,8 @@ function DeviceApproval(props: DeviceApprovalProps) {
                   <Button
                     variant="outline"
                     className="narrow:w-full"
-                    loading={state.pending === "deny"}
-                    disabled={state.expired || state.decided !== null || state.pending === "approve"}
+                    loading={state.pending === DeviceDecision.deny}
+                    disabled={state.expired || state.decided !== null || state.pending === DeviceDecision.approve}
                     onClick={(event) => {
                       const result = api.deny(event.nativeEvent)
                       if (result instanceof Promise) result.then(undefined, ignoreRefusal)
@@ -418,8 +425,10 @@ function DeviceApproval(props: DeviceApprovalProps) {
                   </Button>
                   <ApproveButton
                     approve={(event) => api.approve(event)}
-                    blocked={actionState.approveBlocked || state.decided !== null || state.pending === "deny"}
-                    pending={state.pending === "approve"}
+                    blocked={
+                      actionState.approveBlocked || state.decided !== null || state.pending === DeviceDecision.deny
+                    }
+                    pending={state.pending === DeviceDecision.approve}
                     describedBy={showBlockedReason ? blockedReasonId : undefined}
                     agentConfirm={text.approveAgentConfirm}
                   >
@@ -439,7 +448,7 @@ function DeviceApproval(props: DeviceApprovalProps) {
   )
 }
 
-export { DeviceApproval, deviceApprovalLabels }
+export { DeviceApproval, deviceApprovalLabels, DevicePermissionList }
 export type {
   DeviceApprovalActionState,
   DeviceApprovalDecision,

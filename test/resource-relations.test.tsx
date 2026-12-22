@@ -7,6 +7,7 @@ import { createAgent } from "@ui-sdk/react/agent"
 import type { ReactNode } from "react"
 import { afterEach, describe, expect, test } from "vitest"
 
+import { NavDialogs } from "@/components/ui/nav-dialogs"
 import { Button } from "@/components/ui/button"
 import { ResourceDetail } from "@/components/ui/resource-detail"
 import { ResourceForm } from "@/components/ui/resource-form"
@@ -23,9 +24,10 @@ afterEach(cleanup)
 function Layer({ children, router, session }: { children: ReactNode; router: RouterAdapter; session?: Session }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer client={client} router={router} session={session} locale={spanish}>
+    <DataLayer client={client} router={router} user={session?.user} locale={spanish}>
       {children}
       <ToastStack labels={{ close: "Cerrar" }} />
+      <NavDialogs />
     </DataLayer>
   )
 }
@@ -41,12 +43,16 @@ describe("relations in the blocks", () => {
     const store = shop()
     render(
       <Layer router={store.router} session={store.session}>
-        <ResourceTable resource={store.orders} pageSize={10} />
+        <ResourceTable
+          resource={store.orders}
+          columns={["number", "customerId", { key: "customer.country.name", label: "País" }, "tagIds"]}
+          pageSize={10}
+        />
       </Layer>,
     )
     const table = await screen.findByRole("table", { name: "Pedidos" })
     const customer = store.customerService.rows().find((row) => row.id === 1)!
-    const [link] = await within(table).findAllByRole("link", { name: `Cliente: ${customer.name}` })
+    const [link] = await within(table).findAllByRole("link", { name: customer.name })
     if (!link) throw new Error("No link.")
     expect(link.getAttribute("href")).toBe("/customers/1")
     expect(within(table).getAllByText("Urgente").length).toBeGreaterThan(0)
@@ -88,7 +94,7 @@ describe("relations in the blocks", () => {
     await user.click(screen.getByRole("button", { name: "Nuevo pedido" }))
     const dialog = await screen.findByRole("dialog", { name: "Nuevo pedido" })
     await user.type(within(dialog).getByRole("textbox", { name: /Número/u }), "PO-900")
-    await user.click(within(dialog).getByRole("button", { name: "Guardar" }))
+    await user.click(within(dialog).getByRole("button", { name: "Crear pedido" }))
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Nuevo pedido" })).toBeNull(), {
       onTimeout: (error) => new Error(`${error.message}\n${dialog.textContent ?? ""}`),
     })
@@ -111,7 +117,7 @@ describe("relations in the blocks", () => {
     await user.click(within(form).getByRole("button", { name: "Añadir línea" }))
     await user.type(within(lines).getByRole("textbox", { name: "Producto 2" }), "Lámpara")
     await user.type(within(lines).getByRole("textbox", { name: "Cantidad 2" }), "3")
-    await user.click(within(form).getByRole("button", { name: "Guardar" }))
+    await user.click(within(form).getByRole("button", { name: "Guardar cambios" }))
     await waitFor(() =>
       expect(
         store.lineService
@@ -136,7 +142,7 @@ describe("relations in the blocks", () => {
     const form = await screen.findByRole("form", { name: "Editar PO-100" })
     await within(form).findByRole("group", { name: "Líneas" })
     await user.click(within(form).getByRole("button", { name: "Añadir línea" }))
-    await user.click(within(form).getByRole("button", { name: "Guardar" }))
+    await user.click(within(form).getByRole("button", { name: "Guardar cambios" }))
     await waitFor(() => expect(within(form).getAllByRole("alert").length).toBeGreaterThan(0))
     expect(store.lineService.rows().filter((row) => row.orderId === 1)).toHaveLength(2)
   })
@@ -172,7 +178,7 @@ describe("relations in the blocks", () => {
     await screen.findByRole("table", { name: "Pedidos" })
     const records = refOf("resource")
     const customer = store.customerService.rows().find((row) => row.id === 2)!
-    await waitFor(() => expect(agent.snapshot().some((item) => item.label === `Cliente: ${customer.name}`)).toBe(true))
+    await waitFor(() => expect(agent.snapshot().some((item) => item.label === customer.name)).toBe(true))
     expect((await agent.act({ steps: [{ ref: records, action: "get", args: [{ id: 2 }] }] })).ok).toBe(true)
     const opened = await agent.act({
       steps: [{ ref: records, action: "openRelated", args: [{ id: 2, relation: "customer" }] }],
@@ -199,8 +205,9 @@ describe("relations in the blocks", () => {
       </Layer>,
     )
     const table = await screen.findByRole("table", { name: "Pedidos" })
-    await within(table).findAllByRole("link", { name: /^Cliente:/u })
+    const { name } = store.customerService.rows().find((row) => row.id === 1)!
+    await within(table).findAllByRole("link", { name })
     await act(() => user.click(screen.getByRole("button", { name: "Renombrar" })))
-    expect(await within(table).findByRole("link", { name: "Cliente: Renombrado S.A." })).toBeTruthy()
+    expect(await within(table).findByRole("link", { name: "Renombrado S.A." })).toBeTruthy()
   })
 })

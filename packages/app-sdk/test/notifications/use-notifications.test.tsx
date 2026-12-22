@@ -3,23 +3,24 @@ import { act, renderHook, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { afterEach, describe, expect, test, vi } from "vitest"
 
+import { ActionRefusedError } from "../../src/index.ts"
 import {
-  AppActionRefusedError,
   defineNotifications,
   LiveStatus,
   memoryNotifications,
-  memoryRouter,
   NotificationAct,
-  type CallContext,
   type Notification,
   type NotificationArrival,
   type NotificationIds,
   type NotificationOpenContext,
   type NotificationsBackend,
-  type TabChannel,
-} from "../../src/index.ts"
-import { DataLayer, useNotifications } from "../../src/react/index.ts"
+} from "../../src/entry/live.ts"
+import { memoryRouter, type CallContext } from "../../src/index.ts"
+import { type TabChannel } from "../../src/entry/auth.ts"
+import { DataLayer } from "../../src/react/index.ts"
+import { useNotifications } from "../../src/react/entry/live.ts"
 import { tabHub } from "../session/tab-hub.ts"
+import { denied } from "../decisions.ts"
 
 const NotificationKind = { mention: "mention", digest: "digest" } as const
 type NotificationKind = (typeof NotificationKind)[keyof typeof NotificationKind]
@@ -125,7 +126,7 @@ describe("useNotifications", () => {
     })
     expect(result.current.unread).toBe(1)
     expect(result.current.rows[0]?.readAt ?? null).toBeNull()
-    expect(() => result.current.markRead("nope")).toThrow(AppActionRefusedError)
+    expect(() => result.current.markRead("nope")).toThrow(ActionRefusedError)
     expect(() => result.current.archive("nope")).toThrow('no notification on show named "nope"')
   })
 
@@ -141,7 +142,7 @@ describe("useNotifications", () => {
     expect(router.location().pathname).toBe("/threads/n1")
     expect(backend.rows().find((row) => row.id === "n1")?.readAt).toBeTruthy()
     const digest = result.current.rows.find((row) => row.id === "n2")!
-    expect(result.current.checkOpen(digest)).toMatchObject({ allowed: false })
+    expect(result.current.checkOpen(digest)).toEqual(denied())
     await expect(result.current.open(digest)).rejects.toThrow("[unavailable:open]")
   })
 
@@ -215,7 +216,7 @@ describe("useNotifications", () => {
     expect(result.current.supports(NotificationAct.markUnread)).toBe(true)
     expect(() => result.current.archive("n1")).toThrow("archive isn't available: the backend doesn't support it.")
     expect(() => result.current.markSeen()).toThrow("[unavailable:markSeen]")
-    expect(() => result.current.remove("n1")).toThrow(AppActionRefusedError)
+    expect(() => result.current.remove("n1")).toThrow(ActionRefusedError)
     await act(() => result.current.markRead("n1"))
     await waitFor(() => expect(result.current.unseen).toBe(1))
     expect(result.current.unread).toBe(1)

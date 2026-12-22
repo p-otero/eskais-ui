@@ -3,32 +3,28 @@
 import { useQueryClient } from "@tanstack/react-query"
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
 
-import { ResourceAction, ServiceErrorKind, TargetKind } from "../../core/constants.ts"
-import type { Target, Version } from "../../core/contracts.ts"
-import { ServiceFailure, serviceError, type ServiceError } from "../../core/errors.ts"
-import { resourceWriter, type WriteOptions } from "../../resource/resource-writer.ts"
+import type { Version } from "../../core/contracts.ts"
+import type { ServiceError } from "../../core/errors.ts"
+import type { WriteOptions } from "../../resource/resource-writer.ts"
 
 export type { WriteOptions }
 import type { RefreshPolicy, Resource } from "../../resource/resource.ts"
 import type { ResourceInputs } from "../../resource/resource-types.ts"
 import type { ResourceSummarized } from "../../resource/resource-summary.ts"
-import { parentFilter } from "../../resource/scope.ts"
-import { sessionScope } from "../../session/scope.ts"
 import type { View, ViewState } from "../../view/view.ts"
 import { useDataLayer } from "../data-layer.tsx"
-import { inSessionScope, resourceDetailKey } from "../keys.ts"
 import { createResourceListBinding, type ResourceListBindingInputs, type TotalInfo } from "../list-controller.ts"
-import { cachedRows } from "../optimistic.ts"
 import { refreshOptions } from "../polling.ts"
-import { invalidateResource } from "../resource-cache.ts"
 import {
   createResourceBinding,
   type ResourceBindingInputs,
   type ResourceRefreshPolicy,
 } from "../resource-controller.ts"
-import { conflictOf, updateResourceRow, type UpdateOptions } from "../resource-update.ts"
+import { resourceMutations, type ResourceMutations } from "../resource-mutations.ts"
+import type { UpdateOptions } from "../resource-update.ts"
+import { dataLabelsOf } from "../../i18n/labels.ts"
 
-export type { UpdateOptions }
+export type { ResourceMutations, UpdateOptions }
 
 export { refreshOptions, type TotalInfo }
 
@@ -42,7 +38,7 @@ export type ResourceListState<T, F, S = undefined> = {
   isLoading: boolean
   isFetching: boolean
   error: ServiceError | undefined
-  refetch(): void
+  refetch: () => void
   /**
    * Rows a background reload found and holds back, under `refresh.newRows: NewRows.hold`, and the rows
    * `refresh.newRowsCount` counts.
@@ -114,7 +110,7 @@ export type ResourceState<T> = {
   version: Version | undefined
   isLoading: boolean
   error: ServiceError | undefined
-  refetch(): void
+  refetch: () => void
 }
 
 export type UseResourceOptions = {
@@ -174,74 +170,14 @@ export function useResource<T, Id, F>(
   }
 }
 
-/**
- * An expired session signs in again and the write runs once more; a network error retries only for a write the
- * resource declares `idempotency` for. A versioned write that finds a newer record rejects with an `EditConflict`.
- */
-export type ResourceMutations<T, Id, F, Create = Partial<T>, Update = Partial<T>> = {
-  /** `Create` is the resource's create body (its service's): an order with its lines. */
-  create(input: Create, options?: WriteOptions): Promise<T>
-  update(id: Id, patch: Update, options?: UpdateOptions<T>): Promise<T>
-  remove(target: Target<Id, F>, options?: WriteOptions & { version?: Version | undefined }): Promise<void>
-  restore(target: Target<Id, F>, options?: WriteOptions): Promise<void>
-}
-
 export function useResourceMutations<T, Id, F, Create = Partial<T>, Update = Partial<T>>(
   resource: Resource<T, Id, F> & ResourceInputs<Create, Update>,
 ): ResourceMutations<T, Id, F, Create, Update> {
-  const { session, errors, audit, labels } = useDataLayer()
+  const { session, errors, audit, locale } = useDataLayer()
+  const labels = dataLabelsOf(locale)
   const client = useQueryClient()
-  return useMemo(() => {
-    const scope = sessionScope(session)
-    const write = resourceWriter(resource, { session, errors, audit, labels })
-    const rowsOf = (ids: readonly Id[]) =>
-      cachedRows(
-        client,
-        resource,
-        ids.map((id) => resource.idKey(id)),
-        (key) => inSessionScope(key, scope),
-      )
-    const idsOf = (target: Target<Id, F>): readonly Id[] => (target.kind === TargetKind.ids ? target.ids : [])
-    return {
-      async create(input, options = {}) {
-        const body = resource.inputOf(resource.parent ? { ...parentFilter(resource), ...input } : input)
-        const row = await write(ResourceAction.create, options, (context) => resource.service.create(body, context), {
-          ids: [],
-          input: body,
-        })
-        void invalidateResource(client, resource)
-        return row
-      },
-      update(id, given, options = {}) {
-        return updateResourceRow(resource, { client, session, errors, audit, labels }, id, given, options)
-      },
-      async remove(target, options = {}) {
-        try {
-          await write(
-            ResourceAction.remove,
-            options,
-            (context) => resource.service.remove(target, { ...context, version: options.version }),
-            { ids: idsOf(target), rows: rowsOf(idsOf(target)) },
-          )
-        } catch (error) {
-          const [only] = target.kind === TargetKind.ids ? target.ids : []
-          if (only === undefined) throw error
-          const base = client.getQueryData<T>(resourceDetailKey(resource, resource.idKey(only), scope))
-          throw await conflictOf(resource, { session, errors }, error, only, options, base, {})
-        } finally {
-          // Spec: a delete of several ids that fails may still have removed some of them.
-          void invalidateResource(client, resource)
-        }
-      },
-      async restore(target, options = {}) {
-        const restore = resource.service.restore
-        if (!restore) throw new ServiceFailure(serviceError(ServiceErrorKind.forbidden, labels.refusals.noSoftDelete))
-        await write(ResourceAction.restore, options, (context) => restore.call(resource.service, target, context), {
-          ids: idsOf(target),
-          rows: rowsOf(idsOf(target)),
-        })
-        void invalidateResource(client, resource)
-      },
-    }
-  }, [client, resource, session, errors, audit, labels])
+  return useMemo(
+    () => resourceMutations(resource, { client, session, errors, audit, labels }),
+    [client, resource, session, errors, audit, labels],
+  )
 }

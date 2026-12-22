@@ -22,7 +22,14 @@ function useConversation() {
   return use(ConversationContext)
 }
 
-type ConversationRole = "user" | "assistant" | "agent" | "system" | "tool"
+export const ConversationRole = {
+  user: "user",
+  assistant: "assistant",
+  agent: "agent",
+  system: "system",
+  tool: "tool",
+} as const
+export type ConversationRole = (typeof ConversationRole)[keyof typeof ConversationRole]
 
 type ConversationLabels = {
   /** The pill's text while messages arrived below: "3 new below". */
@@ -172,7 +179,14 @@ const conversationMessageLabels: ConversationMessageLabels = {
 }
 
 /** `pending`: sent, not yet taken; `interrupted`: stopped part way, its text kept; `failed`: it didn't arrive. */
-type ConversationMessageStatus = "pending" | "streaming" | "complete" | "interrupted" | "failed"
+export const ConversationMessageStatus = {
+  pending: "pending",
+  streaming: "streaming",
+  complete: "complete",
+  interrupted: "interrupted",
+  failed: "failed",
+} as const
+export type ConversationMessageStatus = (typeof ConversationMessageStatus)[keyof typeof ConversationMessageStatus]
 
 type ConversationMessageRetry =
   | { onRetry?: undefined }
@@ -268,7 +282,9 @@ function ConversationMessage({
   const headerId = useId()
   const labels: ConversationMessageLabels & { retry?: string } = { ...conversationMessageLabels, ...labelsProp }
   const [retrying, setRetrying] = useState(false)
-  const retryable = onRetry !== undefined && (retrying || status === "interrupted" || status === "failed")
+  const retryable =
+    onRetry !== undefined &&
+    (retrying || status === ConversationMessageStatus.interrupted || status === ConversationMessageStatus.failed)
   const retry = () => {
     setRetrying(true)
     const done = () => {
@@ -286,18 +302,18 @@ function ConversationMessage({
       data-slot="conversation-message"
       data-from={from}
       data-message-id={messageId}
-      data-streaming={status === "streaming" ? "" : undefined}
+      data-streaming={status === ConversationMessageStatus.streaming ? "" : undefined}
       data-status={status}
       tabIndex={onRetry === undefined ? undefined : -1}
       aria-labelledby={headerId}
-      aria-busy={status === "streaming" || undefined}
+      aria-busy={status === ConversationMessageStatus.streaming || undefined}
       className={cn(
         "group/message flex min-w-0 shrink-0 items-start gap-items text-body outline-none data-[from=system]:justify-center data-[from=system]:text-caption data-[from=system]:text-muted-foreground data-[from=user]:flex-row-reverse",
         className,
       )}
       {...props}
     >
-      {avatar !== undefined && from !== "system" && (
+      {avatar !== undefined && from !== ConversationRole.system && (
         <div data-slot="conversation-message-avatar" className="flex shrink-0">
           {avatar}
         </div>
@@ -333,7 +349,9 @@ function ConversationMessage({
               statusLineClassNames[status ?? "complete"],
             )}
           >
-            {status === "interrupted" || status === "failed" ? statusIcons[status] : null}
+            {status === ConversationMessageStatus.interrupted || status === ConversationMessageStatus.failed
+              ? statusIcons[status]
+              : null}
             {statusText}
           </p>
         )}
@@ -365,8 +383,6 @@ export type {
   ConversationLabels,
   ConversationMessageLabels,
   ConversationMessageProps,
-  ConversationMessageStatus,
   ConversationProps,
-  ConversationRole,
   ConversationRootProps,
 }

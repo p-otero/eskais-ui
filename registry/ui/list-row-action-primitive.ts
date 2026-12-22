@@ -1,9 +1,10 @@
 import { definePrimitive, dispatch, type ChangeDetails, type ChangeOptions } from "@ui-sdk/core"
 
 import { settled, unavailable } from "@/lib/action-refusal"
+import { ChangeReason } from "@/lib/change-reason"
 
 /** How a row action was asked for: a press on its button or link, or a call (an agent's step, app code). */
-type ListRowActionReason = "item-press" | "imperative"
+type ListRowActionReason = typeof ChangeReason.itemPress | typeof ChangeReason.imperative
 
 /** A row that offers the action; `disabled` says why it can't run there now (empty when there is no reason). */
 type ListRowActionRow = { value: string; label: string; disabled?: string }

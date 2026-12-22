@@ -53,6 +53,10 @@ export type DefineControllerOptions<State> = {
   equal?: ((a: State, b: State) => boolean) | undefined
   /** Optional scope tracking this controller for atomic `reset()` / `settled()` / `dispose()`. */
   scope?: ControllerScope | undefined
+  /** Names it in a test's `pending()` and in a `settled({ timeoutMs })` that ran out. Default `controller`. */
+  name?: string | undefined
+  /** The key of the resource it reads, for the same diagnostics. */
+  resource?: string | undefined
 }
 
 export type ControllerContext = {
@@ -77,8 +81,11 @@ export type ControllerContext = {
   effect: (start: () => (() => void) | void) => void
   /** Tracks an async operation so `settled()` waits until it finishes. */
   track: <R>(work: Promise<R> | (() => Promise<R>)) => Promise<R>
-  /** Registers a predicate that tells `settled()` whether the controller still has work in flight. */
-  isBusy: (check: () => boolean) => void
+  /**
+   * Registers a predicate that tells `settled()` whether the controller still has work in flight; `describe` names
+   * that work in `pending()`.
+   */
+  isBusy: (check: () => boolean, describe?: () => string) => void
   /** Registers a custom handler to run on `reset()`. */
   onReset: (handler: () => void) => void
   /** Re-evaluates the snapshot and notifies subscribers when it changed. */
@@ -108,10 +115,22 @@ export function shallowEqual<T>(a: T, b: T): boolean {
   return keys.every((key) => Object.hasOwn(b, key) && Object.is(a[key], b[key]))
 }
 
+/** What a test reads of a controller to name the work it waits for (`controller/settle.ts`). */
+export type ControllerInternals = readonly [
+  options: DefineControllerOptions<never>,
+  tracks: ReadonlySet<Promise<unknown>>,
+  busy: readonly (readonly [() => boolean, (() => string) | undefined])[],
+  children: readonly object[],
+]
+
+/** Perf: tests read controllers and scopes through these, so an app's bundle carries no diagnostics. */
+export const controllerInternals = new WeakMap<object, ControllerInternals>()
+export const scopeControllers = new WeakMap<ControllerScope, ReadonlySet<AnyController>>()
+
 /** Scoped registry of live controllers for atomic resets, settlement checks and leak assertions in tests. */
 export function createControllerScope(): ControllerScope {
   const controllers = new Set<AnyController>()
-  return {
+  const scope: ControllerScope = {
     register(controller) {
       controllers.add(controller)
       return () => {
@@ -132,6 +151,8 @@ export function createControllerScope(): ControllerScope {
       return controllers.size
     },
   }
+  scopeControllers.set(scope, controllers)
+  return scope
 }
 
 const emptyActions: Record<string, never> = {}
@@ -173,36 +194,37 @@ export function defineController<State>(
   const children: Controller<unknown, Record<string, unknown>>[] = []
   const watched: (Subscribable & { settled?: () => Promise<void> })[] = []
   const effects: (() => (() => void) | void)[] = []
-  const busyChecks: (() => boolean)[] = []
+  const busyChecks: (readonly [() => boolean, (() => string) | undefined])[] = []
   const resetters: (() => void)[] = []
   let cleanups: (() => void)[] = []
 
-  function isAnyBusy(): boolean {
-    return busyChecks.some((check) => check())
-  }
+  const isIdle = () => pendingTracks.size === 0 && !busyChecks.some(([check]) => check())
 
-  function flushSettledIfIdle() {
-    if (settledWaiters.size === 0 || isAnyBusy() || pendingTracks.size > 0) return
+  function releaseWaiters() {
     for (const resolve of settledWaiters) resolve()
     settledWaiters.clear()
   }
 
-  let cached: { has: false } | { has: true; value: State } = { has: false }
+  function flushSettledIfIdle() {
+    if (settledWaiters.size > 0 && isIdle()) releaseWaiters()
+  }
+
+  let cached: { value: State } | undefined
+
+  function remember(next: State): { value: State } {
+    if (cached === undefined || !equal(cached.value, next)) cached = { value: next }
+    return cached
+  }
 
   function readFresh(): State {
-    const next = definition.read()
-    if (!cached.has || !equal(cached.value, next)) {
-      cached = { has: true, value: next }
-    }
-    return cached.value
+    return remember(definition.read()).value
   }
 
   function notify() {
     if (disposed) return
     flushSettledIfIdle()
-    const next = definition.read()
-    if (cached.has && equal(cached.value, next)) return
-    cached = { has: true, value: next }
+    const before = cached
+    if (remember(definition.read()) === before) return
     for (const listener of listeners) listener()
   }
 
@@ -210,30 +232,24 @@ export function defineController<State>(
     autoStart,
     state<T>(initial: T): ControllerState<T> {
       let current = initial
-      const cell: ControllerState<T> = {
-        get: () => current,
-        set: (next) => {
-          if (disposed || Object.is(current, next)) return
-          current = next
-          notify()
-        },
-        update: (recipe) => {
-          if (disposed) return
-          const next = recipe(current)
-          if (Object.is(current, next)) return
-          current = next
-          notify()
-        },
-        reset: () => {
-          if (disposed || Object.is(current, initial)) return
-          current = initial
-          notify()
-        },
+      const put = (next: T) => {
+        if (disposed || Object.is(current, next)) return
+        current = next
+        notify()
       }
       resetters.push(() => {
         current = initial
       })
-      return cell
+      return {
+        get: () => current,
+        set: put,
+        update: (recipe) => {
+          if (!disposed) put(recipe(current))
+        },
+        reset: () => {
+          put(initial)
+        },
+      }
     },
     own(child) {
       children.push(child)
@@ -260,8 +276,8 @@ export function defineController<State>(
         })
       return promise
     },
-    isBusy(check) {
-      busyChecks.push(check)
+    isBusy(check, describe) {
+      busyChecks.push([check, describe])
     },
     onReset(handler) {
       resetters.push(handler)
@@ -304,16 +320,8 @@ export function defineController<State>(
     }
   }
 
-  function getState(): State {
-    return readFresh()
-  }
-
   function getServerState(): State {
-    const next = definition.readServer !== undefined ? definition.readServer() : definition.read()
-    if (!cached.has || !equal(cached.value, next)) {
-      cached = { has: true, value: next }
-    }
-    return cached.value
+    return remember(definition.readServer !== undefined ? definition.readServer() : definition.read()).value
   }
 
   async function waitUntilIdle(): Promise<void> {
@@ -324,7 +332,7 @@ export function defineController<State>(
       if (source.settled !== undefined) waits.push(source.settled())
     }
     if (pendingTracks.size > 0) waits.push(Promise.allSettled(pendingTracks))
-    if (isAnyBusy()) {
+    if (busyChecks.some(([check]) => check())) {
       waits.push(
         new Promise<void>((resolve) => {
           settledWaiters.add(resolve)
@@ -333,7 +341,7 @@ export function defineController<State>(
     }
     if (waits.length === 0) return
     await Promise.all(waits)
-    if (!disposed && (pendingTracks.size > 0 || isAnyBusy())) {
+    if (!disposed && !isIdle()) {
       await waitUntilIdle()
     }
   }
@@ -362,12 +370,11 @@ export function defineController<State>(
     deactivate()
     for (const child of children) child.dispose()
     listeners.clear()
-    for (const resolve of settledWaiters) resolve()
-    settledWaiters.clear()
+    releaseWaiters()
   }
 
   const controller: Controller<State, Record<string, unknown>> = {
-    getState,
+    getState: readFresh,
     getServerState,
     subscribe,
     settled,
@@ -375,6 +382,7 @@ export function defineController<State>(
     dispose,
     actions,
   }
+  controllerInternals.set(controller, [options, pendingTracks, busyChecks, children])
 
   if (options.scope !== undefined) {
     unregisterScope = options.scope.register(controller)

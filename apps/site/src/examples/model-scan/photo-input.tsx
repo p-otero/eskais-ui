@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useState, type ComponentProps } from "react"
 import { CameraIcon, ImageUpIcon } from "lucide-react"
 
 import { FileInput, FileInputDropzone, FileInputTrigger, type FileRejection } from "@/components/ui/file-input"
@@ -17,7 +17,7 @@ type PhotoInputProps = {
   description: string
   /** Names the camera's button, which only touch screens show. */
   cameraLabel: string
-  camera: "user" | "environment"
+  camera: NonNullable<ComponentProps<typeof FileInput>["capture"]>
   problem?: PhotoProblem
   onFile: (file: File) => void
   onProblem: (problem: PhotoProblem) => void

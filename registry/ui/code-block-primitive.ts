@@ -1,8 +1,9 @@
 import { definePrimitive, dispatch, type ChangeDetails } from "@ui-sdk/core"
 
 import { unavailable } from "@/lib/action-refusal"
+import type { ChangeReason } from "@/lib/change-reason"
 
-type CodeBlockCopyDetails = ChangeDetails<"copy">
+type CodeBlockCopyDetails = ChangeDetails<typeof ChangeReason.copy>
 
 type CodeBlockOptions = {
   text?: string

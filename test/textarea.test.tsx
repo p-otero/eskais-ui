@@ -7,6 +7,8 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui
 import { Textarea } from "@/components/ui/textarea"
 
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
+import { isComponent } from "./agent-snapshot"
 
 const agent = createAgent()
 
@@ -64,13 +66,11 @@ test("an agent can find the textarea and fill it", async () => {
   render(<NotesField onValueChange={onValueChange} />)
   await settle()
 
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }
-  expect(components.find((entry) => entry.component === "textarea")?.label).toBe("Task notes")
+  expect(components.find(isComponent("textarea"))?.label).toBe("Task notes")
 
   const result = await act(() =>
     agent.act({ steps: [{ ref: "Task notes", action: "setValue", args: ["Ship the board view"] }] }),

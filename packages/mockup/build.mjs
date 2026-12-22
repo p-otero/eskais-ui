@@ -1,9 +1,9 @@
 import { copyFileSync, rmSync } from "node:fs"
-import { join } from "node:path"
+import { join, resolve } from "node:path"
 import { build } from "rolldown"
 
 const here = import.meta.dirname
-const dist = join(here, "dist")
+const dist = process.argv[2] === undefined ? join(here, "dist") : resolve(process.argv[2])
 
 rmSync(dist, { recursive: true, force: true })
 await build({

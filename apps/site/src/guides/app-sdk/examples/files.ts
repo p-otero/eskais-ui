@@ -39,7 +39,7 @@ export const uploadExamples: readonly Example[] = [
     code: `export const signedContract = defineUpload<string>({
   accept: [".pdf"],
   maxFiles: 1,
-  validate: (file) => /^C-\\d{5}/.test(file.name) || { allowed: false, reason: msg("contracts.nameFormat") },
+  validate: (file) => /^C-\\d{5}/.test(file.name) || { allowed: false, reason: "Name the file after the customer, like C-00042.pdf." },
   retry: { attempts: 3 },
   transport: { kind: UploadTransportKind.multipart, url: "/api/contracts/files", read: (body) => String(body) },
 })`,
@@ -93,7 +93,7 @@ export const importExamples: readonly Example[] = [
     code: `const file = await priceImport.readFile(upload, { sheet: "Acme" }) // file.sheets lists them all
 const mapping = priceImport.match(file.table.header)
 const preview = await priceImport.check(priceImport.recordsOf(file.table, mapping))
-preview.invalid // rows the schema rejects, each with its issues; errorsCsv() downloads them`,
+preview.invalid // rows the fields reject, each with its issues; errorsCsv() downloads them`,
   },
 ]
 

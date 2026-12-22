@@ -1,11 +1,14 @@
+import type { ReactNode } from "react"
+
 import {
   assertFieldName,
   fieldsOf,
   FilterSerializeError,
   isTemporalLike,
   type FilterLeaf,
+  type FilterLeafType,
   type FilterNode,
-  type FilterOp,
+  FilterOp,
   type TemporalLike,
 } from "@/lib/filter-ast"
 import { assumeType, isOneOf, isRecord, isStringArray } from "@/lib/narrow"
@@ -13,35 +16,63 @@ import type { PageSource } from "@/lib/page-source"
 
 type FilterOption = { value: string; label: string }
 
-type TextMatchOp = Extract<FilterOp, "contains" | "startsWith" | "endsWith" | "eq">
+type TextMatchOp = Extract<
+  FilterOp,
+  typeof FilterOp.contains | typeof FilterOp.startsWith | typeof FilterOp.endsWith | typeof FilterOp.eq
+>
 
 /** `{ param: "q" }` sends the text as its own param; `{ fields, op }` matches it against fields, joined by `or`. */
 type SearchMapping = { param: string } | { fields: readonly string[]; op?: TextMatchOp }
+
+/** What a field filters, which picks its control and the value it holds. */
+export const FilterFieldKind = {
+  text: "text",
+  options: "options",
+  remoteOption: "remoteOption",
+  boolean: "boolean",
+  number: "number",
+  date: "date",
+  dateRange: "dateRange",
+} as const
+export type FilterFieldKind = (typeof FilterFieldKind)[keyof typeof FilterFieldKind]
+
+/** A component that edits a filter's value. */
+type FilterControl = (props: { value: unknown; onChange: (value: unknown) => void }) => ReactNode
 
 type FieldBase = {
   /** The field's name in the UI, for chips, the panel and agents. */
   label: string
   /** The field's name on the wire, when it differs from the key. A dotted path reaches a nested field. */
   field?: string
+  /** A control of the app's in place of the kind's, under the field's label. `undefined` stops filtering by it. */
+  control?: FilterControl | undefined
 }
 
-type TextField = FieldBase & { kind: "text"; search?: SearchMapping; placeholder?: string }
+type TextField = FieldBase & { kind: typeof FilterFieldKind.text; search?: SearchMapping; placeholder?: string }
 type OptionsField = FieldBase & {
-  kind: "options"
+  kind: typeof FilterFieldKind.options
   options: readonly FilterOption[]
   multiple?: boolean
   /** The choice that clears it: "All statuses". The labels' `any` by default. */
   allLabel?: string
 }
 type BooleanField = FieldBase & {
-  kind: "boolean"
+  kind: typeof FilterFieldKind.boolean
   trueLabel?: string
   falseLabel?: string
   /** One checkbox named by `label`: checked filters by `true`, unchecked doesn't filter. */
   checkbox?: boolean
   allLabel?: string
 }
-type NumberOp = Extract<FilterOp, "eq" | "neq" | "lt" | "lte" | "gt" | "gte">
+type NumberOp = Extract<
+  FilterOp,
+  | typeof FilterOp.eq
+  | typeof FilterOp.neq
+  | typeof FilterOp.lt
+  | typeof FilterOp.lte
+  | typeof FilterOp.gt
+  | typeof FilterOp.gte
+>
 /** How people read and type a filter's number when it isn't in the unit the filter holds: 12.34 for 1234 cents. */
 type NumberUnit = {
   shown: (value: number) => number
@@ -53,7 +84,7 @@ type NumberUnit = {
   text: (value: number) => string
 }
 type NumberField = FieldBase & {
-  kind: "number"
+  kind: typeof FilterFieldKind.number
   /** Without it, people type the number the filter holds. `min`, `max` and `step` are in the unit they type. */
   unit?: NumberUnit
   /** The comparisons offered. Default `["eq", "gte", "lte", "between"]`. */
@@ -62,17 +93,27 @@ type NumberField = FieldBase & {
   max?: number
   step?: number
 }
-type DateField = FieldBase & { kind: "date"; op?: Extract<FilterOp, "eq" | "lt" | "lte" | "gt" | "gte"> }
+type DateField = FieldBase & {
+  kind: typeof FilterFieldKind.date
+  op?: Extract<
+    FilterOp,
+    typeof FilterOp.eq | typeof FilterOp.lt | typeof FilterOp.lte | typeof FilterOp.gt | typeof FilterOp.gte
+  >
+}
+/** How a date range sends its end: `field lte to`, or `field lt to + 1 day`. */
+export const DateRangeEnd = { lte: FilterOp.lte, nextDay: "next-day" } as const
+export type DateRangeEnd = (typeof DateRangeEnd)[keyof typeof DateRangeEnd]
+
 type DateRangeField = FieldBase & {
-  kind: "dateRange"
+  kind: typeof FilterFieldKind.dateRange
   /**
    * The range's end is inclusive. `"lte"` (default) sends `field lte to`, which keeps the whole day when the backend
    * compares dates; `"next-day"` sends `field lt to + 1 day`, for a backend that stores date-times.
    */
-  end?: "lte" | "next-day"
+  end?: DateRangeEnd
 }
 type RemoteOptionField<Option = unknown> = FieldBase & {
-  kind: "remoteOption"
+  kind: typeof FilterFieldKind.remoteOption
   /** Where the options come from; its filter gets the typed text as `q`. */
   source: PageSource<Option, { q?: string }>
   getLabel(option: Option): string
@@ -96,19 +137,19 @@ type DateInput = string | Date | TemporalLike
 type DateRange = { from?: DateInput; to?: DateInput }
 type NumberFilter = { op: NumberOp; value: number } | { op: "between"; min: number; max: number }
 
-type FieldValue<Field> = Field extends { kind: "text" }
+type FieldValue<Field> = Field extends { kind: typeof FilterFieldKind.text }
   ? string
-  : Field extends { kind: "options" | "remoteOption"; multiple: true }
+  : Field extends { kind: typeof FilterFieldKind.options | typeof FilterFieldKind.remoteOption; multiple: true }
     ? readonly string[]
-    : Field extends { kind: "options" | "remoteOption" }
+    : Field extends { kind: typeof FilterFieldKind.options | typeof FilterFieldKind.remoteOption }
       ? string
-      : Field extends { kind: "boolean" }
+      : Field extends { kind: typeof FilterFieldKind.boolean }
         ? boolean
-        : Field extends { kind: "number" }
+        : Field extends { kind: typeof FilterFieldKind.number }
           ? NumberFilter
-          : Field extends { kind: "date" }
+          : Field extends { kind: typeof FilterFieldKind.date }
             ? DateInput
-            : Field extends { kind: "dateRange" }
+            : Field extends { kind: typeof FilterFieldKind.dateRange }
               ? DateRange
               : never
 
@@ -156,7 +197,7 @@ const addsDays = (value: object): value is AddsDays => "add" in value && typeof 
 /** A `remoteOption` field typed by its source, so `getLabel` knows the option: `owner: remoteOption({ … })`. */
 function remoteOption<Option, const Multiple extends boolean = false>(
   field: Omit<RemoteOptionField<Option>, "kind" | "multiple"> & { multiple?: Multiple },
-): RemoteOptionField<Option> & { kind: "remoteOption"; multiple: Multiple } {
+): RemoteOptionField<Option> & { kind: typeof FilterFieldKind.remoteOption; multiple: Multiple } {
   // Workaround: `Multiple` defaults to false when `multiple` is left out, a link TypeScript can't draw from the property.
   return { ...field, kind: "remoteOption", multiple: assumeType<Multiple>(field.multiple ?? false) }
 }
@@ -167,9 +208,10 @@ function defineFilters<const S extends FilterSchema>(schema: S): S {
     if (reserved.has(key)) throw new FilterSerializeError(`"${key}" is reserved.`)
     assertFieldName(key)
     assertFieldName(field.field ?? key)
-    if (field.kind === "text" && field.search && "fields" in field.search)
+    if (field.kind === FilterFieldKind.text && field.search && "fields" in field.search)
       for (const name of field.search.fields) assertFieldName(name)
-    if (field.kind === "text" && field.search && "param" in field.search) assertFieldName(field.search.param)
+    if (field.kind === FilterFieldKind.text && field.search && "param" in field.search)
+      assertFieldName(field.search.param)
   }
   return schema
 }
@@ -188,7 +230,7 @@ function searchOf(field: TextField): SearchMapping {
 function schemaFields(schema: FilterSchema): Set<string> {
   const fields = new Set<string>()
   for (const [key, field] of Object.entries(schema)) {
-    if (field.kind !== "text") fields.add(wireName(key, field))
+    if (field.kind !== FilterFieldKind.text) fields.add(wireName(key, field))
     else {
       const search = searchOf(field)
       if ("fields" in search) for (const name of search.fields) fields.add(name)
@@ -223,7 +265,7 @@ function nextDay(value: DateInput): DateInput {
   return value.add({ days: 1 })
 }
 
-function leaf(field: string, op: FilterOp, value: FilterLeaf["value"], type?: "date"): FilterLeaf {
+function leaf(field: string, op: FilterOp, value: FilterLeaf["value"], type?: FilterLeafType): FilterLeaf {
   return type ? { field, op, value, type } : { field, op, value }
 }
 
@@ -257,7 +299,9 @@ function fieldNodes(key: string, field: FilterField, value: unknown): FilterNode
       const nodes: FilterNode[] = []
       if (isActiveValue(from) && isDateInput(from)) nodes.push(leaf(name, "gte", from, "date"))
       if (isActiveValue(to) && isDateInput(to)) {
-        nodes.push(field.end === "next-day" ? leaf(name, "lt", nextDay(to), "date") : leaf(name, "lte", to, "date"))
+        nodes.push(
+          field.end === DateRangeEnd.nextDay ? leaf(name, "lt", nextDay(to), "date") : leaf(name, "lte", to, "date"),
+        )
       }
       return nodes
     }
@@ -287,7 +331,7 @@ function toFilterAst<S extends FilterSchema>(schema: S, values: FilterValues<S>)
 function searchTerms<S extends FilterSchema>(schema: S, values: FilterValues<S>): Record<string, string> {
   const terms: Record<string, string> = {}
   for (const [key, field] of Object.entries(schema)) {
-    if (field.kind !== "text") continue
+    if (field.kind !== FilterFieldKind.text) continue
     const search = searchOf(field)
     const value = (values as Record<string, unknown>)[key]
     if ("param" in search && typeof value === "string" && value.trim() !== "") terms[search.param] = value.trim()
@@ -297,7 +341,7 @@ function searchTerms<S extends FilterSchema>(schema: S, values: FilterValues<S>)
 
 /** The schema's text fields, in order: the first is what a search box edits. */
 function searchFieldOf<S extends FilterSchema>(schema: S): (keyof S & string) | undefined {
-  return Object.keys(schema).find((key) => schema[key]?.kind === "text")
+  return Object.keys(schema).find((key) => schema[key]?.kind === FilterFieldKind.text)
 }
 
 export {
@@ -323,6 +367,7 @@ export type {
   DateRange,
   DateRangeField,
   FieldValue,
+  FilterControl,
   FilterField,
   FilterOption,
   FilterSchema,

@@ -1,14 +1,8 @@
 "use client"
 
 import {
-  amountText,
-  currencyDigits,
-  currencyOf,
   FilterKind,
   format,
-  fromMinorUnits,
-  searchKey,
-  toMinorUnits,
   type AnyResource,
   type DataLabels,
   type Locale,
@@ -16,11 +10,16 @@ import {
   type ResolvedFilter,
   type Session,
 } from "@eskais/app-sdk"
-import { resourceOptionsQuery, useDataLayer } from "@eskais/app-sdk/react"
+import { filterAmount, relatedTitleOf, searchKey } from "@eskais/app-sdk/blocks"
+import { dataLabelsOf } from "@eskais/app-sdk"
+import { resourceOptionsQuery } from "@eskais/app-sdk/blocks/react"
+import { useDataLayer, useLabels } from "@eskais/app-sdk/react"
 import { useQueries } from "@tanstack/react-query"
 import { useCallback, useMemo } from "react"
 
+import { filterControlOf } from "@/components/ui/field-parts"
 import { resolveFormMessage } from "@/components/ui/form-messages"
+import { permitted } from "@/components/ui/resource-kit"
 import { defineFilters, remoteOption, type FilterField, type FilterSchema, type NumberUnit } from "@/lib/filter-schema"
 
 type LoadedOptions = Readonly<Record<string, readonly Option[]>>
@@ -34,8 +33,11 @@ function filterSchemaOf(
 ): FilterSchema {
   const fields: Record<string, FilterField> = {}
   if (resource.searchable) fields[searchKey] = { kind: "text", label: labels.search(resource.label(2)) }
-  for (const filter of resource.filters())
-    fields[filter.key] = filterField(filter, session, loaded[filter.key], amountUnit(filter, labels, resource.locale))
+  for (const filter of permitted(resource.filters(), session))
+    fields[filter.key] = {
+      ...filterField(filter, session, loaded[filter.key], amountUnit(filter, labels, resource.locale), resource.locale),
+      control: filterControlOf(filter.ui),
+    }
   if (resource.softDelete)
     fields.deleted = { kind: "boolean", label: labels.showDeleted, trueLabel: labels.yes, falseLabel: labels.no }
   return defineFilters(fields)
@@ -44,10 +46,12 @@ function filterSchemaOf(
 const tokenResource = (filter: ResolvedFilter) =>
   filter.kind === FilterKind.resource && filter.tokens !== undefined ? filter.resource?.() : undefined
 
-function tokenReads(resource: AnyResource) {
-  return resource.filters().flatMap((filter) => {
+const relationOf = ({ relation }: ResolvedFilter, target: AnyResource) => relation ?? { target: () => target }
+
+function tokenReads(resource: AnyResource, session: Session | undefined) {
+  return permitted(resource.filters(), session).flatMap((filter) => {
     const target = tokenResource(filter)
-    return target ? [{ key: filter.key, target }] : []
+    return target ? [{ key: filter.key, target, relation: relationOf(filter, target) }] : []
   })
 }
 
@@ -56,18 +60,18 @@ function useLoadedOptions(resource: AnyResource): LoadedOptions {
   const combine = useCallback(
     (results: readonly { data?: { rows: readonly unknown[] } | undefined }[]): LoadedOptions =>
       Object.fromEntries(
-        tokenReads(resource).map(({ key, target }, index) => [
+        tokenReads(resource, layer.session).map(({ key, target, relation }, index) => [
           key,
           (results[index]?.data?.rows ?? []).map((row) => ({
             value: target.idKey(target.idOf(row)),
-            label: target.title(row),
+            label: relatedTitleOf(relation, row, { session: layer.session, locale: layer.locale }),
           })),
         ]),
       ),
-    [resource],
+    [resource, layer.session, layer.locale],
   )
   return useQueries({
-    queries: tokenReads(resource).map(({ target }) => resourceOptionsQuery(target, {}, layer)),
+    queries: tokenReads(resource, layer.session).map(({ target }) => resourceOptionsQuery(target, {}, layer)),
     combine,
   })
 }
@@ -75,7 +79,8 @@ function useLoadedOptions(resource: AnyResource): LoadedOptions {
 const noKeys: readonly string[] = []
 
 function useFilterSchema(resource: AnyResource, fixed: readonly string[] = noKeys): FilterSchema {
-  const { labels, session } = useDataLayer()
+  const { session } = useDataLayer()
+  const labels = useLabels(dataLabelsOf)
   const loaded = useLoadedOptions(resource)
   return useMemo(() => {
     const schema = filterSchemaOf(resource, labels, session, loaded)
@@ -90,19 +95,18 @@ function useFilterSchema(resource: AnyResource, fixed: readonly string[] = noKey
 
 function amountUnit(filter: ResolvedFilter, labels: DataLabels, locale: Locale | undefined): NumberUnit | undefined {
   if (filter.minorUnits !== true) return undefined
-  const currency = currencyOf(filter, {})
-  const fmt = format(locale ?? "en")
+  const { decimals, shown, stored, text } = filterAmount(format(locale ?? "en"), filter)
   return {
-    shown: (value) => fromMinorUnits(value, currency),
-    stored: (typed) => toMinorUnits(typed, currency),
+    shown,
+    stored,
+    text,
     problem: (typed) =>
-      Number.isInteger(toMinorUnits(typed, currency))
+      Number.isInteger(stored(typed))
         ? undefined
         : resolveFormMessage(
-            { code: "decimals", params: { max: currencyDigits(currency) }, field: filter.key, label: filter.label },
+            { code: "decimals", params: { max: decimals }, field: filter.key, label: filter.label },
             labels.issues,
           ),
-    text: (value) => amountText(fmt, { ...filter, currency }, value),
   }
 }
 
@@ -111,6 +115,7 @@ function filterField(
   session: Session | undefined,
   loaded: readonly Option[] = [],
   unit?: NumberUnit,
+  locale?: Locale,
 ): FilterField {
   const { label } = filter
   const all = filter.allLabel === undefined ? {} : { allLabel: filter.allLabel }
@@ -132,11 +137,13 @@ function filterField(
       const target = filter.resource?.()
       if (!target) return { kind: "text", label, search: { fields: [filter.key], op: "eq" } }
       if (filter.tokens) return { kind: "options", label, options: [...tokens, ...loaded], ...all }
+      const relation = relationOf(filter, target)
       return remoteOption({
         ...all,
+        multiple: filter.multiple === true,
         label,
         source: target.sourceFor({ session }),
-        getLabel: (row: unknown) => target.title(row),
+        getLabel: (row: unknown) => relatedTitleOf(relation, row, { session, locale }),
       })
     }
     default:

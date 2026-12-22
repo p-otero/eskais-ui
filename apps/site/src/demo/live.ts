@@ -1,4 +1,4 @@
-import { defineLive, LiveEventType, type LiveSink } from "@eskais/app-sdk"
+import { defineLive, LiveEventType, type LiveSink } from "@eskais/app-sdk/live"
 
 import { orders } from "./orders"
 import type { Order } from "./schemas"

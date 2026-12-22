@@ -5,25 +5,25 @@ import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, test, vi } from "vitest"
 import { z } from "zod"
 
+import { cookiePreferences, defineSettings } from "../../src/entry/settings.ts"
+import { createSessionHolds, sessionHolds } from "../../src/session/holds.ts"
 import {
-  cookiePreferences,
-  createSessionHolds,
+  choiceField,
   defineLocale,
-  defineSettings,
-  IdleStatus,
+  defineUrlState,
+  defineValues,
+  enumParam,
   memoryRouter,
-  sessionHolds,
+  MoneyUnits,
+  numberParam,
 } from "../../src/index.ts"
-import {
-  DataLayer,
-  SettingsHydration,
-  useFormat,
-  useIdleHold,
-  useIdleTimeout,
-  useSettings,
-  useUrlState,
-} from "../../src/react/index.ts"
+import { IdleStatus } from "../../src/entry/auth.ts"
+import { setAppMoney } from "../../src/money/app-money.ts"
+import { DataLayer, useFormat, useUrlState } from "../../src/react/index.ts"
+import { SettingsHydration, useSettings } from "../../src/react/entry/settings.ts"
+import { useIdleHold, useIdleTimeout } from "../../src/react/entry/auth.ts"
 import en from "../../locales/en.json"
+import { allowed } from "../decisions.ts"
 
 const locale = defineLocale("en", { base: en, timeZone: "Europe/Madrid" })
 
@@ -55,16 +55,29 @@ describe("useUrlState", () => {
     expect(router.location().search).toBe("?tab=2&page=3")
     expect(result.current[0]).toEqual({ status: "all", page: 3 })
   })
+
+  test("takes a defineUrlState of params, keeping each param's place", () => {
+    const router = memoryRouter("/dashboard?status=paid&tab=2&page=2")
+    const state = defineUrlState({
+      status: enumParam(["all", "pending", "paid"], "all"),
+      page: numberParam(1, { min: 1 }),
+    })
+    const { result } = renderHook(() => useUrlState(state), { wrapper: wrap(router) })
+    expect(result.current[0]).toEqual({ status: "paid", page: 2 })
+    act(() => result.current[1]({ status: "pending" }))
+    expect(router.location().search).toBe("?status=pending&tab=2&page=2")
+  })
 })
 
 const Density = { comfortable: "comfortable", compact: "compact" } as const
-const look = z.object({ density: z.enum(Density) })
 
 describe("useSettings", () => {
   test("renders the server's values first, then writes through to the store", async () => {
     const settings = defineSettings({
       id: "look",
-      schema: look,
+      fields: {
+        density: choiceField(defineValues({ comfortable: "Comfortable", compact: "Compact" }), { required: true }),
+      },
       defaults: { density: Density.comfortable },
       storage: cookiePreferences(),
       crossTab: false,
@@ -100,21 +113,35 @@ describe("useSettings", () => {
   test("set changes the values for every reader", async () => {
     const settings = defineSettings({
       id: "look",
-      schema: look,
+      fields: {
+        density: choiceField(defineValues({ comfortable: "Comfortable", compact: "Compact" }), { required: true }),
+      },
       defaults: { density: Density.comfortable },
       storage: cookiePreferences(),
       crossTab: false,
     })
     const { result } = renderHook(() => useSettings(settings), { wrapper: wrap() })
     await act(async () => {
-      expect(await result.current.set({ density: Density.compact })).toBe(true)
+      expect(await result.current.set({ density: Density.compact })).toEqual(allowed)
     })
     expect(result.current.values.density).toBe(Density.compact)
-    expect(result.current.allowed).toBe(true)
+    expect(result.current.decision).toEqual(allowed)
   })
 })
 
 describe("useFormat", () => {
+  test("an amount reads in the app's currency and units, and a call's own units win", () => {
+    setAppMoney({ currency: "EUR", units: MoneyUnits.minor })
+    const { result, rerender } = renderHook(() => useFormat(), { wrapper: wrap() })
+    expect(result.current.currency(1234)).toBe("€12.34")
+    expect(result.current.currency(1234, "JPY")).toBe("¥1,234")
+    expect(result.current.currency(12.34, "EUR", { minorUnits: false })).toBe("€12.34")
+    setAppMoney({ currency: "EUR", units: MoneyUnits.major })
+    rerender()
+    expect(result.current.currency(12)).toBe("€12.00")
+    expect(result.current.currency(1234, "EUR", { minorUnits: true })).toBe("€12.34")
+  })
+
   test("formats in the DataLayer's language and zone, and prints a date for a relative time until hydrated", () => {
     vi.useFakeTimers({ now: Date.UTC(2026, 11, 4, 10, 0), toFake: ["Date"] })
     const placed = Date.UTC(2026, 11, 3, 23, 30)
@@ -174,7 +201,7 @@ describe("useIdleTimeout", () => {
     await act(() => vi.advanceTimersByTimeAsync(18_000))
     expect(result.current.secondsLeft).toBe(42)
     act(() => {
-      expect(result.current.stay()).toBe(true)
+      expect(result.current.stay()).toEqual(allowed)
     })
     expect(result.current.status).toBe(IdleStatus.active)
     expect(result.current.secondsLeft).toBe(0)

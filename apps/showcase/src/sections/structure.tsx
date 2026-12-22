@@ -14,6 +14,7 @@ import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, Tabl
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 
 import { Section } from "../section"
+import { SortDirection } from "@/lib/sort-direction"
 
 const tasks = [
   {
@@ -27,8 +28,12 @@ const tasks = [
   { id: "t4", title: "Benchmark table rendering", owner: "Ada", status: "Done" },
 ]
 
-type SortKey = "title" | "owner"
-type Sort = { key: SortKey; direction: "ascending" | "descending" }
+export const SortKey = {
+  title: "title",
+  owner: "owner",
+} as const
+export type SortKey = (typeof SortKey)[keyof typeof SortKey]
+type Sort = { key: SortKey; direction: SortDirection }
 
 function SortableHead({
   label,
@@ -42,7 +47,7 @@ function SortableHead({
   onSort: (sort: Sort) => void
 }) {
   const active = sort.key === column
-  const next = active && sort.direction === "ascending" ? "descending" : "ascending"
+  const next = active && sort.direction === SortDirection.ascending ? "descending" : "ascending"
   return (
     <TableHead aria-sort={active ? sort.direction : "none"}>
       <Button
@@ -52,7 +57,7 @@ function SortableHead({
         onClick={() => onSort({ key: column, direction: next })}
       >
         {label}
-        {active && sort.direction === "descending" ? (
+        {active && sort.direction === SortDirection.descending ? (
           <ChevronDownIcon />
         ) : (
           <ChevronUpIcon className={active ? undefined : "opacity-40"} />
@@ -66,7 +71,7 @@ function TaskTable() {
   const [sort, setSort] = useState<Sort>({ key: "title", direction: "ascending" })
   const rows = tasks.toSorted((a, b) => {
     const order = a[sort.key].localeCompare(b[sort.key])
-    return sort.direction === "ascending" ? order : -order
+    return sort.direction === SortDirection.ascending ? order : -order
   })
   return (
     <Table aria-label="Tasks" className="min-w-lg">

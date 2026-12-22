@@ -27,7 +27,8 @@ function altitudeToY(altitude: number, scale: number) {
 type SunArcVars = Record<`--sun-arc-${string}`, string>
 
 /** The side of the stage the sun has left by, when it is out of view; `behind` is behind the camera. */
-type SunArcOut = "left" | "right" | "top" | "bottom" | "behind"
+export const SunArcOut = { left: "left", right: "right", top: "top", bottom: "bottom", behind: "behind" } as const
+export type SunArcOut = (typeof SunArcOut)[keyof typeof SunArcOut]
 
 /** Where the sun sits on the stage, from 0 to 1 across and down, and the side it left by when it is out of view. */
 type SunArcSpot = { x: number; y: number; out: SunArcOut | undefined }
@@ -164,4 +165,4 @@ const stars = (() => {
 })()
 
 export { domeLocator, domeScale, horizonAt, sceneAt, skyline, stars, sunPath, timeToX }
-export type { SunArcLocate, SunArcOut, SunArcSpot, SunArcVars }
+export type { SunArcLocate, SunArcSpot, SunArcVars }

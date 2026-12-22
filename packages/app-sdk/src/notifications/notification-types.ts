@@ -1,10 +1,11 @@
 import type { AnyAction } from "../action/action.ts"
-import type { CallContext, CheckContext, RunOptions } from "../core/contracts.ts"
+import type { CallContext, CheckContext, ResourceService, RunOptions } from "../core/contracts.ts"
 import type { LiveOptions } from "../live/live.ts"
 import type { RouterAdapter } from "../navigation/router.ts"
 import type { Nav } from "../navigation/nav.ts"
 import type { AnyResource, ToneName } from "../resource/resource-types.ts"
 import type { ReadService } from "../services/read-only-service.ts"
+import type { RegisteredIcon } from "../permissions/permissions.ts"
 
 /** Which notifications a count counts: not yet shown in the bell, or not yet opened or marked read. */
 export const NotificationCount = { unseen: "unseen", unread: "unread" } as const
@@ -68,7 +69,7 @@ export type NotificationTarget = string | { resource: AnyResource; id: unknown; 
 
 export type NotificationKind<Kind extends string = string> = {
   tone?: ToneName | undefined
-  icon?: unknown
+  icon?: RegisteredIcon
   /** Whether one arriving shows a toast. Default true. */
   toast?: boolean | undefined
   /** Over the notification's own `link`. */
@@ -103,7 +104,10 @@ export type NotificationsBackend<Kind extends string = string> = NotificationAct
  * `unseen` count the unread ones.
  */
 export type NotificationActs<Kind extends string = string> = {
-  service: ReadService<Notification<Kind>, string, NotificationFilter<Kind>>
+  service: ReadService<Notification<Kind>, string, NotificationFilter<Kind>> & {
+    list: ResourceService<Notification<Kind>, string, NotificationFilter<Kind>>["list"]
+    get: ResourceService<Notification<Kind>, string, NotificationFilter<Kind>>["get"]
+  }
   /** Both counts in one call; two `service.count` calls by default. */
   counts?: ((context: CallContext) => Promise<NotificationCounts>) | undefined
   markRead(input: NotificationIds | NotificationUntil, context: CallContext): Promise<void>

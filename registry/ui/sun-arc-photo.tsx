@@ -4,7 +4,7 @@ import { ImageUpIcon } from "lucide-react"
 import { FileInput, FileInputTrigger } from "@/components/ui/file-input"
 import { Slider, SliderControl, SliderIndicator, SliderThumb, SliderTrack } from "@/components/ui/slider"
 import { Toggle } from "@/components/ui/toggle"
-import { useObjectUrlOwner, type SkyPhotoState } from "@/components/ui/use-sky-photo"
+import { useObjectUrlOwner, type SkyPhotoState, SkyPhotoStatus } from "@/components/ui/use-sky-photo"
 import { readSkyPhotoExifFrom } from "@/lib/sky-photo-exif"
 import { cssVars } from "@/lib/utils"
 
@@ -58,7 +58,7 @@ type StageProps = {
 const maskOf = (url: string) => cssVars({ "--sun-arc-layer-mask": `url("${url}")` })
 
 function SunArcPhotoLayers({ src, sky, path }: StageProps) {
-  const analysis = sky?.status === "ready" ? sky.analysis : undefined
+  const analysis = sky?.status === SkyPhotoStatus.ready ? sky.analysis : undefined
   const foreground = analysis?.foregroundUrl
   const size = analysis ?? { width: 4, height: 3 }
   return (

@@ -1,4 +1,5 @@
-import { DraftPersist, FlushOn, type DraftOptions, type Resource } from "@eskais/app-sdk"
+import { DraftPersist, FlushOn, type DraftOptions } from "@eskais/app-sdk/features"
+import { type Resource } from "@eskais/app-sdk"
 import { useDataLayer } from "@eskais/app-sdk/react"
 
 import { PageLayout } from "@/components/ui/page-layout"

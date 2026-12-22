@@ -1,19 +1,20 @@
 "use client"
 
+import { ActionRefusedError } from "@eskais/app-sdk"
+import { isNamedAs, isOneOf as isMember, RefusalSubject, refuseUnknown, storedFilter } from "@eskais/app-sdk/blocks"
+import { dataLabelsOf, viewLabelsOf, viewSharingLabelsOf } from "@eskais/app-sdk"
 import {
-  isOneOf as isMember,
-  refusalReason,
-  RefusalSubject,
-  refuseUnknown,
+  DecisionKind,
+  RefusalKind,
   SortDirection,
-  storedFilter,
-  unavailableError,
+  type Decision,
   type Locale,
   type SortSpec,
   type View,
   type ViewState,
 } from "@eskais/app-sdk"
-import { useAgentSession, useDataLayer } from "@eskais/app-sdk/react"
+import { useAgentSession, useLabels } from "@eskais/app-sdk/react"
+import { useDataLayer } from "@eskais/app-sdk/react"
 import { createParts } from "@ui-sdk/react/primitive"
 import { useMemo } from "react"
 
@@ -26,6 +27,10 @@ import {
 import { audienceFromNames } from "@/components/ui/resource-view-sharing"
 import { isRecord, isStringArray, stringOf } from "@/lib/narrow"
 
+function decisionReason(decision: Decision): string | undefined {
+  return decision.kind === DecisionKind.allowed ? undefined : decision.reason
+}
+
 const { Root: ViewRoot } = createParts(resourceView, { root: "span" })
 const { Root: ViewRemoveRoot } = createParts(resourceViewRemove, { root: "span" })
 
@@ -37,8 +42,8 @@ const sortOf = (field: unknown, direction: unknown): SortSpec => ({
 })
 
 function sortsOf(value: unknown): SortSpec[] | undefined {
-  if (isRecord(value)) return [sortOf(value.field, value.direction)]
-  return Array.isArray(value) ? value.filter(isRecord).map((spec) => sortOf(spec.field, spec.direction)) : undefined
+  if (Array.isArray(value)) return value.filter(isRecord).map((spec) => sortOf(spec.field, spec.direction))
+  return isRecord(value) ? [sortOf(value.field, value.direction)] : undefined
 }
 
 function linkState<T, F, Id>(view: View<T, F, Id>, value: unknown, locale: Locale): Partial<ViewState<F>> {
@@ -75,15 +80,23 @@ type ResourceViewAgentProps<T, F, Id> = {
  * refusing with why. An amount in minor units is given as it reads: 12.34, not 1234. `removeView` is on "Delete customers views", which needs a person's approval.
  */
 function ResourceViewAgent<T, F, Id>({ view, pageCount, sortable, cells }: ResourceViewAgentProps<T, F, Id>) {
-  const { labels, locale, router } = useDataLayer()
+  const { locale, router } = useDataLayer()
+  const labels = useLabels(dataLabelsOf)
+  const viewLabels = useLabels(viewLabelsOf)
+  const viewSharingLabels = useLabels(viewSharingLabelsOf)
   const session = useAgentSession()
   const handle = useMemo<ResourceViewHandle>(() => {
-    const words = labels.viewSharing
+    const words = viewSharingLabels
+    // Security: what the person never sees is refused as a name that doesn't exist.
+    const unseen = (subject: RefusalSubject, names: readonly string[]) => {
+      const name = names.find((each) => !isNamedAs(subject, view.resource, each, session))
+      return name === undefined ? undefined : refuseUnknown(subject, name, locale).reason
+    }
     const noColumn = (column: unknown) => refuseUnknown(RefusalSubject.editableColumn, stringOf(column), locale).reason
     const resolve = (id: unknown, audience: unknown) => {
       const { audience: entries, missing } = audienceFromNames(audience, view.views.audiences({ session }), words)
       if (missing !== undefined) return { entries, refused: words.cantShareWith(missing) }
-      return { entries, refused: refusalReason(view.views.checkShare(String(id), entries, { session })) }
+      return { entries, refused: decisionReason(view.views.checkShare(String(id), entries, { session })) }
     }
     const audienceOf = (audience: unknown) =>
       audienceFromNames(audience, view.views.audiences({ session }), words).audience
@@ -91,7 +104,7 @@ function ResourceViewAgent<T, F, Id>({ view, pageCount, sortable, cells }: Resou
       refusal: labels.refusal,
       filter(field, value) {
         const key = String(field)
-        const refused = refusalReason(view.checkFilter(key))
+        const refused = unseen(RefusalSubject.filter, [key]) ?? decisionReason(view.checkFilter(key))
         if (refused === undefined) view.setFilter(key, storedFilter(view.resource.in(locale), { [key]: value })[key])
         return refused
       },
@@ -101,25 +114,27 @@ function ResourceViewAgent<T, F, Id>({ view, pageCount, sortable, cells }: Resou
       },
       sort(field, direction) {
         const key = String(field)
+        const hidden = unseen(RefusalSubject.sortableColumn, [key])
+        if (hidden !== undefined) return hidden
         if (sortable && !sortable.includes(key)) return refuseUnknown(RefusalSubject.sortableColumn, key, locale).reason
         view.setSort([sortOf(key, direction)])
         return undefined
       },
       page(page) {
         const number = Number(page)
-        const refused = refusalReason(view.checkPage(number, pageCount))
+        const refused = decisionReason(view.checkPage(number, pageCount))
         if (refused === undefined) view.setPage(number)
         return refused
       },
-      applyView: (id) => refusalReason(view.views.apply(String(id))),
+      applyView: (id) => decisionReason(view.views.apply(String(id))),
       async saveView(label) {
         const saved = await view.views.save(String(label), { session })
         return { id: saved.id, label: saved.label }
       },
       checkSaved: (id) =>
-        refusalReason(view.views.checkSaved(String(id))) ??
-        refusalReason(view.views.checkEdit(String(id), { session })),
-      checkShare: (id, audience) => refusalReason(view.views.checkSaved(String(id))) ?? resolve(id, audience).refused,
+        decisionReason(view.views.checkSaved(String(id))) ??
+        decisionReason(view.views.checkEdit(String(id), { session })),
+      checkShare: (id, audience) => decisionReason(view.views.checkSaved(String(id))) ?? resolve(id, audience).refused,
       async shareView(id, audience) {
         const shared = await view.views.share(String(id), audienceOf(audience), { session })
         return { id: shared.id, label: shared.label, audience: shared.audience ?? [] }
@@ -149,28 +164,41 @@ function ResourceViewAgent<T, F, Id>({ view, pageCount, sortable, cells }: Resou
         return undefined
       },
       checkLink(state) {
-        const { filter = {}, scope, page = 1 } = linkState(view, state, locale)
+        const { filter = {}, sort = [], scope, page = 1 } = linkState(view, state, locale)
+        const hidden =
+          unseen(RefusalSubject.filter, Object.keys(filter)) ??
+          unseen(
+            RefusalSubject.sortableColumn,
+            sort.map(({ field }) => field),
+          )
+        if (hidden !== undefined) return hidden
         const checks = [
           ...Object.keys(filter).map((key) => view.checkFilter(key)),
           view.checkScope(scope),
           view.checkPage(page),
         ]
-        return checks.map(refusalReason).find((reason) => reason !== undefined)
+        return checks.map(decisionReason).find((reason) => reason !== undefined)
       },
       link: (state) => new URL(view.url(linkState(view, state, locale), { router }), document.baseURI).href,
       checkCell: (id, column) => (cells ? cells.check(stringOf(id), stringOf(column)) : noColumn(column)),
       editCell: (id, column, value) =>
         cells
           ? cells.edit(stringOf(id), stringOf(column), value)
-          : Promise.reject(unavailableError("editCell", noColumn(column), labels.refusal)),
+          : Promise.reject(
+              new ActionRefusedError(
+                "editCell",
+                { kind: DecisionKind.denied, code: RefusalKind.unavailable, reason: noColumn(column) },
+                labels.refusal,
+              ),
+            ),
     }
-  }, [view, pageCount, sortable, session, labels.refusal, labels.viewSharing, locale, router, cells])
+  }, [view, pageCount, sortable, session, labels.refusal, viewSharingLabels, locale, router, cells])
   const remover = useMemo<ResourceViewRemoveHandle>(
     () => ({
       refusal: labels.refusal,
       gate: (id) =>
-        refusalReason(view.views.checkSaved(String(id))) ??
-        refusalReason(view.views.checkRemove(String(id), { session })),
+        decisionReason(view.views.checkSaved(String(id))) ??
+        decisionReason(view.views.checkRemove(String(id), { session })),
       async removeView(id) {
         await view.views.remove(String(id), { session })
         return true
@@ -184,8 +212,8 @@ function ResourceViewAgent<T, F, Id>({ view, pageCount, sortable, cells }: Resou
       <ViewRoot handle={handle} aria-label={labels.listTool(other)} className="sr-only" />
       <ViewRemoveRoot
         handle={remover}
-        aria-label={labels.removeViews(other)}
-        data-agent-confirm={labels.removeViews(other)}
+        aria-label={viewLabels.removeViews(other)}
+        data-agent-confirm={viewLabels.removeViews(other)}
         className="sr-only"
       />
     </>

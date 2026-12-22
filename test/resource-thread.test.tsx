@@ -1,22 +1,24 @@
 import {
-  createSession,
+  DecisionKind,
   defineResource,
-  defineThread,
-  isPagePosition,
+  defineValues,
   memoryRouter,
   memoryService,
-  refuse,
-  ServiceErrorKind,
+  RefusalKind,
   serviceError,
+  ServiceErrorKind,
   ServiceFailure,
+} from "@eskais/app-sdk"
+import {
+  defineThread,
   ThreadAuthorRole,
   ThreadMessageKind,
-  type Session,
   type ThreadMessage,
   type ThreadPost,
   type ThreadQuery,
   type ThreadSource,
-} from "@eskais/app-sdk"
+} from "@eskais/app-sdk/features"
+import { isPagePosition } from "@eskais/app-sdk/blocks"
 import { DataLayer, useResource } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
@@ -27,10 +29,12 @@ import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, test, vi } from "vitest"
 import { z } from "zod"
 
+import { data, text as textField, choice } from "@/components/ui/fields"
 import { ResourceThread, ResourceThreadComposer } from "@/components/ui/resource-thread"
 import { resourceThread, type ResourceThreadHandle } from "@/components/ui/resource-thread-primitive"
 import { parseActionRefusal } from "@/lib/action-refusal"
 import { spanish } from "../packages/app-sdk/test/fixtures/locales"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 
@@ -104,23 +108,40 @@ function ticketsWith(
   source: ThreadSource<Ticket, number>,
   can?: Parameters<typeof defineThread>[1]["can"],
   service = freshTickets(),
+  blind = false,
 ) {
-  const tickets = defineResource<Ticket>()({
-    key: "threadTickets",
-    label: { one: "Ticket", other: "Tickets" },
-    schema: ticket,
+  const tickets = defineResource("threadTickets", {
+    one: "Ticket",
+    other: "Tickets",
     service,
     title: (row) => row.number,
+    fields: {
+      id: data(z.number()),
+      number: textField(),
+      status: choice(defineValues({ open: "Open", pending: "Pending", closed: "Closed" }), { required: true }),
+    },
+    ...(blind
+      ? {
+          can: {
+            list: () => ({ allowed: false, reason: "solo el equipo" }),
+            get: () => ({ allowed: false, reason: "solo el equipo" }),
+            create: () => ({ allowed: false, reason: "solo el equipo" }),
+            update: () => ({ allowed: false, reason: "solo el equipo" }),
+            remove: () => ({ allowed: false, reason: "solo el equipo" }),
+            export: () => ({ allowed: false, reason: "solo el equipo" }),
+            import: () => ({ allowed: false, reason: "solo el equipo" }),
+          },
+        }
+      : {}),
   })
   return defineThread(tickets, { id: "messages", source, ...(can ? { can } : {}) })
 }
 
-function Layer({ children, session, client }: { children: ReactNode; session?: Session; client?: QueryClient }) {
+function Layer({ children, client }: { children: ReactNode; client?: QueryClient }) {
   return (
     <DataLayer
       client={client ?? new QueryClient({ defaultOptions: { queries: { retry: false } } })}
       router={memoryRouter("/threadTickets/1")}
-      session={session}
       locale={spanish}
     >
       {children}
@@ -220,10 +241,9 @@ describe("ResourceThread", () => {
 
   test("a refused session reads nothing; a kind the session can't post isn't offered", async () => {
     const source = threadSource()
-    const blind = createSession({ user: null, can: () => refuse("solo el equipo") })
     render(
-      <Layer session={blind}>
-        <ResourceThread thread={ticketsWith(source)} id={1} />
+      <Layer>
+        <ResourceThread thread={ticketsWith(source, undefined, freshTickets(), true)} id={1} />
       </Layer>,
     )
     expect(await screen.findByText("solo el equipo")).toBeTruthy()
@@ -233,7 +253,9 @@ describe("ResourceThread", () => {
     render(
       <Layer>
         <ResourceThread
-          thread={ticketsWith(source, { note: () => refuse("las notas son del equipo") })}
+          thread={ticketsWith(source, {
+            note: () => ({ kind: DecisionKind.denied, code: RefusalKind.refused, reason: "las notas son del equipo" }),
+          })}
           id={1}
           row={current}
         />
@@ -251,7 +273,9 @@ describe("ResourceThread", () => {
     render(
       <Layer>
         <ResourceThread
-          thread={ticketsWith(source, { note: () => refuse("las notas son del equipo") })}
+          thread={ticketsWith(source, {
+            note: () => ({ kind: DecisionKind.denied, code: RefusalKind.refused, reason: "las notas son del equipo" }),
+          })}
           id={1}
           row={current}
           size={10}
@@ -259,9 +283,7 @@ describe("ResourceThread", () => {
       </Layer>,
     )
     await screen.findByText("Lo miramos")
-    const components = agent
-      .snapshot()
-      .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+    const components = agent.snapshot().filter(isOnPage)
     for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
     const ref = refOf("resource-thread", "Conversación de #1042")
     expect(agent.snapshot().find((entry) => entry.ref === ref)?.items?.[0]).toEqual({

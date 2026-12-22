@@ -5,12 +5,13 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react"
 
 import type { Board, BoardColumn } from "../../board/board.ts"
 import type { ServiceError } from "../../core/errors.ts"
-import type { Allowed } from "../../core/refusal.ts"
+import type { Decision } from "../../core/decision.ts"
 import type { View } from "../../view/view.ts"
-import type { WorkflowStep } from "../../workflow/workflow.ts"
+import type { WorkflowStep } from "../../workflow/workflow-types.ts"
 import { createBoardBinding, type BoardBindingInputs, type BoardMoveRun } from "../board-controller.ts"
 import { useDataLayer } from "../data-layer.tsx"
 import { useView } from "./use-view.ts"
+import { actionLabelsOf } from "../../i18n/labels.ts"
 
 export type { BoardMoveRun }
 
@@ -37,12 +38,12 @@ export type BoardState<T, F, Id> = {
   error: ServiceError | undefined
   refetch: () => void
   /** `board.checkMove` with the cards on the board, for the `DataLayer`'s session or an agent's. */
-  checkMove(row: T, to: string, options?: BoardMoveRun): Allowed
+  checkMove(row: T, to: string, options?: BoardMoveRun): Decision
   /** The step a move there takes, for your own markup: `asks` says it needs an input, and `action` is its form's. */
   stepTo(row: T, to: string, options?: Pick<BoardMoveRun, "session">): WorkflowStep<T> | undefined
   /**
    * Moves the card at once and saves it; a failure puts it back and rejects with the `ServiceFailure`, a refusal
-   * rejects with the tagged `AppActionRefusedError` before anything changes.
+   * rejects with the tagged `ActionRefusedError` before anything changes.
    */
   move(row: T, to: string, options?: BoardMoveRun): Promise<unknown>
 }
@@ -56,12 +57,13 @@ export function useBoard<T, Id, F>(
   read: UseBoardOptions<T, F, Id> = {},
 ): BoardState<T, F, Id> {
   const layer = useDataLayer()
+  const labels = actionLabelsOf(layer.locale)
   const board = useMemo(() => source.in(layer.locale), [source, layer.locale])
   const { view } = useView(board.resource, read.view, board.options.view)
   const client = useQueryClient()
   const enabled = read.enabled !== false
-  const [binding] = useState(() =>
-    createBoardBinding(source, {
+  const [binding] = useState(() => {
+    const created = createBoardBinding(source, {
       client,
       view,
       filter: read.filter,
@@ -69,12 +71,14 @@ export function useBoard<T, Id, F>(
       session: layer.session,
       errors: layer.errors,
       locale: layer.locale,
-      labels: layer.labels,
-      approvals: layer.approvals,
+      labels,
       audit: layer.audit,
       autoStart: false,
-    }),
-  )
+    })
+    // Perf: the cards are asked for in the first render, beside whatever the screen loads, not once it's on the page.
+    if (typeof window !== "undefined") created.ask()
+    return created
+  })
   const inputs: BoardBindingInputs<T, F, Id> = {
     source,
     view,
@@ -83,8 +87,7 @@ export function useBoard<T, Id, F>(
     session: layer.session,
     errors: layer.errors,
     locale: layer.locale,
-    labels: layer.labels,
-    approvals: layer.approvals,
+    labels,
     audit: layer.audit,
   }
   useEffect(() => layer.scope.register(binding.controller), [layer.scope, binding])
@@ -97,23 +100,10 @@ export function useBoard<T, Id, F>(
       session: layer.session,
       errors: layer.errors,
       locale: layer.locale,
-      labels: layer.labels,
-      approvals: layer.approvals,
+      labels,
       audit: layer.audit,
     })
-  }, [
-    binding,
-    source,
-    view,
-    read.filter,
-    enabled,
-    layer.session,
-    layer.errors,
-    layer.locale,
-    layer.labels,
-    layer.approvals,
-    layer.audit,
-  ])
+  }, [binding, source, view, read.filter, enabled, layer.session, layer.errors, layer.locale, labels, layer.audit])
   useSyncExternalStore(binding.controller.subscribe, binding.controller.getState, binding.controller.getServerState)
   const snapshot = binding.snapshotFor(inputs)
   return {

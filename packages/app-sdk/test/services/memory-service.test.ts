@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest"
 
-import { memoryService, ServiceErrorKind, ServiceFailure, SortDirection, TargetKind } from "../../src/index.ts"
+import { memoryService, ServiceErrorKind, ServiceFailure, SortDirection } from "../../src/index.ts"
+import { TargetKind } from "../../src/index.ts"
 import { backoffice, customer, CustomerStatus, failure, signal } from "../fixtures.ts"
 
 const context = () => ({ signal: signal() })

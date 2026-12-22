@@ -20,6 +20,7 @@ import {
 import { defineServerResource, useServerQuery, useServerResource } from "@/components/ui/use-server-query"
 import { arraySource } from "@/lib/array-source"
 import type { HttpError } from "@/lib/page-source"
+import type { PatchInFlight } from "@/components/ui/server-data-cache"
 
 type Task = { id: string; title: string; done: boolean }
 
@@ -94,7 +95,9 @@ describe("server data types", () => {
   })
 
   test("patch options: inFlight is restart or cancel, awaitRestarted a boolean; the call resolves with its result", async () => {
-    expectTypeOf<PatchOptions["inFlight"]>().toEqualTypeOf<"restart" | "cancel" | undefined>()
+    expectTypeOf<PatchOptions["inFlight"]>().toEqualTypeOf<
+      typeof PatchInFlight.restart | typeof PatchInFlight.cancel | undefined
+    >()
     expectTypeOf<PatchOptions["awaitRestarted"]>().toEqualTypeOf<boolean | undefined>()
     const client = createDataClient()
     const done = patchSource<Task, Task>(

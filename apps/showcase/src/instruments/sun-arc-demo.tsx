@@ -21,17 +21,21 @@ const cebu = {
 }
 const cebuPhoto: SunArcPhoto = { src: cebuSkyline }
 
-type Mode = "city" | "photo"
+export const Mode = {
+  city: "city",
+  photo: "photo",
+} as const
+export type Mode = (typeof Mode)[keyof typeof Mode]
 
 function SunArcDemo() {
   const params = new URLSearchParams(location.search)
-  const [mode, setMode] = useState<Mode>(params.get("mode") === "photo" ? "photo" : "city")
-  const [minutes, setMinutes] = useState(mode === "photo" ? 12 * 60 : 14 * 60 + 20)
+  const [mode, setMode] = useState<Mode>(params.get("mode") === Mode.photo ? "photo" : "city")
+  const [minutes, setMinutes] = useState(mode === Mode.photo ? 12 * 60 : 14 * 60 + 20)
   const [photo, setPhoto] = useState<SunArcPhoto>(cebuPhoto)
   const [place, setPlace] = useState(cebu)
   const [disabled, setDisabled] = useState(false)
   const [keepClouds, setKeepClouds] = useState(params.get("clouds") === "1")
-  const scene = mode === "photo" ? place : coruna
+  const scene = mode === Mode.photo ? place : coruna
   return (
     <main className="flex min-h-dvh justify-center bg-background p-inset-surface text-foreground">
       <div className="flex w-full max-w-3xl flex-col gap-group">
@@ -57,10 +61,10 @@ function SunArcDemo() {
           onValueChange={setMinutes}
           disabled={disabled}
           onPaint={recordPaint}
-          photo={mode === "photo" ? { ...photo, keepClouds } : undefined}
+          photo={mode === Mode.photo ? { ...photo, keepClouds } : undefined}
           onPhotoChange={setPhoto}
         />
-        {mode === "photo" ? (
+        {mode === Mode.photo ? (
           <div className="flex flex-wrap items-center gap-items">
             <Label>
               <Switch checked={keepClouds} onCheckedChange={setKeepClouds} />

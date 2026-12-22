@@ -1,6 +1,7 @@
 "use client"
 
-import { hydrate, HydrationBoundary, QueryClientContext, type DehydratedState } from "@tanstack/react-query"
+import { HydrationBoundary, QueryClientContext } from "@tanstack/react-query"
+import { hydrate, type DehydratedState } from "@tanstack/query-core"
 import { use, useMemo, type ReactNode } from "react"
 
 export type ScreenHydrationProps = {

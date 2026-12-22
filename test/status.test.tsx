@@ -7,6 +7,7 @@ import { DependencyChips, type DependencyChip } from "@/components/ui/dependency
 import { StatusPill } from "@/components/ui/status-pill"
 
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 
@@ -169,9 +170,7 @@ test("an agent can find every chip and press one", async () => {
   render(<DependencyChips aria-label="Blocked by" items={blockers} onSelect={onSelect} />)
   await settle()
 
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }

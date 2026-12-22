@@ -25,12 +25,22 @@ async function countFrames(page, milliseconds) {
   )
 }
 
-async function ledPaintsDuring(page, action, settleMs = 1000) {
+// Spec: the sign steps a dot every 1/24 s of its own clock and paints only when a dot changes. A loaded machine gives
+// a real-time window few frames, so the page runs on Playwright's clock: a second is 60 frames, whatever the CPU.
+const frameMs = 1000 / 60
+
+async function ledPaintsOver(page, milliseconds) {
   await page.evaluate(() => (window.ledProbe.paints.length = 0))
-  await action()
-  // oxlint-disable-next-line eskais/no-fixed-wait -- rate measurement window: counts LED paints per second
-  await page.waitForTimeout(settleMs)
+  await page.clock.runFor(milliseconds)
   return page.evaluate(() => window.ledProbe.paints.length)
+}
+
+async function settleOnClock(page, promise) {
+  const settled = promise.then(() => true)
+  for (;;) {
+    // oxlint-disable-next-line no-await-in-loop -- each frame lets the page queue the frames the next one runs
+    if (await Promise.race([settled, page.clock.runFor(frameMs).then(() => false)])) return
+  }
 }
 
 async function scrollUntilTheBoardIsHidden(page) {
@@ -40,7 +50,7 @@ async function scrollUntilTheBoardIsHidden(page) {
         const observer = new IntersectionObserver(([entry]) => {
           if (entry?.isIntersecting) return
           observer.disconnect()
-          requestAnimationFrame(() => done())
+          done()
         })
         observer.observe(document.querySelector('[data-slot="led-matrix-board"]'))
         window.scrollTo(0, document.body.scrollHeight)
@@ -48,49 +58,68 @@ async function scrollUntilTheBoardIsHidden(page) {
   )
 }
 
-async function checkLedMatrix(page, origin) {
-  await page.goto(demoUrl(origin, "led-matrix"))
-  await page.waitForSelector('[data-slot="led-matrix-dots"]')
-  await page.waitForFunction(() => (window.ledProbe?.paints.length ?? 0) > 0)
-  const sign = page.getByRole("marquee", { name: "Pharmacy sign" })
+async function checkLedMatrix(browser, origin) {
+  const context = await browser.newContext({ viewport: { width: 1100, height: 900 }, deviceScaleFactor: 2 })
+  try {
+    const page = await context.newPage()
+    const errors = []
+    page.on("pageerror", (error) => errors.push(error.message))
+    await page.clock.install()
+    await page.goto(demoUrl(origin, "led-matrix"))
+    await page.waitForSelector('[data-slot="led-matrix-dots"]')
+    await page.waitForFunction(() => (window.ledProbe?.paints.length ?? 0) > 0)
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000))
+    const sign = page.getByRole("marquee", { name: "Pharmacy sign" })
 
-  const scrolling = await ledPaintsDuring(page, async () => {})
-  console.log(`Scrolling for 1 s: ${String(scrolling)} paints`)
-  expect(
-    scrolling >= 15 && scrolling <= 40,
-    `A sign at 24 dots a second should paint about 24 times, not ${String(scrolling)}`,
-  )
+    const scrolling = await ledPaintsOver(page, 1000)
+    console.log(`Scrolling for 60 frames over 1 s: ${String(scrolling)} paints`)
+    expect(
+      scrolling >= 23 && scrolling <= 25,
+      `A sign at 24 dots a second should paint 24 times in 60 frames, not ${String(scrolling)}`,
+    )
 
-  await sign.getByRole("button", { name: "Pause" }).click()
-  await page.evaluate(
-    () =>
-      new Promise((done) => {
-        requestAnimationFrame(() => requestAnimationFrame(() => done()))
-      }),
-  )
-  const paused = await ledPaintsDuring(page, async () => {})
-  console.log(`Paused for 1 s: ${String(paused)} paints`)
-  expect(paused <= 1, "A paused sign paints")
+    await sign.getByRole("button", { name: "Pause" }).click()
+    await page.clock.runFor(2 * frameMs)
+    const paused = await ledPaintsOver(page, 1000)
+    console.log(`Paused for 1 s: ${String(paused)} paints`)
+    expect(paused === 0, "A paused sign paints")
 
-  const resumed = await ledPaintsDuring(page, () =>
-    page.evaluate(() => window.ledProbe.agent.act({ steps: [{ ref: "Pharmacy sign", action: "resume" }] })),
-  )
-  expect(resumed > 10, "An agent's resume should start the sign again")
+    await settleOnClock(
+      page,
+      page.evaluate(() => window.ledProbe.agent.act({ steps: [{ ref: "Pharmacy sign", action: "resume" }] })),
+    )
+    const resumed = await ledPaintsOver(page, 1000)
+    expect(
+      resumed >= 23 && resumed <= 25,
+      `An agent's resume should start the sign again, not paint ${String(resumed)}`,
+    )
 
-  await scrollUntilTheBoardIsHidden(page)
-  const offScreen = await ledPaintsDuring(page, async () => {})
-  console.log(`Scrolled off screen for 1 s: ${String(offScreen)} paints`)
-  expect(offScreen <= 1, "A sign off screen paints")
-  await page.evaluate(() => window.scrollTo(0, 0))
+    await scrollUntilTheBoardIsHidden(page)
+    const offScreen = await ledPaintsOver(page, 1000)
+    console.log(`Scrolled off screen for 1 s: ${String(offScreen)} paints`)
+    expect(offScreen === 0, "A sign off screen paints")
+    await page.evaluate(() => window.scrollTo(0, 0))
 
-  await page.emulateMedia({ reducedMotion: "reduce" })
-  const paged = await ledPaintsDuring(page, async () => {}, 2000)
-  console.log(`Reduced motion for 2 s: ${String(paged)} paints`)
-  expect(paged <= 2, `Under reduced motion the sign should hold a page, not paint ${String(paged)} times`)
-  await page.emulateMedia({ reducedMotion: "no-preference" })
+    await page.evaluate(() => {
+      window.motionChanged = new Promise((done) => {
+        matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change", () => done(), { once: true })
+      })
+    })
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await page.evaluate(() => window.motionChanged)
+    const paged = await ledPaintsOver(page, 2500)
+    console.log(`Reduced motion for 2.5 s: ${String(paged)} paints`)
+    expect(paged === 0, `Under reduced motion the sign should hold a page, not paint ${String(paged)} times`)
+    const turned = await ledPaintsOver(page, 1000)
+    expect(turned === 1, `After its 3 s the page should turn once, not ${String(turned)} times`)
+    await page.emulateMedia({ reducedMotion: "no-preference" })
 
-  const text = await sign.locator('[data-slot="led-matrix-text"]').textContent()
-  expect(text?.startsWith("Pharmacy on duty"), `The live text should be the first message, not ${String(text)}`)
+    const text = await sign.locator('[data-slot="led-matrix-text"]').textContent()
+    expect(text?.startsWith("Pharmacy on duty"), `The live text should be the first message, not ${String(text)}`)
+    expect(errors.length === 0, `The LED page threw: ${errors.join("; ")}`)
+  } finally {
+    await context.close()
+  }
 }
 
 async function checkIdle(page, origin, demo, settleMs) {
@@ -200,9 +229,9 @@ async function checkTeletextOnTv(page, origin) {
 }
 
 await withShowcaseE2E(
-  async ({ e2e, origin }) => {
+  async ({ e2e, origin, browser }) => {
     await e2e.assertFlows([
-      { id: "led-matrix", autoReset: false, run: ({ page }) => checkLedMatrix(page, origin) },
+      { id: "led-matrix", autoReset: false, run: () => checkLedMatrix(browser, origin) },
       { id: "neon-sign", autoReset: false, run: ({ page }) => checkNeonSign(page, origin) },
       { id: "chalkboard", autoReset: false, run: ({ page }) => checkChalkboard(page, origin) },
       { id: "teletext", autoReset: false, run: ({ page }) => checkTeletext(page, origin) },

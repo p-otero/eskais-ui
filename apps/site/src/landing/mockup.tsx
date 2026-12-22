@@ -32,6 +32,7 @@ function Mockup() {
     <LandingSection
       id="mockups"
       number={3}
+      chapter="Mockups"
       title="Ask for a screen, review it before anyone builds it."
       description="The mockup CLI builds a screen your agent writes as TSX, with your project's own components and fixture data, into one offline page, and checks it. What the project can't build yet is listed, not faked."
     >

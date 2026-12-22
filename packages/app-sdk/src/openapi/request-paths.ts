@@ -1,5 +1,6 @@
 import type { AnyAction } from "../action/action.ts"
-import { isRequestPerTarget, namesRecord, type AnyActionRequest } from "../action/action-request.ts"
+import { isRequestPerTarget, type AnyActionRequest } from "../action/action-request.ts"
+import { namesRecord } from "../services/path-template.ts"
 import { ActionScope, Idempotency } from "../core/constants.ts"
 import { isFunction, isRecord } from "../core/guards.ts"
 import type { AnyResource } from "../resource/resource.ts"
@@ -49,20 +50,19 @@ function sentSchema({ action, request, resource }: Sent): JsonSchema | undefined
     name,
     { const: value },
   ])
-  const byIds = !namesRecord(request) && action.scopes.some((scope) => scope !== ActionScope.global)
+  const byIds = !namesRecord(request) && action.scope !== ActionScope.global
   const ids: Record<string, JsonSchema> = byIds ? { ids: listOf(idSchema(resource)) } : {}
   const own: Record<string, JsonSchema> = { ...ids, ...Object.fromEntries(constants) }
   const required = [
-    ...(action.scopes.includes(ActionScope.global) ? [] : Object.keys(ids)),
+    ...(action.scope === ActionScope.global ? [] : Object.keys(ids)),
     ...constants.map(([name]) => name),
   ]
   if (rest === undefined) return required.length === 0 && !byIds ? undefined : object(own, required)
   if (Object.keys(own).length === 0) return isEmpty(rest) ? undefined : rest
-  if (!isRecord(rest.properties)) return { allOf: [object(own, required), rest] }
   const asked = Array.isArray(rest.required) ? rest.required.map(String) : []
   return {
     ...rest,
-    properties: { ...own, ...rest.properties },
+    properties: { ...own, ...(isRecord(rest.properties) ? rest.properties : {}) },
     required: [...new Set([...required, ...asked])],
   }
 }
@@ -91,11 +91,6 @@ function addRequests(context: DocumentContext, template: string, method: Method,
   for (const { properties } of [rowSchema(resource), actionInputSchema(first.action) ?? {}])
     for (const placeholder of placeholdersOf(request.path))
       if (isRecord(properties) && isRecord(properties[placeholder])) params[placeholder] = properties[placeholder]
-  const uses = [
-    ...new Set(
-      sent.flatMap(({ action: { id, options } }) => (options.requires === false ? [] : (options.requires ?? id))),
-    ),
-  ]
   const returned = request.returns
     ? answer(
         label,
@@ -113,9 +108,6 @@ function addRequests(context: DocumentContext, template: string, method: Method,
       summary: label,
       ...(alone && first.action.description !== undefined ? { description: first.action.description } : {}),
       tags,
-      ...(uses.length === 0
-        ? {}
-        : { "x-permission": { use: uses.length === 1 ? uses[0]! : uses, resource: resource.key } }),
       parameters: [
         ...tenant,
         ...(ofRecord ? versions.headers : []),

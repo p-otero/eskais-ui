@@ -9,6 +9,7 @@ import { attemptTimelineLabelsEs } from "@/components/ui/attempt-timeline-labels
 
 import { axeViolations } from "./axe"
 import { GENERATED_AT, generateTasks, sampleTasks } from "./fixtures/agent-tasks"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 const tick = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
@@ -209,9 +210,7 @@ test("an agent opens a thread and shows the earlier attempts by name", async () 
   )
   await tick()
 
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const labels = components.map((entry) => entry.label)
   for (const label of [

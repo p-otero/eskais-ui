@@ -11,6 +11,7 @@ import { StepDialog, type StepDialogProps } from "@/components/ui/step-dialog"
 import type { FormStep } from "@/components/ui/step-form"
 
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 
@@ -166,9 +167,7 @@ test("an agent finishes the wizard, reads the result and presses Done", async ()
   })
   expect(last.ok, last.error?.message).toBe(true)
   await screen.findByRole("heading", { name: "Project created" })
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   expect(components.map((entry) => entry.label)).toEqual(expect.arrayContaining(["Create another", "Done"]))
   const done = await agent.act({ steps: [{ ref: "Done", action: "press" }] })

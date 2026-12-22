@@ -4,32 +4,36 @@ import { z } from "zod"
 import en from "../../locales/en.json"
 import {
   actionFields,
-  Aggregate,
   changeRecords,
   ChangeSide,
+  linesTotalText,
+  formSchemaOf,
+  storedFilter,
+  validate,
+  valueAt,
+} from "../../src/entry/blocks.ts"
+import { Aggregate, defineMetric, MetricFormat } from "../../src/entry/features.ts"
+import {
   currencyOf,
+  data,
   defineAction,
-  defineExport,
-  defineImport,
   defineLocale,
-  defineMetric,
   defineResource,
-  embeds,
-  ExportFormat,
-  ExportOutcomeKind,
   FieldKind,
   FilterKind,
-  FormStage,
   format,
-  historyWords,
-  linesTotalText,
+  FormStage,
+  linesField,
   memoryService,
-  MetricFormat,
+  moneyField,
+  MoneyUnits,
+  numberField,
   quantityTimes,
-  shownFilter,
-  storedFilter,
-  valueAt,
+  textField,
 } from "../../src/index.ts"
+import { defineExport, defineImport, ExportFormat, ExportOutcomeKind } from "../../src/entry/files.ts"
+import { historyWords } from "../../src/entry/history.ts"
+import { shownFilter } from "../../src/resource/amounts.ts"
 
 const line = z.object({ id: z.number(), price: z.int(), quantity: z.number(), currency: z.string().optional() })
 const order = z.object({
@@ -46,19 +50,26 @@ const rows: Order[] = [
   { id: 3, currency: "BHD", total: -1005, lines: [] },
 ]
 
-const english = defineLocale("en", { base: en, currency: "EUR" })
-const orders = defineResource<Order>()({
-  key: "amount-places",
-  schema: order,
+const english = defineLocale("en", { base: en })
+const orders = defineResource<Order>()("amount-places", {
+  one: "Order",
+  other: "Orders",
   service: memoryService(order, { rows }),
-  relations: { lines: embeds(z.array(line)) },
-  columns: [{ key: "id" }, { key: "currency" }, { key: "total", minorUnits: true, currency: (row) => row.currency }],
-  fields: [
-    { key: "currency" },
-    { key: "total" },
-    { key: "lines", fields: [{ key: "price", minorUnits: true, currency: (row) => String(row.currency) }] },
-  ],
-  filters: [{ key: "total" }],
+  title: (row) => row.currency,
+  fields: {
+    id: numberField({ readOnly: true }),
+    currency: textField(),
+    total: moneyField({ required: true, units: MoneyUnits.minor, currencyField: "currency", min: 100, filter: true }),
+    lines: linesField(
+      {
+        id: data(z.number()),
+        price: moneyField({ required: true, units: MoneyUnits.minor, currencyField: "currency" }),
+        quantity: numberField({ required: true }),
+        currency: textField(),
+      },
+      { required: true, column: false },
+    ),
+  },
 }).in(english)
 
 const fmt = format("en", { currency: "EUR" })
@@ -109,11 +120,17 @@ describe("a metric", () => {
 
   test("takes a fixed currency from its field, and asks for one when it depends on the record", () => {
     expect(() => defineMetric(orders, { id: "mixed", ...sum })).toThrow(/give the metric a currency/u)
-    const fixed = defineResource<Order>()({
-      key: "amount-metric",
-      schema: order,
+    const fixed = defineResource("amount-metric", {
+      one: "Order",
+      other: "Orders",
       service: memoryService(order, { rows }),
-      columns: [{ key: "total", minorUnits: true, currency: "JPY" }],
+      title: (row) => row.currency,
+      fields: {
+        id: data(z.number()),
+        currency: textField({ column: false }),
+        total: moneyField({ required: true, units: MoneyUnits.minor, currency: "JPY", min: 100 }),
+        lines: data(z.array(line)),
+      },
     })
     expect(defineMetric(fixed, { id: "yen", ...sum }).format(1500)).toBe("¥1,500")
     expect(defineMetric(fixed, { id: "count", aggregate: Aggregate.count }).format(1500)).toBe("1,500")
@@ -193,11 +210,13 @@ describe("history", () => {
 })
 
 describe("an action's input", () => {
-  const refund = defineAction({
+  const refund = defineAction(orders, {
     id: "amount-places.refund",
-    resource: orders,
-    input: z.object({ total: z.int(), fee: z.int(), reason: z.string() }),
-    fields: { fee: { minorUnits: true, currency: "EUR" } },
+    input: {
+      total: moneyField({ units: MoneyUnits.minor, currencyField: "currency", required: true }),
+      fee: moneyField({ required: true, units: MoneyUnits.minor, currency: "EUR" }),
+      reason: textField(),
+    },
     run: () => Promise.resolve(),
   })
 
@@ -210,10 +229,14 @@ describe("an action's input", () => {
   })
 
   test("says when it isn't", () => {
-    const major = defineAction({
-      ...refund.options,
+    const major = defineAction(orders, {
       id: "amount-places.major",
-      fields: { total: { minorUnits: false } },
+      input: {
+        total: moneyField({ units: MoneyUnits.major, currencyField: "currency", required: true }),
+        fee: numberField({ required: true, integer: true }),
+        reason: textField(),
+      },
+      run: () => Promise.resolve(),
     })
     expect(actionFields(major)[0]?.minorUnits).toBeUndefined()
   })
@@ -225,5 +248,26 @@ test("a formatter prints minor units with every decimal of the currency", () => 
   expect(fmt.currency(1200, "JPY", { minorUnits: true })).toBe("¥1,200")
   expect(fmt.currency(1200, "IQD", { minorUnits: true }).replace(/\s/u, " ")).toBe("IQD 1.200")
   expect(fmt.currency(1_234_567, "EUR", { minorUnits: true, maximumFractionDigits: 0 })).toBe("€12,346")
-  expect(orders.fields(FormStage.edit).length).toBe(3)
+  expect(orders.formFields(FormStage.edit).length).toBe(3)
+})
+
+test("an amount in major units says its currency isn't known before it counts its decimals", async () => {
+  const quotes = defineResource("amount-places-quotes", {
+    one: "Quote",
+    other: "Quotes",
+    service: memoryService({ rows: [] }),
+    title: (row) => String(row.id),
+    fields: {
+      id: numberField(),
+      currency: textField({ label: "Currency" }),
+      total: moneyField({ units: MoneyUnits.major, currencyField: "currency" }),
+    },
+  })
+  const schema = formSchemaOf(quotes, FormStage.create, ["currency", "total"])
+  if (schema === undefined) throw new Error("The form has no schema.")
+  const messages = async (values: Record<string, unknown>) =>
+    (await validate(schema, values)).issues?.map((issue) => issue.message)
+  expect(await messages({ total: 12.345 })).toEqual(["Its currency isn't known: Currency is missing."])
+  expect(await messages({ currency: "EUR", total: 12.345 })).toEqual(["Use at most 2 decimals."])
+  expect(await messages({ currency: "BHD", total: 12.345 })).toBeUndefined()
 })

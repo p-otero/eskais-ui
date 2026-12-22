@@ -1,3 +1,5 @@
+import { HttpMethod } from "@eskais/app-sdk"
+
 import { accounts } from "./team"
 
 export const sessionCookie = "backoffice-session"
@@ -35,8 +37,8 @@ async function signIn(request: Request) {
 // this process so the example needs no second server: `app/api/session` serves it to the browser, and
 // `serverBackend` calls it as the server would call the real one. A real backend sets an opaque session id.
 export async function sessionBackend(request: Request): Promise<Response> {
-  if (request.method === "POST") return signIn(request)
-  if (request.method === "DELETE")
+  if (request.method === HttpMethod.post) return signIn(request)
+  if (request.method === HttpMethod.delete)
     return new Response(null, { status: 204, headers: { "set-cookie": `${sessionCookie}=; Path=/; Max-Age=0` } })
   const account = accountOf(request)
   return account ? Response.json({ user: account }) : notSignedIn()

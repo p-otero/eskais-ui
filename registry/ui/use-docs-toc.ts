@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState, type RefObject } from "react"
+import { flushSync } from "react-dom"
 
 import type { DocsTocItem } from "@/components/ui/docs-toc"
 
@@ -23,7 +24,11 @@ function useTocItems(container: RefObject<HTMLElement | null>, selector = "h2[id
       )
     }
     read()
-    const observer = new MutationObserver(read)
+    // Spec: the observer runs right after the commit that replaced the headings; a plain update renders after the next
+    // paint, which would show the old page's contents beside the new page for a frame.
+    const observer = new MutationObserver(() => {
+      flushSync(read)
+    })
     observer.observe(element, { childList: true, subtree: true })
     return () => {
       observer.disconnect()

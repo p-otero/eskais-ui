@@ -11,7 +11,7 @@ import {
   thumbGeometry,
   trackPoint,
   wheelPixels,
-  type Axis,
+  Axis,
   type Metrics,
 } from "@/components/ui/scroll-area-model"
 
@@ -83,7 +83,7 @@ function createScrollbarInput(host: ScrollbarHost) {
     const dx = wheelPixels(event.deltaX, event.deltaMode, metrics.x.client)
     const dy = wheelPixels(event.deltaY, event.deltaMode, metrics.y.client)
     const canScroll = (delta: number, axis: Axis) => {
-      const toward = axis === "x" && host.rtl() ? -delta : delta
+      const toward = axis === Axis.x && host.rtl() ? -delta : delta
       if (toward < 0) return metrics[axis].position > 0
       return toward > 0 && maxScroll(metrics[axis]) - metrics[axis].position >= edgeTolerance
     }
@@ -95,7 +95,7 @@ function createScrollbarInput(host: ScrollbarHost) {
   }
 
   function drag(el: HTMLElement, down: PointerEvent, axis: Axis, start: number) {
-    const from = axis === "y" ? down.clientY : down.clientX
+    const from = axis === Axis.y ? down.clientY : down.clientX
     const scale = scaleOf(el, axis)
     const viewport = host.viewport()
     const savedSnap = viewport?.style.scrollSnapType ?? ""
@@ -105,8 +105,8 @@ function createScrollbarInput(host: ScrollbarHost) {
     follow(el, down, {
       cancelOnEscape: true,
       onMove: (sample) => {
-        const distance = ((axis === "y" ? sample.y : sample.x) - from) / scale
-        const delta = axis === "x" && host.rtl() ? -distance : distance
+        const distance = ((axis === Axis.y ? sample.y : sample.x) - from) / scale
+        const delta = axis === Axis.x && host.rtl() ? -distance : distance
         host.scrollTo(axis, draggedPosition(start, delta, host.metrics[axis], host.track[axis]))
       },
       onEnd: (end, canceled) => {
@@ -123,7 +123,7 @@ function createScrollbarInput(host: ScrollbarHost) {
       if (!host.viewport() || !accepts(event)) return
       event.stopPropagation()
       event.preventDefault()
-      if (axis === "x") host.readDirection()
+      if (axis === Axis.x) host.readDirection()
       host.measure()
       drag(el, event, axis, host.metrics[axis].position)
     }
@@ -138,7 +138,7 @@ function createScrollbarInput(host: ScrollbarHost) {
   function pressTrack(event: PointerEvent, el: HTMLElement, axis: Axis) {
     if (!host.viewport() || !accepts(event)) return
     event.preventDefault()
-    if (axis === "x") host.readDirection()
+    if (axis === Axis.x) host.readDirection()
     host.measure()
     const metrics = host.metrics[axis]
     let point = trackPoint(el, axis, event)
@@ -151,7 +151,7 @@ function createScrollbarInput(host: ScrollbarHost) {
     }
     const direction = pageDirection(point, thumbGeometry(metrics, host.track[axis]))
     if (direction === 0) return
-    if (axis === "y" && direction < 0) host.release()
+    if (axis === Axis.y && direction < 0) host.release()
     const page = Math.max(1, Math.round(metrics.client * pageFraction))
     const max = maxScroll(metrics)
     let target = metrics.position

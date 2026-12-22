@@ -2,20 +2,22 @@ import { describe, expect, test } from "vitest"
 import { z } from "zod"
 
 import english from "../../locales/en.json"
+import { formErrorTexts } from "../../src/entry/blocks.ts"
 import {
+  data,
   dataLabelsOf,
+  textField,
   defineErrors,
   defineLocale,
   defineResource,
   ErrorMessage,
   ErrorReason,
-  fieldErrorKey,
-  formErrorTexts,
   FormStage,
   memoryService,
   msg,
   restErrors,
 } from "../../src/index.ts"
+import { fieldErrorKey } from "../../src/i18n/field-error-key.ts"
 
 const locale = defineLocale("en", {
   messages: {
@@ -83,7 +85,7 @@ describe("field error codes with values", () => {
     const conflict = formErrorTexts(errors.classify(restErrors({ status: 409, body: { message: "Taken." } })), errors, {
       locale,
     })
-    expect(conflict).toEqual({ fields: {}, root: "errors.conflict" })
+    expect(conflict).toEqual({ fields: {}, root: "Taken." })
   })
 })
 
@@ -93,11 +95,16 @@ describe("a resource's submit label and success sentence", () => {
   const service = memoryService(project, { rows: [] })
 
   test("come from the catalog by stage, with the title and the record's plain fields", () => {
-    const projects = defineResource<z.infer<typeof project>>()({
-      key: "projects",
-      schema: project,
+    const projects = defineResource("projects", {
+      one: "Project",
+      other: "Projects",
       service,
       title: (row) => row.name,
+      fields: {
+        id: data(z.number()),
+        name: textField(),
+        owner: textField(),
+      },
     })
     const es = defineLocale("es", {
       messages: {
@@ -118,16 +125,19 @@ describe("a resource's submit label and success sentence", () => {
     expect(projects.submitLabel(FormStage.create)).toBeUndefined()
   })
 
-  test("the resource's own `form` wins, and a message gets the same values", () => {
-    const invites = defineResource<z.infer<typeof project>>()({
-      key: "invites",
-      schema: project,
+  test("the resource's own `submit` and `messages` win, and a message gets the record", () => {
+    const invites = defineResource("invites", {
+      one: "Invite",
+      other: "Invites",
       service,
       title: (row) => row.owner,
-      form: {
-        submit: { create: "Send invite" },
-        success: { create: msg("invites.sent") },
+      fields: {
+        id: data(z.number()),
+        name: textField(),
+        owner: textField(),
       },
+      submit: { create: "Send invite" },
+      messages: { created: (row) => msg("invites.sent", { title: row.owner }) },
     })
     const en = defineLocale("en", { messages: { invites: { sent: "Invite sent to {title}." } } })
     const localized = invites.in(en)

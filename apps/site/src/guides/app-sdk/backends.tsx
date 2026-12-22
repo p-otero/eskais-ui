@@ -75,6 +75,18 @@ export function AppSdkBackends() {
       </P>
       <Pre code={errorCodesCode} />
       <Pre code={springHandlerCode} />
+      <H2 id="backend-contract">Check that the backend keeps it</H2>
+      <P>
+        <Code>app-sdk contract --url http://localhost:3000</Code> (or <Code>--handlers</Code> for the app&apos;s own
+        route handlers) runs the contract against a backend: every answer as the OpenAPI document says, rows that the
+        schema accepts, a 422 by field for an invalid create, a conflict for a stale update, a 304 for an unchanged read
+        and a replayed idempotency key that writes once. With <Code>--actors</Code> (each actor&apos;s headers and the
+        app&apos;s user or a CASL session), the list, a create and each sampled row&apos;s update and remove answer as
+        the app decides for that actor: a 403 with a sentence where it refuses, with the row&apos;s own reason where the
+        row refuses, and none where it allows. <Code>--table</Code> adds every call the stored decision table denies. A
+        Spring service is read as Spring pages. <Code>backendContract</Code> from <Code>@eskais/app-sdk/testing</Code>{" "}
+        gives the same cases to a test runner.
+      </P>
     </>
   )
 }

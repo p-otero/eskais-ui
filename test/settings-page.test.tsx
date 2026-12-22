@@ -20,6 +20,7 @@ import { hashRouter } from "@/lib/url-router"
 
 import { axeViolations } from "./axe"
 import { settle } from "./overlay-helpers"
+import { isOnPage } from "./agent-snapshot"
 
 type Observed = { callback: IntersectionObserverCallback; elements: Element[] }
 let observers: Observed[] = []
@@ -176,9 +177,7 @@ test("SettingsPage: agents go to sections and need a person to confirm a danger 
   render(<Settings />)
   await settle()
   const agent = createAgent({ allow: (step) => !step.confirm || approve })
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const labels = components.map((entry) => entry.label)
   expect(labels).toEqual(expect.arrayContaining(["Security", "Go to section", "Email updates", "Delete account"]))

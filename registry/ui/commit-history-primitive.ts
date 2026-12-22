@@ -8,8 +8,18 @@ import {
 } from "@ui-sdk/core"
 
 import { settled } from "@/lib/action-refusal"
+import { ChangeReason } from "@/lib/change-reason"
+import type { BranchState } from "@/lib/commit-branches"
 
-type CommitHistoryChangeReason = "item-press" | "trigger-press" | "list-navigation" | "imperative"
+type CommitHistoryChangeReason =
+  | typeof ChangeReason.itemPress
+  | typeof ChangeReason.triggerPress
+  | typeof ChangeReason.listNavigation
+  | typeof ChangeReason.imperative
+
+/** `single` closes the open details when others open; `multiple` keeps them. */
+export const DetailsMode = { single: "single", multiple: "multiple" } as const
+export type DetailsMode = (typeof DetailsMode)[keyof typeof DetailsMode]
 
 type CommitLookupEntry = { id: string; hash: string; subject: string; merge: boolean }
 
@@ -28,7 +38,7 @@ type CommitBranchSummary = {
   ahead: number
   behind: number
   updatedAt: string | undefined
-  state: "base" | "active" | "merged" | "stale"
+  state: BranchState
 }
 
 type CommitHistoryOptions = {
@@ -48,12 +58,12 @@ type CommitHistoryOptions = {
   defaultDetails?: readonly string[]
   onDetailsChange?: (open: string[], details: ChangeDetails<CommitHistoryChangeReason>) => void
   /** `"single"` (default) closes the open details when others open. */
-  detailsMode?: "single" | "multiple"
+  detailsMode?: DetailsMode
   branch?: string
   branches?: readonly string[]
   onBranchChange?: (branch: string, details: ChangeDetails<CommitHistoryChangeReason>) => void
   onOpenCommit?: (id: string, details: ChangeDetails<CommitHistoryChangeReason>) => void
-  onCopyHash?: (hash: string, details: ChangeDetails<"copy"> & { id: string }) => void
+  onCopyHash?: (hash: string, details: ChangeDetails<typeof ChangeReason.copy> & { id: string }) => void
   /** The branch in focus in the branches view: its head scrolled to and focused, and filtered to with `filterBranch`. */
   focusedBranch?: string | null
   onFocusedBranchChange?: (branch: string | null, details: ChangeDetails<CommitHistoryChangeReason>) => void
@@ -141,8 +151,12 @@ const commitHistory = definePrimitive({
       if (!entry.merge) throw new RangeError(`"${entry.subject}" has no merged commits to ${action}.`)
       return entry
     }
-    const changeKey = (key: "expanded" | "details", next: string[], action: string, options?: unknown) =>
-      settled(change(key, next, refusalReason(options)), action, refusalReason(options))
+    const changeKey = (
+      key: keyof Pick<CommitHistoryOptions, "expanded" | "details">,
+      next: string[],
+      action: string,
+      options?: unknown,
+    ) => settled(change(key, next, refusalReason(options)), action, refusalReason(options))
     const setExpanded = (next: string[], options?: unknown, action = "setExpanded") =>
       changeKey("expanded", next, action, options)
     const setDetails = (next: string[], options?: unknown, action = "setDetails") =>
@@ -186,7 +200,7 @@ const commitHistory = definePrimitive({
         const { details } = context.store.get()
         if (details.includes(id)) return true
         return setDetails(
-          context.options().detailsMode === "multiple" ? [...details, id] : [id],
+          context.options().detailsMode === DetailsMode.multiple ? [...details, id] : [id],
           options,
           "expandDetails",
         )

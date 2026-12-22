@@ -1,4 +1,5 @@
 import { act, render, screen } from "@testing-library/react"
+import type { ComponentProps } from "react"
 import userEvent from "@testing-library/user-event"
 import { createAgent } from "@ui-sdk/react/agent"
 import { expect, test, vi } from "vitest"
@@ -17,6 +18,7 @@ import {
 } from "@/components/ui/dialog"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 
@@ -87,9 +89,7 @@ test("an agent can open the dialog and edit its field", async () => {
   const opened = await agent.act({ steps: [{ ref: "Rename project", action: "open" }] })
   expect(opened.ok, opened.error?.message).toBe(true)
 
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }
@@ -100,7 +100,7 @@ test("an agent can open the dialog and edit its field", async () => {
   expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Project name" }).value).toBe("Atlas")
 })
 
-function SizedDialog({ size, sheet }: { size?: "sm" | "md" | "lg" | "xl" | "full"; sheet?: boolean }) {
+function SizedDialog({ size, sheet }: { size?: ComponentProps<typeof DialogContent>["size"]; sheet?: boolean }) {
   return (
     <Dialog defaultOpen>
       <DialogBackdrop />

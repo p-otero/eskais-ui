@@ -2,10 +2,11 @@ import { existsSync, readFileSync, readdirSync } from "node:fs"
 import { basename, dirname, join, relative, resolve } from "node:path"
 
 import { appSdkLines, appSdkState, appSdkWarnings, providerNames } from "./app-sdk-state"
-import { displayPath, EnvironmentError, type MockupProject, type ProjectAlias } from "./project"
+import { aliasProblem, displayPath, EnvironmentError, type MockupProject, type ProjectAlias } from "./project"
 import { kebab } from "./words"
 
-export type ExportKind = "value" | "type"
+export const ExportKind = { value: "value", type: "type" } as const
+export type ExportKind = (typeof ExportKind)[keyof typeof ExportKind]
 
 export type ExportedName = {
   name: string
@@ -32,12 +33,12 @@ export type ComponentDetail = {
 }
 
 const DECLARATIONS: { pattern: RegExp; kind: ExportKind }[] = [
-  { pattern: /export\s+(?:default\s+)?(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)/g, kind: "value" },
-  { pattern: /export\s+(?:default\s+)?(?:abstract\s+)?class\s+([A-Za-z_$][\w$]*)/g, kind: "value" },
-  { pattern: /export\s+(?:const|let|var)\s+([A-Za-z_$][\w$]*)/g, kind: "value" },
-  { pattern: /export\s+(?:declare\s+)?enum\s+([A-Za-z_$][\w$]*)/g, kind: "value" },
-  { pattern: /export\s+type\s+([A-Za-z_$][\w$]*)\s*[=<]/g, kind: "type" },
-  { pattern: /export\s+interface\s+([A-Za-z_$][\w$]*)/g, kind: "type" },
+  { pattern: /export\s+(?:default\s+)?(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)/g, kind: ExportKind.value },
+  { pattern: /export\s+(?:default\s+)?(?:abstract\s+)?class\s+([A-Za-z_$][\w$]*)/g, kind: ExportKind.value },
+  { pattern: /export\s+(?:const|let|var)\s+([A-Za-z_$][\w$]*)/g, kind: ExportKind.value },
+  { pattern: /export\s+(?:declare\s+)?enum\s+([A-Za-z_$][\w$]*)/g, kind: ExportKind.value },
+  { pattern: /export\s+type\s+([A-Za-z_$][\w$]*)\s*[=<]/g, kind: ExportKind.type },
+  { pattern: /export\s+interface\s+([A-Za-z_$][\w$]*)/g, kind: ExportKind.type },
 ]
 
 const RE_EXPORTS = /export\s+(?:type\s+)?\{([^}]*)\}/g
@@ -67,7 +68,11 @@ export function readExports(source: string): ExportedName[] {
           .at(-1)
           ?.trim() ?? ""
       if (name !== "")
-        positions.push({ at: offset, name, kind: typeOnly || /^\s*type\s/.test(part) ? "type" : "value" })
+        positions.push({
+          at: offset,
+          name,
+          kind: typeOnly || /^\s*type\s/.test(part) ? ExportKind.type : ExportKind.value,
+        })
       offset += part.length + 1
     }
   }
@@ -227,7 +232,7 @@ export function indexText(project: MockupProject, cwd: string): string {
     const inAlias = files.filter((file) => file.alias === alias.name)
     lines.push(`${alias.name} (${displayPath(alias.dir, cwd)})`)
     for (const file of inAlias) {
-      const names = file.exports.filter((entry) => entry.kind === "value").map((entry) => entry.name)
+      const names = file.exports.filter((entry) => entry.kind === ExportKind.value).map((entry) => entry.name)
       if (names.length === 0) continue
       lines.push(`  ${file.shown} ${names.join(", ")}`)
     }
@@ -241,16 +246,19 @@ export function componentDetail(project: MockupProject, name: string): Component
   const byFile = declared.find((file) => basename(file.path).replace(/\.(tsx|ts)$/, "") === kebab(name))
   const file = byFile ?? declared[0]
   if (file === undefined) {
-    throw new EnvironmentError(`no file in the project's aliases exports ${name}`)
+    const problems = project.aliases
+      .map((alias) => aliasProblem(project, alias, project.root))
+      .filter((problem) => problem !== null)
+    throw new EnvironmentError([`no file in the project's aliases exports ${name}`, ...problems].join("\n"))
   }
   const source = readFileSync(file.path, "utf8")
   const entry = file.exports.find((exported) => exported.name === name)
   if (entry === undefined) throw new EnvironmentError(`${name} is not exported by ${file.path}`)
   const variants = extractCva(source)
   const related = variants.filter((variant) => variant.name.toLowerCase().includes(name.toLowerCase().slice(0, 4)))
-  const props = entry.kind === "type" ? null : extractType(source, `${name}Props`)
+  const props = entry.kind === ExportKind.type ? null : extractType(source, `${name}Props`)
   const importNames = [name, ...related.map((variant) => variant.name)]
-  const importLine = `${entry.kind === "type" ? "import type" : "import"} { ${importNames.join(", ")} } from "${file.specifier}"`
+  const importLine = `${entry.kind === ExportKind.type ? "import type" : "import"} { ${importNames.join(", ")} } from "${file.specifier}"`
   return {
     name,
     kind: entry.kind,

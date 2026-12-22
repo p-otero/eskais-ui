@@ -137,12 +137,13 @@ async function readSkyPhoto<C>(
   return { width, height, exif, mask, sky, foreground, clouds, windows, analysisMs }
 }
 
+const readerRequest = { read: "read", cancel: "cancel" } as const
 const readerAnswer = { read: "read", failed: "failed", unsupported: "unsupported" } as const
 
 /** What the page sends the reader worker: a photo to read under an `id`, or to stop reading the one under it. */
 type ToReader =
-  | (SkyPhotoWants & { type: "read"; id: number; photo: Blob; skyMask: Blob | undefined })
-  | { type: "cancel"; id: number }
+  | (SkyPhotoWants & { type: typeof readerRequest.read; id: number; photo: Blob; skyMask: Blob | undefined })
+  | { type: typeof readerRequest.cancel; id: number }
 
 /** What the reader answers for a read's `id`: the photo read, with its sky as a bitmap; why it failed; or that it can't read here. */
 type FromReader = { id: number } & (
@@ -193,7 +194,7 @@ const workerCanRead = () =>
 function serveSkyPhotoReader() {
   self.addEventListener("message", (event: MessageEvent<ToReader>) => {
     const message = event.data
-    if (message.type === "cancel") {
+    if (message.type === readerRequest.cancel) {
       cancelled.add(message.id)
       return
     }

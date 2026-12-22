@@ -1,0 +1,14 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "sidebar-placement",
+  "title": "Sidebar placement",
+  "description": "Sidebar placement: full-height and below-topbar, as one constant for the shell and the docs layout.",
+  "files": [
+    {
+      "path": "registry/lib/sidebar-placement.ts",
+      "content": "/** Where a page's sidebar runs: the full height of the window beside the top bar, or below the top bar. */\nexport const SidebarPlacement = {\n  fullHeight: \"full-height\",\n  belowTopbar: \"below-topbar\",\n} as const\nexport type SidebarPlacement = (typeof SidebarPlacement)[keyof typeof SidebarPlacement]\n",
+      "type": "registry:lib"
+    }
+  ],
+  "type": "registry:lib"
+}

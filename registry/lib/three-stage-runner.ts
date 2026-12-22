@@ -19,14 +19,34 @@ type StageScene<State> = {
   dispose: () => void
 }
 
-type ToRunner<State> =
-  | { type: "start"; canvas: OffscreenCanvas; size: StageSize }
-  | { type: "size"; size: StageSize }
-  | { type: "state"; state: State }
-  | { type: "asset"; name: string; asset: ImageBitmap }
-  | { type: "dispose" }
+/** What the page tells the runner: start on a canvas, resize, take a new state or an asset, or stop. */
+export const RunnerCommand = {
+  start: "start",
+  size: "size",
+  state: "state",
+  asset: "asset",
+  dispose: "dispose",
+} as const
+export type RunnerCommand = (typeof RunnerCommand)[keyof typeof RunnerCommand]
 
-type FromRunner = { type: "shown" } | { type: "unsupported" } | { type: "lost" }
+type ToRunner<State> =
+  | { type: typeof RunnerCommand.start; canvas: OffscreenCanvas; size: StageSize }
+  | { type: typeof RunnerCommand.size; size: StageSize }
+  | { type: typeof RunnerCommand.state; state: State }
+  | { type: typeof RunnerCommand.asset; name: string; asset: ImageBitmap }
+  | { type: typeof RunnerCommand.dispose }
+
+/** What the runner tells the page: its first frame is up, WebGL isn't there, or the context was lost. */
+export const RunnerMessage = {
+  shown: "shown",
+  unsupported: "unsupported",
+  lost: "lost",
+} as const
+
+type FromRunner =
+  | { type: typeof RunnerMessage.shown }
+  | { type: typeof RunnerMessage.unsupported }
+  | { type: typeof RunnerMessage.lost }
 
 /** `shown` fires after the first frame; `lost` when the WebGL context is gone. */
 type RunnerEvents = { shown: () => void; lost: () => void }
@@ -166,22 +186,22 @@ function serveStageRunner<State>(create: RunnerFactory<State>) {
   let runner: StageRunner<State> | null = null
   self.addEventListener("message", (event: MessageEvent<ToRunner<State>>) => {
     const message = event.data
-    if (message.type === "start") {
+    if (message.type === RunnerCommand.start) {
       runner = create(message.canvas, message.size, {
         shown: () => {
-          send({ type: "shown" })
+          send({ type: RunnerMessage.shown })
         },
         lost: () => {
-          send({ type: "lost" })
+          send({ type: RunnerMessage.lost })
         },
       })
-      if (!runner) send({ type: "unsupported" })
+      if (!runner) send({ type: RunnerMessage.unsupported })
       return
     }
     if (!runner) return
-    if (message.type === "size") runner.setSize(message.size)
-    else if (message.type === "state") runner.setState(message.state)
-    else if (message.type === "asset") runner.setAsset(message.name, message.asset)
+    if (message.type === RunnerCommand.size) runner.setSize(message.size)
+    else if (message.type === RunnerCommand.state) runner.setState(message.state)
+    else if (message.type === RunnerCommand.asset) runner.setAsset(message.name, message.asset)
     else {
       runner.dispose()
       runner = null

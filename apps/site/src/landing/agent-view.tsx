@@ -3,11 +3,14 @@ import { useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { TaskCard } from "@/components/ui/task-card"
 import { agentTaskBoardLabels } from "@/lib/agent-task-board-labels"
-import type { TaskView } from "@/lib/agent-task-types"
+import { TaskStatus, type TaskView } from "@/lib/agent-task-types"
 
 import { GENERATED_AT, sampleStages, sampleTasks } from "../examples/fixtures"
 import type { AgentRunStep, SeenControl } from "./agent-run"
 import { LandingSection } from "./landing-section"
+import { RunPhase } from "./agent-phase"
+
+const LayerState = { active: "active", done: "done", next: "next" } as const
 
 type AgentRunModule = typeof import("./agent-run")
 
@@ -17,8 +20,12 @@ const decisionsLabel = labels.group
 const needsPerson = " · needs a person"
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-const phases = ["read", "act", "confirm", "result"] as const
-type Phase = "idle" | "loading" | (typeof phases)[number]
+const phases = [RunPhase.read, RunPhase.act, RunPhase.confirm, RunPhase.result] as const
+export const Phase = {
+  idle: "idle",
+  loading: "loading",
+} as const
+export type Phase = (typeof Phase)[keyof typeof Phase] | (typeof phases)[number]
 
 type Run = {
   phase: Phase
@@ -62,7 +69,7 @@ function readLines(task: TaskView, run: Run): Line[] {
       value: `"${control.label}"${control.confirm ? needsPerson : ""}`,
     }))
   }
-  return task.status === "proposed"
+  return task.status === TaskStatus.proposed
     ? [
         {
           term: "button",
@@ -94,7 +101,7 @@ function resultLines(task: TaskView, run: Run): Line[] {
   }
   const status = {
     term: "status",
-    value: task.status === "proposed" && outcome.ok ? "approving…" : task.status,
+    value: task.status === TaskStatus.proposed && outcome.ok ? "approving…" : task.status,
   }
   return outcome.ok
     ? [{ term: "ok", value: "true" }, status]
@@ -154,7 +161,7 @@ function layersFor(task: TaskView, run: Run): Layer[] {
 function statusText(task: TaskView, run: Run) {
   switch (run.phase) {
     case "idle":
-      return task.status === "proposed"
+      return task.status === TaskStatus.proposed
         ? "Runs the agent bridge against this card. Nothing happens without you."
         : "A person pressed it, so nothing waited."
     case "loading":
@@ -190,7 +197,7 @@ function LiveCard({
       <div aria-hidden="true" className="absolute inset-0 -z-10 bg-grid-lines" />
       <div className="flex items-center justify-between font-mono text-caption tracking-meta text-muted-foreground uppercase">
         <span>TaskCard · live</span>
-        <span>{task.status === "proposed" ? "waits for a person" : `moved to ${task.status}`}</span>
+        <span>{task.status === TaskStatus.proposed ? "waits for a person" : `moved to ${task.status}`}</span>
       </div>
       <div className="border border-dashed border-input-strong p-inline">
         <TaskCard
@@ -259,7 +266,7 @@ function AgentView() {
     setTask(proposal)
   }
 
-  const started = run.phase !== "idle" || task.status !== "proposed"
+  const started = run.phase !== Phase.idle || task.status !== TaskStatus.proposed
   const active = phases.findIndex((phase) => phase === run.phase)
 
   return (
@@ -273,12 +280,19 @@ function AgentView() {
         <div className="flex flex-col border-s max-lg:border-s-0 max-lg:border-t">
           <dl className="flex flex-1 flex-col" aria-label="What the agent does">
             {layersFor(task, run).map((layer, index) => {
-              const state = active === -1 ? undefined : index === active ? "active" : index < active ? "done" : "next"
+              const state =
+                active === -1
+                  ? undefined
+                  : index === active
+                    ? LayerState.active
+                    : index < active
+                      ? LayerState.done
+                      : LayerState.next
               return (
                 <div
                   key={layer.name}
                   data-state={state}
-                  aria-current={state === "active" ? "step" : undefined}
+                  aria-current={state === LayerState.active ? "step" : undefined}
                   className="grid grid-cols-4 gap-group border-b border-s-2 border-s-transparent px-section py-group transition-colors duration-micro ease-standard last:border-b-0 data-[state=active]:border-s-foreground data-[state=active]:bg-muted data-[state=next]:text-muted-foreground max-sm:grid-cols-1 max-sm:gap-items"
                 >
                   <dt className="flex flex-col gap-inline">

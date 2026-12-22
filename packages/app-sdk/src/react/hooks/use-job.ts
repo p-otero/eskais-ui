@@ -5,10 +5,11 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useSyncExternalStore }
 
 import { JobState } from "../../core/constants.ts"
 import { isFinished, refreshesOf, type AnyJob, type Job, type JobRun } from "../../jobs/job.ts"
-import type { Allowed } from "../../core/refusal.ts"
+import type { Decision } from "../../core/decision.ts"
 import { tenantOf } from "../../session/scope.ts"
 import { useDataLayer } from "../data-layer.tsx"
 import { invalidateResource } from "../resource-cache.ts"
+import { workLabelsOf } from "../../i18n/work-messages.ts"
 
 type RunsStore = { subscribe(listener: () => void): () => void; get(): readonly JobRun[] }
 
@@ -85,13 +86,14 @@ export type JobHandle<I, R> = {
   /** Resolves once the server gave the run's id. */
   start(input: I): Promise<JobRun<R>>
   /** Refuses with the catalog's `work.cantCancel`. */
-  checkCancel(key: string): Allowed
+  checkCancel(key: string): Decision
   cancel(key: string): Promise<void>
   dismiss(key: string): void
 }
 
 export function useJob<I, R>(job: Job<I, R>, options: UseJobsOptions = {}): JobHandle<I, R> {
-  const { session, errors, labels } = useDataLayer()
+  const { session, errors, locale } = useDataLayer()
+  const labels = workLabelsOf(locale)
   const jobs = useMemo(() => [job], [job])
   const all = useJobs(jobs, options)
   // Workaround: `useJobs` merges the runs of jobs with any result; these are all this job's.
@@ -102,7 +104,7 @@ export function useJob<I, R>(job: Job<I, R>, options: UseJobsOptions = {}): JobH
     runs,
     latest: runs.at(-1),
     start,
-    checkCancel: (key) => job.checkCancel(key, { notAllowed: labels.work.cantCancel }),
+    checkCancel: (key) => job.checkCancel(key, { notAllowed: labels.cantCancel }),
     cancel,
     dismiss: (key) => job.dismiss(key),
   }

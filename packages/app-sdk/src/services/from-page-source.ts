@@ -1,7 +1,7 @@
 import type { CallContext, CountContext, PageSourceLike, ResourceService, Target, Version } from "../core/contracts.ts"
 import { ServiceErrorKind } from "../core/constants.ts"
 import { ServiceFailure, serviceError } from "../core/errors.ts"
-import { searchKey } from "../resource/resource.ts"
+import { searchKey } from "../resource/query-keys.ts"
 
 export type PageSourceCrud<T, Id, F> = {
   get(id: Id, context: CallContext): Promise<T>
@@ -34,9 +34,21 @@ export function fromPageSource<T, Id = string, F = Record<string, unknown>>(
         }
       : {}),
     get: (id, context) => crud.get(id, context),
-    create: (input, context) => (crud.create ? crud.create(input, context) : unsupported("create")),
-    update: (id, patch, context) => (crud.update ? crud.update(id, patch, context) : unsupported("update")),
-    remove: (target, context) => (crud.remove ? crud.remove(target, context) : unsupported("remove")),
+    ...(crud.create
+      ? { create: (input: Partial<T>, context: CallContext) => crud.create?.(input, context) ?? unsupported("create") }
+      : {}),
+    ...(crud.update
+      ? {
+          update: (id: Id, patch: Partial<T>, context: CallContext & { version?: Version | undefined }) =>
+            crud.update?.(id, patch, context) ?? unsupported("update"),
+        }
+      : {}),
+    ...(crud.remove
+      ? {
+          remove: (target: Target<Id, F>, context: CallContext) =>
+            crud.remove?.(target, context) ?? unsupported("remove"),
+        }
+      : {}),
     ...(crud.restore ? { restore: crud.restore } : {}),
     ...(crud.getMany ? { getMany: crud.getMany } : {}),
     ...(crud.versionOf ? { versionOf: crud.versionOf } : {}),

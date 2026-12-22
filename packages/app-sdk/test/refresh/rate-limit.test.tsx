@@ -5,19 +5,23 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { z } from "zod"
 
 import {
-  createSession,
+  data,
+  defineApp,
   defineErrors,
+  defineLocale,
   defineResource,
   ErrorReason,
   memoryService,
-  Operation,
-  pollDelay,
-  pollUntil,
-  rateLimitedUntil,
+  serviceError,
   ServiceErrorKind,
   ServiceFailure,
-  serviceError,
+  textField,
+  type Locale,
 } from "../../src/index.ts"
+import { Operation } from "../../src/index.ts"
+import { pollDelay, rateLimitedUntil } from "../../src/refresh/rate-limit.ts"
+import { pollUntil } from "../../src/async/poll.ts"
+import { useNewRowsCount } from "../../src/react/hooks/use-new-rows-count.ts"
 import { DataLayer, useResourceCount, useResourceList } from "../../src/react/index.ts"
 
 const tooMany = (retryAfterSeconds?: number) =>
@@ -92,7 +96,6 @@ describe("pollUntil", () => {
 })
 
 const ticket = z.object({ id: z.number(), subject: z.string() })
-type Ticket = z.infer<typeof ticket>
 
 function limitedTickets() {
   const base = memoryService(ticket, { rows: [{ id: 1, subject: "Printer" }] })
@@ -110,23 +113,26 @@ function limitedTickets() {
     list: limited("list", (query, context) => base.list(query, context)),
     count: limited("count", () => Promise.resolve(3)),
   }
-  const tickets = defineResource<Ticket>()({
-    key: "limited-tickets",
-    label: { one: "Ticket", other: "Tickets" },
-    schema: ticket,
+  const tickets = defineResource("limited-tickets", {
+    one: "Ticket",
+    other: "Tickets",
     service,
     title: (row) => row.subject,
+    fields: {
+      id: data(z.number()),
+      subject: textField(),
+    },
     refresh: { interval: 5000 },
   })
   return { tickets, limits, calls }
 }
 
-function layer() {
+function layer(locale?: Locale) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const errors = defineErrors({ retry: { attempts: 0 } })
-  const session = createSession({ user: null })
+  const app = defineApp()
   return ({ children }: { children: ReactNode }) => (
-    <DataLayer client={client} session={session} errors={errors}>
+    <DataLayer client={client} app={app} user={null} errors={errors} {...(locale === undefined ? {} : { locale })}>
       {children}
     </DataLayer>
   )
@@ -175,10 +181,9 @@ function countedTickets() {
   const asked: { since: Date; filter: unknown }[] = []
   const answers: (() => Promise<number>)[] = []
   let lists = 0
-  const tickets = defineResource<Ticket>()({
-    key: "counted-tickets",
-    label: { one: "Ticket", other: "Tickets" },
-    schema: ticket,
+  const tickets = defineResource("counted-tickets", {
+    one: "Ticket",
+    other: "Tickets",
     service: {
       ...service,
       list: (query, context) => {
@@ -187,6 +192,10 @@ function countedTickets() {
       },
     },
     title: (row) => row.subject,
+    fields: {
+      id: data(z.number()),
+      subject: textField(),
+    },
     refresh: {
       newRowsCount: {
         key: "new-count",
@@ -202,6 +211,20 @@ function countedTickets() {
 }
 
 describe("refresh.newRowsCount", () => {
+  test("a plain label is the source language's: a translation goes before it, with the count", () => {
+    const { tickets } = countedTickets()
+    const source = { key: "new", count: () => Promise.resolve(0), label: "More tickets" }
+    const labelIn = (locale: Locale) => {
+      const { result } = renderHook(() => useNewRowsCount(tickets, ["page"], { source, filter: {} }), {
+        wrapper: layer(locale),
+      })
+      return result.current.label(2)
+    }
+    const messages = { resources: { [tickets.key]: { newRows: "{count} tickets más" } } }
+    expect(labelIn(defineLocale("en"))).toBe("More tickets")
+    expect(labelIn(defineLocale("es", { messages }))).toBe("2 tickets más")
+  })
+
   test("a count of its own polls since the list's read, keeps it through a 429 and starts over on show", async () => {
     const { tickets, asked, answers, lists } = countedTickets()
     const { result } = renderHook(() => useResourceList(tickets, { filter: { subject: "Printer" } }), {

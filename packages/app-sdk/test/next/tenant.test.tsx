@@ -6,20 +6,19 @@ import { renderToString } from "react-dom/server"
 import { describe, expect, test, vi } from "vitest"
 import { z } from "zod"
 
+import { claimTenants, defineTenant, TenantLocation, type TenantRecord } from "../../src/entry/settings.ts"
 import {
-  claimTenants,
+  createSession,
+  data,
+  defineApp,
   defineNav,
-  definePermissions,
   defineResource,
-  defineTenant,
   HttpMethod,
   memoryService,
   navItem,
-  ResourceAction,
-  TenantLocation,
-  type Session,
-  type TenantRecord,
+  textField,
   type NavPlace,
+  type Session,
 } from "../../src/index.ts"
 import { ScreenHydration } from "../../src/next/index.ts"
 import { navPage, requestTenant, resourceHandler, tenantSession } from "../../src/next/server/index.ts"
@@ -42,8 +41,6 @@ vi.mock("next/headers", () => ({
 }))
 
 const order = z.object({ id: z.number(), tenantId: z.string(), title: z.string() })
-type Order = z.infer<typeof order>
-
 type Claims = { tenants: { id: string; name: string }[] }
 
 const claims: Claims = {
@@ -53,10 +50,9 @@ const claims: Claims = {
   ],
 }
 
-const permissions = definePermissions({
-  operations: { read: "read", write: "write" },
-  uses: { [ResourceAction.list]: "read", [ResourceAction.create]: "write", [ResourceAction.update]: "write" },
-})
+function signedIn(tenant?: string): Session {
+  return Object.assign(createSession({ user: { id: "u1" }, ...(tenant === undefined ? {} : { tenant }) }), { claims })
+}
 
 const tenants = defineTenant({
   location: { kind: TenantLocation.path },
@@ -73,19 +69,23 @@ function setup() {
       { id: 4, tenantId: "initech", title: "Initech 4" },
     ],
   })
-  const orders = defineResource<Order>()({
-    key: "orders",
-    label: { one: "Order", other: "Orders" },
-    schema: order,
+  const orders = defineResource("orders", {
+    one: "Order",
+    other: "Orders",
     service,
     title: (row) => row.title,
+    fields: {
+      id: data(z.number()),
+      tenantId: textField(),
+      title: textField(),
+    },
   })
   const asked: (string | undefined)[] = []
   const handler = resourceHandler(orders, {
     tenant: tenants,
     session: ({ tenant }) => {
       asked.push(tenant)
-      return permissions.session({ user: { id: "u1" }, claims, tenant })
+      return signedIn(tenant)
     },
   })
   const call = async (
@@ -142,7 +142,7 @@ describe("resourceHandler in a tenant", () => {
         location: { kind: TenantLocation.session },
         list: () => Promise.resolve<TenantRecord[]>([]),
       }),
-      session: () => permissions.session({ user: { id: "u1" }, claims }),
+      session: () => signedIn(),
     })
     const response = await handler.GET(new Request("https://app/api/orders"), { params: Promise.resolve({}) })
     expect(response.status).toBe(403)
@@ -166,7 +166,7 @@ describe("the request's tenant on the server", () => {
   })
 
   test("tenantSession views the session in a tenant it belongs to, and is null for another", async () => {
-    const session = permissions.session({ user: { id: "u1" }, claims })
+    const session = signedIn()
     expect((await tenantSession(tenants, session, "globex"))?.tenant).toBe("globex")
     expect(await tenantSession(tenants, session, "initech")).toBeNull()
     expect(await tenantSession(tenants, session, undefined)).toBe(session)
@@ -181,8 +181,7 @@ function page(client: QueryClient, signIn?: string, base?: string) {
     tenant: tenants,
     ...(base === undefined ? {} : { base }),
     ...(signIn === undefined ? {} : { signIn }),
-    session: ({ tenant }) =>
-      signIn === undefined ? permissions.session({ user: { id: "u1" }, claims, tenant }) : undefined,
+    session: ({ tenant }) => (signIn === undefined ? signedIn(tenant) : undefined),
     render: (screen) => {
       rendered.push(screen)
       return <Rows resource={orders} />
@@ -236,9 +235,9 @@ describe("navPage in a tenant", () => {
     const keys = node.props.state.queries.map((query) => JSON.stringify(query.queryKey))
     expect(keys.every((key) => key.includes('["acme","u1"]'))).toBe(true)
 
-    const session: Session = permissions.session({ user: { id: "u1" }, claims, tenant: "acme" })
+    const session: Session = signedIn("acme")
     const tree = (client: QueryClient) => (
-      <DataLayer client={client} session={session}>
+      <DataLayer client={client} app={defineApp()} user={session.user} tenant={session.tenant}>
         <ScreenHydration state={node.props.state}>
           <Rows resource={orders} />
         </ScreenHydration>
@@ -269,9 +268,9 @@ describe("navPage in a tenant", () => {
     const node = await built.Page(props("acme", ["orders"]))
     if (!isValidElement<{ state: Parameters<typeof ScreenHydration>[0]["state"] }>(node))
       throw new Error("Not an element.")
-    const other = permissions.session({ user: { id: "u1" }, claims, tenant: "globex" })
+    const other = signedIn("globex")
     const html = renderToString(
-      <DataLayer client={new QueryClient()} session={other}>
+      <DataLayer client={new QueryClient()} app={defineApp()} user={other.user} tenant={other.tenant}>
         <ScreenHydration state={node.props.state}>
           <Rows resource={orders} />
         </ScreenHydration>

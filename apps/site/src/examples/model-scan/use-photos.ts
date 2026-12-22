@@ -2,7 +2,11 @@ import { useEffect, useRef, useState } from "react"
 
 import { PhotoError, readPhoto, type Photo, type PhotoProblem } from "./photo"
 
-type PhotoKind = "face" | "body"
+export const PhotoKind = {
+  face: "face",
+  body: "body",
+} as const
+export type PhotoKind = (typeof PhotoKind)[keyof typeof PhotoKind]
 type Photos = Partial<Record<PhotoKind, Photo>>
 
 /** The chosen photos, only in this tab's memory: their object URLs are revoked when replaced, removed or left. */
@@ -53,4 +57,4 @@ function usePhotos() {
 }
 
 export { usePhotos }
-export type { PhotoKind, Photos }
+export type { Photos }

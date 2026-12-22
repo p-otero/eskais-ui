@@ -2,12 +2,13 @@ import { definePrimitive, dispatch, type ChangeDetails } from "@ui-sdk/core"
 
 import { settled, unavailable } from "@/lib/action-refusal"
 import type { createInputController } from "@ui-sdk/core/input"
+import type { ChangeReason } from "@/lib/change-reason"
 
 type SearchFieldInput = Pick<ReturnType<typeof createInputController>, "getValue" | "clear" | "focus">
 
 type SearchFieldOptions = {
   input?: SearchFieldInput
-  onSearch?: (query: string, details: ChangeDetails<"submit">) => void
+  onSearch?: (query: string, details: ChangeDetails<typeof ChangeReason.submit>) => void
 }
 
 const searchField = definePrimitive({

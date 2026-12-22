@@ -1,34 +1,22 @@
-import {
-  ColumnKind,
-  defineLocale,
-  defineResource,
-  defineValues,
-  isPagePosition,
-  memoryService,
-  type HistorySource,
-  type Revision,
-} from "@eskais/app-sdk"
+import { defineLocale, defineResource, defineValues, memoryService, MoneyUnits, type FieldsRow } from "@eskais/app-sdk"
+import { isPagePosition } from "@eskais/app-sdk/blocks"
+import { type HistorySource, type Revision } from "@eskais/app-sdk/history"
 import en from "@eskais/app-sdk/locales/en.json"
 import { DataLayer } from "@eskais/app-sdk/react"
-import { QueryClient } from "@tanstack/react-query"
-import { useState } from "react"
-import { z } from "zod"
 
+import { choice, money, number, text } from "@/components/ui/fields"
 import { ResourceHistory } from "@/components/ui/resource-history"
 
-const OrderStatus = { draft: "draft", review: "review", approved: "approved" } as const
-const orderStatus = defineValues(OrderStatus, {
-  labels: { draft: "Draft", review: "In review", approved: "Approved" },
-})
+const orderStatus = defineValues({ draft: "Draft", review: "In review", approved: "Approved" })
 
-const order = z.object({
-  id: z.number(),
-  number: z.string(),
-  status: z.enum(OrderStatus).meta({ title: "Status" }),
-  total: z.number().meta({ title: "Total" }),
-  carrier: z.string().meta({ title: "Carrier" }),
-})
-type Order = z.infer<typeof order>
+const fields = {
+  id: number(),
+  number: text({ label: "Number", column: false }),
+  status: choice(orderStatus, { label: "Status", required: true }),
+  total: money({ label: "Total", required: true, currency: "EUR", units: MoneyUnits.major }),
+  carrier: text({ label: "Carrier", column: false }),
+}
+type Order = FieldsRow<typeof fields>
 
 const current: Order = { id: 1042, number: "SO-1042", status: "approved", total: 1890, carrier: "DHL" }
 
@@ -68,16 +56,12 @@ const history: HistorySource<Order, number> = {
   },
 }
 
-const orders = defineResource<Order>()({
-  key: "orders",
-  label: { one: "Order", other: "Orders" },
-  schema: order,
-  service: memoryService(order, { rows: [current] }),
+const orders = defineResource("orders", {
+  one: "Order",
+  other: "Orders",
+  service: memoryService({ rows: [current] }),
   title: (row) => row.number,
-  columns: [
-    { key: "status", values: orderStatus },
-    { key: "total", as: ColumnKind.currency, currency: "EUR" },
-  ],
+  fields,
   audit: { history },
 })
 
@@ -98,9 +82,8 @@ const locale = defineLocale("en", {
 })
 
 export default function ResourceHistoryDemo() {
-  const [client] = useState(() => new QueryClient())
   return (
-    <DataLayer client={client} locale={locale}>
+    <DataLayer locale={locale}>
       <ResourceHistory resource={orders} id={current.id} row={current} size={5} className="w-full max-w-xl" />
     </DataLayer>
   )

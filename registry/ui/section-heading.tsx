@@ -1,6 +1,7 @@
 import type { ComponentProps, ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
+import { Align } from "@/lib/align"
 
 type SectionHeadingProps = Omit<ComponentProps<"header">, "title"> & {
   eyebrow?: ReactNode
@@ -8,7 +9,7 @@ type SectionHeadingProps = Omit<ComponentProps<"header">, "title"> & {
   description?: ReactNode
   /** Links or buttons beside the heading on wide containers, below it on narrow ones. */
   actions?: ReactNode
-  align?: "start" | "center"
+  align?: Exclude<Align, typeof Align.end>
   headingLevel?: 2 | 3 | 4
   /** The heading's id, so the enclosing `<section aria-labelledby>` can name itself after it. */
   headingId?: string
@@ -27,7 +28,7 @@ function SectionHeading({
   ...props
 }: SectionHeadingProps) {
   const Heading = `h${headingLevel}` as const
-  const centered = align === "center"
+  const centered = align === Align.center
   return (
     <header
       data-slot="section-heading"

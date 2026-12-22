@@ -15,6 +15,7 @@ import { createContext, use, useState, type ComponentProps, type PointerEvent } 
 import { TabsScroll, type TabsScrollLabels } from "@/components/ui/tabs-scroll"
 import { cn, cnState } from "@/lib/utils"
 import { assumeType } from "@/lib/narrow"
+import { PointerType } from "@/lib/change-reason"
 
 const TabsPressContext = createContext<TabsController | null>(null)
 
@@ -53,17 +54,19 @@ const scrollClassName = [
   "[mask-image:linear-gradient(to_right,transparent,black_var(--fade-left),black_calc(100%-var(--fade-right)),transparent)]",
 ].join(" ")
 
+const SCROLLABLE_AUTO = "auto"
+
 type TabsListProps = ComponentProps<typeof TabsListPrimitive> & {
   /**
    * `"auto"` (default) lets a horizontal list scroll when its tabs don't fit, with edge fades and, on fine pointers,
    * scroll buttons; the selected or focused tab scrolls into view clear of the fades. `false` keeps it a plain list
    * that never scrolls.
    */
-  scrollable?: "auto" | false
+  scrollable?: typeof SCROLLABLE_AUTO | false
   scrollLabels?: Partial<TabsScrollLabels>
 }
 
-function TabsList({ className, scrollable = "auto", scrollLabels, ...props }: TabsListProps) {
+function TabsList({ className, scrollable = SCROLLABLE_AUTO, scrollLabels, ...props }: TabsListProps) {
   if (scrollable === false) return <TabsListPrimitive className={cnState(tabsListClassName, className)} {...props} />
   return (
     <TabsScroll labels={scrollLabels}>
@@ -84,7 +87,8 @@ function TabsTab({ className, onPointerDown, ...props }: ComponentProps<typeof T
   // Spec: selecting on press is allowed by WCAG 2.5.2 (Pointer Cancellation) because pressing another tab undoes it.
   const selectOnPress = (event: PointerEvent<HTMLButtonElement>) => {
     onPointerDown?.(event)
-    if (!pressController || event.defaultPrevented || event.button !== 0 || event.pointerType === "touch") return
+    if (!pressController || event.defaultPrevented || event.button !== 0 || event.pointerType === PointerType.touch)
+      return
     pressController.select(props.value, { reason: "item-press", event: event.nativeEvent })
   }
   return (

@@ -7,9 +7,9 @@ import { memo, useCallback, type CSSProperties, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import type { DiffLabels } from "@/components/ui/diff-labels"
 import type { SyntaxSpan } from "@/components/ui/diff-syntax"
-import type { DiffGap, DiffRow, DiffViewFile } from "@/components/ui/diff-view-model"
+import { DiffRowKind, type DiffGap, type DiffRow, type DiffViewFile } from "@/components/ui/diff-view-model"
 import { diffView } from "@/components/ui/diff-view-primitive"
-import type { DiffLine, IntralineRanges } from "@/lib/diff-types"
+import { type DiffLine, DiffLineKind, FileStatus, type IntralineRanges } from "@/lib/diff-types"
 import { cn } from "@/lib/utils"
 
 type DiffViewApi = PrimitiveHandle<typeof diffView>["api"]
@@ -91,7 +91,7 @@ type CodeProps = {
 
 function Code({ api, file, line, partner, index, part, findable }: CodeProps) {
   const document = api.document
-  const side = line.kind === "removed" ? "old" : "new"
+  const side = line.kind === DiffLineKind.removed ? "old" : "new"
   const spans = document.syntax.spans(file, line, side) ?? noSpans
   const changed = document.intraline(line, partner)
   const text = useCallback(
@@ -121,8 +121,8 @@ function Code({ api, file, line, partner, index, part, findable }: CodeProps) {
 }
 
 function srLabel(line: DiffLine, labels: DiffLabels) {
-  if (line.kind === "added") return labels.added(line.newLine ?? 0)
-  if (line.kind === "removed") return labels.removed(line.oldLine ?? 0)
+  if (line.kind === DiffLineKind.added) return labels.added(line.newLine ?? 0)
+  if (line.kind === DiffLineKind.removed) return labels.removed(line.oldLine ?? 0)
   return labels.unchanged(line.newLine ?? line.oldLine ?? 0)
 }
 
@@ -190,8 +190,8 @@ function LineCell({ api, file, rowIndex, rowKey, col, line, partner, labels, fin
 
 /** 1 (new) or 0 (old) for an added or deleted file, whose one side takes the whole split width; null for both sides. */
 function loneSide(file: DiffViewFile): 0 | 1 | null {
-  if (file.diff.status === "added") return 1
-  if (file.diff.status === "deleted") return 0
+  if (file.diff.status === FileStatus.added) return 1
+  if (file.diff.status === FileStatus.deleted) return 0
   return null
 }
 
@@ -289,13 +289,14 @@ const DiffViewRow = memo(function DiffViewRow({
   split,
 }: RowProps) {
   const measure = useCallback(
-    (el: HTMLElement | null) => (wrap && row.kind !== "gap" ? api.document.virtual.measure(index, el) : undefined),
+    (el: HTMLElement | null) =>
+      wrap && row.kind !== DiffRowKind.gap ? api.document.virtual.measure(index, el) : undefined,
     [api, index, wrap, row.kind],
   )
-  const keepsFixedHeight = !wrap || row.kind === "gap"
+  const keepsFixedHeight = !wrap || row.kind === DiffRowKind.gap
   const style: CSSProperties = keepsFixedHeight ? { top: start, height: size } : { top: start }
   let cells: ReactNode = null
-  if (row.kind === "gap") {
+  if (row.kind === DiffRowKind.gap) {
     cells = (
       <GapCell
         api={api}
@@ -308,7 +309,7 @@ const DiffViewRow = memo(function DiffViewRow({
         findable={findable}
       />
     )
-  } else if (row.kind === "line") {
+  } else if (row.kind === DiffRowKind.line) {
     cells = (
       <LineCell
         api={api}
@@ -323,7 +324,7 @@ const DiffViewRow = memo(function DiffViewRow({
         split={false}
       />
     )
-  } else if (row.kind === "pair") {
+  } else if (row.kind === DiffRowKind.pair) {
     const changed = row.left !== row.right
     const lone = loneSide(file)
     cells = (["old", "new"] as const).map((side, col) =>

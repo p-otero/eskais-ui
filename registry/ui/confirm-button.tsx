@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/confirm-button-primitive"
 import { Spinner } from "@/components/ui/spinner"
 import { cn, cnState, mergeStyleVars } from "@/lib/utils"
+import type { VariantProps } from "class-variance-authority"
 
 const { Root: ConfirmButtonRoot } = createParts(confirmButton, { root: "button" })
 
@@ -27,6 +28,15 @@ const confirmButtonLabels: ConfirmButtonLabels = {
   holdHint: "Press twice, or press and hold, to confirm",
 }
 
+export const ConfirmButtonVariant = {
+  default: "default",
+  destructive: "destructive",
+  outline: "outline",
+  secondary: "secondary",
+  ghost: "ghost",
+} as const
+export type ConfirmButtonVariant = (typeof ConfirmButtonVariant)[keyof typeof ConfirmButtonVariant]
+
 type ConfirmButtonProps = Omit<ComponentProps<typeof ConfirmButtonRoot>, "children" | "armedAnnouncement"> & {
   /** What the button does, said to an agent's person before it runs: it becomes `data-agent-confirm`. */
   agentConfirm: string
@@ -34,8 +44,8 @@ type ConfirmButtonProps = Omit<ComponentProps<typeof ConfirmButtonRoot>, "childr
   children: ReactNode
   /** The content while armed. Defaults to `labels.armed`; it names the button then, so keep it text. */
   armedChildren?: ReactNode
-  variant?: "default" | "destructive" | "outline" | "secondary" | "ghost"
-  size?: "sm" | "default" | "lg"
+  variant?: ConfirmButtonVariant
+  size?: NonNullable<Exclude<VariantProps<typeof buttonVariants>["size"], "icon">>
   labels?: Partial<ConfirmButtonLabels>
 }
 

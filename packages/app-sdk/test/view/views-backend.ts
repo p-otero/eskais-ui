@@ -1,4 +1,5 @@
 import type { SavedView, Session, ViewSharing } from "../../src/index.ts"
+import { DecisionKind } from "../../src/core/constants.ts"
 
 const isView = (value: unknown): value is SavedView<unknown> =>
   typeof value === "object" && value !== null && "id" in value && "label" in value && "state" in value
@@ -26,8 +27,8 @@ export function viewsBackend(sharing: ViewSharing, first: Session, views: readon
       const current = kept.get(id)
       if (current !== undefined && !sharing.sees(current, { session }))
         return Promise.resolve(problem(404, "No such view."))
-      const allowed = current === undefined || sharing.checkEdit(current, { session })
-      if (allowed !== true) return Promise.resolve(problem(403, "Not your view."))
+      const allowed = current === undefined || sharing.checkEdit(current, { session }).kind === DecisionKind.allowed
+      if (!allowed) return Promise.resolve(problem(403, "Not your view."))
       if (init.method === "DELETE") {
         kept.delete(id)
         return Promise.resolve(new Response(null, { status: 204 }))

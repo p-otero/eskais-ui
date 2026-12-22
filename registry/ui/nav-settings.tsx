@@ -1,22 +1,17 @@
 "use client"
 
-import {
-  fieldsSchema,
-  FormLayout,
-  lookup,
-  refusalReason,
-  schemaFields,
-  settingsTitle,
-  type Locale,
-  type ResolvedField,
-  type Settings,
-} from "@eskais/app-sdk"
-import { useDataLayer, useErrorText, useSettings } from "@eskais/app-sdk/react"
+import { DecisionKind, FormLayout, type Decision, type Locale, type ResolvedField } from "@eskais/app-sdk"
+import { fieldsSchema, lookup, settingsFields, settingsTitle } from "@eskais/app-sdk/blocks"
+import { dataLabelsOf, settingsScreenLabelsOf } from "@eskais/app-sdk"
+import { type Settings } from "@eskais/app-sdk/settings"
+import { useDataLayer, useErrorText, useLabels } from "@eskais/app-sdk/react"
+import { useSettings } from "@eskais/app-sdk/settings/react"
 import { createParts } from "@ui-sdk/react/primitive"
 import { useMemo, useState } from "react"
 
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { withKindControls } from "@/components/ui/field-kind-controls"
 import { Form, FormActions, FormRootError, FormServerError } from "@/components/ui/form"
 import {
   NavNotificationMatrix,
@@ -27,7 +22,12 @@ import { navSettingsAgent, type NavSettingsHandle } from "@/components/ui/nav-se
 import { ConflictAlert } from "@/components/ui/resource-conflict-alert"
 import { ResourceFields } from "@/components/ui/resource-fields"
 import { toast } from "@/components/ui/toast"
+import { permitted } from "@/components/ui/resource-kit"
 import { cn } from "@/lib/utils"
+
+function decisionReason(decision: Decision): string | undefined {
+  return decision.kind === DecisionKind.allowed ? undefined : decision.reason
+}
 
 const { Root: SettingsRoot } = createParts(navSettingsAgent, { root: "div" })
 
@@ -65,7 +65,7 @@ type NavSettingsProps<Values> = {
 }
 
 /**
- * A settings screen from a `defineSettings` schema, worded by the catalog's `settings.<key>`: an option by
+ * A settings screen from a `defineSettings` schema and its `fields`, a server's field errors at their fields, worded by the catalog's `settings.<key>`: an option by
  * `values.<field>.<value>`, else `values.<value>` for every field that lists it. App-wide settings the
  * session may not change are read-only with why. Notification preferences with channels show as a
  * `NavNotificationMatrix`. Agents read `values()` and `set({ … })` through the settings' group.
@@ -77,11 +77,16 @@ function NavSettings<Values>({
   notificationLabels,
   className,
 }: NavSettingsProps<Values>) {
-  const { labels, locale, errors, session } = useDataLayer()
+  const { locale, errors, session } = useDataLayer()
+  const labels = useLabels(dataLabelsOf)
+  const settingsScreenLabels = useLabels(settingsScreenLabelsOf)
   const errorText = useErrorText()
   const state = useSettings(settings)
   const title = settingsTitle(settings, locale)
-  const all = useMemo(() => schemaFields(settings.options.schema), [settings])
+  const all = useMemo(
+    () => withKindControls(permitted(settingsFields(settings, locale), session)),
+    [settings, locale, session],
+  )
   const picked = chosen ? chosen.flatMap((key) => all.filter((field) => field.key === key)) : all
   const shown = localized(picked, settings.id, locale)
   const keys = shown.map((field) => field.key)
@@ -92,7 +97,7 @@ function NavSettings<Values>({
   const values: Record<string, unknown> =
     typeof current === "object" && current !== null ? Object.fromEntries(Object.entries(current)) : {}
   const defaultValues = Object.fromEntries(keys.map((key) => [key, values[key]]))
-  const denied = refusalReason(state.allowed)
+  const denied = state.decision.kind === DecisionKind.allowed ? undefined : state.decision.reason
   const asking = { session, notAllowed: labels.notAllowed }
   const [reloads, setReloads] = useState(0)
 
@@ -100,7 +105,7 @@ function NavSettings<Values>({
     refusal: labels.refusal,
     values: () => values,
     set(input) {
-      const why = refusalReason(settings.checkApply(input, asking))
+      const why = decisionReason(settings.checkApply(input, asking))
       if (why === undefined) void settings.apply(input, asking)
       return why
     },
@@ -108,13 +113,19 @@ function NavSettings<Values>({
 
   const submit = async (input: Record<string, unknown>) => {
     const done = await settings.apply(input, asking)
-    if (done === true) {
-      toast.success(labels.settingsScreen.saved)
+    if (done.kind === DecisionKind.allowed) {
+      toast.success(settingsScreenLabels.saved)
       return
     }
     const { error: failure, conflict } = settings.getSnapshot()
     if (conflict) throw new FormServerError()
-    throw new FormServerError(failure ? errorText(errors.classify(failure)) : done.reason)
+    if (!failure) throw new FormServerError(done.reason)
+    const texts = Object.entries(
+      errors.fieldTexts(failure, locale, (path) => shown.find((field) => field.key === path)?.label),
+    )
+    const atFields = Object.fromEntries(texts.filter(([path]) => keys.includes(path)))
+    const elsewhere = texts.length === 0 || Object.keys(atFields).length < texts.length
+    throw new FormServerError(elsewhere ? errorText(errors.classify(failure)) : "", atFields)
   }
 
   const reload = async () => {
@@ -124,7 +135,7 @@ function NavSettings<Values>({
 
   const saveAnyway = async () => {
     const done = await state.saveAnyway()
-    if (done === true) toast.success(labels.settingsScreen.saved)
+    if (done.kind === DecisionKind.allowed) toast.success(settingsScreenLabels.saved)
     else toast.error(labels.failed, { description: done.reason })
   }
 
@@ -137,7 +148,7 @@ function NavSettings<Values>({
       )}
       {state.conflict ? (
         <ConflictAlert
-          title={labels.settingsScreen.changed}
+          title={settingsScreenLabels.changed}
           onReload={() => void reload()}
           onSaveAnyway={saveAnyway}
           pending={state.isPending}
@@ -154,7 +165,7 @@ function NavSettings<Values>({
       >
         <ResourceFields
           fields={inForm}
-          context={{ row: undefined, disabled: denied !== undefined }}
+          context={{ row: undefined, disabled: denied !== undefined, schema }}
           grid={layout === FormLayout.grid}
         />
         {matrix ? (
@@ -173,10 +184,10 @@ function NavSettings<Values>({
               <Button
                 type="button"
                 variant="ghost"
-                data-agent-confirm={labels.settingsScreen.reset}
+                data-agent-confirm={settingsScreenLabels.reset}
                 onClick={() => void settings.reset(asking)}
               >
-                {labels.settingsScreen.reset}
+                {settingsScreenLabels.reset}
               </Button>
             }
           />

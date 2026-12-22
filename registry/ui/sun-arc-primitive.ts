@@ -1,7 +1,7 @@
 import { definePrimitive } from "@ui-sdk/core"
 import type { createSliderController } from "@ui-sdk/core/slider"
 
-import { minutesPerDay, type SolarDay } from "@/components/ui/sun-arc-solar"
+import { minutesPerDay, SolarDayKind, type SolarDay } from "@/components/ui/sun-arc-solar"
 import { settled, unavailable } from "@/lib/action-refusal"
 
 type SunArcSlider = Pick<ReturnType<typeof createSliderController<number>>, "getValue" | "setValue">
@@ -43,7 +43,7 @@ function toMinutes(slider: SunArcSlider, minutes: number, { action, event }: Cal
 }
 
 const polarReason = (day: SolarDay) =>
-  day.kind === "polar-day"
+  day.kind === SolarDayKind.polarDay
     ? "the sun doesn't set on this day here (polar day)"
     : "the sun doesn't rise on this day here (polar night)"
 

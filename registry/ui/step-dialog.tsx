@@ -31,6 +31,7 @@ import {
 import { frameProps, type DialogFrameProps } from "@/components/ui/dialog-window"
 import { useFocusFirstStepOnRestart } from "@/components/ui/use-step-dialog-focus"
 import { cn } from "@/lib/utils"
+import { ChangeReason } from "@/lib/change-reason"
 
 type StepDialogLabels = StepFormLabels & {
   /** The button that closes the dialog; "Cancel" by default. */
@@ -44,15 +45,18 @@ type StepDialogLabels = StepFormLabels & {
  * step's Done button or its `close`, `cancel` from the Cancel button, `escape`, `outside` (a press outside it),
  * `dismiss` for any other dismissal, `trigger` when its trigger opened it, and `imperative` when `open` changed it.
  */
-type StepDialogOpenChangeReason =
-  | "submit"
-  | "done"
-  | "cancel"
-  | "dismiss"
-  | "escape"
-  | "outside"
-  | "trigger"
-  | "imperative"
+export const StepDialogOpenChangeReason = {
+  submit: "submit",
+  done: "done",
+  cancel: "cancel",
+  dismiss: "dismiss",
+  escape: "escape",
+  outside: "outside",
+  trigger: "trigger",
+} as const
+export type StepDialogOpenChangeReason =
+  | (typeof StepDialogOpenChangeReason)[keyof typeof StepDialogOpenChangeReason]
+  | typeof ChangeReason.imperative
 
 type StepDialogOpenChangeDetails = {
   reason: StepDialogOpenChangeReason
@@ -75,10 +79,10 @@ type StepDialogResultStep<Result> = {
 }
 
 function toReason(open: boolean, reason: DialogOpenChangeReason): StepDialogOpenChangeReason {
-  if (open) return reason === "imperative" ? "imperative" : "trigger"
-  if (reason === "escape-key") return "escape"
-  if (reason === "outside-press") return "outside"
-  if (reason === "close-press") return "cancel"
+  if (open) return reason === ChangeReason.imperative ? "imperative" : "trigger"
+  if (reason === ChangeReason.escapeKey) return "escape"
+  if (reason === ChangeReason.outsidePress) return "outside"
+  if (reason === ChangeReason.closePress) return "cancel"
   return "dismiss"
 }
 
@@ -270,7 +274,6 @@ export type { FormStep, StepChangeDetails, StepDirection, StepFormLabels, StepFo
 export type {
   StepDialogLabels,
   StepDialogOpenChangeDetails,
-  StepDialogOpenChangeReason,
   StepDialogProps,
   StepDialogResultActions,
   StepDialogResultStep,

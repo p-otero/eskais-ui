@@ -15,3 +15,23 @@ export const viewSharingEn = {
   noView: "there is no saved view named {id}",
   localOnly: "this view is kept only in this browser",
 }
+
+/** The part of the catalog a list's saved views word: `viewLabelsOf`. */
+export const viewsEn = {
+  views: "{Other} views",
+  allRows: "All",
+  standardView: "Default view",
+  saveView: "Save view",
+  viewName: "View name",
+  removeView: "Delete view {label}",
+  removeViews: "Delete {other} views",
+  confirmRemoveView: "Delete the view {label}?",
+  viewOptions: "Options for view {label}",
+  viewModified: "Modified",
+  saveViewChanges: "Save changes",
+  renameView: "Rename",
+  defaultView: "Default",
+  setDefaultView: "Make default",
+  unsetDefaultView: "Stop using as default",
+  onlyThisBrowser: "Only in this browser",
+}

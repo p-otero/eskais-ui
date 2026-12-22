@@ -1,6 +1,6 @@
 # Data and services
 
-A resource is one kind of record: its schema, its service, and how it lists, reads and writes. Every block, hook, route and agent tool reads it. The samples below build the definitions the other references import from `@/admin/…`.
+Where records come from and how screens show them: services, lists, views, hooks. How to declare a resource and its fields is in `fields.md`, which defines the `@/admin/resources` the samples below import.
 
 ## Moving fetch + useState onto a resource
 
@@ -33,25 +33,35 @@ export function TasksBefore({ status, page }: { status: string; page: number }) 
 }
 ```
 
-1. **Declare the resource once**, with the schema the screen already trusts and a service for the backend's shapes. The URL, page and error parsing the `useEffect` did by hand become options:
+1. **Declare the resource once**, with its fields and a service for the backend's shapes. The URL, page and error parsing the `useEffect` did by hand become options:
 
    ```ts
    // admin/resources.ts
-   import { defineQueryCodec, defineResource, ErrorFormat, QueryPreset, restService } from "@eskais/app-sdk"
+   import { data, defineResource, ErrorFormat, restService } from "@eskais/app-sdk"
+   import { defineQueryCodec, QueryPreset } from "@eskais/app-sdk/auth"
+   import { z } from "zod/mini"
 
-   import { task, type Task } from "./schemas"
+   import { choice, text } from "@/components/ui/fields"
 
-   export const tasks = defineResource<Task>()({
-     key: "tasks",
-     schema: task,
-     service: restService<Task, number>("/api/tasks", {
+   import { taskStatus } from "./values"
+
+   export const tasks = defineResource("tasks", {
+     one: "Task",
+     other: "Tasks",
+     service: restService("/api/tasks", {
        errorFormat: ErrorFormat.rest,
        query: defineQueryCodec({ preset: QueryPreset.rest }),
      }),
+     title: (row) => row.title,
+     fields: {
+       id: number(),
+       title: text({ label: "Title", required: true, sortable: true }),
+       status: choice(taskStatus, { label: "Status", filter: true }),
+     },
    })
    ```
 
-2. **Mount the `DataLayer` once** if the app has none yet: one client component around `children` in the layout you already have (`<DataProviders>{children}</DataProviders>` in `app/layout.tsx`), with `createDataClient()`, the router and the locale, and the session once there is one. Nothing else in the layout changes:
+2. **Mount the `DataLayer` once** if the app has none yet: one client component around `children` in the layout you already have (`<DataProviders>{children}</DataProviders>` in `app/layout.tsx`), with `createDataClient()`, the router and the locale, and the `app` and its signed-in `user` once there is one. Nothing else in the layout changes:
 
    ```tsx
    // admin/data-providers.tsx
@@ -59,17 +69,14 @@ export function TasksBefore({ status, page }: { status: string; page: number }) 
 
    import { useNextRouter } from "@eskais/app-sdk/next"
    import { DataLayer } from "@eskais/app-sdk/react"
-   import { useState, type ReactNode } from "react"
-
-   import { createDataClient } from "@/components/ui/server-data"
+   import type { ReactNode } from "react"
 
    import { locale } from "./locale"
 
    export function DataProviders({ children }: { children: ReactNode }) {
      const router = useNextRouter()
-     const [client] = useState(() => createDataClient())
      return (
-       <DataLayer client={client} router={router} locale={locale}>
+       <DataLayer router={router} locale={locale}>
          {children}
        </DataLayer>
      )
@@ -150,10 +157,10 @@ The step that touches a screen moves it. These reasons for leaving the move to a
 
 Eskais UI has two data layers, one on top of the other. Pick one per app:
 
-| Layer                                 | For                                                                                                                          | Declares a record with                                                         |
-| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| App SDK                               | screens over data in an app: resources, lists, records, forms, permissions, session, navigation                              | `defineResource<T>()({ key, schema, service })` from `@eskais/app-sdk`         |
-| `server-data` (the `eskais-ui` skill) | one table, list or combobox over a custom source, with no app around it: a widget in a page that otherwise doesn't list data | `defineServerResource({ key, fetch })` from `@/components/ui/use-server-query` |
+| Layer                                 | For                                                                                                                          | Declares a record with                                                               |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| App SDK                               | screens over data in an app: resources, lists, records, forms, permissions, session, navigation                              | `defineResource(key, { one, other, fields, service, title })` from `@eskais/app-sdk` |
+| `server-data` (the `eskais-ui` skill) | one table, list or combobox over a custom source, with no app around it: a widget in a page that otherwise doesn't list data | `defineServerResource({ key, fetch })` from `@/components/ui/use-server-query`       |
 
 - App SDK sits on `server-data`: `ResourceTable` is a `ServerDataTable`, `ResourceList` a `ServerList`, `ResourceCombobox` a `ServerCombobox`, and `DataLayer client={createDataClient()}` is the same query cache. An existing `PageSource` becomes a service with `fromPageSource`.
 - Don't mix them for the same records. A `useServerQuery`, `useSourceMutation` or `ServerDataTable` over records that are also a resource skips its session scope, permissions, error policy and refreshes. Use a single block or a hook of App SDK instead.
@@ -165,34 +172,32 @@ A spec that names its own columns, filters and words is still a `ResourcePage` o
 
 ```tsx
 // admin/devices.tsx
-import { ColumnKind, defineQueryCodec, defineResource, FilterKind, flagParam, msg, restService } from "@eskais/app-sdk"
-import { z } from "zod"
+import { defineResource, restService, withUi, numberField } from "@eskais/app-sdk"
+import { defineQueryCodec, flagParam } from "@eskais/app-sdk/auth"
 
-const device = z.object({
-  id: z.number(),
-  name: z.string(),
-  room: z.string().nullable(),
-  battery: z.number(),
-  price: z.number(),
-  offline: z.boolean(),
+import { lazyControl, type FieldCellProps } from "@/components/ui/field-parts"
+import { flag, money, number, text } from "@/components/ui/fields"
+
+const battery = withUi(numberField, {
+  cell: ({ value }: FieldCellProps<number>) => `${String(value)}%${value < 20 ? " · Low" : ""}`,
+  control: lazyControl(() => import("@/components/ui/field-number-control")),
 })
-type Device = z.infer<typeof device>
-type DeviceFilter = { offline?: boolean }
 
-export const devicesUrl = defineQueryCodec<DeviceFilter>({ params: { offline: flagParam() } })
+export const devicesUrl = defineQueryCodec<{ offline?: boolean }>({ params: { offline: flagParam() } })
 
-export const devices = defineResource<Device>()({
-  key: "devices",
-  schema: device,
-  service: restService<Device, number, DeviceFilter>("/api/devices"),
+export const devices = defineResource("devices", {
+  one: "Device",
+  other: "Devices",
+  service: restService("/api/devices"),
   title: (row) => row.name,
-  columns: [
-    { key: "name", sortable: true, link: true },
-    { key: "room" },
-    { key: "battery", sortable: true, cell: (row) => `${String(row.battery)}%${row.battery < 20 ? " · Low" : ""}` },
-    { key: "price", as: ColumnKind.currency, currency: "EUR" },
-  ],
-  filters: [{ key: "offline", as: FilterKind.checkbox, label: msg("devices.offlineOnly") }],
+  fields: {
+    id: number(),
+    name: text({ label: "Name", required: true, sortable: true }),
+    room: text({ label: "Room", nullable: true }),
+    battery: battery({ label: "Battery", readOnly: true, sortable: true }),
+    price: money({ label: "Price" }),
+  },
+  filters: { offline: flag({ label: "Offline only" }) },
 })
 ```
 
@@ -200,7 +205,7 @@ export const devices = defineResource<Device>()({
 // admin/devices-screen.tsx
 "use client"
 
-import { defineView } from "@eskais/app-sdk"
+import { defineView, defineWords } from "@eskais/app-sdk"
 import { useLocalized, useText } from "@eskais/app-sdk/react"
 
 import { PageHeader } from "@/components/ui/page-header"
@@ -210,97 +215,52 @@ import { ServerDataTableFilterUi, ServerDataTableFooter } from "@/components/ui/
 import { devices, devicesUrl } from "./devices"
 
 const view = defineView(devices, { codec: devicesUrl, size: 20 })
+const words = defineWords("devices-screen", {
+  add: "Add a device",
+  noMatches: "No device matches.",
+  search: "Search devices",
+})
 
 export function DevicesScreen() {
-  const t = useText()
   const resource = useLocalized(devices)
+  const t = useText()
   return (
     <div className="flex flex-col gap-group">
-      <PageHeader title={resource.label(2)} actions={<a href="/devices/new">{t("devices.add")}</a>} />
+      <PageHeader title={resource.label(2)} actions={<a href="/devices/new">{t(words.add)}</a>} />
       <ResourceTable
         resource={devices}
         view={view}
-        toolbar={false}
         filterUi={ServerDataTableFilterUi.bar}
         footer={ServerDataTableFooter.page}
-        labels={{ emptyTitle: t("devices.noMatches"), searchPlaceholder: () => t("devices.search") }}
+        labels={{ emptyTitle: t(words.noMatches), searchPlaceholder: () => t(words.search) }}
       />
     </div>
   )
 }
 ```
 
-| The spec asks for                                     | Option                                                                                            |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| a checkbox, "Offline only", `?offline=1`              | `filters: [{ key: "offline", as: FilterKind.checkbox }]` and `flagParam()` in the URL's codec     |
-| a note beside a value ("12% · Low"), or an element    | the column's `cell: (row) => …`: text or JSX                                                      |
-| the name as a link, a currency, a status pill         | `link: true`, `as: ColumnKind.currency`, `as: ColumnKind.status`                                  |
-| a column's heading                                    | `resources.devices.fields.battery` in the catalog                                                 |
-| filters always visible above the table, "Page 2 of 5" | `filterUi={ServerDataTableFilterUi.bar}`, `footer={ServerDataTableFooter.page}`                   |
-| no views, columns or export                           | `toolbar={false}`                                                                                 |
-| its own sentence when nothing matches                 | `labels={{ emptyTitle }}`; the status under the table says "0 results" (`labels={{ noResults }}`) |
-| other links or buttons in the header                  | `ResourcePage headerActions`, or your own `PageHeader` over `ResourceTable`                       |
-| "12 of 40 online" or a total, over every row          | the resource's `summary` ("What a list says beside its rows" below)                               |
-| a screen of its own, also in the Next.js starter      | `navItem(devices, { screens: { list: DevicesScreen } })` in `admin/nav.ts`                        |
+| The spec asks for                                     | Option                                                                                                                      |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| a checkbox, "Offline only", `?offline=1`              | `filters: { offline: flag({ label: "Offline only" }) }` and `flagParam()` in the URL's codec                                |
+| other words for a value                               | the field's `display: (value, row) => …`                                                                                    |
+| a note beside a value ("12% · Low"), or an element    | a field with its own cell: `withUi(number, { cell })` (`fields.md`)                                                         |
+| a value the backend doesn't send ("Balance")          | the field `balance: money({ label: "Balance", computed: true })` and `computed: { balance: (row) => row.total - row.paid }` |
+| a status pill, a badge, plain text                    | `choice(values, { look: ChoiceLook.status })`, `badge`, `text`                                                              |
+| the link on another column                            | `column: { link: true }` on its field                                                                                       |
+| filters always visible above the table, "Page 2 of 5" | `filterUi={ServerDataTableFilterUi.bar}`, `footer={ServerDataTableFooter.page}`                                             |
+| Export, a columns menu, saved views                   | `exporter`, `columnMenu`, `savedViews`: none shows unless you ask                                                           |
+| its own sentence when nothing matches                 | `labels={{ emptyTitle }}`; the status under the table says "0 results" (`labels={{ noResults }}`)                           |
+| other links or buttons in the header                  | `ResourcePage headerActions`, or your own `PageHeader` over `ResourceTable`                                                 |
+| "12 of 40 online" or a total, over every row          | the resource's `summary` ("What a list says beside its rows" below)                                                         |
+| a screen of its own, also in the Next.js starter      | `navItem(devices, { screens: { list: DevicesScreen } })` in `admin/nav.ts`                                                  |
+
+A computed field reads the loaded row, so it sorts the loaded page (or the server, by the name its `sortable` gives) and has no filter and no OpenAPI parameter. A figure over every row, or a sum over related records, comes from the backend: a field, or the resource's `summary`.
 
 "Lists: options, nested resources, links and filters" and "Matching a backend's URL grammar" below have the rest. Draw your own markup over `useResourceList` only for something that isn't a table of records: a map, a feed, cards in a dashboard.
 
-## Schemas and enums
+## Values: an enum with its words
 
-Enums are `as const` objects, never bare string unions, so code compares with `OrderStatus.paid`.
-
-```ts
-// admin/schemas.ts
-import { z } from "zod"
-
-export const CustomerStatus = { active: "active", blocked: "blocked" } as const
-export const OrderStatus = {
-  pending: "pending",
-  paid: "paid",
-  shipped: "shipped",
-  cancelled: "cancelled",
-} as const
-
-export const country = z.object({
-  id: z.number(),
-  code: z.string().length(2),
-  name: z.string(),
-})
-export type Country = z.infer<typeof country>
-
-export const customer = z.object({
-  id: z.number(),
-  name: z.string().min(1).max(120),
-  email: z.email(),
-  countryId: z.number(),
-  taxId: z.string().max(20).optional(),
-  status: z.enum(CustomerStatus),
-  createdAt: z.iso.datetime(),
-  updatedAt: z.iso.datetime(),
-})
-export type Customer = z.infer<typeof customer>
-
-export const order = z.object({
-  id: z.number(),
-  number: z.string(),
-  customerId: z.number(),
-  total: z.number().min(0),
-  status: z.enum(OrderStatus),
-  placedAt: z.iso.datetime(),
-  updatedAt: z.iso.datetime(),
-})
-export type Order = z.infer<typeof order>
-
-export const orderLine = z.object({
-  id: z.number(),
-  orderId: z.number(),
-  product: z.string(),
-  quantity: z.number().int().min(1),
-})
-export type OrderLine = z.infer<typeof orderLine>
-```
-
-An enum's labels, tones and order are declared once with `defineValues`, never as `statusLabels`, `statusTones` and `statusOptions` maps in each screen. A column, its field and its filter, a `ValueBadge` and a workflow's states read it:
+`defineValues` says each value once, with its label and its tone. The column, the form, the filter, a `ValueBadge`, a board and a workflow read them:
 
 ```ts
 // admin/values.ts
@@ -308,246 +268,221 @@ import { defineValues } from "@eskais/app-sdk"
 
 import { Tone } from "@/lib/tone"
 
-import { OrderStatus } from "./schemas"
-
-export const orderStatus = defineValues(OrderStatus, {
-  messages: "resources.orders.values.status",
-  tones: {
-    [OrderStatus.pending]: Tone.warning,
-    [OrderStatus.paid]: Tone.info,
-    [OrderStatus.shipped]: Tone.success,
-    [OrderStatus.cancelled]: Tone.neutral,
-  },
+export const taskStatus = defineValues({
+  open: { label: "Open", tone: Tone.info },
+  done: { label: "Done", tone: Tone.success },
 })
+
+export const priority = defineValues({ low: "Low", normal: "Normal", urgent: "Urgent" })
 ```
 
-- A label is `labels[value]`, then `<messages>.<value>` in the catalog, then the value. `useLocalized(orderStatus)` words it in the `DataLayer`'s language: `label(value)`, `tone(value)`, `options({ all, only, except })` for a select or a filter, `parse(raw)` for a URL value, and `schema` to validate one.
-- On a resource, `{ key: "status", values: orderStatus }` gives the column its labels and tones (a status pill), and the field and the filter of the same key their options. A column's `tones` and `valueLabels` still work, and still win.
+- Code compares with `taskStatus.values.open`, never with `"open"`.
+- `taskStatus.list` is every value in its order, `label(value)` and `tone(value)` read one, `options({ only, except, all })` fills a select, `parse(raw)` reads a URL's value and `schema` checks one.
+- `useLocalized(taskStatus)` gives them in the reader's language. Another language is `translate(taskStatus, "es", { open: "Abierta", done: "Hecha" })`.
 
-## Resources
+## Reads that aren't lists: `defineQuery`
 
-`defineResource<T>()({ … })` is curried: give the row type, and the id, filter, relations and key are inferred. Columns, fields and filters you leave out come from the schema. Column keys are checked against the row and its relations (`"customer.name"`).
+An overview, a computed value or a status to poll has no rows and no ids. `defineQuery` names it: its data is what `read` returns, under the key you give, so a read moves here without changing either.
 
 ```ts
-// admin/resources.ts
-import {
-  Align,
-  belongsTo,
-  ColumnKind,
-  defineResource,
-  FilterKind,
-  hasMany,
-  Idempotency,
-  MobileSlot,
-  msg,
-  ResourceAction,
-  restService,
-  RowsMode,
-  SortDirection,
-} from "@eskais/app-sdk"
-import { GlobeIcon, PackageIcon, UsersIcon } from "lucide-react"
+// lib/overview.ts
+import { defineQuery, QueryAnswer } from "@eskais/app-sdk"
+import { z } from "zod"
 
-import { Tone } from "@/lib/tone"
+const overviewSchema = z.object({ open: z.number(), late: z.number() })
 
-import {
-  country,
-  customer,
-  CustomerStatus,
-  order,
-  orderLine,
-  type Country,
-  type Customer,
-  type Order,
-  type OrderLine,
-} from "./schemas"
-import { orderStatus } from "./values"
-
-export const countries = defineResource<Country>()({
-  key: "countries",
-  icon: GlobeIcon,
-  schema: country,
-  service: restService<Country, number>("/api/countries", { batch: true }),
-  title: (row) => row.name,
-  can: (action) =>
-    action === ResourceAction.list ||
-    action === ResourceAction.get || {
-      allowed: false,
-      reason: msg("countries.readOnly"),
-    },
-  staleTime: 60 * 60_000,
-})
-
-export const customers = defineResource<Customer>()({
-  key: "customers",
-  icon: UsersIcon,
-  schema: customer,
-  service: restService<Customer, number>("/api/customers", { batch: true }),
-  title: (row) => row.name,
-  description: (row) => row.email,
-  relations: {
-    country: belongsTo(() => countries, { key: "countryId" }),
-    orders: hasMany("orders", { foreignKey: "customerId" }),
+export const overview = defineQuery({
+  key: ["overview"],
+  read: async ({ signal }) => {
+    const response = await fetch("/api/overview", { signal })
+    if (response.status === 304) return QueryAnswer.unchanged // keeps what this session read last
+    return overviewSchema.parse(await response.json())
   },
-  columns: [
-    { key: "name", sortable: true, mobile: MobileSlot.title },
-    { key: "email", mobile: MobileSlot.description },
-    { key: "country.name", mobile: MobileSlot.meta },
-    {
-      key: "status",
-      as: ColumnKind.status,
-      tones: {
-        [CustomerStatus.active]: Tone.success,
-        [CustomerStatus.blocked]: Tone.destructive,
-      },
-    },
-    { key: "createdAt", as: ColumnKind.relativeTime, sortable: true },
-  ],
-  fields: [{ key: "name" }, { key: "email" }, { key: "country" }, { key: "taxId" }, { key: "status" }],
-  filters: [{ key: "status", as: FilterKind.select }, { key: "country" }],
-  defaultSort: [{ field: "name", direction: SortDirection.asc }],
-  audit: { createdAt: "createdAt", updatedAt: "updatedAt" },
-  can: (action, row) =>
-    action === ResourceAction.remove && row?.status === CustomerStatus.active
-      ? { allowed: false, reason: msg("customers.blockFirst") }
-      : true,
-})
-
-export const orderLines = defineResource<OrderLine>()({
-  key: "order-lines",
-  schema: orderLine,
-  service: restService<OrderLine, number>("/api/order-lines", { batch: true }),
-  title: (row) => row.product,
-})
-
-export const orders = defineResource<Order>()({
-  key: "orders",
-  icon: PackageIcon,
-  schema: order,
-  service: restService<Order, number>("/api/orders", { batch: true }),
-  title: (row) => row.number,
-  relations: {
-    customer: belongsTo(() => customers, { key: "customerId" }),
-    lines: hasMany(() => orderLines, {
-      foreignKey: "orderId",
-      mode: RowsMode.inline,
-    }),
-  },
-  columns: [
-    { key: "number", sortable: true, mobile: MobileSlot.title },
-    { key: "customer", mobile: MobileSlot.description },
-    {
-      key: "total",
-      as: ColumnKind.currency,
-      align: Align.end,
-      sortable: true,
-      mobile: MobileSlot.meta,
-    },
-    { key: "status", values: orderStatus },
-    { key: "placedAt", as: ColumnKind.relativeTime, sortable: true },
-  ],
-  filters: [{ key: "status", as: FilterKind.multiSelect }, { key: "customer" }],
-  defaultSort: [{ field: "placedAt", direction: SortDirection.desc }],
-  idempotency: { create: Idempotency.key, update: Idempotency.idempotent },
-  refresh: { interval: 20_000, onFocus: true },
-  concurrency: { version: (row) => row.updatedAt },
+  schema: overviewSchema,
+  refresh: { interval: 8_000, onFocus: true },
 })
 ```
 
-- `key` is stable. It names the cache entries, the agents' tools, saved views, the routes (`/customers`) and the catalog's `resources.<key>` texts.
-- `can(action, row)` runs after the session's permissions. Without a row it answers for the resource (the New button, a route); with one, for that record. Return a refusal with a `msg()` reason, never `false`.
-- `relations` are read in batches (`getMany`, or `?ids=` with `batch: true`), never one request per row:
-  - `belongsTo` is the related title in a column and a combobox in forms;
-  - `hasMany` is a tab on the record page (`/customers/7/orders`); `mode` changes it: `RowsMode.section` is its table always in view under the values, `RowsMode.list` a read-only list there, `RowsMode.inline` rows edited in the form;
-  - `manyToMany` is chips;
-  - `embeds(schema)` is a subdocument (`shipping.city`), or a list of them. On the record page each shows formatted like a table's column, with the kind its form field (`FieldKind.currency`) or its type gives; `embeds(z.array(line), { columns: [{ key: "price", as: ColumnKind.currency, currency: "USD" }, { key: "quantity" }] })` picks, orders and words the columns (`resource.embeddedColumns("lines")` reads them).
-- `detail: { tabs, sections, aside }` adds to the record page. `detail: { primary: "orders.markPaid" }` names the action it highlights; while that can't run on the record, Edit is the highlighted button, and the other actions go in a "More actions" menu. `detail: { editable: true }` makes `/products/7` the record's edit form, with its actions, delete, conflict alert, history and tabs around it, for a session that may update it; one that can't sees the values. `<ResourceDetail editable>` does it for one page. `routes: { base, create, edit, list, detail }` renames segments or replaces a screen with your component; a nav item's `screens` does it without an import cycle (`permissions-and-nav.md`, "Screens of your own").
-- `refresh` reloads lists and the record page on an interval or on focus. With the default `NewRows.hold`, new rows wait behind "Show N new rows" instead of moving the table.
+On your own TanStack Query, `@eskais/app-sdk/query` turns a query, a metric or an action into plain options; your own options go beside them:
+
+```tsx
+// components/overview-tile.tsx
+import { defineAction, defineApp, defineQuery } from "@eskais/app-sdk"
+import { mutationOptionsOf, queryOptionsOf } from "@eskais/app-sdk/query"
+import { useMutation, useQuery } from "@tanstack/react-query"
+
+import { Button } from "@/components/ui/button"
+
+type User = { id: string }
+
+const overview = defineQuery({
+  key: ["overview"],
+  read: async ({ signal }) => (await (await fetch("/api/overview", { signal })).json()) as { open: number },
+})
+const remind = defineAction({
+  id: "orders.remind",
+  run: async (input: { orderId: number }, { signal }) => {
+    await fetch(`/api/orders/${String(input.orderId)}/remind`, { method: "POST", signal })
+  },
+})
+const app = defineApp({ actions: [remind] })
+
+export function OverviewTile({ user, onSent }: { user: User; onSent: () => void }) {
+  const me = app.as(user)
+  const { data } = useQuery(queryOptionsOf(overview, { me }))
+  const send = useMutation({ ...mutationOptionsOf(remind, { me }), onSuccess: onSent })
+  return <Button onClick={() => send.mutate({ input: { orderId: 7 } })}>{data?.open ?? 0} open: remind</Button>
+}
+```
+
+`queryOptionsOf` keys the data under the query's key followed by the person's tenant and user, so two people never share a copy; `invalidateQueries({ queryKey: ["overview"] })` still reaches every copy, and an exact `getQueryData` reads `queryOptionsOf(overview, { me }).queryKey`. `mutate({ on, input })` runs through `me.run`: the input is parsed, the action's `can` applies, and the audit records it; then the action's resource (its lists, records and metrics), the resources showing it and its `invalidates` refresh in the mutation's client (pass `client` beside `me` on TanStack Query before 5.89). A failed write is sent again only when the action is `Idempotency.idempotent` or `key` (one key for every try) and the failure may be retried.
+
+Under a `DataLayer` whose app reads `me()`, the session's user is `null` until it answers. Act as the layer's session and wait for `useMe()`, or the figure is read once as nobody and again as the person:
+
+```tsx
+// components/revenue-tile.tsx
+import { defineApp, defineQuery, SessionStatus } from "@eskais/app-sdk"
+import { queryOptionsOf } from "@eskais/app-sdk/query"
+import { useMe, useSession } from "@eskais/app-sdk/react"
+import { useQuery } from "@tanstack/react-query"
+
+type User = { id: string }
+
+const revenue = defineQuery({
+  key: ["stats", "revenue"],
+  read: async ({ signal }) => (await (await fetch("/api/stats/revenue", { signal })).json()) as { total: number },
+})
+const app = defineApp({ me: async () => (await (await fetch("/api/me")).json()) as User })
+
+export function RevenueTile() {
+  const session = useSession<User>()
+  const me = app.as(session?.user ?? null, { tenant: session?.tenant })
+  const known = useMe().status === SessionStatus.answered
+  const { data } = useQuery({ ...queryOptionsOf(revenue, { me }), enabled: known })
+  return <p>{data?.total ?? 0}</p>
+}
+```
+
+Unlike `run`, a mutation rejects when the action fails, because TanStack's `onError`, `error` and retries need a thrown error. The error is an `ActionMutationError<E>`, a `ServiceFailure` that `useMutation` types: its `message` is the person's sentence, `fields` the server's field errors, `cause` what your service threw (`error.cause instanceof ApiError`), `reason` and `failure` are the run's, for the same `switch` as `run`'s result (`send.error?.reason === ActionFailure.pending`, or one of the action's own `errors`), and `decisionOf(error)` is the refusal when the app refused the run (`decisionOf(send.error)?.kind === DecisionKind.denied`).
+
+## What else a resource takes
+
+`fields.md` has the resource, its fields and its rules. The rest:
+
+- `can` has an answer per verb: `can: { update: ({ row, has }) => …, remove: Hidden }`. Each answers `true`, `false` (the catalog's "no permission"), `{ allowed: false, reason }` or `Hidden`. Without a row it answers for the resource (the New button, a route); with one, for that record (`permissions-and-nav.md`). `resource.visibleFor(verb, row, { session })` says whether to offer it at all.
+- `actions` is what its record's page, the palette and agents offer. Give a function when they name the resource in turn: `actions: () => [markPaid, refund]`. The first one is the page's main button. Up to three, with Edit and Delete, are all buttons; with more, the first and Edit stay and the rest go in "More actions".
+- `detail: { tabs, sections, aside }` adds to the record's page. `detail: { editable: true }` makes the page the record's own form.
+- `refresh` reloads lists and the record's page on an interval or on focus. New rows wait behind "Show N new rows" instead of moving the table (`newRows: NewRows.hold`, the default).
+- `concurrency: { version: (row) => row.updatedAt }` makes a stale save open the conflict dialog.
+- `history: ListHistory.replace` keeps a list's changes out of the browser's history. By default Back undoes a page, a filter or a sort.
+- `routes: { base, create, edit }` renames the path's segments. A screen of your own goes on the nav item (`permissions-and-nav.md`, "Screens of your own").
 
 ## Assignment
 
-A record "assigned to" a user (`assigneeId`, or `null`) is one `assignee` declaration: the filter's **Me** and **Unassigned**, the form's `null`, the "Unassigned" cell and an "Assign to me" action that writes the session's user. Never write `<option value="me">` or `row.assignee?.name ?? "Unassigned"` by hand.
+A record "assigned to" a person or nobody is a nullable relation. `assigneeTokens` puts Me and Unassigned in its filter, `unassigned` is what nobody reads as, both in the app's language, and `defineAssignee` gives the action that takes the record:
 
 ```ts
 // admin/tickets.ts
-import { defineAssignee, defineResource, defineValues, restService, type Option, type Resource } from "@eskais/app-sdk"
-import { z } from "zod"
+import { defineResource, defineValues, Filter, restService, type AnyResource, type Row } from "@eskais/app-sdk"
+import { assigneeTokens, defineAssignee, unassigned } from "@eskais/app-sdk/features"
 
+import { choice, number, relation, text } from "@/components/ui/fields"
 import { Tone } from "@/lib/tone"
 
-export const TicketStatus = {
-  open: "open",
-  pending: "pending",
-  closed: "closed",
-} as const
-
-export const ticket = z.object({
-  id: z.number(),
-  subject: z.string(),
-  status: z.enum(TicketStatus),
-  assigneeId: z.number().nullable(),
+export const ticketStatus = defineValues({
+  open: { label: "Open", tone: Tone.info },
+  pending: { label: "Pending", tone: Tone.warning },
+  closed: { label: "Closed", tone: Tone.neutral },
 })
-export type Ticket = z.infer<typeof ticket>
 
-export const agents: readonly Option[] = [
-  { value: "7", label: "Ana Ruiz" },
-  { value: "9", label: "Marc Soler" },
-]
+export const agents = defineResource("agents", {
+  one: "Agent",
+  other: "Agents",
+  service: restService("/api/agents"),
+  title: (row) => row.name,
+  fields: { id: number(), name: text({ label: "Name" }) },
+})
 
-const agentName = (id: number | null) => agents.find((agent) => agent.value === String(id))?.label
-
-export const ticketStatus = defineValues(TicketStatus, {
-  messages: "resources.tickets.values.status",
-  tones: {
-    [TicketStatus.open]: Tone.info,
-    [TicketStatus.pending]: Tone.warning,
-    [TicketStatus.closed]: Tone.neutral,
+export const tickets = defineResource("tickets", {
+  one: "Ticket",
+  other: "Tickets",
+  service: restService("/api/tickets"),
+  title: (row) => row.subject,
+  fields: {
+    id: number(),
+    subject: text({ label: "Subject", required: true }),
+    status: choice(ticketStatus, { label: "Status", filter: Filter.multiple }),
+    assignee: relation(() => agents, {
+      label: "Assignee",
+      show: "name",
+      input: "assigneeId",
+      nullable: true,
+      column: { empty: unassigned },
+      filter: { tokens: assigneeTokens },
+    }),
   },
+  actions: () => [ticketAssignee.assignToMe],
 })
+export type Ticket = Row<typeof tickets>
 
 export const ticketAssignee = defineAssignee<Ticket>()({
-  resource: (): Resource<Ticket, number> => tickets,
-  key: "assigneeId",
+  resource: (): AnyResource => tickets,
+  key: "assignee",
   parse: Number,
-})
-
-export const tickets = defineResource<Ticket>()({
-  key: "tickets",
-  schema: ticket,
-  service: restService<Ticket, number>("/api/tickets"),
-  title: (row) => row.subject,
-  columns: [
-    { key: "subject" },
-    { key: "status", values: ticketStatus },
-    ticketAssignee.column({ cell: (row) => agentName(row.assigneeId) }),
-  ],
-  filters: [{ key: "status" }, ticketAssignee.filter(agents)],
-  actions: (): readonly unknown[] => [ticketAssignee.assignToMe],
 })
 ```
 
-- The filter's values are `AssigneeToken.me` and `AssigneeToken.none`. A backend that takes other tokens gets them through `ticketAssignee.param` in its `defineQueryCodec` (`tokens: { none: "unassigned" }`); one that stores ids reads the filter through `ticketAssignee.filterFor(filter, context.session)` in its route handler's service.
-- In a form or a select, `fieldOptions(agents)` starts with "Unassigned" as `""`, and `value(raw)` turns `""` back into `null`.
-- `assignToMe` writes `session.user.id` (or `me(session)`), and refuses "It's already assigned to you." and, without a user, "Only a signed-in user can take it."
-- `resource` is a function so the resource's own columns and filters can use the helper.
+`key` is the field's. `assignToMe` writes the signed-in person's id under the field's `input`, and is off, with why, on a record that is already theirs. Keep the `: AnyResource` annotation: the resource and its assignee name each other. `ticketAssignee.isMine(row, user)` and `ticketAssignee.filterFor(…)` are for screens of your own.
+
+The filter sends `assigneeId=me` and `assigneeId=none`. For a backend with other words, rename them in its query: `params: { assigneeId: tokenParam({ none: "unassigned" }) }`.
 
 ## Services
 
-A service is a `ResourceService`: `list`, `get`, `create`, `update` and `remove` are required, and `count`, `getMany`, `restore`, `export` and `versionOf` are optional. Every method takes a `CallContext` (`signal`, `session`, `idempotencyKey`). Pass `signal` to `fetch`.
+A resource can do what its service does. `restService`, `springService` and `memoryService` write, so `orders.service.update(id, patch, context)` is there to call. `readOnlyService` takes `list`, `get` or both and writes nothing: the resource refuses `create`, `update` and `remove`, and a service with only `get` is one record, which `ResourceTable`, `ResourceList` and `ResourcePage` don't take:
+
+```ts
+// lib/subscription.ts
+import { defineResource, readOnlyService } from "@eskais/app-sdk"
+import { z } from "zod/mini"
+
+import { number, text } from "@/components/ui/fields"
+
+const subscriptionSchema = z.object({ id: z.string(), plan: z.string(), seats: z.number() })
+
+export const subscription = defineResource("subscription", {
+  one: "Subscription",
+  other: "Subscriptions",
+  service: readOnlyService({
+    get: async (_id: string, { signal }) =>
+      subscriptionSchema.parse(await (await fetch("/api/subscription", { signal })).json()),
+  }),
+  title: (row) => row.plan,
+  fields: {
+    id: text(),
+    plan: text({ label: "Plan" }),
+    seats: number({ label: "Seats" }),
+  },
+}) // <ResourceTable resource={subscription} /> doesn't compile; ResourceRecord does
+```
+
+It's one record at its own path: `navItem(subscription)` links to `/subscription`, which `NavScreen` shows as the record's page, read with `get("")` (the service ignores the id), and an item that asks the session for `get`, not `list`. `/subscription/edit` edits it when the service can update; `/subscription/<id>` still reads a record by id.
+
+A service you type yourself as `ResourceService` may lack a write: call `writesOf(service).create(…)`, which refuses the write it lacks as `forbidden`, or type it `WritableService`.
+
+A service is a `ResourceService`: `list` and `get` are required, `create`, `update` and `remove` are optional (a resource refuses a write its service lacks), and `count`, `getMany`, `restore`, `export` and `versionOf` are optional. Every method takes a `CallContext` (`signal`, `session`, `idempotencyKey`). Pass `signal` to `fetch`.
 
 | Backend                         | Use                                                                                                                              |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | Plain REST                      | `restService(base, { batch, query, paths, pageBase, params, filterParams, read, updateMethod, version, errorFormat, mapError })` |
 | Spring Data                     | `springService(base, { springFilter, slice, query, paths, version, errorFormat })`                                               |
-| Prototype, tests, demos         | `memoryService(schema, { seed, count, latency, failRate, versioned })`                                                           |
-| A read-only API, report or log  | `readOnlyService({ capabilities, list, get })`: every write is refused with a reason                                             |
+| Prototype, tests, demos         | `memoryService({ seed, count, latency, failRate, versioned })`                                                                   |
+| A read-only API, report or log  | `readOnlyService({ list, get })`: every write is refused with a reason; `capabilities` only says how `list` pages                |
 | An existing Eskais `PageSource` | `fromPageSource(source, { get, create, update, remove })`                                                                        |
 | Anything else                   | an object with the contract's methods; throw `problemDetailError(response)` on a failed response                                 |
 
 ```ts
 // admin/services.ts
 import {
-  isPagePosition,
-  memoryService,
   PagePositionKind,
   problemDetailError,
   readOnlyService,
@@ -556,30 +491,16 @@ import {
   type Page,
   type Query,
 } from "@eskais/app-sdk"
-import { z } from "zod"
+import { z } from "zod/mini"
 
-import { customer, type Customer } from "./schemas"
-
-export const customerApi = restService<Customer, number>("/api/v2/customers", {
+export const customerApi = restService("/api/v2/customers", {
   batch: { size: 50 },
   pageBase: 0,
   params: { page: "page", size: "limit", search: "q" },
   updateMethod: "PUT",
 })
 
-export const demoCustomers = memoryService(customer, {
-  seed: 7,
-  count: 200,
-  latency: [80, 400],
-  versioned: true,
-})
-
-const auditEntry = z.object({
-  id: z.string(),
-  actor: z.string(),
-  message: z.string(),
-  at: z.iso.datetime(),
-})
+const auditEntry = z.object({ id: z.string(), actor: z.string(), message: z.string(), at: z.iso.datetime() })
 export type AuditEntry = z.infer<typeof auditEntry>
 
 async function getJson(url: string, { signal, session }: CallContext): Promise<unknown> {
@@ -594,15 +515,11 @@ async function getJson(url: string, { signal, session }: CallContext): Promise<u
 export const auditLog = readOnlyService<AuditEntry, string>({
   capabilities: { position: PagePositionKind.page },
   async list(query: Query<Record<string, unknown>>, context: CallContext): Promise<Page<AuditEntry>> {
-    const page = isPagePosition(query.position) ? query.position.page : 1
+    const page = "page" in query.position ? query.position.page : 1
     const body = z
       .object({ items: z.array(auditEntry), total: z.number() })
       .parse(await getJson(`/api/audit?page=${String(page)}&size=${String(query.size)}`, context))
-    return {
-      items: body.items,
-      total: body.total,
-      hasMore: page * query.size < body.total,
-    }
+    return { items: body.items, total: body.total, hasMore: page * query.size < body.total }
   },
   async get(id, context) {
     return auditEntry.parse(await getJson(`/api/audit/${encodeURIComponent(id)}`, context))
@@ -610,33 +527,55 @@ export const auditLog = readOnlyService<AuditEntry, string>({
 })
 ```
 
-Swap a resource's service for `memoryService` while the API doesn't exist yet; the screens don't change.
+With no API yet, `memoryService` makes up the records its resource's fields say. Swap the service later; the screens don't change:
+
+```ts
+// admin/rooms.ts
+import { defineResource, memoryService } from "@eskais/app-sdk"
+
+import { number, text } from "@/components/ui/fields"
+
+export const rooms = defineResource("rooms", {
+  one: "Room",
+  other: "Rooms",
+  service: memoryService({ seed: 7, count: 200, latency: [80, 400], versioned: true }),
+  title: (row) => row.name,
+  fields: {
+    id: number(),
+    name: text({ label: "Name", required: true, sortable: true }),
+    seats: number({ label: "Seats", required: true, integer: true, min: 1 }),
+  },
+})
+```
+
+In a resource it saves a relation as a backend does: a body with `customer_id: 9` gives the row `customer: { id, name }`, read from the related resource's service; an id nobody has is a 422 at that field, and a filter by `customer_id` finds the row. A line's own relations are saved as sent.
 
 ### A real backend
+
+`restService` reads a list answered as an array, or with its rows in `items`, `data` or `content` and how many there are in `total`, `totalElements` or `meta.total`. `app-sdk contract` accepts the same shapes. Give it a `read` only for another one, whose shape the contract then doesn't check.
 
 No backend yet, or one you specify: `npx app-sdk openapi` writes its contract from the resources (`references/backend-contract.md`).
 
 Don't write an `api.ts` that maps errors, versions or paths by hand: the service options cover them. Read the backend's contract (its error bodies, how it checks versions, where the list lives), then pick a row:
 
-| The backend                                                                  | Service         | `errorFormat`        | `version`                                                                         | `paths`                                                     |
-| ---------------------------------------------------------------------------- | --------------- | -------------------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| Plain REST: `{ message, code }`, 422 `errors: [{ field, code, message }]`    | `restService`   | `ErrorFormat.rest`   | `bodyVersion()`: `version` in the body, 409 `version_conflict` with `current`     | only when an operation isn't at the base                    |
-| Plain REST that checks `If-Match`                                            | `restService`   | `ErrorFormat.rest`   | `ifMatchVersion()`: 412 then the form reads again                                 | as above                                                    |
-| Spring Data REST: 400 `errors: [{ entity, property, … }]`, `If-Match`/`ETag` | `springService` | `ErrorFormat.spring` | `ifMatchVersion()`, or `{ read: VersionRead.field, quote: true }` without `ETag`s | `list: "/api/products/search/filter"` when it filters there |
-| Your own Next.js route (`resourceHandler`)                                   | `restService`   | default (`auto`)     | the resource's `concurrency`                                                      | none                                                        |
+| The backend                                                                  | Service         | `errorFormat`        | `version`                                                                     | `paths`                                                     |
+| ---------------------------------------------------------------------------- | --------------- | -------------------- | ----------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Plain REST: `{ message, code }`, 422 `errors: [{ field, code, message }]`    | `restService`   | `ErrorFormat.rest`   | `bodyVersion()`: `version` in the body, 409 `version_conflict` with `current` | only when an operation isn't at the base                    |
+| Plain REST that checks `If-Match`                                            | `restService`   | `ErrorFormat.rest`   | `ifMatchVersion()`: 412 then the form reads again                             | as above                                                    |
+| Spring Data REST: 400 `errors: [{ entity, property, … }]`, `If-Match`/`ETag` | `springService` | `ErrorFormat.spring` | `ifMatchVersion()`, or `{ read: "field", quote: true }` without `ETag`s       | `list: "/api/products/search/filter"` when it filters there |
+| Your own Next.js route (`resourceHandler`)                                   | `restService`   | default (`auto`)     | the resource's `concurrency`                                                  | none                                                        |
 
 ```ts
 // admin/backend-services.ts
-import { bodyVersion, ErrorFormat, ifMatchVersion, restService, springService } from "@eskais/app-sdk"
+import { bodyVersion, ErrorFormat, ifMatchVersion, restService } from "@eskais/app-sdk"
+import { springService } from "@eskais/app-sdk/spring"
 
-import type { Customer, Order } from "./schemas"
-
-export const orderApi = restService<Order, number>("/api/orders", {
+export const orderApi = restService("/api/orders", {
   errorFormat: ErrorFormat.rest,
   version: bodyVersion(),
 })
 
-export const customerApi = springService<Customer, number>("/api/customers", {
+export const customerApi = springService("/api/customers", {
   errorFormat: ErrorFormat.spring,
   version: ifMatchVersion(),
   paths: { list: "/api/customers/search/filter" },
@@ -653,18 +592,35 @@ export const customerApi = springService<Customer, number>("/api/customers", {
 
 `ResourcePage` is a whole screen. It has:
 
-- a header with New, Import and Export;
-- scopes as tabs;
-- the table, which becomes a card list on narrow screens (`narrow={NarrowLayout.table}` keeps the table, scrolling sideways), under one row with search, filters, views, columns and export (`toolbar`: `false` leaves out the last three, a node replaces them), which the bulk actions take while rows are selected;
-- search, filters and saved views in the URL;
-- row and bulk actions;
-- create and edit forms. A saved create goes back to the list; `afterCreate={AfterCreate.detail}` (or `AfterCreate.edit`, from `@/components/ui/resource-page`) opens the new record instead, and `onCreated(row)` runs after it.
+- a header with the heading, and New when the service creates and `can` allows it;
+- the table, which becomes a card list on narrow screens (`narrow={NarrowLayout.table}` keeps the table, scrolling sideways), under one row with the search and the declared filters. The bulk actions take that row while rows are selected;
+- search, filters, sort and page in the URL, so Back undoes them;
+- the record's page, with Edit and Delete when the service writes and `can` allows them;
+- create and edit forms. A saved create opens the new record, or goes back to the list when it has no page to open (`detail={false}`, or a `can` that refuses `get`); `ResourceScreen` does the same. `afterCreate={AfterCreate.list}` (or `AfterCreate.edit`, from `@/components/ui/resource-page`) says otherwise, and `onCreated(row)` runs after it.
+
+Nothing else shows until you ask for it, each in one way:
+
+| To show                                       | Declare                                                                                     |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| actions in each row's menu                    | `rowActions={[blockCustomer]}`                                                              |
+| Edit, Delete or "View history" in that menu   | their verb in `rowActions`: `ResourceAction.update`; without listing when rows open no page |
+| actions on the selected rows, with checkboxes | `bulkActions={[blockCustomer, ResourceAction.remove]}`                                      |
+| Export                                        | `exporter`: `true` for CSV, `{ formats }` for a menu, or a `defineExport`                   |
+| Import                                        | `importer`: a `defineImport`                                                                |
+| the menu that shows and hides columns         | `columnMenu`                                                                                |
+| saved views                                   | `presets` in the view, or `savedViews`                                                      |
+| a record's history                            | `audit: { history }` in the resource                                                        |
+| scopes as tabs                                | `scopes`, or `scopes` in the view                                                           |
+| a bar of your own above the table             | `toolbar={<OrdersBar />}`                                                                   |
+
+`Hidden` from the resource's `can` leaves a verb out: `can: { remove: ({ has }) => has(Permission.customersDelete) || Hidden }` shows no Delete anywhere to a person without the permission, and its path shows the forbidden page. `false` or a reason keeps it, off, with why.
 
 ```tsx
 // admin/customers-screen.tsx
 "use client"
 
-import { FileFormat, ResourceDetailMode, ResourceFormMode } from "@eskais/app-sdk"
+import { ResourceAction, ResourceDetailMode, ResourceFormMode } from "@eskais/app-sdk"
+import { FileFormat } from "@eskais/app-sdk/files"
 
 import { ResourcePage } from "@/components/ui/resource-page"
 
@@ -677,21 +633,55 @@ export function CustomersScreen() {
       form={ResourceFormMode.drawer}
       detail={ResourceDetailMode.page}
       exporter={{ formats: [FileFormat.csv, FileFormat.xlsx] }}
+      columnMenu
+      rowActions={[ResourceAction.update]}
       refresh={{ interval: 30_000 }}
     />
   )
 }
 ```
 
-Use the single blocks for a screen of your own: a master and its detail, a record with a related list, or a form on its own page.
+`ResourceScreen` is the other screens on their own: the record's page, its edit form and the form for a new one, each at its path. `detail` takes `ResourceDetail`'s props, and `RelatedList` adds the first few records of another resource under the values:
+
+```tsx
+// admin/customer-screen.tsx
+"use client"
+
+import { RelatedList } from "@/components/ui/resource-related-list"
+import { ResourceScreen } from "@/components/ui/resource-screen"
+
+import { customers, orders, type Customer } from "./resources"
+
+function recentOrders(customer: Customer) {
+  return <RelatedList resource={orders} title="Recent orders" filter={{ customerId: customer.id }} size={5} />
+}
+
+export function CustomerScreen() {
+  return (
+    <ResourceScreen
+      resource={customers}
+      detail={{
+        subtitle: "email",
+        sections: [{ title: "Address", fields: ["country"] }],
+        after: recentOrders,
+      }}
+    />
+  )
+}
+```
+
+`after` is a function of the record, declared outside the screen: `react/no-unstable-nested-components` reports one written inside it.
+
+A create opens the new record; `onCreated` replaces that. A record that doesn't exist, one the person can't see and a failed load each get a state of their own, the last with Retry, and a form the person may not use is the forbidden page.
+
+Use the single blocks for a screen of your own: a master and its detail, or a form on its own page.
 
 ```tsx
 // admin/customer-panel.tsx
 "use client"
 
-import { ResourceFormMode } from "@eskais/app-sdk"
+import { defineWords, ResourceFormMode } from "@eskais/app-sdk"
 import { useText } from "@eskais/app-sdk/react"
-import { useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { ResourceCombobox } from "@/components/ui/resource-combobox"
@@ -701,32 +691,28 @@ import { ResourceTable } from "@/components/ui/resource-table"
 
 import { countries, customers, orders } from "./resources"
 
+const words = defineWords("customer-panel", { edit: "Edit the customer" })
+
 export function CustomerPanel({ id }: { id: number }) {
   const t = useText()
-  const [countryId, setCountryId] = useState<number | null>(null)
   return (
     <div className="flex flex-col gap-group">
-      <ResourceDetail resource={customers} id={id} sections={[{ id: "contact", fields: ["email", "country.name"] }]} />
-      <ResourceTable
-        resource={orders}
-        filter={{ customerId: id }}
-        columns={["number", "total", "status"]}
-        toolbar={false}
-      />
+      <ResourceDetail resource={customers} id={id} sections={[{ title: "Contact", fields: ["email", "country"] }]} />
+      <ResourceTable resource={orders} filter={{ customerId: id }} columns={["number", "total", "status"]} />
       <ResourceForm
         resource={customers}
         id={id}
         mode={ResourceFormMode.dialog}
-        trigger={<Button variant="outline">{t("customers.edit")}</Button>}
+        trigger={<Button variant="outline">{t(words.edit)}</Button>}
         fields={["name", "email"]}
       />
-      <ResourceCombobox resource={countries} value={countryId} onValueChange={setCountryId} />
+      <ResourceCombobox resource={countries} name="countryId" defaultValue={null} />
     </div>
   )
 }
 ```
 
-`useText` is App SDK's catalog hook (`references/i18n-and-formatting.md`): every text in a sample comes from the catalog.
+A screen's sentences go in `defineWords`, and `useText` reads them in the person's language: `t(words.edit)` (`i18n-and-formatting.md`).
 
 - `ResourceForm`:
   - without `id` it creates;
@@ -736,6 +722,8 @@ export function CustomerPanel({ id }: { id: number }) {
   - `draft` keeps unsaved changes.
 - `ResourceTable filter` is fixed (master–detail) and never shows; `ResourcePage baseFilter` does the same for a whole page.
 - `ResourceList plain` is a read-only list of records (`ul` and `li`, never a listbox): no views picker, no search, items that don't open, and each item's `actions` (a Revoke button) as its only controls. For a short list under a form, like pending invitations.
+- `ResourceCombobox getLabel` names its records with something other than the resource's `title`.
+- `ResourceCombobox` on its own holds the choice: `defaultValue` starts it, `name` sends the id with the `<form>` around it and `onValueChange(id)` reports it; `value` with `onValueChange` holds it yourself.
 - `ResourceCombobox create` (`true` or `CreateMode.form`) offers "Create “x”" for a missing record.
 
 ## Views
@@ -744,40 +732,28 @@ A view is a list's state: filter, search, sort, page, size, columns, scope and s
 
 ```ts
 // admin/views.ts
-import { defineView, localViews, msg, SortDirection } from "@eskais/app-sdk"
+import { defineView, localViews, SortDirection } from "@eskais/app-sdk"
 
-import { orders } from "./resources"
-import { OrderStatus } from "./schemas"
+import { orders, orderStatus } from "./resources"
 
 export const orderViews = defineView(orders, {
   scopes: [
-    {
-      id: "pending",
-      label: msg("orders.scopes.pending"),
-      filter: { status: [OrderStatus.pending] },
-      count: true,
-    },
-    {
-      id: "paid",
-      label: msg("orders.scopes.paid"),
-      filter: { status: [OrderStatus.paid] },
-    },
+    { id: "pending", label: "Pending", filter: { status: [orderStatus.values.pending] }, count: true },
+    { id: "paid", label: "Paid", filter: { status: [orderStatus.values.paid] } },
   ],
   presets: [
-    {
-      id: "big",
-      label: msg("orders.presets.big"),
-      state: { sort: [{ field: "total", direction: SortDirection.desc }] },
-    },
+    { id: "big", label: "Largest first", state: { sort: [{ field: "total", direction: SortDirection.desc }] } },
   ],
   size: 50,
   store: localViews(),
 })
 ```
 
-Pass it as `ResourcePage view={orderViews}`. Saved views stay in this browser with `localViews()`.
+Pass it as `ResourcePage view={orderViews}`. A view with `presets` shows the views menu; without them, `savedViews` does. Saved views stay in this browser with `localViews()`.
 
-To share views with the team, keep them on the backend: `defineView(orders, { store: restViews("/api/views", { tenant }), sharing: viewSharing })`. `viewSharing = defineViewSharing({ roles, teams, audiences, canShare, canManage })` holds the rules: only a view's owner changes, shares or deletes it (or whoever `canManage` allows), a share needs `ViewUse.share` (map it in `definePermissions`' `uses`) and reaches only groups `audiences` offers. The table's views menu gets a Share submenu, says "Shared with …", and agents call `shareView(id, ["sales"])` on the list; a refusal fails with why. The backend keeps the views and applies the same rules again, as the OpenAPI contract describes (`GET /api/views?resource=`, `PUT` and `DELETE /api/views/:id`).
+The scopes' tabs load apart, beside the list's first page; a route that opens on a list with scopes saves that trip by starting them with its own code: `void import("@/components/ui/resource-page-scopes")` in its loader or `onIntent`.
+
+To share views with the team, keep them on the backend: `defineView(orders, { store: restViews("/api/views", { tenant }), sharing: viewSharing })`. `viewSharing = defineViewSharing({ roles, teams, audiences, canShare, canManage })` holds the rules: only a view's owner changes, shares or deletes it (or whoever `canManage` allows), a share asks `canShare` (default: anyone may, and the backend decides) and reaches only groups `audiences` offers. The table's views menu gets a Share submenu, says "Shared with …", and agents call `shareView(id, ["sales"])` on the list; a refusal fails with why. The backend keeps the views and applies the same rules again, as the OpenAPI contract describes (`GET /api/views?resource=`, `PUT` and `DELETE /api/views/:id`).
 
 ### Links to a view
 
@@ -787,11 +763,11 @@ To share views with the team, keep them on the backend: `defineView(orders, { st
 // admin/order-links.ts
 import { hashRouter, SortDirection } from "@eskais/app-sdk"
 
-import { OrderStatus } from "./schemas"
+import { orderStatus } from "./resources"
 import { orderViews } from "./views"
 
 orderViews.url({
-  filter: { status: [OrderStatus.pending] },
+  filter: { status: [orderStatus.values.pending] },
   sort: [{ field: "total", direction: SortDirection.desc }],
   page: 2,
 })
@@ -827,15 +803,9 @@ A list's query has two directions, and each takes a `defineQueryCodec`: what the
 
 ```ts
 // admin/ticket-query.ts
-import {
-  defineQueryCodec,
-  flagParam,
-  PageStyle,
-  QueryPreset,
-  restService,
-  SortSyntax,
-  springService,
-} from "@eskais/app-sdk"
+import { defineQueryCodec, flagParam, PageStyle, QueryPreset, SortSyntax } from "@eskais/app-sdk/auth"
+import { restService } from "@eskais/app-sdk"
+import { springService } from "@eskais/app-sdk/spring"
 
 type Ticket = { id: number; subject: string; slaDueAt: string }
 type TicketFilter = { status?: string; assignee?: string }
@@ -898,14 +868,13 @@ import { useFormat, useLocalized, useResourceCount, useResourceList, useView } f
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 
-import { orders } from "./resources"
-import { OrderStatus } from "./schemas"
+import { orders, orderStatus } from "./resources"
 
-const pending = { status: [OrderStatus.pending] }
+const pending = { status: [orderStatus.values.pending] }
 
 export function PendingOrders() {
   const resource = useLocalized(orders)
-  const fmt = useFormat({ currency: "EUR" })
+  const fmt = useFormat()
   const { view } = useView(orders, undefined, { url: false, size: 10 })
   const list = useResourceList(orders, { view, filter: pending })
   const count = useResourceCount(orders, pending)
@@ -936,8 +905,7 @@ import { useLocalized, useResourceMutations } from "@eskais/app-sdk/react"
 
 import { Switch } from "@/components/ui/switch"
 
-import { orders } from "./resources"
-import { OrderStatus, type Order } from "./schemas"
+import { orders, orderStatus, type Order } from "./resources"
 
 export function ShipSwitch({ order }: { order: Order }) {
   const resource = useLocalized(orders)
@@ -945,11 +913,11 @@ export function ShipSwitch({ order }: { order: Order }) {
   return (
     <Switch
       aria-label={resource.fieldLabel("status")}
-      checked={order.status === OrderStatus.shipped}
+      checked={order.status === orderStatus.values.shipped}
       onCheckedChange={(shipped) =>
         void update(
           order.id,
-          { status: shipped ? OrderStatus.shipped : OrderStatus.paid },
+          { status: shipped ? orderStatus.values.shipped : orderStatus.values.paid },
           { optimistic: true, version: order.updatedAt },
         )
       }
@@ -975,35 +943,20 @@ Word what a widget shows through `useLocalized(resource)` (`label`, `title`, `fi
 Don't write a loop that reads every page for a select's options. `useResourceOptions` reads all of them (at the service's `maxPageSize`, up to `limit`, 1000 by default, with a development warning past it) and caches them per filter and session:
 
 ```tsx
-import { defineResource, restService } from "@eskais/app-sdk"
+// admin/room-select.tsx
 import { useResourceOptions } from "@eskais/app-sdk/react"
-import { z } from "zod"
 
 import { NativeSelect } from "@/components/ui/native-select"
 
-const supplier = z.object({
-  id: z.number(),
-  name: z.string(),
-  active: z.boolean(),
-})
-type Supplier = z.infer<typeof supplier>
+import { rooms } from "./rooms"
 
-const suppliers = defineResource<Supplier>()({
-  key: "suppliers",
-  schema: supplier,
-  service: restService<Supplier, number>("/api/suppliers"),
-})
-
-export function SupplierSelect(props: { value: string; onChange: (value: string) => void }) {
-  const { options } = useResourceOptions(suppliers, {
-    filter: { active: true },
-    label: (row) => row.name,
-  })
+export function RoomSelect(props: { value: string; onChange: (value: string) => void }) {
+  const { options } = useResourceOptions(rooms, { label: (row) => row.name })
   return <NativeSelect options={options} value={props.value} onValueChange={(value) => props.onChange(value ?? "")} />
 }
 ```
 
-`ResourceCombobox all` does the same inside a form: a `Select` of every row instead of a server search. `listAll(resource, context, { filter, max })` is the read without React.
+`ResourceCombobox all` does the same inside a form: a `Select` of every row instead of a server search.
 
 ### What a list says beside its rows
 
@@ -1011,79 +964,71 @@ An endpoint that answers `{ items, total, slots, inUse }`, an amount over the wh
 
 ```ts
 // admin/bays.ts
-import { defineResource, msg, restService } from "@eskais/app-sdk"
-import { z } from "zod"
+import { defineResource, restService } from "@eskais/app-sdk"
+import { z } from "zod/mini"
 
-const bay = z.object({ id: z.string(), order: z.string(), minutes: z.number() })
-type Bay = z.infer<typeof bay>
+import { number, text } from "@/components/ui/fields"
 
-export const bays = defineResource<Bay>()({
-  key: "bays",
-  schema: bay,
-  service: restService<Bay, string>("/api/bays"), // { items, total, slots, inUse }
-  columns: [{ key: "order" }, { key: "minutes" }],
+export const bays = defineResource("bays", {
+  one: "Bay",
+  other: "Bays",
+  service: restService("/api/bays"), // { items, total, slots, inUse }
+  title: (row) => row.order,
+  fields: {
+    id: text(),
+    order: text({ label: "Order" }),
+    minutes: number({ label: "Minutes" }),
+  },
   refresh: { interval: 5_000 },
   summary: {
     schema: z.object({ slots: z.number(), inUse: z.number() }),
-    line: msg("bays.summary"), // "{inUse} of {slots} slots in use"
+    line: "{inUse} of {slots} slots in use",
   },
 })
 ```
 
-- `line` is a sentence above the list, `stats: ["held", { key: "amount", as: ColumnKind.currency }]` figures, and `totals: { total: "amount" }` a last row under the table, in that column's format.
+- `line` is a sentence above the list, `stats: { held: number({ label: "On hold" }), amount: money({ label: "Total" }) }` the figures, each shown as its field shows it, and `totals: { total: "amount" }` a last row under the table, in that column's format.
 - It's typed: `useResourceList(bays).summary?.inUse` is a number. It's cached and refreshed with its page, and it covers every row that matches the filter.
 - The service finds it in the answer's `summary` or beside the page's own members; nested elsewhere, `read` sets `summary`. In a test or a mockup, `memoryService(schema, { summary: (rows) => ({ slots: 4, inUse: rows.length }) })`.
-- Its words can live in the catalog: `resources.bays.summary`, and `resources.bays.fields.summary.<field>` for the figures' labels.
 
 ### A day of bookings by time slot
 
-Bookings, appointments or shifts by day, time and room go on `ResourceSchedule` (`shadcn add @eskais/resource-schedule`), not on a grid of slots built by hand. It reads the day's rows with `useResourceOptions` and a date filter (`{ [start]: { from: day, to: day } }` by default, `filter(day)` for your own), places each by its start and end fields (instants, or `"09:30"` for a `FieldKind.time` field) and side by side by a column field. A press on a free slot opens the resource's create form with that slot's start, end and column; a press on a booking opens its edit form:
+Bookings, appointments or shifts by day, time and room go on `ResourceSchedule` (`shadcn add @eskais/resource-schedule`), not on a grid of slots built by hand. It reads the day's rows with `useResourceOptions` and a date filter (`{ [start]: { from: day, to: day } }` by default, `filter(day)` for your own), places each by its start and end fields (instants, or `"09:30"` for a `time` field) and side by side by a column field. A press on a free slot opens the resource's create form with that slot's start, end and column; a press on a booking opens its edit form:
 
 ```tsx
 // admin/room-bookings.tsx
 import { defineResource, restService } from "@eskais/app-sdk"
 import { useResourceOptions } from "@eskais/app-sdk/react"
-import { useState } from "react"
-import { z } from "zod"
 
+import { datetime, number, relation, text } from "@/components/ui/fields"
 import { ResourceSchedule } from "@/components/ui/resource-schedule"
 
-const place = z.object({ id: z.number(), name: z.string() })
-const booking = z.object({
-  id: z.number(),
-  title: z.string().min(1),
-  placeId: z.number(),
-  startsAt: z.iso.datetime(),
-  endsAt: z.iso.datetime(),
-})
+import { rooms } from "./rooms"
 
-export const places = defineResource<z.infer<typeof place>>()({
-  key: "places",
-  schema: place,
-  service: restService<z.infer<typeof place>, number>("/api/places"),
-  title: (row) => row.name,
-})
-
-export const bookings = defineResource<z.infer<typeof booking>>()({
-  key: "bookings",
-  schema: booking,
-  service: restService<z.infer<typeof booking>, number>("/api/bookings"),
+export const bookings = defineResource("bookings", {
+  one: "Booking",
+  other: "Bookings",
+  service: restService("/api/bookings"),
   title: (row) => row.title,
-  fields: [{ key: "title" }, { key: "placeId" }, { key: "startsAt" }, { key: "endsAt" }],
+  fields: {
+    id: number(),
+    title: text({ label: "Title", required: true }),
+    roomId: relation(() => rooms, { label: "Room", show: "name", load: true, required: true }),
+    startsAt: datetime({ label: "Starts", required: true }),
+    endsAt: datetime({ label: "Ends", required: true }),
+  },
 })
 
 export function RoomBookings() {
-  const [day, setDay] = useState("2026-12-10")
-  const rooms = useResourceOptions(places)
+  const { options } = useResourceOptions(rooms)
   return (
     <ResourceSchedule
       resource={bookings}
-      day={day}
-      onDayChange={setDay}
+      defaultDay="2026-12-10"
       start="startsAt"
       end="endsAt"
-      column="placeId"
-      columns={rooms.options}
+      column="roomId"
+      columns={options}
       startHour={8}
       endHour={20}
     />
@@ -1091,41 +1036,86 @@ export function RoomBookings() {
 }
 ```
 
-`defaults(slot)` builds the new record's values yourself, `onOpen(row)` replaces the edit form, `isSlotDisabled(slot)` keeps slots (past ones) from being booked and `timeZone` sets the clock instants are read on. Without a resource, `DaySchedule` (`@eskais/day-schedule`) takes the bookings as data, and `day-schedule-time` has the time helpers (`parseTime`, `timeText`, `spanOnDay`, `slotTimes`, `overlaps`, `instantOf`): don't write your own.
+It keeps the day it shows, from `defaultDay`, and its previous and next buttons move it; `onDayChange(day)` tells you, and `day` instead of `defaultDay` holds it yourself (with `onDayChange` to keep the buttons). `defaults(slot)` builds the new record's values yourself, `onOpen(row)` replaces the edit form, `isSlotDisabled(slot)` keeps slots (past ones) from being booked and `timeZone` sets the clock instants are read on. Without a resource, `DaySchedule` (`@eskais/day-schedule`) takes the bookings as data, and `day-schedule-time` has the time helpers (`parseTime`, `timeText`, `spanOnDay`, `slotTimes`, `overlaps`, `instantOf`): don't write your own.
+
+### A calendar of records
+
+Meetings, shifts or visits across days and weeks go on `ResourceCalendar` (`shadcn add @eskais/resource-calendar`), not on a month grid built by hand. It reads the days shown with a date filter (`{ [start]: { from, to } }` by default, `filter({ from, to })` for your own), places each record by its start and end fields (datetime fields, or date fields for all-day records), and shows a record with a `recurrence` field on each of its dates. A drag saves the new times at once with the record's version; a refusal or a newer record puts it back and says why. A press on empty time adds a record named in place, and a press on an event opens its edit form. It shows one view, the week or `defaultView`; `views={[CalendarView.week, CalendarView.month]}` (from `@/components/ui/event-calendar`) adds the switch between them:
+
+```tsx
+// admin/meetings.tsx
+import { defineResource, defineValues, restService } from "@eskais/app-sdk"
+
+import { choice, datetime, number, recurrence, text } from "@/components/ui/fields"
+import { ResourceCalendar } from "@/components/ui/resource-calendar"
+import { Tone } from "@/lib/tone"
+
+const meetingKind = defineValues({
+  internal: { label: "Internal", tone: Tone.info },
+  client: { label: "Client", tone: Tone.violet },
+})
+
+export const meetings = defineResource("meetings", {
+  one: "Meeting",
+  other: "Meetings",
+  service: restService("/api/meetings"),
+  title: (row) => row.title,
+  fields: {
+    id: number(),
+    title: text({ label: "Title", required: true }),
+    kind: choice(meetingKind, { label: "Kind" }),
+    startsAt: datetime({ label: "Starts", required: true }),
+    endsAt: datetime({ label: "Ends", required: true }),
+    repeat: recurrence({ label: "Repeats", nullable: true, series: { start: "startsAt" } }),
+  },
+})
+
+export function Meetings() {
+  return (
+    <ResourceCalendar
+      resource={meetings}
+      start="startsAt"
+      end="endsAt"
+      tone={(row) => (row.kind === meetingKind.values.client ? "violet" : "info")}
+    />
+  )
+}
+```
+
+Only a repeating record's own date moves; the other dates follow its form. A repeating record whose first date is before the days shown needs a `filter` that still returns it. Without a resource, `EventCalendar` (`@eskais/event-calendar`) takes the events as data.
 
 A collection under a parent (`GET /api/projects/{id}/tasks`) is one resource with a `scope`. Put the parent's id in the service's path, and give the item paths their own base:
 
 ```ts
+// admin/project-tasks.ts
 import { defineResource, restService } from "@eskais/app-sdk"
-import { z } from "zod"
 
-const project = z.object({ id: z.number(), name: z.string() })
-const task = z.object({
-  id: z.number(),
-  projectId: z.number(),
-  title: z.string(),
-})
-type Project = z.infer<typeof project>
-type Task = z.infer<typeof task>
-type TaskFilter = { projectId?: number; status?: string }
-type TaskInput = { projectId: number; title: string }
+import { number, relation, text } from "@/components/ui/fields"
 
-export const projects = defineResource<Project>()({
-  key: "projects",
-  schema: project,
-  service: restService<Project, number>("/api/projects"),
+export const projects = defineResource("projects", {
+  one: "Project",
+  other: "Projects",
+  service: restService("/api/projects"),
+  title: (row) => row.name,
+  fields: { id: number(), name: text({ label: "Name", required: true }) },
 })
 
-export const tasks = defineResource<Task>()({
-  key: "tasks",
-  schema: task,
-  service: restService<Task, number, TaskFilter, TaskInput>("/api/projects/{projectId}/tasks", {
+export const projectTasks = defineResource("tasks", {
+  one: "Task",
+  other: "Tasks",
+  service: restService("/api/projects/{projectId}/tasks", {
     paths: { get: "/api/tasks", update: "/api/tasks", remove: "/api/tasks" },
   }),
+  title: (row) => row.title,
+  fields: {
+    id: number(),
+    projectId: relation(() => projects, { label: "Project", show: "name", load: true, required: true, filter: true }),
+    title: text({ label: "Title", required: true }),
+  },
   scope: { parent: () => projects, key: "projectId" },
 })
 
-export const launchTasks = tasks.at(7).paths.list() // "/projects/7/tasks"
+export const launchTasks = projectTasks.at(7).paths.list() // "/projects/7/tasks"
 ```
 
 - `{projectId}` comes from the list's filter or the create's body, and leaves the query and the body. A function of the filter (`list: (filter) => …`) works too.
@@ -1135,17 +1125,18 @@ export const launchTasks = tasks.at(7).paths.list() // "/projects/7/tasks"
 - `NavScreen` and `navPage` serve those nested paths once `projects` is in the manifest; the scoped resource needs no nav item. Link to a task from elsewhere with `tasks.paths.record(row)`, which nests it under its own project.
 - Without a nested collection, a `hasMany` tab on the parent's page still works: its table is fixed to the parent and its form starts with the parent's id.
 
-A column with `editable: true` edits in the table, with the editor of the form's field of the same key: Enter or F2 opens it, Enter or Tab saves, Escape puts the value back. Text, textarea, email, number, currency, select, radio, date and `belongsTo` fields do; a field that is `readOnly`, or a session without `update`, keeps the value and says why. The save is the resource's update, optimistic, with the record's version; a refusal says what the server said of the field, worded as in a form. A person types a number as the app's language writes it: `1.234,50` in Spanish, where `93.50` works too and `1.234` is 1234. Agents call `editCell(id, column, value)` on the list, with a number or plain text (`"1.234"` is 1.234 in every language).
+A field with `column: { editable: true }` edits in the table, with its form's control: Enter or F2 opens it, Enter or Tab saves, Escape puts the value back. Text, number, money, choice, date and relation fields do; a field that is `readOnly`, or a session without `update`, keeps the value and says why. The save is the resource's update, optimistic, with the record's version; a refusal says what the server said of the field, worded as in a form. A person types a number as the app's language writes it: `1.234,50` in Spanish, where `93.50` works too and `1.234` is 1234. Agents call `editCell(id, column, value)` on the list, with a number or plain text (`"1.234"` is 1.234 in every language). Every editable cell is named by its column and the record's title before its value ("Status, Ship it Blocked"), so a screen reader, an agent or a test finds it by column (`getByRole("button", { name: /^Status, Ship it/ })`).
 
-A press on a row opens its record, except on a control in it. The title's column is a link to the same page by itself (the column of `titleField`, or the first whose value is the title); `link: true` puts the link on another column. A resource with no page per record gets `ResourceTable onRowOpen={false} inlineActions` (or `ResourcePage detail={false} form={false} inlineActions`): rows don't open, and edit, the row's actions and Delete are buttons in a group named "Actions for <title>". `edit={false}` on `ResourceTable` leaves Edit out (`ResourcePage form={false}` does too). `filterUi={ServerDataTableFilterUi.bar}` on either shows every declared filter (checkbox, tokens, `allLabel` included) as a labelled control above the table, kept in the view and the URL like the chips, with a reset button while one is set; `filterToolbar` puts a filter UI of your own in its place, and `footer={ServerDataTableFooter.page}` says "Page 1 of 3". `selectionBar={SelectionBarVisibility.always}` keeps the bar of bulk actions with no row selected ("0 selected", its actions off), for a screen whose bulk actions stay in view. A currency column shows `currency: "USD"` on the column, or the locale's (`defineLocale(code, { currency: "USD" })`).
+A press on a row opens its record, except on a control in it. The title's column is a link to the same page by itself (the first whose value is the title); `column: { link: true }` puts the link on another column. A resource with no page per record gets `ResourceTable onRowOpen={false} inlineActions` (or `ResourcePage detail={false} form={false} inlineActions`): rows don't open, and edit, the row's actions and Delete are buttons in a group named "Actions for <title>". `edit={false}` on `ResourceTable` leaves Edit out (`ResourcePage form={false}` does too). `filterUi={ServerDataTableFilterUi.bar}` on either shows every declared filter (checkbox, tokens, `allLabel` included) as a labelled control above the table, kept in the view and the URL like the chips, with a reset button while one is set; `filterToolbar` puts a filter UI of your own in its place, and `footer={ServerDataTableFooter.page}` says "Page 1 of 3". `selectionBar={SelectionBarVisibility.always}` keeps the bar of bulk actions with no row selected ("0 selected", its actions off), for a screen whose bulk actions stay in view.
 
-Filters the blocks draw besides selects and ranges:
+`filter: true` asks for one value, and a number, money or a date for a range. `Filter.multiple` takes several. Beyond those:
 
-| Filter                                                                                                                                     | Draws                                                         |
-| ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
-| `{ key: "lowStock", as: FilterKind.checkbox }`                                                                                             | one checkbox; checked filters by `true`, unchecked by nothing |
-| `{ key: "status", allLabel: msg("…allStatuses") }`                                                                                         | the select's clearing choice says "All statuses"              |
-| `{ key: "assigneeId", resource: () => users, tokens: [{ value: "me", label: msg("…me") }, { value: "none", label: msg("…unassigned") }] }` | Me, Unassigned, then every user by name                       |
+| Filter                                                                                                   | Draws                                            |
+| -------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| `filters: { lowStock: flag({ label: "Low stock" }) }`                                                    | one checkbox; checked filters, unchecked doesn't |
+| `status: choice(orderStatus, { filter: { allLabel: "All statuses" } })`                                  | the choice that clears it, in your words         |
+| `assignee: relation(() => agents, { show: "name", filter: { tokens: [{ value: "me", label: "Me" }] } })` | Me, then every agent by name                     |
+| `status: choice(orderStatus, { filter: { by: Filter.multiple, initial: ["pending"] } })`                 | a list that opens filtered                       |
 
 Write tokens and checkboxes to the backend's words with the codec: `tokenParam({ me: "me", unassigned: "none" })`, `flagParam({ on: "overdue" })`.
 
@@ -1153,26 +1144,13 @@ Write tokens and checkboxes to the backend's words with the codec: `tokenParam({
 
 ## A conversation on a record: replies and internal notes
 
-A ticket's (or a claim's, an order's) replies and notes are a `defineThread` under the record's resource, drawn by `ResourceThread` (`npx shadcn@latest add @eskais/resource-thread`). Never write the message list, the Reply/Note switch, the Cmd/Ctrl+Enter handler or the `{ message, ticket }` wrapper by hand, and never use the `Conversation` block for it: that one is a chat log with an AI agent.
+A ticket's (or a claim's, an order's) replies and notes are a `defineThread` under the record's resource, drawn by `ResourceThread` (`npx shadcn@4.23.0 add @eskais/resource-thread`). Never write the message list, the Reply/Note switch, the Cmd/Ctrl+Enter handler or the `{ message, ticket }` wrapper by hand, and never use the `Conversation` block for it: that one is a chat log with an AI agent.
 
-```tsx
+```ts
 // admin/ticket-messages.ts
-import { defineResource, defineThread, msg, restService, restThread, ThreadMessageKind } from "@eskais/app-sdk"
-import { z } from "zod"
+import { defineThread, restThread, ThreadMessageKind } from "@eskais/app-sdk/features"
 
-const ticket = z.object({
-  id: z.number(),
-  subject: z.string(),
-  status: z.enum(["open", "pending", "closed"]),
-})
-export type Ticket = z.infer<typeof ticket>
-
-export const tickets = defineResource<Ticket>()({
-  key: "tickets",
-  schema: ticket,
-  service: restService<Ticket, number>("/api/tickets"),
-  title: (row) => row.subject,
-})
+import { tickets } from "./tickets"
 
 export const ticketMessages = defineThread(tickets, {
   id: "messages",
@@ -1182,7 +1160,7 @@ export const ticketMessages = defineThread(tickets, {
   }),
   can: {
     [ThreadMessageKind.note]: (_ticket, session) =>
-      session?.user ? true : { allowed: false, reason: msg("tickets.staffOnly") },
+      session?.user ? true : { allowed: false, reason: "Only the team writes notes." },
   },
 })
 ```
@@ -1191,7 +1169,8 @@ export const ticketMessages = defineThread(tickets, {
 // app/tickets/[id]/ticket-thread.tsx
 import { ResourceThread } from "@/components/ui/resource-thread"
 
-import { ticketMessages, type Ticket } from "../../../admin/ticket-messages"
+import { ticketMessages } from "@/admin/ticket-messages"
+import type { Ticket } from "@/admin/tickets"
 
 export function TicketThread({ ticket }: { ticket: Ticket }) {
   return <ResourceThread thread={ticketMessages} id={ticket.id} row={ticket} />
