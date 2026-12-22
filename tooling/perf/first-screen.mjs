@@ -6,10 +6,14 @@ const resourceMarks = {
   data: "[data-slot=board-transfer-card], [data-slot=row-navigation-row]",
 }
 
+// Perf: rows that came before the menu's module drew 25 stand-in buttons more, and on a busy machine they did: held
+// back, they come last in every load.
+const heldRows = "?demo=backoffice&latency=1500"
+
 /** The resource screens whose cold load `budgets.json` holds, each under its `firstScreens` id. */
 const firstScreens = [
-  { id: "resource-table", query: "?demo=backoffice#/orders-table" },
-  { id: "resource-board", query: "?demo=backoffice#/orders-board" },
+  { id: "resource-table", query: `${heldRows}#/orders-table` },
+  { id: "resource-board", query: `${heldRows}#/orders-board` },
 ]
 
 // Perf: `probe.js` installs the hook React calls after each commit, so what a commit put on the page is read as it ends.

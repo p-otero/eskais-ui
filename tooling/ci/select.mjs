@@ -148,7 +148,7 @@ function checkCoverage(graph, read) {
       (file) => file.startsWith("tooling/") && file.endsWith(".mjs") && file !== "tooling/showcase-browser.mjs",
     )
     const literals = new Set(
-      scripts.flatMap((file) => [...read(file).matchAll(/["'`/=]([\w-]+)["'`&$]/g)].map((match) => match[1])),
+      scripts.flatMap((file) => [...read(file).matchAll(/["'`/=]([\w-]+)["'`&$#]/g)].map((match) => match[1])),
     )
     const demos = new Set(check.demos ?? [])
     if (check.showcase !== false) {

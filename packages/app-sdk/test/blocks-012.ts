@@ -15,7 +15,14 @@ export const blocksShippedPath = resolve(import.meta.dirname, "..", "src", "cli"
 export const migrated012Path = resolve(import.meta.dirname, "..", "src", "cli", "blocks-012-migrated.ts")
 
 /** Spec: the commits whose registry shipped App SDK 0.12's blocks: the v0.5.0 release, then main until 0.13. */
-const releases = ["v0.5.0", "86f484da", "7e515251", "6c733086"]
+const releases = [
+  "v0.5.0",
+  "86f484dab7b61da55c4e7b0deee00890258f39d8",
+  "7e51525143ed8a14d51bf4cc85c8009622fdbcb1",
+  "6c733086425a976e7e5b813623228ef1085d9171",
+]
+
+const refspec = (release: string) => (release.startsWith("v") ? `refs/tags/${release}:refs/tags/${release}` : release)
 
 type Shipped = { path: string; content: string }
 
@@ -194,6 +201,10 @@ export function blocksShippedSource(shipped: ReturnType<typeof blocksShipped>): 
   ].join("\n")
 }
 
+// Spec: CI's checkout has one commit, so its unit job fetches these with what this prints.
+if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv.includes("--refspecs")) {
+  process.stdout.write(`${releases.map(refspec).join("\n")}\n`)
+}
 if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv.includes("--write")) {
   const found = blocks012()
   writeFileSync(blocks012Path, blocks012Source(found))

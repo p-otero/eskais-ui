@@ -7,6 +7,8 @@ import { resolve } from "node:path"
 
 import { chromium } from "playwright"
 
+import { instrumented } from "./showcase-browser.mjs"
+
 const app = resolve(import.meta.dirname, "..", "apps", "next-example")
 const skipBuild = process.argv.includes("--no-build")
 const failures = []
@@ -54,7 +56,7 @@ const origin = `http://localhost:${String(port)}`
 const server = next(["start", "--port", String(port)], { stdio: ["ignore", "pipe", "inherit"] })
 await new Promise((ready) => server.stdout.on("data", (chunk) => String(chunk).includes("Ready") && ready()))
 
-const browser = await chromium.launch({ channel: "chrome" })
+const browser = instrumented(await chromium.launch({ channel: "chrome" }))
 const errors = []
 
 // Spec: the 404 pages, and the breadcrumb on the missing record's 404 asking for its title. A sign-in with an unknown
@@ -345,9 +347,12 @@ try {
           records.length === 0,
           records.join(", "),
         )
+        const repeated = [...new Set(calls.filter((call, index) => calls.indexOf(call) !== index))]
+        check("and what its HTML hasn't, once", repeated.length === 0, repeated.join(", "))
 
         await page.goto(`${origin}/countries`)
         await page.getByRole("table", { name: "Países" }).waitFor()
+        await settled(page)
         await page.getByRole("combobox", { name: "Idioma" }).click()
         await page.getByRole("option", { name: "English" }).click()
         await page.getByRole("table", { name: "Countries" }).waitFor()
@@ -368,6 +373,7 @@ try {
         const before = await form.getByRole("textbox", { name: "Nombre" }).inputValue()
         await page.reload()
         await form.waitFor()
+        await settled(page)
         check(
           "a reload on a deep link shows the same record",
           (await form.getByRole("textbox", { name: "Nombre" }).inputValue()) === before,

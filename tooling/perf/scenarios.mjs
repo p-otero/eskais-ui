@@ -17,6 +17,10 @@ async function glass(page) {
   await page.waitForTimeout(400)
 }
 
+// Perf: a 3D scene's worker reports its first frame with one commit, which a machine with no GPU gets seconds later.
+const sceneShown = (page, attribute) =>
+  page.locator(`[${attribute}]:not([${attribute}="pending"])`).waitFor({ state: "attached" })
+
 const keyScenarios = [
   {
     id: "list-1k",
@@ -302,7 +306,7 @@ const keyScenarios = [
   {
     id: "safe-vault",
     label: "SafeVault, 3D safe drawn in its worker (→, ←, Enter)",
-    settle: 3000,
+    setup: (page) => sceneShown(page, "data-vault"),
     focus: '[data-slot="safe-dial-dial"] input[type="range"]',
     keys: [...repeat("ArrowRight", 12), ...repeat("ArrowLeft", 6), "Enter", ...repeat("ArrowRight", 4)],
     held: "ArrowRight",
@@ -310,6 +314,7 @@ const keyScenarios = [
   {
     id: "vinyl-scrubber",
     label: "VinylScrubber, 2,000 peaks (→, Page Up, ←)",
+    setup: (page) => sceneShown(page, "data-vinyl"),
     focus: '[data-slot="vinyl-panel"] input[type="range"]',
     keys: [...repeat("ArrowRight", 10), ...repeat("PageUp", 4), ...repeat("ArrowLeft", 6)],
     held: "ArrowRight",

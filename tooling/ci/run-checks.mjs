@@ -73,6 +73,8 @@ function pagesOpened(file, pages) {
   for (const line of readFileSync(file, "utf8").split("\n")) {
     if (!line.startsWith("http://localhost")) continue
     const url = new URL(line)
+    // Spec: the showcase is one page at `/`; an `.html` address is a page the check itself serves.
+    if (url.pathname.endsWith(".html")) continue
     const demo = url.searchParams.get("demo")
     demos.add(demo !== null && pages.has(demo) ? demo : "home")
     if (demo === "perf" && url.searchParams.get("scenario")) scenarios.add(url.searchParams.get("scenario"))

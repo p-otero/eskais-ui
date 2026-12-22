@@ -177,7 +177,7 @@ export function InviteMember() {
 - A `text` is checked and sent without the spaces and line breaks at its ends, in a form, a cell, an action, an import, settings and what an agent gives: a name of only spaces fails `required`, and `minLength`, `validate` and `check` read the trimmed one. The box keeps what's typed. A record's text nobody touched goes as it came, and an edit that only adds spaces isn't a change. `trim: false` sends them, for a code where they count; a password always does. Don't add a schema with `.trim()`.
 - `transient: true` is any other field only in the form: `check` reads it, and it's never sent.
 - `hidden: { refund: (values, { row, session }) => … }` gets the row the form acts on; there is none in a global or bulk action.
-- A schema already written still works as `input: inviteInput`, with `fields: { role: { … } }` for what it can't say. Write new ones as fields.
+- `input` takes fields, not a schema: a `z.object` there doesn't compile. `app-sdk migrate` rewrites one written for 0.12 (`references/migrating-0.13.md`).
 - A row action opens its form with those fields. To pick fields or bring your own for one table, pass `{ action, fields, form }` in `ResourceTable`'s or `ResourceRowActions`' `actions`, or `fields` and `form` to `ResourceActionButton` (its children stay the button's content).
 
 For your own markup, `useActionForm(action, { on, partial, values })` gives `fields`, `submit(values)` (it never rejects: `run`'s result, `{ ok: true, value, message }` or `{ ok: false, reason, fields, root }` `pending` when the backend holds it, and `partial` when the form stays open), `fieldErrors`, `rootError`, `message`, `partial`, `retry()` and `reset()`.

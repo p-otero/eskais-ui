@@ -46,7 +46,8 @@ the page doing more (an LCP budget went over on a loaded machine). The shell loa
 
 It loads each resource screen under `firstScreens` cold (`first-screen.mjs`) and counts, without a clock: the commits
 from the app's frame to the screen's header, 0 when both come at once, and the nodes the page makes until it stands
-still, thrown away ones included (5% of slack). A part that suspends the screen's first render hides it for 300 ms, the
+still, thrown away ones included (5% of slack). The rows are held back until the parts are here (`&latency=`), so the
+count doesn't depend on which came first. A part that suspends the screen's first render hides it for 300 ms, the
 time React holds what follows a `<Suspense>` fallback, however fast its module comes: the header came 5 commits late and
 the table made 5,000 nodes instead of 2,100, while every other budget passed.
 

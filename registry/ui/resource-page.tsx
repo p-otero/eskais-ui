@@ -44,7 +44,14 @@ import type { ExporterOption } from "@/components/ui/resource-export"
 import { startRows } from "@/components/ui/server-data-queries"
 import { ResourceTable, type SelectionBarVisibility } from "@/components/ui/resource-table"
 import type { ServerDataTableFilterUi, ServerDataTableFooter } from "@/components/ui/server-data-table"
-import { LazyStatus, LoadStart, lazyModule, useDeclaredModule, useLazyModule } from "@/components/ui/use-lazy-module"
+import {
+  LazyStatus,
+  LoadStart,
+  lazyModule,
+  useDeclaredModule,
+  useHydrating,
+  useLazyModule,
+} from "@/components/ui/use-lazy-module"
 import { mediaQueryStore, narrowQuery, useMediaQuery } from "@/components/ui/use-media-query"
 import { Navigation } from "@/lib/page-source"
 
@@ -106,7 +113,8 @@ function CardsPlace<T, Id, F>({
   const { labels, resource } = useResourceLayer(resourceProp)
   const { source } = useResourceCards(resource, view)
   const client = useQueryClient()
-  startRows(client, source, viewPageController(view, source).getState().request, Navigation.infinite)
+  if (!useHydrating())
+    startRows(client, source, viewPageController(view, source).getState().request, Navigation.infinite)
   return <LoadingState label={labels.loading} variant="skeleton" rows={8} size={EmptySize.inline} />
 }
 

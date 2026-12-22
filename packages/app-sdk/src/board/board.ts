@@ -66,10 +66,12 @@ export type BoardOptions<T, F, V extends string> = {
   /** A field added up under each column's title, as its column prints it: `"amount"`. */
   total?: Path<T>
   /** The most cards a column holds: a card from elsewhere can't enter a full column. */
-  wipLimits?: Readonly<Partial<Record<V, number>>>
+  wipLimits?: Readonly<Partial<Record<NoInfer<V>, number>>>
   /** A `defineWorkflow` over `groupBy`, or which columns go to which. */
+  // Workaround: with the columns read from `allowed`'s keys, one `into` alone names is unknown, and TypeScript doesn't
+  // report an unknown key inside a union: its `input` would go unchecked.
   // oxlint-disable-next-line typescript/no-explicit-any -- a workflow's transition inputs aren't part of the board's type; it moves through `move`
-  move?: Workflow<T, V, any, any, any> | BoardMoveOptions<T, V>
+  move?: Workflow<T, V, any, any, any> | BoardMoveOptions<T, NoInfer<V>>
   /** Its filters and search, in the URL like a list's (`defineView`). */
   view?: ViewOptions<F>
   /** The most cards it reads. Default 500. */

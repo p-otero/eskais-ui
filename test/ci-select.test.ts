@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest"
 
 import { checks } from "../tooling/ci/checks.mjs"
 import { buildGraph, root } from "../tooling/ci/graph.mjs"
-import { derivedGlobals, registryItems, select } from "../tooling/ci/select.mjs"
+import { checkCoverage, derivedGlobals, registryItems, select } from "../tooling/ci/select.mjs"
 
 const graph = buildGraph()
 // Perf: every selection reads the same few hundred files; the tests read each once.
@@ -45,6 +45,11 @@ describe("CI selection", () => {
     "apps/showcase/src/main.tsx",
   ])("runs everything for %s", (path) => {
     expect(modified(path).full).toBe(true)
+  })
+
+  it("runs a check for the demo its script opens on a hash route", () => {
+    const { coverage } = checkCoverage(graph, read)
+    expect(coverage.get("page-copilot")?.demos).toContain("page-copilot")
   })
 
   it("runs everything for a module most items import, found from the graph", () => {

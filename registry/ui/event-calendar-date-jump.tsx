@@ -29,11 +29,7 @@ function CalendarDateJump({ handle, model, title, date, today, locale, className
         tooltip={false}
         className={`h-auto max-w-full min-w-0 px-inset-chip py-0 ${className}`}
       >
-        {/* Workaround: a week's title comes from `formatRange`, which Node's ICU and the browser's space differently
-            ("14–20 Dec 2026", "14 – 20 Dec 2026"), so a server-rendered title is kept until the period changes. */}
-        <span className="truncate" suppressHydrationWarning>
-          {title}
-        </span>
+        <span className="truncate">{title}</span>
         <ChevronDownIcon className="text-muted-foreground" />
       </PopoverTrigger>
       <PopoverContent align="start" className="w-auto p-items">

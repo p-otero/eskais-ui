@@ -69,6 +69,8 @@ function clearStorageSafe() {
   }
 }
 
+const owed = (controller: string, work = "its promise"): PendingWork => ({ controller, resource: undefined, work })
+
 const isIdle = (client: QueryClient) => client.isFetching() === 0 && client.isMutating() === 0
 
 function queriesPending(clients: readonly QueryClient[]): PendingWork[] {
@@ -290,18 +292,22 @@ export function useTestHarness({
     function settled(options: TestSettledOptions = {}): Promise<void> {
       const timeoutMs = options.timeoutMs ?? defaultTimeoutMs
       const deadline = Date.now() + timeoutMs
-      const timeout = () => new SettledTimeoutError(timeoutMs, pending())
+      const timeout = (otherwise: readonly PendingWork[] = []) => {
+        const work = pending()
+        return new SettledTimeoutError(timeoutMs, work.length === 0 ? otherwise : work)
+      }
       // Spec: one pass waits for everything once; a pass that saw a query or mutation change or left work pending
       // runs again, so work started while another part was waited for is waited for too.
       const pass = async (): Promise<void> => {
         const watched = clients()
-        let activity = 0
-        const count = (event: { type: string }) => {
-          if (changes.has(event.type)) activity += 1
-        }
+        const changed = new Set<string>()
         const stops = watched.flatMap((each) => [
-          each.getQueryCache().subscribe(count),
-          each.getMutationCache().subscribe(count),
+          each.getQueryCache().subscribe(({ type, query }) => {
+            if (changes.has(type)) changed.add(query.queryHash)
+          }),
+          each.getMutationCache().subscribe(({ type }) => {
+            if (changes.has(type)) changed.add("a mutation")
+          }),
         ])
         try {
           await Promise.all(
@@ -312,13 +318,14 @@ export function useTestHarness({
             ),
           )
           await Promise.all(watched.map((each) => waitQueryClientIdle(each, deadline, timeout)))
-          if (onSettled !== undefined) await withDeadline(Promise.resolve(onSettled()), deadline, timeout)
+          if (onSettled !== undefined)
+            await withDeadline(Promise.resolve(onSettled()), deadline, () => timeout([owed("onSettled")]))
           await waitUiTransitionsIdle(deadline, timeout)
         } finally {
           for (const stop of stops) stop()
         }
-        if (activity === 0 && pending().length === 0) return
-        if (Date.now() >= deadline) throw timeout()
+        if (changed.size === 0 && pending().length === 0) return
+        if (Date.now() >= deadline) throw timeout(Array.from(changed, (key) => owed("cache", `${key} keeps changing`)))
         await pass()
       }
       return pass()

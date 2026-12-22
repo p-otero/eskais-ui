@@ -17,14 +17,14 @@ then what is left of it plus the headless tests, from Vitest's per-test duration
 
 | App | Kind | Our lines | Registry lines | Page gzip | Tests per state | Need a DOM | Test time | Steps that pay off | Escapes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| a-fetch-crud | migration | 297 → 219 | 2679 | 67.9 KB → 143.4 KB | 6/6, 6/6, 6/8, 8/9, 8/9 | 6 of 6 → 3 of 6 | 0.38 s → 0.17 s | 3/4 | 8 |
-| a-fetch-crud-staged | migration | 297 → 315 | 0 | 67.9 KB → 91.2 KB | 6/6, 8/8, 8/8 | 6 of 6 → 4 of 6 | 0.54 s → 0.38 s | 0/2 | 2 |
-| b-tanstack-query | migration | 218 → 231 | 2679 | 77.2 KB → 143.9 KB | 4/4, 4/4, 5/5, 6/6, 7/7, 8/8 | 4 of 4 → 0 of 4 | 0.29 s → 0.11 s | 2/5 | 5 |
-| b-tanstack-query-staged | migration | 218 → 251 | 0 | 77.2 KB → 92.5 KB | 4/4, 6/6, 7/7 | 4 of 4 → 1 of 4 | 0.28 s → 0.19 s | 0/2 | 3 |
-| c-aggregate-rpc | migration | 227 → 260 | 25059 | 67.6 KB → 187.2 KB | 5/5, 5/5, 5/5, 5/5, 6/6 | 5 of 5 → 4 of 5 | 0.21 s → 0.34 s | 0/4 | 6 |
-| c-aggregate-rpc-staged | migration | 227 → 252 | 0 | 67.6 KB → 79.6 KB | 5/5, 6/6, 7/7 | 5 of 5 → 3 of 5 | 0.22 s → 0.15 s | 1/2 | 1 |
-| d-back-office | built | 314 | 53986 | 558.2 KB | 14/14 | 2 of 8 → 2 of 8 | 1.30 s → 0.57 s |  | 4 |
-| e-saas-billing | built | 399 | 54144 | 553.9 KB | 7/7 | 3 of 5 → 3 of 5 | 0.87 s → 0.66 s |  | 8 |
+| a-fetch-crud | migration | 297 → 229 | 2752 | 67.9 KB → 143.6 KB | 6/6, 6/6, 6/8, 8/9, 8/9 | 6 of 6 → 3 of 6 | 0.43 s → 0.17 s | 3/4 | 8 |
+| a-fetch-crud-staged | migration | 297 → 315 | 0 | 67.9 KB → 92.5 KB | 6/6, 8/8, 8/8 | 6 of 6 → 4 of 6 | 0.43 s → 0.26 s | 0/2 | 2 |
+| b-tanstack-query | migration | 218 → 241 | 2752 | 77.2 KB → 144.4 KB | 4/4, 4/4, 5/5, 6/6, 7/7, 8/8 | 4 of 4 → 0 of 4 | 0.27 s → 0.11 s | 2/5 | 5 |
+| b-tanstack-query-staged | migration | 218 → 251 | 0 | 77.2 KB → 93.4 KB | 4/4, 6/6, 7/7 | 4 of 4 → 1 of 4 | 0.31 s → 0.18 s | 0/2 | 3 |
+| c-aggregate-rpc | migration | 227 → 265 | 25832 | 67.6 KB → 188.0 KB | 5/5, 5/5, 5/5, 5/5, 6/6 | 5 of 5 → 4 of 5 | 0.18 s → 0.36 s | 0/4 | 6 |
+| c-aggregate-rpc-staged | migration | 227 → 252 | 0 | 67.6 KB → 80.9 KB | 5/5, 6/6, 7/7 | 5 of 5 → 3 of 5 | 0.20 s → 0.17 s | 1/2 | 1 |
+| d-back-office | built | 306 | 59260 | 500.9 KB | 14/14 | 2 of 8 → 2 of 8 | 1.55 s → 0.64 s |  | 4 |
+| e-saas-billing | built | 405 | 59418 | 502.1 KB | 7/7 | 3 of 5 → 3 of 5 | 1.01 s → 0.73 s |  | 8 |
 
 ## Each app, state by state
 
@@ -34,11 +34,11 @@ A REST list with its filters and page in the URL, a create form that shows the s
 
 | State | Piece | Lines (+/−) | Our lines | Registry lines | Page raw | Page gzip | Δ gzip | Tests | Need a DOM | Headless | Moved | Test time | Types | Verdict |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| before |  |  | 297 | 0 | 219.2 KB | 67.9 KB |  | 6/6 | 6 of 6 | 0 | 0 | 0.38 s → 0.38 s | ok |  |
-| 01-data-layer | DataLayer + createDataClient + historyRouter | +14 / −1 | 310 | 2679 | 294.1 KB | 92.8 KB | +24.9 KB | 6/6 | 6 of 6 | 0 | ±0 | 0.44 s → 0.44 s | ok | **doesn't pay off** |
-| 02-resource-list | defineResource + restService + useView + useResourceList | +48 / −100 | 258 | 2679 | 446.0 KB | 139.6 KB | +46.8 KB | 6/8 | 4 of 6 | 2 | +2 | 0.30 s → 0.15 s | ok | pays off |
-| 03-create | useResourceMutations().create + defineErrors({ messageSource: server }) | +27 / −43 | 242 | 2679 | 458.9 KB | 143.6 KB | +4.0 KB | 8/9 | 3 of 6 | 3 | +1 | 0.34 s → 0.18 s | ok | pays off |
-| 04-optimistic-toggle | useResourceMutations().update(…, { optimistic: true }) | +10 / −33 | 219 | 2679 | 458.6 KB | 143.4 KB | −0.2 KB | 8/9 | 3 of 6 | 3 | ±0 | 0.34 s → 0.17 s | ok | pays off |
+| before |  |  | 297 | 0 | 219.2 KB | 67.9 KB |  | 6/6 | 6 of 6 | 0 | 0 | 0.43 s → 0.43 s | ok |  |
+| 01-data-layer | DataLayer + createDataClient + historyRouter | +14 / −1 | 310 | 2752 | 294.1 KB | 92.8 KB | +24.9 KB | 6/6 | 6 of 6 | 0 | ±0 | 0.39 s → 0.39 s | ok | **doesn't pay off** |
+| 02-resource-list | defineResource + restService + useView + useResourceList | +58 / −100 | 268 | 2752 | 437.7 KB | 139.3 KB | +46.5 KB | 6/8 | 4 of 6 | 2 | +2 | 0.26 s → 0.15 s | ok | pays off |
+| 03-create | useResourceMutations().create + defineErrors({ messageSource: server }) | +27 / −43 | 252 | 2752 | 450.7 KB | 143.8 KB | +4.4 KB | 8/9 | 3 of 6 | 3 | +1 | 0.34 s → 0.16 s | ok | pays off |
+| 04-optimistic-toggle | useResourceMutations().update(…, { optimistic: true }) | +10 / −33 | 229 | 2752 | 450.3 KB | 143.6 KB | −0.2 KB | 8/9 | 3 of 6 | 3 | ±0 | 0.36 s → 0.17 s | ok | pays off |
 
 Behaviour that changed (tests that fail):
 
@@ -53,9 +53,9 @@ The same tickets app moved only as far as stages 0 and 1: its create and toggle 
 
 | State | Piece | Lines (+/−) | Our lines | Registry lines | Page raw | Page gzip | Δ gzip | Tests | Need a DOM | Headless | Moved | Test time | Types | Verdict |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| before |  |  | 297 | 0 | 219.2 KB | 67.9 KB |  | 6/6 | 6 of 6 | 0 | 0 | 0.54 s → 0.54 s | ok |  |
-| 01-actions | defineAction({ run }) over the app's functions + defineApp + app.as(user).run | +32 / −21 | 308 | 0 | 250.5 KB | 79.5 KB | +11.6 KB | 8/8 | 4 of 6 | 2 | +2 | 0.49 s → 0.35 s | ok | **doesn't pay off** |
-| 02-query | useQuery with the app's key + mutationOptionsOf on the app's own QueryClient | +54 / −47 | 315 | 0 | 290.5 KB | 91.2 KB | +11.7 KB | 8/8 | 4 of 6 | 2 | ±0 | 0.53 s → 0.38 s | ok | **doesn't pay off** |
+| before |  |  | 297 | 0 | 219.2 KB | 67.9 KB |  | 6/6 | 6 of 6 | 0 | 0 | 0.43 s → 0.43 s | ok |  |
+| 01-actions | defineAction({ run }) over the app's functions + defineApp + app.as(user).run | +32 / −21 | 308 | 0 | 254.0 KB | 80.8 KB | +12.8 KB | 8/8 | 4 of 6 | 2 | +2 | 0.40 s → 0.25 s | ok | **doesn't pay off** |
+| 02-query | useQuery with the app's key + mutationOptionsOf on the app's own QueryClient | +54 / −47 | 315 | 0 | 294.1 KB | 92.5 KB | +11.7 KB | 8/8 | 4 of 6 | 2 | ±0 | 0.41 s → 0.26 s | ok | **doesn't pay off** |
 
 ### b-tanstack-query: Invoices on TanStack Query
 
@@ -63,12 +63,12 @@ Queries and mutations on TanStack Query, a bulk payment the server takes in one 
 
 | State | Piece | Lines (+/−) | Our lines | Registry lines | Page raw | Page gzip | Δ gzip | Tests | Need a DOM | Headless | Moved | Test time | Types | Verdict |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| before |  |  | 218 | 0 | 252.5 KB | 77.2 KB |  | 4/4 | 4 of 4 | 0 | 0 | 0.29 s → 0.29 s | ok |  |
-| 01-data-layer | DataLayer + createDataClient | +6 / −4 | 220 | 2679 | 293.0 KB | 92.4 KB | +15.2 KB | 4/4 | 4 of 4 | 0 | ±0 | 0.27 s → 0.27 s | ok | **doesn't pay off** |
-| 02-resource-list | defineResource + restService + useResourceList | +45 / −29 | 236 | 2679 | 427.7 KB | 133.6 KB | +41.3 KB | 5/5 | 3 of 4 | 1 | +1 | 0.31 s → 0.22 s | ok | **doesn't pay off** |
-| 03-archive-action | defineAction({ request }) + useAction + defineErrors({ messageSource: server }) | +18 / −19 | 235 | 2679 | 455.2 KB | 142.7 KB | +9.1 KB | 6/6 | 2 of 4 | 2 | +1 | 0.29 s → 0.18 s | ok | pays off |
-| 04-bulk-pay | defineAction({ scope: bulk, request }) | +24 / −31 | 228 | 2679 | 455.9 KB | 142.9 KB | +0.3 KB | 7/7 | 1 of 4 | 3 | +1 | 0.31 s → 0.15 s | ok | pays off |
-| 05-polling | useResourceCount({ read, refresh: { interval } }) | +15 / −12 | 231 | 2679 | 459.8 KB | 143.9 KB | +1.0 KB | 8/8 | 0 of 4 | 4 | +1 | 0.32 s → 0.11 s | ok | **doesn't pay off** |
+| before |  |  | 218 | 0 | 252.5 KB | 77.2 KB |  | 4/4 | 4 of 4 | 0 | 0 | 0.27 s → 0.27 s | ok |  |
+| 01-data-layer | DataLayer + createDataClient | +6 / −4 | 220 | 2752 | 293.1 KB | 92.5 KB | +15.3 KB | 4/4 | 4 of 4 | 0 | ±0 | 0.29 s → 0.29 s | ok | **doesn't pay off** |
+| 02-resource-list | defineResource + restService + useResourceList | +55 / −29 | 246 | 2752 | 420.4 KB | 133.7 KB | +41.2 KB | 5/5 | 3 of 4 | 1 | +1 | 0.32 s → 0.22 s | ok | **doesn't pay off** |
+| 03-archive-action | defineAction({ request }) + useAction + defineErrors({ messageSource: server }) | +18 / −19 | 245 | 2752 | 448.9 KB | 143.2 KB | +9.5 KB | 6/6 | 2 of 4 | 2 | +1 | 0.32 s → 0.19 s | ok | pays off |
+| 04-bulk-pay | defineAction({ scope: bulk, request }) | +24 / −31 | 238 | 2752 | 449.6 KB | 143.5 KB | +0.3 KB | 7/7 | 1 of 4 | 3 | +1 | 0.32 s → 0.15 s | ok | pays off |
+| 05-polling | useResourceCount({ read, refresh: { interval } }) | +15 / −12 | 241 | 2752 | 453.5 KB | 144.4 KB | +0.9 KB | 8/8 | 0 of 4 | 4 | +1 | 0.30 s → 0.11 s | ok | **doesn't pay off** |
 
 ### b-tanstack-query-staged: Invoices on TanStack Query, at stages 0 and 1
 
@@ -76,9 +76,9 @@ The same invoices app moved only as far as stages 0 and 1: its writes become act
 
 | State | Piece | Lines (+/−) | Our lines | Registry lines | Page raw | Page gzip | Δ gzip | Tests | Need a DOM | Headless | Moved | Test time | Types | Verdict |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| before |  |  | 218 | 0 | 252.5 KB | 77.2 KB |  | 4/4 | 4 of 4 | 0 | 0 | 0.28 s → 0.28 s | ok |  |
-| 01-actions | defineAction({ run }) over the app's functions + defineApp + app.as(user).run | +38 / −9 | 247 | 0 | 291.9 KB | 91.4 KB | +14.2 KB | 6/6 | 2 of 4 | 2 | +2 | 0.29 s → 0.18 s | ok | **doesn't pay off** |
-| 02-query-options | mutationOptionsOf + defineQuery + queryOptionsOf on the app's own QueryClient | +20 / −16 | 251 | 0 | 294.8 KB | 92.5 KB | +1.2 KB | 7/7 | 1 of 4 | 3 | +1 | 0.28 s → 0.19 s | ok | **doesn't pay off** |
+| before |  |  | 218 | 0 | 252.5 KB | 77.2 KB |  | 4/4 | 4 of 4 | 0 | 0 | 0.31 s → 0.31 s | ok |  |
+| 01-actions | defineAction({ run }) over the app's functions + defineApp + app.as(user).run | +38 / −9 | 247 | 0 | 295.7 KB | 92.7 KB | +15.5 KB | 6/6 | 2 of 4 | 2 | +2 | 0.26 s → 0.18 s | ok | **doesn't pay off** |
+| 02-query-options | mutationOptionsOf + defineQuery + queryOptionsOf on the app's own QueryClient | +20 / −16 | 251 | 0 | 297.9 KB | 93.4 KB | +0.7 KB | 7/7 | 1 of 4 | 3 | +1 | 0.28 s → 0.18 s | ok | **doesn't pay off** |
 
 ### c-aggregate-rpc: Projects over an aggregated, RPC backend
 
@@ -86,11 +86,11 @@ A backend that isn't REST: one aggregated payload with an ETag, RPC calls that a
 
 | State | Piece | Lines (+/−) | Our lines | Registry lines | Page raw | Page gzip | Δ gzip | Tests | Need a DOM | Headless | Moved | Test time | Types | Verdict |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| before |  |  | 227 | 0 | 217.9 KB | 67.6 KB |  | 5/5 | 5 of 5 | 0 | 0 | 0.21 s → 0.21 s | ok |  |
-| 01-appearance | defineAppearance + NavAppearanceProvider (nav-appearance) | +33 / −32 | 228 | 23408 | 440.0 KB | 145.3 KB | +77.7 KB | 5/5 | 5 of 5 | 0 | ±0 | 0.36 s → 0.36 s | ok | **doesn't pay off** |
-| 02-data-layer | DataLayer + createDataClient | +8 / −1 | 235 | 25059 | 507.5 KB | 167.8 KB | +22.6 KB | 5/5 | 5 of 5 | 0 | ±0 | 0.36 s → 0.36 s | ok | **doesn't pay off** |
-| 03-drafts | defineDraft through useDraft | +22 / −16 | 241 | 25059 | 519.2 KB | 171.8 KB | +4.0 KB | 5/5 | 5 of 5 | 0 | ±0 | 0.38 s → 0.38 s | ok | **doesn't pay off** |
-| 04-rpc-actions | defineAction({ run }) + defineApp({ feedback: { error: { place: FeedbackPlace.page } } }) + useAction + FeedbackRegion | +67 / −48 | 260 | 25059 | 560.1 KB | 187.2 KB | +15.4 KB | 6/6 | 4 of 5 | 1 | +1 | 0.38 s → 0.34 s | ok | **doesn't pay off** |
+| before |  |  | 227 | 0 | 217.9 KB | 67.6 KB |  | 5/5 | 5 of 5 | 0 | 0 | 0.18 s → 0.18 s | ok |  |
+| 01-appearance | defineAppearance + NavAppearanceProvider (nav-appearance) | +33 / −32 | 228 | 24108 | 440.8 KB | 145.6 KB | +78.0 KB | 5/5 | 5 of 5 | 0 | ±0 | 0.39 s → 0.39 s | ok | **doesn't pay off** |
+| 02-data-layer | DataLayer + createDataClient | +8 / −1 | 235 | 25832 | 507.7 KB | 168.0 KB | +22.4 KB | 5/5 | 5 of 5 | 0 | ±0 | 0.38 s → 0.38 s | ok | **doesn't pay off** |
+| 03-drafts | defineDraft through useDraft | +22 / −16 | 241 | 25832 | 518.6 KB | 171.7 KB | +3.7 KB | 5/5 | 5 of 5 | 0 | ±0 | 0.41 s → 0.41 s | ok | **doesn't pay off** |
+| 04-rpc-actions | defineAction({ run }) + defineApp({ feedback: { error: { place: FeedbackPlace.page } } }) + useAction + FeedbackRegion | +72 / −48 | 265 | 25832 | 562.7 KB | 188.0 KB | +16.3 KB | 6/6 | 4 of 5 | 1 | +1 | 0.42 s → 0.36 s | ok | **doesn't pay off** |
 
 ### c-aggregate-rpc-staged: Projects over an aggregated, RPC backend, at stages 0 and 1
 
@@ -98,9 +98,9 @@ The same projects app moved only as far as stages 0 and 1: its RPC calls become 
 
 | State | Piece | Lines (+/−) | Our lines | Registry lines | Page raw | Page gzip | Δ gzip | Tests | Need a DOM | Headless | Moved | Test time | Types | Verdict |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| before |  |  | 227 | 0 | 217.9 KB | 67.6 KB |  | 5/5 | 5 of 5 | 0 | 0 | 0.22 s → 0.22 s | ok |  |
-| 01-actions | defineAction({ run }) over the app's call + defineApp + app.as(user).run | +39 / −12 | 254 | 0 | 249.2 KB | 79.2 KB | +11.6 KB | 6/6 | 4 of 5 | 1 | +1 | 0.26 s → 0.24 s | ok | **doesn't pay off** |
-| 02-query | defineQuery({ read }) answering QueryAnswer.unchanged on a 304 | +14 / −16 | 252 | 0 | 250.4 KB | 79.6 KB | +0.4 KB | 7/7 | 3 of 5 | 2 | +1 | 0.27 s → 0.15 s | ok | pays off |
+| before |  |  | 227 | 0 | 217.9 KB | 67.6 KB |  | 5/5 | 5 of 5 | 0 | 0 | 0.20 s → 0.20 s | ok |  |
+| 01-actions | defineAction({ run }) over the app's call + defineApp + app.as(user).run | +39 / −12 | 254 | 0 | 252.7 KB | 80.4 KB | +12.9 KB | 6/6 | 4 of 5 | 1 | +1 | 0.28 s → 0.25 s | ok | **doesn't pay off** |
+| 02-query | defineQuery({ read }) answering QueryAnswer.unchanged on a 304 | +14 / −16 | 252 | 0 | 254.0 KB | 80.9 KB | +0.4 KB | 7/7 | 3 of 5 | 2 | +1 | 0.27 s → 0.17 s | ok | pays off |
 
 ### d-back-office: A back office built on App SDK
 
@@ -108,7 +108,7 @@ Customers, orders and their approvals, built only with App SDK and its blocks: r
 
 | State | Piece | Lines (+/−) | Our lines | Registry lines | Page raw | Page gzip | Δ gzip | Tests | Need a DOM | Headless | Moved | Test time | Types | Verdict |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| app |  |  | 314 | 53986 | 1772.5 KB | 558.2 KB |  | 14/14 | 2 of 8 | 6 | 6 | 1.30 s → 0.57 s | ok |  |
+| app |  |  | 306 | 59260 | 1474.5 KB | 500.9 KB |  | 14/14 | 2 of 8 | 6 | 6 | 1.55 s → 0.64 s | ok |  |
 
 ### e-saas-billing: A SaaS workspace's plan, quotas and billing on App SDK
 
@@ -116,7 +116,7 @@ A workspace's plan with its seat and project quotas, members and projects, invoi
 
 | State | Piece | Lines (+/−) | Our lines | Registry lines | Page raw | Page gzip | Δ gzip | Tests | Need a DOM | Headless | Moved | Test time | Types | Verdict |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| app |  |  | 399 | 54144 | 1762.8 KB | 553.9 KB |  | 7/7 | 3 of 5 | 2 | 2 | 0.87 s → 0.66 s | ok |  |
+| app |  |  | 405 | 59418 | 1477.0 KB | 502.1 KB |  | 7/7 | 3 of 5 | 2 | 2 | 1.01 s → 0.73 s | ok |  |
 
 
 ## Escapes, grouped
@@ -131,12 +131,12 @@ primitive; in one, a composition of what exists.
 | 3 | `non-collection-read` | b-tanstack-query, c-aggregate-rpc, e-saas-billing | 3 | candidate primitive |
 | 4 | `time-in-state` | d-back-office | 4 | candidate primitive |
 | 5 | `async-rule` | e-saas-billing | 3 | candidate primitive |
-| 6 | `computed-column` | d-back-office | 3 | candidate primitive |
-| 7 | `form-state` | a-fetch-crud, a-fetch-crud-staged | 2 | candidate primitive |
-| 8 | `selection` | b-tanstack-query, b-tanstack-query-staged | 2 | candidate primitive |
-| 9 | `server-message` | a-fetch-crud, b-tanstack-query | 2 | candidate primitive |
-| 10 | `approval-quorum` | d-back-office | 2 | composition |
-| 12 | `quota-usage` | e-saas-billing | 2 | composition |
+| 6 | `form-state` | a-fetch-crud, a-fetch-crud-staged | 2 | candidate primitive |
+| 7 | `selection` | b-tanstack-query, b-tanstack-query-staged | 2 | candidate primitive |
+| 8 | `server-message` | a-fetch-crud, b-tanstack-query | 2 | candidate primitive |
+| 9 | `approval-quorum` | d-back-office | 2 | composition |
+| 11 | `quota-usage` | e-saas-billing | 2 | composition |
+| 12 | `computed-column` | d-back-office | 1 | composition |
 | 13 | `draft-restore` | c-aggregate-rpc | 1 | composition |
 | 14 | `first-paint-script` | c-aggregate-rpc | 1 | composition |
 | 15 | `optimistic` | a-fetch-crud-staged | 1 | composition |
@@ -168,7 +168,7 @@ primitive; in one, a composition of what exists.
 
 - b-tanstack-query: I had to fetch the sync status by hand inside a count's `read` because it isn't a resource, and polling only comes with a resource (`steps/05-polling/src/sync-status.tsx:7`)
 - c-aggregate-rpc: I had to keep the read of the whole state, with its ETag and 304, by hand because a resource is a collection behind one endpoint each, and nothing reads one payload for the page (`steps/04-rpc-actions/src/api.ts:9`)
-- e-saas-billing: I had to give the one subscription a made-up id because a resource is a collection: nothing reads a single record at `/api/subscription` (`src/billing/resources.ts:69`)
+- e-saas-billing: I had to give the one subscription a made-up id because a resource is a collection: nothing reads a single record at `/api/subscription` (`src/billing/resources.ts:87`)
 
 ### `time-in-state`
 
@@ -176,12 +176,8 @@ primitive; in one, a composition of what exists.
 
 ### `async-rule`
 
-- e-saas-billing: I had to hide the invitation and explain why by hand because a capability or a permission is synchronous and can't wait for a count (`src/members-screen.tsx:16`)
-- e-saas-billing: I had to leave the downgrade check to the server because an action's input check can't read the workspace's usage (`src/billing/resources.ts:84`)
-
-### `computed-column`
-
-- d-back-office: I had to render the waiting time and its badge in a column `cell` of my own because a column must name a field, and a `cell` replaces the field's formatting (`src/waiting-cell.tsx:8`)
+- e-saas-billing: I had to hide the invitation and explain why by hand because a capability or a permission is synchronous and can't wait for a count (`src/members-screen.tsx:10`)
+- e-saas-billing: I had to leave the downgrade check to the server because an action's input check can't read the workspace's usage (`src/billing/resources.ts:96`)
 
 ### `form-state`
 
@@ -201,7 +197,7 @@ primitive; in one, a composition of what exists.
 ### `approval-quorum`
 
 - d-back-office: I had to count the approvals in the backend's approve route and answer 202 until a second manager approves an order above €10,000, because App SDK leaves an approval to the backend and only shows its reason (`server/backend.ts:52`)
-- d-back-office: I had to keep an `approvedBy` field on the order so `can` refuses a second approval by the same manager, because the 202 says why the order waits, not who approved it (`src/admin/schemas.ts:27`)
+- d-back-office: I had to keep an `approvedBy` field on the order so `can` refuses a second approval by the same manager, because the 202 says why the order waits, not who approved it (`src/admin/schemas.ts:32`)
 
 ### `derived-aggregate`
 
@@ -210,6 +206,10 @@ primitive; in one, a composition of what exists.
 
 - e-saas-billing: I had to combine the plan's limits with two counts by hand because nothing compares a usage with a limit read from another record; a metric's `target` is a constant (`src/billing/use-quota.ts:11`)
 - e-saas-billing: I had to word "3 of 3" in the meter by hand because a count has no limit to show against (`src/usage-screen.tsx:12`)
+
+### `computed-column`
+
+- d-back-office: I had to give `submittedAt` a cell of my own with `withUi`, and its control again, because a cell replaces the field's formatting and gets its row untyped (`src/waiting-cell.tsx:9`)
 
 ### `draft-restore`
 
@@ -229,7 +229,7 @@ primitive; in one, a composition of what exists.
 
 ### `quota-gate`
 
-- e-saas-billing: I had to write the invitation as an action that calls `create` because the list's own create button can't be turned off by a quota (`src/billing/resources.ts:94`)
+- e-saas-billing: I had to write the invitation as an action that calls `create` because the list's own create button can't be turned off by a quota (`src/billing/resources.ts:105`)
 
 ### `rpc-error-body`
 
@@ -237,7 +237,7 @@ primitive; in one, a composition of what exists.
 
 ### `singleton-record`
 
-- e-saas-billing: I had to lay out the plan's card by hand because a record page sits under its resource's list, which a single subscription doesn't have (`src/plan-screen.tsx:23`)
+- e-saas-billing: I had to lay out the plan's card by hand because a record page sits under its resource's list, which a single subscription doesn't have (`src/plan-screen.tsx:9`)
 
 ### `url-param-order`
 
@@ -249,15 +249,15 @@ primitive; in one, a composition of what exists.
 
 | Pattern | Lines | Gzip | Raw | Registry lines | DOM tests moved | Test time saved | Measured in |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `bulkWrite` | −7 | +0.3 KB | +0.6 KB | ±0 | 1 | 55 ms | b-tanstack-query/04-bulk-pay |
-| `dataLayer` | +7 | +20.9 KB | +61.0 KB | +2336 | 0 | 0 ms | a-fetch-crud/01-data-layer, b-tanstack-query/01-data-layer, c-aggregate-rpc/02-data-layer |
-| `errorBody` | +1 | +4.2 KB | +12.0 KB | ±0 | 0.4 | 11 ms | a-fetch-crud/03-create, b-tanstack-query/03-archive-action, c-aggregate-rpc/04-rpc-actions |
-| `fetchInEffect` | −26 | +23.4 KB | +76.0 KB | ±0 | 1 | 71 ms | a-fetch-crud/02-resource-list |
-| `handWrite` | +1 | +4.2 KB | +12.0 KB | ±0 | 0.4 | 11 ms | a-fetch-crud/03-create, b-tanstack-query/03-archive-action, c-aggregate-rpc/04-rpc-actions |
-| `localDraft` | +6 | +4.0 KB | +11.7 KB | ±0 | 0 | 0 ms | c-aggregate-rpc/03-drafts |
-| `mutationHook` | ±0 | +3.0 KB | +9.2 KB | ±0 | 0.3 | 5 ms | b-tanstack-query/03-archive-action |
-| `optimisticUpdate` | −23 | −0.2 KB | −0.4 KB | ±0 | 0 | 6 ms | a-fetch-crud/04-optimistic-toggle |
-| `polling` | +3 | +1.0 KB | +3.9 KB | ±0 | 1 | 47 ms | b-tanstack-query/05-polling |
-| `queryHook` | +16 | +41.3 KB | +134.7 KB | ±0 | 1 | 93 ms | b-tanstack-query/02-resource-list |
-| `themeToggle` | +1 | +77.7 KB | +222.1 KB | +23408 | 0 | 0 ms | c-aggregate-rpc/01-appearance |
-| `urlParams` | −26 | +23.4 KB | +76.0 KB | ±0 | 1 | 71 ms | a-fetch-crud/02-resource-list |
+| `bulkWrite` | −7 | +0.3 KB | +0.6 KB | ±0 | 1 | 43 ms | b-tanstack-query/04-bulk-pay |
+| `dataLayer` | +7 | +20.9 KB | +60.8 KB | +2409 | 0 | 0 ms | a-fetch-crud/01-data-layer, b-tanstack-query/01-data-layer, c-aggregate-rpc/02-data-layer |
+| `errorBody` | +1 | +4.5 KB | +12.7 KB | ±0 | 0.4 | 25 ms | a-fetch-crud/03-create, b-tanstack-query/03-archive-action, c-aggregate-rpc/04-rpc-actions |
+| `fetchInEffect` | −21 | +23.3 KB | +71.8 KB | ±0 | 1 | 54 ms | a-fetch-crud/02-resource-list |
+| `handWrite` | +1 | +4.5 KB | +12.7 KB | ±0 | 0.4 | 25 ms | a-fetch-crud/03-create, b-tanstack-query/03-archive-action, c-aggregate-rpc/04-rpc-actions |
+| `localDraft` | +6 | +3.7 KB | +10.9 KB | ±0 | 0 | 0 ms | c-aggregate-rpc/03-drafts |
+| `mutationHook` | ±0 | +3.2 KB | +9.5 KB | ±0 | 0.3 | 6 ms | b-tanstack-query/03-archive-action |
+| `optimisticUpdate` | −23 | −0.2 KB | −0.4 KB | ±0 | 0 | 4 ms | a-fetch-crud/04-optimistic-toggle |
+| `polling` | +3 | +0.9 KB | +3.9 KB | ±0 | 1 | 26 ms | b-tanstack-query/05-polling |
+| `queryHook` | +26 | +41.2 KB | +127.4 KB | ±0 | 1 | 106 ms | b-tanstack-query/02-resource-list |
+| `themeToggle` | +1 | +78.0 KB | +222.9 KB | +24108 | 0 | 0 ms | c-aggregate-rpc/01-appearance |
+| `urlParams` | −21 | +23.3 KB | +71.8 KB | ±0 | 1 | 54 ms | a-fetch-crud/02-resource-list |

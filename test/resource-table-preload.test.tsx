@@ -26,7 +26,7 @@ describe("preloadTable", () => {
       },
     }
     const client = createDataClient({ retryDelay: 0 })
-    preloadTable({ client, source: counted, request: firstPage, tools: none, actions: noActions })
+    preloadTable({ hydrating: false, client, source: counted, request: firstPage, tools: none, actions: noActions })
     expect(reads).toBe(1)
 
     const wrapper = ({ children }: { children: ReactNode }) => <DataProvider client={client}>{children}</DataProvider>
@@ -49,7 +49,7 @@ describe("preloadTable", () => {
     }
     const client = createDataClient({ retryDelay: 0 })
     for (let render = 0; render < 3; render++)
-      preloadTable({ client, source: counted, request: firstPage, tools: none, actions: noActions })
+      preloadTable({ hydrating: false, client, source: counted, request: firstPage, tools: none, actions: noActions })
     expect(reads).toBe(1)
   })
 
@@ -66,7 +66,7 @@ describe("preloadTable", () => {
     }
     const request = { ...firstPage, position: { cursor: null, direction: "forward" as const } }
     const client = createDataClient({ retryDelay: 0 })
-    preloadTable({ client, source, request, tools: none })
+    preloadTable({ hydrating: false, client, source, request, tools: none })
     const wrapper = ({ children }: { children: ReactNode }) => <DataProvider client={client}>{children}</DataProvider>
     const { result } = renderHook(() => useServerInfinite(source, { filter: {}, sort: [], size: 2 }), { wrapper })
     await waitFor(() => {

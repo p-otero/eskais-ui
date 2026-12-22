@@ -28,6 +28,10 @@ export declare function select(options: {
   read?: (file: string) => string
   base?: (file: string) => string
 }): Plan
+export declare function checkCoverage(
+  graph: Graph,
+  read: (file: string) => string,
+): { coverage: Map<string, { demos: string[]; scenarios: string[]; files: Set<string> }> }
 export declare function derivedGlobals(
   graph: Graph,
   registry: ReturnType<typeof registryItems>,

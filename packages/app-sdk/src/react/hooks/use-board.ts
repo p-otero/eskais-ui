@@ -15,6 +15,10 @@ import { actionLabelsOf } from "../../i18n/labels.ts"
 
 export type { BoardMoveRun }
 
+const never = () => () => {}
+const inBrowser = () => false
+const inServerHtml = () => true
+
 export type UseBoardOptions<T, F, Id> = {
   /** Its filters and search; a `defineView` with the board's `view` options, in the URL, by default. */
   view?: View<T, F, Id>
@@ -62,6 +66,7 @@ export function useBoard<T, Id, F>(
   const { view } = useView(board.resource, read.view, board.options.view)
   const client = useQueryClient()
   const enabled = read.enabled !== false
+  const hydrating = useSyncExternalStore(never, inBrowser, inServerHtml)
   const [binding] = useState(() => {
     const created = createBoardBinding(source, {
       client,
@@ -76,7 +81,8 @@ export function useBoard<T, Id, F>(
       autoStart: false,
     })
     // Perf: the cards are asked for in the first render, beside whatever the screen loads, not once it's on the page.
-    if (typeof window !== "undefined") created.ask()
+    // Spec: not while it takes over the server's HTML, a render React may throw away with its client and try again.
+    if (!hydrating) created.ask()
     return created
   })
   const inputs: BoardBindingInputs<T, F, Id> = {

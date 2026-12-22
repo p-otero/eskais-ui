@@ -212,7 +212,8 @@ async function consoleError(page, message) {
 const cpuRate = Math.max(1, Number(process.env.CHECK_CPU_THROTTLE ?? 1))
 const demoLog = process.env.CHECK_DEMO_LOG
 
-function instrumented(browser) {
+/** `browser` with every page it opens at `CHECK_CPU_THROTTLE` and in `CHECK_DEMO_LOG`. */
+export function instrumented(browser) {
   if (cpuRate === 1 && !demoLog) return browser
   const instrument = async (page) => {
     if (demoLog) {

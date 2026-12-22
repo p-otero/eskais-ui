@@ -15,16 +15,18 @@ type TablePreload<T, F> = {
   tools: Parameters<typeof preloadTableTools>[0]
   actions?: Parameters<typeof preloadTableActions>[0]
   filterUi?: ServerDataTableFilterUi
+  /** From `useHydrating`: the table's own query asks once it commits. */
+  hydrating: boolean
 }
 
 // Perf: a table's query starts only once it commits, and its parts once each renders. The first render asks for all of
 // them at once.
 /** Starts a table's first page and the parts it declares. */
-function preloadTable<T, F>({ client, source, request, tools, actions, filterUi }: TablePreload<T, F>) {
+function preloadTable<T, F>({ client, source, request, tools, actions, filterUi, hydrating }: TablePreload<T, F>) {
   preloadTableTools(tools)
   if (actions) preloadTableActions(actions)
   if (filterUi) preloadFilterUi(filterUi)
-  startRows(client, source, request)
+  if (!hydrating) startRows(client, source, request)
 }
 
 export { preloadTable }

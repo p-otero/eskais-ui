@@ -38,6 +38,19 @@ function Stuck() {
   return null
 }
 
+function BusyCount() {
+  useController(({ autoStart }) =>
+    defineController(
+      (ctx) => {
+        ctx.isBusy(() => true)
+        return { read: () => ({ ok: true }) }
+      },
+      { autoStart },
+    ),
+  )
+  return null
+}
+
 describe("AppTestHarness", () => {
   test("atomically resets React useState, controllers, QueryClient, dialogs, storage and route without reloading", async () => {
     const { customers } = backoffice({ count: 30 })
@@ -324,6 +337,48 @@ describe("AppTestHarness", () => {
     expect(failure).toBeInstanceOf(SettledTimeoutError)
     expect(String(failure)).toContain('query: ["stuck"]')
     expect(handle?.pending()).toEqual([{ controller: "query", resource: undefined, work: '["stuck"]' }])
+  })
+
+  test("settled() names a query that never stops changing, and an onSettled that never ends", async () => {
+    const client = new QueryClient()
+    let handle: AppTestHarnessHandle | undefined
+    const failure = async (onSettled: () => void | Promise<void>) => {
+      render(
+        <DataLayer client={client}>
+          <AppTestHarness onSettled={onSettled} onHandle={(next) => (handle = next)}>
+            <StandaloneScreen />
+          </AppTestHarness>
+        </DataLayer>,
+      )
+      const reason = await handle?.settled({ timeoutMs: 60 }).catch(String)
+      cleanup()
+      return reason
+    }
+    const restless = () => {
+      client.setQueryData(["clock"], (tick: number | undefined) => (tick ?? 0) + 1)
+    }
+
+    expect(await failure(restless)).toContain('cache: ["clock"] keeps changing')
+    expect(await failure(() => new Promise(() => undefined))).toContain("onSettled: its promise")
+  })
+
+  test("settled() stops waiting for a controller that unmounts while its request is on the way", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    let handle: AppTestHarnessHandle | undefined
+
+    const screenWith = (shown: boolean) => (
+      <DataLayer client={client}>
+        <AppTestHarness onHandle={(next) => (handle = next)}>{shown ? <BusyCount /> : null}</AppTestHarness>
+      </DataLayer>
+    )
+
+    const rendered = render(screenWith(true))
+    expect(handle?.pending()).toHaveLength(1)
+    const waiting = handle?.settled({ timeoutMs: 1000 })
+    rendered.rerender(screenWith(false))
+
+    await expect(waiting).resolves.toBeUndefined()
+    expect(handle?.pending()).toEqual([])
   })
 
   test("observes a DataLayer mounted beside it", async () => {

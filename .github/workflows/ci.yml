@@ -84,6 +84,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+      - name: The releases whose blocks migrate knows, one commit each
+        run: node packages/app-sdk/test/blocks-012.ts --refspecs | git fetch --no-tags --depth=1 --stdin origin
       - name: Unit tests (all, or the files the change reaches and those that read the repository's files)
         run: |
           if [ "$TESTS" = all ]; then bun run test; else read -ra files <<< "$TESTS"; bunx vitest run "${files[@]}"; fi

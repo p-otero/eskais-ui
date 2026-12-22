@@ -190,9 +190,23 @@ function formatDay(
   return time === undefined ? day : new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" }).format(time)
 }
 
+/**
+ * Two instants as one range, with one space on each side of its dash: `14 – 20 Dec 2026`.
+ *
+ * @param format - Writes both ends.
+ */
+function formatDateRange(format: Intl.DateTimeFormat, start: number, end: number): string {
+  // Workaround: ICU releases space a range differently ("14–20", "14 – 20", with thin spaces or plain ones), so a server's text wouldn't hydrate.
+  return format
+    .formatRange(start, end)
+    .replaceAll(/\s*–\s*/gu, " – ")
+    .replaceAll(/[\u2009\u202f]/gu, " ")
+}
+
 export {
   addDays,
   daysBetween,
+  formatDateRange,
   formatDay,
   formatTime,
   instantOf,

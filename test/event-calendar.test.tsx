@@ -98,7 +98,7 @@ const heading = () => document.querySelector("[data-slot=event-calendar] h2")?.t
 
 test("the week names its days, and each event its title and time on the calendar's clock", () => {
   render(<Bakery />)
-  expect(heading()).toBe("14–20 Dec 2026")
+  expect(heading()).toBe("14 – 20 Dec 2026")
   expect(screen.getByRole("button", { name: "Retro, Wednesday 16 December, 17:00 to 18:00" })).toBeTruthy()
   expect(screen.getByRole("radio", { name: "Week" }).getAttribute("aria-checked")).toBe("true")
 })

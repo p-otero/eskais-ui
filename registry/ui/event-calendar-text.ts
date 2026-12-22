@@ -1,4 +1,4 @@
-import type { PlainDay } from "@/components/ui/day-schedule-time"
+import { formatDateRange, type PlainDay } from "@/components/ui/day-schedule-time"
 import { clockOf, dayMs, dayNumber, minuteMs, plainDay, type ZoneClock } from "@/components/ui/event-calendar-clock"
 import type { IndexedEvent } from "@/components/ui/event-calendar-index"
 import { CalendarView, type CalendarPeriod } from "@/components/ui/event-calendar-period"
@@ -208,7 +208,7 @@ function calendarText(locale: string | undefined, clock: ZoneClock, labels: Even
     weekday: (day, width) => formats.weekdays[width](day),
     title: ({ view, from, to }, date) => {
       if (view === CalendarView.day) return formats.dayFull(from)
-      if (view === CalendarView.week) return formats.week().formatRange(from * dayMs, to * dayMs)
+      if (view === CalendarView.week) return formatDateRange(formats.week(), from * dayMs, to * dayMs)
       return formats.month(monthDay(date))
     },
     times,

@@ -9,6 +9,12 @@ const inServerHtml = () => true
 const notYet = () => undefined
 const never = () => () => {}
 
+/**
+ * Whether this render is the server's or takes over its HTML. React may throw such a render away with all its state, a
+ * client it made included, and start again: it asks for no data, which would leave again with each try.
+ */
+const useHydrating = () => useSyncExternalStore(never, inBrowser, inServerHtml)
+
 type UseLazyModuleOptions = {
   /** Whether the server's HTML has what the module draws, so the server and hydration wait for it. Default true. */
   inHtml?: boolean
@@ -24,7 +30,7 @@ function useLazyModule<Module>(
   module: LazyModule<Module>,
   { inHtml = true }: UseLazyModuleOptions = {},
 ): Module | undefined {
-  const fromServer = useSyncExternalStore(never, inBrowser, inServerHtml)
+  const fromServer = useHydrating()
   const loaded = useSyncExternalStore(module.subscribe, module.loaded, inHtml ? module.loaded : notYet)
   // Workaround: called on every hydrating render. React resumes a suspended render without it as if the hooks after
   // this one were on an update, and throws.
@@ -77,7 +83,7 @@ const watch = (module: LazyModule<unknown>, notify: () => void) => {
  * says so instead of throwing (`LazyRetry`). The server and hydration wait for them, as with `useLazyModule`.
  */
 function useLazyModules(modules: readonly LazyModule<unknown>[]): LazyStatus {
-  const fromServer = useSyncExternalStore(never, inBrowser, inServerHtml)
+  const fromServer = useHydrating()
   const subscribe = useCallback(
     (notify: () => void) => {
       const stops = modules.map((module) => watch(module, notify))
@@ -109,7 +115,7 @@ type DeclaredModule<Module> = { status: LazyStatus; part: Module | undefined }
  * the HTML has the part and keeps it. Not `declared`, it never loads.
  */
 function useDeclaredModule<Module>(module: LazyModule<Module>, declared = true): DeclaredModule<Module> {
-  const fromServer = useSyncExternalStore(never, inBrowser, inServerHtml)
+  const fromServer = useHydrating()
   const subscribe = useCallback(
     (notify: () => void) => (declared ? watch(module, notify) : () => {}),
     [module, declared],
@@ -131,6 +137,7 @@ export {
   preloadOn,
   statusOf,
   useDeclaredModule,
+  useHydrating,
   useLazyModule,
   useLazyModules,
   useModuleOnceLoaded,

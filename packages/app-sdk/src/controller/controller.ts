@@ -198,7 +198,9 @@ export function defineController<State>(
   const resetters: (() => void)[] = []
   let cleanups: (() => void)[] = []
 
-  const isIdle = () => pendingTracks.size === 0 && !busyChecks.some(([check]) => check())
+  // Spec: one that nothing holds active hears no request end, so it's busy for nobody.
+  const isBusy = () => active && busyChecks.some(([check]) => check())
+  const isIdle = () => pendingTracks.size === 0 && !isBusy()
 
   function releaseWaiters() {
     for (const resolve of settledWaiters) resolve()
@@ -308,6 +310,7 @@ export function defineController<State>(
     const toRun = cleanups
     cleanups = []
     for (const cleanup of toRun) cleanup()
+    releaseWaiters()
   }
 
   function subscribe(listener: () => void): () => void {
@@ -332,7 +335,7 @@ export function defineController<State>(
       if (source.settled !== undefined) waits.push(source.settled())
     }
     if (pendingTracks.size > 0) waits.push(Promise.allSettled(pendingTracks))
-    if (busyChecks.some(([check]) => check())) {
+    if (isBusy()) {
       waits.push(
         new Promise<void>((resolve) => {
           settledWaiters.add(resolve)

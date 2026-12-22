@@ -1,4 +1,11 @@
-import { addDays, daysBetween, formatDay, isPlainDay, type PlainDay } from "@/components/ui/day-schedule-time"
+import {
+  addDays,
+  daysBetween,
+  formatDateRange,
+  formatDay,
+  isPlainDay,
+  type PlainDay,
+} from "@/components/ui/day-schedule-time"
 import { stringOf } from "@/lib/narrow"
 import type { Tone } from "@/lib/tone"
 
@@ -248,10 +255,7 @@ function formatDays(
   options: Intl.DateTimeFormatOptions = shortDay,
 ): string {
   const format = new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" })
-  // Workaround: Node writes thin spaces around a range's dash and Chrome plain ones, so a server's text wouldn't hydrate.
-  return format
-    .formatRange(new Date(`${start}T00:00:00Z`), new Date(`${end}T00:00:00Z`))
-    .replaceAll(/[\u2009\u202f]/g, " ")
+  return formatDateRange(format, Date.parse(`${start}T00:00:00Z`), Date.parse(`${end}T00:00:00Z`))
 }
 
 /** A bar's name, with its days in `locale`. */

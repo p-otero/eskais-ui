@@ -58,7 +58,7 @@ const taskBoard = defineBoard(tasks, {
     into: {
       blocked: {
         label: "Mark as blocked",
-        input: z.object({ blockedBy: z.string().min(3).meta({ title: "What is it waiting for?" }) }),
+        input: { blockedBy: text({ label: "What is it waiting for?", required: true, minLength: 3 }) },
       },
     },
   },

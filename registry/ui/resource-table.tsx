@@ -53,6 +53,7 @@ import {
   TableSelectionBar,
 } from "@/components/ui/resource-table-actions"
 import { preloadTable } from "@/components/ui/resource-table-preload"
+import { useHydrating } from "@/components/ui/use-lazy-module"
 import { tableLabels } from "@/components/ui/resource-table-labels"
 import { ResourceTableTools } from "@/components/ui/resource-table-tools"
 import {
@@ -207,6 +208,7 @@ function ResourceTable<T, Id, F>({
   const [controller] = useState(() => viewPageController(view, source))
   const controllerState = useSyncExternalStore(controller.subscribe, controller.getState, controller.getState)
   const client = useQueryClient()
+  const hydrating = useHydrating()
   const savedViews = savedViewsProp ?? view.presets.length > 0
   const exports = exporter !== false && resource.visibleFor(ResourceAction.export, undefined, { session })
   const filtersAs =
@@ -335,7 +337,7 @@ function ResourceTable<T, Id, F>({
   const withMenu = rowActions !== false && hasRowActions
   if (page === undefined) {
     const actions = { menu: withMenu, selection: selectable, agents: agentActions.length > 0 }
-    preloadTable({ ...preload, actions })
+    preloadTable({ ...preload, actions, hydrating })
   }
   const agentCells = ({ editor, cellsForAgents }: Pick<NonNullable<typeof cells>, "editor" | "cellsForAgents">) =>
     cellsForAgents(editor, rows, (row) => resource.idKey(resource.idOf(row)), {

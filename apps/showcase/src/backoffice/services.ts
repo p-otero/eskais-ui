@@ -3,6 +3,10 @@ import { memoryService } from "@eskais/app-sdk"
 import * as s from "./schemas"
 import { cities, seedCountries, seedProducts, seedTags } from "./seed"
 
+// Spec: `&latency=2000` makes every answer take that long, for a check that needs the rows after everything else.
+const asked = Number(new URLSearchParams(window.location.search).get("latency"))
+const latency = asked > 0 ? asked : ([80, 300] as const)
+
 export const countryService = memoryService(s.country, { rows: seedCountries })
 
 export const tagService = memoryService(s.tag, { rows: seedTags })
@@ -12,7 +16,7 @@ export const productService = memoryService(s.product, { rows: seedProducts })
 export const customerService = memoryService(s.customer, {
   seed: 7,
   count: 120,
-  latency: [80, 300],
+  latency,
   generate: { countryId: (rng) => rng.pick(seedCountries).id },
 })
 
@@ -29,7 +33,7 @@ export const orderLineService = memoryService(s.orderLine, {
 export const orderService = memoryService(s.order, {
   seed: 7,
   count: 300,
-  latency: [80, 300],
+  latency,
   generate: {
     number: (_rng, index) => `PO-${String(1001 + index)}`,
     customerId: (_rng, index) => (index % 120) + 1,
