@@ -140,6 +140,28 @@ describe("controls", () => {
     expect(await axeViolations(document.body)).toEqual([])
   })
 
+  test("the body picker sits beside the styles, over the photo and the model, and never while it works", async () => {
+    const user = userEvent.setup({ delay: null })
+    const onBodyChange = vi.fn()
+    const bodies = [
+      { value: "masculine", label: "Masculine" },
+      { value: "feminine", label: "Feminine" },
+    ]
+    const picker = { bodies, selectedBody: "masculine", onBodyChange, styles, onStyleChange: () => {} }
+    const { rerender } = render(<Scan {...picker} />)
+    await tick()
+    expect(screen.getAllByRole("radiogroup").map((group) => group.getAttribute("aria-label"))).toEqual([
+      "Style",
+      "Body",
+    ])
+    await user.click(screen.getByRole("radio", { name: "Feminine" }))
+    expect(onBodyChange).toHaveBeenCalledWith("feminine", expect.anything())
+    expect(await axeViolations(document.body)).toEqual([])
+    rerender(<Scan {...picker} stage="refining" model="figure.glb" />)
+    await tick()
+    expect(screen.queryByRole("radiogroup", { name: "Body" })).toBeNull()
+  })
+
   test("working: the stage, step n of 4, the percent and Cancel; no style picker", async () => {
     render(<Scan stage="refining" progress={0.4} onCancel={() => {}} styles={styles} onStyleChange={() => {}} />)
     await tick()

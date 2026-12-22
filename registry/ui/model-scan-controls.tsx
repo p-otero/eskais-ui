@@ -11,6 +11,7 @@ import type { ModelScanStage } from "@/components/ui/model-scan-primitive"
 import type { ModelViewerLabels } from "@/components/ui/model-viewer-labels"
 import type { ModelViewerView } from "@/components/ui/model-viewer-math"
 import type { ModelViewerControlsState, ModelViewerHandle } from "@/components/ui/model-viewer-primitive"
+import { ModelViewerOptionPicker, type ModelViewerBodyProps } from "@/components/ui/model-viewer-option-picker"
 import { Progress, ProgressLabel, ProgressValue } from "@/components/ui/progress"
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { Toggle } from "@/components/ui/toggle"
@@ -25,7 +26,7 @@ type ModelScanControlsPlacement = "overlay" | "below"
 
 type Press = (event: Event) => void
 
-type ModelScanControlsProps = {
+type ModelScanControlsProps = ModelViewerBodyProps & {
   stage: ModelScanStage
   /** The model has taken the photo's place at `ready`: the toolbar replaces the progress. */
   ready: boolean
@@ -80,35 +81,37 @@ function ProgressRing({ value }: { value?: number }) {
   )
 }
 
-function StylePicker({
+function LookPickers({
   styles,
   selectedStyle,
   onStyleChange,
+  bodies,
+  selectedBody,
+  onBodyChange,
   labels,
   placement,
-}: Pick<ModelScanControlsProps, "styles" | "selectedStyle" | "onStyleChange" | "labels" | "placement">) {
-  if (!styles || styles.length === 0 || !onStyleChange) return null
+}: ModelScanControlsProps) {
+  const className =
+    placement === "overlay"
+      ? "pointer-events-auto max-w-full border-floating-border bg-floating shadow-floating backdrop-floating glass-rim-none"
+      : "max-w-full"
   return (
-    <SegmentedControl
-      aria-label={labels.styles}
-      value={selectedStyle}
-      onValueChange={(next, details) => {
-        if (next) onStyleChange(next, details)
-        else details.cancel()
-      }}
-      className={
-        placement === "overlay"
-          ? "pointer-events-auto max-w-full border-floating-border bg-floating shadow-floating backdrop-floating glass-rim-none"
-          : "max-w-full"
-      }
-    >
-      <SegmentedControlIndicator />
-      {styles.map((option) => (
-        <SegmentedControlItem key={option.value} value={option.value} className="px-inset-item">
-          {option.label}
-        </SegmentedControlItem>
-      ))}
-    </SegmentedControl>
+    <>
+      <ModelViewerOptionPicker
+        label={labels.styles}
+        options={styles}
+        selected={selectedStyle}
+        onChange={onStyleChange}
+        className={className}
+      />
+      <ModelViewerOptionPicker
+        label={labels.bodies}
+        options={bodies}
+        selected={selectedBody}
+        onChange={onBodyChange}
+        className={className}
+      />
+    </>
   )
 }
 
@@ -303,8 +306,8 @@ function ErrorCard({
 }
 
 /**
- * ModelScan's controls for each stage: the style picker and Make 3D over the photo, the progress and Cancel while
- * it works, the error with Try again, and over the finished model the style picker and a toolbar of views, the clip,
+ * ModelScan's controls for each stage: the style and body pickers and Make 3D over the photo, the progress and Cancel while
+ * it works, the error with Try again, and over the finished model the pickers and a toolbar of views, the clip,
  * Download and Start over.
  */
 function ModelScanControls(props: ModelScanControlsProps) {
@@ -322,7 +325,7 @@ function ModelScanControls(props: ModelScanControlsProps) {
   let top: ReactNode = null
   let bottom: ReactNode = null
   if (stage === "photo") {
-    top = <StylePicker {...props} />
+    top = <LookPickers {...props} />
     bottom =
       start || actions ? (
         <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-items">
@@ -346,7 +349,7 @@ function ModelScanControls(props: ModelScanControlsProps) {
   } else if (stage !== "ready" || !ready) {
     bottom = <WorkingBar {...props} stage={stage} className={bar} />
   } else {
-    top = <StylePicker {...props} />
+    top = <LookPickers {...props} />
     bottom = <ModelToolbar {...props} className={bar} />
   }
   if (!overlay) {
@@ -360,7 +363,7 @@ function ModelScanControls(props: ModelScanControlsProps) {
   }
   return (
     <div className="flex size-full flex-col items-center justify-between p-items">
-      <div className="flex max-w-full justify-center">{top}</div>
+      <div className="flex max-w-full flex-wrap justify-center gap-items">{top}</div>
       <div className="flex w-full justify-center">{bottom}</div>
     </div>
   )

@@ -10545,6 +10545,10 @@
           "type": "registry:ui"
         },
         {
+          "path": "registry/ui/model-viewer-option-picker.tsx",
+          "type": "registry:ui"
+        },
+        {
           "path": "registry/ui/model-viewer-primitive.ts",
           "type": "registry:ui"
         },

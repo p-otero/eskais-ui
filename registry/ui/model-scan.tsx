@@ -38,6 +38,7 @@ import {
   type ModelViewerWeights,
 } from "@/components/ui/model-viewer"
 import { modelViewerLabels } from "@/components/ui/model-viewer-labels"
+import type { ModelViewerBody, ModelViewerBodyProps } from "@/components/ui/model-viewer-option-picker"
 import { useModelScanFocus } from "@/components/ui/use-model-scan-focus"
 import { useModelScanSkip } from "@/components/ui/use-model-scan-skip"
 import { cn, cnState, cssVars } from "@/lib/utils"
@@ -87,79 +88,81 @@ type ModelScanViewerProps = Omit<
   | "overlay"
   | "sceneChildren"
   | "aspectRatio"
+  | keyof ModelViewerBodyProps
 >
 
-type ModelScanProps = Omit<PartProps<"div">, "children"> & {
-  src: string
-  /** Describes the photo, and names the scan. */
-  alt: string
-  /**
-   * The photo's size in pixels: its ratio sizes the stage until the photo loads, which then gives its own. Without
-   * it, the points' `aspect` does, or 3:4.
-   */
-  width?: number
-  height?: number
-  stage: ModelScanStage
-  /**
-   * Points the engine found, as fractions of the original photo, lighting up while detecting: one list (interleaved
-   * x, y in a `Float32Array`, or `{ x, y }` objects), or groups of them, `{ source, points, aspect?, edges? }`, each
-   * lighting up on its own, in the order the sources arrived, with lines along its `edges`. Points past the photo's
-   * edges (landmarks a crop cut off) are kept but not drawn.
-   */
-  points?: ModelScanPoints
-  /**
-   * The engine's person masks (`{ source?, width, height, data }`, 0–255 confidence per pixel, the photo's aspect):
-   * the background dims around the person while detecting, and only the person's pixels fly onto the model. Without
-   * one, a hull around the body's 33 pose landmarks stands in.
-   */
-  masks?: readonly ModelScanMask[]
-  /** The base model (a GLB with morph targets), from the building stage on. */
-  model?: ModelViewerSource | ModelScanModel
-  /** Morph target weights from the engine, eased as they stream in: aligned with the target names, or by name. */
-  weights?: ModelViewerWeights
-  /** `weights` come already multiplied by the GLB's `extras.targetScales`, as the engine may send them. */
-  scaledWeights?: boolean
-  /** The order aligned `weights` follow, when `model` doesn't carry it; the GLB's `extras.targetNames` by default. */
-  targetNames?: readonly string[]
-  /** Expression weights by ARKit name, like a smile at the end. */
-  expressions?: ModelViewerExpressions
-  /** From 0 to 1 within the stage; leave it out while the engine can't tell. */
-  progress?: number
-  /** What the engine is doing now, as the progress label; the stage's label by default. */
-  statusText?: string
-  /** What went wrong, shown and read at once in the error stage. */
-  error?: string
-  /** Shows the start button over the photo; agents call `start`. */
-  onStart?: (details: ModelScanEventDetails) => void
-  /** Shows Cancel while the scan runs; agents call `cancel`. */
-  onCancel?: (details: ModelScanEventDetails) => void
-  /** Shows Try again after an error; agents call `retry`. */
-  onRetry?: (details: ModelScanEventDetails) => void
-  /** Shows Start over on the finished model and after an error; agents call `restart`. */
-  onStartOver?: (details: ModelScanEventDetails) => void
-  /** Shows Download on the finished model; agents call `download`. */
-  onDownload?: (details: ModelScanEventDetails) => void
-  /** Looks the finished model can take, picked over the photo and the model. */
-  styles?: readonly ModelScanStyle[]
-  /** The chosen one of `styles` (`style` stays React's inline style on the root). */
-  selectedStyle?: string
-  onStyleChange?: (style: string, details: ChangeDetails) => void
-  /** Where the controls go: floating over the stage (`overlay`, the default) or under it (`below`). */
-  controls?: ModelScanControlsPlacement
-  /** Describes the model once it shows; `labels.model` by default. */
-  modelAlt?: string
-  /** The clip to play when ready, like a wave; the model's first clip by default. */
-  idleClip?: string
-  /** The stage's width over its height; the photo's by default. */
-  aspectRatio?: number
-  /** How the photo fills a stage of another `aspectRatio`: whole (`contain`) or cropped (`cover`). Points follow it. */
-  fit?: "contain" | "cover"
-  /** More ModelViewer props for the model: framing, material, floor, summary, labels… */
-  viewer?: ModelScanViewerProps
-  /** More controls, beside the stage's own in each one. */
-  actions?: ReactNode
-  labels?: Partial<ModelScanLabels>
-}
+type ModelScanProps = Omit<PartProps<"div">, "children"> &
+  ModelViewerBodyProps & {
+    src: string
+    /** Describes the photo, and names the scan. */
+    alt: string
+    /**
+     * The photo's size in pixels: its ratio sizes the stage until the photo loads, which then gives its own. Without
+     * it, the points' `aspect` does, or 3:4.
+     */
+    width?: number
+    height?: number
+    stage: ModelScanStage
+    /**
+     * Points the engine found, as fractions of the original photo, lighting up while detecting: one list (interleaved
+     * x, y in a `Float32Array`, or `{ x, y }` objects), or groups of them, `{ source, points, aspect?, edges? }`, each
+     * lighting up on its own, in the order the sources arrived, with lines along its `edges`. Points past the photo's
+     * edges (landmarks a crop cut off) are kept but not drawn.
+     */
+    points?: ModelScanPoints
+    /**
+     * The engine's person masks (`{ source?, width, height, data }`, 0–255 confidence per pixel, the photo's aspect):
+     * the background dims around the person while detecting, and only the person's pixels fly onto the model. Without
+     * one, a hull around the body's 33 pose landmarks stands in.
+     */
+    masks?: readonly ModelScanMask[]
+    /** The base model (a GLB with morph targets), from the building stage on. */
+    model?: ModelViewerSource | ModelScanModel
+    /** Morph target weights from the engine, eased as they stream in: aligned with the target names, or by name. */
+    weights?: ModelViewerWeights
+    /** `weights` come already multiplied by the GLB's `extras.targetScales`, as the engine may send them. */
+    scaledWeights?: boolean
+    /** The order aligned `weights` follow, when `model` doesn't carry it; the GLB's `extras.targetNames` by default. */
+    targetNames?: readonly string[]
+    /** Expression weights by ARKit name, like a smile at the end. */
+    expressions?: ModelViewerExpressions
+    /** From 0 to 1 within the stage; leave it out while the engine can't tell. */
+    progress?: number
+    /** What the engine is doing now, as the progress label; the stage's label by default. */
+    statusText?: string
+    /** What went wrong, shown and read at once in the error stage. */
+    error?: string
+    /** Shows the start button over the photo; agents call `start`. */
+    onStart?: (details: ModelScanEventDetails) => void
+    /** Shows Cancel while the scan runs; agents call `cancel`. */
+    onCancel?: (details: ModelScanEventDetails) => void
+    /** Shows Try again after an error; agents call `retry`. */
+    onRetry?: (details: ModelScanEventDetails) => void
+    /** Shows Start over on the finished model and after an error; agents call `restart`. */
+    onStartOver?: (details: ModelScanEventDetails) => void
+    /** Shows Download on the finished model; agents call `download`. */
+    onDownload?: (details: ModelScanEventDetails) => void
+    /** Looks the finished model can take, picked over the photo and the model. */
+    styles?: readonly ModelScanStyle[]
+    /** The chosen one of `styles` (`style` stays React's inline style on the root). */
+    selectedStyle?: string
+    onStyleChange?: (style: string, details: ChangeDetails) => void
+    /** Where the controls go: floating over the stage (`overlay`, the default) or under it (`below`). */
+    controls?: ModelScanControlsPlacement
+    /** Describes the model once it shows; `labels.model` by default. */
+    modelAlt?: string
+    /** The clip to play when ready, like a wave; the model's first clip by default. */
+    idleClip?: string
+    /** The stage's width over its height; the photo's by default. */
+    aspectRatio?: number
+    /** How the photo fills a stage of another `aspectRatio`: whole (`contain`) or cropped (`cover`). Points follow it. */
+    fit?: "contain" | "cover"
+    /** More ModelViewer props for the model: framing, material, floor, summary, labels… */
+    viewer?: ModelScanViewerProps
+    /** More controls, beside the stage's own in each one. */
+    actions?: ReactNode
+    labels?: Partial<ModelScanLabels>
+  }
 
 /* oxlint-disable shadcn/no-arbitrary-values -- the photo's drawn box and the scan effect follow the ratio, progress and container variables */
 const layerClassName =
@@ -216,6 +219,9 @@ function ModelScan({
   styles,
   selectedStyle,
   onStyleChange,
+  bodies,
+  selectedBody,
+  onBodyChange,
   controls = "overlay",
   modelAlt,
   idleClip,
@@ -356,6 +362,9 @@ function ModelScan({
       styles={styles}
       selectedStyle={selectedStyle}
       onStyleChange={onStyleChange}
+      bodies={bodies}
+      selectedBody={selectedBody}
+      onBodyChange={onBodyChange}
       start={onStart && stage === "photo" ? (event) => scan.api.start(event) : undefined}
       cancel={onCancel && working.includes(stage) ? (event) => scan.api.cancel(event) : undefined}
       retry={onRetry && stage === "error" ? (event) => scan.api.retry(event) : undefined}
@@ -442,6 +451,7 @@ function ModelScan({
 
 export { ModelScan, modelScanLabels }
 export type {
+  ModelViewerBody as ModelScanBody,
   ModelScanControlsPlacement,
   ModelScanEdges,
   ModelScanEventDetails,

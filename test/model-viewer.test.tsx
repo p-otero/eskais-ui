@@ -253,6 +253,30 @@ test("load={false} holds the scene back", async () => {
   expect(fakeScene.renders).toBe(0)
 })
 
+test("bodies: a named picker in the control bar, only with its callback", async () => {
+  const user = userEvent.setup({ delay: null })
+  const onBodyChange = vi.fn()
+  const bodies = [
+    { value: "masculine", label: "Masculine" },
+    { value: "feminine", label: "Feminine" },
+  ]
+  const { rerender } = render(<ModelViewer model="figure.glb" alt="Figure" bodies={bodies} selectedBody="masculine" />)
+  await tick()
+  expect(screen.queryByRole("radiogroup", { name: "Body" })).toBeNull()
+  rerender(
+    <ModelViewer
+      model="figure.glb"
+      alt="Figure"
+      bodies={bodies}
+      selectedBody="masculine"
+      onBodyChange={onBodyChange}
+    />,
+  )
+  expect(screen.getByRole("radio", { name: "Masculine" }).getAttribute("aria-checked")).toBe("true")
+  await user.click(screen.getByRole("radio", { name: "Feminine" }))
+  expect(onBodyChange).toHaveBeenCalledWith("feminine", expect.anything())
+})
+
 test("an agent can turn, zoom, choose a view and a clip, pause and reset", async () => {
   const onViewChange = vi.fn()
   const { unmount } = render(<Viewer onViewChange={onViewChange} />)

@@ -19,6 +19,8 @@ type ModelScanLabels = {
   play: string
   /** Names the style picker, with `styles`. */
   styles: string
+  /** Names the body picker, with `bodies`. */
+  bodies: string
   /** Names the bar of controls over the finished model. */
   toolbar: string
   error: string
@@ -41,6 +43,7 @@ const modelScanLabels: ModelScanLabels = {
   download: "Download 3D model",
   play: "Play animation",
   styles: "Style",
+  bodies: "Body",
   toolbar: "3D model controls",
   error: "The 3D model could not be made",
   progress: (percent) => `${String(percent)}%`,

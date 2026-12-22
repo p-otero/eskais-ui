@@ -21,6 +21,11 @@ import {
   type ModelViewerHandle,
   type ModelViewerOptions,
 } from "@/components/ui/model-viewer-primitive"
+import {
+  ModelViewerOptionPicker,
+  type ModelViewerBody,
+  type ModelViewerBodyProps,
+} from "@/components/ui/model-viewer-option-picker"
 import type { ModelViewerMaterial } from "@/components/ui/model-viewer-rig"
 import { NativeSelect } from "@/components/ui/native-select"
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@/components/ui/segmented-control"
@@ -64,6 +69,7 @@ function ModelViewerSceneSlot(props: ModelViewerSceneProps) {
 }
 
 type ModelViewerProps = Omit<PartProps<"div">, "children" | "onLoad" | "onError"> &
+  ModelViewerBodyProps &
   Pick<
     ModelViewerOptions,
     | "view"
@@ -181,6 +187,9 @@ function ModelViewer({
   background = "surface",
   autoRotate = false,
   controls = true,
+  bodies,
+  selectedBody,
+  onBodyChange,
   floor = false,
   handleRef,
   load = true,
@@ -290,7 +299,16 @@ function ModelViewer({
       </ModelViewerStage>
       {controls === true ? (
         <ModelViewerControls label={labels.controls} className="flex flex-wrap items-center gap-items">
-          {(state) => <ModelViewerControlBar handle={handle} state={state} labels={labels} />}
+          {(state) => (
+            <ModelViewerControlBar
+              handle={handle}
+              state={state}
+              labels={labels}
+              bodies={bodies}
+              selectedBody={selectedBody}
+              onBodyChange={onBodyChange}
+            />
+          )}
         </ModelViewerControls>
       ) : null}
       {summary ? (
@@ -320,7 +338,10 @@ function ModelViewerControlBar({
   handle,
   state,
   labels,
-}: {
+  bodies,
+  selectedBody,
+  onBodyChange,
+}: ModelViewerBodyProps & {
   handle: ModelViewerHandle
   state: ModelViewerControlsState
   labels: ModelViewerLabels
@@ -346,6 +367,13 @@ function ModelViewerControlBar({
           </SegmentedControlItem>
         ))}
       </SegmentedControl>
+      <ModelViewerOptionPicker
+        label={labels.bodies}
+        options={bodies}
+        selected={selectedBody}
+        onChange={onBodyChange}
+        itemClassName="h-control-sm px-inset-item"
+      />
       <div className="flex items-center gap-inline">
         <Button
           variant="ghost"
@@ -408,6 +436,7 @@ function ModelViewerControlBar({
 
 export { ModelViewer, preloadModelViewer, useModelViewerControls }
 export type {
+  ModelViewerBody,
   ModelViewerBounds,
   ModelViewerControlsState,
   ModelViewerHandle,
