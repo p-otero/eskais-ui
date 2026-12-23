@@ -14,7 +14,7 @@ const entryDir = resolve(import.meta.dirname, ".builds", "entries")
 
 async function bundle(name, files, external) {
   await mkdir(entryDir, { recursive: true })
-  const entry = resolve(entryDir, `${name}.ts`)
+  const entry = resolve(entryDir, `${name.replace(": ", ".")}.ts`)
   const source = files.map((file) => `export * from ${JSON.stringify(resolve(root, file).replaceAll("\\", "/"))}`)
   await writeFile(entry, source.join("\n"))
   const output = await build({
@@ -86,10 +86,13 @@ async function bundle(name, files, external) {
 
 const base = (file) => file.replace(/^.*\//, "").replace(/\.tsx?$/, "")
 
-async function entryFiles(item, files) {
+// Perf: what a project loads first from an item, by the name of its budget: the item, and apart from it, as
+// `item: file`, each file that loads the item's own module on demand, which other items import.
+async function entriesOf(item, files) {
   const byName = new Map(files.map((file) => [base(file), file]))
   const edges = new Map()
   const lazyRoots = new Set()
+  const waiting = new Set()
   for (const file of files) {
     const source = await readFile(resolve(root, file), "utf8")
     const imports = [
@@ -98,6 +101,7 @@ async function entryFiles(item, files) {
     edges.set(file, imports.map((name) => byName.get(name)).filter(Boolean))
     for (const [, name] of source.matchAll(/import\("@\/components\/ui\/([\w-]+)"\)/g)) {
       if (byName.has(name)) lazyRoots.add(byName.get(name))
+      if (name === item) waiting.add(file)
     }
   }
   const reach = (starts) => {
@@ -107,8 +111,11 @@ async function entryFiles(item, files) {
   }
   const lazy = reach(lazyRoots)
   // Perf: a project imports the item's own module, so it's in the first load even when a sibling loads it on demand.
-  const eager = reach(files.filter((file) => !lazy.has(file) || base(file) === item))
-  return files.filter((file) => !lazy.has(file) || eager.has(file))
+  const eager = reach(files.filter((file) => (!lazy.has(file) && !waiting.has(file)) || base(file) === item))
+  return [
+    { name: item, files: files.filter((file) => eager.has(file)) },
+    ...[...waiting].map((file) => ({ name: `${item}: ${base(file)}`, files: [file] })),
+  ]
 }
 
 const gzip = (chunk) => gzipSync(chunk.code, { level: 9 }).length
@@ -135,15 +142,15 @@ async function measureBundles({ items: names, uiSdkShare = true } = {}) {
     .map((item) => ({ name: item.name, files: item.files.map((file) => file.path).filter((p) => /\.tsx?$/.test(p)) }))
     .filter((item) => item.files.length > 0 && !item.files.some((file) => file.endsWith("test-utils.ts")))
   const rows = []
-  for (const item of items) {
+  const entries = await Promise.all(items.map((item) => entriesOf(item.name, item.files)))
+  for (const item of entries.flat()) {
     try {
-      const entries = await entryFiles(item.name, item.files)
-      const full = await bundle(item.name, entries, false)
+      const full = await bundle(item.name, item.files, false)
       if (!uiSdkShare) {
         rows.push({ item: item.name, gzipKB: kb(full.initialBytes), lazyKB: kb(full.lazyBytes) })
         continue
       }
-      const own = await bundle(item.name, entries, true)
+      const own = await bundle(item.name, item.files, true)
       rows.push({
         item: item.name,
         gzipKB: kb(full.initialBytes),
