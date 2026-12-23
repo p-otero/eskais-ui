@@ -135,14 +135,14 @@ describe("an unexpected error", () => {
     expect(lines.slice(1)).toEqual(["run again with --debug (or DEBUG=eskais-mockup) for the stack"])
   })
 
-  test("prints the stack with --debug or DEBUG=eskais-mockup", () => {
-    for (const result of [
-      run(["inspect", "--debug"], {}, broken),
-      run(["inspect"], { DEBUG: "eskais-mockup" }, broken),
-    ]) {
-      expect(result.code).toBe(1)
-      expect(result.stderr).toMatch(/^eskais-mockup: unexpected error: /)
-      expect(result.stderr).toMatch(/\n\s+at /)
-    }
+  const asked: { given: string; args: string[]; env: Record<string, string> }[] = [
+    { given: "--debug", args: ["inspect", "--debug"], env: {} },
+    { given: "DEBUG=eskais-mockup", args: ["inspect"], env: { DEBUG: "eskais-mockup" } },
+  ]
+  test.each(asked)("prints the stack with $given", ({ args, env }) => {
+    const result = run(args, env, broken)
+    expect(result.code).toBe(1)
+    expect(result.stderr).toMatch(/^eskais-mockup: unexpected error: /)
+    expect(result.stderr).toMatch(/\n\s+at /)
   })
 })
