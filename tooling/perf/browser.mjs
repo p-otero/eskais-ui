@@ -98,10 +98,24 @@ async function heapUsed(cdp) {
 
 async function countLayers(page, cdp) {
   await cdp.send("DOM.enable")
-  await cdp.send("LayerTree.enable")
-  const layers = await new Promise((done) => {
-    cdp.on("LayerTree.layerTreeDidChange", (event) => event.layers && done(event.layers))
-    void page.evaluate(() => document.body.style.setProperty("--perf-nudge", String(Math.random())))
+  // Spec: Chrome sends the tree only after a frame that changes something, and a single nudge can go by without one: the
+  // count then waited until CI killed the job. So it listens first, and nudges until the tree arrives.
+  const layers = await new Promise((done, fail) => {
+    const nudge = () => {
+      page.evaluate(() => document.body.style.setProperty("--perf-nudge", String(Math.random()))).catch(fail)
+    }
+    const again = setInterval(nudge, 500)
+    const late = setTimeout(() => {
+      clearInterval(again)
+      fail(new Error("Chrome sent no layer tree in 20 s"))
+    }, 20_000)
+    cdp.on("LayerTree.layerTreeDidChange", (event) => {
+      if (!event.layers) return
+      clearInterval(again)
+      clearTimeout(late)
+      done(event.layers)
+    })
+    cdp.send("LayerTree.enable").then(nudge, fail)
   })
   const reasons = new Map()
   for (const layer of layers) {
