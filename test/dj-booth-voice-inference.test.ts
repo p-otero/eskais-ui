@@ -1,11 +1,10 @@
-import { existsSync, readFileSync } from "node:fs"
+import { readFileSync } from "node:fs"
 
 import { expect, test } from "vitest"
 
 import { voiceModelClasses } from "@/components/ui/dj-booth-voice"
-import { createVoiceNetwork, openSession } from "@/components/ui/dj-booth-voice-model"
+import { loadVoiceNetwork } from "@/components/ui/dj-booth-voice-model"
 
-const model = new URL("../tooling/dj-booth-voice/dj-booth-voice-6808121e.onnx", import.meta.url)
 const reference = JSON.parse(
   readFileSync(new URL("fixtures/dj-booth-voice-reference.json", import.meta.url), "utf8"),
 ) as { probs: number[][] }
@@ -29,10 +28,8 @@ function signal(rate: number, seconds = 6) {
   return out
 }
 
-test.skipIf(!existsSync(model))("the voice model hears in onnxruntime-web what it heard in Python", async () => {
-  const ort = await import("onnxruntime-web")
-  ort.env.wasm.numThreads = 1
-  const network = createVoiceNetwork(ort, await openSession(ort, readFileSync(model)))
+test("the network the booth ships hears what onnxruntime heard in Python", async () => {
+  const network = await loadVoiceNetwork()
   const { probs, frames } = await network.hear(signal(32_000), 32_000)
   expect(frames).toBe(reference.probs.length)
   let worst = 0
@@ -43,5 +40,6 @@ test.skipIf(!existsSync(model))("the voice model hears in onnxruntime-web what i
       worst = Math.max(worst, Math.abs(probs[frame * voiceModelClasses + index]! - p))
     })
   })
-  expect(worst).toBeLessThan(2e-3)
+  // Spec: the reference is written with four decimals, so it is off by up to 5e-5 itself.
+  expect(worst).toBeLessThan(1e-4)
 })

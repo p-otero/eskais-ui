@@ -2,7 +2,7 @@ import { analyzeBeats } from "@/components/ui/dj-booth-analysis"
 import { readMap } from "@/components/ui/dj-booth-map"
 import type { BeatRead, Reply } from "@/components/ui/dj-booth-reader"
 import { hearVoice, type VoiceGrid } from "@/components/ui/dj-booth-voice"
-import type { VoiceNetwork, VoiceSource } from "@/components/ui/dj-booth-voice-model"
+import type { VoiceNetwork } from "@/components/ui/dj-booth-voice-model"
 import { isRecord } from "@/lib/narrow"
 
 // Spec: the worker's side of `createBeatReader`, apart from the module that starts the worker: Turbopack (Next.js 16)
@@ -31,30 +31,23 @@ const reply = (message: Reply, transfer: Transferable[] = []) => {
 
 /**
  * Serves `createBeatReader` from inside a worker: finds the beat grid and the map of each track it is sent and answers
- * with them, or with null; loads the voice model when asked, reporting its progress, and listens to records with it
- * one at a time. The worker entry, `dj-booth-reader-worker.js`, only calls this.
+ * with them, or with null; loads the voice model when asked, and listens to records with it one at a time, stopping for
+ * a track that comes in meanwhile. The worker entry, `dj-booth-reader-worker.js`, only calls this.
  */
 function serveBeatReader() {
   let network: Promise<VoiceNetwork> | null = null
   let hearing: Promise<unknown> = Promise.resolve()
-  const load = (source: VoiceSource) => {
+  const load = () => {
     if (network) return
-    // Spec: one file failing settles the load while the others still download; their progress mustn't undo it.
-    let settled = false
+    reply({ id: 0, model: { phase: "loading" } })
     network = import("@/components/ui/dj-booth-voice-model")
-      .then((model) =>
-        model.loadVoiceNetwork(source, (progress) => {
-          if (!settled) reply({ id: 0, model: { phase: "loading", ...progress } })
-        }),
-      )
+      .then((model) => model.loadVoiceNetwork())
       .then(
         (ready) => {
-          settled = true
           reply({ id: 0, model: { phase: "ready" } })
           return ready
         },
         (error: unknown) => {
-          settled = true
           reply({ id: 0, model: { phase: "failed", reason: reasonOf(error) } })
           throw error
         },
@@ -74,12 +67,8 @@ function serveBeatReader() {
     const { data } = event
     if (!isRecord(data) || typeof data.id !== "number") return
     const { id } = data
-    if (data.kind === "load" && isRecord(data.source)) {
-      const { model, runtime } = data.source
-      load({
-        ...(typeof model === "string" ? { model } : {}),
-        ...(typeof runtime === "string" ? { runtime } : {}),
-      })
+    if (data.kind === "load") {
+      load()
       return
     }
     if (!(data.samples instanceof Float32Array) || typeof data.sampleRate !== "number") {

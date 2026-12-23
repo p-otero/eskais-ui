@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react"
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 
 import type { DjEngine, Track } from "@/components/ui/dj-booth-engine"
 import {
@@ -10,12 +10,8 @@ import {
 } from "@/components/ui/dj-booth-reader"
 import { withVoice } from "@/components/ui/dj-booth-voice"
 import type { BoothLibrary } from "@/components/ui/dj-booth-shelf"
-import type { VoiceSource } from "@/components/ui/dj-booth-voice-model"
 import { useDjBoothFolder } from "@/components/ui/use-dj-booth-folder"
 import { useDjBoothMusic, MusicPhase } from "@/components/ui/use-dj-booth-music"
-
-/** Listening for voices: on with the default files, on with files from elsewhere, or off. */
-type DjBoothVoice = boolean | VoiceSource
 
 /**
  * Where loading the voice model is, and how many records are read (mapped and, while it listens, heard or past
@@ -25,8 +21,6 @@ type BoothVoice = { model: VoiceModelState; maps: { done: number; total: number 
 
 const noModel: VoiceModelState = { phase: VoiceModelPhase.none }
 const defaultSampleRate = 48000
-
-const sourceOf = (voice: DjBoothVoice): VoiceSource | null => (voice === false ? null : voice === true ? {} : voice)
 
 function createHeardStore() {
   let heard: ReadonlySet<string> = new Set()
@@ -56,7 +50,7 @@ const nothingHeard: ReadonlySet<string> = new Set()
 function useDjBoothVoice(
   reader: BeatReader | null,
   records: readonly Track[],
-  voice: DjBoothVoice,
+  voice: boolean,
   reading = 0,
 ): BoothVoice {
   const [model, setModel] = useState<VoiceModelState>(noModel)
@@ -64,19 +58,13 @@ function useDjBoothVoice(
   const heardIds = useSyncExternalStore(store.subscribe, store.read, () => nothingHeard)
   const asked = useRef(new WeakSet<Track>())
   const queue = useRef<Promise<unknown>>(Promise.resolve())
-  const source = sourceOf(voice)
-  const sourceKey = source ? `${source.model ?? ""} ${source.runtime ?? ""}` : null
-
-  const load = useEffectEvent((started: BeatReader) => {
-    if (source) started.loadVoice(source, setModel)
-  })
 
   useEffect(() => {
-    if (reader && sourceKey !== null) load(reader)
-  }, [reader, sourceKey])
+    if (reader && voice) reader.loadVoice(setModel)
+  }, [reader, voice])
 
   useEffect(() => {
-    if (!reader || sourceKey === null || model.phase !== VoiceModelPhase.ready) return
+    if (!reader || !voice || model.phase !== VoiceModelPhase.ready) return
     for (const track of records) {
       const map = track.map
       if (!map || asked.current.has(track)) continue
@@ -87,9 +75,9 @@ function useDjBoothVoice(
         store.add(track.id)
       })
     }
-  }, [reader, sourceKey, model.phase, records, store])
+  }, [reader, voice, model.phase, records, store])
 
-  const shown = sourceKey === null ? noModel : model
+  const shown = voice ? model : noModel
   const listening = shown.phase === VoiceModelPhase.loading || shown.phase === VoiceModelPhase.ready
   const done = records.filter((track) => track.map && (!listening || heardIds.has(track.id))).length
   return { model: shown, maps: { done, total: records.length + reading } }
@@ -100,7 +88,7 @@ function useDjBoothVoice(
  * records added by URL and those read from the person's folder (`music` on), then listens to every record for voices
  * in the same worker; `crate` and the music added make `records`.
  */
-function useBoothRecords(crate: readonly Track[], engine: DjEngine | null, voice: DjBoothVoice, music = true) {
+function useBoothRecords(crate: readonly Track[], engine: DjEngine | null, voice: boolean, music = true) {
   const [reader] = useState(createBeatReader)
   useEffect(
     () => () => {
@@ -119,4 +107,4 @@ function useBoothRecords(crate: readonly Track[], engine: DjEngine | null, voice
 }
 
 export { useBoothRecords, useDjBoothVoice }
-export type { BoothVoice, DjBoothVoice }
+export type { BoothVoice }

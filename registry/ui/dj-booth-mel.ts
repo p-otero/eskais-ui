@@ -1,3 +1,6 @@
+/** Work done a few milliseconds at a time: it stops at each `yield`, so its worker can answer what else it is asked. */
+type Slices<T> = Generator<undefined, T, undefined>
+
 /** The sample rate the voice model hears at. */
 const melRate = 32000
 /** Mel bands per column. */
@@ -14,6 +17,7 @@ const topHz = 15000
 const resampleReach = 8
 const kaiserBeta = 7
 const passShare = 0.94
+const sliceSamples = 65_536
 
 const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b))
 
@@ -31,7 +35,7 @@ function besselI0(value: number) {
  * Resamples a mono signal to 32 kHz with a polyphase Kaiser-windowed sinc, `resampleReach` input samples either side
  * of each output (stretched when it shrinks the rate), its cutoff just under the lower Nyquist.
  */
-function resampleToMel(samples: Float32Array, sampleRate: number): Float32Array {
+function* resampleToMel(samples: Float32Array, sampleRate: number): Slices<Float32Array> {
   if (sampleRate === melRate) return samples
   const common = gcd(melRate, Math.round(sampleRate))
   const up = melRate / common
@@ -40,7 +44,7 @@ function resampleToMel(samples: Float32Array, sampleRate: number): Float32Array 
   const cutoff = Math.min(1, ratio) * passShare
   const reach = Math.ceil(resampleReach / Math.min(1, ratio))
   const taps = reach * 2
-  const table = new Float32Array(up * taps)
+  const table = new Float64Array(up * taps)
   const norm = besselI0(kaiserBeta)
   for (let phase = 0; phase < up; phase++) {
     const offset = phase / up
@@ -79,6 +83,7 @@ function resampleToMel(samples: Float32Array, sampleRate: number): Float32Array 
       }
     }
     out[index] = sum
+    if (index % sliceSamples === 0) yield
   }
   return out
 }
@@ -114,39 +119,20 @@ function flatBank() {
   bands.forEach((band, index) => {
     starts[index + 1] = starts[index]! + band.weights.length
   })
-  const weights = new Float32Array(starts[melBands]!)
+  const weights = new Float64Array(starts[melBands]!)
   bands.forEach((band, index) => {
     weights.set(band.weights, starts[index])
   })
   return { firsts: Int32Array.from(bands, (band) => band.first), starts, weights }
 }
 
-let bank: ReturnType<typeof flatBank> | null = null
-
-/**
- * EfficientAT's log-mel of a 32 kHz mono signal: pre-emphasis, a reflect-padded 1024-point real FFT every 10 ms under
- * an 800-sample Hann window, 128 Kaldi mel bands, then `(ln(x + 1e-5) + 4.5) / 5`. Band-major: band `b`, column `t`
- * is at `b * columns + t`.
- */
-function logMel(samples: Float32Array): { mel: Float32Array; columns: number } {
-  bank ??= flatBank()
-  const { firsts, starts, weights } = bank
-  const columns = 1 + Math.floor(samples.length / melHop)
-  const padded = new Float32Array(samples.length + fftSize)
-  const emphasised = (index: number) =>
-    index === 0 ? samples[0]! : samples[index]! - preEmphasis * samples[index - 1]!
-  for (let index = 0; index < samples.length; index++) padded[index + half] = emphasised(index)
-  for (let index = 1; index <= half; index++) {
-    padded[half - index] = samples.length > index ? emphasised(index) : 0
-    const mirror = samples.length - 1 - index
-    padded[half + samples.length - 1 + index] = mirror >= 0 ? emphasised(mirror) : 0
-  }
-  const window = new Float32Array(fftSize)
+function createTables() {
+  const window = new Float64Array(windowSize)
   for (let index = 0; index < windowSize; index++) {
-    window[windowStart + index] = 0.5 - 0.5 * Math.cos((2 * Math.PI * index) / (windowSize - 1))
+    window[index] = 0.5 - 0.5 * Math.cos((2 * Math.PI * index) / (windowSize - 1))
   }
-  const cos = new Float32Array(half)
-  const sin = new Float32Array(half)
+  const cos = new Float64Array(half)
+  const sin = new Float64Array(half)
   for (let index = 0; index < half; index++) {
     cos[index] = Math.cos((2 * Math.PI * index) / fftSize)
     sin[index] = -Math.sin((2 * Math.PI * index) / fftSize)
@@ -157,19 +143,51 @@ function logMel(samples: Float32Array): { mel: Float32Array; columns: number } {
     for (let bit = 0; bit < 9; bit++) bits |= ((index >> bit) & 1) << (8 - bit)
     reversed[index] = bits
   }
-  const frame = new Float32Array(fftSize)
-  const real = new Float32Array(half)
-  const imag = new Float32Array(half)
-  const power = new Float32Array(half + 1)
-  const mel = new Float32Array(melBands * columns)
-  for (let column = 0; column < columns; column++) {
-    const start = column * melHop
+  return { window, cos, sin, reversed, ...flatBank() }
+}
+
+let tables: ReturnType<typeof createTables> | null = null
+
+/** How many log-mel columns a 32 kHz signal of `length` samples has. */
+const melColumnsOf = (length: number) => 1 + Math.floor(length / melHop)
+
+function emphasisedMirroredAt(signal: Float32Array, index: number) {
+  const last = signal.length - 1
+  const at = index < 0 ? -index : index > last ? 2 * last - index : index
+  if (at < 0 || at > last) return 0
+  return at === 0 ? signal[0]! : signal[at]! - preEmphasis * signal[at - 1]!
+}
+
+/**
+ * EfficientAT's log-mel of a 32 kHz mono signal, columns `from` to `to`, one after another (column `t`, band `b` at
+ * `(t - from) * melBands + b`): pre-emphasis, a reflect-padded 1024-point real FFT every 10 ms under an 800-sample
+ * Hann window, 128 Kaldi mel bands, then `(ln(x + 1e-5) + 4.5) / 5`.
+ */
+function logMel(signal: Float32Array, from: number, to: number): Float32Array {
+  tables ??= createTables()
+  const { window, cos, sin, reversed, firsts, starts, weights } = tables
+  const frame = new Float64Array(fftSize)
+  const real = new Float64Array(half)
+  const imag = new Float64Array(half)
+  const power = new Float64Array(half + 1)
+  const mel = new Float32Array(melBands * (to - from))
+  for (let column = from; column < to; column++) {
+    const start = column * melHop - half + windowStart
     // Perf: the 1024 real samples go in as 512 complex ones and the spectrum is split apart after, half the butterflies.
-    for (let index = 0; index < fftSize; index++) frame[index] = padded[start + index]! * window[index]!
+    if (start > 0 && start + windowSize <= signal.length) {
+      for (let index = 0; index < windowSize; index++) {
+        const at = start + index
+        frame[windowStart + index] = (signal[at]! - preEmphasis * signal[at - 1]!) * window[index]!
+      }
+    } else {
+      for (let index = 0; index < windowSize; index++) {
+        frame[windowStart + index] = emphasisedMirroredAt(signal, start + index) * window[index]!
+      }
+    }
     for (let index = 0; index < half; index++) {
-      const from = reversed[index]! * 2
-      real[index] = frame[from]!
-      imag[index] = frame[from + 1]!
+      const pair = reversed[index]! * 2
+      real[index] = frame[pair]!
+      imag[index] = frame[pair + 1]!
     }
     for (let size = 2; size <= half; size <<= 1) {
       const span = size >> 1
@@ -207,10 +225,11 @@ function logMel(samples: Float32Array): { mel: Float32Array; columns: number } {
       let sum = 0
       for (let at = starts[band]!; at < starts[band + 1]!; at++)
         sum += weights[at]! * power[first + at - starts[band]!]!
-      mel[band * columns + column] = (Math.log(sum + 1e-5) + 4.5) / 5
+      mel[(column - from) * melBands + band] = (Math.log(sum + 1e-5) + 4.5) / 5
     }
   }
-  return { mel, columns }
+  return mel
 }
 
-export { logMel, melBands, melHop, melRate, resampleToMel }
+export { logMel, melBands, melColumnsOf, melHop, melRate, resampleToMel }
+export type { Slices }

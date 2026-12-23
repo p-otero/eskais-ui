@@ -47,7 +47,7 @@ function fakeReader(hear: BeatReader["hear"]) {
   let report: ((state: VoiceModelState) => void) | undefined
   const reader: BeatReader = {
     analyze: () => Promise.resolve(null),
-    loadVoice: vi.fn((_source, onState: (state: VoiceModelState) => void) => {
+    loadVoice: vi.fn((onState: (state: VoiceModelState) => void) => {
       report = onState
     }),
     hear: vi.fn(hear),
@@ -73,8 +73,8 @@ test("each record's map gains its voice once the model is ready, and the count f
   const records = [recordOf("Low Tide"), recordOf("Night Bus")]
   const { reader, report } = fakeReader(() => Promise.resolve(reading))
   const { result } = renderHook(() => useDjBoothVoice(reader, records, true))
-  expect(reader.loadVoice).toHaveBeenCalledWith({}, expect.any(Function))
-  report({ phase: "loading", loaded: 1_000_000, total: 12_000_000 })
+  expect(reader.loadVoice).toHaveBeenCalledTimes(1)
+  report({ phase: "loading" })
   expect(result.current).toMatchObject({ model: { phase: "loading" }, maps: { done: 0, total: 2 } })
   report({ phase: "ready" })
   await waitFor(() => {
@@ -88,15 +88,14 @@ test("each record's map gains its voice once the model is ready, and the count f
 test("a model that fails leaves every voice not measured, and the booth reads on", () => {
   const records = [recordOf("Low Tide")]
   const { reader, report } = fakeReader(() => Promise.resolve(reading))
-  const { result } = renderHook(() => useDjBoothVoice(reader, records, { model: "https://models.test/voice.onnx" }))
-  expect(reader.loadVoice).toHaveBeenCalledWith({ model: "https://models.test/voice.onnx" }, expect.any(Function))
-  report({ phase: "failed", reason: "https://models.test/voice.onnx isn't the pinned file: its SHA-256 differs" })
+  const { result } = renderHook(() => useDjBoothVoice(reader, records, true))
+  report({ phase: "failed", reason: "Failed to fetch dynamically imported module" })
   expect(result.current).toMatchObject({ model: { phase: "failed" }, maps: { done: 1, total: 1 } })
   expect(reader.hear).not.toHaveBeenCalled()
   expect(voiceText(records[0]!.map!)).toBe("not measured")
 })
 
-test("with voice off the model is never fetched", () => {
+test("with voice off the model is never loaded", () => {
   const { reader } = fakeReader(() => Promise.resolve(reading))
   const { result } = renderHook(() => useDjBoothVoice(reader, [recordOf("Low Tide")], false))
   expect(reader.loadVoice).not.toHaveBeenCalled()

@@ -3,7 +3,6 @@ import type { Track } from "@/components/ui/dj-booth-engine"
 import type { TrackMap } from "@/components/ui/dj-booth-map"
 import { readHere } from "@/components/ui/dj-booth-reader-service"
 import { voiceGridOf, type VoiceReading } from "@/components/ui/dj-booth-voice"
-import type { VoiceLoad, VoiceSource } from "@/components/ui/dj-booth-voice-model"
 import type { TrackWave } from "@/components/ui/dj-booth-wave"
 import { isRecord } from "@/lib/narrow"
 
@@ -23,20 +22,15 @@ type BeatRead = { grid: BeatGrid; map: TrackMap; wave: TrackWave } | null
 export const VoiceModelPhase = { none: "none", loading: "loading", ready: "ready", failed: "failed" } as const
 export type VoiceModelPhase = (typeof VoiceModelPhase)[keyof typeof VoiceModelPhase]
 
-/**
- * Where loading the voice model is: not asked for (or no worker to run it), loading so many bytes, ready, or failed
- * with why (offline, blocked, a file that isn't the pinned one, a runtime that won't start).
- */
+/** Where loading the voice model is: not asked for (or no worker to run it), loading, ready, or failed with why. */
 type VoiceModelState =
-  | { phase: typeof VoiceModelPhase.none }
-  | { phase: typeof VoiceModelPhase.ready }
-  | ({ phase: typeof VoiceModelPhase.loading } & VoiceLoad)
+  | { phase: Exclude<VoiceModelPhase, typeof VoiceModelPhase.failed> }
   | { phase: typeof VoiceModelPhase.failed; reason: string }
 
 type BeatReader = {
   analyze: (samples: Float32Array, sampleRate: number) => Promise<BeatRead>
   /** Starts loading the voice model in the background; `onState` hears how it goes. */
-  loadVoice: (source: VoiceSource, onState: (state: VoiceModelState) => void) => void
+  loadVoice: (onState: (state: VoiceModelState) => void) => void
   /** Listens to a record for voices once the model is ready: null where it can't (no model, no worker, a failure). */
   hear: (samples: Float32Array, sampleRate: number, map: TrackMap) => Promise<VoiceReading | null>
   close: () => void
@@ -131,7 +125,7 @@ function createBeatReader(): BeatReader {
     const answer = await ask({ kind: "read", samples, sampleRate }, [])
     return answer ? (answer.read ?? null) : readHere(samples, sampleRate)
   }
-  const loadVoice = (source: VoiceSource, onState: (state: VoiceModelState) => void) => {
+  const loadVoice = (onState: (state: VoiceModelState) => void) => {
     const target = running()
     if (!target) {
       onState({ phase: VoiceModelPhase.none })
@@ -139,7 +133,7 @@ function createBeatReader(): BeatReader {
     }
     onModel = onState
     // oxlint-disable-next-line unicorn/require-post-message-target-origin -- Worker.postMessage takes no origin
-    target.postMessage({ kind: "load", id: 0, source })
+    target.postMessage({ kind: "load", id: 0 })
   }
   const hear = async (samples: Float32Array, sampleRate: number, map: TrackMap) => {
     const answer = await ask({ kind: "hear", samples, sampleRate, grid: voiceGridOf(map) }, [samples.buffer])

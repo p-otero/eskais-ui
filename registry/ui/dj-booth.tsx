@@ -29,7 +29,7 @@ import { deckIds, type DeckId } from "@/components/ui/dj-booth-view"
 import { useDjBooth, type DjBoothCamera } from "@/components/ui/use-dj-booth"
 import { useFullscreen, useNarrowBooth, useRecent, useRecorder } from "@/components/ui/use-dj-booth-chrome"
 import { useDjBoothPhones } from "@/components/ui/use-dj-booth-phones"
-import { useBoothRecords, type DjBoothVoice } from "@/components/ui/use-dj-booth-voice"
+import { useBoothRecords } from "@/components/ui/use-dj-booth-voice"
 import { useDjBoothStage, BoothRenderer } from "@/components/ui/use-dj-booth-stage"
 import { useWaves, useWavesShown } from "@/components/ui/use-dj-booth-waves"
 import { useMediaQuery } from "@/components/ui/use-media-query"
@@ -114,8 +114,8 @@ type DjBoothProps = Omit<ComponentProps<"div">, "className" | "children" | "titl
   subtitles?: boolean
   /** Offers to record the set to an audio file on this device, for a person and through `startRecording`; on by default. */
   recording?: boolean
-  /** Listens for voices in every record after its map; on by default, `{ model, runtime }` serves its files, or `false`. */
-  voice?: DjBoothVoice
+  /** Listens for voices in every record after its map, in the background; on by default. */
+  voice?: boolean
   className?: StateClassName<DjBoothState>
   children?: ReactNode
 }

@@ -5,7 +5,7 @@ import { expect, test } from "vitest"
 import { readGenre } from "@/components/ui/dj-booth-genre"
 import type { TrackMap } from "@/components/ui/dj-booth-map"
 import { summary } from "@/components/ui/dj-booth-map"
-import { logMel, resampleToMel } from "@/components/ui/dj-booth-mel"
+import { logMel, melColumnsOf, resampleToMel, type Slices } from "@/components/ui/dj-booth-mel"
 import { readVocals } from "@/components/ui/dj-booth-vocal"
 import {
   hearVoice,
@@ -42,12 +42,19 @@ function signal(rate: number, seconds = 6) {
   return out
 }
 
-function compare(mel: Float32Array, columns: number, expected: number[][]) {
+function finish<T>(work: Slices<T>) {
+  for (;;) {
+    const step = work.next()
+    if (step.done) return step.value
+  }
+}
+
+function compare(mel: Float32Array, expected: number[][]) {
   let worst = 0
   let sum = 0
   reference.pick.forEach((column, row) => {
     for (let band = 0; band < 128; band++) {
-      const gap = Math.abs(mel[band * columns + column]! - expected[row]![band]!)
+      const gap = Math.abs(mel[column * 128 + band]! - expected[row]![band]!)
       worst = Math.max(worst, gap)
       sum += gap
     }
@@ -56,15 +63,24 @@ function compare(mel: Float32Array, columns: number, expected: number[][]) {
 }
 
 test("the log-mel matches the research's Python front-end", () => {
-  const { mel, columns } = logMel(signal(32_000))
+  const samples = signal(32_000)
+  const columns = melColumnsOf(samples.length)
   expect(columns).toBe(reference.frames)
-  expect(compare(mel, columns, reference.mel32).worst).toBeLessThan(5e-4)
+  expect(compare(logMel(samples, 0, columns), reference.mel32).worst).toBeLessThan(5e-4)
+})
+
+test("a stretch of the log-mel is the same columns of the whole", () => {
+  const samples = signal(32_000)
+  const whole = logMel(samples, 0, melColumnsOf(samples.length))
+  expect(logMel(samples, 590, 601)).toEqual(whole.slice(590 * 128, 601 * 128))
+  expect(logMel(samples, 0, 3)).toEqual(whole.slice(0, 3 * 128))
 })
 
 test("a 48 kHz record resampled to 32 kHz reads like scipy's resample_poly", () => {
-  const { mel, columns } = logMel(resampleToMel(signal(48_000), 48_000))
+  const samples = finish(resampleToMel(signal(48_000), 48_000))
+  const columns = melColumnsOf(samples.length)
   expect(columns).toBe(reference.frames)
-  const { worst, mean } = compare(mel, columns, reference.mel48)
+  const { worst, mean } = compare(logMel(samples, 0, columns), reference.mel48)
   expect(mean).toBeLessThan(0.01)
   expect(worst).toBeLessThan(0.25)
 })

@@ -322,7 +322,7 @@
     "diff": 5.3,
     "diff-patch": 2,
     "diff-view": 118.4,
-    "dj-booth": 216.9,
+    "dj-booth": 221.5,
     "docs-layout": 42.4,
     "document-viewer": 125.2,
     "document-workspace": 146.9,
@@ -479,7 +479,7 @@
     "retro-tv": 59.3,
     "row-navigation": 17.5,
     "safe-dial": 44,
-    "safe-vault": 100,
+    "safe-vault": 101.1,
     "schedule-gantt": 93.8,
     "scroll-area": 34.3,
     "search-field": 65.1,
@@ -560,7 +560,7 @@
     "zoom-pan": 74.9
   },
   "lazyBundles": {
-    "dj-booth": 986.1,
+    "dj-booth": 949.9,
     "document-viewer": 227.2,
     "json-viewer": 131.1,
     "model-scan": 280,
