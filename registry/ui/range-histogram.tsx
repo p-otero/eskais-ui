@@ -30,7 +30,7 @@ import { ChangeReason } from "@/lib/change-reason"
 import { FilterFieldKind, type NumberField, type NumberUnit } from "@/lib/filter-schema"
 import { countInRange, histogramScale, type HistogramBucket, type NumberRange } from "@/lib/histogram-buckets"
 import { useLocale } from "@/lib/locale"
-import { cn, cssVars } from "@/lib/utils"
+import { cn } from "@/lib/utils"
 
 type RangeHistogramProps = Omit<RangeHistogramOptions, "domain"> & {
   /** Names the range for people, screen readers and agents: "Price". */
@@ -55,9 +55,14 @@ type RangeHistogramProps = Omit<RangeHistogramOptions, "domain"> & {
 
 type Handle = PrimitiveHandle<typeof rangeHistogram>
 
+// Perf: the clip is written on these layers alone, not as custom properties: those reach every bar below, and a drag
+// over 200 buckets restyled 400 of them a move. Spec: a clip has no inline start, so there's one per direction, and each
+// is off in the other.
+const clipLtrClassName = "absolute inset-0 rtl:[clip-path:none]!"
+const clipRtlClassName = "h-full not-rtl:[clip-path:none]!"
 const litClassName =
-  // oxlint-disable-next-line shadcn/no-arbitrary-values -- the lit layer shows only the range, clipped from the inline start; a drag changes the clip alone, which repaints without a layout
-  "absolute inset-0 [clip-path:inset(0_calc(100%-var(--range-end))_0_var(--range-start))] rtl:[clip-path:inset(0_var(--range-start)_0_calc(100%-var(--range-end)))] [&>*]:bg-chart-1 forced-colors:[&>*]:bg-[Highlight] forced-color-adjust-none"
+  // oxlint-disable-next-line shadcn/no-arbitrary-values -- forced colours paint backgrounds as the canvas, so the bars take a system colour there
+  "[&>*]:bg-chart-1 forced-colors:[&>*]:bg-[Highlight] forced-color-adjust-none"
 
 const restClassName =
   // oxlint-disable-next-line shadcn/no-arbitrary-values -- forced colours paint backgrounds as the canvas, so the bars take a system colour there
@@ -135,6 +140,9 @@ function RangeHistogram({
   const slidable = steps > 0 && !disabled
   const span = steps > 0 ? steps : 1
   const positions = shown && slidable ? [scale.positionOf(shown.min), scale.positionOf(shown.max)] : [0, span]
+  const [low = 0, high = span] = positions
+  const before = `${String((low / span) * 100)}%`
+  const after = `${String((1 - high / span) * 100)}%`
   const valueAtThumb = (position: number) => {
     if (shown && position === positions[0]) return shown.min
     if (shown && position === positions[1]) return shown.max
@@ -218,13 +226,7 @@ function RangeHistogram({
             }}
             className={cn("gap-0", !disabled && "data-disabled:opacity-100")}
           >
-            <SliderControl
-              style={cssVars({
-                "--range-start": `${String(((positions[0] ?? 0) / span) * 100)}%`,
-                "--range-end": `${String(((positions[1] ?? span) / span) * 100)}%`,
-              })}
-              className="h-auto flex-col items-stretch gap-inline data-[orientation=horizontal]:h-auto"
-            >
+            <SliderControl className="h-auto flex-col items-stretch gap-inline data-[orientation=horizontal]:h-auto">
               <div
                 data-slot="range-histogram-chart"
                 data-loading={loading ? "" : undefined}
@@ -244,7 +246,11 @@ function RangeHistogram({
                 ) : (
                   <>
                     <RangeHistogramBars buckets={buckets} ceiling={ceiling} className={restClassName} />
-                    <RangeHistogramBars buckets={buckets} ceiling={ceiling} className={litClassName} />
+                    <div className={clipLtrClassName} style={{ clipPath: `inset(0 ${after} 0 ${before})` }}>
+                      <div className={clipRtlClassName} style={{ clipPath: `inset(0 ${before} 0 ${after})` }}>
+                        <RangeHistogramBars buckets={buckets} ceiling={ceiling} className={litClassName} />
+                      </div>
+                    </div>
                   </>
                 )}
               </div>

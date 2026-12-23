@@ -182,8 +182,8 @@ async function checkRightToLeft({ page, harness }) {
   const box = await group.locator("[data-slot=range-histogram-chart]").boundingBox()
   const lit = await page.evaluate(
     ([x, y]) => {
-      const layer = document.querySelector("[data-slot=range-histogram-chart] > div:last-child")
-      return document.elementsFromPoint(x, y).some((element) => layer.contains(element))
+      const lit = "[data-slot=range-histogram-chart] > div:last-child [data-slot=range-histogram-bar]"
+      return document.elementsFromPoint(x, y).some((element) => element.matches(lit))
     },
     [box.x + box.width - 4, box.y + box.height - 2],
   )
