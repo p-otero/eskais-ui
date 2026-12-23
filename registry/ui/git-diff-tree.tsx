@@ -16,6 +16,7 @@ import type { DiffLabels } from "@/components/ui/diff-labels"
 import { FileChange } from "@/components/ui/diff-stat"
 import type { DiffViewFile } from "@/components/ui/diff-view-model"
 import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
+import { useTreeSelection } from "@/components/ui/use-git-diff"
 import type { FileStatus } from "@/lib/diff-types"
 import { cn } from "@/lib/utils"
 
@@ -162,20 +163,15 @@ function GitDiffTree({ files, groups, value, onOpen, labels, className }: GitDif
   const byPath = useMemo(() => new Map(files.map((file) => [file.path, file])), [files])
   const items = useMemo(() => itemsOf(files, groups), [files, groups])
   const open = useMemo(() => folders(items), [items])
+  const selection = useTreeSelection(value ?? null, (next) => {
+    if (byPath.has(next)) onOpen(next)
+  })
+  const rows = useMemo(() => <Items items={items} files={byPath} labels={labels} />, [items, byPath, labels])
   return (
     <ScrollArea className={cn("flex flex-col", className)}>
       <ScrollAreaViewport className="h-auto min-h-0 flex-1">
-        <Tree
-          aria-label={labels.files}
-          items={items}
-          defaultExpanded={open}
-          value={value ?? null}
-          onValueChange={(next) => {
-            if (typeof next === "string" && byPath.has(next)) onOpen(next)
-          }}
-          className="flex flex-col"
-        >
-          <Items items={items} files={byPath} labels={labels} />
+        <Tree aria-label={labels.files} items={items} defaultExpanded={open} {...selection} className="flex flex-col">
+          {rows}
         </Tree>
       </ScrollAreaViewport>
       <ScrollAreaScrollbar data-agent-hidden="" />

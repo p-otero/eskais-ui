@@ -88,6 +88,20 @@ test("the tree beside the diff opens a file and reports it", async () => {
   expect(onChange).toHaveBeenLastCalledWith("math.js", expect.objectContaining({ reason: "imperative" }))
 })
 
+test("the tree keeps the caller's file marked when a press on another one is not taken", async () => {
+  const user = userEvent.setup({ delay: null })
+  const onChange = vi.fn()
+  render(<GitDiff aria-label="Review" patch={patch} currentFile="modify.txt" onCurrentFileChange={onChange} />)
+  await settle()
+  const tree = screen.getByRole("tree", { name: "Changed files" })
+  const selected = () => within(tree).getAllByRole("treeitem", { selected: true })
+  expect(selected().map((row) => row.textContent)).toEqual([expect.stringMatching(/^modify\.txt/)])
+  await user.click(within(tree).getByText("math.js"))
+  await settle()
+  expect(onChange).toHaveBeenLastCalledWith("math.js", expect.anything())
+  expect(selected().map((row) => row.textContent)).toEqual([expect.stringMatching(/^modify\.txt/)])
+})
+
 test("createDiffViewController comes from git-diff and reads the current file", async () => {
   const controller = createDiffViewController()
   render(<GitDiff aria-label="Review" patch={patch} controller={controller} />)
