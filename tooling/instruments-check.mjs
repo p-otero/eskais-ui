@@ -369,6 +369,17 @@ async function turnDialTo(page, harness, from, to) {
   await harness.nextFrame(2)
 }
 
+// Spec: the order the page itself saw, since a read from here can come after the door has already opened.
+const recordOpening = (page) =>
+  page.evaluate(() => {
+    const vault = document.querySelector('[data-slot="safe-vault"]')
+    window.vaultTimes = { unlocked: performance.now() }
+    new MutationObserver(() => {
+      if (vault.dataset.vault === "3d") window.vaultTimes.shown ??= performance.now()
+      if (vault.hasAttribute("data-open")) window.vaultTimes.opened ??= performance.now()
+    }).observe(vault, { attributes: true })
+  })
+
 async function safeVaultLoading(page, harness) {
   const release = await holdWorker(page, "safe-vault")
   await open(page, harness, "safe-vault")
@@ -416,11 +427,18 @@ async function safeVaultLoading(page, harness) {
   await page.keyboard.type("27461333")
   expect((await vault.getAttribute("data-status")) === "unlocked", "A code should unlock while the 3D safe loads")
   expect((await vault.getAttribute("data-open")) === null, "An unlock should wait for the 3D safe to show it")
+  await recordOpening(page)
   await releaseAgain()
   await page.locator('[data-vault="3d"]').waitFor({ timeout: 20_000 * cpuRate })
-  const opening = await vault.getAttribute("data-open")
   await page.locator('[data-slot="safe-vault"][data-open]').waitFor()
-  expect(opening === null, "A code entered while it loads should play the opening once the 3D safe shows")
+  const { unlocked, shown, opened } = await page.evaluate(() => window.vaultTimes)
+  console.log(
+    `safe-vault: unlocked while it loads, the 3D safe showed after ${(shown - unlocked).toFixed(0)} ms and opened after ${(opened - unlocked).toFixed(0)} ms`,
+  )
+  // Spec: the vault gives a slow 3D safe 2.5 s and then opens without it, so on a runner that slow the door is open first.
+  if (opened < shown)
+    expect(shown - unlocked > 2000, "A code entered while it loads should play the opening once the 3D safe shows")
+  else expect(opened - shown > 500, "The door should take its time to open once the 3D safe shows")
 
   await open(page, harness, "safe-vault")
   await page.locator('[data-vault="3d"]').waitFor({ timeout: 20_000 * cpuRate })
