@@ -50,24 +50,22 @@ function ListEvent({ handle, model, entry, day, first, inPopup = false }: ListEv
   const { text } = model
   const { event } = entry
   const isLong = entry.allDay && entry.end > entry.start
+  const time = timeOn(day, entry, model)
+  const detail = isLong ? text.times(entry) : event.description
   return usePart(
     handle,
     inPopup ? "listed" : "event",
     { value: inPopup ? event.id : eventKey(day, event.id), first },
     {
-      "aria-label": text.eventName(entry),
+      "aria-label": text.lineName(entry, { time, detail }),
       className:
         "flex min-h-control w-full cursor-pointer items-center gap-items rounded-control px-inset-item text-start text-body-sm outline-none select-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset pointer-coarse:min-h-(--control-height-touch)",
       children: (
         <>
-          <span className="w-(--calendar-list-time) shrink-0 truncate text-muted-foreground tabular-nums">
-            {timeOn(day, entry, model)}
-          </span>
+          <span className="w-(--calendar-list-time) shrink-0 truncate text-muted-foreground tabular-nums">{time}</span>{" "}
           <span className={`flex shrink-0 before:size-2 before:rounded-full ${dotTone[eventTone(event.tone)]}`} />
-          <span className="min-w-0 truncate font-medium">{event.title || text.labels.untitled}</span>
-          <span className="min-w-0 flex-1 basis-0 truncate text-end text-caption text-muted-foreground">
-            {isLong ? text.times(entry) : event.description}
-          </span>
+          <span className="min-w-0 truncate font-medium">{event.title || text.labels.untitled}</span>{" "}
+          <span className="min-w-0 flex-1 basis-0 truncate text-end text-caption text-muted-foreground">{detail}</span>
         </>
       ),
     },

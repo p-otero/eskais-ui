@@ -99,8 +99,27 @@ const heading = () => document.querySelector("[data-slot=event-calendar] h2")?.t
 test("the week names its days, and each event its title and time on the calendar's clock", () => {
   render(<Bakery />)
   expect(heading()).toBe("14 – 20 Dec 2026")
-  expect(screen.getByRole("button", { name: "Retro, Wednesday 16 December, 17:00 to 18:00" })).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Retro, 17:00 to 18:00, Wednesday 16 December" })).toBeTruthy()
   expect(screen.getByRole("radio", { name: "Week" }).getAttribute("aria-checked")).toBe("true")
+})
+
+const wordsOf = (text: string | null | undefined) =>
+  (text ?? "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim()
+    .toLowerCase()
+
+test.each(
+  ["en-GB", "en-US"].flatMap((locale) =>
+    (["month", "week", "day", "list"] as const).map((defaultView) => ({ locale, defaultView })),
+  ),
+)("each event's name holds the words it shows together: $locale, $defaultView", ({ locale, defaultView }) => {
+  render(<Bakery locale={locale} defaultView={defaultView} />)
+  const events = document.querySelectorAll("[data-calendar-event]")
+  expect(events.length).toBeGreaterThan(0)
+  for (const event of events) {
+    expect(` ${wordsOf(event.getAttribute("aria-label"))} `).toContain(` ${wordsOf(event.textContent)} `)
+  }
 })
 
 test("the month is a grid whose days say how many events they have", async () => {
@@ -227,12 +246,12 @@ test("an app's promise keeps a move in place while it saves, and a rejection put
     />,
   )
   expect((await step("move", "Retro", "2026-12-15T18:00")).ok).toBe(true)
-  expect(screen.getByRole("button", { name: /^Retro, Tuesday 15 December, 18:00/ })).toBeTruthy()
+  expect(screen.getByRole("button", { name: /^Retro, 18:00 to 19:00, Tuesday 15 December/ })).toBeTruthy()
   act(() => {
     saves[0]?.(new Error("the server didn't answer"))
   })
   await waitFor(() => {
-    expect(screen.getByRole("button", { name: /^Retro, Wednesday 16 December, 17:00/ })).toBeTruthy()
+    expect(screen.getByRole("button", { name: /^Retro, 17:00 to 18:00, Wednesday 16 December/ })).toBeTruthy()
   })
   expect(screen.getByText(/the server didn't answer/)).toBeTruthy()
 })
@@ -262,7 +281,7 @@ test("the server renders the same week without the browser, the clock or randomn
       now="2026-12-16T10:42:00Z"
     />,
   )
-  expect(html).toContain("Retro, Wednesday 16 December, 17:00 to 18:00")
+  expect(html).toContain("Retro, 17:00 to 18:00, Wednesday 16 December")
 })
 
 test("an event planned in another zone shows at the viewer's time, and its details give the time there", async () => {
@@ -284,7 +303,7 @@ test("an event planned in another zone shows at the viewer's time, and its detai
       defaultView="week"
     />,
   )
-  const event = screen.getByRole("button", { name: /^Call with Brooklyn, Wednesday 16 December, 15:00 to 16:00/ })
+  const event = screen.getByRole("button", { name: /^Call with Brooklyn, 15:00 to 16:00, Wednesday 16 December/ })
   await user.click(event)
   expect(await screen.findByText(/^America\/New York: 9:00/)).toBeTruthy()
 })

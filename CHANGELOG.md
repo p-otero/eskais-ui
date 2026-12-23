@@ -13,6 +13,10 @@ Each version lists `### Breaking changes` when it has any, `### Added`, `### Cha
 - Filters: `FilterFields`, `FilterChips`, `FilterPanel` and `ResourceFilters` take `distributions`, buckets by field key, and show that number field as a `RangeHistogram` whose value is a `between` filter. Its module loads only once a field has a distribution, behind a frame of the same height, so a screen without one doesn't load it. `FilterField` takes `distribution`, and `appliesAtOnce(field, distribution)` says a range applies at once.
 - `Dialog morph`: the content grows out of the card, row or button that opened it and shrinks back to where that is now on closing. It follows the dialog's real open state, so it also plays when the app opens or closes a controlled dialog from code, a close the app ignores plays nothing, and the card shows again whatever way the dialog goes, unmounted while open included. The morph loads in its own chunk once a dialog with `morph` mounts (`dialog` grows by 0.6 KB gzip). Mark a card around a stretched trigger with `data-morph-source`, or pass an element or a function. Focus, Escape, roles and agent actions stay the dialog's. Only transform, clip-path and opacity animate, so text and corners keep their shape and the page doesn't lay out per frame; closing halfway turns back from where it is. It takes its timing from the dialog's transition: with nothing on screen to return to it fades, under reduced motion it never moves (the theme opens the dialog in place, a theme that keeps a duration gets a fade), and without Web Animations it just opens. The `morph` item has `morphIn`, `morphOut` and `endMorph` for a panel of your own.
 
+### Fixed
+
+- `event-calendar`: an event's accessible name holds what it shows, so voice control finds it by the words on screen (WCAG 2.5.3). The day moved after the times: `Retro, 17:00 to 18:00, Wednesday 16 December` instead of `Retro, Wednesday 16 December, 17:00 to 18:00`. A line of the list view opens with its time, as it reads: `17:00 to 18:00, Retro, Wednesday 16 December`. A test or an agent's step that finds an event by its whole name needs the new order.
+
 ## 0.5.2 (2026-12-23)
 
 ### Fixed

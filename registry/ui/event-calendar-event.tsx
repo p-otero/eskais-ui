@@ -105,13 +105,13 @@ function EventPart({
     "event",
     { value: eventKey(day, event.id), first },
     {
-      "aria-label": text.eventName(entry),
+      "aria-label": text.eventName(entry, look === EventLook.row),
       style,
       className: className ? `${own} ${className}` : own,
       ...edges,
       children: withTime ? (
         <>
-          {named}
+          {named}{" "}
           {look === EventLook.block && (
             <span className={timeClassName}>{isShared ? text.timeAt(entry.start) : text.times(entry)}</span>
           )}
