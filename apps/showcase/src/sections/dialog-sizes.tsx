@@ -70,3 +70,4 @@ function DialogSizesSection() {
 }
 
 export { DialogSizesSection }
+export { MorphSection } from "./morph-demo"

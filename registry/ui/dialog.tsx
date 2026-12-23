@@ -1,7 +1,7 @@
 "use client"
 
 import {
-  Dialog,
+  Dialog as DialogRoot,
   DialogBackdrop as DialogBackdropPrimitive,
   DialogClose as DialogClosePrimitive,
   DialogContent as DialogContentPrimitive,
@@ -38,6 +38,60 @@ import { useVisualViewportBox } from "@/components/ui/use-dialog-viewport"
 import { cn, cnState } from "@/lib/utils"
 import { assumeType } from "@/lib/narrow"
 import { createDialogWindowController, type DialogWindowController } from "@/components/ui/dialog-window-primitive"
+import {
+  MorphContext,
+  useMorphClose,
+  useMorphContent,
+  useMorphRoot,
+  useMorphState,
+  type MorphScope,
+} from "@/components/ui/use-morph"
+import type { MorphFrom } from "@/lib/morph"
+
+type DialogProps = ComponentProps<typeof DialogRoot> & {
+  /**
+   * Grows the content out of what opened it and shrinks it back there on closing, from code too: `true` for the
+   * trigger that opened it (or its `data-morph-source` ancestor), or an element or a function that finds one. With
+   * nothing on screen to return to it fades, and under reduced motion nothing moves. Loads once a dialog that has it
+   * mounts.
+   */
+  morph?: MorphFrom
+}
+
+function Dialog({ morph, onOpenChange, children, ...props }: DialogProps) {
+  const morphing = useMorphRoot(morph, onOpenChange, props.open !== undefined)
+  return (
+    <>
+      {morphing.scope && <MorphClose scope={morphing.scope} open={props.open} />}
+      <DialogRoot {...props} onOpenChange={morphing.onOpenChange}>
+        <MorphContext value={morphing.scope}>{children}</MorphContext>
+      </DialogRoot>
+    </>
+  )
+}
+
+function MorphClose({ scope, open }: { scope: MorphScope; open: boolean | undefined }) {
+  useMorphClose(scope, open)
+  return null
+}
+
+function MorphState({ scope, open }: { scope: MorphScope; open: boolean }) {
+  useMorphState(scope, open)
+  return null
+}
+
+function withMorphState<State extends { open: boolean }>(
+  scope: MorphScope | null,
+  children: ReactNode | ((state: State) => ReactNode),
+) {
+  if (!scope) return children
+  return (state: State) => (
+    <>
+      {typeof children === "function" ? children(state) : children}
+      <MorphState scope={scope} open={state.open} />
+    </>
+  )
+}
 
 function DialogTrigger({
   className,
@@ -169,7 +223,8 @@ function DialogContent({
   labels,
   ...props
 }: DialogContentProps) {
-  const { attach, finalFocus: returnFocus, wrap } = useFocusReturn(finalFocus, ref)
+  const morph = useMorphContent(ref)
+  const { attach, finalFocus: returnFocus, wrap } = useFocusReturn(finalFocus, morph.attach)
   const { controls, attributes } = useDialogWindow({
     closeButton,
     maximizable: maximizable ?? size !== FULL_SIZE,
@@ -189,7 +244,7 @@ function DialogContent({
       finalFocus={returnFocus}
       {...props}
     >
-      {wrap(withControls(children, controls))}
+      {wrap(withMorphState(morph.scope, withControls(children, controls)))}
     </DialogContentPrimitive>
   )
 }

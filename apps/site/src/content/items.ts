@@ -839,6 +839,18 @@ const itemNotes: Record<string, ItemNotes> = {
     ],
     related: ["confirm-dialog", "drawer", "form-dialog"],
   },
+  morph: {
+    usage:
+      "Pass morph to a Dialog and its content grows out of the card, row or button that opened it, then shrinks back to where that is now. Put data-morph-source on a card whose stretched trigger opens the dialog, and give each trigger a payload so one dialog serves the whole list. A controlled dialog opened or closed from code morphs too, and the card always shows again, however the dialog goes.",
+    a11y: [
+      "The dialog's roles, focus, Escape and focus return don't change; the morph only draws.",
+      "Under reduced motion nothing moves: the theme opens the dialog in place, and a theme that keeps a duration gets a fade. With nothing on screen to return to it fades in place.",
+      "Only transform, clip-path and opacity animate: text keeps its size and the page doesn't lay out per frame.",
+    ],
+    agent:
+      "Agents open and close the dialog with its own actions. With no press behind them it has no source, so it keeps the dialog's own entrance.",
+    related: ["dialog", "card", "drawer"],
+  },
   "confirm-dialog": {
     a11y: [
       "An alert dialog: async confirm with pending state, no double submit and an inline error on failure.",

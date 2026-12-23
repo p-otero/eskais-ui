@@ -390,6 +390,8 @@ const metaDescriptions: Record<string, string> = {
     "A React JSON viewer and editor: a virtualized tree with search and copy, edits in place with undo, and a lazy CodeMirror text mode.",
   "code-block":
     "React code blocks with syntax highlighting at 4.5:1: a filename, copy, line numbers, marked lines, wrapping and tabs.",
+  morph:
+    "A React dialog that grows out of the card that opened it and returns to it: Web Animations, no layout per frame, still under reduced motion.",
   recurrence:
     "RFC 5545 repeat rules in TypeScript with no dependency: RRULE, EXDATE and RDATE, dates across time zones and DST, sentences in any language.",
   diff: "A dependency-free line diff in TypeScript: histogram or Myers, word changes, whitespace options and a Web Worker for long text.",

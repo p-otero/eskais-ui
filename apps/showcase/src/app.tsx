@@ -53,7 +53,7 @@ import { TopbarSection } from "./sections/topbar"
 import { MobileNavSection } from "./sections/mobile-nav"
 import { ScrollingTabsSection } from "./sections/scrolling-tabs"
 import { OverlaysSection } from "./sections/overlays"
-import { DialogSizesSection } from "./sections/dialog-sizes"
+import { DialogSizesSection, MorphSection } from "./sections/dialog-sizes"
 import { PageSection, StatesSection } from "./sections/page"
 import { FloatingSection } from "./sections/floating"
 import { ProposalsSection } from "./sections/proposals"
@@ -396,6 +396,8 @@ function App() {
           <OverlaysSection />
 
           <DialogSizesSection />
+
+          <MorphSection />
 
           <FloatingSection />
 

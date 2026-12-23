@@ -69,6 +69,7 @@ export const checks = [
     suites: ["showcase", "compiler"],
     minutes: 0.2,
   },
+  { id: "morph", script: "tooling/morph-check.mjs", suites: ["showcase", "compiler"], minutes: 0.3 },
   { id: "press", script: "tooling/press-check.mjs", suites: ["showcase"], minutes: 0.2 },
   { id: "popover", script: "tooling/popover-check.mjs", suites: ["showcase", "compiler"], minutes: 0.2 },
   { id: "color-picker", script: "tooling/color-picker-check.mjs", suites: ["showcase", "compiler"], minutes: 0.3 },

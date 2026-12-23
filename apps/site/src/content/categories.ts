@@ -61,6 +61,7 @@ const categories = [
     name: "Overlays",
     items: [
       "dialog",
+      "morph",
       "confirm-dialog",
       "confirm-button",
       "pill-dialog",

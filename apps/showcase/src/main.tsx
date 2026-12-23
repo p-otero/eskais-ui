@@ -52,6 +52,7 @@ const pages: Record<string, Page> = {
   "recurrence-check": () => import("./checks/recurrence-check").then((module) => module.RecurrenceCheck),
   "skeleton-of-check": () => import("./checks/skeleton-of-check").then((module) => module.SkeletonOfCheck),
   "range-histogram-check": () => import("./checks/range-histogram-check").then((module) => module.RangeHistogramCheck),
+  "morph-check": () => import("./checks/morph-check").then((module) => module.MorphCheck),
   "schedule-gantt-check": () => import("./checks/schedule-gantt-check").then((module) => module.ScheduleGanttCheck),
   "json-editor-check": () => import("./checks/json-editor-check").then((module) => module.JsonEditorCheck),
   "tree-focus-check": () => import("./checks/tree-focus-check").then((module) => module.TreeFocusCheck),
