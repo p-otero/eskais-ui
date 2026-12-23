@@ -79,8 +79,8 @@ const step = (action: string, ...args: unknown[]) => act(() => agent.act({ steps
 
 test("shows the dates of a series in the days on screen, each its own event with a repeat mark", () => {
   render(<Office />)
-  expect(named(/^Stand-up, Monday 14 December, 9:00/)).toHaveLength(1)
-  expect(named(/^Stand-up, Wednesday 16 December, 9:00/)).toHaveLength(1)
+  expect(named(/^Stand-up, 9:00 to .*, Monday 14 December/)).toHaveLength(1)
+  expect(named(/^Stand-up, 9:00 to .*, Wednesday 16 December/)).toHaveLength(1)
   expect(named(/^Stand-up, /)).toHaveLength(2)
 })
 
@@ -107,12 +107,12 @@ test("single skips the date in the series and adds it on its own, and undo puts 
     start: "2026-12-16T09:00:00.000Z",
     end: "2026-12-16T09:15:00.000Z",
   })
-  expect(named(/^Stand-up, Wednesday 16 December, 10:00/)).toHaveLength(1)
+  expect(named(/^Stand-up, 10:00 to .*, Wednesday 16 December/)).toHaveLength(1)
   expect(named(/^Stand-up, /)).toHaveLength(2)
   expect((await step("undo")).ok).toBe(true)
   expect(byId("standup")?.recurrence).toEqual(standUp.recurrence)
   expect(byId("standup@20261216T0900")).toBeUndefined()
-  expect(named(/^Stand-up, Wednesday 16 December, 9:00/)).toHaveLength(1)
+  expect(named(/^Stand-up, 9:00 to .*, Wednesday 16 December/)).toHaveLength(1)
 })
 
 test("following ends the series before the date and starts a new one there", async () => {
@@ -123,19 +123,19 @@ test("following ends the series before the date and starts a new one there", asy
     recurrence: ["RRULE:FREQ=WEEKLY;BYDAY=TU,TH"],
     start: "2026-12-17T08:30:00.000Z",
   })
-  expect(named(/^Stand-up, Thursday 17 December, 9:30/)).toHaveLength(1)
-  expect(named(/^Stand-up, Monday 14 December, 9:00/)).toHaveLength(1)
-  expect(named(/^Stand-up, Wednesday 16 December/)).toHaveLength(0)
+  expect(named(/^Stand-up, 9:30 to .*, Thursday 17 December/)).toHaveLength(1)
+  expect(named(/^Stand-up, 9:00 to .*, Monday 14 December/)).toHaveLength(1)
+  expect(named(/^Stand-up, .*Wednesday 16 December/)).toHaveLength(0)
 })
 
 test("all moves the whole series, and a resize of all changes every date's length", async () => {
   render(<Office />)
   expect((await step("move", "standup@20261216T0900", "2026-12-16T09:30", "all")).ok).toBe(true)
   expect(byId("standup")).toMatchObject({ start: "2026-12-07T08:30:00.000Z", end: "2026-12-07T08:45:00.000Z" })
-  expect(named(/^Stand-up, Monday 14 December, 9:30/)).toHaveLength(1)
+  expect(named(/^Stand-up, 9:30 to .*, Monday 14 December/)).toHaveLength(1)
   const resized = await step("resize", "standup@20261214T0930", "2026-12-14T10:00", "all")
   expect(resized.ok, resized.error?.message).toBe(true)
-  expect(named(/^Stand-up, Wednesday 16 December, 9:30 to 10:00/)).toHaveLength(1)
+  expect(named(/^Stand-up, 9:30 to 10:00, Wednesday 16 December/)).toHaveLength(1)
 })
 
 test("a change the app cancels fails with why and leaves the series", async () => {
@@ -160,7 +160,7 @@ test("removing a whole series needs a person's yes", async () => {
 test("a person deleting a date is asked which dates go, and following keeps the ones before", async () => {
   const user = userEvent.setup()
   render(<Office />)
-  await user.click(named(/^Stand-up, Wednesday 16 December/)[0]!)
+  await user.click(named(/^Stand-up, .*Wednesday 16 December/)[0]!)
   await user.click(await screen.findByRole("button", { name: /^Delete event: Stand-up/ }))
   const dialog = await screen.findByRole("dialog", { name: "Delete recurring event" })
   await user.click(within(dialog).getByRole("radio", { name: "This and following events" }))
@@ -169,20 +169,20 @@ test("a person deleting a date is asked which dates go, and following keeps the 
     expect(screen.queryByRole("dialog", { name: "Delete recurring event" })).toBeNull()
   })
   expect(changes[0]?.scope).toBe("following")
-  expect(named(/^Stand-up, Monday 14 December/)).toHaveLength(1)
-  expect(named(/^Stand-up, Wednesday 16 December/)).toHaveLength(0)
+  expect(named(/^Stand-up, .*Monday 14 December/)).toHaveLength(1)
+  expect(named(/^Stand-up, .*Wednesday 16 December/)).toHaveLength(0)
 })
 
 test("cancelling the question leaves the series as it was", async () => {
   const user = userEvent.setup()
   render(<Office />)
-  await user.click(named(/^Stand-up, Monday 14 December/)[0]!)
+  await user.click(named(/^Stand-up, .*Monday 14 December/)[0]!)
   await user.click(await screen.findByRole("button", { name: /^Delete event: Stand-up/ }))
   const dialog = await screen.findByRole("dialog", { name: "Delete recurring event" })
-  expect(named(/^Stand-up, Monday 14 December/)).toHaveLength(0)
+  expect(named(/^Stand-up, .*Monday 14 December/)).toHaveLength(0)
   await user.click(within(dialog).getByRole("button", { name: "Cancel" }))
   await waitFor(() => {
-    expect(named(/^Stand-up, Monday 14 December/)).toHaveLength(1)
+    expect(named(/^Stand-up, .*Monday 14 December/)).toHaveLength(1)
   })
   expect(changes).toHaveLength(0)
 })
@@ -190,16 +190,16 @@ test("cancelling the question leaves the series as it was", async () => {
 test("while it asks, the calendar shows what the chosen scope does to the series", async () => {
   const user = userEvent.setup()
   render(<Office />)
-  await user.click(named(/^Stand-up, Wednesday 16 December/)[0]!)
+  await user.click(named(/^Stand-up, .*Wednesday 16 December/)[0]!)
   await user.click(await screen.findByRole("button", { name: /^Delete event: Stand-up/ }))
   const dialog = await screen.findByRole("dialog", { name: "Delete recurring event" })
-  expect(shown(/^Stand-up, Wednesday 16 December/)).toHaveLength(0)
-  expect(shown(/^Stand-up, Monday 14 December/)).toHaveLength(1)
+  expect(shown(/^Stand-up, .*Wednesday 16 December/)).toHaveLength(0)
+  expect(shown(/^Stand-up, .*Monday 14 December/)).toHaveLength(1)
   await user.click(within(dialog).getByRole("radio", { name: "All events" }))
   expect(shown(/^Stand-up, /)).toHaveLength(0)
   await user.click(within(dialog).getByRole("radio", { name: "This and following events" }))
-  expect(shown(/^Stand-up, Monday 14 December/)).toHaveLength(1)
-  expect(shown(/^Stand-up, Wednesday 16 December/)).toHaveLength(0)
+  expect(shown(/^Stand-up, .*Monday 14 December/)).toHaveLength(1)
+  expect(shown(/^Stand-up, .*Wednesday 16 December/)).toHaveLength(0)
   await user.click(within(dialog).getByRole("radio", { name: "All events" }))
   await user.click(within(dialog).getByRole("button", { name: "Cancel" }))
   await waitFor(() => {

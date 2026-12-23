@@ -84,10 +84,10 @@ test("the week shows its records, a rule's dates in it, and not the records of o
       <ResourceCalendar resource={resource} start="startsAt" end="endsAt" defaultDate="2026-12-16" />
     </Layer>,
   )
-  expect(await screen.findByRole("button", { name: /^Retro, Wednesday 16 December, 17:00 to 18:00/ })).toBeTruthy()
+  expect(await screen.findByRole("button", { name: /^Retro, 17:00 to 18:00, Wednesday 16 December/ })).toBeTruthy()
   expect(screen.getAllByRole("button", { name: /^Stand-up, / })).toHaveLength(5)
   expect(
-    screen.getByRole("button", { name: /^Stand-up, Friday 18 December, 9:00 to 9:15, Repeats, Locked$/ }),
+    screen.getByRole("button", { name: /^Stand-up, 9:00 to 9:15, Friday 18 December, Repeats, Locked$/ }),
   ).toBeTruthy()
   expect(screen.queryByRole("button", { name: /^Next month/ })).toBeNull()
 })
@@ -145,7 +145,7 @@ test("a save the server refuses puts the event back and says why", async () => {
   await screen.findByRole("button", { name: /^Retro,/ })
   await step("move", "Retro", "2026-12-17T10:00")
   await waitFor(() => {
-    expect(screen.getByRole("button", { name: /^Retro, Wednesday 16 December, 17:00/ })).toBeTruthy()
+    expect(screen.getByRole("button", { name: /^Retro, 17:00 to .*, Wednesday 16 December/ })).toBeTruthy()
   })
   expect(screen.getByText(/Retro/, { selector: "[data-slot=event-calendar-notice] *" })).toBeTruthy()
 })

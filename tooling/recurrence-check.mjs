@@ -36,11 +36,12 @@ async function open(page, harness, query = "") {
   await harness.settleAnimations()
 }
 
-const named = (page, name) => page.locator(`[data-calendar-event][aria-label^="${name}"]`)
+const named = (page, name, day) =>
+  page.locator(`[data-calendar-event][aria-label^="${name}"]${day ? `[aria-label*="${day}"]` : ""}`)
 const scopeDialog = (page) => page.locator("[data-calendar-scope]")
 
-async function askToDelete(page, harness, name) {
-  await named(page, name)
+async function askToDelete(page, harness, name, day) {
+  await named(page, name, day)
     .first()
     .click({ position: { x: 10, y: 5 } })
   await page.getByRole("button", { name: /^Delete event/ }).click()
@@ -67,7 +68,7 @@ async function checkField({ page, harness }) {
     planning,
     JSON.stringify(["RRULE:FREQ=DAILY", "EXDATE;TZID=Europe/Madrid:20261216T090000"]),
   )
-  await checkValue(harness, "and that date leaves the calendar", () => named(page, "Planning, Wednesday").count(), 0)
+  await checkValue(harness, "and that date leaves the calendar", () => named(page, "Planning,", "Wednesday").count(), 0)
   await checkValue(
     harness,
     "the sentence says it",
@@ -85,7 +86,7 @@ async function checkField({ page, harness }) {
 
 async function checkDeleteScopes({ page, harness }) {
   await open(page, harness)
-  await askToDelete(page, harness, "Stand-up, Wednesday")
+  await askToDelete(page, harness, "Stand-up,", "Wednesday")
   check("the dialog asks with this event chosen", await page.getByRole("radio", { name: "This event" }).isChecked())
   check(
     "its delete asks an agent's person first",
@@ -116,35 +117,40 @@ async function checkDeleteScopes({ page, harness }) {
     JSON.stringify(["RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR", "EXDATE;TZID=Europe/Madrid:20261218T093000"]),
   )
 
-  await askToDelete(page, harness, "Stand-up, Thursday")
+  await askToDelete(page, harness, "Stand-up,", "Thursday")
   await page.keyboard.press("Escape")
   await scopeDialog(page).waitFor({ state: "hidden" })
-  await checkValue(harness, "Escape leaves the date where it was", () => named(page, "Stand-up, Thursday").count(), 1)
+  await checkValue(
+    harness,
+    "Escape leaves the date where it was",
+    () => named(page, "Stand-up,", "Thursday").count(),
+    1,
+  )
 }
 
 async function checkKeyboardMove({ page, harness }) {
   await open(page, harness)
-  await named(page, "One to one, Thursday").focus()
+  await named(page, "One to one,", "Thursday").focus()
   await page.keyboard.press("Alt+ArrowDown")
   await page.keyboard.press("Enter")
   await scopeDialog(page).waitFor()
   await harness.settleAnimations()
   check(
     "a keyboard move asks too, the date shown where it goes",
-    (await named(page, "One to one, Thursday 17 December, 16:15").count()) === 1,
+    (await named(page, "One to one, 16:15", "Thursday 17 December").count()) === 1,
   )
   await page.getByRole("radio", { name: "All events" }).click()
   await checkValue(
     harness,
     "all events shows every date moved while it asks",
-    () => named(page, "One to one, Monday 14 December, 16:15").count(),
+    () => named(page, "One to one, 16:15", "Monday 14 December").count(),
     1,
   )
   await page.getByRole("radio", { name: "This event" }).click()
   await checkValue(
     harness,
     "and this event puts the others back",
-    () => named(page, "One to one, Monday 14 December, 16:00").count(),
+    () => named(page, "One to one, 16:00", "Monday 14 December").count(),
     1,
   )
   await page.getByRole("button", { name: "OK" }).click()
@@ -170,7 +176,7 @@ async function checkPhone({ page, harness }) {
     .locator("[data-slot=recurrence-field-builder] [data-slot=toggle]")
     .evaluateAll((all) => all.map((toggle) => toggle.getBoundingClientRect().height))
   check("phone: day and month toggles are there", toggles.length === 19, String(toggles.length))
-  await askToDelete(page, harness, "Stand-up, Wednesday")
+  await askToDelete(page, harness, "Stand-up,", "Wednesday")
   const choices = await page
     .locator("[data-calendar-scope] label")
     .evaluateAll((all) => all.map((label) => label.getBoundingClientRect().height))
@@ -205,7 +211,7 @@ async function checkRightToLeft({ page, harness }) {
 async function checkPreferences({ page, harness }) {
   await page.emulateMedia({ reducedMotion: "reduce", forcedColors: "active" })
   await open(page, harness)
-  await askToDelete(page, harness, "Stand-up, Wednesday")
+  await askToDelete(page, harness, "Stand-up,", "Wednesday")
   const marked = await page.evaluate(() => {
     const radio = document.querySelector("[data-calendar-scope] [data-checked]")
     const style = radio && getComputedStyle(radio)

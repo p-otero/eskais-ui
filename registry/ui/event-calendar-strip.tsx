@@ -5,6 +5,7 @@ import { plainDay, type ZoneDay } from "@/components/ui/event-calendar-clock"
 import { CalendarView } from "@/components/ui/event-calendar-period"
 import { dayNumberClassName, pickedNumberClassName } from "@/components/ui/event-calendar-month"
 import type { CalendarScope } from "@/components/ui/use-event-calendar-state"
+import { cssVars } from "@/lib/utils"
 
 type DaysProps = CalendarScope & { days: readonly ZoneDay[]; today: number | null }
 
@@ -46,6 +47,7 @@ const CalendarDayNames = memo(function CalendarDayNames({ days, today, handle, m
 type StripDayProps = CalendarScope & { day: number; isToday: boolean }
 
 function StripDay({ handle, model: { text }, day, isToday }: StripDayProps) {
+  const letter = text.weekday(day, "narrow")
   return usePart(
     handle,
     "day",
@@ -57,7 +59,8 @@ function StripDay({ handle, model: { text }, day, isToday }: StripDayProps) {
         "group/day flex min-h-(--control-height-touch) min-w-0 flex-1 cursor-pointer flex-col items-center gap-px rounded-control py-inset-chip text-caption text-muted-foreground outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
       children: (
         <>
-          <span aria-hidden="true">{text.weekday(day, "narrow")}</span>
+          {/* Spec: the letter is drawn, not text, since the day's name says it whole (WCAG 2.5.3). */}
+          <span style={cssVars({ "--weekday": JSON.stringify(letter) })} className="before:content-(--weekday)" />
           <span className={`text-foreground ${pickedNumberClassName(isToday)}`}>{text.dayOfMonth(day)}</span>
         </>
       ),
