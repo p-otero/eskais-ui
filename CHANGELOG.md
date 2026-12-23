@@ -4,7 +4,13 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Breaking changes` when it has any, `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
-## Unreleased
+## 0.5.1 (2026-12-23)
+
+App SDK 0.13: one list of fields declares a resource, and the table, the form, the filters, the record page and what an agent reads come from it. One `can` says who may do what, over a JSON contract any backend can serve, and the backend decides. New components: an event calendar with repeating events, a node canvas, a JSON editor, a process recorder, a page guide and a page copilot.
+
+**Before you update:** 0.13 breaks 0.12 apps. `npx app-sdk migrate` rewrites most of one and lists what it leaves for you, which grows with how much of your own you wrote around the blocks: 7 places in one app I measured, 75 in another.
+
+**What it costs:** I built the same ten-screen app twice, by hand and with App SDK. With App SDK it takes about two thirds fewer lines of its own, and each added screen adds 2.9 KB (gzip) instead of 10.3. But it starts heavier: the first screen is 518 KB of JS and CSS against 237 by hand, and is usable in about 1.1 s against 0.6 with the CPU four times slower. The first screen's JS is about 60 KB less than with 0.12, and bringing it down further comes next.
 
 **Security:** `mockup clean <name>` deleted whatever folder the name led to, outside `.mockups` too: `mockup clean ..` deleted the whole project, `mockup clean ../src` its `src`. Update `@eskais/mockup`, or `eskais-mockup-cli` with `--overwrite`.
 
@@ -564,15 +570,33 @@ shadcn never deletes files, so adding these items again leaves the files below b
 
 `app-next-backend`:
 
+- `admin/messages/en.json`: no item ships it any more; delete it.
 - `admin/permissions.ts`: no item ships it any more; delete it.
+
+`resource-actions`:
+
+- `components/ui/resource-action-preview.tsx`: no item ships it any more; delete it.
+
+`resource-form`:
+
+- `components/ui/resource-field-controls.tsx`: no item ships it any more; delete it.
+
+`resource-kit`:
+
+- `components/ui/resource-relation-cell.tsx`: moved to `fields`. Add `@eskais/fields` if you use it, otherwise delete it.
+
+`resource-lines`:
+
+- `components/ui/resource-field-binding.ts`: no item ships it any more; delete it.
+- `components/ui/use-field-options.ts`: moved to `fields`. Add `@eskais/fields` if you use it, otherwise delete it.
+
+`resource-table`:
+
+- `components/ui/resource-table-toolbar.tsx`: no item ships it any more; delete it.
 
 `resource-approvals`:
 
 - `components/ui/resource-approvals.tsx`: the item is gone with the approvals store; delete it.
-
-`resource-actions`:
-
-- `components/ui/resource-action-preview.tsx`: gone with an action's `preview`; delete it.
 
 ## 0.5.0 (2026-12-14)
 

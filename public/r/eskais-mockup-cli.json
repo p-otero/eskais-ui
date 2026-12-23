@@ -120,7 +120,7 @@
     },
     {
       "path": "packages/mockup/src/version.ts",
-      "content": "export const version = \"0.5.0\"\nexport const shadcnVersion = \"4.23.0\"\n",
+      "content": "export const version = \"0.5.1\"\nexport const shadcnVersion = \"4.23.0\"\n",
       "type": "registry:file",
       "target": "~/.agents/tools/eskais-mockup/version.ts"
     },
