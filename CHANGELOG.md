@@ -30,6 +30,10 @@ The `mixer` item leaves the registry:
 - `Dialog morph`: the content grows out of the card, row or button that opened it and shrinks back to where that is now on closing. It follows the dialog's real open state, so it also plays when the app opens or closes a controlled dialog from code, a close the app ignores plays nothing, and the card shows again whatever way the dialog goes, unmounted while open included. The morph loads in its own chunk once a dialog with `morph` mounts (`dialog` grows by 0.6 KB gzip). Mark a card around a stretched trigger with `data-morph-source`, or pass an element or a function. Focus, Escape, roles and agent actions stay the dialog's. Only transform, clip-path and opacity animate, so text and corners keep their shape and the page doesn't lay out per frame; closing halfway turns back from where it is. It takes its timing from the dialog's transition: with nothing on screen to return to it fades, under reduced motion it never moves (the theme opens the dialog in place, a theme that keeps a duration gets a fade), and without Web Animations it just opens. The `morph` item has `morphIn`, `morphOut` and `endMorph` for a panel of your own.
 - Site: the DJ booth plays on the landing, loaded only when you press it.
 
+### Changed
+
+- `resource-page` asks for a record while the code of its page is still loading, not after it, on `/orders/7` and `/orders/7/edit`. It asks once, and never while the page takes over a server's HTML.
+
 ### Fixed
 
 - `three-stage`: on a computer without a GPU, a scene whose state changed on every frame was never drawn, because the runner waited for the changes to settle. It now draws the first frame at once and a changing state at least twice a second, and rests after each frame as long as it took, so the page keeps half the processor. `safe-vault` and `vinyl-scrubber` get it too.
