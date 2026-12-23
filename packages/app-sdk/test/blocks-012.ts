@@ -5,9 +5,11 @@ import { fileURLToPath } from "node:url"
 
 import { lineHash, textHash } from "../src/cli/block-text.ts"
 import { blocks012 as blocks012Texts } from "../src/cli/blocks-012.ts"
+import { blocks013 } from "../src/cli/blocks-013.ts"
 import { main } from "../src/cli/cli.ts"
 import { passesFor } from "../src/cli/migrate.ts"
 import { blockFiles } from "./block-files.ts"
+import { releases013 } from "./releases.ts"
 
 const root = resolve(import.meta.dirname, "..", "..", "..")
 export const blocks012Path = resolve(import.meta.dirname, "..", "src", "cli", "blocks-012.ts")
@@ -26,9 +28,10 @@ const refspec = (release: string) => (release.startsWith("v") ? `refs/tags/${rel
 
 type Shipped = { path: string; content: string }
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null
 
-function filesOf(json: string): Shipped[] {
+export function filesOf(json: string): Shipped[] {
   const item: unknown = JSON.parse(json)
   if (!isRecord(item) || !Array.isArray(item.files)) return []
   return item.files.flatMap((file: unknown) =>
@@ -45,8 +48,11 @@ const listed = (release: string) =>
     .split("\n")
     .filter((path) => path.endsWith(".json"))
 
+/** A file as a release has it. */
+export const shippedAt = (release: string, path: string) => git("show", `${release}:${path}`)
+
 /** Perf: one git for a release's files, where a `git show` each took minutes on Windows. */
-function shippedIn(release: string): Shipped[] {
+export function shippedIn(release: string): Shipped[] {
   const input = listed(release)
     .map((path) => `${release}:${path}\n`)
     .join("")
@@ -61,7 +67,7 @@ function shippedIn(release: string): Shipped[] {
   return files
 }
 
-const sequenceOf = (content: string) =>
+export const sequenceOf = (content: string) =>
   content
     .split(/\r?\n/u)
     .map(lineHash)
@@ -136,7 +142,7 @@ export function migrated012(): Map<string, string[]> {
   return sorted(found)
 }
 
-const chunked = (text: string) => {
+export const chunked = (text: string) => {
   const chunks: string[] = []
   for (let index = 0; index < text.length; index += 1000) chunks.push(`      "${text.slice(index, index + 1000)}",`)
   return ["    [", ...chunks, "    ],"]
@@ -172,8 +178,10 @@ export function migrated012Source(migrated: ReturnType<typeof migrated012>): str
   ].join("\n")
 }
 
-/** The lines of each block file 0.13 changed, as this registry ships it, to tell a copy added again from a 0.12 one. */
-export function blocksShipped(changedNames: Iterable<string> = Object.keys(blocks012Texts)): Map<string, string> {
+/** The lines of each block file 0.13 or a release since changed, as this registry ships it, to tell a copy added again from a 0.12 one. */
+export function blocksShipped(
+  changedNames: Iterable<string> = [...Object.keys(blocks012Texts), ...Object.keys(blocks013)],
+): Map<string, string> {
   const changed = new Set(changedNames)
   const shipped = new Map<string, string>()
   for (const item of new Set(blockFiles().values()))
@@ -203,12 +211,15 @@ export function blocksShippedSource(shipped: ReturnType<typeof blocksShipped>): 
 
 // Spec: CI's checkout has one commit, so its unit job fetches these with what this prints.
 if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv.includes("--refspecs")) {
-  process.stdout.write(`${releases.map(refspec).join("\n")}\n`)
+  process.stdout.write(`${[...releases, ...releases013()].map(refspec).join("\n")}\n`)
 }
 if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv.includes("--write")) {
   const found = blocks012()
   writeFileSync(blocks012Path, blocks012Source(found))
-  writeFileSync(blocksShippedPath, blocksShippedSource(blocksShipped(found.texts.keys())))
+  writeFileSync(
+    blocksShippedPath,
+    blocksShippedSource(blocksShipped([...found.texts.keys(), ...Object.keys(blocks013)])),
+  )
 }
 if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv.includes("--write-migrated")) {
   writeFileSync(migrated012Path, migrated012Source(migrated012()))

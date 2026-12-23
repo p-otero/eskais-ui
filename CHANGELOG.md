@@ -35,6 +35,7 @@ The `mixer` item leaves the registry:
 
 ### Changed
 
+- `app-sdk migrate` tells a block copied from an earlier 0.13 release from this one's: it names the items to add again, the lines you edited in them and the other blocks you edited that `--overwrite` can replace. It writes none of them, and a copy of 0.13.0's keeps working.
 - `resource-page` asks for a record while the code of its page is still loading, not after it, on `/orders/7` and `/orders/7/edit`. It asks once, and never while the page takes over a server's HTML.
 
 ### Fixed

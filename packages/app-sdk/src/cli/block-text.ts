@@ -19,9 +19,11 @@ function fnv(text: string): number {
 
 const lineSpace = 36 ** 5
 
-/** A file's text whatever its formatting, as one hash. */
+const leadingComment = /^(?:\s*(?:\/\/[^\n]*|\/\*[\s\S]*?\*\/|["']use client["'];?))+/u
+
+/** A file's text as one hash, whatever its formatting and without the comment it opens with, which `shadcn add` drops. */
 export function textHash(text: string): string {
-  const joined = text.split(/\r?\n/u).map(normalizedLine).join("")
+  const joined = text.replace(leadingComment, "").split(/\r?\n/u).map(normalizedLine).join("")
   return fnv(joined.replace(/,(?=[)\]}])/gu, "")).toString(36)
 }
 

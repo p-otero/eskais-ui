@@ -9,7 +9,17 @@ import { skippedFolders } from "./i18n-files.ts"
 import { actionsBound, actionsDeclared, migrateActionProps, propsTakenApart } from "./migrate-action-props.ts"
 import { migrateApp } from "./migrate-app.ts"
 import { importsMovedBlockNames, migrateBlockImports } from "./migrate-block-imports.ts"
-import { addAgain, copiedBlock, CopyKind, copyKindOf, type FoundNote } from "./migrate-copies.ts"
+import {
+  addAgain,
+  copiedBlock,
+  CopyKind,
+  copyKindOf,
+  isEditedCopy,
+  olderCopy,
+  olderNotes,
+  type FoundNote,
+  type OlderCopy,
+} from "./migrate-copies.ts"
 import { migrateEntries } from "./migrate-entries.ts"
 import { protectedMark } from "./fields/account.ts"
 import { FieldsMigration, todoNotes } from "./migrate-fields.ts"
@@ -37,7 +47,8 @@ and filters become one function per field, with its label from the catalog. What
 \`TODO(app-sdk migrate)\` comment that says what to write, and what's converted but can behave otherwise has a
 \`REVIEW(app-sdk migrate)\` one. \`${keptMark}\` written in either comment, or in the one right under it, says the place
 stays as it is, and it no longer counts. It lists each copied block file it
-had to touch, by the item to add again with --overwrite. Then it runs the project's tsc and
+had to touch, by the item to add again with --overwrite. It names the blocks an earlier 0.13
+release shipped and this one changed, and writes none of them. Then it runs the project's tsc and
 rewrites what its errors point at: \`answer === true\` on a decision and a controller's \`allowed\`. Lists what it
 couldn't rewrite, by line, and exits with 1 while one has no answer. Reads every source file under the paths (the project by default) that imports
 @eskais/app-sdk. --check writes nothing, skips tsc and exits with 1 also when a file would change.`
@@ -111,6 +122,7 @@ export function appMigrate(args: readonly string[], cwd: string, log: (line: str
     allowPositionals: true,
   })
   const roots = (positionals.length === 0 ? ["."] : positionals).map((path) => resolve(cwd, path))
+  const name = (file: string) => relative(cwd, file).replaceAll("\\", "/")
   const files = [...new Set(roots.flatMap(sourcesUnder))]
   const original = new Map<string, string>()
   const changed = new Map<string, string>()
@@ -121,6 +133,8 @@ export function appMigrate(args: readonly string[], cwd: string, log: (line: str
 
   const untouched = new Map<string, string>()
   const copies = new Map<string, { item: string; kind: CopyKind; source: string }>()
+  const older = new Map<string, OlderCopy>()
+  const edited: string[] = []
   const renamed = new Map<string, string>()
   const spread = new Map<string, { notes: Spread[]; text: string }>()
   const asking = new Map<string, boolean>()
@@ -130,13 +144,16 @@ export function appMigrate(args: readonly string[], cwd: string, log: (line: str
     const source = readFileSync(file, "utf8")
     drawsDialogs ||= codeOnly(source).includes("<NavDialogs")
     apart.push(...propsTakenApart(source))
-    for (const [name, asks] of actionsDeclared(source)) asking.set(name, asks || asking.get(name) === true)
+    for (const [action, asks] of actionsDeclared(source)) asking.set(action, asks || asking.get(action) === true)
     const item = blockFiles[basename(file)]
     if (item !== undefined && blocks012[basename(file)]?.includes(textHash(source)) === true) {
       untouched.set(file, item)
       continue
     }
-    const kind = item === undefined ? undefined : copyKindOf(basename(file), source)
+    const earlier = olderCopy(basename(file), source)
+    if (earlier !== undefined) older.set(name(file), earlier)
+    if (isEditedCopy(basename(file), source)) edited.push(name(file))
+    const kind = item === undefined || earlier !== undefined ? undefined : copyKindOf(basename(file), source)
     if (item !== undefined && kind !== undefined) copies.set(file, { item, kind, source })
     if (!importsAppSdk(source) && !importsMovedBlockNames(source) && !importsMovedNames(source)) {
       if (importsSources(source) || todoNotes(source).length > 0) renamed.set(file, source)
@@ -248,7 +265,6 @@ export function appMigrate(args: readonly string[], cwd: string, log: (line: str
     }
   }
 
-  const name = (file: string) => relative(cwd, file).replaceAll("\\", "/")
   if (!values.check) write()
   for (const file of changed.keys()) {
     log(`${values.check ? "would rewrite" : "rewrote"} ${name(file)}`)
@@ -295,6 +311,7 @@ export function appMigrate(args: readonly string[], cwd: string, log: (line: str
   log(
     `${String(changed.size)} ${changed.size === 1 ? "file" : "files"} ${values.check ? "to rewrite" : "rewritten"}, ${String(unfinished)} ${unfinished === 1 ? "place" : "places"} to finish by hand.`,
   )
+  for (const line of olderNotes(older, edited)) log(line)
   if (kept > 0) log(`${String(kept)} ${kept === 1 ? "place stays" : "places stay"} as you answered: \`${keptMark}\`.`)
   if (remains.named.length > 0) {
     log(
