@@ -7,6 +7,7 @@ import { PlusIcon, XIcon } from "lucide-react"
 import { FilterBar, FilterBarButton } from "@/components/ui/filter-bar"
 import type { FilterAddMenuProps, FilterChipEditorProps } from "@/components/ui/filter-chip-editor"
 import { filterFieldLabels, type FilterFieldLabels } from "@/components/ui/filter-field-labels"
+import type { FilterDistribution } from "@/components/ui/filter-field"
 import { appliesAtOnce, maxAddButtons } from "@/components/ui/filter-rules"
 import { useFilterScope } from "@/components/ui/filter-scope"
 import { LazyRetry } from "@/components/ui/lazy-retry"
@@ -61,10 +62,10 @@ const filterChipsLabels: FilterChipsLabels = {
 const editorPart = lazyModule(() => import("@/components/ui/filter-chip-editor"), { start: LoadStart.idle })
 const editorParts = [editorPart]
 
-const loadControls = (schema: FilterSchema) => {
+const loadControls = (schema: FilterSchema, distributions?: Readonly<Partial<Record<string, FilterDistribution>>>) => {
   editorPart.load().then(
     ({ loadFilterControls }) => {
-      loadFilterControls(schema)
+      loadFilterControls(schema, distributions)
     },
     () => {},
   )
@@ -189,6 +190,8 @@ type FilterChipsProps<S extends FilterSchema> = {
   labels?: Partial<FilterChipsLabels>
   /** Writes the chips' numbers and dates, and the editors'; the page's `<html lang>` by default (`useLocale`). */
   locale?: string
+  /** Number fields to show as a range over a histogram, by key: `{ price: { buckets } }`, counted with the other filters. */
+  distributions?: Readonly<Partial<Record<keyof S & string, FilterDistribution>>>
   schema?: S
   controller?: PageController<FilterValues<S>>
   className?: string
@@ -202,11 +205,14 @@ function FilterChips<S extends FilterSchema>({
   valueLabels: knownLabels,
   labels: labelOverrides,
   locale: localeProp,
+  distributions,
   className,
   ...props
 }: FilterChipsProps<S>) {
   const { schema, controller, state } = useFilterScope(props)
-  useFilterControls(loadControls, schema)
+  useFilterControls((loaded) => {
+    loadControls(loaded, distributions)
+  }, schema)
   const labels = { ...filterChipsLabels, ...labelOverrides }
   const locale = useLocale(localeProp)
   const searchKey = searchFieldOf(schema)
@@ -295,6 +301,7 @@ function FilterChips<S extends FilterSchema>({
         const open = editing?.key === key
         const value = open ? editing.draft : values[key]
         const summary = summarizeFilter(field, values[key], labels, valueLabels, locale)
+        const distribution: FilterDistribution | undefined = distributions?.[key]
         return (
           <span key={key} data-slot="filter-chip" className="inline-flex items-center">
             <ChipEditor
@@ -314,9 +321,10 @@ function FilterChips<S extends FilterSchema>({
               labels={labels.field}
               locale={locale}
               valueLabels={valueLabels}
+              distribution={distribution}
               onValueChange={(next) => {
                 setEditing({ key, draft: next })
-                if (appliesAtOnce(field)) apply(key, next)
+                if (appliesAtOnce(field, distribution)) apply(key, next)
               }}
               onSubmit={() => {
                 close(key)

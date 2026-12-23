@@ -3448,6 +3448,30 @@
       ]
     },
     {
+      "name": "skeleton-of",
+      "type": "registry:ui",
+      "title": "Skeleton Of",
+      "description": "The loading state of a component drawn from the component itself: it renders hidden with a sample record, so none of its effects run, and the outline of its text lines, media and chips stands in until the data arrives. It follows width, theme and density, server-renders, and nothing in it can be focused, read or seen by an agent.",
+      "registryDependencies": [
+        "@eskais/utils",
+        "@eskais/theme"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/skeleton-of.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/use-skeleton-of.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/skeleton-of-outline.ts",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
       "name": "empty",
       "type": "registry:ui",
       "title": "Empty",
@@ -4975,6 +4999,63 @@
         {
           "path": "registry/ui/slider.tsx",
           "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "range-histogram",
+      "type": "registry:ui",
+      "title": "Range Histogram",
+      "description": "A number range picked with two thumbs over a histogram of the values: the bars inside the range light up, the count says how many values it holds, and number boxes take exact ends. histogramBuckets makes the buckets from loaded rows.",
+      "docs": "`<RangeHistogram label=\"Price\" buckets={buckets} value={range} onValueChange={setRange} />`. `buckets` are `{ from, to, count }` in order, each holding `from <= value < to` (`to` included only in the last), from a backend or from `histogramBuckets(rows, (row) => row.total, { count: 24 })`, which puts edges on round numbers and a few far values in one last, wider bucket. `value` is `{ min, max }`, both included, or `null` for every value; it changes once a thumb is let go, a key comes up, or a typed end is committed with Enter or when focus leaves the boxes, never on every pixel. Each bucket takes the same width, so uneven buckets stay readable, and a scale under the bars labels both ends, the middle and the quarters as room allows, so a wide last bucket reads as far as it goes; with `inputs={false}` the ends are written beside the label; a bar far above the rest is clipped with a break so the others keep their height. `loading` dims the bars (a placeholder before the first ones), no buckets say `labels.empty`, one value disables the thumbs. `format` (Intl options or a function), `unit` (a filter schema `NumberUnit`, like cents typed as euros), `step`, `inputs={false}`, `locale`, `disabled` and `labels` (in English). Screen readers hear each thumb as its value, the range and its count once it is chosen, and the distribution as a table. Agents call `setRange(min, max)` in the values' unit and `clear`. In a filter schema, pass `distributions={{ price: { buckets } }}` to `FilterFields`, `FilterChips`, `FilterPanel` or `ResourceFilters`.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.25",
+        "@ui-sdk/react@0.1.0-beta.25"
+      ],
+      "registryDependencies": [
+        "@eskais/utils",
+        "@eskais/theme",
+        "@eskais/slider",
+        "@eskais/field",
+        "@eskais/number-input",
+        "@eskais/filter-schema",
+        "@eskais/locale",
+        "@eskais/narrow",
+        "@eskais/action-refusal",
+        "@eskais/change-reason"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/range-histogram.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/range-histogram-bars.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/range-histogram-labels.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/range-histogram-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/range-histogram-scale.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/range-histogram-layout.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/filter-field-number-box.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/lib/histogram-buckets.ts",
+          "type": "registry:lib"
         }
       ]
     },
@@ -10787,7 +10868,7 @@
       "type": "registry:ui",
       "title": "Filter Field",
       "description": "The control for one filter schema field, named by its label: an input for text, a select or checkboxes for options, a select for a boolean, a comparison and numbers, date pickers, or a ServerCombobox for remote options.",
-      "docs": "`<FilterField field={schema.status} value onValueChange />` is controlled with the field's value type (`FilterValues`); an empty choice gives `undefined`. Options are a `Select` with Any, or a checkbox group when `multiple`; a boolean a `Select` of `trueLabel` and `falseLabel`; a number a Comparison `Select` (`operators`, `eq`, `gte`, `lte` and `between` by default) and a Value `NumberInput`, side by side once the container is 20rem wide, Minimum and Maximum for between; a date a `DatePicker`, a range two labelled From and To (each end optional); a remote option a `ServerCombobox` that says Any until something is chosen, which reports chosen labels through `onValueLabels`. `appliesAtOnce(field)` says whether a change is a pick or typing. `FilterChips` and `FilterPanel` use it; use it in a form of your own. Every control has a visible label. `labels` translates Any, Yes, No, From, To, Comparison, Value, Minimum, Maximum and the comparisons. Date pickers and number inputs take `locale`, or follow `<html lang>` through `useLocale`.",
+      "docs": "`<FilterField field={schema.status} value onValueChange />` is controlled with the field's value type (`FilterValues`); an empty choice gives `undefined`. Options are a `Select` with Any, or a checkbox group when `multiple`; a boolean a `Select` of `trueLabel` and `falseLabel`; a number a Comparison `Select` (`operators`, `eq`, `gte`, `lte` and `between` by default) and a Value `NumberInput`, side by side once the container is 20rem wide, Minimum and Maximum for between; a date a `DatePicker`, a range two labelled From and To (each end optional); a remote option a `ServerCombobox` that says Any until something is chosen, which reports chosen labels through `onValueLabels`. With `distribution={{ buckets, loading }}`, a number field is a `RangeHistogram` instead, whose value is a `between` filter, loaded only then behind a frame of its height; `gte`, `lte` and `eq` values show as their range. `appliesAtOnce(field, distribution)` says whether a change is a pick or typing. `FilterChips` and `FilterPanel` use it; use it in a form of your own. Every control has a visible label. `labels` translates Any, Yes, No, From, To, Comparison, Value, Minimum, Maximum and the comparisons. Date pickers and number inputs take `locale`, or follow `<html lang>` through `useLocale`.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25"
@@ -10806,6 +10887,7 @@
         "@eskais/server-combobox",
         "@eskais/filter-schema",
         "@eskais/locale",
+        "@eskais/range-histogram",
         "@eskais/lazy-part"
       ],
       "files": [
@@ -10818,7 +10900,7 @@
           "type": "registry:ui"
         },
         {
-          "path": "registry/ui/filter-field-number-box.tsx",
+          "path": "registry/ui/filter-field-range-control.tsx",
           "type": "registry:ui"
         },
         {

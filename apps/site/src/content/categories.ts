@@ -146,6 +146,7 @@ const categories = [
       "filter-chips",
       "filter-panel",
       "filter-field",
+      "range-histogram",
       "server-combobox",
       "server-data",
       "page-source",
@@ -199,7 +200,18 @@ const categories = [
   },
   {
     name: "Feedback",
-    items: ["alert", "toast", "status-pill", "spinner", "skeleton", "progress", "meter", "empty", "states"],
+    items: [
+      "alert",
+      "toast",
+      "status-pill",
+      "spinner",
+      "skeleton",
+      "skeleton-of",
+      "progress",
+      "meter",
+      "empty",
+      "states",
+    ],
   },
   {
     name: "Agent tasks",

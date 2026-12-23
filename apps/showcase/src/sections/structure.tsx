@@ -14,6 +14,7 @@ import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, Tabl
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 
 import { Section } from "../section"
+import { SkeletonOfDemo } from "./skeleton-of-demo"
 import { SortDirection } from "@/lib/sort-direction"
 
 const tasks = [
@@ -179,6 +180,13 @@ function StructureSection() {
             </Empty>
           </TabsPanel>
         </Tabs>
+      </Section>
+
+      <Section
+        title="Skeleton of a component"
+        description="The loading state drawn from the component itself: it renders hidden with a sample record, and its lines of text, avatar and badge stand in until the data arrives. Change the card and the outline follows."
+      >
+        <SkeletonOfDemo />
       </Section>
 
       <Section title="Table" description="Semantic table, aria-sort headers, truncated cells and horizontal scroll.">

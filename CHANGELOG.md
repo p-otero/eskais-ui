@@ -4,6 +4,14 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Breaking changes` when it has any, `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Added
+
+- `skeleton-of`: `<SkeletonOf loading={!order}><OrderCard order={order ?? sample} /></SkeletonOf>` draws the loading state from the component itself. It renders hidden with the sample, so none of its effects run, and its text lines, media and chips stand in until the data arrives, with no layout shift when it does. It follows width, theme and density, server-renders, and nothing in it can be focused, read, submitted with a form or seen by an agent. Later mounts of the same component draw their outline in the first frame.
+- `RangeHistogram`: a number range picked with two thumbs over a histogram of the values. The bars inside the range light up and the count follows the drag, but the value changes once the thumb is let go; number boxes take exact ends. It handles uneven buckets, a bar far above the rest, one value, no values and loading, and a scale under the bars labels a few bucket edges, so a wide last bucket reads as far as it goes; without the number boxes, the ends are written beside the label. Screen readers hear each thumb's value, the chosen range with its count, and the distribution as a table; agents call `setRange(min, max)` and `clear`. A bucket holds `from <= value < to`, `to` included only in the last, and the count says "About" whenever the buckets can't settle it, as when the upper end falls on an edge with values beyond it. `histogramBuckets(rows, valueOf, { count })` makes the buckets from loaded rows, on round edges, with a few far values in one last bucket.
+- Filters: `FilterFields`, `FilterChips`, `FilterPanel` and `ResourceFilters` take `distributions`, buckets by field key, and show that number field as a `RangeHistogram` whose value is a `between` filter. Its module loads only once a field has a distribution, behind a frame of the same height, so a screen without one doesn't load it. `FilterField` takes `distribution`, and `appliesAtOnce(field, distribution)` says a range applies at once.
+
 ## 0.5.2 (2026-12-23)
 
 ### Fixed

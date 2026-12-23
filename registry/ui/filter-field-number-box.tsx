@@ -13,13 +13,15 @@ function NumberBox({
   onChange,
   field,
   onSubmit,
+  placeholder,
 }: {
   label: string
   locale?: string
   value: number | undefined
   onChange: (value: number | undefined) => void
   field: NumberField
-  onSubmit?: () => void
+  onSubmit?: (event: KeyboardEvent) => void
+  placeholder?: string
 }) {
   const { unit } = field
   const [refused, setRefused] = useState<{ typed: number; problem: string }>()
@@ -48,8 +50,9 @@ function NumberBox({
       >
         <NumberInputGroup>
           <NumberInputControl
+            placeholder={placeholder}
             onKeyDown={(event) => {
-              if (event.key === "Enter" && problem === undefined) onSubmit?.()
+              if (event.key === "Enter" && problem === undefined) onSubmit?.(event.nativeEvent)
             }}
           />
         </NumberInputGroup>

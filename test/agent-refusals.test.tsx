@@ -54,6 +54,7 @@ import { prismPicker } from "@/components/ui/prism-picker-primitive"
 import { safeDial } from "@/components/ui/safe-dial-primitive"
 import { sunArc } from "@/components/ui/sun-arc-primitive"
 import { vinylScrubber } from "@/components/ui/vinyl-scrubber-primitive"
+import { rangeHistogram } from "@/components/ui/range-histogram-primitive"
 import { retroTv } from "@/components/ui/retro-tv-primitive"
 import { searchField } from "@/components/ui/search-field-primitive"
 import { secretList } from "@/components/ui/secret-list-primitive"
@@ -692,6 +693,22 @@ test("live sky: denied location, a missing place, a bad coordinate or simulated 
   await failsWith("Photo sky", "calibrate", "takes a field of view from 20 to 130°, not 200", [180, 200])
   await failsWith("Photo sky", "calibrate", "takes a horizon from 0 to 1 down the photo, not 1.5", [180, 70, 1.5])
   expect(calibrate).not.toHaveBeenCalled()
+})
+
+test("range histogram: a refused range, an end that isn't a number or a disabled range fail the step", async () => {
+  const view = mounted(
+    mount(
+      rangeHistogram,
+      { defaultValue: { min: 10, max: 20 }, domain: { min: 0, max: 100 }, onValueChange: refuseAgent },
+      `<root aria-label="Price"></root>`,
+    ),
+  )
+  await failsWith("Price", "setRange", "setRange was refused by the app.", [30, 40])
+  await failsWith("Price", "clear", "clear was refused by the app.")
+  await failsWith("Price", "setRange", '`setRange` takes a number for max, not "lots".', [30, "lots"])
+  expect(view.state.value).toEqual({ min: 10, max: 20 })
+  mounted(mount(rangeHistogram, { disabled: true }, `<root aria-label="Weight"></root>`))
+  await failsWith("Weight", "setRange", "takes no setRange now", [1, 2])
 })
 
 test("retro tv: a refused switch or a disabled set fails the step", async () => {

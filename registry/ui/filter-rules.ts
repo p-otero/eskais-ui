@@ -7,9 +7,9 @@ import {
   searchFieldOf,
 } from "@/lib/filter-schema"
 
-/** `false` for typed fields (text, number), which apply on Enter or close. */
-function appliesAtOnce(field: FilterField) {
-  return field.kind !== FilterFieldKind.text && field.kind !== FilterFieldKind.number
+/** `false` for typed fields (text, number), which apply on Enter or close; a number over a distribution applies its range. */
+function appliesAtOnce(field: FilterField, distribution?: unknown) {
+  return field.kind !== FilterFieldKind.text && (field.kind !== FilterFieldKind.number || distribution !== undefined)
 }
 
 /** Up to this many fields each have an add button of their own; past it, they share an "Add filter" menu. */

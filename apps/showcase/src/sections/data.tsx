@@ -25,6 +25,7 @@ import { Section } from "../section"
 import { DayScheduleDemo } from "./day-schedule-demo"
 import { EventCalendarDemo } from "./event-calendar-demo"
 import { NodeCanvasDemo } from "./node-canvas-demo"
+import { RangeHistogramDemo } from "./range-histogram-demo"
 import { RecurrenceDemo } from "./recurrence-demo"
 import { ScheduleGanttDemo } from "./schedule-gantt-demo"
 
@@ -195,6 +196,13 @@ function DataSection() {
         description="A repeat rule the way people say it, stored as RFC 5545 lines: presets, a rule of its own, an end, skipped dates and the next ones. The calendar expands each series for the days on screen, and moving or deleting one date asks whether it is this event, this and following, or all."
       >
         <RecurrenceDemo />
+      </Section>
+
+      <Section
+        title="Range histogram"
+        description="Two thumbs over the values' distribution: the bars in the range light up and the count follows as you drag, but the range applies once you let go. The counts change with the other filters; uneven buckets, an outlier, one value, no values and loading each have their look."
+      >
+        <RangeHistogramDemo />
       </Section>
 
       <Section

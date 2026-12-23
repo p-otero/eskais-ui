@@ -1,3 +1,4 @@
+import type { RangeHistogramLabels } from "@/components/ui/range-histogram-labels"
 import type { NumberOp } from "@/lib/filter-schema"
 
 type FilterFieldLabels = {
@@ -15,6 +16,8 @@ type FilterFieldLabels = {
   /** In place of a control that couldn't load, beside a button that says `retry`. */
   failed: string
   retry: string
+  /** The words of a number field shown over a distribution; `min` and `max` come from the labels above. */
+  range?: Partial<RangeHistogramLabels>
 }
 
 const filterFieldLabels: FilterFieldLabels = {

@@ -48,6 +48,8 @@ const metaDescriptions: Record<string, string> = {
     "A horizontal or vertical React separator, announced to screen readers or purely decorative, drawn with theme tokens.",
   avatar: "A React avatar in several sizes: a real image that falls back to initials while it loads or when it fails.",
   skeleton: "A React loading placeholder that stays hidden from screen readers and stops pulsing under reduced motion.",
+  "skeleton-of":
+    "A React skeleton drawn from the real component: a sample record, its text lines, media and chips, no layout shift and no effects run.",
   empty:
     "Empty states for React pages, panels and inline lists: media, a title, a description and the actions that fill them.",
   states:
@@ -278,6 +280,8 @@ const metaDescriptions: Record<string, string> = {
     "Every filter of a schema in one React form, applied together: a side panel on wide screens, a bottom sheet on phones.",
   "filter-field":
     "The React control for one filter schema field: text, options, booleans, number comparisons, dates or remote options.",
+  "range-histogram":
+    "A React range filter over a histogram: two thumbs, counts that follow the other filters, exact ends typed, screen readers and agents.",
   "resource-page":
     "A React screen for a resource from App SDK: header, scopes with counts, table, list on phones, and create, edit and detail views.",
   "resource-table":
