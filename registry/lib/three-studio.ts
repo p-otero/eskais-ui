@@ -33,6 +33,8 @@ type Softbox = {
 
 const maxPixelRatio = 2
 const softwarePixelRatio = 0.75
+// Perf: without a GPU, prefiltering a studio of 256 pixels takes a second, nearly half of the first frame.
+const softwareCubeSize = 64
 const softwareRenderers = /swiftshader|llvmpipe|softpipe|basic render|warp/i
 
 function rendererName(gl: WebGLRenderingContext | WebGL2RenderingContext) {
@@ -129,7 +131,10 @@ function environmentStandIn(cubeSize: number) {
 
 // Perf: prefiltering the studio stalls on its own shader (about 400 ms on a cold D3D cache), so the scene's shaders
 // start compiling first, against a stand-in of the same size, and the two overlap.
-/** Lights `scene` with a studio, as `studioEnvironment`. Call it once the meshes, the lights and the camera are in. */
+/**
+ * Lights `scene` with a studio, as `studioEnvironment`, of 64 pixels at most without a GPU. Call it once the meshes, the
+ * lights and the camera are in.
+ */
 function lightWithStudio(
   renderer: WebGLRenderer,
   scene: Scene,
@@ -137,7 +142,8 @@ function lightWithStudio(
   softboxes: readonly Softbox[] = darkStudio,
   cubeSize = 256,
 ) {
-  return lightWith(renderer, scene, camera, cubeSize, () => studioEnvironment(renderer, softboxes, cubeSize))
+  const size = isSoftwareRenderer(renderer) ? Math.min(softwareCubeSize, cubeSize) : cubeSize
+  return lightWith(renderer, scene, camera, size, () => studioEnvironment(renderer, softboxes, size))
 }
 
 /** Lights `scene` with the environment `make` prefilters, as `lightWithStudio` does with a studio. */
