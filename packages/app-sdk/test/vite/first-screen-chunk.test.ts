@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url"
 
 import { afterAll, describe, expect, test } from "vitest"
 
-import { firstScreenChunk } from "@eskais/app-sdk/vite"
+import { firstScreenChunk } from "../../src/vite/index.ts"
 
 const repository = resolve(import.meta.dirname, "../../../..")
 const viteEntry = createRequire(join(repository, "apps/showcase/package.json")).resolve("vite")
