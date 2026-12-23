@@ -49,11 +49,13 @@ class BulletWidget extends WidgetType {
 }
 
 class TaskWidget extends WidgetType {
-  constructor(
-    readonly checked: boolean,
-    readonly label: string,
-  ) {
+  readonly checked: boolean
+  readonly label: string
+
+  constructor(checked: boolean, label: string) {
     super()
+    this.checked = checked
+    this.label = label
   }
   override eq(other: TaskWidget) {
     return other.checked === this.checked && other.label === this.label
@@ -72,8 +74,11 @@ class TaskWidget extends WidgetType {
 }
 
 class LabelWidget extends WidgetType {
-  constructor(readonly text: string) {
+  readonly text: string
+
+  constructor(text: string) {
     super()
+    this.text = text
   }
   override eq(other: LabelWidget) {
     return other.text === this.text
@@ -89,11 +94,13 @@ class LabelWidget extends WidgetType {
 }
 
 class CodeLanguageWidget extends WidgetType {
-  constructor(
-    readonly info: string,
-    readonly store: PortalStore,
-  ) {
+  readonly info: string
+  readonly store: PortalStore
+
+  constructor(info: string, store: PortalStore) {
     super()
+    this.info = info
+    this.store = store
   }
   override eq(other: CodeLanguageWidget) {
     return other.info === this.info && other.store === this.store
@@ -111,12 +118,15 @@ class CodeLanguageWidget extends WidgetType {
 }
 
 class TableWidget extends WidgetType {
-  constructor(
-    readonly source: string,
-    readonly store: PortalStore,
-    readonly rows: number,
-  ) {
+  readonly source: string
+  readonly store: PortalStore
+  readonly rows: number
+
+  constructor(source: string, store: PortalStore, rows: number) {
     super()
+    this.source = source
+    this.store = store
+    this.rows = rows
   }
   override eq(other: TableWidget) {
     return other.source === this.source && other.store === this.store
@@ -140,12 +150,15 @@ class TableWidget extends WidgetType {
 }
 
 class EmbedWidget extends WidgetType {
-  constructor(
-    readonly target: string,
-    readonly alias: string | undefined,
-    readonly store: PortalStore,
-  ) {
+  readonly target: string
+  readonly alias: string | undefined
+  readonly store: PortalStore
+
+  constructor(target: string, alias: string | undefined, store: PortalStore) {
     super()
+    this.target = target
+    this.alias = alias
+    this.store = store
   }
   override eq(other: EmbedWidget) {
     return other.target === this.target && other.alias === this.alias && other.store === this.store

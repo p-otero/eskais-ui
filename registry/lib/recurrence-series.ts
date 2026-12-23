@@ -32,7 +32,7 @@ function keepOccurrence(set: RecurrenceSet, wall: number, place: SeriesPlace): R
   return { ...set, exdates: set.exdates.filter((time) => !sameWall(time, wall, place)) }
 }
 
-function untilBefore(rule: RecurrenceRule, at: number, place: SeriesPlace): RuleTime {
+function untilBefore(at: number, place: SeriesPlace): RuleTime {
   if (place.allDay) return { kind: RuleTimeKind.date, day: Math.floor(at / minutesPerDay) - 1 }
   return { kind: RuleTimeKind.utc, instant: place.zone.instantOf(at) - 1000 }
 }
@@ -56,7 +56,7 @@ function splitSeries(set: RecurrenceSet, start: number, at: number, place: Serie
     }
   }
   const ends = rule.until !== undefined && wallOfTime(rule.until, place.zone, true) < at
-  return { before: { ...rest, rule: ends ? rule : { ...rule, until: untilBefore(rule, at, place) } }, after }
+  return { before: { ...rest, rule: ends ? rule : { ...rule, until: untilBefore(at, place) } }, after }
 }
 
 const wrapWeekday = (weekday: number, days: number) => (((weekday + days) % 7) + 7) % 7

@@ -2279,6 +2279,10 @@ async function runScenario(name, scenario) {
       jsx: "react-jsx",
       strict: true,
       noUncheckedIndexedAccess: true,
+      // Spec: Vite's React template turns these on, so an unused parameter fails a consumer's build.
+      noUnusedLocals: true,
+      noUnusedParameters: true,
+      erasableSyntaxOnly: true,
       skipLibCheck: true,
       noEmit: true,
       types: ["vite/client"],

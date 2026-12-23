@@ -4,6 +4,13 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Breaking changes` when it has any, `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
+## Unreleased
+
+### Fixed
+
+- `event-calendar` and `diff-view` type-check in a project with `noUnusedLocals` and `noUnusedParameters`, which Vite's React template turns on: `recurrence-series.ts` and `diff-syntax.ts` each had an unused parameter, so `npm run build` failed after `shadcn add`.
+- `markdown-editor` type-checks with `erasableSyntaxOnly`, which the same template turns on: its classes no longer declare fields in their constructors' parameters.
+
 ## 0.5.1 (2026-12-23)
 
 App SDK 0.13: one list of fields declares a resource, and the table, the form, the filters, the record page and what an agent reads come from it. One `can` says who may do what, over a JSON contract any backend can serve, and the backend decides. New components: an event calendar with repeating events, a node canvas, a JSON editor, a process recorder, a page guide and a page copilot.
