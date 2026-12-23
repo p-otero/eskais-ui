@@ -300,6 +300,38 @@ function appChecks(exec, cwd, name) {
   console.log(`app-sdk check on ${name}: ok in ${String(Math.round(performance.now() - started))} ms`)
 }
 
+// Spec: `firstScreenChunk` from a project's own `vite.config.ts`: its types fit Vite's, and the build puts the modules
+// the entry loads, which a route shares, in one chunk, while the route keeps its own.
+function viteBuild(exec, cwd) {
+  write(cwd, {
+    "vite.config.ts": `import { firstScreenChunk } from "@eskais/app-sdk/vite"
+import { defineConfig } from "vite"
+
+export default defineConfig({
+  plugins: [firstScreenChunk()],
+  build: { rolldownOptions: { output: { codeSplitting: { groups: [{ name: "shared", test: /words/ }] } } } },
+})
+`,
+    "tsconfig.node.json": {
+      compilerOptions: { module: "nodenext", strict: true, noEmit: true, types: ["node"] },
+      include: ["vite.config.ts"],
+    },
+    "index.html": `<!doctype html><div id="app"></div><script type="module" src="/first/main.js"></script>`,
+    "first/main.js": `import { words } from "./words.js"
+document.querySelector("#app").textContent = words("home")
+if (location.pathname === "/orders") import("./orders.js").then((route) => route.render())
+`,
+    "first/words.js": `export const words = (value) => ["words", value].join(":")\n`,
+    "first/orders.js": `import { words } from "./words.js"\nexport const render = () => words("orders")\n`,
+  })
+  run(exec[0], [...exec.slice(1), "tsc", "-p", "tsconfig.node.json"], cwd)
+  const built = run(exec[0], [...exec.slice(1), "vite", "build"], cwd)
+  if (!built.includes("first-screen chunks go in one")) throw new Error(`firstScreenChunk grouped nothing\n${built}`)
+  const assets = readdirSync(join(cwd, "dist", "assets")).filter((file) => file.endsWith(".js"))
+  if (assets.length !== 2) throw new Error(`firstScreenChunk left ${assets.join(", ")}: one chunk and the route's`)
+  console.log("firstScreenChunk in a Vite app: ok")
+}
+
 // Spec: the library alone brings no bundler: only Vite, or the project itself, may.
 function noBundler(cwd, name) {
   const packages = join(cwd, "node_modules")
@@ -367,7 +399,13 @@ function checksElsewhere(exec, root, tarball) {
     run(manager, ["install"], dir)
     return dir
   }
-  appChecks(exec, project("vite-app", { vite: viteVersion }), "a Vite app")
+  const viteApp = project("vite-app", {
+    vite: viteVersion,
+    typescript: "5.9.3",
+    "@types/node": versions["@types/node"],
+  })
+  appChecks(exec, viteApp, "a Vite app")
+  viteBuild(exec, viteApp)
 
   const plain = project("plain-app", {})
   noBundler(plain, "an app without a bundler")

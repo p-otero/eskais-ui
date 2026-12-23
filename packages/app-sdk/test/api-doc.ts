@@ -33,6 +33,7 @@ const entryModules = {
   "/settings/react": "react/entry/settings.d.ts",
   "/auth": "entry/auth.d.ts",
   "/auth/react": "react/entry/auth.d.ts",
+  "/vite": "vite/index.d.ts",
 } as const
 
 type Binding = { module: string; local: string }
@@ -333,6 +334,7 @@ const platformNames = new Set([
   "createPresignedPost",
   "createSignedUploadUrl",
   "createRoot",
+  "defineConfig",
   "useCallback",
   "useContext",
   "useEffect",

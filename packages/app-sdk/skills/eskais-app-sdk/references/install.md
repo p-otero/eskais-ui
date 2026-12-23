@@ -86,3 +86,15 @@ export function App() {
 ```
 
 A resource with a `money` field also needs the app to say its units, `app={app}` from `defineApp({ money })`. `hashRouter()` needs no server setup. Use `historyRouter()` for clean URLs, but then the server must answer every path with `index.html`. `references/react.md` goes on from here: sign-in, the shell, every screen from one `NavScreen`, the other routers and the development proxy.
+
+## A Vite app: the first screen in one chunk
+
+Vite from version 8 splits the code the first screen needs into many small chunks, one per set of lazy parts that share it, and the page downloads all of them before it's usable. One line in `vite.config.ts` ships them as one:
+
+```ts
+import { firstScreenChunk } from "@eskais/app-sdk/vite"
+
+export default defineConfig({ plugins: [react(), firstScreenChunk()] })
+```
+
+`vite build` then builds twice: once to find what every page load downloads, then for real with those modules in one chunk. Routes and lazy parts keep their own chunks. With Vite before 8, more than one entry, or a first pass that fails, it builds as usual and the output says why. Next.js builds with its own bundler: this is for Vite apps only.

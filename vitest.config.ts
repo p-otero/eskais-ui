@@ -52,6 +52,7 @@ const alias = {
   "@eskais/app-sdk/appearance": root("./packages/app-sdk/src/appearance/light.ts"),
   "@eskais/app-sdk/next/server": root("./packages/app-sdk/src/next/server/index.ts"),
   "@eskais/app-sdk/openapi": root("./packages/app-sdk/src/openapi/index.ts"),
+  "@eskais/app-sdk/vite": root("./packages/app-sdk/src/vite/index.ts"),
   "@eskais/app-sdk/query": root("./packages/app-sdk/src/query/index.ts"),
   "@eskais/app-sdk/testing": root("./packages/app-sdk/src/testing/index.ts"),
   "@eskais/app-sdk/next": root("./packages/app-sdk/src/next/index.ts"),

@@ -16,6 +16,7 @@ It is a frontend library. The core has no framework in it, `/react` binds it to 
 | `@eskais/app-sdk/auth`           | The backend client, query codecs, Better Auth, the idle timeout and the shared session end. `/auth/react` holds its hooks.                                      |
 | `@eskais/app-sdk/openapi`        | `openApiDocument`: the contract the backend implements, from the app's definitions.                                                                             |
 | `@eskais/app-sdk/testing`        | Test helpers: what an agent may and may not do in your app, with Vitest or Playwright.                                                                          |
+| `@eskais/app-sdk/vite`           | `firstScreenChunk`: a Vite plugin that ships what every page load downloads in one chunk.                                                                       |
 | `@eskais/app-sdk/locales/*.json` | The English, Spanish, French, German and Portuguese message catalogs.                                                                                           |
 | `@eskais/app-sdk/next`           | Next.js App Router, client side: the router adapter and screen hydration.                                                                                       |
 | `@eskais/app-sdk/next/server`    | Next.js App Router, server side: pages, metadata, sessions, prefetching, settings and route handlers.                                                           |
@@ -95,6 +96,7 @@ App SDK sits between your application and Eskais UI. UI SDK solves accessible be
 | `@eskais/app-sdk/auth`           | The backend client, query codecs, Better Auth, the idle timeout and the shared session end; `/auth/react` holds its hooks                                                                                                                                                                                                                          |
 | `@eskais/app-sdk/openapi`        | `openApiDocument`, the backend's contract as a pure function, and its types                                                                                                                                                                                                                                                                        |
 | `@eskais/app-sdk/testing`        | Helpers for your tests: run an agent's steps and assert they're allowed, refused or wait for a person, and read its snapshot, with Vitest and Testing Library or Playwright; `createAppTest` runs the hooks' controllers in Node, `createE2E` flows and visual matrices on reused tabs ([Testing](#20-testing-agents-controllers-and-the-browser)) |
+| `@eskais/app-sdk/vite`           | `firstScreenChunk`, a Vite plugin for the app's build: the modules every page load downloads in one chunk ([21](#21-building-the-first-screen-in-one-chunk))                                                                                                                                                                                       |
 | `@eskais/app-sdk/locales/*.json` | The English, Spanish, French, German and Portuguese catalogs                                                                                                                                                                                                                                                                                       |
 | `@eskais/app-sdk/next`           | Next.js App Router in client components: `useNextRouter`, `ScreenHydration`, `navScreen`, `resourceScreen`                                                                                                                                                                                                                                         |
 | `@eskais/app-sdk/next/server`    | Next.js server code: `navPage`, `resourcePage`, `nextSession`, `resourceHandler`, `prefetchScreen`, `readSettings`, and again `navScreen`, `resourceScreen` and `pathOfParams` for server code                                                                                                                                                     |
@@ -20590,6 +20592,77 @@ type DraftActions<V> = {
 type DraftController<V> = Controller<DraftSnapshot, DraftActions<V>> & {
   readonly draft: Draft<V>
 }
+```
+
+<!-- /reference -->
+
+## 21. Building: the first screen in one chunk
+
+Rolldown, which bundles for Vite from version 8, often splits the modules the first screen needs into many small chunks: each part that loads later (a route, a dialog, a menu) shares some of them, and each set of sharers gets a chunk of its own. The page then downloads all of them before it's usable, and each chunk costs its imports and exports and the compression it loses on its own. `firstScreenChunk()` puts them back in one:
+
+```ts
+// vite.config.ts
+import { firstScreenChunk } from "@eskais/app-sdk/vite"
+import react from "@vitejs/plugin-react"
+import { defineConfig } from "vite"
+
+export default defineConfig({ plugins: [react(), firstScreenChunk()] })
+```
+
+`vite build` then runs twice. The first pass builds the app with the same config without writing anything, and takes the modules of the entry chunk and of every chunk it imports statically: what every page load downloads, whichever route it opens. The second pass is the real build, with those modules in one group. Routes and other lazy parts keep their own chunks, so nobody downloads a route they don't open; a module a lazy part shares with the first screen is read from the first screen's chunk, which is already loaded.
+
+- **What it costs:** the build's time, once more for the first pass, without minifying. The dev server doesn't change.
+- **What it saves:** in the release benchmark (an order back office of ten screens, `tooling/release-bench`), the App SDK version's first screen goes from 518.0 to 447.8 KB of gzip with one screen, and from 525.0 to 452.4 KB with ten; the version written by hand, from 236.5 to 232.9 KB and from 250.7 to 243.3 KB.
+- **When it builds as usual,** and says why in the build's output: a Vite before 8 (Rolldown is what takes the group), an app with more than one entry, a build with more than one output, or a first pass that fails. SSR, library and watch builds are left alone without a word.
+- **With your own `codeSplitting` groups,** its group goes after them with a priority of 100, so a module of the first screen goes in it before any of yours.
+
+<!-- reference /vite vite -->
+
+```ts
+/** What the plugin reads of Vite's resolved config. */
+type FirstScreenConfig = {
+  command: string
+  root: string
+  mode: string
+  configFile: string | undefined
+  inlineConfig: {
+    build?: object
+    [option: string]: unknown
+  }
+  build: {
+    ssr: boolean | string
+    lib: object | false
+    watch: object | null
+    rolldownOptions?: {
+      input?: unknown
+    }
+  }
+  logger: ViteLogger
+}
+
+/** The Vite plugin `firstScreenChunk` returns. */
+type FirstScreenChunkPlugin = {
+  name: string
+  apply: "build"
+  configResolved: (config: FirstScreenConfig) => Promise<void>
+  outputOptions: (options: { codeSplitting?: CodeSplitting }) => {
+    codeSplitting: CodeSplitting
+  } | null
+  onLog: (
+    level: string,
+    log: {
+      code?: string
+      id?: string
+    },
+  ) => boolean
+}
+
+/**
+ * A Vite plugin that ships the modules every page load downloads in one chunk: a first pass finds the entry's chunk
+ * and the chunks it imports statically, and the real build groups their modules. Routes and lazy parts keep theirs.
+ * Without Rolldown (Vite before 8), with more than one entry, or if the first pass fails, it builds as usual and says why.
+ */
+declare function firstScreenChunk(): FirstScreenChunkPlugin
 ```
 
 <!-- /reference -->

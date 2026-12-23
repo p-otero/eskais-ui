@@ -28,6 +28,7 @@
       "@eskais/app-sdk/next": ["./packages/app-sdk/src/next/index.ts"],
       "@eskais/app-sdk/next/server": ["./packages/app-sdk/src/next/server/index.ts"],
       "@eskais/app-sdk/openapi": ["./packages/app-sdk/src/openapi/index.ts"],
+      "@eskais/app-sdk/vite": ["./packages/app-sdk/src/vite/index.ts"],
       "@eskais/app-sdk/query": ["./packages/app-sdk/src/query/index.ts"],
       "@eskais/app-sdk/testing": ["./packages/app-sdk/src/testing/index.ts"],
       "@eskais/app-sdk/files": ["./packages/app-sdk/src/entry/files.ts"],
