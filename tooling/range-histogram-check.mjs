@@ -112,28 +112,33 @@ async function checkOtherFilters({ page, harness }) {
   check("then the bars are back", (await group.getAttribute("aria-busy")) === null)
 }
 
-async function frameTimes(page, run) {
-  await page.evaluate(() => {
-    const times = []
-    window.rangeHistogramFrames = times
-    window.rangeHistogramLongFrames = []
-    new PerformanceObserver((list) => {
-      window.rangeHistogramLongFrames.push(...list.getEntries().map((entry) => entry.duration))
-    }).observe({ type: "long-animation-frame" })
-    let last = performance.now()
-    const tick = (now) => {
-      times.push(now - last)
-      last = now
-      if (window.rangeHistogramFrames === times) requestAnimationFrame(tick)
-    }
-    requestAnimationFrame(tick)
-  })
-  await run()
-  return page.evaluate(() => {
-    const times = window.rangeHistogramFrames.slice(2)
-    window.rangeHistogramFrames = null
-    return { times, long: window.rangeHistogramLongFrames }
-  })
+const threadTime = async (cdp) => {
+  const { metrics } = await cdp.send("Performance.getMetrics")
+  return (metrics.find((entry) => entry.name === "ThreadTime")?.value ?? 0) * 1000
+}
+
+// Perf: the main thread's own CPU time from each move to its paint. The clock between frames also counts what the machine
+// gives to others: on a shared runner without a GPU it read 50 ms a frame for the same work.
+async function workPerMove(page, handle, distance, steps) {
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send("Performance.enable")
+  const box = await handle.boundingBox()
+  const x = box.x + box.width / 2
+  const y = box.y + box.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  const work = []
+  for (let step = 1; step <= steps; step++) {
+    /* oxlint-disable no-await-in-loop -- a drag moves in order, one frame a move */
+    const before = await threadTime(cdp)
+    await page.mouse.move(x + (distance * step) / steps, y)
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done))))
+    work.push((await threadTime(cdp)) - before)
+    /* oxlint-enable no-await-in-loop */
+  }
+  await page.mouse.up()
+  await cdp.detach()
+  return work.toSorted((a, b) => a - b)
 }
 
 async function checkDense({ page, harness }) {
@@ -153,25 +158,16 @@ async function checkDense({ page, harness }) {
       return changed
     }
   })
-  let release
-  const { times: frames, long } = await frameTimes(page, async () => {
-    release = await dragBy(page, thumb(group, 0), 240, 60)
-  })
-  await release?.()
-  const sorted = frames.toSorted((a, b) => a - b)
-  const p95 = sorted[Math.floor(sorted.length * 0.95)] ?? 0
-  const budget = (1000 / 60) * 1.25 * cpuRate
+  const work = await workPerMove(page, thumb(group, 0), 240, 60)
+  const p95 = work[Math.floor(work.length * 0.95)] ?? 0
+  const longest = work.at(-1) ?? 0
+  const frame = 1000 / 60
   check(
-    `a drag over 200 buckets keeps 60 fps (p95 frame ≤ ${budget.toFixed(1)} ms)`,
-    p95 <= budget,
-    `${String(frames.length)} frames, p95 ${p95.toFixed(1)} ms, worst ${(sorted.at(-1) ?? 0).toFixed(1)} ms`,
+    `a drag over 200 buckets fits a move's work in a frame at 60 fps (p95 ≤ ${frame.toFixed(1)} ms of CPU)`,
+    p95 > 0 && p95 <= frame,
+    `${String(work.length)} moves, p95 ${p95.toFixed(1)} ms`,
   )
-  const longest = Math.max(0, ...long)
-  check(
-    `and no frame of it runs past ${String(50 * cpuRate)} ms`,
-    longest <= 50 * cpuRate,
-    `${String(long.length)} long frames, longest ${longest.toFixed(0)} ms`,
-  )
+  check("and no move works past 50 ms", longest <= 50, `longest ${longest.toFixed(1)} ms`)
   const touched = await page.evaluate(() => window.rangeHistogramBarMutations())
   check("a drag never touches a bar, only the clip", touched === 0, String(touched))
 }
