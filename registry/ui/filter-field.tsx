@@ -9,14 +9,23 @@ import { Label } from "@/components/ui/label"
 import { Select } from "@/components/ui/select"
 import { filterFieldLabels, type FilterFieldLabels } from "@/components/ui/filter-field-labels"
 import { LazyRetry } from "@/components/ui/lazy-retry"
+import { RangeHistogramShell } from "@/components/ui/range-histogram-layout"
 import { lazyModule, LazyStatus, LoadStart, useLazyModules, type LazyModule } from "@/components/ui/use-lazy-module"
 import { appliesAtOnce } from "@/components/ui/filter-rules"
 import { type FilterField as FilterFieldDefinition, FilterFieldKind, type FilterSchema } from "@/lib/filter-schema"
+import type { HistogramBucket } from "@/lib/histogram-buckets"
 import { useLocale } from "@/lib/locale"
 import { isStringArray } from "@/lib/narrow"
 import { cn } from "@/lib/utils"
 
 const legendClassName = "text-body-sm font-medium"
+
+/** How a number field's values spread, with the other filters applied: it turns the field into a range histogram. */
+type FilterDistribution = {
+  buckets: readonly HistogramBucket[]
+  /** New buckets are on their way, as when another filter changed. */
+  loading?: boolean
+}
 
 type FilterFieldProps = {
   field: FilterFieldDefinition
@@ -31,6 +40,8 @@ type FilterFieldProps = {
   onValueLabels?: (labels: Readonly<Record<string, string>>) => void
   /** Writes dates and numbers in the pickers and inputs; the page's `<html lang>` by default (`useLocale`). */
   locale?: string
+  /** For a number field, shows it as two thumbs over a histogram of these buckets, with a range for its value. */
+  distribution?: FilterDistribution
   className?: string
 }
 
@@ -157,10 +168,14 @@ const loadedByKind = {
   remoteOption: lazyModule<FilterControlModule>(() => import("@/components/ui/filter-field-remote"), {
     start: LoadStart.used,
   }),
+  range: lazyModule<FilterControlModule>(() => import("@/components/ui/filter-field-range-control"), {
+    start: LoadStart.used,
+  }),
 }
 
-function lazyControlOf({ kind, control }: FilterFieldDefinition) {
+function lazyControlOf({ kind, control }: FilterFieldDefinition, distribution?: FilterDistribution) {
   if (control !== undefined) return undefined
+  if (kind === FilterFieldKind.number && distribution !== undefined) return loadedByKind.range
   if (kind === FilterFieldKind.dateRange) return loadedByKind.date
   return kind === FilterFieldKind.number || kind === FilterFieldKind.date || kind === FilterFieldKind.remoteOption
     ? loadedByKind[kind]
@@ -177,6 +192,11 @@ function PendingControl({ field, className }: FilterControlProps) {
   )
 }
 
+// Spec: a range's frame is as tall as the range, so the fields below it stay where they are.
+function PendingRange({ field, labels, className }: FilterControlProps) {
+  return <RangeHistogramShell label={field.label} minLabel={labels.min} maxLabel={labels.max} className={className} />
+}
+
 function LoadedControl({ module, props }: { module: LazyModule<FilterControlModule>; props: FilterControlProps }) {
   const [modules] = useState([module])
   const status = useLazyModules(modules)
@@ -187,7 +207,8 @@ function LoadedControl({ module, props }: { module: LazyModule<FilterControlModu
       </div>
     )
   const Control = status === LazyStatus.ready ? module.loaded()?.default : undefined
-  return Control === undefined ? <PendingControl {...props} /> : <Control {...props} />
+  if (Control !== undefined) return <Control {...props} />
+  return props.distribution === undefined ? <PendingControl {...props} /> : <PendingRange {...props} />
 }
 
 function OwnControl({ field, value, onValueChange, className }: FilterControlProps) {
@@ -204,9 +225,10 @@ function OwnControl({ field, value, onValueChange, className }: FilterControlPro
 function FilterField({ locale: localeProp, ...rest }: FilterFieldProps) {
   const locale = useLocale(localeProp)
   const props = { ...rest, locale, labels: { ...filterFieldLabels, ...rest.labels } }
-  const lazy = lazyControlOf(props.field)
+  const lazy = lazyControlOf(props.field, props.distribution)
   if (props.field.control !== undefined) return <OwnControl {...props} />
-  if (lazy !== undefined) return <LoadedControl key={props.field.kind} module={lazy} props={props} />
+  if (lazy !== undefined)
+    return <LoadedControl key={lazy === loadedByKind.range ? "range" : props.field.kind} module={lazy} props={props} />
   switch (props.field.kind) {
     case FilterFieldKind.options:
       return <OptionsControl {...props} />
@@ -218,14 +240,17 @@ function FilterField({ locale: localeProp, ...rest }: FilterFieldProps) {
 }
 
 /** Starts loading the controls `schema`'s filters take, for a screen that opens them later. */
-function loadFilterControls(schema: FilterSchema) {
-  for (const field of Object.values(schema)) {
+function loadFilterControls(
+  schema: FilterSchema,
+  distributions?: Readonly<Partial<Record<string, FilterDistribution>>>,
+) {
+  for (const [key, field] of Object.entries(schema)) {
     // Spec: a load that failed is asked for again, and reported, by the control that needs it.
-    lazyControlOf(field)
+    lazyControlOf(field, distributions?.[key])
       ?.load()
       .catch(() => {})
   }
 }
 
 export { appliesAtOnce, FilterField, filterFieldLabels, loadFilterControls }
-export type { FilterControlProps, FilterFieldLabels, FilterFieldProps }
+export type { FilterControlProps, FilterDistribution, FilterFieldLabels, FilterFieldProps }

@@ -25,6 +25,8 @@ export const ChangeReason = {
   selectAll: "select-all",
   escapeKey: "escape-key",
   moveKey: "move-key",
+  stepKey: "step-key",
+  accessibilityAdjust: "accessibility-adjust",
   digitKey: "digit-key",
   keyboard: "keyboard",
   listNavigation: "list-navigation",

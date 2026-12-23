@@ -5,6 +5,7 @@ import type { FilterFieldsProps } from "@/components/ui/filter-fields"
 import type { FilterPanelProps } from "@/components/ui/filter-panel"
 import { useFilterScope } from "@/components/ui/filter-scope"
 import { LazyRetry } from "@/components/ui/lazy-retry"
+import { RangeHistogramShell } from "@/components/ui/range-histogram-layout"
 import {
   LazyStatus,
   LoadStart,
@@ -29,13 +30,30 @@ const loadPanel = () => {
   panelPart.load().catch(() => {})
 }
 
-function FieldsPlace<S extends FilterSchema>({ fields, className, ...props }: FilterFieldsProps<S>) {
+function FieldsPlace<S extends FilterSchema>({
+  fields,
+  distributions,
+  labels,
+  className,
+  ...props
+}: FilterFieldsProps<S>) {
   const { schema } = useFilterScope(props)
+  const words = { ...filterFieldLabels, ...labels }
   const searchKey = searchFieldOf(schema)
   const keys = fields ?? Object.keys(schema).toSorted((a, b) => Number(b === searchKey) - Number(a === searchKey))
   return keys.map((key) => {
     const field: FilterField | undefined = schema[key]
     if (field === undefined) return null
+    if (field.kind === FilterFieldKind.number && distributions?.[key] !== undefined)
+      return (
+        <RangeHistogramShell
+          key={key}
+          label={field.label}
+          minLabel={words.min}
+          maxLabel={words.max}
+          className={cn("min-w-0 sm:max-w-64 sm:flex-1", className)}
+        />
+      )
     const isCheckbox = field.kind === FilterFieldKind.boolean && field.checkbox === true
     const choices = field.kind === FilterFieldKind.options && field.multiple === true ? field.options : undefined
     return (

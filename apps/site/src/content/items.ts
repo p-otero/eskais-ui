@@ -839,6 +839,18 @@ const itemNotes: Record<string, ItemNotes> = {
     ],
     related: ["confirm-dialog", "drawer", "form-dialog"],
   },
+  morph: {
+    usage:
+      "Pass morph to a Dialog and its content grows out of the card, row or button that opened it, then shrinks back to where that is now. Put data-morph-source on a card whose stretched trigger opens the dialog, and give each trigger a payload so one dialog serves the whole list. A controlled dialog opened or closed from code morphs too, and the card always shows again, however the dialog goes.",
+    a11y: [
+      "The dialog's roles, focus, Escape and focus return don't change; the morph only draws.",
+      "Under reduced motion nothing moves: the theme opens the dialog in place, and a theme that keeps a duration gets a fade. With nothing on screen to return to it fades in place.",
+      "Only transform, clip-path and opacity animate: text keeps its size and the page doesn't lay out per frame.",
+    ],
+    agent:
+      "Agents open and close the dialog with its own actions. With no press behind them it has no source, so it keeps the dialog's own entrance.",
+    related: ["dialog", "card", "drawer"],
+  },
   "confirm-dialog": {
     a11y: [
       "An alert dialog: async confirm with pending state, no double submit and an inline error on failure.",
@@ -1636,7 +1648,19 @@ const itemNotes: Record<string, ItemNotes> = {
   },
   skeleton: {
     a11y: ["Hidden from assistive technology; mark the region aria-busy and say what loads in text."],
-    related: ["states", "spinner"],
+    related: ["skeleton-of", "states", "spinner"],
+  },
+  "skeleton-of": {
+    usage:
+      "Wrap the component that loads and give it a sample record while it does: <SkeletonOf loading={!order}><OrderCard order={order ?? sample} /></SkeletonOf>. The outline comes from the component, so it changes when the component does. Give the sample typical lengths and no media to fetch: the content then takes the outline's place without moving anything. The first mount in a session that wasn't server-rendered waits for React to render the hidden sample, a frame or two, so content below it moves once (CLS 0.007 for one card, 0.021 for three rows of cards, at 1× and 4× CPU); server-render the page, or give the region a min-h of the loaded height, and it moves nothing. Every later mount of the same component draws its outline in the first frame. Named fields in the sample are never submitted with a form around it.",
+    a11y: [
+      "The region is aria-busy while it loads, and label is said once, in a status; leave it out on each item of a list whose region says it.",
+      "The sample renders hidden, and its copy is inert and hidden from screen readers: nothing in it takes focus or is read.",
+      "Bones stop pulsing under reduced motion and turn GrayText in forced colours; they follow right to left, the theme and the density.",
+    ],
+    agent:
+      "Nothing while it loads: the outline is out of the snapshot, and the component's own actions appear when it arrives.",
+    related: ["skeleton", "states", "card"],
   },
   progress: {
     a11y: ["A progressbar with a label and a formatted value; indeterminate when the value is unknown."],
@@ -1854,7 +1878,19 @@ const itemNotes: Record<string, ItemNotes> = {
   "filter-field": {
     usage: "Use it to edit one schema field anywhere: the chips and the panel are built on it.",
     a11y: ["Every control is named by the field's label; groups of checkboxes and number pairs are labelled groups."],
-    related: ["filter-chips", "filter-panel", "filter-schema"],
+    related: ["filter-chips", "filter-panel", "filter-schema", "range-histogram"],
+  },
+  "range-histogram": {
+    usage:
+      "Reach for it when a number filter is easier to set by seeing where the values are: prices, durations, sizes. Give it buckets from your backend, counted with the other filters applied, or make them from loaded rows with histogramBuckets. In a filter schema, pass distributions to FilterFields, FilterChips, FilterPanel or ResourceFilters and the number field becomes one.",
+    a11y: [
+      "A group named by its label, with two UI SDK slider thumbs named Minimum and Maximum that read their values, not positions, and two number boxes for exact ends.",
+      "Once a range is chosen, a status reads it with its count; the distribution is a table for screen readers. A drag filters when it's let go, a key when it comes up.",
+      "Thumbs reach 44px on a touch screen, a tap on the bars moves the nearest one, right to left runs from the right, and forced colours keep both layers of bars.",
+    ],
+    agent:
+      "setRange(min, max) in the values' own unit and clear; an end that isn't a number, a cancelled change or a disabled range fails the step with why.",
+    related: ["slider", "filter-field", "filter-schema", "chart"],
   },
   "server-combobox": {
     usage: "Use it when the options live on the server: people, tasks, anything too long to load at once.",

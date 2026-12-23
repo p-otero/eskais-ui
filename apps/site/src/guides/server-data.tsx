@@ -174,7 +174,8 @@ export default function ServerData() {
           <A to="/docs/components/server-list">ServerList</A> and{" "}
           <A to="/docs/components/server-combobox">ServerCombobox</A>, with the filter UIs{" "}
           <A to="/docs/components/filter-search">FilterSearch</A>, <A to="/docs/components/filter-chips">FilterChips</A>{" "}
-          and <A to="/docs/components/filter-panel">FilterPanel</A>.
+          and <A to="/docs/components/filter-panel">FilterPanel</A>. Give a number filter its distribution and it
+          becomes a <A to="/docs/components/range-histogram">RangeHistogram</A>.
         </li>
       </Ul>
       <P>

@@ -3,7 +3,12 @@
 import { useState, type SyntheticEvent, type ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
-import { FilterField, loadFilterControls, type FilterFieldLabels } from "@/components/ui/filter-field"
+import {
+  FilterField,
+  loadFilterControls,
+  type FilterDistribution,
+  type FilterFieldLabels,
+} from "@/components/ui/filter-field"
 import {
   filterPanelTitle,
   FilterPanelTrigger,
@@ -45,6 +50,8 @@ type FilterPanelProps<S extends FilterSchema> = {
   labels?: Partial<FilterPanelLabels>
   /** Writes the fields' dates and numbers; the page's `<html lang>` by default (`useLocale`). */
   locale?: string
+  /** Number fields to show as a range over a histogram, by key: `{ price: { buckets } }`, counted with the other filters. */
+  distributions?: Readonly<Partial<Record<keyof S & string, FilterDistribution>>>
   schema?: S
   controller?: PageController<FilterValues<S>>
   /** Above the fields, like a view picker. It applies by itself, without the Apply button. */
@@ -59,10 +66,11 @@ type FormProps = {
   values: Record<string, unknown>
   labels: FilterPanelLabels
   valueLabels?: Readonly<Record<string, string>>
+  distributions?: Readonly<Partial<Record<string, FilterDistribution>>>
   onApply: (draft: Record<string, unknown>) => void
 }
 
-function FilterPanelForm({ schema, keys, values, labels, valueLabels, locale, onApply }: FormProps) {
+function FilterPanelForm({ schema, keys, values, labels, valueLabels, locale, distributions, onApply }: FormProps) {
   const [draft, setDraft] = useState(() => Object.fromEntries(keys.map((key) => [key, values[key]])))
   const submit = (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -80,6 +88,7 @@ function FilterPanelForm({ schema, keys, values, labels, valueLabels, locale, on
             value={draft[key]}
             labels={labels.field}
             valueLabels={valueLabels}
+            distribution={distributions?.[key]}
             onValueChange={(value) => {
               setDraft((previous) => ({ ...previous, [key]: value }))
             }}
@@ -112,12 +121,15 @@ function FilterPanel<S extends FilterSchema>({
   returnFocus,
   labels: labelOverrides,
   locale,
+  distributions,
   children,
   className,
   ...props
 }: FilterPanelProps<S>) {
   const { schema, controller, state } = useFilterScope(props)
-  useFilterControls(loadFilterControls, schema)
+  useFilterControls((loaded) => {
+    loadFilterControls(loaded, distributions)
+  }, schema)
   const labels = { ...filterPanelLabels, ...labelOverrides }
   const narrow = useMediaQuery(narrowQuery)
   const searchKey = searchFieldOf(schema)
@@ -143,6 +155,7 @@ function FilterPanel<S extends FilterSchema>({
       values={values}
       labels={labels}
       valueLabels={valueLabels}
+      distributions={distributions}
       onApply={apply}
     />
   )

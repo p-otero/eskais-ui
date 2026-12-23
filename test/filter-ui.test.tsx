@@ -375,6 +375,27 @@ describe("FilterFields", () => {
     expect(screen.queryByRole("button", { name: "Clear the filters" })).toBeNull()
   })
 
+  test("a number over a distribution is a range histogram that applies its range at once", async () => {
+    const user = userEvent.setup({ delay: null })
+    const buckets = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((from) => ({ from, to: from + 1, count: from + 1 }))
+    render(
+      <Scope filter={{ points: { op: "gte", value: 3 } }}>
+        <FilterFields fields={["points"]} distributions={{ points: { buckets } }} />
+      </Scope>,
+    )
+    const range = await screen.findByRole("group", { name: "Points" })
+    const [low] = within(range).getAllByRole("slider")
+    expect(low?.getAttribute("aria-valuetext")).toBe("3")
+    act(() => {
+      low?.focus()
+    })
+    await user.keyboard("{PageUp}")
+    await waitFor(() => expect(current().points).toEqual({ op: "between", min: 4, max: 13 }))
+    const result = await agent.act({ steps: [{ ref: "Points", action: "clear" }] })
+    expect(result.ok, result.error?.message).toBe(true)
+    await waitFor(() => expect(current().points).toBeUndefined())
+  })
+
   test("reset={false} leaves the button out", () => {
     render(
       <Scope filter={{ priority: "high" }}>

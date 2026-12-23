@@ -48,6 +48,8 @@ const metaDescriptions: Record<string, string> = {
     "A horizontal or vertical React separator, announced to screen readers or purely decorative, drawn with theme tokens.",
   avatar: "A React avatar in several sizes: a real image that falls back to initials while it loads or when it fails.",
   skeleton: "A React loading placeholder that stays hidden from screen readers and stops pulsing under reduced motion.",
+  "skeleton-of":
+    "A React skeleton drawn from the real component: a sample record, its text lines, media and chips, no layout shift and no effects run.",
   empty:
     "Empty states for React pages, panels and inline lists: media, a title, a description and the actions that fill them.",
   states:
@@ -278,6 +280,8 @@ const metaDescriptions: Record<string, string> = {
     "Every filter of a schema in one React form, applied together: a side panel on wide screens, a bottom sheet on phones.",
   "filter-field":
     "The React control for one filter schema field: text, options, booleans, number comparisons, dates or remote options.",
+  "range-histogram":
+    "A React range filter over a histogram: two thumbs, counts that follow the other filters, exact ends typed, screen readers and agents.",
   "resource-page":
     "A React screen for a resource from App SDK: header, scopes with counts, table, list on phones, and create, edit and detail views.",
   "resource-table":
@@ -386,6 +390,8 @@ const metaDescriptions: Record<string, string> = {
     "A React JSON viewer and editor: a virtualized tree with search and copy, edits in place with undo, and a lazy CodeMirror text mode.",
   "code-block":
     "React code blocks with syntax highlighting at 4.5:1: a filename, copy, line numbers, marked lines, wrapping and tabs.",
+  morph:
+    "A React dialog that grows out of the card that opened it and returns to it: Web Animations, no layout per frame, still under reduced motion.",
   recurrence:
     "RFC 5545 repeat rules in TypeScript with no dependency: RRULE, EXDATE and RDATE, dates across time zones and DST, sentences in any language.",
   diff: "A dependency-free line diff in TypeScript: histogram or Myers, word changes, whitespace options and a Web Worker for long text.",

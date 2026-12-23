@@ -4,7 +4,12 @@ import { useState, type FocusEvent, type MouseEvent } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
-import { appliesAtOnce, FilterField, type FilterFieldLabels } from "@/components/ui/filter-field"
+import {
+  appliesAtOnce,
+  FilterField,
+  type FilterDistribution,
+  type FilterFieldLabels,
+} from "@/components/ui/filter-field"
 import { useFilterScope } from "@/components/ui/filter-scope"
 import { FilterSearch } from "@/components/ui/filter-search"
 import {
@@ -27,6 +32,8 @@ type FilterFieldsProps<S extends FilterSchema> = {
   valueLabels?: Readonly<Record<string, string>>
   /** Writes the fields' dates and numbers; the page's `<html lang>` by default (`useLocale`). */
   locale?: string
+  /** Number fields to show as a range over a histogram, by key: `{ price: { buckets } }`, counted with the other filters. */
+  distributions?: Readonly<Partial<Record<keyof S & string, FilterDistribution>>>
   schema?: S
   controller?: PageController<FilterValues<S>>
   /** A button after the fields that clears them, shown while one of them is set. Default true. */
@@ -51,6 +58,7 @@ function FilterFields<S extends FilterSchema>({
   labels,
   valueLabels,
   locale,
+  distributions,
   reset = true,
   className,
   ...props
@@ -103,7 +111,8 @@ function FilterFields<S extends FilterSchema>({
         </Field>
       )
     const applied = values[key]
-    if (appliesAtOnce(field))
+    const distribution: FilterDistribution | undefined = distributions?.[key]
+    if (appliesAtOnce(field, distribution))
       return (
         <FilterField
           key={key}
@@ -112,6 +121,7 @@ function FilterFields<S extends FilterSchema>({
           labels={labels}
           valueLabels={valueLabels}
           locale={locale}
+          distribution={distribution}
           onValueChange={(value) => {
             apply(key, value)
           }}

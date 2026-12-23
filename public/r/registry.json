@@ -44,6 +44,18 @@
       ]
     },
     {
+      "name": "morph",
+      "type": "registry:lib",
+      "title": "Morph",
+      "description": "morphIn(), morphOut() and endMorph(): an element that becomes another. A popup grows out of the card, row or button that opened it and shrinks back to where that is now on closing, with Web Animations on the popup alone: transform, clip-path and opacity, so text keeps its size, corners keep their radius and the page doesn't lay out per frame. It takes its duration and easing from the popup's transition: with nothing on screen to return to it fades, under reduced motion it only fades (and steps aside when the theme collapses the duration, as Eskais's does), and without Web Animations it just opens. A popup keeps its source hidden until morphOut or endMorph for it, so call endMorph when it leaves the page, whatever way. Dialog's morph prop uses it.",
+      "files": [
+        {
+          "path": "registry/lib/morph.ts",
+          "type": "registry:lib"
+        }
+      ]
+    },
+    {
       "name": "change-reason",
       "type": "registry:lib",
       "title": "Change reason",
@@ -2920,7 +2932,7 @@
       "type": "registry:ui",
       "title": "Dialog",
       "description": "UI SDK Dialog parts: focus trap, Escape, focus restore, dismissible and controller support, with a close button and a maximize button at the top end.",
-      "docs": "Focus returns to whatever opened the dialog. `DialogContent` records the focused element as it opens, so focus still comes back when the dialog leaves the page while open (`{open && <Dialog open>…</Dialog>}`) and when a field inside has React's `autoFocus`, which takes focus before UI SDK records where it came from. To choose the first field, pass `initialFocus` to `DialogContent` (a selector like `\"#name\"`, an element, or a function), not `autoFocus`: it is how UI SDK decides where focus starts, and after a touch press it focuses the dialog itself so no on-screen keyboard pops up. Prefer keeping the `Dialog` mounted and driving `open`: an unmounted dialog skips its exit transition. `finalFocus` overrides where focus returns; `\"none\"` leaves it alone, also on unmount. While the dialog animates out, its backdrop and content are inert (UI SDK) and `pointer-events: none`, so the first click on the page after closing lands. ConfirmDialog, FormDialog, CommandDialog and Drawer share all of this. `DialogContent` draws a close button (X) and, on wide screens, a maximize/restore button at its top end, last in the tab order; `DialogHeader` keeps its text clear of them. `closeButton={false}` and `maximizable={false}` (off by default for `size=\"full\"`) remove them; `maximized`/`defaultMaximized`/`onMaximizedChange(maximized, details)` control the size, and maximized the dialog fills the visible viewport inside the safe areas, keeping focus, scroll and its content. Both are icon buttons named by `labels` (`close`, `maximize`, `restore`, and `window`, which names the group agents call `maximize`, `restore`, `toggle` and `setMaximized` on, \"Dialog size\" by default); a `maximize` on a narrow screen, where the button is hidden, fails with why. `windowController` (`createDialogWindowController()`) calls them from outside. FormDialog, StepDialog and TaskDetailDialog take `closeButton`, `maximizable`, `maximized`, `defaultMaximized`, `onMaximizedChange` and `dialogLabels`; CommandDialogContent keeps the X and adds maximize only with `maximizable`; ConfirmDialog and PillDialog are alert dialogs and keep only their answers.\n\n**Turning the buttons off and translating them.** The buttons are on by default, like shadcn's close button. Translate them once for the whole app with `DialogLabelsProvider` around it: `<DialogLabelsProvider labels={{ close: \"Cerrar\", maximize: \"Maximizar\", restore: \"Restaurar\", window: \"Tamaño del diálogo\" }}>{app}</DialogLabelsProvider>`. Every `DialogContent` inside follows it, and so do the dialogs that other items render: FormDialog, StepDialog, TaskDetailDialog, CommandDialog, the Shell's palette, DocumentQuickOpen, NavCommand, ShortcutsDialog and ResourceImport. One dialog's `labels` (`dialogLabels` on the others) win over the provider, and a provider inside another changes only the names it gives. TaskDetailDialog's X keeps the board's `labels.panel.close`, which its own label sets translate. `useDialogLabels()` returns the names in effect, for a dialog of your own. To turn them off for one dialog, pass `closeButton={false}` or `maximizable={false}` to its `DialogContent`, or to the item that renders it: `closeButton`, `maximizable` and `dialogLabels` on FormDialog, StepDialog, TaskDetailDialog, DocumentQuickOpen, NavCommand, ShortcutsDialog and ResourceImport; `searchCloseButton`, `searchMaximizable` and `searchDialogLabels` on the Shell (and NavShell) for its palette.",
+      "docs": "Focus returns to whatever opened the dialog. `DialogContent` records the focused element as it opens, so focus still comes back when the dialog leaves the page while open (`{open && <Dialog open>…</Dialog>}`) and when a field inside has React's `autoFocus`, which takes focus before UI SDK records where it came from. To choose the first field, pass `initialFocus` to `DialogContent` (a selector like `\"#name\"`, an element, or a function), not `autoFocus`: it is how UI SDK decides where focus starts, and after a touch press it focuses the dialog itself so no on-screen keyboard pops up. Prefer keeping the `Dialog` mounted and driving `open`: an unmounted dialog skips its exit transition. `finalFocus` overrides where focus returns; `\"none\"` leaves it alone, also on unmount. While the dialog animates out, its backdrop and content are inert (UI SDK) and `pointer-events: none`, so the first click on the page after closing lands. ConfirmDialog, FormDialog, CommandDialog and Drawer share all of this. `DialogContent` draws a close button (X) and, on wide screens, a maximize/restore button at its top end, last in the tab order; `DialogHeader` keeps its text clear of them. `closeButton={false}` and `maximizable={false}` (off by default for `size=\"full\"`) remove them; `maximized`/`defaultMaximized`/`onMaximizedChange(maximized, details)` control the size, and maximized the dialog fills the visible viewport inside the safe areas, keeping focus, scroll and its content. Both are icon buttons named by `labels` (`close`, `maximize`, `restore`, and `window`, which names the group agents call `maximize`, `restore`, `toggle` and `setMaximized` on, \"Dialog size\" by default); a `maximize` on a narrow screen, where the button is hidden, fails with why. `windowController` (`createDialogWindowController()`) calls them from outside. FormDialog, StepDialog and TaskDetailDialog take `closeButton`, `maximizable`, `maximized`, `defaultMaximized`, `onMaximizedChange` and `dialogLabels`; CommandDialogContent keeps the X and adds maximize only with `maximizable`; ConfirmDialog and PillDialog are alert dialogs and keep only their answers.\n\n**Turning the buttons off and translating them.** The buttons are on by default, like shadcn's close button. Translate them once for the whole app with `DialogLabelsProvider` around it: `<DialogLabelsProvider labels={{ close: \"Cerrar\", maximize: \"Maximizar\", restore: \"Restaurar\", window: \"Tamaño del diálogo\" }}>{app}</DialogLabelsProvider>`. Every `DialogContent` inside follows it, and so do the dialogs that other items render: FormDialog, StepDialog, TaskDetailDialog, CommandDialog, the Shell's palette, DocumentQuickOpen, NavCommand, ShortcutsDialog and ResourceImport. One dialog's `labels` (`dialogLabels` on the others) win over the provider, and a provider inside another changes only the names it gives. TaskDetailDialog's X keeps the board's `labels.panel.close`, which its own label sets translate. `useDialogLabels()` returns the names in effect, for a dialog of your own. To turn them off for one dialog, pass `closeButton={false}` or `maximizable={false}` to its `DialogContent`, or to the item that renders it: `closeButton`, `maximizable` and `dialogLabels` on FormDialog, StepDialog, TaskDetailDialog, DocumentQuickOpen, NavCommand, ShortcutsDialog and ResourceImport; `searchCloseButton`, `searchMaximizable` and `searchDialogLabels` on the Shell (and NavShell) for its palette.\n\n**Growing out of what opened it.** `<Dialog morph>` grows the content out of the trigger that opened it, or out of its closest `data-morph-source` ancestor (a card around a stretched trigger), and on closing shrinks it back to where that element is now. One dialog can serve a whole list: give each card's trigger a `payload`. Pass an element, or a function that finds it on opening and again on closing, for a dialog without a trigger. It follows the dialog's real open state: a controlled dialog the app opens or closes from code morphs too, a close the app ignores plays nothing, and the card shows again whatever way the dialog goes, unmounted while open included. The morph loads in its own chunk once a dialog with `morph` mounts; until it's there, the dialog just opens. The dialog's focus, Escape, roles and agent actions don't change. Only transform, clip-path and opacity animate, so the text keeps its size, the corners their radius, and the page under it doesn't lay out per frame; closing halfway turns back from where it is. With nothing on screen to return to (removed, scrolled away, a controller's open with several triggers), the dialog keeps its own entrance and exit; under reduced motion nothing moves (the theme collapses the dialog's transition, so it opens in place), and without Web Animations it just opens.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25",
@@ -2936,7 +2948,8 @@
         "@eskais/visual-viewport",
         "@eskais/action-refusal",
         "@eskais/use-media-query",
-        "@eskais/change-reason"
+        "@eskais/change-reason",
+        "@eskais/morph"
       ],
       "files": [
         {
@@ -2957,6 +2970,10 @@
         },
         {
           "path": "registry/ui/use-dialog-focus.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/use-morph.ts",
           "type": "registry:ui"
         }
       ]
@@ -3443,6 +3460,30 @@
       "files": [
         {
           "path": "registry/ui/skeleton.tsx",
+          "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "skeleton-of",
+      "type": "registry:ui",
+      "title": "Skeleton Of",
+      "description": "The loading state of a component drawn from the component itself: it renders hidden with a sample record, so none of its effects run, and the outline of its text lines, media and chips stands in until the data arrives. It follows width, theme and density, server-renders, and nothing in it can be focused, read or seen by an agent.",
+      "registryDependencies": [
+        "@eskais/utils",
+        "@eskais/theme"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/skeleton-of.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/use-skeleton-of.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/skeleton-of-outline.ts",
           "type": "registry:ui"
         }
       ]
@@ -4975,6 +5016,63 @@
         {
           "path": "registry/ui/slider.tsx",
           "type": "registry:ui"
+        }
+      ]
+    },
+    {
+      "name": "range-histogram",
+      "type": "registry:ui",
+      "title": "Range Histogram",
+      "description": "A number range picked with two thumbs over a histogram of the values: the bars inside the range light up, the count says how many values it holds, and number boxes take exact ends. histogramBuckets makes the buckets from loaded rows.",
+      "docs": "`<RangeHistogram label=\"Price\" buckets={buckets} value={range} onValueChange={setRange} />`. `buckets` are `{ from, to, count }` in order, each holding `from <= value < to` (`to` included only in the last), from a backend or from `histogramBuckets(rows, (row) => row.total, { count: 24 })`, which puts edges on round numbers and a few far values in one last, wider bucket. `value` is `{ min, max }`, both included, or `null` for every value; it changes once a thumb is let go, a key comes up, or a typed end is committed with Enter or when focus leaves the boxes, never on every pixel. Each bucket takes the same width, so uneven buckets stay readable, and a scale under the bars labels both ends, the middle and the quarters as room allows, so a wide last bucket reads as far as it goes; with `inputs={false}` the ends are written beside the label; a bar far above the rest is clipped with a break so the others keep their height. `loading` dims the bars (a placeholder before the first ones), no buckets say `labels.empty`, one value disables the thumbs. `format` (Intl options or a function), `unit` (a filter schema `NumberUnit`, like cents typed as euros), `step`, `inputs={false}`, `locale`, `disabled` and `labels` (in English). Screen readers hear each thumb as its value, the range and its count once it is chosen, and the distribution as a table. Agents call `setRange(min, max)` in the values' unit and `clear`. In a filter schema, pass `distributions={{ price: { buckets } }}` to `FilterFields`, `FilterChips`, `FilterPanel` or `ResourceFilters`.",
+      "dependencies": [
+        "@ui-sdk/core@0.1.0-beta.25",
+        "@ui-sdk/react@0.1.0-beta.25"
+      ],
+      "registryDependencies": [
+        "@eskais/utils",
+        "@eskais/theme",
+        "@eskais/slider",
+        "@eskais/field",
+        "@eskais/number-input",
+        "@eskais/filter-schema",
+        "@eskais/locale",
+        "@eskais/narrow",
+        "@eskais/action-refusal",
+        "@eskais/change-reason"
+      ],
+      "files": [
+        {
+          "path": "registry/ui/range-histogram.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/range-histogram-bars.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/range-histogram-labels.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/range-histogram-primitive.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/range-histogram-scale.ts",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/range-histogram-layout.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/ui/filter-field-number-box.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/lib/histogram-buckets.ts",
+          "type": "registry:lib"
         }
       ]
     },
@@ -10787,7 +10885,7 @@
       "type": "registry:ui",
       "title": "Filter Field",
       "description": "The control for one filter schema field, named by its label: an input for text, a select or checkboxes for options, a select for a boolean, a comparison and numbers, date pickers, or a ServerCombobox for remote options.",
-      "docs": "`<FilterField field={schema.status} value onValueChange />` is controlled with the field's value type (`FilterValues`); an empty choice gives `undefined`. Options are a `Select` with Any, or a checkbox group when `multiple`; a boolean a `Select` of `trueLabel` and `falseLabel`; a number a Comparison `Select` (`operators`, `eq`, `gte`, `lte` and `between` by default) and a Value `NumberInput`, side by side once the container is 20rem wide, Minimum and Maximum for between; a date a `DatePicker`, a range two labelled From and To (each end optional); a remote option a `ServerCombobox` that says Any until something is chosen, which reports chosen labels through `onValueLabels`. `appliesAtOnce(field)` says whether a change is a pick or typing. `FilterChips` and `FilterPanel` use it; use it in a form of your own. Every control has a visible label. `labels` translates Any, Yes, No, From, To, Comparison, Value, Minimum, Maximum and the comparisons. Date pickers and number inputs take `locale`, or follow `<html lang>` through `useLocale`.",
+      "docs": "`<FilterField field={schema.status} value onValueChange />` is controlled with the field's value type (`FilterValues`); an empty choice gives `undefined`. Options are a `Select` with Any, or a checkbox group when `multiple`; a boolean a `Select` of `trueLabel` and `falseLabel`; a number a Comparison `Select` (`operators`, `eq`, `gte`, `lte` and `between` by default) and a Value `NumberInput`, side by side once the container is 20rem wide, Minimum and Maximum for between; a date a `DatePicker`, a range two labelled From and To (each end optional); a remote option a `ServerCombobox` that says Any until something is chosen, which reports chosen labels through `onValueLabels`. With `distribution={{ buckets, loading }}`, a number field is a `RangeHistogram` instead, whose value is a `between` filter, loaded only then behind a frame of its height; `gte`, `lte` and `eq` values show as their range. `appliesAtOnce(field, distribution)` says whether a change is a pick or typing. `FilterChips` and `FilterPanel` use it; use it in a form of your own. Every control has a visible label. `labels` translates Any, Yes, No, From, To, Comparison, Value, Minimum, Maximum and the comparisons. Date pickers and number inputs take `locale`, or follow `<html lang>` through `useLocale`.",
       "dependencies": [
         "@ui-sdk/core@0.1.0-beta.25",
         "@ui-sdk/react@0.1.0-beta.25"
@@ -10806,6 +10904,7 @@
         "@eskais/server-combobox",
         "@eskais/filter-schema",
         "@eskais/locale",
+        "@eskais/range-histogram",
         "@eskais/lazy-part"
       ],
       "files": [
@@ -10818,7 +10917,7 @@
           "type": "registry:ui"
         },
         {
-          "path": "registry/ui/filter-field-number-box.tsx",
+          "path": "registry/ui/filter-field-range-control.tsx",
           "type": "registry:ui"
         },
         {
