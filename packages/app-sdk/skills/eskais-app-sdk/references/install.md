@@ -93,6 +93,8 @@ Vite from version 8 splits the code the first screen needs into many small chunk
 
 ```ts
 import { firstScreenChunk } from "@eskais/app-sdk/vite"
+import react from "@vitejs/plugin-react"
+import { defineConfig } from "vite"
 
 export default defineConfig({ plugins: [react(), firstScreenChunk()] })
 ```

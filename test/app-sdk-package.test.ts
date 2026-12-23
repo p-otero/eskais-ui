@@ -121,6 +121,7 @@ describe("the @eskais/app-sdk package", () => {
       "./auth/react",
       "./blocks",
       "./blocks/react",
+      "./vite",
       "./locales/en.json",
       "./locales/es.json",
       "./locales/fr.json",
