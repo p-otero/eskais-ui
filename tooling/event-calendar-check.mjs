@@ -1,4 +1,8 @@
+import { createRequire } from "node:module"
+
 import { withShowcaseE2E } from "./showcase-browser.mjs"
+
+const axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js")
 
 const failures = []
 const cpuRate = Math.max(1, Number(process.env.CHECK_CPU_THROTTLE ?? 1))
@@ -233,7 +237,7 @@ async function checkKeys({ page, harness }) {
   await checkValue(harness, "Alt and an arrow move an event", startOf(page, "retro"), "2026-12-16T17:15")
   await page.keyboard.press("Alt+ArrowLeft")
   await checkValue(harness, "and to another day", startOf(page, "retro"), "2026-12-15T17:15")
-  await checkValue(harness, "focus follows it", () => focusedName(page), "Retro, Tuesday 15 December, 17:15 to 18:15")
+  await checkValue(harness, "focus follows it", () => focusedName(page), "Retro, 17:15 to 18:15, Tuesday 15 December")
   await page.keyboard.press("Alt+Shift+ArrowDown")
   await checkValue(harness, "Alt, Shift and an arrow change its length", endOf(page, "retro"), "2026-12-15T18:30")
   await page.keyboard.press("Escape")
@@ -373,6 +377,34 @@ async function checkPreferences({ page, harness }) {
   })
 }
 
+// Spec: WCAG 2.5.3, Label in Name: a person who speaks what they read reaches the event or the day.
+async function checkNames({ page, harness }) {
+  for (const locale of ["en-GB", "en-US"]) {
+    for (const view of ["month", "week", "day", "list"]) {
+      // oxlint-disable-next-line no-await-in-loop -- one view at a time
+      await open(page, harness, `view=${view}&locale=${locale}&crowd`)
+      // oxlint-disable-next-line no-await-in-loop -- one view at a time
+      await page.addScriptTag({ path: axePath })
+      // oxlint-disable-next-line no-await-in-loop -- one view at a time
+      const wrong = await page.evaluate(async () => {
+        const { violations } = await globalThis.axe.run("[data-slot=event-calendar]", {
+          runOnly: ["label-content-name-mismatch"],
+        })
+        // Spec: a month's day holds its events, each with its own name. The day's own label is its number.
+        return violations.flatMap(({ nodes }) =>
+          nodes
+            .filter(
+              ({ target }) =>
+                !document.querySelector(target.join(" ")).matches("[role=gridcell]:has([data-calendar-event])"),
+            )
+            .map(({ html }) => html.slice(0, 160)),
+        )
+      })
+      check(`${locale} ${view}: names hold what they show`, wrong.length === 0, wrong.slice(0, 3).join("\n"))
+    }
+  }
+}
+
 async function fingerOn(phone, harness) {
   const cdp = await phone.context().newCDPSession(phone)
   const touch = (type, at) =>
@@ -491,6 +523,8 @@ await withShowcaseE2E(
       { id: "crowd", run: checkCrowd },
       { id: "right-to-left", run: checkRightToLeft },
       { id: "preferences", run: checkPreferences },
+      { id: "names", run: checkNames },
+      { id: "phone-names", profile: "phone", run: checkNames },
       { id: "phone-month", profile: "phone", run: checkPhoneMonth },
       { id: "phone-week", profile: "phone", run: checkPhoneWeek },
     ])

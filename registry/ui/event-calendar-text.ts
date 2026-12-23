@@ -104,8 +104,13 @@ type CalendarText = {
   times: (span: EventSpan) => string
   /** The day, then its times. */
   when: (span: EventSpan) => string
-  /** An event's whole name, as screen readers and agents read it. */
-  eventName: (entry: IndexedEvent) => string
+  /**
+   * An event's whole name, as screen readers and agents read it: its title, times and day. `short` writes the times as
+   * a line of a month does.
+   */
+  eventName: (entry: IndexedEvent, short?: boolean) => string
+  /** The name of a list's line, which opens with what the line shows. */
+  lineName: (entry: IndexedEvent, shown: { time: string; detail: string | undefined }) => string
 }
 
 type DateFormat = (value: number) => string
@@ -168,6 +173,8 @@ function formatsOf(locale: string | undefined) {
   return formats
 }
 
+const joined = (parts: readonly (string | false | undefined)[]) => parts.filter(Boolean).join(", ")
+
 const monthDay = (day: PlainDay) => dayNumber(`${day.slice(0, 7)}-15`)
 
 /** Writes days, times and events in a locale, on the calendar's clock. */
@@ -178,22 +185,49 @@ function calendarText(locale: string | undefined, clock: ZoneClock, labels: Even
     return ((Math.round(shown) % 1440) + 1440) % 1440
   }
   const timeAt = (instant: number) => formats.time(wallOf(instant))
+  const shortTimeAt = (instant: number) => formats.shortTime(wallOf(instant))
+  const marks = ({ event }: IndexedEvent) => [event.repeats && labels.repeats, event.locked && labels.locked]
 
-  const times = ({ allDay, start, end }: EventSpan) => {
+  const timesWith = (write: (instant: number) => string, { allDay, start, end }: EventSpan) => {
     if (allDay) {
       if (start === end) return labels.allDay
       return labels.range(formats.dayShort(start), formats.dayShort(end))
     }
-    if (end === start) return timeAt(start)
+    if (end === start) return write(start)
     const [first, last] = [clock.dayOf(start), clock.dayOf(end - 1)]
-    if (first === last) return labels.range(timeAt(start), timeAt(end))
-    return labels.range(`${formats.dayShort(first)} ${timeAt(start)}`, `${formats.dayShort(last)} ${timeAt(end)}`)
+    if (first === last) return labels.range(write(start), write(end))
+    return labels.range(`${formats.dayShort(first)} ${write(start)}`, `${formats.dayShort(last)} ${write(end)}`)
   }
 
-  const when = (span: EventSpan) => {
+  const times = (span: EventSpan) => timesWith(timeAt, span)
+
+  const onlyDay = (span: EventSpan) => {
     const first = span.allDay ? span.start : clock.dayOf(span.start)
     const last = span.allDay ? span.end : clock.dayOf(Math.max(span.start, span.end - 1))
-    return first === last ? `${formats.dayLong(first)}, ${times(span)}` : times(span)
+    return first === last ? formats.dayLong(first) : undefined
+  }
+
+  const when = (span: EventSpan) => joined([onlyDay(span), times(span)])
+
+  // Spec: WCAG 2.5.3 asks for the shown words together in the name, so the times follow the title and the day comes last.
+  const eventName: CalendarText["eventName"] = (entry, short = false) =>
+    joined([
+      entry.event.title || labels.untitled,
+      timesWith(short ? shortTimeAt : timeAt, entry),
+      onlyDay(entry),
+      ...marks(entry),
+    ])
+
+  const lineName: CalendarText["lineName"] = (entry, { time, detail }) => {
+    const whole = times(entry)
+    return joined([
+      time,
+      entry.event.title || labels.untitled,
+      detail,
+      time === whole || detail === whole ? undefined : whole,
+      onlyDay(entry),
+      ...marks(entry),
+    ])
   }
 
   return {
@@ -201,7 +235,7 @@ function calendarText(locale: string | undefined, clock: ZoneClock, labels: Even
     time: formats.time,
     shortTime: formats.shortTime,
     timeAt,
-    shortTimeAt: (instant) => formats.shortTime(wallOf(instant)),
+    shortTimeAt,
     dayLong: formats.dayLong,
     dayShort: formats.dayShort,
     dayOfMonth: formats.dayOfMonth,
@@ -213,10 +247,8 @@ function calendarText(locale: string | undefined, clock: ZoneClock, labels: Even
     },
     times,
     when,
-    eventName: ({ event, ...span }) =>
-      [event.title || labels.untitled, when(span), event.repeats && labels.repeats, event.locked && labels.locked]
-        .filter(Boolean)
-        .join(", "),
+    eventName,
+    lineName,
   }
 }
 
