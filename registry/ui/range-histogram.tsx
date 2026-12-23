@@ -216,7 +216,7 @@ function RangeHistogram({
               lastEdit.current = undefined
               commit(range, { reason: details.reason, event: details.event })
             }}
-            className="gap-0"
+            className={cn("gap-0", !disabled && "data-disabled:opacity-100")}
           >
             <SliderControl
               style={cssVars({

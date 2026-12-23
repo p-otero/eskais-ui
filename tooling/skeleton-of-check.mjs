@@ -167,8 +167,23 @@ function shiftsSince(page, start) {
   )
 }
 
+// Spec: the card's height follows the machine's fonts, so the reserve is read from the loaded cards.
+async function loadedHeight(page) {
+  await open(page, "count=12")
+  await page.getByRole("button", { name: "Arrive" }).click()
+  await page.waitForFunction(() => !document.querySelector("[data-slot=skeleton-of-outline]"))
+  return page.evaluate(() =>
+    Math.ceil(
+      Math.max(
+        ...[...document.querySelectorAll("[data-slot=skeleton-of]")].map((card) => card.getBoundingClientRect().height),
+      ),
+    ),
+  )
+}
+
 async function checkMounts(page) {
-  await page.goto(`${new URL(page.url()).origin}/?demo=skeleton-of-check&count=12&reserve=180`)
+  const reserve = await loadedHeight(page)
+  await page.goto(`${new URL(page.url()).origin}/?demo=skeleton-of-check&count=12&reserve=${reserve}`)
   await page.waitForFunction(() =>
     [...document.querySelectorAll("[data-slot=skeleton-of-bones]")].every((layer) => layer.childElementCount > 0),
   )
@@ -176,7 +191,7 @@ async function checkMounts(page) {
   check(
     "a min-h of the card's height keeps the first mount from moving what is below",
     reserved === 0,
-    `CLS ${reserved}`,
+    `CLS ${reserved}, reserving ${reserve}px`,
   )
   await open(page, "count=12")
   const start = await page.evaluate(() => performance.now())
