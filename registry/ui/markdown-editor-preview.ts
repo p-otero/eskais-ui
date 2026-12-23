@@ -76,7 +76,10 @@ class Preview implements PluginValue {
   private reveal: Span[]
   private measuring = false
 
-  constructor(readonly view: EditorView) {
+  readonly view: EditorView
+
+  constructor(view: EditorView) {
+    this.view = view
     this.reveal = selectionSpans(view.state)
     this.build()
   }

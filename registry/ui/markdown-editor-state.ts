@@ -201,7 +201,11 @@ class CaretStaysInView implements PluginValue {
     this.pinned = false
   }
 
-  constructor(readonly view: EditorView) {}
+  readonly view: EditorView
+
+  constructor(view: EditorView) {
+    this.view = view
+  }
 
   update(update: ViewUpdate) {
     if (update.transactions.some((transaction) => transaction.scrollIntoView)) this.pin()

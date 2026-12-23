@@ -117,7 +117,7 @@ function createDiffSyntax(onReady: () => void): DiffSyntax {
     return entry[side]
   }
 
-  function startParse(file: DiffViewFile, side: DiffSide, entry: SideSource) {
+  function startParse(file: DiffViewFile, entry: SideSource) {
     const language = languageOf(file)
     const parser = parserFor(language)
     if (!parser) {
@@ -154,7 +154,7 @@ function createDiffSyntax(onReady: () => void): DiffSyntax {
     const cached = entry.spans.get(number)
     if (cached) return cached
     if (!entry.tree) {
-      if (!entry.parsing) startParse(file, side, entry)
+      if (!entry.parsing) startParse(file, entry)
       return null
     }
     const from = entry.offsetByLineNumber.get(number)
