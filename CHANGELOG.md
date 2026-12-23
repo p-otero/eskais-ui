@@ -33,6 +33,7 @@ The `mixer` item leaves the registry:
 ### Fixed
 
 - `three-stage`: on a computer without a GPU, a scene whose state changed on every frame was never drawn, because the runner waited for the changes to settle. It now draws the first frame at once and a changing state at least twice a second, and rests after each frame as long as it took, so the page keeps half the processor. `safe-vault` and `vinyl-scrubber` get it too.
+- `eskais-ui-skill`: its list of components names `DjBooth` where it still offered the removed `Mixer`.
 - `event-calendar`: an event's accessible name holds what it shows, so voice control finds it by the words on screen (WCAG 2.5.3). The day moved after the times: `Retro, 17:00 to 18:00, Wednesday 16 December` instead of `Retro, Wednesday 16 December, 17:00 to 18:00`. A line of the list view opens with its time, as it reads: `17:00 to 18:00, Retro, Wednesday 16 December`. A test or an agent's step that finds an event by its whole name needs the new order.
 
 ### Removed files
