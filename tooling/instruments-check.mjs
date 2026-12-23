@@ -276,32 +276,6 @@ async function sunArcPhoto(page, harness, client) {
   console.log("sun-arc photo: ok")
 }
 
-async function mixer(page, harness, client) {
-  await open(page, harness, "mixer")
-  const faders = ["Sales", "Support", "Product", "Brand"]
-  const values = () => Promise.all(faders.map((name) => page.getByRole("slider", { name }).inputValue().then(Number)))
-  const cap = await page.locator('[data-slot="mixer-fader"] [data-slot="slider-thumb"]').first().boundingBox()
-  const from = [cap.x + cap.width / 2, cap.y + cap.height / 2]
-  const moves = await workPerMove(page, client, line(from, [from[0], from[1] - 80], 40), () =>
-    open(page, harness, "mixer"),
-  )
-  console.log(`mixer drag: work per move ${summary(moves)}`)
-  expect(percentile(moves, 95) <= moveWorkP95Ms, "A mixer drag takes over 16 ms of work to a frame")
-  const after = await values()
-  expect(after.reduce((sum, value) => sum + value, 0) === 100, `The channels should sum to 100, not ${after.join("+")}`)
-  expect(after[0] > 35 && after[3] === 15, `Sales should rise and locked Brand stay at 15: ${after.join(", ")}`)
-
-  const refused = await act(page, "Budget split", "setChannel", ["sales", 95])
-  expect(!refused.ok && refused.error.message.includes("at most 85"), "setChannel past the locks should fail with why")
-  const set = await act(page, "Budget split", "setChannel", ["support", 40])
-  expect(set.ok && (await values())[1] === 40, "An agent's setChannel should move Support to 40")
-
-  const idle = await styleWorkWhileIdle(page, harness, client)
-  console.log(`mixer: idle for 2 s, ${String(idle)} style recalcs and layouts`)
-  expect(idle === 0, "The mixer restyles while idle")
-  console.log("mixer: ok")
-}
-
 async function safeDial(page, harness, client) {
   await open(page, harness, "safe-dial")
   const code = page.getByRole("textbox", { name: "Combination" })
@@ -717,11 +691,6 @@ await withShowcaseE2E(
         id: "sun-arc-photo",
         autoReset: false,
         run: ({ page, harness }) => withPerformanceClient(page, (client) => sunArcPhoto(page, harness, client)),
-      },
-      {
-        id: "mixer",
-        autoReset: false,
-        run: ({ page, harness }) => withPerformanceClient(page, (client) => mixer(page, harness, client)),
       },
       {
         id: "safe-dial",

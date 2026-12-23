@@ -1,21 +1,15 @@
-import { Mixer } from "@/components/ui/mixer"
 import { SafeDial } from "@/components/ui/safe-dial"
 import { SafeVault } from "@/components/ui/safe-vault"
 import { SunArc } from "@/components/ui/sun-arc"
 import { VinylScrubber } from "@/components/ui/vinyl-scrubber"
 
 import cebuSkyline from "../assets/cebu-skyline.jpg"
-import "../../../../registry/styles/mixer.css"
 import "../../../../registry/styles/safe-dial.css"
 import "../../../../registry/styles/safe-vault.css"
 import "../../../../registry/styles/sun-arc.css"
 import "../../../../registry/styles/vinyl-scrubber.css"
 
 const day = new Date("2026-11-25T12:00:00Z")
-const channels = ["Sales", "Support", "Product", "Brand", "Research", "Ops"].map((label) => ({
-  id: label.toLowerCase(),
-  label,
-}))
 const peaks = Array.from({ length: 2000 }, (_, index) => 0.3 + 0.7 * Math.abs(Math.sin(index * 0.37)))
 
 function SunArcScenario() {
@@ -39,14 +33,6 @@ function SunArcPhotoScenario() {
         step={1}
         photo={{ src: cebuSkyline, heading: 82 }}
       />
-    </div>
-  )
-}
-
-function MixerScenario() {
-  return (
-    <div className="w-full max-w-2xl">
-      <Mixer label="Budget split" channels={channels} defaultLocked={["ops"]} />
     </div>
   )
 }
@@ -75,11 +61,4 @@ function VinylScrubberScenario() {
   )
 }
 
-export {
-  MixerScenario,
-  SafeDialScenario,
-  SafeVaultScenario,
-  SunArcPhotoScenario,
-  SunArcScenario,
-  VinylScrubberScenario,
-}
+export { SafeDialScenario, SafeVaultScenario, SunArcPhotoScenario, SunArcScenario, VinylScrubberScenario }

@@ -37,7 +37,7 @@ import {
   recordRadius,
   recordTurn,
 } from "@/components/ui/vinyl-scrubber-view"
-import { grilleHoles, grooves, tangents } from "@/components/ui/vinyl-scrubber-textures"
+import { grilleHoles } from "@/components/ui/vinyl-scrubber-textures"
 import {
   disposeAll,
   isSoftwareRenderer,
@@ -46,7 +46,16 @@ import {
   lightWithStudio,
   type StageSize,
 } from "@/lib/three-studio"
-import { canvasTexture, isBitmap, noise, repeating, surface, type Surface } from "@/lib/three-textures"
+import {
+  canvasTexture,
+  grooves,
+  isBitmap,
+  noise,
+  repeating,
+  surface,
+  tangents,
+  type Surface,
+} from "@/lib/three-textures"
 
 type LabelImage = Surface | ImageBitmap
 

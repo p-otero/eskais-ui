@@ -91,7 +91,11 @@ function selectorsIn(file: string) {
     const preludes = source.replaceAll(/\/\*[\s\S]*?\*\//g, "").match(/[^{};]+(?=\{)/g) ?? []
     return preludes.flatMap((prelude) => splitTopLevel(prelude, ",")).map((selector) => selector.trim())
   }
-  return (source.match(/[^\s"'`]*(?:has-|:has\()[^\s"'`]*/g) ?? []).map(tailwindSelector)
+  // Perf: whole runs first, then the test: a pattern that looks for has- inside a run is quadratic in the run's length,
+  // and the voice model's base64 is one run of 1.1 MB.
+  return (source.match(/[^\s"'`]+/g) ?? [])
+    .filter((token) => token.includes("has-") || token.includes(":has("))
+    .map(tailwindSelector)
 }
 
 test("tailwindSelector builds the selectors Tailwind writes for has variants", () => {

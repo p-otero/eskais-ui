@@ -290,13 +290,6 @@ const keyScenarios = [
     held: "ArrowRight",
   },
   {
-    id: "mixer",
-    label: "Mixer, 6 channels (↑, Page Up, ↓)",
-    focus: '[data-slot="mixer-desk"] input[type="range"]',
-    keys: [...repeat("ArrowUp", 10), ...repeat("PageUp", 3), ...repeat("ArrowDown", 10)],
-    held: "ArrowUp",
-  },
-  {
     id: "safe-dial",
     label: "SafeDial (→, ←, Enter)",
     focus: '[data-slot="safe-dial-dial"] input[type="range"]',

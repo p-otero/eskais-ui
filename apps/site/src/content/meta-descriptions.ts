@@ -213,12 +213,12 @@ const metaDescriptions: Record<string, string> = {
     "Read a sky photo locally in TypeScript: EXIF, the skyline, clouds, windows, and where the sun stands in the picture.",
   "sun-arc":
     "A React time-of-day picker drawn as the sun's real path over a city, with sunrise, solar noon and sunset, or over your own photo.",
-  mixer:
-    "A React mixing desk that splits a total between channels: move one fader and the unlocked others follow in proportion.",
   "safe-dial":
     "A React combination dial for a numeric code: turn it, use the arrow keys or type the digits, and each number takes its place.",
   "vinyl-scrubber":
     "A React media timeline shown as a 3D turntable: drag the record to scratch, follow the tonearm and scrub a waveform.",
+  "dj-booth":
+    "A React DJ booth in 3D that an AI agent mixes on screen: two turntables and a mixer, every move timed in bars.",
   "safe-vault":
     "A React safe in 3D that opens with a combination: bolts draw back, the door swings and your content shows on the back wall.",
   "date-time-picker":

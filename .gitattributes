@@ -2,6 +2,7 @@
 *.png binary
 *.webp binary
 *.glb binary
+*.onnx binary
 *.pdf binary
 *.docx binary
 *.xlsx binary

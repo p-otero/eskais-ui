@@ -130,3 +130,24 @@ test("a lost context gives up once, and the host loses its renderer", () => {
   expect(host.dataset.renderer).toBeUndefined()
   stage.dispose()
 })
+
+test("the setup reaches the runner once, as it starts in the worker or on the page", async () => {
+  const host = document.createElement("div")
+  document.body.append(host)
+  const started = vi.fn<RunnerFactory<{ turn: number }, { room: string }>>(() => null)
+  const stage = createThreeStage<{ turn: number }, { room: string }>(host, {
+    slot: "test-canvas",
+    setup: { room: "tiles" },
+    worker: () => new FakeWorker() as unknown as Worker,
+    runner: () => Promise.resolve(started),
+    state: () => ({ turn: 1 }),
+  })
+  measure()
+  comeNear()
+  expect(workers[0]?.sent[0]).toMatchObject({ type: "start", setup: { room: "tiles" } })
+  workers[0]?.says("unsupported")
+  await vi.advanceTimersByTimeAsync(400)
+  expect(started).toHaveBeenCalledOnce()
+  expect(started.mock.calls[0]?.[3]).toEqual({ room: "tiles" })
+  stage.dispose()
+})

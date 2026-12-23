@@ -29,8 +29,8 @@ export const RunnerCommand = {
 } as const
 export type RunnerCommand = (typeof RunnerCommand)[keyof typeof RunnerCommand]
 
-type ToRunner<State> =
-  | { type: typeof RunnerCommand.start; canvas: OffscreenCanvas; size: StageSize }
+type ToRunner<State, Setup = undefined> =
+  | { type: typeof RunnerCommand.start; canvas: OffscreenCanvas; size: StageSize; setup: Setup | undefined }
   | { type: typeof RunnerCommand.size; size: StageSize }
   | { type: typeof RunnerCommand.state; state: State }
   | { type: typeof RunnerCommand.asset; name: string; asset: ImageBitmap }
@@ -58,11 +58,15 @@ type StageRunner<State> = {
   dispose: () => void
 }
 
-/** Starts a runner on a canvas: `null` when the canvas has no WebGL. */
-type RunnerFactory<State> = (
+/**
+ * Starts a runner on a canvas: `null` when the canvas has no WebGL. `setup` is what the scene is built from, fixed
+ * for its life (the stage's `setup` option), unlike the state it draws.
+ */
+type RunnerFactory<State, Setup = undefined> = (
   canvas: HTMLCanvasElement | OffscreenCanvas,
   size: StageSize,
   events: RunnerEvents,
+  setup: Setup | undefined,
 ) => StageRunner<State> | null
 
 const gpuPacing = { settleMs: 0, frameMs: 0 }
@@ -182,19 +186,24 @@ function send(message: FromRunner) {
 }
 
 /** Serves a runner to the page from a worker: the page sends `ToRunner` messages and hears `FromRunner` ones. */
-function serveStageRunner<State>(create: RunnerFactory<State>) {
+function serveStageRunner<State, Setup = undefined>(create: RunnerFactory<State, Setup>) {
   let runner: StageRunner<State> | null = null
-  self.addEventListener("message", (event: MessageEvent<ToRunner<State>>) => {
+  self.addEventListener("message", (event: MessageEvent<ToRunner<State, Setup>>) => {
     const message = event.data
     if (message.type === RunnerCommand.start) {
-      runner = create(message.canvas, message.size, {
-        shown: () => {
-          send({ type: RunnerMessage.shown })
+      runner = create(
+        message.canvas,
+        message.size,
+        {
+          shown: () => {
+            send({ type: RunnerMessage.shown })
+          },
+          lost: () => {
+            send({ type: RunnerMessage.lost })
+          },
         },
-        lost: () => {
-          send({ type: RunnerMessage.lost })
-        },
-      })
+        message.setup,
+      )
       if (!runner) send({ type: RunnerMessage.unsupported })
       return
     }

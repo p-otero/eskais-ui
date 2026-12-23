@@ -111,7 +111,22 @@ async function entryFiles(item, files) {
   return files.filter((file) => !lazy.has(file) || eager.has(file))
 }
 
-const gzip = (chunk) => gzipSync(chunk.code, { level: 9 }).length
+// Perf: library mode inlines every `new URL(…, import.meta.url)` asset as base64, where an app's build emits a file it
+// fetches only when the code asks: the DJ booth's 12 MB onnxruntime wasm would count once in each chunk that names it.
+const base64 = /[A-Za-z0-9+/=]/
+function withoutInlinedAssets(code) {
+  let out = ""
+  let from = 0
+  for (let at = code.indexOf(";base64,"); at !== -1; at = code.indexOf(";base64,", from)) {
+    let end = at + 8
+    while (end < code.length && base64.test(code[end])) end++
+    out += code.slice(from, end - at - 8 > 4096 ? at + 8 : end)
+    from = end
+  }
+  return out + code.slice(from)
+}
+
+const gzip = (chunk) => gzipSync(withoutInlinedAssets(chunk.code), { level: 9 }).length
 // Perf: the first load is what a browser downloads, chunk by chunk. The lazy part is gzipped as one file, so how many
 // chunks the bundler cuts it into doesn't move the number, only what it holds does.
 const gzipTogether = (chunks) =>
@@ -119,7 +134,7 @@ const gzipTogether = (chunks) =>
     ? 0
     : gzipSync(
         chunks
-          .map((chunk) => chunk.code)
+          .map((chunk) => withoutInlinedAssets(chunk.code))
           .toSorted()
           .join("\n"),
         { level: 9 },

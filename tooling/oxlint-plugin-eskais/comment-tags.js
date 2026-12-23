@@ -15,6 +15,9 @@ const TOOL_DIRECTIVES = [
   /^@ts-check\b/,
 ]
 
+const JS_FILE = /\.[cm]?jsx?$/
+const JSDOC_TYPE = /^@(type|typedef|param|returns|template|import)\b/
+
 const TYPE_MEMBERS = new Set([
   "TSPropertySignature",
   "TSMethodSignature",
@@ -216,6 +219,7 @@ export default {
           if (directive) return directive
           if (isLicense(comment)) return "allowed"
           if (isJsdoc(comment)) {
+            if (JSDOC_TYPE.test(commentBody) && JS_FILE.test(context.filename)) return "allowed"
             if (documented.has(nextCodeOffset(text, comments, index))) return "allowed"
             return "JSDoc belongs on an exported declaration, a type member, or a member of the object a primitive's `api` or an exported factory returns, and only for a contract its name and type can't state. Rename or extract instead."
           }

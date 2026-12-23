@@ -1,0 +1,66 @@
+[data-slot="dj-booth"] {
+  --dj-booth-scene: #0b0b0d;
+  --dj-booth-overview-height: 2.875rem;
+  --dj-booth-zoom-height: 4.5rem;
+  aspect-ratio: 16 / 9;
+  background: var(--dj-booth-scene);
+}
+
+[data-slot="dj-booth"][data-layout="narrow"] {
+  aspect-ratio: auto;
+  --dj-booth-zoom-height: 5.5rem;
+}
+
+[data-slot="dj-booth"]:fullscreen {
+  --dj-booth-radius: 0;
+}
+
+[data-slot="dj-booth"][data-layout="narrow"] [data-slot="dj-booth-view"] {
+  flex-basis: auto;
+  aspect-ratio: 4 / 3;
+}
+
+/* Spec: the cameras stay centred on the stage whatever the width of the pill and the tools either side. */
+[data-slot="dj-booth-bar"] {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+}
+
+/* Spec: the line before the latest has no glass behind it, so a shadow keeps it legible over the scene. */
+[data-slot="dj-booth-subtitles"] > :not([data-latest]) {
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.8);
+}
+
+[data-slot="dj-booth-stage"] {
+  position: absolute;
+  inset: 0;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  overflow: hidden;
+  background:
+    radial-gradient(60% 70% at 12% 0%, rgb(255 106 61 / 0.18), transparent 70%),
+    radial-gradient(60% 70% at 88% 0%, rgb(90 109 255 / 0.2), transparent 70%),
+    radial-gradient(120% 100% at 50% 30%, #1b1c21, #0a0a0c 75%);
+}
+
+/* Spec: the chrome reads over the scene's darkest edges: a shade under the bar and under the cards. */
+[data-slot="dj-booth-shade"] {
+  background: linear-gradient(rgb(11 11 13 / 0.3), rgb(11 11 13 / 0) 14%, rgb(11 11 13 / 0) 72%, rgb(11 11 13 / 0.6));
+}
+
+[data-layout="narrow"] [data-slot="dj-booth-shade"] {
+  background: linear-gradient(rgb(11 11 13 / 0.3), rgb(11 11 13 / 0) 14%, rgb(11 11 13 / 0) 60%, rgb(11 11 13 / 0.7));
+}
+
+[data-slot="dj-booth-canvas"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity var(--duration-dialog) var(--ease-standard);
+}
+
+[data-renderer="webgl"] > [data-slot="dj-booth-canvas"] {
+  opacity: 1;
+}

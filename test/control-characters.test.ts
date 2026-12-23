@@ -7,7 +7,7 @@ import { filesMatching } from "./git-grep.ts"
 
 const root = join(import.meta.dirname, "..")
 const folders = ["registry", "apps", "tooling", "test"]
-const binary = /\.(png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf|pdf|zip|gz|glb|docx|xlsx|xls)$/i
+const binary = /\.(png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf|pdf|zip|gz|glb|onnx|docx|xlsx|xls)$/i
 // Spec: the control characters, other than tab, LF and CR, that make git treat a file as binary.
 const control = String.raw`[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]`
 

@@ -277,7 +277,16 @@ const categories = [
   },
   {
     name: "Instruments",
-    items: ["sun-arc", "sky-photo", "prism-picker", "mixer", "safe-dial", "safe-vault", "vinyl-scrubber", "retro-tv"],
+    items: [
+      "sun-arc",
+      "sky-photo",
+      "prism-picker",
+      "safe-dial",
+      "safe-vault",
+      "vinyl-scrubber",
+      "dj-booth",
+      "retro-tv",
+    ],
   },
   {
     name: "3D",

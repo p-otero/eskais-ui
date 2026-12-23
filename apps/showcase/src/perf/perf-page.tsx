@@ -80,8 +80,6 @@ const scenarios: Record<string, () => Promise<Render>> = {
     instruments().then(({ SunArcScenario }) => () => <SunArcScenario />),
   "sun-arc-photo": () =>
     instruments().then(({ SunArcPhotoScenario }) => () => <SunArcPhotoScenario />),
-  mixer: () =>
-    instruments().then(({ MixerScenario }) => () => <MixerScenario />),
   "safe-dial": () =>
     instruments().then(({ SafeDialScenario }) => () => <SafeDialScenario />),
   "safe-vault": () =>

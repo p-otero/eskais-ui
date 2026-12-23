@@ -1005,6 +1005,86 @@ const safeVaultScenario = {
   literals: ["@"],
 }
 
+const djBoothMain = `import { createAgent } from "@ui-sdk/react/agent"
+import { createRoot } from "react-dom/client"
+import { DjBooth } from "@/components/ui/dj-booth"
+import { useDjCrate } from "@/components/ui/use-dj-crate"
+import { cn } from "@/lib/utils"
+import "./index.css"
+${probes}
+Object.assign(window, { agent: createAgent() })
+
+const loops = [{ title: "Consumer loop", bpm: 126, bars: 32, root: 57, seed: 0 }]
+
+function App() {
+  const crate = useDjCrate(loops)
+  return (
+    <main className="flex flex-col gap-items p-inset-surface">
+      <DjBooth aria-label="Consumer booth" crate={crate} />
+      <Probes />
+    </main>
+  )
+}
+
+createRoot(document.querySelector("#root") ?? document.body).render(<App />)
+`
+
+async function checkDjBooth(page) {
+  await page
+    .locator('[data-slot="dj-booth-stage"][data-renderer="webgl"]')
+    .waitFor({ state: "attached", timeout: 60_000 })
+  const power = page.getByRole("button", { name: "Turn the sound on" })
+  if (await power.count()) await power.click()
+  // Spec: "none" is what the voice model hears in a synthesized loop, and "not measured" what its runtime failing says.
+  await page.waitForFunction(
+    () => {
+      const booth = globalThis.agent.snapshot().find((entry) => entry.component === "dj-booth")?.value
+      return booth?.powered === true && booth.crate[0]?.map?.endsWith("; voice none") === true
+    },
+    undefined,
+    { timeout: 90_000 },
+  )
+  const played = await page.evaluate(() =>
+    globalThis.agent.act({
+      steps: [
+        { ref: "Consumer booth", action: "load", args: ["A", "Consumer loop"] },
+        { ref: "Consumer booth", action: "move", args: ["A fader", 1] },
+        { ref: "Consumer booth", action: "move", args: ["crossfader", 0] },
+        { ref: "Consumer booth", action: "start", args: ["A", "now", 9] },
+      ],
+    }),
+  )
+  if (!played.ok) throw new Error(`DjBooth refused to play: ${played.error?.message}`)
+  await page.waitForFunction(
+    () => {
+      const booth = globalThis.agent.snapshot().find((entry) => entry.component === "dj-booth")?.value
+      return booth?.A.playing === true && typeof booth.ear.peak === "number" && booth.ear.peak > -40
+    },
+    undefined,
+    { timeout: 20_000 },
+  )
+  // Spec: the booth refuses to scratch without the stylus worklet the app's build emits.
+  const scratched = await page.evaluate(() =>
+    globalThis.agent.act({ steps: [{ ref: "Consumer booth", action: "scratch", args: ["A", 2] }] }),
+  )
+  if (!scratched.ok) throw new Error(`DjBooth refused to scratch: ${scratched.error?.message}`)
+  const booth = await page.evaluate(
+    () => globalThis.agent.snapshot().find((entry) => entry.component === "dj-booth")?.value,
+  )
+  console.log("DjBooth:", JSON.stringify({ deck: booth.A, ear: booth.ear }))
+}
+
+const djBoothScenario = {
+  css: `@layer ui-sdk;
+@import "tailwindcss";
+`,
+  items: ["theme", "dj-booth"],
+  main: djBoothMain,
+  builtCss: ["--dj-booth-overview-height"],
+  check: checkDjBooth,
+  literals: ["@"],
+}
+
 const themeOnlyMain = `import { createRoot } from "react-dom/client"
 import { cn } from "@/lib/utils"
 import "./index.css"
@@ -1461,6 +1541,34 @@ const scenarios = {
       "src/lib/three-stage-runner.js",
     ],
     absent: ["src/components/ui/safe-vault.tsx", "src/components/ui/safe-vault-runner.ts"],
+  },
+  "dj-booth": {
+    ...djBoothScenario,
+    files: [
+      "src/components/ui/dj-booth.tsx",
+      "src/components/ui/dj-booth-stage.ts",
+      "src/components/ui/dj-booth-runner.ts",
+      "src/components/ui/dj-booth-worker.js",
+      "src/components/ui/dj-booth-reader-worker.js",
+      "src/components/ui/dj-booth-stylus-worklet.js",
+      "src/components/ui/use-dj-crate.ts",
+      "src/lib/three-film.ts",
+    ],
+  },
+  "dj-booth-js": {
+    ...djBoothScenario,
+    tsx: false,
+    files: [
+      "src/components/ui/dj-booth.jsx",
+      "src/components/ui/dj-booth-stage.js",
+      "src/components/ui/dj-booth-runner.js",
+      "src/components/ui/dj-booth-worker.js",
+      "src/components/ui/dj-booth-reader-worker.js",
+      "src/components/ui/dj-booth-stylus-worklet.js",
+      "src/components/ui/use-dj-crate.js",
+      "src/lib/three-film.js",
+    ],
+    absent: ["src/components/ui/dj-booth.tsx", "src/components/ui/dj-booth-runner.ts"],
   },
   fresh: {
     css: `@layer ui-sdk;\n@import "tailwindcss";\n`,
