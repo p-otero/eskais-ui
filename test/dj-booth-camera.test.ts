@@ -36,11 +36,11 @@ test("the camera breathes only while a record plays, by less than a control's wi
   }
 })
 
-function drawFrames(pace: ReturnType<typeof createPace>, count: number, gapOf: () => number) {
+function drawFrames(pace: ReturnType<typeof createPace>, count: number, gapOf: () => number, following = true) {
   let now = 0
   for (let index = 0; index < count; index++) {
     now += gapOf()
-    pace.frame(now)
+    pace.frame(now, following)
   }
 }
 
@@ -67,4 +67,11 @@ test("a pause isn't a slow frame", () => {
   const pace = createPace()
   drawFrames(pace, 200, () => 900)
   expect(pace.thrift()).toBe(0)
+})
+
+test("frames drawn now and then, as the booth changes, say nothing about the GPU", () => {
+  const pace = createPace()
+  drawFrames(pace, 200, () => 60, false)
+  expect(pace.thrift()).toBe(0)
+  expect(pace.reading()).toBe(true)
 })

@@ -69,8 +69,16 @@ type RunnerFactory<State, Setup = undefined> = (
   setup: Setup | undefined,
 ) => StageRunner<State> | null
 
-const gpuPacing = { settleMs: 0, frameMs: 0 }
-const softwarePacing = { settleMs: 150, frameMs: 66 }
+const gpuPacing = { settleMs: 0, longestSettleMs: 0, frameMs: 0 }
+const softwarePacing = { settleMs: 150, longestSettleMs: 500, frameMs: 66 }
+
+const pixel = new Uint8Array(4)
+
+// Perf: WebGL queues its commands, so only reading a pixel back says when a frame is done and how long it took.
+function waitForPixels(canvas: HTMLCanvasElement | OffscreenCanvas) {
+  const gl = canvas.getContext("webgl2")
+  if (gl instanceof WebGL2RenderingContext) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
+}
 
 function requestFrame(draw: () => void): () => void {
   if (typeof requestAnimationFrame === "function") {
@@ -93,8 +101,9 @@ function after(milliseconds: number, run: () => void): () => void {
 }
 
 /**
- * Draws `scene` into `canvas` once per change, and every frame while it animates. On a software renderer it waits for
- * changes to settle and draws at most 15 frames a second. `null` when the canvas has no WebGL.
+ * Draws `scene` into `canvas` once per change, and every frame while it animates. On a software renderer it draws at
+ * most 15 frames a second, rests after each as long as it took, so the page keeps half the processor, and after the
+ * first one waits for changes to settle, up to half a second. `null` when the canvas has no WebGL.
  */
 function createStageRunner<State>(
   canvas: HTMLCanvasElement | OffscreenCanvas,
@@ -111,7 +120,9 @@ function createStageRunner<State>(
   }
   const pacing = scene.software ? softwarePacing : gpuPacing
   let changedAt = 0
+  let waitingSince = 0
   let drawnAt = Number.NEGATIVE_INFINITY
+  let restMs = pacing.frameMs
   let state = initial
   let prepared = false
   let cancelPending: (() => void) | null = null
@@ -121,8 +132,11 @@ function createStageRunner<State>(
   const draw = () => {
     cancelPending = null
     if (lost || !prepared || !(scene.ready?.() ?? true)) return
+    const from = performance.now()
     scene.render(state)
+    if (scene.software) waitForPixels(canvas)
     drawnAt = performance.now()
+    if (scene.software) restMs = Math.max(pacing.frameMs, drawnAt - from)
     if (!shown) {
       shown = true
       events.shown()
@@ -132,8 +146,11 @@ function createStageRunner<State>(
   const schedule = () => {
     if (cancelPending !== null) return
     const now = performance.now()
-    const settling = scene.animating(state) ? 0 : pacing.settleMs - (now - changedAt)
-    const wait = Math.max(settling, pacing.frameMs - (now - drawnAt))
+    const settling =
+      !shown || scene.animating(state)
+        ? 0
+        : Math.min(pacing.settleMs - (now - changedAt), pacing.longestSettleMs - (now - waitingSince))
+    const wait = Math.max(settling, restMs - (now - drawnAt))
     cancelPending =
       wait > 0
         ? after(wait, () => {
@@ -167,6 +184,7 @@ function createStageRunner<State>(
     setState(next) {
       state = next
       changedAt = performance.now()
+      if (cancelPending === null) waitingSince = changedAt
       schedule()
     },
     setAsset(name, asset) {

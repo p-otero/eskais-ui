@@ -446,6 +446,7 @@ async function withPage(dist, callback) {
   const browser = await chromium.launch({ channel: "chrome" })
   try {
     const page = await browser.newPage()
+    const complaints = consoleComplaints(page)
     await page.addInitScript(() => {
       const Native = globalThis.Worker
       globalThis.workersStarted = 0
@@ -465,12 +466,32 @@ async function withPage(dist, callback) {
     await page.addStyleTag({
       content: "*, ::before, ::after { transition: none !important; }",
     })
-    await callback(page)
+    try {
+      await callback(page)
+    } catch (error) {
+      console.error(`The page's console: ${complaints.length > 0 ? complaints.join("\n") : "no errors or warnings"}`)
+      throw error
+    }
     await checkProbes(page)
   } finally {
     await browser.close()
     site.close()
   }
+}
+
+function consoleComplaints(page) {
+  const complaints = []
+  page.on("console", (message) => {
+    if (message.type() === "error" || message.type() === "warning")
+      complaints.push(`${message.type()}: ${message.text()}`)
+  })
+  page.on("pageerror", (error) => {
+    complaints.push(`uncaught: ${String(error)}`)
+  })
+  page.on("requestfailed", (request) => {
+    complaints.push(`request failed: ${request.url()} (${request.failure()?.errorText ?? "no reason"})`)
+  })
+  return complaints
 }
 
 async function checkEverything(page) {
@@ -1029,13 +1050,36 @@ function App() {
 createRoot(document.querySelector("#root") ?? document.body).render(<App />)
 `
 
+const djBoothStage = () => {
+  const stage = document.querySelector('[data-slot="dj-booth-stage"]')
+  const gl = document.createElement("canvas").getContext("webgl2")
+  const debug = gl?.getExtension("WEBGL_debug_renderer_info")
+  return {
+    booth: { ...document.querySelector('[data-slot="dj-booth"]')?.dataset },
+    stage: { ...stage?.dataset },
+    canvases: stage?.querySelectorAll("canvas").length,
+    workers: globalThis.workersStarted,
+    cores: navigator.hardwareConcurrency,
+    webgl: gl ? gl.getParameter(debug ? debug.UNMASKED_RENDERER_WEBGL : gl.RENDERER) : "none",
+  }
+}
+
 async function checkDjBooth(page) {
-  await page
-    .locator('[data-slot="dj-booth-stage"][data-renderer="webgl"]')
-    .waitFor({ state: "attached", timeout: 60_000 })
+  const started = performance.now()
+  try {
+    await page
+      .locator('[data-slot="dj-booth-stage"][data-renderer="webgl"]')
+      .waitFor({ state: "attached", timeout: 60_000 })
+  } catch (error) {
+    console.error("The DJ booth's stage:", JSON.stringify(await page.evaluate(djBoothStage)))
+    throw error
+  }
+  const { webgl, cores } = await page.evaluate(djBoothStage)
+  const seconds = ((performance.now() - started) / 1000).toFixed(1)
+  console.log(`DjBooth drew its first frame in ${seconds} s on ${webgl}, ${String(cores)} cores`)
   const power = page.getByRole("button", { name: "Turn the sound on" })
   if (await power.count()) await power.click()
-  // Spec: "none" is what the voice model hears in a synthesized loop, and "not measured" what its runtime failing says.
+  // Spec: "none" is what the voice model hears in a synthesized loop, and "not measured" what its worker or its weights failing says.
   await page.waitForFunction(
     () => {
       const booth = globalThis.agent.snapshot().find((entry) => entry.component === "dj-booth")?.value

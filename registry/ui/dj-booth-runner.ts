@@ -1,4 +1,4 @@
-import { isPlaying, upright } from "@/components/ui/dj-booth-lean"
+import { isTurning, upright } from "@/components/ui/dj-booth-lean"
 import type { BoothSetup } from "@/components/ui/dj-booth-room-wall"
 import { createBoothScene, type BoothFrame } from "@/components/ui/dj-booth-scene"
 import { restingBooth } from "@/components/ui/dj-booth-view"
@@ -17,7 +17,7 @@ const createBoothRunner: RunnerFactory<BoothFrame, BoothSetup> = (canvas, size, 
         prepare: scene.prepare,
         setSize: scene.setSize,
         ready: scene.ready,
-        animating: ({ view, moving }) => moving && (isPlaying(view) || view.touched.length > 0 || scene.settling()),
+        animating: ({ view, moving }) => moving && (isTurning(view) || view.touched.length > 0 || scene.settling()),
         render: scene.render,
         receive: scene.setImage,
         dispose: scene.dispose,

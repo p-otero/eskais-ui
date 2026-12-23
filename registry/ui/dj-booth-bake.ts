@@ -56,6 +56,13 @@ void main() {
 }
 `
 
+type BakeSize = {
+  /** The baked picture's width, in pixels. */
+  width: number
+  /** The side of the depth map each light sample draws, in pixels. */
+  depthSize: number
+}
+
 /**
  * How much of the room's light reaches the table and the tops of the decks and the mixer, gathered once from many
  * points of its lamps and walls: soft shadows and contact shade that cost a texture read per pixel. The lower half of
@@ -65,9 +72,8 @@ function bakeShade(
   renderer: WebGLRenderer,
   scene: Scene,
   samples: readonly LightSample[],
-  width: number,
+  { width, depthSize }: BakeSize,
 ): WebGLRenderTarget {
-  const depthSize = 1024
   const depthMap = new DepthTexture(depthSize, depthSize)
   depthMap.minFilter = NearestFilter
   depthMap.magFilter = NearestFilter

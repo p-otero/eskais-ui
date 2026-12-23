@@ -1,4 +1,4 @@
-import { isPlaying, leanedShot, leanToward, upright } from "@/components/ui/dj-booth-lean"
+import { isPlaying, isTurning, leanedShot, leanToward, upright } from "@/components/ui/dj-booth-lean"
 import {
   drawDeckPrint,
   drawFaceplate,
@@ -34,6 +34,11 @@ type BoothStage = {
   dispose: () => void
 }
 
+// Perf: the page reads the booth every frame; at rest, the same booth read later draws the same picture, so the scene
+// gets it once and stops drawing.
+const restingPose = (view: BoothView) =>
+  isTurning(view) ? null : JSON.stringify(view, (key, value: unknown) => (key === "at" ? undefined : value))
+
 const epochNow = () => performance.timeOrigin + performance.now()
 
 const share = (at: number, from: number, size: number) => Math.min(1, Math.max(-1, ((at - from) / size) * 2 - 1))
@@ -64,6 +69,7 @@ function createBoothStage(
 ): BoothStage {
   const family = getComputedStyle(host).fontFamily || "sans-serif"
   let view = initial
+  let pose: string | null = null
   let lean = upright
   let ended = false
   let printed: BoothLegends | null = null
@@ -109,6 +115,9 @@ function createBoothStage(
     seen: (shot) => (moving() ? leanedShot(shot, lean, epochNow(), isPlaying(view)) : shot),
     update(next) {
       view = next
+      const nextPose = restingPose(next)
+      if (nextPose !== null && nextPose === pose) return
+      pose = nextPose
       stage.refresh()
     },
     legends(next) {

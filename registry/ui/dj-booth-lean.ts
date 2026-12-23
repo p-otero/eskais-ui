@@ -42,6 +42,10 @@ const leanSettled = (lean: Lean, now: number) => secondsSince(lean, now) > settl
 
 const isPlaying = ({ decks }: BoothView) => decks.a.speed !== 0 || decks.b.speed !== 0
 
+/** Whether a record or a platter turns, so the booth looks different every frame. */
+const isTurning = (view: BoothView) =>
+  isPlaying(view) || view.decks.a.platter.speed !== 0 || view.decks.b.platter.speed !== 0
+
 /**
  * `shot` as a person standing there sees it at `now`: leaning with the mouse, and breathing while a record plays, so
  * near things slide over far ones and every reflection moves.
@@ -61,5 +65,5 @@ function leanedShot(shot: Shot, lean: Lean, now: number, playing: boolean): Shot
   }
 }
 
-export { isPlaying, leanedShot, leanSettled, leanToward, upright }
+export { isPlaying, isTurning, leanedShot, leanSettled, leanToward, upright }
 export type { Lean }

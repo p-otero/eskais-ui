@@ -86,6 +86,7 @@ const domTsTests = [
   "test/site-seo.test.ts",
   "test/sky-photo-worker.test.ts",
   "test/theme-observers.test.ts",
+  "test/dj-booth-stage.test.ts",
   "test/three-stage.test.ts",
 ]
 

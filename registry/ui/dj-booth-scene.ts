@@ -16,7 +16,7 @@ import {
 
 import { bakeShade } from "@/components/ui/dj-booth-bake"
 import { lightMeter, mixerDesk, ringFor, setLit, MasterMeter } from "@/components/ui/dj-booth-desk"
-import { isPlaying, leanedShot, leanSettled, type Lean } from "@/components/ui/dj-booth-lean"
+import { isPlaying, isTurning, leanedShot, leanSettled, type Lean } from "@/components/ui/dj-booth-lean"
 import { materials } from "@/components/ui/dj-booth-materials"
 import { createArmMirror } from "@/components/ui/dj-booth-mirror"
 import { armAtRest, createCameraRig, stepArm, stepFade, type ArmPose } from "@/components/ui/dj-booth-motion"
@@ -86,6 +86,9 @@ type BoothScene = {
 const ringPulsePerSecond = 1.7
 const armLiftRadians = 0.07
 const longestStepSeconds = 0.1
+// Perf: without a GPU a frame takes hundreds of milliseconds, most of them per pixel; it glides as far as the time asks.
+const softwarePixelRatio = 0.5
+const softwareStepSeconds = 1
 const studio: BoothSetup = { room: BoothRoom.none, marks: false }
 const exposureOf = { none: 0.95, tiles: 1.2 }
 const apertures: Record<ShotKind, number> = { [ShotKind.dj]: 0.2, [ShotKind.top]: 0.12, [ShotKind.closeUp]: 0.5 }
@@ -136,6 +139,7 @@ function createBoothScene(canvas: Surface, size: StageSize, setup: BoothSetup = 
   const scene = new Scene()
   const mirror = createArmMirror()
   const m = materials(light, mirror.uniforms)
+  if (software) m.detail.value = 0.4
   const decks = { a: deck(m, "a"), b: deck(m, "b") } satisfies Record<DeckId, TurntableParts>
   const desk = mixerDesk(m)
   scene.add(tableTop(m), decks.a.group, decks.b.group, desk.group)
@@ -151,6 +155,7 @@ function createBoothScene(canvas: Surface, size: StageSize, setup: BoothSetup = 
   const arms: Record<DeckId, ArmPose> = { a: { yaw: armYaw(null), lift: 0 }, b: { yaw: armYaw(null), lift: 0 } }
   let renderedAt = Number.NaN
   let settling = false
+  let animated = false
   const focused = new Vector3()
   const place = (shot: Shot) => {
     camera.position.set(shot.position.x, shot.position.y, shot.position.z)
@@ -191,8 +196,7 @@ function createBoothScene(canvas: Surface, size: StageSize, setup: BoothSetup = 
   const setSize = (next: StageSize) => {
     const { width, height, pixelRatio } = next
     sized = next
-    const full = stagePixelRatio(software, pixelRatio)
-    const ratio = software ? full : thriftyRatio(pace.thrift(), full)
+    const ratio = software ? softwarePixelRatio : thriftyRatio(pace.thrift(), stagePixelRatio(software, pixelRatio))
     renderer.setPixelRatio(ratio)
     renderer.setSize(Math.max(1, width), Math.max(1, height), false)
     film?.setSize(Math.max(1, width), Math.max(1, height), ratio)
@@ -217,7 +221,7 @@ function createBoothScene(canvas: Surface, size: StageSize, setup: BoothSetup = 
         renderer,
         scene,
         lightSamples(software ? 24 : 120, setup.room === BoothRoom.tiles),
-        software ? 512 : 1536,
+        software ? { width: 512, depthSize: 512 } : { width: 1536, depthSize: 1024 },
       )
       m.shadeMap.value = shade.texture
       m.shaded.value = 1
@@ -258,9 +262,9 @@ function createBoothScene(canvas: Surface, size: StageSize, setup: BoothSetup = 
       const now = performance.timeOrigin + performance.now()
       const seconds = Number.isNaN(renderedAt)
         ? longestStepSeconds
-        : Math.min(longestStepSeconds, (now - renderedAt) / 1000)
+        : Math.min(software ? softwareStepSeconds : longestStepSeconds, (now - renderedAt) / 1000)
       renderedAt = now
-      if (!software && moving && pace.frame(now)) spare()
+      if (!software && moving && pace.frame(now, animated)) spare()
       const shot = rig.step(shotFor(view.camera, aspect), seconds, moving)
       place(moving ? leanedShot(shot, lean, now, isPlaying(view)) : shot)
       let still = rig.settled() && leanSettled(lean, now)
@@ -313,7 +317,8 @@ function createBoothScene(canvas: Surface, size: StageSize, setup: BoothSetup = 
         found.material.opacity = found.opacity * pulse
         still &&= found.opacity === (shown ? 1 : 0)
       }
-      settling = !still
+      settling = !still || (!software && moving && pace.reading())
+      animated = settling || isTurning(view) || view.touched.length > 0
 
       const nextPose = JSON.stringify([
         deckIds.map((id) => [
@@ -332,7 +337,7 @@ function createBoothScene(canvas: Surface, size: StageSize, setup: BoothSetup = 
         pose = nextPose
         renderer.shadowMap.needsUpdate = true
       }
-      mirror.render(renderer, scene, camera)
+      if (!software) mirror.render(renderer, scene, camera)
       if (film)
         film.render(scene, camera, {
           focus: focused.distanceTo(camera.position),

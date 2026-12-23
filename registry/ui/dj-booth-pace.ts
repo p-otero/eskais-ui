@@ -19,6 +19,8 @@ function createPace() {
   let last = Number.NaN
   return {
     thrift: () => thrift,
+    /** Whether it still needs frames one after another to know how long they take. */
+    reading: () => !settled,
     /** Starts over, as when the stage's size changes. */
     reset() {
       gaps = []
@@ -26,9 +28,12 @@ function createPace() {
       last = Number.NaN
       first = 0
     },
-    /** Counts a frame drawn at `now` (ms); true when `thrift` has just changed. */
-    frame(now: number) {
-      const gap = now - last
+    /**
+     * Counts a frame drawn at `now` (ms), with whether it follows the last one with no rest between them; true when
+     * `thrift` has just changed.
+     */
+    frame(now: number, following: boolean) {
+      const gap = following ? now - last : Number.NaN
       last = now
       if (settled || !(gap < pauseMilliseconds)) return false
       gaps.push(gap)
