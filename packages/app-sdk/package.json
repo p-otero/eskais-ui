@@ -1,6 +1,6 @@
 {
   "name": "@eskais/app-sdk",
-  "version": "0.13.0",
+  "version": "0.13.1",
   "description": "A declarative application layer over Eskais UI: resources, actions, views, navigation and permissions, with React hooks on TanStack Query, over any backend: the CLI writes its OpenAPI contract. An adapter for Next.js is included.",
   "keywords": [
     "admin",
