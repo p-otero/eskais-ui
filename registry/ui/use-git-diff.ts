@@ -1,4 +1,5 @@
-import { useEffect, useEffectEvent, useRef } from "react"
+import { createTreeController } from "@ui-sdk/react/tree"
+import { useEffect, useEffectEvent, useLayoutEffect, useReducer, useRef, useState } from "react"
 
 import type { DiffViewController } from "@/components/ui/diff-view-primitive"
 
@@ -23,4 +24,32 @@ function useOpenCurrentFile(
   }
 }
 
-export { useOpenCurrentFile }
+/**
+ * Props that keep a single-selection tree on `value`, as a controlled one would.
+ *
+ * Perf: a controlled `value` renders every row again when it changes, and the diff changes it on the key that crosses
+ * into another file. The tree's controller renders only the two rows that change.
+ */
+function useTreeSelection(value: string | null, onSelect: (value: string) => void) {
+  const [controller] = useState(() => createTreeController())
+  const [initial] = useState(value)
+  const [, renderAgain] = useReducer((count: number) => count + 1, 0)
+  const syncing = useRef(false)
+  useLayoutEffect(() => {
+    if (controller.getValue() === value) return
+    syncing.current = true
+    controller.setValue(value)
+    syncing.current = false
+  })
+  return {
+    controller,
+    defaultValue: initial,
+    onValueChange: (next: string | null) => {
+      if (syncing.current) return
+      renderAgain()
+      if (next !== null) onSelect(next)
+    },
+  }
+}
+
+export { useOpenCurrentFile, useTreeSelection }

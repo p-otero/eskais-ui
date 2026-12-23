@@ -302,10 +302,8 @@ await withShowcaseDemo(async (page) => {
   await open(page, { ui: "panel", width: 1440, scheme: "light", delay: 0 })
   await page.getByRole("button", { name: /^Filters/ }).click()
   const side = page.getByRole("complementary", { name: "Filters" })
-  check(
-    "panel 1440px: a side panel, not a dialog",
-    (await side.isVisible()) && (await page.getByRole("dialog").count()) === 0,
-  )
+  await side.getByRole("checkbox", { name: "Blocked" }).waitFor()
+  check("panel 1440px: a side panel, not a dialog", (await page.getByRole("dialog").count()) === 0)
   await side.getByRole("checkbox", { name: "Blocked" }).click()
   await side.getByRole("button", { name: "Apply filters" }).click()
   await page.getByRole("button", { name: "Filters 1" }).waitFor()

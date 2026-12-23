@@ -40,6 +40,7 @@ The `mixer` item leaves the registry:
 
 ### Fixed
 
+- `git-diff`: moving into another file with `j` and `k` takes about a fifth less work in a diff of 500 files. The file tree renders the two rows that change instead of all of them.
 - `three-stage`: on a computer without a GPU, a scene whose state changed on every frame was never drawn, because the runner waited for the changes to settle. It now draws the first frame at once and a changing state at least twice a second, and rests after each frame as long as it took, so the page keeps half the processor. `safe-vault` and `vinyl-scrubber` get it too.
 - `three-stage`: on a computer without a GPU, `safe-vault` and `vinyl-scrubber` show their first 3D frame sooner (about 0.2 s and 0.9 s in Chrome on four cores), because `lightWithStudio` makes the reflections smaller there. With a GPU nothing changes.
 - `eskais-ui-skill`: its list of components names `DjBooth` where it still offered the removed `Mixer`.

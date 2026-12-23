@@ -38,15 +38,25 @@ async function installProbe(page) {
   })
 }
 
-async function pressKeys(page, presses) {
+async function threadTime(cdp) {
+  const { metrics } = await cdp.send("Performance.getMetrics")
+  return (metrics.find((entry) => entry.name === "ThreadTime")?.value ?? 0) * 1000
+}
+
+// Perf: `work` is the main thread's CPU time per key. A key over budget with little work waited for a busy machine;
+// one with as much work as time is slow in the page.
+async function pressKeys(page, cdp, presses) {
   await page.evaluate(() => {
     globalThis.keyTimes = []
   })
+  const work = []
   for (let index = 0; index < presses; index += 1) {
+    const before = await threadTime(cdp)
     await page.keyboard.press(index < presses * 0.75 ? "j" : "k")
     await page.waitForFunction((count) => globalThis.keyTimes.length >= count, index + 1)
+    work.push((await threadTime(cdp)) - before)
   }
-  return page.evaluate(() => globalThis.keyTimes)
+  return { times: await page.evaluate(() => globalThis.keyTimes), work }
 }
 
 async function holdKey(page, presses) {
@@ -97,6 +107,7 @@ async function run(scenario, rate) {
   let result
   await withShowcaseDemo(async (page) => {
     const cdp = await page.context().newCDPSession(page)
+    await cdp.send("Performance.enable")
     await cdp.send("Emulation.setCPUThrottlingRate", { rate })
     const url = new URL(page.url())
     await page.goto(`${url.origin}/?demo=diff-bench&${scenario.query}`)
@@ -106,7 +117,7 @@ async function run(scenario, rate) {
     const total = await page.evaluate(() => document.querySelectorAll("*").length)
     await page.locator('[role="gridcell"][tabindex="0"]').first().focus()
     await installProbe(page)
-    const keys = await pressKeys(page, 60)
+    const keys = await pressKeys(page, cdp, 60)
     const held = await holdKey(page, 60)
     const wheel = await scrollFrames(page, 40)
     const scroll = await scrollFrames(page)
@@ -116,8 +127,9 @@ async function run(scenario, rate) {
       mountMs: round(mounted),
       rows: rendered,
       domNodes: total,
-      keyP50: round(percentile(keys, 50)),
-      keyP95: round(percentile(keys, 95)),
+      keyP50: round(percentile(keys.times, 50)),
+      keyP95: round(percentile(keys.times, 95)),
+      keyWorkP95: round(percentile(keys.work, 95)),
       heldFrameP95: round(percentile(held, 95)),
       heldFrameMax: round(Math.max(...held)),
       wheelFrameP95: round(percentile(wheel, 95)),
