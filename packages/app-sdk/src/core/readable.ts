@@ -9,3 +9,12 @@ export function readable(name: string) {
     .toLowerCase()
   return `${words.charAt(0).toUpperCase()}${words.slice(1)}`
 }
+
+/**
+ * English words in the singular by rule, "Countries" as "Country". A word that is the same in both ("Series") stays, and
+ * an irregular one ("People") does too.
+ */
+export const singular = (words: string) =>
+  /(?:series|species|news|ss|us|is)$/iu.test(words)
+    ? words
+    : words.replace(/ies$/iu, "y").replace(/(?<=ss|x|ch|sh)es$|s$/iu, "")

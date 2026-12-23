@@ -1,6 +1,7 @@
 import { FormStage, type ResourceAction } from "../core/constants.ts"
 import type { AnyService } from "../core/contracts.ts"
 import { isFunction, isString } from "../core/guards.ts"
+import { readable, singular } from "../core/readable.ts"
 import { resolveText, type Text } from "../i18n/locale.ts"
 import type { CanAnswer } from "../permissions/permissions.ts"
 import type { DefineOptions } from "../resource/define-options.ts"
@@ -116,8 +117,8 @@ export function declaredFrom(
   given: Given,
 ): { options: ResourceOptions<Row, unknown, Row>; definition: Definition; made: Defined<Row> } {
   const {
-    one,
-    other,
+    one = singular(readable(key)),
+    other = readable(key),
     fields: declared,
     computed = {},
     filters: declaredFilters = {},

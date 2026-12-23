@@ -40,3 +40,17 @@ function SignedOutAt({ at }: { at: string }) {
   const fmt = useFormat()
   return <p>{t(words.signedOutAt({ when: fmt.dateTime(at) }))}</p>
 }`
+
+export const namesFromKeyCode = `export const orders = defineResource("purchase-orders", {
+  service: restService("/api/purchase-orders"),
+  title: (row) => row.number,
+  fields: { id: number(), number: text({ label: "Number" }) },
+}) // "Purchase orders", "New purchase order"`
+
+export const namesWrittenCode = `export const orders = defineResource("purchase-orders", {
+  one: "Pedido",
+  other: "Pedidos",
+  service: restService("/api/purchase-orders"),
+  title: (row) => row.number,
+  fields: { id: number(), number: text({ label: "Número" }) },
+}) // "Pedidos", "Nuevo pedido"`

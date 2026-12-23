@@ -14,7 +14,7 @@ import { isShortcut } from "../navigation/shortcut-keys.ts"
 import { AppProblemCode, ProblemSeverity, type AppProblem } from "./check-app-problem.ts"
 import { protectedTitles } from "./check-titles.ts"
 import type { AnyApp } from "./define-app.ts"
-import { list, missingIn, missingMessage, untranslatedIn, wordProblems } from "./check-words.ts"
+import { list, missingIn, missingMessage, unnamed, untranslatedIn, wordProblems } from "./check-words.ts"
 import { languagesOf, type WordModules } from "./word-modules.ts"
 
 export { AppProblemCode, ProblemSeverity, type AppProblem } from "./check-app-problem.ts"
@@ -325,6 +325,7 @@ export function checkApp(app: AnyApp, options: CheckAppOptions = {}): AppProblem
   for (const action of app.actions) actionRequest(action, problems)
   shortcuts(app, options.nav, problems)
   for (const resource of app.resources) {
+    problems.push(...unnamed(resource, locales))
     fieldLabels(resource, locales, problems)
     protectedTitles(resource, problems)
     uncheckedId(resource, problems)
