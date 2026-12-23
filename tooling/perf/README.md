@@ -55,7 +55,7 @@ the table made 5,000 nodes instead of 2,100, while every other budget passed.
 - A new registry item or scenario: `bun run perf:ci --update` writes today's values; commit them.
 - A change that lowers a count: run `--update` too, so the budget holds the gain.
 
-On a pull request CI passes `--select={"labels":[…],"layers":[…],"firstScreens":[…],"vitals":[…],"bundles":[…],"appSdkEntries":[…]}`: only the scenarios whose fixture reaches a changed file, the gzip size of the affected items and, when `packages/app-sdk/src` changes, the App SDK entries (`tooling/ci/README.md`). A change under `tooling/perf/` measures everything, and `--update` refuses a selection.
+On a pull request CI passes `--select={"labels":[…],"layers":[…],"firstScreens":[…],"vitals":[…],"bundles":[…],"appSdkEntries":[…]}`: only the scenarios whose fixture reaches a changed file, the gzip size of the affected items and, when `packages/app-sdk/src` changes, the App SDK entries (`tooling/ci/README.md`). A change under `tooling/perf/` measures everything, and `--update` refuses a selection. CI runs the budgets in parts, each on a machine of its own: `--part=keys`, `--part=loads` and `--part=sizes` (`parts.mjs`).
 
 A scenario can also set `pressCpuShare`, a ceiling on a key press's main-thread CPU time to its paint, p95 over 20
 presses, as a share of a reference render (a fixed DOM of 600 paragraphs built, laid out and dropped) in the same page:

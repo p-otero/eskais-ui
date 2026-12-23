@@ -8,6 +8,7 @@ import { measureBundles } from "./bundle.mjs"
 import { firstScreens, measureFirstScreen } from "./first-screen.mjs"
 import { withHeadroom } from "./headroom.mjs"
 import { measureCounts } from "./interactions.mjs"
+import { perfParts } from "./parts.mjs"
 import { keyScenarios } from "./scenarios.mjs"
 import { measure as measureVitals, showcaseTargets, summarize } from "./vitals-core.mjs"
 
@@ -20,11 +21,29 @@ const build = dirArg ? resolve(root, dirArg.slice(6)) : resolve(here, ".builds",
 
 const selectArg = process.argv.find((arg) => arg.startsWith("--select="))
 const selection = selectArg ? JSON.parse(selectArg.slice("--select=".length)) : undefined
-const selected = (kind, name) => !selection || selection[kind].includes(name)
+const part = process.argv.find((arg) => arg.startsWith("--part="))?.slice("--part=".length)
+if (part !== undefined && !Object.hasOwn(perfParts, part)) {
+  throw new Error(`--part=${part}: it's one of ${Object.keys(perfParts).join(", ")}`)
+}
+if (update && (selection || part)) {
+  throw new Error("--update measures everything: run it without --select or --part")
+}
+const inPart = (kind) => !part || perfParts[part].includes(kind)
+const selected = (kind, name) => inPart(kind) && (!selection || selection[kind].includes(name))
 
 const labelOf = (definition) => (definition.phase ? `${definition.id}:${definition.phase}` : definition.id)
 
-if (!dirArg) {
+const budgets = JSON.parse(await readFile(budgetFile, "utf8"))
+const measured = { keys: {}, layers: {}, firstScreens: {}, vitals: {}, bundles: {}, appSdkEntries: {} }
+const vitalsRuns = 5
+const costRuns = 5
+const namesOf = (section, kind = section) => Object.keys(budgets[section]).filter((name) => selected(kind, name))
+const labels = namesOf("keys", "labels")
+const layers = namesOf("layers")
+const screens = namesOf("firstScreens")
+const vitals = namesOf("vitals")
+
+function buildShowcase() {
   console.log("Building the showcase…")
   const result = spawnSync("npx", ["vite", "build", "--logLevel", "error", "--emptyOutDir"], {
     cwd: resolve(root, "apps", "showcase"),
@@ -35,81 +54,86 @@ if (!dirArg) {
   if (result.status !== 0) throw new Error("The showcase build failed")
 }
 
-const budgets = JSON.parse(await readFile(budgetFile, "utf8"))
-const measured = { keys: {}, layers: {}, firstScreens: {}, vitals: {}, bundles: {}, appSdkEntries: {} }
-const vitalsRuns = 5
-const costRuns = 5
-const server = await serve(build)
-let browser = await launch()
-try {
-  for (const label of Object.keys(budgets.keys).filter((name) => selected("labels", name))) {
-    const definition = keyScenarios.find((entry) => labelOf(entry) === label)
-    if (!definition) throw new Error(`budgets.json names an unknown scenario: ${label}`)
-    process.stdout.write(`  ${label}…`)
-    measured.keys[label] = await measureCounts(browser, server.origin, definition, {
-      costRuns: budgets.keys[label].pressCpuShare === undefined ? 0 : costRuns,
-      label,
-    })
-    const { rendersMax, rendersSettledMax, idleCommits, forcedLayoutsPerPress, pressCpuShare, pressCpuShareRuns } =
-      measured.keys[label]
-    const cost =
-      pressCpuShareRuns.length > 0
-        ? `, a press's CPU p95 ${String(pressCpuShare)} of the reference render (runs ${String(Math.min(...pressCpuShareRuns))} to ${String(Math.max(...pressCpuShareRuns))})`
-        : ""
-    console.log(
-      ` ${String(rendersMax)} renders, ${String(rendersSettledMax)} until settled, ${String(idleCommits)} idle commits, ${String(forcedLayoutsPerPress)} forced${cost}`,
-    )
-  }
-  for (const scenario of Object.keys(budgets.layers).filter((name) => selected("layers", name))) {
-    const { page, context, cdp } = await openPage(browser)
-    try {
-      await page.goto(`${server.origin}?demo=perf&scenario=${scenario}`)
-      await page.waitForFunction(() => globalThis.perfFixture?.mounted !== undefined, undefined, { timeout: 60_000 })
-      await page.waitForTimeout(budgets.layersSettleMs ?? 4000)
-      measured.layers[scenario] = (await countLayers(page, cdp)).count
-    } finally {
-      await context.close()
+async function measureShowcase() {
+  const server = await serve(build)
+  let browser = await launch()
+  try {
+    for (const label of labels) {
+      const definition = keyScenarios.find((entry) => labelOf(entry) === label)
+      if (!definition) throw new Error(`budgets.json names an unknown scenario: ${label}`)
+      process.stdout.write(`  ${label}…`)
+      measured.keys[label] = await measureCounts(browser, server.origin, definition, {
+        costRuns: budgets.keys[label].pressCpuShare === undefined ? 0 : costRuns,
+        label,
+      })
+      const { rendersMax, rendersSettledMax, idleCommits, forcedLayoutsPerPress, pressCpuShare, pressCpuShareRuns } =
+        measured.keys[label]
+      const cost =
+        pressCpuShareRuns.length > 0
+          ? `, a press's CPU p95 ${String(pressCpuShare)} of the reference render (runs ${String(Math.min(...pressCpuShareRuns))} to ${String(Math.max(...pressCpuShareRuns))})`
+          : ""
+      console.log(
+        ` ${String(rendersMax)} renders, ${String(rendersSettledMax)} until settled, ${String(idleCommits)} idle commits, ${String(forcedLayoutsPerPress)} forced${cost}`,
+      )
     }
-  }
-  // Perf: the loads right after the key presses ran slower in the same browser (an LCP 50% over its median once), so
-  // the cold loads get a browser of their own.
-  await browser.close()
-  browser = await launch()
-  for (const id of Object.keys(budgets.firstScreens).filter((name) => selected("firstScreens", name))) {
-    const target = firstScreens.find((entry) => entry.id === id)
-    if (!target) throw new Error(`budgets.json names an unknown first screen: ${id}`)
-    process.stdout.write(`  first screen ${id}…`)
-    const { headerCommits, nodes } = await measureFirstScreen(browser, server.origin, target)
-    measured.firstScreens[id] = { headerCommits, nodes }
-    console.log(` header ${String(headerCommits)} commits after the frame, ${String(nodes)} nodes`)
-  }
-  for (const id of Object.keys(budgets.vitals ?? {}).filter((name) => selected("vitals", name))) {
-    const target = showcaseTargets.find((entry) => entry.id === id)
-    if (!target) throw new Error(`budgets.json names an unknown vitals target: ${id}`)
-    process.stdout.write(`  vitals ${id}…`)
-    const runs = []
-    for (let run = 0; run < vitalsRuns; run += 1) {
-      runs.push(await measureVitals(browser, `${server.origin}${target.query}`, target, { cpu: 1, network: "4g" }))
+    for (const scenario of layers) {
+      const { page, context, cdp } = await openPage(browser)
+      try {
+        await page.goto(`${server.origin}?demo=perf&scenario=${scenario}`)
+        await page.waitForFunction(() => globalThis.perfFixture?.mounted !== undefined, undefined, { timeout: 60_000 })
+        await page.waitForTimeout(budgets.layersSettleMs ?? 4000)
+        measured.layers[scenario] = (await countLayers(page, cdp)).count
+      } finally {
+        await context.close()
+      }
     }
-    const { cls, lcp, inputShift } = summarize(runs)
-    measured.vitals[id] = { cls, lcp, inputShift }
-    const lcps = runs.map((run) => Math.round(run.lcp ?? Number.NaN))
-    console.log(
-      ` CLS ${String(cls)}, after input ${String(inputShift)}, LCP ${String(lcp)} ms (runs ${String(Math.min(...lcps))} to ${String(Math.max(...lcps))})`,
-    )
+    // Perf: the loads right after the key presses ran slower in the same browser (an LCP 50% over its median once), so
+    // the cold loads get a browser of their own.
+    await browser.close()
+    browser = await launch()
+    for (const id of screens) {
+      const target = firstScreens.find((entry) => entry.id === id)
+      if (!target) throw new Error(`budgets.json names an unknown first screen: ${id}`)
+      process.stdout.write(`  first screen ${id}…`)
+      const { headerCommits, nodes } = await measureFirstScreen(browser, server.origin, target)
+      measured.firstScreens[id] = { headerCommits, nodes }
+      console.log(` header ${String(headerCommits)} commits after the frame, ${String(nodes)} nodes`)
+    }
+    for (const id of vitals) {
+      const target = showcaseTargets.find((entry) => entry.id === id)
+      if (!target) throw new Error(`budgets.json names an unknown vitals target: ${id}`)
+      process.stdout.write(`  vitals ${id}…`)
+      const runs = []
+      for (let run = 0; run < vitalsRuns; run += 1) {
+        runs.push(await measureVitals(browser, `${server.origin}${target.query}`, target, { cpu: 1, network: "4g" }))
+      }
+      const { cls, lcp, inputShift } = summarize(runs)
+      measured.vitals[id] = { cls, lcp, inputShift }
+      const lcps = runs.map((run) => Math.round(run.lcp ?? Number.NaN))
+      console.log(
+        ` CLS ${String(cls)}, after input ${String(inputShift)}, LCP ${String(lcp)} ms (runs ${String(Math.min(...lcps))} to ${String(Math.max(...lcps))})`,
+      )
+    }
+  } finally {
+    await browser.close()
+    await server.close()
   }
-} finally {
-  await browser.close()
-  await server.close()
 }
-console.log("Measuring bundles…")
+
+if (labels.length + layers.length + screens.length + vitals.length > 0) {
+  if (!dirArg) buildShowcase()
+  await measureShowcase()
+}
 measured.lazyBundles = {}
-for (const row of await measureBundles({ uiSdkShare: false, items: selection?.bundles })) {
-  measured.bundles[row.item] = row.gzipKB
-  if (row.lazyKB > 0) measured.lazyBundles[row.item] = row.lazyKB
+if (inPart("bundles")) {
+  console.log("Measuring bundles…")
+  for (const row of await measureBundles({ uiSdkShare: false, items: selection?.bundles })) {
+    measured.bundles[row.item] = row.gzipKB
+    if (row.lazyKB > 0) measured.lazyBundles[row.item] = row.lazyKB
+  }
 }
 const appSdkEntries = Object.keys(budgets.appSdkEntries ?? {}).filter((name) => selected("appSdkEntries", name))
-if (!selection || appSdkEntries.length > 0) {
+if (inPart("appSdkEntries") && (!selection || appSdkEntries.length > 0)) {
   console.log("Measuring App SDK entries…")
   for (const row of await measureAppSdkEntries()) {
     if (selected("appSdkEntries", row.entry)) measured.appSdkEntries[row.entry] = row.gzipKB
@@ -181,9 +205,7 @@ console.log(`${String(rows.filter((row) => row.kind === "gzip KB" && row.ok === 
 await mkdir(resolve(here, "results"), { recursive: true })
 await writeFile(resolve(here, "results", "ci.json"), JSON.stringify(measured, null, 2))
 
-if (update && selection) {
-  throw new Error("--update measures everything: run it without --select")
-} else if (update) {
+if (update) {
   for (const [label, counts] of Object.entries(measured.keys)) {
     const { forcedSlack, pressCpuShare } = budgets.keys[label] ?? {}
     budgets.keys[label] = {

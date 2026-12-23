@@ -3,6 +3,7 @@ import { appendFileSync, readFileSync, writeFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 
+import { partsOf } from "../perf/parts.mjs"
 import { checks } from "./checks.mjs"
 import { buildGraph, globToRegExp, root } from "./graph.mjs"
 import { shard } from "./shards.mjs"
@@ -314,13 +315,6 @@ function select({
 
   const perfFiles = new Set(graph.closure(graph.files.filter((file) => file.startsWith("tooling/perf/"))))
   const perfSelection = perfBudgetsReached(graph, read, showcase, code, items)
-  jobs.perf =
-    perfSelection.all ||
-    perfSelection.labels.length +
-      perfSelection.firstScreens.length +
-      perfSelection.bundles.length +
-      perfSelection.appSdkEntries.length >
-      0
 
   const covered = (path) =>
     isDocs(path) ||
@@ -332,6 +326,9 @@ function select({
   for (const path of paths) if (!covered(path)) reasons.push(`no rule covers ${path}`)
 
   const full = reasons.length > 0
+  const { all: allPerf, ...perfNames } = perfSelection
+  const perfParts = partsOf(full || allPerf ? undefined : perfNames)
+  jobs.perf = perfParts.length > 0
   const pick = (suite) =>
     checks.filter((check) => check.suites.includes(suite) && (full || selectedChecks.has(check.id)))
   const showcaseChecks = pick("showcase")
@@ -345,6 +342,7 @@ function select({
     checks: { showcase: showcaseChecks.map((check) => check.id), compiler: compilerChecks.map((check) => check.id) },
     shards: [...shard(showcaseChecks, "showcase"), ...shard(compilerChecks, "compiler")],
     perf: full ? "all" : perfSelection,
+    perfParts,
     jobs: full
       ? { consumer: true, mockup: true, site: true, next: true, adoption: true, perf: true, screenshots: true }
       : { ...jobs, screenshots: jobs.screenshots || showcaseChecks.length > 0 },
@@ -413,7 +411,10 @@ function summary(plan) {
     "",
     "### Jobs",
     "",
-    ...Object.entries(plan.jobs).map(([job, run]) => `- ${job}: ${run ? "runs" : "skipped"}`),
+    ...Object.entries(plan.jobs).map(
+      ([job, run]) =>
+        `- ${job}: ${run ? "runs" : "skipped"}${run && job === "perf" ? ` (${plan.perfParts.join(", ")})` : ""}`,
+    ),
   )
   lines.push(
     "",
@@ -493,6 +494,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
       browser: String(plan.shards.length > 0),
       compiler: String(plan.shards.some((entry) => entry.suite === "compiler")),
       perf: !plan.jobs.perf ? "" : plan.perf === "all" || plan.perf.all ? "all" : JSON.stringify(plan.perf),
+      "perf-parts": JSON.stringify(plan.perfParts),
       ...Object.fromEntries(Object.entries(plan.jobs).map(([job, run]) => [`run-${job}`, String(run)])),
     }
     appendFileSync(

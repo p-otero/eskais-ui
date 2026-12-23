@@ -5,7 +5,15 @@ type Graph = {
   dependents: (entries: Iterable<string>) => Set<string>
 }
 type Changed = { status: string; path: string }
-type PerfSelection = { all: boolean; labels: string[]; layers: string[]; vitals: string[]; bundles: string[] }
+type PerfSelection = {
+  all: boolean
+  labels: string[]
+  layers: string[]
+  firstScreens: string[]
+  vitals: string[]
+  bundles: string[]
+  appSdkEntries: string[]
+}
 type Shard = { suite: "showcase" | "compiler"; shard: string; checks: string; minutes: number }
 type Plan = {
   full: boolean
@@ -16,6 +24,7 @@ type Plan = {
   checks: { showcase: string[]; compiler: string[] }
   shards: Shard[]
   perf: "all" | PerfSelection
+  perfParts: string[]
   jobs: Record<"consumer" | "mockup" | "site" | "next" | "adoption" | "perf" | "screenshots", boolean>
   why: Record<string, string[]>
 }

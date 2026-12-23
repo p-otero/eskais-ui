@@ -34,6 +34,7 @@ jobs:
       browser: ${{ steps.select.outputs.browser }}
       compiler: ${{ steps.select.outputs.compiler }}
       perf: ${{ steps.select.outputs.perf }}
+      perf-parts: ${{ steps.select.outputs.perf-parts }}
       consumer: ${{ steps.select.outputs.run-consumer }}
       mockup: ${{ steps.select.outputs.run-mockup }}
       site: ${{ steps.select.outputs.run-site }}
@@ -259,11 +260,17 @@ jobs:
           path: screenshots
           if-no-files-found: ignore
 
+  # The perf budgets, each part (tooling/perf/parts.mjs) on a runner of its own.
   perf:
     needs: plan
     if: needs.plan.outputs.perf != ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    name: perf (${{ matrix.part }})
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.plan.outputs.perf-parts) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -272,13 +279,14 @@ jobs:
       - name: Performance budgets (renders and forced layouts per key press, board layers, gzip per item)
         timeout-minutes: 10
         run: |
-          if [ "$PERF" = all ]; then bun run perf:ci; else bun run perf:ci --select="$PERF"; fi
+          if [ "$PERF" = all ]; then bun run perf:ci --part="$PART"; else bun run perf:ci --part="$PART" --select="$PERF"; fi
         env:
+          PART: ${{ matrix.part }}
           PERF: ${{ needs.plan.outputs.perf }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: perf-ci
+          name: perf-ci-${{ matrix.part }}
           path: tooling/perf/results/ci.json
           if-no-files-found: ignore
 
@@ -335,6 +343,9 @@ jobs:
           echo "$RESULTS"
           if [ "$PLAN" != success ]; then exit 1; fi
           if grep -Eq '"result": "(failure|cancelled)"' <<< "$RESULTS"; then exit 1; fi
+          if [ -n "$PERF_PLANNED" ] && [ "$PERF" != success ]; then exit 1; fi
         env:
           PLAN: ${{ needs.plan.result }}
+          PERF_PLANNED: ${{ needs.plan.outputs.perf }}
+          PERF: ${{ needs.perf.result }}
           RESULTS: ${{ toJSON(needs) }}
