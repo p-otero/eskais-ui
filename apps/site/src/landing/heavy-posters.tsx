@@ -3,6 +3,7 @@ import type { ReactNode } from "react"
 import { VisibleText } from "@/components/ui/visible-text"
 import { cn } from "@/lib/utils"
 
+import djBoothPoster from "../assets/dj-booth-poster.webp"
 import { useHydrated } from "../hooks/use-hydrated"
 
 // Perf: a poster's caption is in the prerendered page and its drawing, decorative markup that would add some 30 kB to
@@ -176,6 +177,22 @@ function TerminalPoster() {
   )
 }
 
+function DjBoothPoster() {
+  return (
+    <Poster label="Two turntables and a mixer on a wooden table, in a room of white tiles" className="p-0">
+      <img
+        src={djBoothPoster}
+        alt=""
+        width={1280}
+        height={704}
+        loading="lazy"
+        decoding="async"
+        className="size-full object-cover"
+      />
+    </Poster>
+  )
+}
+
 const hidden = ["invoice_‮fdp.exe", "pay​pal.com", "total: 100"]
 
 /** Not a poster: VisibleText is small enough to run in the prerendered page. */
@@ -196,6 +213,7 @@ function AgentSafetyLive() {
 
 export {
   AgentSafetyLive,
+  DjBoothPoster,
   DocumentViewerPoster,
   DocumentWorkspacePoster,
   GitPoster,

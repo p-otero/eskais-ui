@@ -6,16 +6,44 @@ Each version lists `### Breaking changes` when it has any, `### Added`, `### Cha
 
 ## Unreleased
 
+`dj-booth` takes the place of `mixer`: two turntables and a mixer in 3D that an agent plays in front of you, in bars, and that you play with your hands.
+
+### Breaking changes
+
+The `mixer` item leaves the registry:
+
+| Before                                    | After                                                                                                      |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `mixer`: `<Mixer label channels value …>` | removed; split a total with `Slider`s of your own, or play music on `dj-booth`'s mixer (`<DjBooth crate>`) |
+
 ### Added
 
+- `dj-booth`: two turntables and a two-channel mixer in 3D, drawn as a camera would photograph them, that an agent plays on screen. Every move is timed in bars on the audio clock: `load` a record, `start` it so a bar lands on a bar of the other deck (`"A:49"`), `setPitch`, `nudge`, `move` a knob or a fader over bars, `kill`, `cue`, `scratch`, `backspin`, or `blend` from one record into the other in one step after a `rehearse` on paper. `say` and `plan` put the agent's lines and its next moves over the stage.
+  - You play the same booth with a finger, the mouse or the keyboard: a hand on a record stops it, scratches it and spins it back, and it sounds as a cartridge would. Every control is also a UI SDK slider or toggle.
+  - `useDjCrate(loops)` presses synthesized loops in the browser. You can add files, a folder or, in Chrome and Edge, open your music folder; everything is read on the device and nothing is uploaded. Agents `addTrack(url)`, `findRecords` and `read`.
+  - Each record is mapped before it plays: tempo, key, phrases, sections, events and, with `voice`, where someone sings or speaks. Agents mix on that map, and the waves draw it.
+  - The phones play on a split cable or another output, a set records to an audio file, and `room="tiles"` with `roomMarks` builds the room behind the booth.
+- `three-stage`: `three-film` adds `createFilm(renderer, options)`, a photographic finish for a three.js scene (antialiased HDR, contact shade, lens blur, glow, a film's tone curve and grain), and `three-studio` adds `lightWith`, `lightWithStudio` with an environment of your own.
 - `skeleton-of`: `<SkeletonOf loading={!order}><OrderCard order={order ?? sample} /></SkeletonOf>` draws the loading state from the component itself. It renders hidden with the sample, so none of its effects run, and its text lines, media and chips stand in until the data arrives, with no layout shift when it does. It follows width, theme and density, server-renders, and nothing in it can be focused, read, submitted with a form or seen by an agent. Later mounts of the same component draw their outline in the first frame.
 - `RangeHistogram`: a number range picked with two thumbs over a histogram of the values. The bars inside the range light up and the count follows the drag, but the value changes once the thumb is let go; number boxes take exact ends. It handles uneven buckets, a bar far above the rest, one value, no values and loading, and a scale under the bars labels a few bucket edges, so a wide last bucket reads as far as it goes; without the number boxes, the ends are written beside the label. Screen readers hear each thumb's value, the chosen range with its count, and the distribution as a table; agents call `setRange(min, max)` and `clear`. A bucket holds `from <= value < to`, `to` included only in the last, and the count says "About" whenever the buckets can't settle it, as when the upper end falls on an edge with values beyond it. `histogramBuckets(rows, valueOf, { count })` makes the buckets from loaded rows, on round edges, with a few far values in one last bucket.
 - Filters: `FilterFields`, `FilterChips`, `FilterPanel` and `ResourceFilters` take `distributions`, buckets by field key, and show that number field as a `RangeHistogram` whose value is a `between` filter. Its module loads only once a field has a distribution, behind a frame of the same height, so a screen without one doesn't load it. `FilterField` takes `distribution`, and `appliesAtOnce(field, distribution)` says a range applies at once.
 - `Dialog morph`: the content grows out of the card, row or button that opened it and shrinks back to where that is now on closing. It follows the dialog's real open state, so it also plays when the app opens or closes a controlled dialog from code, a close the app ignores plays nothing, and the card shows again whatever way the dialog goes, unmounted while open included. The morph loads in its own chunk once a dialog with `morph` mounts (`dialog` grows by 0.6 KB gzip). Mark a card around a stretched trigger with `data-morph-source`, or pass an element or a function. Focus, Escape, roles and agent actions stay the dialog's. Only transform, clip-path and opacity animate, so text and corners keep their shape and the page doesn't lay out per frame; closing halfway turns back from where it is. It takes its timing from the dialog's transition: with nothing on screen to return to it fades, under reduced motion it never moves (the theme opens the dialog in place, a theme that keeps a duration gets a fade), and without Web Animations it just opens. The `morph` item has `morphIn`, `morphOut` and `endMorph` for a panel of your own.
+- Site: the DJ booth plays on the landing, loaded only when you press it.
 
 ### Fixed
 
+- `three-stage`: on a computer without a GPU, a scene whose state changed on every frame was never drawn, because the runner waited for the changes to settle. It now draws the first frame at once and a changing state at least twice a second, and rests after each frame as long as it took, so the page keeps half the processor. `safe-vault` and `vinyl-scrubber` get it too.
 - `event-calendar`: an event's accessible name holds what it shows, so voice control finds it by the words on screen (WCAG 2.5.3). The day moved after the times: `Retro, 17:00 to 18:00, Wednesday 16 December` instead of `Retro, Wednesday 16 December, 17:00 to 18:00`. A line of the list view opens with its time, as it reads: `17:00 to 18:00, Retro, Wednesday 16 December`. A test or an agent's step that finds an event by its whole name needs the new order.
+
+### Removed files
+
+shadcn never deletes files, so adding these items again leaves the files below behind.
+
+`mixer` (no longer in the registry):
+
+- `components/ui/mixer-balance.ts`: no item ships it any more; delete it.
+- `components/ui/mixer-primitive.ts`: no item ships it any more; delete it.
+- `components/ui/mixer.tsx`: no item ships it any more; delete it.
 
 ## 0.5.2 (2026-12-23)
 

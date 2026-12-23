@@ -29,8 +29,8 @@ export const RunnerCommand = {
 } as const
 export type RunnerCommand = (typeof RunnerCommand)[keyof typeof RunnerCommand]
 
-type ToRunner<State> =
-  | { type: typeof RunnerCommand.start; canvas: OffscreenCanvas; size: StageSize }
+type ToRunner<State, Setup = undefined> =
+  | { type: typeof RunnerCommand.start; canvas: OffscreenCanvas; size: StageSize; setup: Setup | undefined }
   | { type: typeof RunnerCommand.size; size: StageSize }
   | { type: typeof RunnerCommand.state; state: State }
   | { type: typeof RunnerCommand.asset; name: string; asset: ImageBitmap }
@@ -58,15 +58,27 @@ type StageRunner<State> = {
   dispose: () => void
 }
 
-/** Starts a runner on a canvas: `null` when the canvas has no WebGL. */
-type RunnerFactory<State> = (
+/**
+ * Starts a runner on a canvas: `null` when the canvas has no WebGL. `setup` is what the scene is built from, fixed
+ * for its life (the stage's `setup` option), unlike the state it draws.
+ */
+type RunnerFactory<State, Setup = undefined> = (
   canvas: HTMLCanvasElement | OffscreenCanvas,
   size: StageSize,
   events: RunnerEvents,
+  setup: Setup | undefined,
 ) => StageRunner<State> | null
 
-const gpuPacing = { settleMs: 0, frameMs: 0 }
-const softwarePacing = { settleMs: 150, frameMs: 66 }
+const gpuPacing = { settleMs: 0, longestSettleMs: 0, frameMs: 0 }
+const softwarePacing = { settleMs: 150, longestSettleMs: 500, frameMs: 66 }
+
+const pixel = new Uint8Array(4)
+
+// Perf: WebGL queues its commands, so only reading a pixel back says when a frame is done and how long it took.
+function waitForPixels(canvas: HTMLCanvasElement | OffscreenCanvas) {
+  const gl = canvas.getContext("webgl2")
+  if (gl instanceof WebGL2RenderingContext) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
+}
 
 function requestFrame(draw: () => void): () => void {
   if (typeof requestAnimationFrame === "function") {
@@ -89,8 +101,9 @@ function after(milliseconds: number, run: () => void): () => void {
 }
 
 /**
- * Draws `scene` into `canvas` once per change, and every frame while it animates. On a software renderer it waits for
- * changes to settle and draws at most 15 frames a second. `null` when the canvas has no WebGL.
+ * Draws `scene` into `canvas` once per change, and every frame while it animates. On a software renderer it draws at
+ * most 15 frames a second, rests after each as long as it took, so the page keeps half the processor, and after the
+ * first one waits for changes to settle, up to half a second. `null` when the canvas has no WebGL.
  */
 function createStageRunner<State>(
   canvas: HTMLCanvasElement | OffscreenCanvas,
@@ -107,7 +120,9 @@ function createStageRunner<State>(
   }
   const pacing = scene.software ? softwarePacing : gpuPacing
   let changedAt = 0
+  let waitingSince = 0
   let drawnAt = Number.NEGATIVE_INFINITY
+  let restMs = pacing.frameMs
   let state = initial
   let prepared = false
   let cancelPending: (() => void) | null = null
@@ -117,8 +132,11 @@ function createStageRunner<State>(
   const draw = () => {
     cancelPending = null
     if (lost || !prepared || !(scene.ready?.() ?? true)) return
+    const from = performance.now()
     scene.render(state)
+    if (scene.software) waitForPixels(canvas)
     drawnAt = performance.now()
+    if (scene.software) restMs = Math.max(pacing.frameMs, drawnAt - from)
     if (!shown) {
       shown = true
       events.shown()
@@ -128,8 +146,11 @@ function createStageRunner<State>(
   const schedule = () => {
     if (cancelPending !== null) return
     const now = performance.now()
-    const settling = scene.animating(state) ? 0 : pacing.settleMs - (now - changedAt)
-    const wait = Math.max(settling, pacing.frameMs - (now - drawnAt))
+    const settling =
+      !shown || scene.animating(state)
+        ? 0
+        : Math.min(pacing.settleMs - (now - changedAt), pacing.longestSettleMs - (now - waitingSince))
+    const wait = Math.max(settling, restMs - (now - drawnAt))
     cancelPending =
       wait > 0
         ? after(wait, () => {
@@ -163,6 +184,7 @@ function createStageRunner<State>(
     setState(next) {
       state = next
       changedAt = performance.now()
+      if (cancelPending === null) waitingSince = changedAt
       schedule()
     },
     setAsset(name, asset) {
@@ -182,19 +204,24 @@ function send(message: FromRunner) {
 }
 
 /** Serves a runner to the page from a worker: the page sends `ToRunner` messages and hears `FromRunner` ones. */
-function serveStageRunner<State>(create: RunnerFactory<State>) {
+function serveStageRunner<State, Setup = undefined>(create: RunnerFactory<State, Setup>) {
   let runner: StageRunner<State> | null = null
-  self.addEventListener("message", (event: MessageEvent<ToRunner<State>>) => {
+  self.addEventListener("message", (event: MessageEvent<ToRunner<State, Setup>>) => {
     const message = event.data
     if (message.type === RunnerCommand.start) {
-      runner = create(message.canvas, message.size, {
-        shown: () => {
-          send({ type: RunnerMessage.shown })
+      runner = create(
+        message.canvas,
+        message.size,
+        {
+          shown: () => {
+            send({ type: RunnerMessage.shown })
+          },
+          lost: () => {
+            send({ type: RunnerMessage.lost })
+          },
         },
-        lost: () => {
-          send({ type: RunnerMessage.lost })
-        },
-      })
+        message.setup,
+      )
       if (!runner) send({ type: RunnerMessage.unsupported })
       return
     }

@@ -91,7 +91,12 @@
         "**/lib/diff-sequence.ts",
         "**/lib/page-step-changes.ts",
         "**/lib/page-step-run.ts",
-        "**/lib/sky-photo.ts"
+        "**/lib/sky-photo.ts",
+        "**/ui/dj-booth-library.ts",
+        "**/ui/dj-booth-reader.ts",
+        "**/ui/dj-booth-stylus-worklet.js",
+        "**/ui/dj-booth-voice-model.ts",
+        "**/ui/use-dj-booth-music.ts"
       ],
       "rules": {
         "unicorn/consistent-function-scoping": "warn",

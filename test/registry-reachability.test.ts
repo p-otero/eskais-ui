@@ -25,6 +25,7 @@ const publicEntries: Record<string, string[]> = {
   "relative-time": ["time-left.tsx"],
   "nav-notifications": ["nav-notifications-page.tsx"],
   "resource-actions": ["resource-feedback.tsx"],
+  "dj-booth": ["use-dj-crate.ts"],
 }
 
 function moduleOf(path: string) {

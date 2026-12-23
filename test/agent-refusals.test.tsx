@@ -42,7 +42,6 @@ import { list } from "@/components/ui/list-primitive"
 import { masterDetail } from "@/components/ui/master-detail-primitive"
 import { modelScan } from "@/components/ui/model-scan-primitive"
 import { nativeSelect } from "@/components/ui/native-select-primitive"
-import { mixer } from "@/components/ui/mixer-primitive"
 import { neonSign } from "@/components/ui/neon-sign-primitive"
 import {
   notificationMatrixAgent,
@@ -588,28 +587,6 @@ test("sun arc: a refused move, a time off the clock, a polar sunrise or a disabl
   mounted(mount(sunArc, { slider, day, disabled: true }, `<root aria-label="Disabled arc"></root>`))
   await failsWith("Disabled arc", "solarNoon", "solarNoon isn't available while the picker is disabled")
   expect(slider.setValue).toHaveBeenCalledTimes(2)
-})
-
-test("mixer: a refused change, a locked channel, room the locks don't leave or a wrong split fail the step", async () => {
-  const channels = [
-    { id: "a", label: "Alpha" },
-    { id: "b", label: "Beta" },
-    { id: "c", label: "Gamma" },
-  ]
-  const values = { a: 50, b: 30, c: 20 }
-  const commit = vi.fn((): boolean => false)
-  const commitLock = vi.fn((): boolean => false)
-  mounted(mount(mixer, { channels, values, locked: ["c"], commit, commitLock }, `<root aria-label="Split"></root>`))
-  await failsWith("Split", "setChannel", "setChannel was refused by the app.", ["a", 60])
-  await failsWith("Split", "lock", "lock was refused by the app.", ["a"])
-  await failsWith("Split", "setChannel", "can't move Gamma: it is locked", ["c", 10])
-  await failsWith("Split", "setChannel", "locked channels hold 20 of 100, so it can take at most 80", ["a", 90])
-  await failsWith("Split", "setAll", "needs values that sum to 100, not 90", [[50, 20, 20]])
-  await failsWith("Split", "setAll", "can't move Gamma: it is locked at 20", [{ a: 40, b: 30, c: 30 }])
-  await failsWith("Split", "setChannel", 'has no channel "z"', ["z", 10])
-  mounted(mount(mixer, { channels, values, locked: ["b", "c"], commit, commitLock }, `<root aria-label="Held"></root>`))
-  await failsWith("Held", "setChannel", "every other channel is locked", ["a", 40])
-  expect(commit).toHaveBeenCalledOnce()
 })
 
 test("notification matrix: an unknown kind or column, a value that isn't on or off, or locked preferences fail the step", async () => {

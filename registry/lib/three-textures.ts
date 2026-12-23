@@ -13,10 +13,14 @@ function surface(width: number, height = width): Surface {
   return canvas
 }
 
+const isContext2D = (context: unknown): context is OffscreenCanvasRenderingContext2D =>
+  typeof context === "object" && context !== null && "fillRect" in context && "drawImage" in context
+
+// Workaround: some DOM typings give OffscreenCanvas one `getContext` for every context, so a 2D one is checked at runtime.
 function context2d(canvas: Surface): Context2D | null {
-  return typeof OffscreenCanvas === "function" && canvas instanceof OffscreenCanvas
-    ? canvas.getContext("2d")
-    : canvas.getContext("2d")
+  if (typeof HTMLCanvasElement === "function" && canvas instanceof HTMLCanvasElement) return canvas.getContext("2d")
+  const context = canvas.getContext("2d")
+  return isContext2D(context) ? context : null
 }
 
 const isBitmap = (image: unknown): image is ImageBitmap =>
@@ -75,5 +79,41 @@ function noise(context: Context2D, size: number, base: number, spread: number, g
   context.globalAlpha = 1
 }
 
-export { canvasTexture, context2d, isBitmap, noise, repeating, seededRandom, surface }
+const runOutGrooves = [0.62, 0.78, 0.92]
+
+/** A record's grooves as a bump map: rings from the label out, with three run-out gaps. */
+function grooves(context: Context2D, size: number) {
+  const random = seededRandom(33)
+  const center = size / 2
+  context.fillStyle = "#808080"
+  context.fillRect(0, 0, size, size)
+  for (let radius = center * 0.4; radius < center * 0.985; radius += 1.6) {
+    const gap = runOutGrooves.some((groove) => Math.abs(radius / center - groove) < 0.006)
+    context.strokeStyle = gap ? "#9a9a9a" : random() > 0.5 ? "#6c6c6c" : "#767676"
+    context.lineWidth = gap ? 1.6 : 0.8
+    context.beginPath()
+    context.arc(center, center, radius, 0, Math.PI * 2)
+    context.stroke()
+  }
+}
+
+/** Tangents around the centre, for a record's anisotropic sheen. */
+function tangents(context: Context2D, size: number) {
+  const image = context.createImageData(size, size)
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const dx = x - size / 2 + 0.5
+      const dy = size / 2 - y - 0.5
+      const length = Math.hypot(dx, dy) || 1
+      const index = (y * size + x) * 4
+      image.data[index] = ((-dy / length) * 0.5 + 0.5) * 255
+      image.data[index + 1] = ((dx / length) * 0.5 + 0.5) * 255
+      image.data[index + 2] = 255
+      image.data[index + 3] = 255
+    }
+  }
+  context.putImageData(image, 0, 0)
+}
+
+export { canvasTexture, context2d, grooves, isBitmap, noise, repeating, seededRandom, surface, tangents }
 export type { Context2D, Draw, Surface }

@@ -12,6 +12,7 @@
     "tooling/fixtures/**",
     "packages/app-sdk/test/openapi/shop.openapi.json",
     "test/fixtures/model/character/*.json",
+    "test/fixtures/dj-booth-voice-reference.json",
     "packages/app-sdk/test/fixtures/migrate-0.12/**",
     "tooling/app-sdk-adoption/baseline.json",
     "tooling/app-sdk-adoption/report.md"

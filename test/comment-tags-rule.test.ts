@@ -186,6 +186,23 @@ test("JSDoc reaches its declaration through a suppression between them", () => {
   expect(jsdocReachesDeclaration()).toEqual([])
 })
 
+const typesInJavaScript = `// @ts-check
+/** @typedef {{ at: number }} Cue */
+/** @param {unknown} value @returns {value is Cue} */
+const isCue = (value) => value !== null
+/** Reads the cue. @param {unknown} value */
+const read = (value) => (isCue(value) ? value.at : 0)
+console.log(read(null))`
+const allowsTypesInJavaScript = (() => {
+  const diagnostics = lint({ "eskais/comment-tags": "error" }, typesInJavaScript, "file.js")
+  return () => diagnostics().map(({ line }) => line)
+})()
+const flagsTypesInTypeScript = flaggedLines(typesInJavaScript)
+test("allows JSDoc that only states a type, and only in a JavaScript file", () => {
+  expect(allowsTypesInJavaScript()).toEqual([5])
+  expect(flagsTypesInTypeScript()).toEqual([2, 3, 5])
+})
+
 const ignoresShebangJudges = [
   flaggedLines(`#!/usr/bin/env node
 // Spec: a tagged comment under the shebang.

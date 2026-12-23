@@ -136,12 +136,6 @@
       "forcedLayouts": 0.05,
       "pressCpuShare": 0.3
     },
-    "mixer": {
-      "renders": 38,
-      "rendersSettled": 38,
-      "forcedLayouts": 0.05,
-      "pressCpuShare": 0.35
-    },
     "safe-dial": {
       "renders": 26,
       "rendersSettled": 26,
@@ -328,6 +322,7 @@
     "diff": 5.3,
     "diff-patch": 2,
     "diff-view": 118.4,
+    "dj-booth": 221.5,
     "docs-layout": 42.4,
     "document-viewer": 125.2,
     "document-workspace": 146.9,
@@ -390,7 +385,6 @@
     "memory-card": 104.1,
     "menubar": 73.3,
     "meter": 26,
-    "mixer": 73.8,
     "mobile-nav": 81.7,
     "mobile-nav-height": 0.6,
     "model-scan": 100,
@@ -485,7 +479,7 @@
     "retro-tv": 59.3,
     "row-navigation": 17.5,
     "safe-dial": 44,
-    "safe-vault": 100,
+    "safe-vault": 101.1,
     "schedule-gantt": 93.8,
     "scroll-area": 34.3,
     "search-field": 65.1,
@@ -540,7 +534,7 @@
     "terminal": 28.6,
     "text-diff": 118.6,
     "textarea": 27.2,
-    "three-stage": 80.8,
+    "three-stage": 85.1,
     "timer-bar": 67.3,
     "toast": 76.2,
     "toggle": 58.4,
@@ -566,6 +560,7 @@
     "zoom-pan": 74.9
   },
   "lazyBundles": {
+    "dj-booth": 949.9,
     "document-viewer": 227.2,
     "json-viewer": 131.1,
     "model-scan": 280,

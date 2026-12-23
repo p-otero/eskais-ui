@@ -5,11 +5,13 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Link } from "@/components/ui/link"
 import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
 import { Skeleton } from "@/components/ui/skeleton"
+import { cn } from "@/lib/utils"
 
 import { linkTo } from "../router"
 import { repositoryUrl } from "../site"
 import {
   AgentSafetyLive,
+  DjBoothPoster,
   DocumentViewerPoster,
   DocumentWorkspacePoster,
   GitPoster,
@@ -28,6 +30,8 @@ type Piece = {
   poster: ComponentType
   /** The component's own example, which loads only once someone presses Run it here. */
   demo: ComponentType
+  /** Takes the whole row; its demo fills the stage, over the poster until it loads. */
+  wide?: boolean
 }
 
 const KillSwitchDemo = lazy(() => import("../examples/kill-switch"))
@@ -102,6 +106,16 @@ const pieces: readonly Piece[] = [
     poster: AgentSafetyLive,
     demo: AgentSafetyDemo,
   },
+  {
+    id: "dj-booth",
+    title: "DJ booth",
+    value:
+      "Two turntables and a mixer in 3D that an agent plays in bars, through the same knobs and records you can grab.",
+    links: [{ name: "dj-booth", label: "DJ booth" }],
+    poster: DjBoothPoster,
+    demo: lazy(() => import("./dj-booth-demo")),
+    wide: true,
+  },
 ]
 
 const runLabel = "Run it here"
@@ -110,6 +124,13 @@ const posterLabel = "Show the poster"
 function Stage({ piece, live }: { piece: Piece; live: boolean }) {
   const Poster = piece.poster
   const Demo = piece.demo
+  if (piece.wide) {
+    return (
+      <div data-slot="heavy-stage" className="relative mt-auto h-176 overflow-hidden rounded-surface border bg-muted">
+        <Suspense fallback={<Poster />}>{live ? <Demo /> : <Poster />}</Suspense>
+      </div>
+    )
+  }
   return (
     <div data-slot="heavy-stage" className="relative mt-auto h-88 rounded-surface narrow:h-72 border bg-muted">
       {live ? (
@@ -135,7 +156,12 @@ function PieceTile({ piece }: { piece: Piece }) {
   const [live, setLive] = useState(false)
   const titleId = `heavy-${piece.id}-title`
   return (
-    <Card data-slot="heavy-tile" aria-labelledby={titleId} render={(props) => <article {...props} />}>
+    <Card
+      data-slot="heavy-tile"
+      aria-labelledby={titleId}
+      className={cn(piece.wide && "col-span-full")}
+      render={(props) => <article {...props} />}
+    >
       <CardHeader>
         <CardTitle headingLevel={3} id={titleId}>
           {piece.title}

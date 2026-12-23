@@ -16,6 +16,7 @@ import {
   type Material,
   type Object3D,
   type WebGLRenderer,
+  type WebGLRenderTarget,
 } from "three"
 
 /** The stage's size in CSS pixels and the device pixels per CSS pixel. */
@@ -136,9 +137,20 @@ function lightWithStudio(
   softboxes: readonly Softbox[] = darkStudio,
   cubeSize = 256,
 ) {
+  return lightWith(renderer, scene, camera, cubeSize, () => studioEnvironment(renderer, softboxes, cubeSize))
+}
+
+/** Lights `scene` with the environment `make` prefilters, as `lightWithStudio` does with a studio. */
+function lightWith(
+  renderer: WebGLRenderer,
+  scene: Scene,
+  camera: Camera,
+  cubeSize: number,
+  make: () => WebGLRenderTarget,
+) {
   scene.environment = environmentStandIn(cubeSize)
   renderer.compile(scene, camera)
-  const environment = studioEnvironment(renderer, softboxes, cubeSize)
+  const environment = make()
   scene.environment = environment.texture
   return environment
 }
@@ -174,6 +186,7 @@ export {
   darkStudio,
   disposeAll,
   isSoftwareRenderer,
+  lightWith,
   lightWithStudio,
   prepareScene,
   stagePixelRatio,

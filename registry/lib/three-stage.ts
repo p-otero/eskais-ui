@@ -15,13 +15,15 @@ type StageRenderer = (typeof StageRenderer)[keyof typeof StageRenderer]
 /** What the page knows that changes what a scene draws: whether the stage is on screen and motion is reduced. */
 type StageView = { inView: boolean; reducedMotion: boolean }
 
-type ThreeStageOptions<State> = {
+type ThreeStageOptions<State, Setup = undefined> = {
   /** The `data-slot` of the canvas the stage adds to the host. */
   slot: string
+  /** What the scene is built from, handed to the runner once as it starts; a different one takes a new stage. */
+  setup?: Setup
   /** Starts the module worker that serves the runner: `() => new Worker(new URL("./x-worker.js", import.meta.url), { type: "module" })`. */
   worker: () => Worker
   /** Loads the runner to draw on the page where a worker can't: `() => import("./x-runner").then((m) => m.createXRunner)`. */
-  runner: () => Promise<RunnerFactory<State>>
+  runner: () => Promise<RunnerFactory<State, Setup>>
   /** The state to draw now; the stage asks again on `refresh()`, when it scrolls in or out and when motion changes. */
   state: (view: StageView) => State
   /** Runs with the host's size, on the first measure and after every resize. */
@@ -66,6 +68,7 @@ function makeCanvas(slot: string) {
 function workerLink<State>(
   canvas: HTMLCanvasElement,
   size: StageSize,
+  setup: unknown,
   start: () => Worker,
   events: LinkEvents,
 ): Link<State> | null {
@@ -79,7 +82,7 @@ function workerLink<State>(
   }
   let shown = false
   let disposed = false
-  const send = (message: ToRunner<State>, transfer: Transferable[] = []) => {
+  const send = (message: ToRunner<State, unknown>, transfer: Transferable[] = []) => {
     worker.postMessage(message, transfer)
   }
   worker.addEventListener("message", (event: MessageEvent<FromRunner>) => {
@@ -94,7 +97,7 @@ function workerLink<State>(
     else events.failed()
   })
   const offscreen = canvas.transferControlToOffscreen()
-  send({ type: "start", canvas: offscreen, size }, [offscreen])
+  send({ type: "start", canvas: offscreen, size, setup }, [offscreen])
   return {
     setSize: (next) => {
       send({ type: "size", size: next })
@@ -115,10 +118,11 @@ function workerLink<State>(
   }
 }
 
-function pageLink<State>(
+function pageLink<State, Setup>(
   canvas: HTMLCanvasElement,
   size: StageSize,
-  load: () => Promise<RunnerFactory<State>>,
+  setup: Setup | undefined,
+  load: () => Promise<RunnerFactory<State, Setup>>,
   events: LinkEvents,
 ): Link<State> {
   let runner: StageRunner<State> | null = null
@@ -130,7 +134,7 @@ function pageLink<State>(
   } = { size, assets: new Map() }
   void load().then((create) => {
     if (disposed) return
-    runner = create(canvas, latest.size, events)
+    runner = create(canvas, latest.size, events, setup)
     if (!runner) {
       events.failed()
       return
@@ -202,7 +206,10 @@ function whenNear(host: HTMLElement, near: () => void): () => void {
  * `data-renderer="webgl"` once the first frame is drawn, and loses it when WebGL fails or its context is lost;
  * `onRenderer` says so, for a drawing to take over.
  */
-function createThreeStage<State>(host: HTMLElement, options: ThreeStageOptions<State>): ThreeStage {
+function createThreeStage<State, Setup = undefined>(
+  host: HTMLElement,
+  options: ThreeStageOptions<State, Setup>,
+): ThreeStage {
   const motion = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null
   let inView = typeof IntersectionObserver !== "function"
   let near = false
@@ -256,13 +263,13 @@ function createThreeStage<State>(host: HTMLElement, options: ThreeStageOptions<S
   const drawOnPage = () => {
     cancelPageStart = whenQuiet(() => {
       if (ended || link || !size) return
-      hand(pageLink(addCanvas(), size, options.runner, { shown, lost: giveUp, failed: giveUp }))
+      hand(pageLink(addCanvas(), size, options.setup, options.runner, { shown, lost: giveUp, failed: giveUp }))
     })
   }
 
   const start = () => {
     if (ended || canvas || !size || !near) return
-    const worker = workerLink<State>(addCanvas(), size, options.worker, {
+    const worker = workerLink<State>(addCanvas(), size, options.setup, options.worker, {
       shown,
       lost: giveUp,
       failed: () => {

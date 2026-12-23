@@ -301,18 +301,6 @@ const itemNotes: Record<string, ItemNotes> = {
     ],
     related: ["sun-arc", "file-input"],
   },
-  mixer: {
-    usage:
-      "Reach for it to split a whole between a few parts, like a budget, model weights or traffic: one fader up takes from the others in proportion, and a lock keeps a part fixed.",
-    a11y: [
-      "Each fader is a vertical slider named by its channel: arrows step, Page Up and Page Down ten steps, Home and End the ends.",
-      "A locked channel's fader is read-only and stays focusable; each lock is a toggle named for its channel, with a tooltip.",
-      "The LED meters and the scale are decoration; the value is in each slider.",
-    ],
-    agent:
-      "Agents find it by its label and call setChannel(id, value), setAll(values) or lock(id); a value the locked channels leave no room for, values that don't sum to the total, or moving a locked channel fail the step with why.",
-    related: ["slider", "toggle"],
-  },
   "safe-dial": {
     usage:
       "Reach for it where entering a code is part of the experience, like a game, an escape room or a playful unlock. For a code people receive, use OTPInput.",
@@ -352,6 +340,25 @@ const itemNotes: Record<string, ItemNotes> = {
     agent:
       'Agents find it by its label and call seek (seconds or "m:ss"), play and pause; a seek past the end, or before the duration is known, fails the step with why.',
     related: ["slider", "toggle"],
+  },
+  "dj-booth": {
+    usage:
+      "Reach for it to watch an agent play music live, or to let people play it themselves: two turntables and a two-channel mixer in 3D, with records that stop, scratch and spin back under a finger as vinyl does. Fill the crate with useDjCrate's synthesized loops or records of your own; people add their own music with Add your music, a drop on the booth or, in Chrome and Edge, a whole music folder read record by record as it's loaded, all on their device and never uploaded, its tempo found for them. It fills its box or the whole screen, its waves draw each record's sections and both beat grids, and a set records to an audio file. Set room to tiles to put it in a white tiled room, with roomMarks painting your own graffiti or sign on the wall.",
+    a11y: [
+      'Every knob and fader is a slider named by its deck and legend, like "A Low", and every kill, cue and play is a toggle: Tab moves between them, arrows turn them, and the focused one rings on the stage with its value.',
+      "Each deck has a card with its record, which opens the crate, its tempo and key, and a play toggle; the crate is a panel with a search and a button per deck for each record.",
+      "The bar over the stage names every tool, with a tooltip on each icon: the cameras are one toggle group, and on a narrow booth the less used tools sit in a More menu.",
+      "With the booth focused, keys play it with both hands: Q and P start A and B, E/D and U/J ride the faders, G/H the crossfader; Keyboard shortcuts lists them all by the letters on the person's keyboard.",
+      "The Phones output popover sends the cue mix to a split cable or another output, like a USB sound card, so a DJ can listen ahead on headphones.",
+      "Reading added files is announced politely, naming any file with no steady beat or that the browser can't play.",
+      "A music folder's records list in the crate with a Not read yet badge, and each deck's button reads the record and loads it.",
+      "On a touch screen, each finger holds its own control; a finger on a record stops it and scratches it, and one round its rim pushes it ahead or holds it back, as each deck's Push ahead and Hold back buttons do.",
+      "What the agent says and does reads as subtitles, announced politely; the 3D booth itself is a picture hidden from assistive tech.",
+      "Sound waits for a press on Turn the sound on, as browsers keep audio silent until one.",
+    ],
+    agent:
+      "Agents find it by its label and play it with load, start, stop, setPitch, nudge, scratch, backspin, move, kill and cue, timed in bars (\"A:49\" is bar 49 of deck A), or blend from one record into the other in one step, after rehearse has played it on paper from both records' maps. The value holds each deck's section, key and time left, and an ear with warnings like two basslines at once. say and plan tell the people watching what they do, and startRecording and stopRecording record the set for a person to download. addTrack(url) builds the crate from any audio the page can fetch, and findRecords and read search and map a person's music folder. A record on air, a time already past or a value out of range fails the step with why.",
+    related: ["vinyl-scrubber", "slider", "toggle"],
   },
   "live-sky": {
     usage:
