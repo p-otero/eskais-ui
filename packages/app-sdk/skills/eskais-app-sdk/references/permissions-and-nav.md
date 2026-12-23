@@ -727,6 +727,7 @@ Run `npx app-sdk check` (`pnpm exec`, `bunx`) after a step that adds a resource,
 | `nav-missing-resource`        | add the resource to `defineApp`, or give the item its own `can`                                                                                                            |
 | `destructive-without-confirm` | `confirm: { tone: "destructive", … }` (its button carries `data-agent-confirm`), or an `undo`                                                                              |
 | `field-label`                 | give the field a `label`; one that names a `msg` key needs it in every catalog                                                                                             |
+| `resource-name`               | write the resource's `one` and `other`, or give the language its own with `translate`: without them its key's English shows                                                |
 | `action-request`              | use a `{name}` of the record or the input in the action's `path`, or a service with `request` (`restService`)                                                              |
 | `tenant-transport`            | `restService(base, { tenant })`, or list the resource in `shared`                                                                                                          |
 | `protected-title`             | write the `title`, `heading` or `description` with fields that have no `can`: everyone who reads the record's name sees them                                               |

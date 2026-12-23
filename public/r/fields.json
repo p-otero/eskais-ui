@@ -4,7 +4,7 @@
   "title": "Fields",
   "description": "App SDK's field functions with their components: `text`, `number`, `money`, `date`, `datetime`, `time`, `duration`, `color`, `tags`, `choice`, `flag`, `file`, `image`, `recurrence`, `relation`, `lines` and `group`. A field declared once in a resource brings the cell its table and record draw and the control its forms edit with, each loaded only by the screens that show it.",
   "dependencies": [
-    "@eskais/app-sdk@0.13.0",
+    "@eskais/app-sdk@0.13.1",
     "@tanstack/query-core@5.107.1",
     "@tanstack/react-query@5.107.1",
     "@ui-sdk/core@0.1.0-beta.25",

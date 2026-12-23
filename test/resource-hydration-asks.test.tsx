@@ -7,8 +7,9 @@ import { z } from "zod"
 
 import { choice, data, text } from "@/components/ui/fields"
 import { ResourceBoard } from "@/components/ui/resource-board"
+import { ResourcePage } from "@/components/ui/resource-page"
 import { ResourceTable } from "@/components/ui/resource-table"
-import { defineResource, defineValues, memoryService } from "@eskais/app-sdk"
+import { defineResource, defineValues, memoryRouter, memoryService } from "@eskais/app-sdk"
 import { defineBoard } from "@eskais/app-sdk/features"
 import { DataLayer } from "@eskais/app-sdk/react"
 
@@ -18,6 +19,7 @@ function shop() {
   const order = z.object({ id: z.number(), code: z.string(), status: z.enum(["open", "sent"]) })
   const service = memoryService(order, { rows: [{ id: 1, code: "PO-1", status: "open" as const }] })
   const list = vi.spyOn(service, "list")
+  const get = vi.spyOn(service, "get")
   const orders = defineResource("orders", {
     one: "Order",
     other: "Orders",
@@ -29,7 +31,7 @@ function shop() {
       status: choice(defineValues({ open: "Open", sent: "Sent" }), { required: true }),
     },
   })
-  return { list, orders, board: defineBoard(orders, { groupBy: "status" }) }
+  return { list, get, orders, board: defineBoard(orders, { groupBy: "status" }) }
 }
 
 /** Hydrates `content` in a page with its own client, beside a part whose module comes after several tries. */
@@ -85,5 +87,20 @@ test.each([
   })
   expect(page.tries()).toBeGreaterThan(2)
   expect(made.list).toHaveBeenCalledTimes(1)
+  page.close()
+})
+
+test("a record's page asks for its record once, however often its hydration starts again", async () => {
+  const made = shop()
+  const page = await hydrateBeside(
+    <DataLayer router={memoryRouter("/orders/1")}>
+      <ResourcePage resource={made.orders} />
+    </DataLayer>,
+  )
+  await waitFor(() => {
+    expect(document.querySelector("h1")?.textContent).toBe("PO-1")
+  })
+  expect(page.tries()).toBeGreaterThan(2)
+  expect(made.get).toHaveBeenCalledTimes(1)
   page.close()
 })

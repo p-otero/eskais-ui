@@ -18,6 +18,7 @@ import {
   shownPaths,
 } from "../../react/keys.ts"
 import { listPage } from "../../resource/resource-summary.ts"
+import { checkRows } from "../../resource/row-check.ts"
 import { relationsRead, resolveRelations, type RelationContext } from "../../resource/relations.ts"
 import type { NextScreen } from "../screen.ts"
 
@@ -136,6 +137,7 @@ export async function prefetchScreen(
       client.removeQueries({ queryKey: detailKey, exact: true })
       return { notFound: false, forbidden: true }
     }
+    checkRows(resource, [row])
     const paths = shownPaths({ columns: () => resource.recordColumns() })
     const include = relationsRead(resource.relations, paths)
     if (include.length > 0 && screen.screen === ScreenKind.detail)

@@ -6,8 +6,10 @@ import {
   defineView,
   ResourceDetailMode,
   FormStage,
+  Operation,
   ResourceAction,
   ResourceFormMode,
+  sessionScope,
   type RefreshPolicy,
   type View,
   type ViewOptions,
@@ -17,7 +19,7 @@ import { actionsOf, appShortcuts } from "@eskais/app-sdk/blocks"
 import { ScreenKind } from "@eskais/app-sdk"
 import { type Import } from "@eskais/app-sdk/files"
 import { useLabels, useResourceLayer, useToolbarActions, useView } from "@eskais/app-sdk/react"
-import { type ActionOverrides } from "@eskais/app-sdk/blocks/react"
+import { resourceDetailKey, type ActionOverrides } from "@eskais/app-sdk/blocks/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { PlusIcon, UploadIcon } from "lucide-react"
 import { useState, useSyncExternalStore, type ReactNode } from "react"
@@ -41,7 +43,7 @@ import { hasRecordPage, ScreenFrame } from "@/components/ui/resource-own-screen"
 import type { ScopeTabListProps } from "@/components/ui/resource-page-scopes"
 import type { ResourceScreenProps } from "@/components/ui/resource-screen"
 import type { ExporterOption } from "@/components/ui/resource-export"
-import { startRows } from "@/components/ui/server-data-queries"
+import { startRead, startRows } from "@/components/ui/server-data-queries"
 import { ResourceTable, type SelectionBarVisibility } from "@/components/ui/resource-table"
 import type { ServerDataTableFilterUi, ServerDataTableFooter } from "@/components/ui/server-data-table"
 import {
@@ -97,11 +99,26 @@ function PageImport<T, Id, F>({ importer }: { importer: Import<T, Id, F> }) {
   )
 }
 
+// Perf: the record is asked for beside the module that draws it, not after it.
+function RecordPlace<T, Id, F>({ resource: resourceProp, id }: Pick<ResourceScreenProps<T, Id, F>, "resource" | "id">) {
+  const { labels, resource, session, errors } = useResourceLayer(resourceProp)
+  const client = useQueryClient()
+  // Spec: not while it takes over the server's HTML, a render React may throw away with its client and try again.
+  if (!useHydrating() && id !== undefined)
+    startRead(client, {
+      queryKey: resourceDetailKey(resource, resource.idKey(id), sessionScope(session)),
+      queryFn: ({ signal }) =>
+        errors.run((call) => resource.service.get(id, call), { operation: Operation.query, signal, session }),
+      staleTime: resource.staleTime,
+    })
+  return <LoadingState label={labels.loading} />
+}
+
 function RecordScreen<T, Id, F>(props: ResourceScreenProps<T, Id, F>) {
   const labels = useLabels(dataLabelsOf)
   const { status, part } = useDeclaredModule(screenPart)
   if (status === LazyStatus.failed) return <LazyRetry modules={screenParts} labels={labels} />
-  if (part === undefined) return <LoadingState label={labels.loading} />
+  if (part === undefined) return <RecordPlace {...props} />
   return <part.ResourceScreen {...props} />
 }
 
@@ -310,6 +327,7 @@ function ResourcePage<T, Id, F>({
     return (
       <RecordScreen
         resource={resource}
+        {...(match.id === undefined ? {} : { id: resource.parseId(match.id) })}
         onCreated={created}
         detail={{
           ...overrides,

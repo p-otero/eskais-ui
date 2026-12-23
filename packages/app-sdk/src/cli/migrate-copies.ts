@@ -1,9 +1,10 @@
 import { basename } from "node:path"
 
 import { blockFiles } from "./block-files.ts"
-import { lineHash } from "./block-text.ts"
+import { lineHash, textHash } from "./block-text.ts"
 import { versions012 } from "./blocks-012.ts"
 import { migrated012 } from "./blocks-012-migrated.ts"
+import { blocks013, blockTexts } from "./blocks-013.ts"
 import { blocksShipped } from "./blocks-shipped.ts"
 import { type MigrationNote } from "./migrate-source.ts"
 
@@ -119,6 +120,16 @@ function spans(lines: readonly number[]): string {
   return found.map(([from, to]) => (from === to ? String(from) : `${String(from)}-${String(to)}`)).join(", ")
 }
 
+function changesIn(edits: Edits, version: string): string {
+  return [
+    ...(edits.yours.length === 0 ? [] : [`your ${edits.yours.length === 1 ? "line" : "lines"} ${spans(edits.yours)}`]),
+    ...edits.deleted.map(
+      ({ after, count }) =>
+        `${String(count)} ${count === 1 ? "line" : "lines"} of ${version}'s you deleted ${after === 0 ? "at the top" : `after line ${String(after)}`}`,
+    ),
+  ].join(", ")
+}
+
 export const addAgain = (items: readonly string[]) =>
   `\`npx shadcn@4.23.0 add ${items.map((item) => `@eskais/${item}`).join(" ")} --overwrite\``
 
@@ -139,16 +150,61 @@ export function copiedBlock(file: string, original: string, final: string): Foun
       message: `a 0.12 copy of @eskais/${item}, untouched: add it again with ${addAgain([item])}.${tail}`,
     }
   }
-  const changes = [
-    ...(edits.yours.length === 0 ? [] : [`your ${edits.yours.length === 1 ? "line" : "lines"} ${spans(edits.yours)}`]),
-    ...edits.deleted.map(
-      ({ after, count }) =>
-        `${String(count)} ${count === 1 ? "line" : "lines"} of 0.12's you deleted ${after === 0 ? "at the top" : `after line ${String(after)}`}`,
-    ),
-  ]
   return {
     line: 1,
     text: final,
-    message: `a 0.12 copy of @eskais/${item}, edited: ${changes.join(", ")}. Add it again with ${addAgain([item])} and make these edits again on it.${tail}`,
+    message: `a 0.12 copy of @eskais/${item}, edited: ${changesIn(edits, "0.12")}. Add it again with ${addAgain([item])} and make these edits again on it.${tail}`,
   }
+}
+
+export type OlderCopy = { item: string; sdk: string; edits: string | undefined }
+
+// Spec: a copy of a block from an earlier 0.13 release, which this one changed: untouched, or edited and nearer to that
+// release's lines than to this one's and to 0.12's. It still works, so it's only told of.
+export function olderCopy(name: string, source: string): OlderCopy | undefined {
+  const item = blockFiles[name]
+  const versions = blocks013[name]
+  if (item === undefined || versions === undefined) return undefined
+  const text = textHash(source)
+  const same = versions.find((version) => version.text === text)
+  if (same !== undefined) return { item, sdk: same.sdk, edits: undefined }
+  const copy = linesOf(source)
+  const [nearest] = versions
+    .map(({ sdk, lines }) => ({ sdk, edits: editsAgainst(copy, hashesOf(lines)) }))
+    .toSorted((x, y) => size(x.edits) - size(y.edits))
+  if (nearest === undefined || nearest.edits.shared < leastShared) return undefined
+  const others = [...versionsOf(name), blocksShipped[name] ?? []].map((lines) =>
+    size(editsAgainst(copy, hashesOf(lines))),
+  )
+  if (others.some((other) => other <= size(nearest.edits))) return undefined
+  return { item, sdk: nearest.sdk, edits: changesIn(nearest.edits, nearest.sdk) }
+}
+
+/** Whether a copy of a block has edits of the person's: it's no text this release or an earlier 0.13 one shipped. */
+export function isEditedCopy(name: string, source: string): boolean {
+  const text = textHash(source)
+  return (
+    blockTexts[name] !== undefined &&
+    blockTexts[name] !== text &&
+    blocks013[name]?.some((version) => version.text === text) !== true
+  )
+}
+
+/**
+ * What to say of the blocks an earlier 0.13 release shipped: which to add again, which of them have the person's edits,
+ * and which other edited blocks adding them can overwrite, since an item brings the ones it builds on.
+ */
+export function olderNotes(older: ReadonlyMap<string, OlderCopy>, edited: readonly string[]): string[] {
+  if (older.size === 0) return []
+  const found = [...older]
+  const items = [...new Set(found.map(([, { item }]) => item))].toSorted()
+  const sdks = [...new Set(found.map(([, { sdk }]) => sdk))].toSorted().join(" and ")
+  const own = found.flatMap(([file, { edits }]) => (edits === undefined ? [] : [`  ${file} ${edits}`]))
+  const others = edited.filter((file) => !older.has(file)).map((file) => `  ${file}`)
+  return [
+    `${String(older.size)} ${older.size === 1 ? "block file is" : "block files are"} App SDK ${sdks}'s and this release has ${older.size === 1 ? "a newer one" : "newer ones"}. What you have still works; to update, commit and run ${addAgain(items)}.`,
+    ...(own.length + others.length === 0
+      ? []
+      : ["That can overwrite these files, which you edited: make your edits again on them.", ...own, ...others]),
+  ]
 }

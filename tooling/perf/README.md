@@ -28,7 +28,7 @@ no commit lands for three frames after an idle moment, so a cascade a component 
 that keeps committing for 3 s fails the run, naming the scenario), no commit at all in the second after a
 scenario's last press (`idleCommits`, 0 unless a scenario declares its own: a loop slower than the quiet frames passes
 as settled, a few renders per press, and only this catches it) and forced layouts per press in each listed scenario, the board's composited layers, and every
-registry item's gzip size, and the first bytes of an app that imports one App SDK primitive (`appSdkEntries`). Counts are exact on any machine, except that forced layouts get 0.1 per press of slack and
+registry item's gzip size, what it loads first (`bundles`) apart from what comes on use (`lazyBundles`), with a budget of its own (`item: file`) for a file that waits for the item's own module, and the first bytes of an app that imports one App SDK primitive (`appSdkEntries`). Counts are exact on any machine, except that forced layouts get 0.1 per press of slack and
 render counts above 20 get 5% (a virtualized list renders a few more rows when a scroll event lands a frame later);
 sizes get 1% of headroom when written (`headroom.mjs`). Each press waits for the transitions the one before started to end, followed
 by their `transitionrun` and `transitionend` events (asking the page for its animations would restyle it inside the

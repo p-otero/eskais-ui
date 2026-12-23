@@ -10,6 +10,13 @@ bun run perf --builds=normal@after --only=table --skip=overlays,mount,site,bundl
 bun run perf --no-build --builds=normal@before,normal@after --repeat=3 --only=table \\
   --skip=overlays,mount,site,bundle --name=ab`
 
+const firstScreenCode = `// vite.config.ts
+import { firstScreenChunk } from "@eskais/app-sdk/vite"
+import react from "@vitejs/plugin-react"
+import { defineConfig } from "vite"
+
+export default defineConfig({ plugins: [react(), firstScreenChunk()] })`
+
 const lazyCode = `const MarkdownEditor = lazy(() =>
   import("@/components/ui/markdown-editor").then((m) => ({ default: m.MarkdownEditor })),
 )`
@@ -123,6 +130,31 @@ export default function Performance() {
           scrolling to a heading in a long MarkdownView; measure before you reach for it.
         </li>
       </Ul>
+
+      <H2 id="first-screen">The first screen in one chunk</H2>
+      <P>
+        Vite from version 8 bundles with Rolldown, which often cuts the code a first screen needs into dozens of small
+        chunks: each lazy part that shares some of it gets a chunk for what it shares. The page downloads all of them
+        before it&apos;s usable, and each costs its own imports, exports and compression. In a Vite app, one line puts
+        them back in one:
+      </P>
+      <Pre code={firstScreenCode} />
+      <P>
+        <Code>vite build</Code> then builds twice: once without writing, to find the modules every page load downloads
+        (the entry and what it imports statically, whichever route opens), and once for real with those modules in one
+        chunk. Routes and lazy parts keep theirs. With Vite before 8, more than one entry, or a first pass that fails,
+        it builds as usual and says why. The plugin is in <Code>@eskais/app-sdk</Code>, and needs nothing else of it.
+      </P>
+      <DocTable
+        label="First screen of the release benchmark, JS and CSS, KB of gzip"
+        head={["Version", "Screens", "Without", "With firstScreenChunk"]}
+        rows={[
+          ["App SDK", "1", "518.0", "447.8"],
+          ["App SDK", "10", "525.0", "452.4"],
+          ["By hand", "1", "236.5", "232.9"],
+          ["By hand", "10", "250.7", "243.3"],
+        ]}
+      />
 
       <H2 id="3d">3D scenes</H2>
       <P>

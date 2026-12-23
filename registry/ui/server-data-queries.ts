@@ -71,6 +71,14 @@ const isAsked = (client: QueryClient, queryKey: QueryKey) =>
 
 const quietly = () => {}
 
+/** Asks for one thing in a first render, once, beside the module that draws it: the hook that reads it finds the answer. */
+function startRead(
+  client: QueryClient,
+  query: { queryKey: QueryKey; queryFn: (context: { signal: AbortSignal }) => Promise<unknown>; staleTime: number },
+) {
+  if (!isAsked(client, query.queryKey)) client.query({ ...query, retry: false }).catch(quietly)
+}
+
 /** Whether a table's pages add up, by a button or as it scrolls, rather than take each other's place. */
 function addsUp(source: PageSource<unknown, never>, mode?: NavigationMode) {
   const navigation = resolveNavigation(source.capabilities, mode)
@@ -97,5 +105,5 @@ function startRows<T, F>(
   if (!isAsked(client, query.queryKey)) client.query(query).catch(quietly)
 }
 
-export { addsUp, infiniteQuery, pageKey, pageQuery, startRows }
+export { addsUp, infiniteQuery, pageKey, pageQuery, startRead, startRows }
 export type { InfiniteRequest, PageParam }

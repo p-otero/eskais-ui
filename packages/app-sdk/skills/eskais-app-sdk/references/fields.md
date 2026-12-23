@@ -123,6 +123,7 @@ export type Order = Row<typeof orders>
 
 - The key comes first and stays as it is: it names the cache, the agents' tools, saved views and the path (`/orders`).
 - `one` and `other` are the singular and the plural. They and every label are written in the app's source language; another language is a `translate` (`i18n-and-formatting.md`).
+- Leave both out, never one, when English takes them from the key: `defineResource("purchase-orders", { service, title, fields })` shows "Purchase orders" and "New purchase order". The singular follows the rules (`countries` is "Country"); write both for an irregular one (`people`, `statuses`) and in any other language, `one: "Pedido", other: "Pedidos"`. `npx app-sdk check` names each resource that would show its key's English in another language.
 - `fields` follow the order the list, the form and the record show them in.
 - A record needs an id: a field called `id`, or beside `fields` the one that names it, `id: "code"`. An id made of several is a function, `` id: (row) => `${row.order}-${row.line}` ``. Relations, addresses, agents and the OpenAPI document use it. Under that key a field function is read and never written, in no column, form or record page, and filters or sorts only when it says so, still off the record's page; a `label` or a `column` shows it, and `readOnly: false` lets a person type it (a country's code). `id: number()`, or `text()` for an id the backend sends as text; `data(z.number())` still names one.
 - `data` is a value the app reads and nobody sees: a version, a currency, the backend's reasons. `data<Reasons>()` says its type and **checks nothing**: the row has what the backend sent, and the contract and the OpenAPI document say it's unknown. `data(schema)` checks it with a schema of your library. An app with none of its own loads no schema library.
@@ -194,7 +195,7 @@ export const late: ListFilter<typeof orders> = { status: [orderStatus.values.pen
 
 Never write the row's type by hand beside the resource. A `readOnly` field and a `data` are in no body, a relation is sent under its `input`, and a field that isn't `required` can be left out of a create.
 
-A read doesn't check what the backend answers: the fields say what it promises, and `npx app-sdk contract` compares a running backend with them. **A field that may come as `null` says `nullable: true`**, one that only the record's own read brings says `loaded: Loaded.detail`, and one the backend may leave out is `data<Reasons | undefined>()` or `data(z.optional(…))`, optional in the row too; otherwise the row's type promises a value that may not be there.
+The app shows what the backend answers without checking it: the fields say what it promises. In development the console names each field a row doesn't fit, once, with the kind of value that came ("orders.total: the backend sent `null`…"); a production build checks nothing. `npx app-sdk contract` compares a running backend with all of them. **A field that may come as `null` says `nullable: true`**, one that only the record's own read brings says `loaded: Loaded.detail`, and one the backend may leave out is `data<Reasons | undefined>()` or `data(z.optional(…))`, optional in the row too; otherwise the row's type promises a value that may not be there.
 
 ## Field functions
 

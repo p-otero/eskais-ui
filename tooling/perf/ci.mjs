@@ -189,8 +189,8 @@ for (const [id, { cls, lcp, inputShift }] of Object.entries(measured.vitals)) {
   rows.push({ kind: "LCP ms, slow 4G (shown)", name: id, value: lcp, budget: "none", ok: "shown" })
 }
 for (const [item, kb] of Object.entries(measured.bundles)) check("gzip KB", item, kb, budgets.bundles[item])
-for (const [item, kb] of Object.entries(budgets.lazyBundles ?? {}).filter(([name]) => selected("bundles", name)))
-  check("lazy gzip KB", item, measured.lazyBundles[item] ?? 0, kb)
+for (const [item, kb] of Object.entries(measured.lazyBundles))
+  check("lazy gzip KB", item, kb, budgets.lazyBundles[item])
 for (const [entry, kb] of Object.entries(measured.appSdkEntries))
   check("App SDK entry gzip KB", entry, kb, budgets.appSdkEntries?.[entry])
 for (const entry of appSdkEntries) {
@@ -199,8 +199,15 @@ for (const entry of appSdkEntries) {
 for (const item of Object.keys(budgets.bundles).filter((name) => selected("bundles", name))) {
   if (!(item in measured.bundles)) failures.push(`gzip KB ${item}: in budgets.json but no longer a registry item`)
 }
-console.table(rows.filter((row) => row.kind !== "gzip KB" || row.ok !== "ok"))
-console.log(`${String(rows.filter((row) => row.kind === "gzip KB" && row.ok === "ok").length)} bundles within budget`)
+const sizeBudgets = (sizes) =>
+  Object.fromEntries(
+    Object.entries(sizes)
+      .toSorted(([a], [b]) => a.localeCompare(b))
+      .map(([item, kb]) => [item, withHeadroom(kb)]),
+  )
+const isQuiet = ({ kind, ok }) => ok === "ok" && (kind === "gzip KB" || kind === "lazy gzip KB")
+console.table(rows.filter((row) => !isQuiet(row)))
+console.log(`${String(rows.filter(isQuiet).length)} bundle sizes within budget`)
 
 await mkdir(resolve(here, "results"), { recursive: true })
 await writeFile(resolve(here, "results", "ci.json"), JSON.stringify(measured, null, 2))
@@ -222,11 +229,8 @@ if (update) {
     const target = showcaseTargets.find((entry) => entry.id === id)
     budgets.vitals[id] = { cls: 0.01, ...(target?.interactions ? { inputShift: 0.01 } : {}) }
   }
-  budgets.bundles = Object.fromEntries(
-    Object.entries(measured.bundles)
-      .toSorted(([a], [b]) => a.localeCompare(b))
-      .map(([item, kb]) => [item, withHeadroom(kb)]),
-  )
+  budgets.bundles = sizeBudgets(measured.bundles)
+  budgets.lazyBundles = sizeBudgets(measured.lazyBundles)
   budgets.appSdkEntries = Object.fromEntries(
     Object.entries(measured.appSdkEntries).map(([entry, kb]) => [entry, withHeadroom(kb)]),
   )

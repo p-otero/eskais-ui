@@ -11,6 +11,7 @@ export const AppProblemCode = {
   actionRequest: "action-request",
   shortcut: "shortcut",
   fieldLabel: "field-label",
+  resourceName: "resource-name",
   protectedTitle: "protected-title",
   uncheckedId: "unchecked-id",
   rawFetch: "raw-fetch",

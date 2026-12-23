@@ -12,6 +12,8 @@ import { plainValues, type ResourceTexts } from "./resource-texts.ts"
 import { showsTo } from "../permissions/permissions.ts"
 import type { Session } from "../session/session.ts"
 import type { Path, ResolvedColumn } from "./resource-types.ts"
+import { checkRows } from "./row-check.ts"
+import type { CheckedResource } from "./row-misfits.ts"
 import { isValidationFailure, issuePath, validate, type StandardSchema } from "./schema.ts"
 
 /**
@@ -129,9 +131,8 @@ export const summaryIn =
 
 type ListService<T, F> = { list(query: Query<F>, context: CallContext): Promise<Page<T>> }
 
-type ListedResource<T, F> = {
-  readonly key: string
-  readonly options: { readonly summary?: ResourceSummaryOptions<SummaryRecord> }
+type ListedResource<T, F> = Omit<CheckedResource, "options"> & {
+  readonly options: { readonly summary?: ResourceSummaryOptions<SummaryRecord> } & CheckedResource["options"]
   readonly service: ListService<T, F>
 }
 
@@ -146,6 +147,7 @@ export async function listPage<T, F>(
   service: ListService<T, F> = resource.service,
 ): Promise<Page<T>> {
   const { summary, ...page } = await service.list(query, context)
+  checkRows(resource, page.items)
   const declared = resource.options.summary
   if (declared === undefined || summary === undefined) return page
   const checked = await validate(declared.schema, summary)

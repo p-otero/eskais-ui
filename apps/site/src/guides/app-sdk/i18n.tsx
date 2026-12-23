@@ -9,7 +9,13 @@ import {
 } from "../app-sdk-samples"
 import { formatExamples, localeExamples } from "./examples/i18n"
 import { Gallery } from "./gallery"
-import { appLocalesCode, localeProviderCode, requestLocaleCode } from "./i18n-samples"
+import {
+  appLocalesCode,
+  localeProviderCode,
+  namesFromKeyCode,
+  namesWrittenCode,
+  requestLocaleCode,
+} from "./i18n-samples"
 import { formatCode } from "./session-samples"
 import { Code, DocTable, H2, P, Pre } from "../../docs/prose"
 
@@ -24,6 +30,16 @@ export function AppSdkI18n() {
         <Code>defineWords</Code>, and <Code>useText</Code> reads them. A sentence with a placeholder is a call with its
         values; one without is the value.
       </P>
+      <P>
+        In English a resource can leave out <Code>one</Code> and <Code>other</Code>, both or neither: its key says them.
+      </P>
+      <Pre code={namesFromKeyCode} />
+      <P>
+        Irregular plurals (<Code>people</Code>) and any other language need them written, since a key has no accents and
+        follows English&apos;s rules. <Code>app-sdk check</Code> warns of a resource that would show its key&apos;s
+        words in another language.
+      </P>
+      <Pre code={namesWrittenCode} />
       <Pre code={wordsCode} />
       <P>
         Another language gives one <Code>translate</Code> per definition, and its locale says which file has each

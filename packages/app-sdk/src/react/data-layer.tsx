@@ -30,6 +30,7 @@ import type { Audit } from "../audit/audit.ts"
 import type { AgentIdentity, AgentPermissions } from "../session/actor.ts"
 import { useAppLocales, useLatestLocale, useShowLocale, useSwitchedLocale } from "./hooks/use-app-locale.ts"
 import { useHarnessLayer } from "./hooks/use-harness-layer.ts"
+import { useRecordCheck } from "./hooks/use-record-check.ts"
 import { useLayerUser, type MeState } from "./hooks/use-me.ts"
 import { useMeNotice } from "./hooks/use-me-notice.ts"
 import { SessionStatus } from "../core/constants.ts"
@@ -176,6 +177,7 @@ export function DataLayer({
   const session = useSessionRevision(given)
   useSessionReset(client ?? existing ?? own, session, given)
   useHarnessLayer(scope, client ?? existing ?? own, dialogs)
+  useRecordCheck(client ?? existing ?? own)
   const i18n = useLatestLocale(
     fromStore ??
       (ownLocale === undefined

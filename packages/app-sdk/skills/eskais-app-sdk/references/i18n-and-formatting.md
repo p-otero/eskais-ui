@@ -1,6 +1,6 @@
 # Languages and formatting
 
-Write each word where you declare the thing it names: a field's `label`, a resource's `one` and `other`, an action's `label`. That is the app's source language. A screen's own sentences go in `defineWords`, and another language is a `translate` of each definition. There is nothing else to keep in step.
+Write each word where you declare the thing it names: a field's `label`, a resource's `one` and `other` (English can leave both out: the key's words show), an action's `label`. That is the app's source language. A screen's own sentences go in `defineWords`, and another language is a `translate` of each definition. There is nothing else to keep in step.
 
 The language is the app's: `defineApp({ locales })` has them, the default first. Never pass a locale to a method or a hook.
 

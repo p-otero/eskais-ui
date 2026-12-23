@@ -40,6 +40,31 @@ export function missingMessage(locales: readonly Locale[], { key, source }: Mess
   return missingIn(locales, [key]).filter((code) => languageOf(code) !== "en" || !englishLocale().has(key))
 }
 
+/** A resource with no name of its own shows its key's, in English, in every other language that has none for it. */
+export function unnamed(resource: AnyResource, locales: readonly Locale[]): AppProblem[] {
+  const given = resource["~given"]
+  if (given === undefined || given.other !== undefined) return []
+  const { key, scope } = resource["~catalog"]
+  const others = locales.filter((locale) => languageOf(locale.code) !== "en" && isKnown(locale, scope))
+  const missing = others
+    .filter((locale) => !["one", "other"].every((name) => locale.has(key(name))))
+    .map((locale) => locale.code)
+  if (missing.length === 0) return []
+  return [
+    {
+      severity: ProblemSeverity.warning,
+      code: AppProblemCode.resourceName,
+      resource: resource.key,
+      key: key("other"),
+      locales: missing,
+      message: `${resource.key} has no name in ${list(missing)}: it shows "${resource.label(2)}"`,
+      suggestion: missing.includes(locales[0]?.code ?? "")
+        ? "write its `one` and `other` in defineResource"
+        : `give ${list(missing)} its \`one\` and \`other\` with translate(…)`,
+    },
+  ]
+}
+
 type Owner = Pick<AppProblem, "action" | "resource"> & { readonly name: string }
 
 type Definition = {
